@@ -162,7 +162,7 @@ jobs:
       run: |
         cd client && pnpm install --no-frozen-lockfile && pnpm run build
         cd .. && cargo build --release
-        cargo bundle --release --package waxlab-dj
+        (cd crates/waxlab-dj && CARGO_TARGET_DIR="$PWD/../../target" cargo bundle --release)
 
     - name: Bundle
       run: |
