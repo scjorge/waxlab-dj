@@ -213,15 +213,17 @@
     </div>
 
     <!-- Selected track actions bar -->
-    <div class='q-mx-md row items-center justify-center q-gutter-x-xs qt-fixed-section'>
-        <q-btn dense flat no-caps size='13px' color='grey-4' icon='mdi-pencil' :label="t('qt.ctx.editTags')" :disable='!selectedTrackPath' @click='selectedTrackPath && onEditTags(selectedTrackPath)' />
-        <q-btn dense flat no-caps size='13px' color='grey-4' icon='mdi-content-cut' :label="t('qt.ctx.openEdit')" :disable='!selectedTrackPath || !$1t.editProjectId.value' @click='selectedTrackPath && openInEdit(selectedTrackPath)'>
-            <q-tooltip v-if='!$1t.editProjectId.value'>Abra um projeto na aba Edit primeiro</q-tooltip>
-        </q-btn>
-        <q-btn dense flat no-caps size='13px' color='grey-4' icon='mdi-waveform' :label="t('qt.ctx.spectrogram')" :disable='!selectedTrackPath' @click='selectedTrackPath && onSpectrogram(selectedTrackPath)' />
-        <q-btn dense flat no-caps size='13px' color='grey-4' icon='mdi-folder-open-outline' :label="t('qt.ctx.reveal')" :disable='!selectedTrackPath' @click='selectedTrackPath && openLocation(selectedTrackPath)' />
-        <q-separator vertical dark class='q-mx-xs' />
-        <q-btn dense flat no-caps size='13px' color='red' icon='mdi-delete' :label="t('qt.ctx.delete')" :disable='selectedTrackPaths.length === 0' @click='deleteSelectedFiles()' />
+    <div class='row justify-center q-mx-md q-mb-xs qt-fixed-section'>
+        <div class='qt-batch-bar row items-center justify-center no-wrap q-gutter-x-xs q-px-sm q-py-xs'>
+            <q-btn dense flat no-caps size='13px' color='grey-4' icon='mdi-pencil' :label="t('qt.ctx.editTags')" :disable='!selectedTrackPath' @click='selectedTrackPath && onEditTags(selectedTrackPath)' />
+            <q-btn dense flat no-caps size='13px' color='grey-4' icon='mdi-content-cut' :label="t('qt.ctx.openEdit')" :disable='!selectedTrackPath || !$1t.editProjectId.value' @click='selectedTrackPath && openInEdit(selectedTrackPath)'>
+                <q-tooltip v-if='!$1t.editProjectId.value'>Abra um projeto na aba Edit primeiro</q-tooltip>
+            </q-btn>
+            <q-btn dense flat no-caps size='13px' color='grey-4' icon='mdi-waveform' :label="t('qt.ctx.spectrogram')" :disable='!selectedTrackPath' @click='selectedTrackPath && onSpectrogram(selectedTrackPath)' />
+            <q-btn dense flat no-caps size='13px' color='grey-4' icon='mdi-folder-open-outline' :label="t('qt.ctx.reveal')" :disable='!selectedTrackPath' @click='selectedTrackPath && openLocation(selectedTrackPath)' />
+            <q-separator vertical dark class='q-mx-xs' />
+            <q-btn dense flat no-caps size='13px' color='red' icon='mdi-delete' :label="t('qt.ctx.delete')" :disable='selectedTrackPaths.length === 0' @click='deleteSelectedFiles()' />
+        </div>
     </div>
 
 
@@ -2161,8 +2163,8 @@ watch($1t.quickTag.value.track, () => {
 }
 
 .qt-batch-bar {
-    border: 1px solid rgba(255, 255, 255, 0.1);
-    background: rgba(255, 255, 255, 0.03);
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    background: rgba(255, 255, 255, 0.04);
     border-radius: 6px;
 }
 

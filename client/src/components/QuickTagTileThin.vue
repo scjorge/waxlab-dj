@@ -155,18 +155,20 @@ const selected = computed(() => $1t.quickTag.value.track.isSelected(track.value)
     margin-bottom: 2px;
     margin-left: 4px;
     margin-right: 4px;
+    background: #141518;
+    border: 1px solid rgba(255, 255, 255, 0.04);
+    border-radius: 5px;
+    transition: background 0.1s ease, border-color 0.1s ease;
 }
 
-// .qt-tile-thin-odd {
-//     background-color: #303030;
-// }
-
 .qt-tile-thin:hover {
-    background: #1A1A1A;
+    background: rgba(255, 255, 255, 0.06);
+    border-color: rgba(255, 255, 255, 0.12);
 }
 
 .qt-tile-thin-selected {
-    background: #1A1A1A;
+    background: linear-gradient(90deg, color-mix(in srgb, var(--q-primary) 22%, #141518) 0%, color-mix(in srgb, var(--q-primary) 10%, #141518) 100%) !important;
+    border-color: color-mix(in srgb, var(--q-primary) 55%, transparent) !important;
 }
 
 .qt-thin-art-img {

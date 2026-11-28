@@ -108,27 +108,28 @@
 
         <!-- Update dialog -->
         <q-dialog v-model="updateDialog" :persistent="updatingApp">
-            <q-card v-if="update" style="min-width: 400px; max-width: 520px;">
+            <q-card v-if="update" class="bg-dark text-white" style="min-width: 400px; max-width: 520px;">
                 <q-card-section class="text-center q-pb-sm">
-                    <div class="text-h5">{{ t('app.newUpdate') }}</div>
+                    <div class="text-h6 text-weight-bold">{{ t('app.newUpdate') }}</div>
                 </q-card-section>
+                <q-separator dark />
                 <q-card-section>
                     <div class="text-center">
-                        <div class="text-h6 text-weight-bold text-primary">
+                        <div class="text-h6 text-weight-bold text-primary monospace">
                             {{ update.version }}
                         </div>
-                        <div v-if="update.changelog" class="text-body2 text-grey-4 q-mt-md text-left" style="white-space: pre-wrap; max-height: 220px; overflow-y: auto;">{{ update.changelog }}</div>
+                        <div v-if="update.changelog" class="dj-pill-group text-body2 text-grey-4 q-mt-md q-pa-sm text-left" style="white-space: pre-wrap; max-height: 220px; overflow-y: auto;">{{ update.changelog }}</div>
                     </div>
-                    <div v-if="updatingApp || updateStatusText" class="q-mt-md q-pa-sm bg-darker rounded-borders">
+                    <div v-if="updatingApp || updateStatusText" class="dj-pill-group q-mt-md q-pa-sm">
                         <div class="text-caption text-grey-3 q-mb-xs">{{ updateStatusText }}</div>
                         <q-linear-progress v-if="updatingApp" indeterminate color="primary" />
                     </div>
                 </q-card-section>
                 <q-card-actions class="justify-center q-gutter-sm q-pb-md">
-                    <q-btn v-if="update.assetUrl" color="primary" text-color="black" class="text-weight-bold" :loading="updatingApp" :disable="updatingApp" @click="installUpdate">
+                    <q-btn v-if="update.assetUrl" unelevated no-caps color="primary" text-color="black" class="text-weight-bold" :loading="updatingApp" :disable="updatingApp" @click="installUpdate">
                         {{ t('app.updateNow') }}
                     </q-btn>
-                    <q-btn flat color="grey-4" :disable="updatingApp" @click="$1t.url(update!.url)">
+                    <q-btn flat no-caps color="grey-4" :disable="updatingApp" @click="$1t.url(update!.url)">
                         {{ t('app.openGithub') }}
                     </q-btn>
                 </q-card-actions>

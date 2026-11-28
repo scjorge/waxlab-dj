@@ -546,7 +546,7 @@ onUnmounted(() => {
     bottom: 0;
     z-index: 5;
     padding-top: 16px;
-    background: linear-gradient(to bottom, transparent, #181818 30%);
+    background: linear-gradient(to bottom, transparent, #121316 30%);
 }
 
 .ln-progress {

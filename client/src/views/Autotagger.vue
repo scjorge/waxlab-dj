@@ -321,7 +321,7 @@ const canStart = computed(() => (($1t.config.value.path || ($1t.autoTaggerPlayli
     min-height: 0;
     overflow-y: auto;
     padding: 28px 24px 48px;
-    background: #181818;
+    background: #121316;
 }
 .at-run-inner {
     max-width: 720px;
@@ -335,10 +335,10 @@ const canStart = computed(() => (($1t.config.value.path || ($1t.autoTaggerPlayli
     min-height: calc(100vh - 280px);
     max-height: calc(100vh - 280px);
     overflow-y: auto;
-    background: #181818;
+    background: #121316;
 }
 .q-stepper__step-inner {
-    background: #181818;
+    background: #121316;
 }
 
 .input {

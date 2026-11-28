@@ -5,9 +5,9 @@
         <!-- Left Folders Sidebar -->
         <div class='edit-hub-sidebar column no-wrap q-pa-sm'>
             <div class='row items-center justify-between q-px-xs q-pb-sm'>
-                <span class='text-caption text-weight-bold text-grey-4'>PASTAS</span>
+                <span class='text-caption text-weight-bold text-grey-4 text-uppercase'>{{ t('edit.folders') }}</span>
                 <q-btn dense flat round size='xs' icon='mdi-folder-plus-outline' color='primary' @click='createProjectFolder'>
-                    <q-tooltip>Nova pasta</q-tooltip>
+                    <q-tooltip>{{ t('edit.newFolder') }}</q-tooltip>
                 </q-btn>
             </div>
             <q-list dense dark class='col scroll'>
@@ -21,7 +21,7 @@
                     <q-item-section avatar style='min-width: 26px; padding-right: 6px;'>
                         <q-icon name='mdi-folder-multiple-outline' size='18px' color='grey-4' />
                     </q-item-section>
-                    <q-item-section class='text-caption text-white'>Todos os Projetos</q-item-section>
+                    <q-item-section class='text-caption text-white'>{{ t('edit.allProjects') }}</q-item-section>
                     <q-item-section side class='text-caption text-grey-5'>{{ projectsList.length }}</q-item-section>
                 </q-item>
 
@@ -35,7 +35,7 @@
                     <q-item-section avatar style='min-width: 26px; padding-right: 6px;'>
                         <q-icon name='mdi-folder-outline' size='18px' color='grey-5' />
                     </q-item-section>
-                    <q-item-section class='text-caption text-grey-3'>Sem Pasta</q-item-section>
+                    <q-item-section class='text-caption text-grey-3'>{{ t('edit.noFolder') }}</q-item-section>
                 </q-item>
 
                 <q-separator dark class='q-my-xs' />
@@ -100,7 +100,7 @@
                         :color='projectsViewMode === "grid" ? "primary" : "grey-5"'
                         @click='setProjectsViewMode("grid")'
                     >
-                        <q-tooltip>Grade</q-tooltip>
+                        <q-tooltip>{{ t('edit.gridView') }}</q-tooltip>
                     </q-btn>
                     <q-btn
                         dense
@@ -111,7 +111,7 @@
                         :color='projectsViewMode === "list" ? "primary" : "grey-5"'
                         @click='setProjectsViewMode("list")'
                     >
-                        <q-tooltip>Lista</q-tooltip>
+                        <q-tooltip>{{ t('edit.listView') }}</q-tooltip>
                     </q-btn>
                 </div>
             </div>
@@ -144,7 +144,7 @@
                         <div class='row items-center justify-between q-mt-sm'>
                             <div class='column no-wrap ellipsis' style='min-width: 0;'>
                                 <span class='text-caption text-grey-5 ellipsis' style='font-size: 11px;'>
-                                    {{ getProjectFolderName(proj.id) || 'Sem Pasta' }}
+                                    {{ getProjectFolderName(proj.id) || t('edit.noFolder') }}
                                 </span>
                                 <span class='text-caption text-grey-6 monospace' style='font-size: 10px;'>
                                     {{ fmtProjectDate(proj.updatedAt) }}
@@ -152,11 +152,11 @@
                             </div>
                             <div class='row items-center no-wrap' style='gap: 2px;' @click.stop>
                                 <q-btn dense flat round size='xs' icon='mdi-folder-move-outline' color='grey-4'>
-                                    <q-tooltip>Mover para pasta</q-tooltip>
+                                    <q-tooltip>{{ t('edit.moveToFolder') }}</q-tooltip>
                                     <q-menu dark>
                                         <q-list dense style='min-width: 150px; background: #181a1f;'>
                                             <q-item clickable v-close-popup @click='moveProjectToFolder(proj.id, "none")'>
-                                                <q-item-section class='text-caption'>Sem Pasta</q-item-section>
+                                                <q-item-section class='text-caption'>{{ t('edit.noFolder') }}</q-item-section>
                                             </q-item>
                                             <q-item v-for='f in projectFolders' :key='f.id' clickable v-close-popup @click='moveProjectToFolder(proj.id, f.id)'>
                                                 <q-item-section class='text-caption'>{{ f.name }}</q-item-section>
@@ -185,7 +185,7 @@
                                 {{ proj.name }}
                             </span>
                             <span class='text-caption text-grey-5' style='min-width: 110px;'>
-                                {{ getProjectFolderName(proj.id) || 'Sem Pasta' }}
+                                {{ getProjectFolderName(proj.id) || t('edit.noFolder') }}
                             </span>
                             <span class='text-caption text-grey-5' style='min-width: 120px;'>
                                 {{ proj.trackCount }} {{ t('edit.tracksLabel').toLowerCase() }} · {{ proj.clipCount }} {{ t('edit.clipsLabel').toLowerCase() }}
@@ -196,11 +196,11 @@
                         </div>
                         <div class='row items-center no-wrap' style='gap: 4px;' @click.stop>
                             <q-btn dense flat round size='xs' icon='mdi-folder-move-outline' color='grey-4'>
-                                <q-tooltip>Mover para pasta</q-tooltip>
+                                <q-tooltip>{{ t('edit.moveToFolder') }}</q-tooltip>
                                 <q-menu dark>
                                     <q-list dense style='min-width: 150px; background: #181a1f;'>
                                         <q-item clickable v-close-popup @click='moveProjectToFolder(proj.id, "none")'>
-                                            <q-item-section class='text-caption'>Sem Pasta</q-item-section>
+                                            <q-item-section class='text-caption'>{{ t('edit.noFolder') }}</q-item-section>
                                         </q-item>
                                         <q-item v-for='f in projectFolders' :key='f.id' clickable v-close-popup @click='moveProjectToFolder(proj.id, f.id)'>
                                             <q-item-section class='text-caption'>{{ f.name }}</q-item-section>
@@ -232,7 +232,7 @@
                 :label='currentProjectName || t("edit.projects")'
                 @click='closeProjectToHub'
             >
-                <q-tooltip>Voltar para Projetos</q-tooltip>
+                <q-tooltip>{{ t('edit.backToProjects') }}</q-tooltip>
             </q-btn>
             <q-btn
                 v-if='currentProjectId'
@@ -628,7 +628,7 @@
 
             <!-- Key Transpose & Camelot Wheel Pill -->
             <div class='row items-center no-wrap dj-pill-group' style='gap: 2px; padding: 2px 6px;'>
-                <div class='column items-center cursor-pointer' style='width: 72px;' title='Clique para alterar a tonalidade'>
+                <div class='column items-center cursor-pointer' style='width: 72px;' :title='t("edit.clickToChangeKey")'>
                     <div class='text-grey-6' style='font-size: 9px; line-height: 10px;'>KEY</div>
                     <div class='text-caption text-bold monospace ellipsis' style='line-height: 16px; max-width: 72px; white-space: nowrap;' :style='clipCurrentCamelot(clipModel) ? keyColor(clipCurrentCamelot(clipModel)) : { color: "#ffffff" }'>
                         {{ transposedKeyLabel(clipModel) }}
@@ -2666,7 +2666,7 @@ function draw() {
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
     // Background
-    ctx.fillStyle = '#181818';
+    ctx.fillStyle = '#121316';
     ctx.fillRect(0, 0, w, h);
 
     // Track lanes
@@ -2674,13 +2674,13 @@ function draw() {
         const y0 = RULER_H + ti * TRACK_H - scrollY.value;
         if (y0 + TRACK_H < RULER_H || y0 > h) return;
         const isActiveTrack = tr.id === activeTrackId.value;
-        ctx.fillStyle = isActiveTrack ? '#24292e' : (ti % 2 === 0 ? '#1d1d1d' : '#191919');
+        ctx.fillStyle = isActiveTrack ? '#1a1d22' : (ti % 2 === 0 ? '#141518' : '#121316');
         ctx.fillRect(0, y0, w, TRACK_H);
         if (isActiveTrack) {
             ctx.fillStyle = getTrackVerticalColor(tr);
             ctx.fillRect(0, y0, 3, TRACK_H);
         }
-        ctx.strokeStyle = isActiveTrack ? 'rgba(0, 210, 191, 0.35)' : '#2c2c2c';
+        ctx.strokeStyle = isActiveTrack ? 'rgba(0, 210, 191, 0.35)' : 'rgba(255, 255, 255, 0.06)';
         ctx.beginPath();
         ctx.moveTo(0, y0 + TRACK_H);
         ctx.lineTo(w, y0 + TRACK_H);
@@ -2688,9 +2688,9 @@ function draw() {
     });
 
     // Ruler (drawn over top of scrolled lanes so it stays sticky)
-    ctx.fillStyle = '#252525';
+    ctx.fillStyle = '#141518';
     ctx.fillRect(0, 0, w, RULER_H);
-    ctx.strokeStyle = '#383838';
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.08)';
     ctx.beginPath();
     ctx.moveTo(0, RULER_H);
     ctx.lineTo(w, RULER_H);
@@ -3176,7 +3176,7 @@ function getProjectFolderName(projectId: string): string {
 
 function createProjectFolder() {
     $q.dialog({
-        title: 'Nova Pasta',
+        title: t('edit.newFolder'),
         color: 'primary',
         prompt: { model: '', type: 'text', color: 'primary' },
         cancel: { color: 'grey-4', flat: true },
@@ -3192,7 +3192,7 @@ function createProjectFolder() {
 
 function renameProjectFolder(folder: ProjectFolder) {
     $q.dialog({
-        title: 'Renomear Pasta',
+        title: t('edit.renameFolder'),
         color: 'primary',
         prompt: { model: folder.name, type: 'text', color: 'primary' },
         cancel: { color: 'grey-4', flat: true },
@@ -3560,7 +3560,7 @@ onUnmounted(() => {
 <style scoped>
 .edit-root {
     height: calc(100vh - 60px);
-    background: #181818;
+    background: #121316;
     user-select: none;
 }
 .edit-toolbar {
@@ -3578,8 +3578,8 @@ onUnmounted(() => {
 }
 .edit-hscroll {
     height: 16px;
-    background: #202020;
-    border-top: 1px solid #2e2e2e;
+    background: #141518;
+    border-top: 1px solid rgba(255, 255, 255, 0.08);
 }
 .edit-hscroll-track {
     height: 10px;
@@ -3600,8 +3600,8 @@ onUnmounted(() => {
 }
 .edit-vscroll {
     width: 14px;
-    background: #202020;
-    border-left: 1px solid #2e2e2e;
+    background: #141518;
+    border-left: 1px solid rgba(255, 255, 255, 0.08);
 }
 .edit-vscroll-track {
     width: 8px;
@@ -3665,8 +3665,8 @@ onUnmounted(() => {
     cursor: crosshair;
 }
 .edit-inspector {
-    background: #242424;
-    border-top: 1px solid #333;
+    background: #141518;
+    border-top: 1px solid rgba(255, 255, 255, 0.08);
 }
 .edit-hub {
     background: #121316;

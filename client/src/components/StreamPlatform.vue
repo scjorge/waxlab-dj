@@ -95,6 +95,19 @@
 
         <!-- Collection / search header -->
         <div v-else class='row items-center no-wrap q-mb-sm'>
+            <q-btn
+                v-if='p.history.length > 0'
+                dense
+                flat
+                round
+                size='sm'
+                icon='mdi-arrow-left'
+                color='grey-3'
+                class='q-mr-sm'
+                @click='goBack(platform)'
+            >
+                <q-tooltip>Voltar</q-tooltip>
+            </q-btn>
             <img v-if='header.art' :src='header.art' class='stream-header-art q-mr-md'>
             <div class='col'>
                 <div class='text-caption text-grey-6 text-uppercase'>{{header.kind}}</div>
@@ -170,7 +183,7 @@
                 </div>
                 <div
                     v-for='track in visibleTracks' :key='track.id' class='row no-wrap items-center q-px-sm stream-row stream-track'
-                    :class='{"stream-highlight": track.id == p.highlight, "stream-playing": isCurrent(track)}' @dblclick='playStream(track)'
+                    :class='{"stream-highlight": track.id == p.highlight, "stream-playing": isCurrent(track)}' @click='p.highlight = track.id' @dblclick='playStream(track)'
                 >
                     <div class='stream-col-art'>
                         <div class='stream-art-play clickable' @click='togglePlay(track)'>
@@ -300,7 +313,7 @@ import { useI18n } from '../scripts/i18n';
 import StreamConnect from './StreamConnect.vue';
 import { streamPlayer, playStream, pauseStream, resumeStream, setTidalQuality } from '../scripts/streamplayer';
 import {
-    PLATFORMS, Platform, StreamTrack, streamState, isUsable, streamSend, loadLibrary, openCollection, openTrack, loadMore,
+    PLATFORMS, Platform, StreamTrack, streamState, isUsable, streamSend, loadLibrary, openCollection, openTrack, goBack, loadMore,
     search, matchTracks, cancelQueue, downloadTrack, matchKey, formatDuration
 } from '../scripts/stream';
 
@@ -452,7 +465,9 @@ function onScroll(e: Event) {
 }
 
 .stream-active {
-    background: #ffffff10;
+    background: linear-gradient(90deg, color-mix(in srgb, var(--q-primary) 22%, #141518) 0%, color-mix(in srgb, var(--q-primary) 10%, #141518) 100%) !important;
+    border: 1px solid color-mix(in srgb, var(--q-primary) 55%, transparent);
+    border-radius: 5px;
     color: var(--q-primary);
 }
 
@@ -495,8 +510,24 @@ function onScroll(e: Event) {
     min-height: 40px;
 }
 
+.stream-track {
+    background: #141518;
+    border: 1px solid rgba(255, 255, 255, 0.04);
+    border-radius: 5px;
+    margin: 2px 0;
+    transition: background 0.1s ease, border-color 0.1s ease;
+}
+
 .stream-track:hover {
-    background: #1A1A1A;
+    background: rgba(255, 255, 255, 0.06);
+    border-color: rgba(255, 255, 255, 0.12);
+}
+
+.stream-playing,
+.stream-highlight {
+    background: linear-gradient(90deg, color-mix(in srgb, var(--q-primary) 22%, #141518) 0%, color-mix(in srgb, var(--q-primary) 10%, #141518) 100%) !important;
+    border-color: color-mix(in srgb, var(--q-primary) 55%, transparent) !important;
+    box-shadow: inset 3px 0 0 var(--q-primary);
 }
 
 .stream-art-play {
@@ -528,10 +559,7 @@ function onScroll(e: Event) {
     opacity: 1;
 }
 
-.stream-highlight {
-    background: #00D2BF22 !important;
-    box-shadow: inset 3px 0 0 var(--q-primary);
-}
+
 
 .stream-col-art { width: 44px; min-width: 44px; }
 .stream-col-album { width: 22%; padding: 0 8px; }

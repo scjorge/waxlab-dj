@@ -104,6 +104,15 @@ class PlatformState {
     retry?: () => void;
     /// Track id to highlight (opened from a match)
     highlight?: string;
+    /// Navigation history stack for back button
+    history: {
+        view: View;
+        tracks: StreamTrack[];
+        albums: StreamCollection[];
+        next?: string;
+        total?: number;
+        highlight?: string;
+    }[] = [];
     /// Platforms to check tracks on
     targets: Platform[] = [];
 }
@@ -173,15 +182,43 @@ function stopLoginPoll() {
     loginPoll = undefined;
 }
 
-function openCollection(collection: StreamCollection) {
+function pushHistory(p: PlatformState) {
+    if (p.view.type == 'home') return;
+    p.history.push({
+        view: p.view,
+        tracks: [...p.tracks],
+        albums: [...p.albums],
+        next: p.next,
+        total: p.total,
+        highlight: p.highlight,
+    });
+    if (p.history.length > 20) p.history.shift();
+}
+
+function goBack(platform: Platform) {
+    const p = state.value.platforms[platform];
+    const prev = p.history.pop();
+    if (!prev) return;
+    p.error = undefined;
+    p.loading = false;
+    p.view = prev.view;
+    p.tracks = prev.tracks;
+    p.albums = prev.albums;
+    p.next = prev.next;
+    p.total = prev.total;
+    p.highlight = prev.highlight;
+}
+
+function openCollection(collection: StreamCollection, skipHistory = false) {
     const p = state.value.platforms[collection.platform];
+    if (!skipHistory) pushHistory(p);
     p.error = undefined;
     p.highlight = undefined;
     p.tracks = [];
     p.next = undefined;
     p.total = undefined;
     p.loading = true;
-    p.retry = () => openCollection(collection);
+    p.retry = () => openCollection(collection, true);
     // Platform doesn't allow reading the tracks, don't request
     if (collection.locked) {
         p.view = { type: 'collection', collection };
@@ -208,6 +245,7 @@ function openTrack(track: StreamTrack) {
             subtitle: track.artists.join(', '), art: track.art,
         });
     } else {
+        pushHistory(p);
         p.error = undefined;
         p.loading = false;
         p.view = { type: 'track', track };
@@ -236,6 +274,7 @@ function loadMore(platform: Platform) {
 function search(platform: Platform, query: string) {
     const p = state.value.platforms[platform];
     if (!query.trim()) return;
+    p.history = [];
     p.view = { type: 'search', query };
     p.error = undefined;
     p.retry = () => search(platform, query);
@@ -438,4 +477,4 @@ function registerStreamEvents() {
 }
 
 export type { Platform, CollectionKind, StreamTrack, StreamCollection, SearchResults, PlatformStatus, TrackMatch, MatchEntry, View };
-export { PLATFORMS, PlatformState, state as streamState, matchKey, isUsable, send as streamSend, loadLibrary, login, cancelLogin, openCollection, openTrack, loadMore, search, matchTracks, cancelQueue, downloadTrack, onStreamEvent, registerStreamEvents, formatDuration };
+export { PLATFORMS, PlatformState, state as streamState, matchKey, isUsable, send as streamSend, loadLibrary, login, cancelLogin, openCollection, openTrack, goBack, loadMore, search, matchTracks, cancelQueue, downloadTrack, onStreamEvent, registerStreamEvents, formatDuration };
