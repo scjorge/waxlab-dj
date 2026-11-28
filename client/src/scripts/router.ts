@@ -1,0 +1,70 @@
+import { createRouter, createWebHashHistory } from 'vue-router';
+
+import Index from '../views/Index.vue';
+import Renamer from '../views/Renamer.vue';
+import Loudness from '../views/Loudness.vue';
+import Converter from '../views/Converter.vue';
+import Analyzer from '../views/Analyzer.vue';
+import Stream from '../views/Stream.vue';
+
+// Required for hot reload, idk why it broke
+const AutotaggerStatus = () => import('../views/AutotaggerStatus.vue');
+const Autotagger = () => import('../views/Autotagger.vue');
+const QuickTag = () => import('../views/QuickTag.vue');
+const Edit = () => import('../views/Edit.vue');
+
+const history = createWebHashHistory();
+
+const routes = [
+    {
+        path: '/',
+        component: Index
+    },
+    {
+        path: '/tools',
+        redirect: '/autotagger'
+    },
+    {
+        path: '/autotagger',
+        component: Autotagger
+    },
+    {
+        path: '/autotagger/status',
+        component: AutotaggerStatus
+    },
+    {
+        path: '/quicktag',
+        component: QuickTag
+    },
+    {
+        path: '/edit',
+        component: Edit
+    },
+    {
+        path: '/renamer',
+        component: Renamer
+    },
+    {
+        path: '/loudness',
+        component: Loudness
+    },
+    {
+        path: '/converter',
+        component: Converter
+    },
+    {
+        path: '/analyzer',
+        component: Analyzer
+    },
+    {
+        path: '/stream',
+        component: Stream
+    }
+];
+
+const router = createRouter({
+    history,
+    routes
+});
+
+export default router;

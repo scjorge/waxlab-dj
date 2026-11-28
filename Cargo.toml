@@ -1,0 +1,24 @@
+[workspace]
+resolver = "2"
+members = [
+    "crates/waxlab-dj",
+    "crates/waxlab-ui",
+    "crates/waxlab-dj-cli",
+    "crates/waxlab-tag",
+    "crates/waxlab-shared",
+    "crates/waxlab-player",
+    "crates/waxlab-tagger",
+    "crates/waxlab-renamer",
+    "crates/waxlab-autotag",
+    "crates/waxlab-playlist",
+    "crates/waxlab-platforms",
+    "crates/waxlab-loudness",
+    "crates/waxlab-stream"
+]
+
+# Workaround for MacOS
+[workspace.dependencies]
+lzma-sys = { version = "*", features = ["static"] }
+
+[profile.release]
+opt-level = 3

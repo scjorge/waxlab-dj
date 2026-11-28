@@ -1,0 +1,1777 @@
+use std::collections::HashMap;
+use anyhow::Error;
+use axum::extract::ws::{WebSocket, Message};
+use std::sync::atomic::Ordering;
+use std::sync::{Arc, Mutex};
+use std::path::{Path, PathBuf};
+use waxlab_renamer::ac::Autocomplete;
+use waxlab_renamer::docs::FullDocs;
+use waxlab_renamer::{Renamer, TemplateParser, RenamerConfig};
+use serde_json::{Value, json};
+use serde::{Serialize, Deserialize};
+use dunce::canonicalize;
+use waxlab_tag::{TagChanges, TagSeparators, Tag, Field};
+use waxlab_tagger::{TaggerConfig, AudioFileInfo, TrackMatch};
+use waxlab_autotag::{Tagger, AudioFileInfoImpl, TaggerConfigExt, AUTOTAGGER_PLATFORMS};
+use waxlab_autotag::audiofeatures::{AudioFeaturesConfig, AudioFeatures};
+use waxlab_platforms::spotify::Spotify;
+use waxlab_player::{AudioSources, AudioPlayer};
+use waxlab_loudness::{Loudness, LoudnessConfig};
+use waxlab_stream::{CollectionKind, LinkKind, Platform, StreamTrack};
+use waxlab_stream::spotify::PlayerCommand;
+use waxlab_shared::{Settings, COMMIT};
+use waxlab_playlist::{UIPlaylist, PLAYLIST_EXTENSIONS, get_files_from_playlist_file};
+
+use crate::StartContext;
+use crate::quicktag::{QuickTag, QuickTagFile, QuickTagData};
+use crate::tageditor::TagEditor;
+use crate::browser::{FileBrowser, FolderBrowser};
+
+static CONVERTER_STOP: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+static ANALYZER_STOP: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct MixdownClip {
+    path: PathBuf,
+    timeline_start: f64,
+    trim_start: f64,
+    trim_end: f64,
+    fade_in: f64,
+    fade_out: f64,
+    gain_db: f64,
+    pan: f64,
+    #[serde(default)]
+    normalize: bool,
+    #[serde(default = "default_loudness_lufs")]
+    loudness_lufs: f64,
+    #[serde(default)]
+    comp: bool,
+    #[serde(default)]
+    hpf_hz: f64,
+    #[serde(default = "default_lpf_hz")]
+    lpf_hz: f64,
+    #[serde(default)]
+    eq_low_db: f64,
+    #[serde(default)]
+    eq_mid_db: f64,
+    #[serde(default)]
+    eq_high_db: f64,
+    #[serde(default)]
+    delay_mix: f64,
+    #[serde(default = "default_delay_ms")]
+    delay_ms: f64,
+    #[serde(default)]
+    reverb_mix: f64,
+    #[serde(default = "default_tempo_ratio")]
+    tempo_ratio: f64,
+    #[serde(default = "default_preserve_pitch")]
+    preserve_pitch: bool,
+    #[serde(default)]
+    pitch_semitones: i32,
+}
+
+fn default_lpf_hz() -> f64 { 20000.0 }
+fn default_loudness_lufs() -> f64 { -14.0 }
+fn default_delay_ms() -> f64 { 250.0 }
+fn default_tempo_ratio() -> f64 { 1.0 }
+fn default_preserve_pitch() -> bool { true }
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(tag = "action", rename_all = "camelCase")]
+enum Action {
+    Init,
+    Exit,
+    SaveSettings { settings: Value },
+    LoadSettings,
+    DefaultCustomPlatformSettings,
+    Browse { path: Option<String>, context: Option<String> },
+    Browser { url: String },
+    OpenSettingsFolder,
+    OpenFolder { path: PathBuf },
+    OpenFile { path: PathBuf },
+    RevealFile { path: PathBuf },
+    #[serde(rename_all = "camelCase")]
+    ConvertAudio { path: PathBuf, format: String, delete_original: bool },
+    EditPickFile,
+    EditLoad { path: PathBuf },
+    #[serde(rename_all = "camelCase")]
+    EditAnalyzeKey { path: PathBuf, clip_id: String },
+    #[serde(rename_all = "camelCase")]
+    EditExport {
+        path: PathBuf,
+        start_sec: f64,
+        end_sec: f64,
+        fade_in_sec: f64,
+        fade_out_sec: f64,
+        gain_db: f64,
+        normalize: bool,
+        format: String,
+        overwrite: bool,
+    },
+    #[serde(rename_all = "camelCase")]
+    EditMixdown {
+        clips: Vec<MixdownClip>,
+        format: String,
+        normalize: bool,
+    },
+    EditListProjects,
+    #[serde(rename_all = "camelCase")]
+    EditCreateProject { name: String, copy_audio: bool },
+    EditLoadProject { id: String },
+    EditSaveProject { project: Value },
+    EditRenameProject { id: String, name: String },
+    EditDeleteProject { id: String },
+    #[serde(rename_all = "camelCase")]
+    EditImportAudio { project_id: String, path: PathBuf, copy_audio: bool },
+    DeleteFiles { paths: Vec<String> },
+    GetLog,
+    GeneratePlaylist { paths: Vec<String> },
+
+    LoadPlatforms,
+    StartTagging { config: TaggerConfigs, playlist: Option<UIPlaylist> },
+    StopTagging,
+    ConfigCallback { config: Value, platform: String, id: String },
+    RepoManifest,
+    #[serde(rename_all = "camelCase")]
+    InstallPlatform { id: String, version: String, is_native: bool },
+
+    Waveform { path: PathBuf },
+    PlayerLoad { path: PathBuf },
+    PlayerPlay, 
+    PlayerPause,
+    PlayerSeek { pos: u64 },
+    PlayerVolume { volume: f32 },
+    PlayerStop,
+
+    QuickTagLoad { path: Option<String>, playlist: Option<UIPlaylist>, recursive: Option<bool>, separators: TagSeparators, limit: Option<bool> },
+    QuickTagSave { changes: TagChanges },
+    QuickTagFolder { path: Option<String>, subdir: Option<String> },
+
+    #[serde(rename_all = "camelCase")]
+    SpotifyAuthorize { client_id: String, client_secret: String },
+    SpotifyAuthorized,
+
+    TagEditorFolder { path: Option<String>, subdir: Option<String>, recursive: Option<bool>  },
+    TagEditorLoad { path: PathBuf },
+    TagEditorSave { changes: TagChanges },
+
+    RenamerSyntaxHighlight { template: String },
+    RenamerAutocomplete { template: String },
+    RenamerPreview { config: RenamerConfig, #[serde(default)] files: Option<Vec<PathBuf>> },
+    RenamerStart { config: RenamerConfig, #[serde(default)] files: Option<Vec<PathBuf>> },
+
+    FolderBrowser { path: PathBuf, child: String, base: bool },
+
+    ManualTag { config: TaggerConfig, path: PathBuf },
+    ManualTagApply { matches: Vec<TrackMatch>, path: PathBuf, config: TaggerConfig },
+
+    LoudnessStart { config: LoudnessConfig, #[serde(default)] files: Option<Vec<PathBuf>> },
+    LoudnessStop,
+
+    ConverterStart { config: crate::ConverterConfig, #[serde(default)] files: Option<Vec<PathBuf>> },
+    ConverterStop,
+
+    AnalyzerStart { config: crate::analyzer::AnalyzerConfig, #[serde(default)] files: Option<Vec<PathBuf>> },
+    AnalyzerStop,
+
+    StreamStatus,
+    #[serde(rename_all = "camelCase")]
+    StreamConfigure { platform: Platform, client_id: String, client_secret: Option<String>, api_key: Option<String> },
+    StreamLogin { platform: Platform },
+    StreamLoginCancel { platform: Platform },
+    StreamLogout { platform: Platform },
+    StreamLibrary { platform: Platform },
+    StreamTracks { platform: Platform, kind: CollectionKind, id: String, cursor: Option<String> },
+    StreamArtist { platform: Platform, id: String },
+    /// `cursor`: next page of tracks
+    StreamSearch { platform: Platform, query: String, cursor: Option<String> },
+    StreamMatch { track: StreamTrack, targets: Vec<Platform> },
+    /// Spotify Connect playback
+    StreamPlayer { player: PlayerCommand },
+    /// TIDAL stream playback manifest
+    #[serde(rename_all = "camelCase")]
+    StreamTidalPlay { track_id: String, audio_quality: Option<String> },
+    /// Direct audio stream URL resolution (Beatport preview / Bandcamp stream)
+    #[serde(rename_all = "camelCase")]
+    StreamAudioPlay { platform: Platform, track_id: String, url: String },
+    /// Download a stream track to disk
+    #[serde(rename_all = "camelCase")]
+    StreamDownload { track: StreamTrack, output_dir: String, template: String, tidal_quality: Option<String>, convert_format: Option<String> },
+}
+
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", tag = "type")]
+enum TaggerConfigs {
+    AutoTagger(TaggerConfig), 
+    AudioFeatures(AudioFeaturesConfig)
+}
+
+impl TaggerConfigs {
+    // Print to log for later easier debug
+    pub fn debug_print(&self) {
+        match self {
+            TaggerConfigs::AutoTagger(c) => {
+                let mut c = c.clone();
+                // don't leak secrets
+                c.custom = HashMap::new().into();
+                c.spotify = None;
+                info!("AutoTagger config: {:?}", c);
+            },
+            TaggerConfigs::AudioFeatures(c) => {
+                info!("AudioFeatures Config: {:?}", c);
+            }
+        }
+    }
+}
+
+// Shared variables in socket
+struct SocketContext {
+    player: AudioPlayer,
+    spotify: Option<Spotify>,
+    start_context: StartContext
+} 
+
+impl SocketContext {
+    pub fn new(start_context: StartContext) -> SocketContext {
+        SocketContext {
+            player: AudioPlayer::new(),
+            spotify: None,
+            start_context
+        }
+    }
+}
+
+
+/// System user directories
+#[derive(Serialize, Default)]
+#[serde(rename_all = "camelCase")]
+struct SystemDirs {
+    music: Option<PathBuf>,
+    downloads: Option<PathBuf>,
+    documents: Option<PathBuf>,
+    desktop: Option<PathBuf>,
+}
+
+/// Reply to init call
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct InitData {
+    action: &'static str,
+    version: &'static str,
+    os: &'static str,
+    arch: &'static str,
+    custom_platform_compat: i32,
+    start_context: StartContext,
+    renamer_docs: FullDocs,
+    commit: &'static str,
+    work_dir: PathBuf,
+    data_dir: PathBuf,
+    system_dirs: SystemDirs,
+}
+
+impl InitData {
+    /// Create new default instance
+    pub fn new(start_context: StartContext) -> InitData {
+        let user_dirs = directories::UserDirs::new();
+        let system_dirs = SystemDirs {
+            music: user_dirs.as_ref().and_then(|d| d.audio_dir().map(|p| p.to_path_buf())),
+            downloads: user_dirs.as_ref().and_then(|d| d.download_dir().map(|p| p.to_path_buf())),
+            documents: user_dirs.as_ref().and_then(|d| d.document_dir().map(|p| p.to_path_buf())),
+            desktop: user_dirs.as_ref().and_then(|d| d.desktop_dir().map(|p| p.to_path_buf())),
+        };
+        InitData {
+            action: "init",
+            version: waxlab_shared::VERSION,
+            os: std::env::consts::OS,
+            arch: std::env::consts::ARCH,
+            custom_platform_compat: waxlab_tagger::custom::CUSTOM_PLATFORM_COMPATIBILITY,
+            start_context,
+            renamer_docs: FullDocs::get().html(),
+            commit: COMMIT,
+            work_dir: std::env::current_dir().unwrap_or_default(),
+            data_dir: Settings::get_folder().unwrap_or_default(),
+            system_dirs,
+        }
+    }
+}
+
+pub(crate) async fn handle_ws_connection(mut websocket: WebSocket, context: StartContext) -> Result<(), Error> {
+    let mut context = SocketContext::new(context);
+    
+    while let Some(message) = websocket.recv().await {
+        match message {
+            Ok(msg) => {
+                match msg.to_text() {
+                    Ok(text) => {
+                        // Handle the WS message
+                        match handle_message(text, &mut websocket, &mut context).await {
+                            Ok(_) => {},
+                            Err(err) => {
+                                // Send error to UI
+                                error!("Websocket: {:?}, Data: {}", err, text);
+                                send_socket(&mut websocket, json!({
+                                    "action": "error",
+                                    "message": &format!("{}", err)
+                                })).await.ok();
+                            }
+                        }
+                    },
+                    Err(e) => warn!("WebSocket Message is not text: {e}"),
+                }
+            }
+
+            Err(e) => {
+                warn!("WebSocket error: {e}");
+            }
+        }
+    
+    }
+
+    Ok(())
+}
+
+/// Stream error event, `needsLogin` when the platform got disconnected by the error
+fn stream_error(platform: Platform, context: &str, error: Error) -> Value {
+    warn!("Stream {} {context}: {error}", platform.id());
+    json!({
+        "action": "streamError",
+        "platform": platform,
+        "context": context,
+        "message": error.to_string(),
+        "needsLogin": !waxlab_stream::is_connected(platform),
+    })
+}
+
+/// Serialize and send to socket with warning intercept
+async fn send_socket<D: Serialize>(ws: &mut WebSocket, json: D) -> Result<(), Error> {
+    match send_socket_inner(ws, json).await {
+        Ok(_) => Ok(()),
+        Err(e) => {
+            warn!("Failed sending to socket: {e}");
+            Err(e)
+        },
+    }
+}
+
+/// Serialize and send to socket
+async fn send_socket_inner<D: Serialize>(ws: &mut WebSocket, json: D) -> Result<(), Error> {
+    ws.send(Message::from(serde_json::to_string(&json)?)).await?;
+    Ok(())
+}
+
+async fn handle_message(text: &str, websocket: &mut WebSocket, context: &mut SocketContext) -> Result<(), Error> {
+    // Parse JSON
+    let action: Action = serde_json::from_str(text)?;
+    match action {
+        // Get initial info
+        Action::Init => {
+            send_socket(websocket, InitData::new(context.start_context.clone())).await.ok();
+        },
+        Action::Exit => std::process::exit(0),
+        Action::SaveSettings { settings } => Settings::from_ui(&settings).save()?,
+        Action::LoadSettings => match Settings::load() {
+            Ok(settings) => {
+                send_socket(websocket, json!({
+                    "action": "loadSettings",
+                    "settings": settings.ui
+                })).await.ok();
+            }
+            // Ignore settings if they don't exist (might be initial load)
+            Err(e) => error!("Failed loading settings, using defaults. {}", e)
+        },
+        // Get the default custom platform options
+        Action::DefaultCustomPlatformSettings => {
+            send_socket(websocket, json!({
+                "action": "defaultCustomPlatformSettings",
+                "custom": TaggerConfig::custom_default().custom
+            })).await.ok();
+        }
+        // Browse for folder
+        Action::Browse { path, context } => {
+            let mut initial = path.unwrap_or(".".to_string());
+            if initial.is_empty() || !Path::new(&initial).exists() {
+                initial = ".".to_string()
+            }
+            if let Some(path) = tinyfiledialogs::select_folder_dialog("Select path", &initial) {
+                send_socket(websocket, json!({
+                    "action": "browse",
+                    "path": path,
+                    "context": context
+                })).await.ok();
+            }
+        },
+        // Get 1t Log
+        Action::GetLog => {
+            log::logger().flush();
+            let log = std::fs::read_to_string(&Settings::get_folder()?.join("onetagger.log"))?;
+            send_socket(websocket, json!({
+                "action": "log",
+                "log": log
+            })).await.ok();
+        },
+        // Open URL in external browser
+        Action::Browser { url } => { webbrowser::open(&url)?; },
+        Action::OpenSettingsFolder => opener::open(Settings::get_folder()?.to_str().unwrap())?,
+        Action::OpenFolder { path } => { opener::open(&path).ok(); },
+        Action::OpenFile { path } => { opener::open(&path).ok(); },
+        Action::RevealFile { path } => {
+            #[cfg(target_os = "macos")]
+            {
+                std::process::Command::new("open").arg("-R").arg(&path).spawn().ok();
+            }
+            #[cfg(target_os = "windows")]
+            {
+                std::process::Command::new("explorer").arg("/select,").arg(&path).spawn().ok();
+            }
+            #[cfg(not(any(target_os = "macos", target_os = "windows")))]
+            {
+                if let Some(parent) = path.parent() {
+                    opener::open(parent).ok();
+                }
+            }
+        },
+        Action::ConvertAudio { path, format, delete_original } => {
+            let result = tokio::task::spawn_blocking(move || {
+                crate::convert_audio_file(&path, &format, if delete_original { Some(true) } else { None })
+            }).await.unwrap();
+
+            match result {
+                Ok(output_path) => {
+                    send_socket(websocket, json!({
+                        "action": "convertAudioDone",
+                        "status": "ok",
+                        "outputPath": output_path
+                    })).await.ok();
+                },
+                Err(e) => {
+                    send_socket(websocket, json!({
+                        "action": "convertAudioDone",
+                        "status": "error",
+                        "error": e.to_string()
+                    })).await.ok();
+                }
+            }
+        },
+        Action::EditPickFile => {
+            use std::sync::atomic::{AtomicBool, Ordering};
+            static PICKING_FILE: AtomicBool = AtomicBool::new(false);
+            if PICKING_FILE.compare_exchange(false, true, Ordering::SeqCst, Ordering::SeqCst).is_ok() {
+                let picked = tokio::task::spawn_blocking(|| {
+                    tinyfiledialogs::open_file_dialog(
+                        "Open audio file",
+                        "",
+                        Some((&["*.mp3", "*.flac", "*.wav", "*.aiff", "*.aif", "*.m4a", "*.ogg"], "Audio files")),
+                    )
+                }).await.unwrap_or(None);
+                PICKING_FILE.store(false, Ordering::SeqCst);
+                send_socket(websocket, json!({
+                    "action": "editFilePicked",
+                    "path": picked
+                })).await.ok();
+            }
+        },
+        Action::EditLoad { path } => {
+            let p = path.clone();
+            let info = tokio::task::spawn_blocking(move || {
+                QuickTagFile::from_path(&p, &TagSeparators::default()).ok()
+            }).await.unwrap_or(None);
+            send_socket(websocket, json!({
+                "action": "editLoaded",
+                "path": path,
+                "meta": info
+            })).await.ok();
+        },
+        Action::EditAnalyzeKey { path, clip_id } => {
+            let res = tokio::task::spawn_blocking(move || {
+                let cfg = crate::analyzer::AnalyzerConfig {
+                    path: None,
+                    subfolders: false,
+                    analyze_bpm: false,
+                    analyze_key: true,
+                    key_format: "camelot".to_string(),
+                    overwrite_bpm: false,
+                    overwrite_key: false,
+                    dry_run: true,
+                    round_bpm: true,
+                };
+                crate::analyzer::analyze_file(&path, &cfg)
+            }).await.unwrap_or_else(|e| crate::analyzer::AnalyzerFileResult {
+                path: PathBuf::new(),
+                state: "failed".to_string(),
+                bpm: None,
+                key: None,
+                camelot: None,
+                open_key: None,
+                standard_key: None,
+                confidence: None,
+                error: Some(e.to_string()),
+            });
+            send_socket(websocket, json!({
+                "action": "editKeyAnalyzed",
+                "clipId": clip_id,
+                "camelot": res.camelot,
+                "openKey": res.open_key,
+                "standardKey": res.standard_key,
+                "confidence": res.confidence,
+                "error": res.error,
+            })).await.ok();
+        },
+        Action::EditExport { path, start_sec, end_sec, fade_in_sec, fade_out_sec, gain_db, normalize, format, overwrite } => {
+            let result = tokio::task::spawn_blocking(move || -> Result<PathBuf, Error> {
+                let ffmpeg = crate::find_ffmpeg().ok_or_else(|| anyhow!("ffmpeg not found"))?;
+                let src_ext = path.extension().and_then(|e| e.to_str()).unwrap_or("wav").to_lowercase();
+                let target_fmt = if format == "same" {
+                    match src_ext.as_str() {
+                        "mp3" => "mp3_320",
+                        "flac" => "flac",
+                        "wav" => "wav",
+                        "aiff" | "aif" => "aiff",
+                        "m4a" | "mp4" => "m4a_256",
+                        "ogg" => "ogg",
+                        _ => "wav",
+                    }
+                } else {
+                    format.as_str()
+                };
+                let (ext, codec_args): (&str, Vec<&str>) = match target_fmt {
+                    "mp3_320" => ("mp3", vec!["-vn", "-c:a", "libmp3lame", "-b:a", "320k", "-id3v2_version", "3"]),
+                    "mp3_v0" => ("mp3", vec!["-vn", "-c:a", "libmp3lame", "-q:a", "0", "-id3v2_version", "3"]),
+                    "flac" => ("flac", vec!["-vn", "-c:a", "flac"]),
+                    "m4a_256" => ("m4a", vec!["-vn", "-c:a", "aac", "-b:a", "256k"]),
+                    "wav" => ("wav", vec!["-vn", "-c:a", "pcm_s16le"]),
+                    "aiff" => ("aiff", vec!["-vn", "-c:a", "pcm_s16be"]),
+                    "ogg" => ("ogg", vec!["-vn", "-c:a", "libvorbis", "-q:a", "8"]),
+                    other => return Err(anyhow!("Unsupported format: {other}")),
+                };
+
+                let parent = path.parent().ok_or_else(|| anyhow!("Invalid file path"))?;
+                let stem = path.file_stem().and_then(|s| s.to_str()).ok_or_else(|| anyhow!("Invalid file name"))?;
+
+                let (final_out, tmp_out) = if overwrite && src_ext == ext {
+                    let tmp = parent.join(format!(".{stem}.edit-tmp.{ext}"));
+                    (path.clone(), Some(tmp))
+                } else {
+                    let mut out = parent.join(format!("{stem} (edit).{ext}"));
+                    if out.exists() && !overwrite {
+                        for i in 2..1000 {
+                            let cand = parent.join(format!("{stem} (edit {i}).{ext}"));
+                            if !cand.exists() {
+                                out = cand;
+                                break;
+                            }
+                        }
+                    }
+                    (out, None)
+                };
+                let write_target = tmp_out.as_ref().unwrap_or(&final_out);
+
+                let clip_dur = (end_sec - start_sec).max(0.05);
+                let mut filters: Vec<String> = Vec::new();
+                if gain_db.abs() > 0.05 {
+                    filters.push(format!("volume={:.2}dB", gain_db));
+                }
+                if fade_in_sec > 0.01 {
+                    let d = fade_in_sec.min(clip_dur);
+                    filters.push(format!("afade=t=in:st=0:d={:.3}", d));
+                }
+                if fade_out_sec > 0.01 && clip_dur > fade_out_sec {
+                    let st = (clip_dur - fade_out_sec).max(0.0);
+                    filters.push(format!("afade=t=out:st={:.3}:d={:.3}", st, fade_out_sec));
+                }
+                if normalize {
+                    filters.push("loudnorm=I=-14:TP=-1.0:LRA=11".to_string());
+                }
+
+                let mut cmd = std::process::Command::new(ffmpeg);
+                cmd.arg("-y").arg("-v").arg("error")
+                    .arg("-ss").arg(format!("{:.4}", start_sec.max(0.0)))
+                    .arg("-to").arg(format!("{:.4}", end_sec.max(0.05)))
+                    .arg("-i").arg(&path)
+                    .arg("-map_metadata").arg("0");
+                if !filters.is_empty() {
+                    cmd.arg("-af").arg(filters.join(","));
+                }
+                for a in codec_args {
+                    cmd.arg(a);
+                }
+                cmd.arg(write_target);
+
+                let out = cmd.output()?;
+                if !out.status.success() {
+                    if let Some(t) = &tmp_out {
+                        let _ = std::fs::remove_file(t);
+                    }
+                    let err = String::from_utf8_lossy(&out.stderr).trim().to_string();
+                    return Err(anyhow!(if err.is_empty() { "ffmpeg export failed".to_string() } else { err }));
+                }
+
+                if let Err(e) = crate::copy_tags_and_art(&path, write_target) {
+                    warn!("Failed copying tags/art on edit export: {e}");
+                }
+                if let Some(t) = tmp_out {
+                    std::fs::rename(&t, &final_out)?;
+                }
+                Ok(final_out)
+            }).await.unwrap();
+
+            match result {
+                Ok(output_path) => {
+                    send_socket(websocket, json!({
+                        "action": "editExportDone",
+                        "status": "ok",
+                        "outputPath": output_path
+                    })).await.ok();
+                },
+                Err(e) => {
+                    send_socket(websocket, json!({
+                        "action": "editExportDone",
+                        "status": "error",
+                        "error": e.to_string()
+                    })).await.ok();
+                }
+            }
+        },
+        Action::EditMixdown { clips, format, normalize } => {
+            if clips.is_empty() {
+                send_socket(websocket, json!({
+                    "action": "editMixdownDone",
+                    "status": "error",
+                    "error": "No active clips to export"
+                })).await.ok();
+                return Ok(());
+            }
+
+            let (ext, codec_args): (&str, Vec<&str>) = match format.as_str() {
+                "mp3_320" => ("mp3", vec!["-vn", "-c:a", "libmp3lame", "-b:a", "320k", "-id3v2_version", "3"]),
+                "mp3_v0" => ("mp3", vec!["-vn", "-c:a", "libmp3lame", "-q:a", "0", "-id3v2_version", "3"]),
+                "flac" => ("flac", vec!["-vn", "-c:a", "flac"]),
+                "m4a_256" => ("m4a", vec!["-vn", "-c:a", "aac", "-b:a", "256k"]),
+                "wav" => ("wav", vec!["-vn", "-c:a", "pcm_s16le"]),
+                "aiff" => ("aiff", vec!["-vn", "-c:a", "pcm_s16be"]),
+                _ => ("wav", vec!["-vn", "-c:a", "pcm_s16le"]),
+            };
+
+            let default_dir = clips[0].path.parent().map(|p| p.to_string_lossy().to_string()).unwrap_or_default();
+            let default_name = format!("mixdown.{ext}");
+            let save_path = tokio::task::spawn_blocking(move || {
+                tinyfiledialogs::save_file_dialog_with_filter(
+                    "Export Mixdown",
+                    &PathBuf::from(default_dir).join(default_name).to_string_lossy(),
+                    &[ext],
+                    &format!("{} audio", ext.to_uppercase()),
+                )
+            }).await.unwrap_or(None);
+
+            let Some(mut out_path_str) = save_path else {
+                send_socket(websocket, json!({
+                    "action": "editMixdownDone",
+                    "status": "cancelled"
+                })).await.ok();
+                return Ok(());
+            };
+            if !out_path_str.to_lowercase().ends_with(&format!(".{ext}")) {
+                out_path_str.push_str(&format!(".{ext}"));
+            }
+            let out_path = PathBuf::from(out_path_str);
+
+            let result = tokio::task::spawn_blocking(move || -> Result<PathBuf, Error> {
+                let ffmpeg = crate::find_ffmpeg().ok_or_else(|| anyhow!("ffmpeg not found"))?;
+                let mut cmd = std::process::Command::new(ffmpeg);
+                cmd.arg("-y").arg("-v").arg("error");
+
+                let mut filter_parts = Vec::new();
+                let mut mix_inputs = String::new();
+
+                for (i, c) in clips.iter().enumerate() {
+                    cmd.arg("-i").arg(&c.path);
+                    let ratio = c.tempo_ratio.clamp(0.25, 4.0);
+                    let dur = ((c.trim_end - c.trim_start) / ratio).max(0.05);
+                    let mut chain = format!("[{i}:a]atrim=start={:.4}:end={:.4},asetpts=PTS-STARTPTS", c.trim_start.max(0.0), c.trim_end.max(0.05));
+                    let st = c.pitch_semitones.clamp(-12, 12);
+                    if st != 0 {
+                        let p = 2.0f64.powf(st as f64 / 12.0);
+                        let rate_mult = if c.preserve_pitch { p } else { ratio * p };
+                        let tempo_comp = if c.preserve_pitch { ratio / p } else { 1.0 / p };
+                        chain.push_str(&format!(",aresample=44100,asetrate=44100*{rate_mult:.6},aresample=44100"));
+                        crate::append_atempo_chain(&mut chain, tempo_comp);
+                    } else if (ratio - 1.0).abs() > 0.002 {
+                        if c.preserve_pitch {
+                            crate::append_atempo_chain(&mut chain, ratio);
+                        } else {
+                            chain.push_str(&format!(",aresample=44100,asetrate=44100*{ratio:.5},aresample=44100"));
+                        }
+                    }
+                    if c.hpf_hz > 25.0 {
+                        chain.push_str(&format!(",highpass=f={:.1}", c.hpf_hz.clamp(20.0, 4000.0)));
+                    }
+                    if c.lpf_hz > 100.0 && c.lpf_hz < 19500.0 {
+                        chain.push_str(&format!(",lowpass=f={:.1}", c.lpf_hz.clamp(200.0, 20000.0)));
+                    }
+                    if c.eq_low_db.abs() > 0.1 {
+                        chain.push_str(&format!(",bass=g={:.2}:f=200", c.eq_low_db.clamp(-12.0, 12.0)));
+                    }
+                    if c.eq_mid_db.abs() > 0.1 {
+                        chain.push_str(&format!(",equalizer=f=1000:t=q:w=0.9:g={:.2}", c.eq_mid_db.clamp(-12.0, 12.0)));
+                    }
+                    if c.eq_high_db.abs() > 0.1 {
+                        chain.push_str(&format!(",treble=g={:.2}:f=3500", c.eq_high_db.clamp(-12.0, 12.0)));
+                    }
+                    if c.comp {
+                        chain.push_str(",acompressor=threshold=-18dB:ratio=4:attack=5:release=80");
+                    }
+                    if c.delay_mix > 0.02 {
+                        let d_ms = c.delay_ms.clamp(60.0, 900.0);
+                        let decay = (0.35 * c.delay_mix.clamp(0.0, 0.9)).clamp(0.05, 0.7);
+                        chain.push_str(&format!(",aecho=0.85:0.8:{d_ms:.0}:{decay:.2}"));
+                    }
+                    if c.reverb_mix > 0.02 {
+                        let d1 = (0.42 * c.reverb_mix.clamp(0.0, 0.9)).clamp(0.05, 0.6);
+                        let d2 = (0.30 * c.reverb_mix.clamp(0.0, 0.9)).clamp(0.04, 0.5);
+                        let d3 = (0.20 * c.reverb_mix.clamp(0.0, 0.9)).clamp(0.03, 0.4);
+                        chain.push_str(&format!(",aecho=0.85:0.88:55|115|205:{d1:.2}|{d2:.2}|{d3:.2}"));
+                    }
+                    if c.normalize {
+                        let target_i = c.loudness_lufs.clamp(-30.0, -5.0);
+                        chain.push_str(&format!(",loudnorm=I={target_i:.1}:TP=-1.0:LRA=11"));
+                    }
+                    if c.gain_db.abs() > 0.05 {
+                        chain.push_str(&format!(",volume={:.2}dB", c.gain_db));
+                    }
+                    if c.pan.abs() > 0.02 {
+                        let p = c.pan.clamp(-1.0, 1.0);
+                        let l = ((1.0 - p) * 0.5).clamp(0.0, 1.0) * 2.0_f64.min(2.0);
+                        let r = ((1.0 + p) * 0.5).clamp(0.0, 1.0) * 2.0_f64.min(2.0);
+                        chain.push_str(&format!(",pan=stereo|c0={l:.3}*c0|c1={r:.3}*c1"));
+                    }
+                    if c.fade_in > 0.01 {
+                        let d = c.fade_in.min(dur);
+                        chain.push_str(&format!(",afade=t=in:st=0:d={d:.3}"));
+                    }
+                    if c.fade_out > 0.01 && dur > c.fade_out {
+                        let st = (dur - c.fade_out).max(0.0);
+                        chain.push_str(&format!(",afade=t=out:st={st:.3}:d={:.3}", c.fade_out));
+                    }
+                    let delay_ms = (c.timeline_start.max(0.0) * 1000.0).round() as u64;
+                    if delay_ms > 0 {
+                        chain.push_str(&format!(",adelay={delay_ms}|{delay_ms}"));
+                    }
+                    chain.push_str(&format!("[c{i}]"));
+                    filter_parts.push(chain);
+                    mix_inputs.push_str(&format!("[c{i}]"));
+                }
+
+                let mut mix_chain = if clips.len() == 1 {
+                    if normalize {
+                        "[c0]loudnorm=I=-14:TP=-1.0:LRA=11[out]".to_string()
+                    } else {
+                        "[c0]anull[out]".to_string()
+                    }
+                } else {
+                    let mut m = format!("{mix_inputs}amix=inputs={}:duration=longest:normalize=0", clips.len());
+                    if normalize {
+                        m.push_str(",loudnorm=I=-14:TP=-1.0:LRA=11");
+                    }
+                    m.push_str("[out]");
+                    m
+                };
+                filter_parts.push(std::mem::take(&mut mix_chain));
+
+                cmd.arg("-filter_complex").arg(filter_parts.join(";"))
+                    .arg("-map").arg("[out]");
+                for a in codec_args {
+                    cmd.arg(a);
+                }
+                cmd.arg(&out_path);
+
+                let out = cmd.output()?;
+                if !out.status.success() {
+                    let err = String::from_utf8_lossy(&out.stderr).trim().to_string();
+                    return Err(anyhow!(if err.is_empty() { "ffmpeg mixdown failed".to_string() } else { err }));
+                }
+                Ok(out_path)
+            }).await.unwrap();
+
+            match result {
+                Ok(output_path) => {
+                    send_socket(websocket, json!({
+                        "action": "editMixdownDone",
+                        "status": "ok",
+                        "outputPath": output_path
+                    })).await.ok();
+                },
+                Err(e) => {
+                    send_socket(websocket, json!({
+                        "action": "editMixdownDone",
+                        "status": "error",
+                        "error": e.to_string()
+                    })).await.ok();
+                }
+            }
+        },
+        Action::EditListProjects => {
+            let projects = list_edit_projects()?;
+            send_socket(websocket, json!({
+                "action": "editProjectsList",
+                "projects": projects
+            })).await.ok();
+        },
+        Action::EditCreateProject { name, copy_audio } => {
+            let root = edit_projects_root()?;
+            let now = std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map(|d| d.as_millis() as u64)
+                .unwrap_or(0);
+            let slug: String = name
+                .chars()
+                .map(|c| if c.is_ascii_alphanumeric() { c.to_ascii_lowercase() } else { '_' })
+                .collect::<String>()
+                .trim_matches('_')
+                .to_string();
+            let id = if slug.is_empty() {
+                format!("project_{now}")
+            } else {
+                format!("{}_{now}", &slug[..slug.len().min(28)])
+            };
+            let proj_dir = root.join(&id);
+            std::fs::create_dir_all(&proj_dir)?;
+            if copy_audio {
+                std::fs::create_dir_all(proj_dir.join("audio"))?;
+            }
+            let project = json!({
+                "id": id,
+                "name": if name.trim().is_empty() { "Untitled Project" } else { name.trim() },
+                "copyAudio": copy_audio,
+                "createdAt": now,
+                "updatedAt": now,
+                "bpm": 120,
+                "gridDiv": 1,
+                "snapToGrid": true,
+                "loopEnabled": false,
+                "tracks": [
+                    { "id": format!("tr_{now}_1"), "name": "Audio 1", "color": "#ff9d00", "muted": false, "solo": false, "volumeDb": 0, "pan": 0 },
+                    { "id": format!("tr_{now}_2"), "name": "Audio 2", "color": "#00d2ff", "muted": false, "solo": false, "volumeDb": 0, "pan": 0 }
+                ],
+                "clips": []
+            });
+            std::fs::write(proj_dir.join("project.json"), serde_json::to_string_pretty(&project)?)?;
+            send_socket(websocket, json!({
+                "action": "editProjectLoaded",
+                "project": project
+            })).await.ok();
+        },
+        Action::EditLoadProject { id } => {
+            let file = edit_projects_root()?.join(&id).join("project.json");
+            let raw = std::fs::read_to_string(&file)?;
+            let project: Value = serde_json::from_str(&raw)?;
+            send_socket(websocket, json!({
+                "action": "editProjectLoaded",
+                "project": project
+            })).await.ok();
+        },
+        Action::EditSaveProject { mut project } => {
+            let id = project.get("id").and_then(|v| v.as_str()).ok_or_else(|| anyhow!("Missing project id"))?.to_string();
+            let now = std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map(|d| d.as_millis() as u64)
+                .unwrap_or(0);
+            if let Some(obj) = project.as_object_mut() {
+                obj.insert("updatedAt".to_string(), json!(now));
+            }
+            let proj_dir = edit_projects_root()?.join(&id);
+            std::fs::create_dir_all(&proj_dir)?;
+            std::fs::write(proj_dir.join("project.json"), serde_json::to_string_pretty(&project)?)?;
+            send_socket(websocket, json!({
+                "action": "editProjectSaved",
+                "id": id,
+                "updatedAt": now
+            })).await.ok();
+        },
+        Action::EditRenameProject { id, name } => {
+            let clean = name.trim();
+            if !clean.is_empty() {
+                let file = edit_projects_root()?.join(&id).join("project.json");
+                if file.exists() {
+                    let raw = std::fs::read_to_string(&file)?;
+                    let mut project: Value = serde_json::from_str(&raw)?;
+                    let now = std::time::SystemTime::now()
+                        .duration_since(std::time::UNIX_EPOCH)
+                        .map(|d| d.as_millis() as u64)
+                        .unwrap_or(0);
+                    if let Some(obj) = project.as_object_mut() {
+                        obj.insert("name".to_string(), json!(clean));
+                        obj.insert("updatedAt".to_string(), json!(now));
+                    }
+                    std::fs::write(&file, serde_json::to_string_pretty(&project)?)?;
+                }
+            }
+            let projects = list_edit_projects()?;
+            send_socket(websocket, json!({
+                "action": "editProjectsList",
+                "projects": projects
+            })).await.ok();
+        },
+        Action::EditDeleteProject { id } => {
+            let proj_dir = edit_projects_root()?.join(&id);
+            if proj_dir.exists() {
+                std::fs::remove_dir_all(&proj_dir)?;
+            }
+            let projects = list_edit_projects()?;
+            send_socket(websocket, json!({
+                "action": "editProjectsList",
+                "projects": projects
+            })).await.ok();
+        },
+        Action::EditImportAudio { project_id, path, copy_audio } => {
+            let original = path.to_string_lossy().to_string();
+            let final_path = if copy_audio {
+                let audio_dir = edit_projects_root()?.join(&project_id).join("audio");
+                std::fs::create_dir_all(&audio_dir)?;
+                if path.starts_with(&audio_dir) {
+                    path.clone()
+                } else {
+                    let fname = path.file_name().and_then(|n| n.to_str()).unwrap_or("audio");
+                    let stem = path.file_stem().and_then(|s| s.to_str()).unwrap_or("audio");
+                    let ext = path.extension().and_then(|e| e.to_str()).unwrap_or("");
+                    let mut dest = audio_dir.join(fname);
+                    let src_len = std::fs::metadata(&path).map(|m| m.len()).ok();
+                    if dest.exists() {
+                        let dst_len = std::fs::metadata(&dest).map(|m| m.len()).ok();
+                        if src_len != dst_len {
+                            let mut idx = 1usize;
+                            loop {
+                                let candidate = if ext.is_empty() {
+                                    format!("{stem}_{idx}")
+                                } else {
+                                    format!("{stem}_{idx}.{ext}")
+                                };
+                                dest = audio_dir.join(candidate);
+                                if !dest.exists() { break; }
+                                idx += 1;
+                            }
+                        }
+                    }
+                    if !dest.exists() {
+                        std::fs::copy(&path, &dest)?;
+                    }
+                    dest
+                }
+            } else {
+                path.clone()
+            };
+            send_socket(websocket, json!({
+                "action": "editAudioImported",
+                "originalPath": original,
+                "path": final_path
+            })).await.ok();
+        },
+        Action::DeleteFiles { paths } => { trash::delete_all(&paths)?; },
+
+        Action::GeneratePlaylist { paths } => {
+            let playlist = waxlab_playlist::create_m3u_playlist(&paths.into_iter().map(|i| i.into()).collect::<Vec<_>>());
+            if let Some(path) = tinyfiledialogs::save_file_dialog_with_filter(
+                "Save playlist", 
+                &std::env::current_dir()?.to_string_lossy().to_string(), 
+                &["m3u", "m3u8"], 
+                "Save playlist"
+            ) {
+                std::fs::write(&path, playlist)?;
+                send_socket(websocket, json!({
+                    "action": "notify",
+                    "message": format!("Playlist saved to: {path}")
+                })).await.ok();
+            }
+        }
+
+        Action::LoadPlatforms => {
+            let platforms = tokio::task::spawn_blocking(|| {
+                let mut platforms = AUTOTAGGER_PLATFORMS.lock().unwrap();
+                platforms.load_all();
+                platforms.platforms.iter().map(|p| p.info.clone()).collect::<Vec<_>>()
+            }).await?;
+            send_socket(websocket, json!({
+                "action": "loadPlatforms",
+                "platforms": platforms
+            })).await.ok();
+        },
+        Action::ConfigCallback { config, platform, id } => {
+            let platform_clone = platform.clone();
+            let response = tokio::task::spawn_blocking(move || {
+                if let Some(p) = AUTOTAGGER_PLATFORMS.lock().unwrap().get_builder(&platform) {
+                    Some(p.config_callback(&id, config))
+                } else {
+                    None
+                }
+            }).await?;
+            if let Some(r) = response {
+                send_socket(websocket, json!({
+                    "action": "configCallback",
+                    "platform": platform_clone,
+                    "response": r
+                })).await.ok();
+            }
+        }
+        Action::StartTagging { config, playlist } => {
+            config.debug_print();
+
+            // Load playlist
+            let mut files = if let Some(playlist) = playlist {
+                playlist.get_files()?
+            } else { vec![] };
+            let mut file_count = files.len();
+            let mut folder_path = None;
+            let tagger_finished = Arc::new(Mutex::new(None));
+            // Load taggers
+            let (tagger_type, rx) = match config {
+                TaggerConfigs::AutoTagger(c) => {
+                    // Load file list
+                    if files.is_empty() {
+                        let path = c.path.as_ref().map(|p| p.to_owned()).unwrap_or_default();
+                        files = AudioFileInfo::get_file_list(&path, c.include_subfolders);
+                        file_count = files.len();
+                        folder_path = Some(path);
+                    }
+                    let rx = Tagger::tag_files(&c, files, tagger_finished.clone());
+                    ("autoTagger", rx)
+                },
+                TaggerConfigs::AudioFeatures(c) => {
+                    if files.is_empty() {
+                        let path = c.path.as_ref().map(|i| i.to_owned()).unwrap_or_default().to_owned();
+                        files = AudioFileInfo::get_file_list(&path, c.include_subfolders);
+                        folder_path = Some(path);
+                        file_count = files.len();
+                    }
+                    // Authorize spotify
+                    let spotify = context.spotify.as_ref().ok_or(anyhow!("Spotify unauthorized!"))?.to_owned().to_owned();
+                    let rx = AudioFeatures::start_tagging(c.clone(), spotify, files);
+                    ("audioFeatures", rx)
+                },
+            };
+
+            // Start
+            let start = timestamp!();
+            send_socket(websocket, json!({
+                "action": "startTagging",
+                "files": file_count,
+                "type": tagger_type
+            })).await.ok();
+            // Tagging (bridge crossbeam rx off the async runtime so stopTagging isn't stalled)
+            let (async_tx, mut async_rx) = tokio::sync::mpsc::unbounded_channel();
+            tokio::task::spawn_blocking(move || {
+                for status in rx {
+                    if async_tx.send(status).is_err() {
+                        break;
+                    }
+                }
+            });
+            while let Some(status) = async_rx.recv().await {
+                send_socket(websocket, json!({
+                    "action": "taggingProgress",
+                    "status": status
+                })).await.ok();
+            }
+            info!("Tagging finished, took: {} seconds.", (timestamp!() - start) / 1000);
+            // Done
+            send_socket(websocket, json!({
+                "action": "taggingDone",
+                "path": folder_path,
+                "data": *tagger_finished.lock().unwrap()
+            })).await.ok();
+        },
+        Action::StopTagging => {
+            waxlab_autotag::STOP_TAGGING.store(true, Ordering::SeqCst);
+        },
+        Action::LoudnessStart { config, files } => {
+            info!("Loudness config: {config:?}");
+            let path = config.path.clone();
+            let (rx, total) = match files {
+                Some(list) => Loudness::start_files(config, list),
+                None => Loudness::start(config),
+            };
+            send_socket(websocket, json!({
+                "action": "loudnessStart",
+                "files": total
+            })).await.ok();
+            // Blocking recv would stall the runtime and the `loudnessStop` message on the other socket
+            while let Ok(status) = tokio::task::block_in_place(|| rx.recv()) {
+                send_socket(websocket, json!({
+                    "action": "loudnessProgress",
+                    "status": status
+                })).await.ok();
+            }
+            send_socket(websocket, json!({
+                "action": "loudnessDone",
+                "path": path
+            })).await.ok();
+        },
+        Action::LoudnessStop => Loudness::stop(),
+
+        Action::ConverterStart { config, files } => {
+            use std::sync::atomic::Ordering;
+            CONVERTER_STOP.store(false, Ordering::SeqCst);
+
+            let base_dir = config.path.clone();
+            let list = match files {
+                Some(f) => f,
+                None => match base_dir.as_ref() {
+                    Some(p) => crate::collect_converter_files(p, config.subfolders),
+                    None => Vec::new(),
+                }
+            };
+            let total = list.len();
+            send_socket(websocket, json!({
+                "action": "converterStart",
+                "files": total
+            })).await.ok();
+
+            for file in list {
+                if CONVERTER_STOP.load(Ordering::SeqCst) {
+                    break;
+                }
+                let cfg = config.clone();
+                let base = base_dir.clone();
+                let f = file.clone();
+                let res = tokio::task::spawn_blocking(move || {
+                    crate::convert_audio_with_config(&f, &cfg, base.as_deref())
+                }).await.unwrap_or_else(|e| Err(anyhow::anyhow!("{e}")));
+
+                let status = match res {
+                    Ok((out, true)) => json!({
+                        "path": file,
+                        "outputPath": out,
+                        "state": "skipped"
+                    }),
+                    Ok((out, false)) => json!({
+                        "path": file,
+                        "outputPath": out,
+                        "state": "done"
+                    }),
+                    Err(e) => json!({
+                        "path": file,
+                        "state": "failed",
+                        "error": e.to_string()
+                    }),
+                };
+                send_socket(websocket, json!({
+                    "action": "converterProgress",
+                    "status": status
+                })).await.ok();
+            }
+
+            send_socket(websocket, json!({
+                "action": "converterDone",
+                "stopped": CONVERTER_STOP.load(Ordering::SeqCst)
+            })).await.ok();
+        },
+        Action::ConverterStop => {
+            CONVERTER_STOP.store(true, std::sync::atomic::Ordering::SeqCst);
+        },
+
+        Action::AnalyzerStart { config, files } => {
+            use std::sync::atomic::Ordering;
+            ANALYZER_STOP.store(false, Ordering::SeqCst);
+
+            let list = match files {
+                Some(f) => f,
+                None => match config.path.as_ref() {
+                    Some(p) => crate::collect_converter_files(p, config.subfolders),
+                    None => Vec::new(),
+                }
+            };
+            let total = list.len();
+            send_socket(websocket, json!({
+                "action": "analyzerStart",
+                "files": total
+            })).await.ok();
+
+            for file in list {
+                if ANALYZER_STOP.load(Ordering::SeqCst) {
+                    break;
+                }
+                let cfg = config.clone();
+                let f = file.clone();
+                let status = tokio::task::spawn_blocking(move || {
+                    crate::analyzer::analyze_file(&f, &cfg)
+                }).await.unwrap_or_else(|e| crate::analyzer::AnalyzerFileResult {
+                    path: file,
+                    state: "failed".to_string(),
+                    bpm: None,
+                    key: None,
+                    camelot: None,
+                    open_key: None,
+                    standard_key: None,
+                    confidence: None,
+                    error: Some(e.to_string()),
+                });
+                send_socket(websocket, json!({
+                    "action": "analyzerProgress",
+                    "status": status
+                })).await.ok();
+            }
+
+            send_socket(websocket, json!({
+                "action": "analyzerDone",
+                "stopped": ANALYZER_STOP.load(Ordering::SeqCst)
+            })).await.ok();
+        },
+        Action::AnalyzerStop => {
+            ANALYZER_STOP.store(true, std::sync::atomic::Ordering::SeqCst);
+        },
+
+        // Stream platforms, API calls are blocking. Errors are sent as `streamError` so the UI can recover.
+        Action::StreamStatus => {
+            send_socket(websocket, json!({ "action": "streamStatus", "platforms": waxlab_stream::status() })).await?;
+        },
+        Action::StreamConfigure { platform, client_id, client_secret, api_key } => {
+            // YouTube API key is validated with a request
+            if let Err(e) = tokio::task::block_in_place(|| waxlab_stream::configure(platform, &client_id, client_secret.as_deref(), api_key.as_deref())) {
+                send_socket(websocket, stream_error(platform, "configure", e)).await?;
+            }
+            send_socket(websocket, json!({ "action": "streamStatus", "platforms": waxlab_stream::status() })).await?;
+        },
+        Action::StreamLogin { platform } => {
+            // Waits for browser authorization in background, UI polls `streamStatus`
+            match waxlab_stream::login_start(platform) {
+                Ok(login) => {
+                    webbrowser::open(&login.url).ok();
+                    send_socket(websocket, json!({ "action": "streamLoginUrl", "platform": platform, "url": login.url, "userCode": login.user_code })).await?;
+                },
+                Err(e) => send_socket(websocket, stream_error(platform, "login", e)).await?,
+            }
+            send_socket(websocket, json!({ "action": "streamStatus", "platforms": waxlab_stream::status() })).await?;
+        },
+        Action::StreamLoginCancel { platform } => {
+            waxlab_stream::login_cancel(platform);
+            send_socket(websocket, json!({ "action": "streamStatus", "platforms": waxlab_stream::status() })).await?;
+        },
+        Action::StreamLogout { platform } => {
+            if let Err(e) = waxlab_stream::logout(platform) {
+                send_socket(websocket, stream_error(platform, "logout", e)).await?;
+            }
+            send_socket(websocket, json!({ "action": "streamStatus", "platforms": waxlab_stream::status() })).await?;
+        },
+        Action::StreamLibrary { platform } => {
+            let result = tokio::task::block_in_place(|| waxlab_stream::provider(platform)?.library());
+            send_socket(websocket, match result {
+                Ok(collections) => json!({ "action": "streamLibrary", "platform": platform, "collections": collections }),
+                Err(e) => stream_error(platform, "library", e),
+            }).await?;
+        },
+        Action::StreamTracks { platform, kind, id, cursor } => {
+            let result = tokio::task::block_in_place(|| waxlab_stream::provider(platform)?.tracks(kind, &id, cursor.as_deref()));
+            send_socket(websocket, match result {
+                Ok(page) => json!({ "action": "streamTracks", "platform": platform, "kind": kind, "id": id, "append": cursor.is_some(), "page": page }),
+                Err(e) => stream_error(platform, "tracks", e),
+            }).await?;
+        },
+        Action::StreamArtist { platform, id } => {
+            let result = tokio::task::block_in_place(|| waxlab_stream::provider(platform)?.artist_albums(&id));
+            send_socket(websocket, match result {
+                Ok(albums) => json!({ "action": "streamArtist", "platform": platform, "id": id, "albums": albums }),
+                Err(e) => stream_error(platform, "artist", e),
+            }).await?;
+        },
+        // Pasted link: open what it points to, on its own platform
+        Action::StreamSearch { platform, query, .. } if waxlab_stream::parse_link(&query).is_some() => {
+            let (target, kind, id) = waxlab_stream::parse_link(&query).unwrap();
+            let result = tokio::task::block_in_place(|| -> Result<Value, Error> {
+                let provider = waxlab_stream::provider(target)?;
+                Ok(match kind {
+                    LinkKind::Track => match provider.track(&id)? {
+                        Some(track) => json!({ "track": track }),
+                        // Short links (SoundCloud) can also be sets or users
+                        None if id.starts_with("http") => json!({ "collection": provider.collection(CollectionKind::Playlist, &id)? }),
+                        None => return Err(anyhow!("{} didn't find this track", target.name())),
+                    },
+                    LinkKind::Collection(kind) => json!({ "collection": provider.collection(kind, &id)? }),
+                })
+            });
+            send_socket(websocket, match result {
+                Ok(mut link) => {
+                    link["action"] = json!("streamLink");
+                    link["platform"] = json!(platform);
+                    link["target"] = json!(target);
+                    link
+                },
+                Err(e) => stream_error(platform, "search", e),
+            }).await?;
+        },
+        Action::StreamSearch { platform, query, cursor } => {
+            let result = tokio::task::block_in_place(|| {
+                let provider = waxlab_stream::provider(platform)?;
+                match &cursor {
+                    Some(c) => provider.search_more(&query, Some(c)),
+                    None => provider.search(&query),
+                }
+            });
+            send_socket(websocket, match result {
+                Ok(results) => json!({ "action": "streamSearch", "platform": platform, "query": query, "append": cursor.is_some(), "results": results }),
+                Err(e) => stream_error(platform, "search", e),
+            }).await?;
+        },
+        Action::StreamMatch { track, targets } => {
+            // Results per target platform, errors don't stop the others. Always answers, the UI queue waits for it.
+            let source = tokio::task::block_in_place(|| waxlab_stream::complete_track(&track));
+            let mut results = serde_json::Map::new();
+            let mut needs_login = vec![];
+            for target in targets.into_iter().filter(|t| *t != track.platform) {
+                let result = tokio::task::block_in_place(|| waxlab_stream::provider(target).and_then(|p| waxlab_stream::find_matches(&source, p.as_ref())));
+                results.insert(target.id().to_string(), match result {
+                    Ok(matches) => json!({ "matches": matches }),
+                    Err(e) => {
+                        if !waxlab_stream::is_connected(target) {
+                            needs_login.push(target);
+                        }
+                        json!({ "error": e.to_string() })
+                    },
+                });
+            }
+            send_socket(websocket, json!({ "action": "streamMatch", "platform": track.platform, "id": track.id, "isrc": source.isrc, "results": results })).await?;
+            if !needs_login.is_empty() {
+                send_socket(websocket, json!({ "action": "streamStatus", "platforms": waxlab_stream::status() })).await?;
+            }
+        },
+        Action::StreamPlayer { player } => {
+            let result = tokio::task::block_in_place(|| waxlab_stream::Session::new(Platform::Spotify)
+                .and_then(|session| waxlab_stream::spotify::Spotify { session }.player(player)));
+            send_socket(websocket, match result {
+                Ok(state) => json!({ "action": "streamPlayer", "platform": Platform::Spotify, "state": state }),
+                Err(e) => stream_error(Platform::Spotify, "player", e),
+            }).await?;
+        },
+        Action::StreamTidalPlay { track_id, audio_quality } => {
+            let quality = audio_quality.unwrap_or_else(|| "LOSSLESS".to_string());
+            let result = tokio::task::block_in_place(|| waxlab_stream::Session::new(Platform::Tidal)
+                .and_then(|session| waxlab_stream::tidal::Tidal { session }.playback_info(&track_id, &quality)));
+            send_socket(websocket, match result {
+                Ok(playback) => json!({ "action": "streamTidalPlay", "platform": Platform::Tidal, "trackId": track_id, "playback": playback }),
+                Err(e) => stream_error(Platform::Tidal, "player", e),
+            }).await?;
+        },
+        Action::StreamAudioPlay { platform, track_id, url } => {
+            let target = if url.is_empty() { &track_id } else { &url };
+            let result = tokio::task::block_in_place(|| {
+                let session = waxlab_stream::Session::new(platform)?;
+                match platform {
+                    Platform::Bandcamp => waxlab_stream::bandcamp::Bandcamp { session }.resolve_stream_url(target),
+                    _ => Err(anyhow!("Direct audio playback is not supported on {}", platform.name())),
+                }
+            });
+            send_socket(websocket, match result {
+                Ok(stream_url) => json!({ "action": "streamAudioPlay", "platform": platform, "trackId": track_id, "url": stream_url }),
+                Err(e) => stream_error(platform, "player", e),
+            }).await?;
+        },
+        Action::StreamDownload { track, output_dir, template, tidal_quality, convert_format } => {
+            let platform = track.platform;
+            let track_id = track.id.clone();
+            let result = tokio::task::block_in_place(|| -> Result<PathBuf, Error> {
+                let path = waxlab_stream::download::download_track(&track, &output_dir, &template, tidal_quality.as_deref())?;
+                if let Some(fmt) = convert_format.as_deref().filter(|s| !s.trim().is_empty()) {
+                    return crate::convert_audio_file(&path, fmt, Some(false));
+                }
+                Ok(path)
+            });
+            send_socket(websocket, match result {
+                Ok(path) => json!({
+                    "action": "streamDownload",
+                    "platform": platform,
+                    "trackId": track_id,
+                    "path": path.to_string_lossy(),
+                    "dir": path.parent().map(|p| p.to_string_lossy().to_string()).unwrap_or_default(),
+                }),
+                Err(e) => {
+                    let mut err = stream_error(platform, "download", e);
+                    err["trackId"] = json!(track_id);
+                    err
+                },
+            }).await?;
+        },
+        Action::Waveform { path } => {
+            let source = AudioSources::from_path(&path)?;
+            let (waveform_rx, cancel_tx) = source.generate_waveform(180)?;
+            // Streamed
+            for wave in waveform_rx {
+                send_socket(websocket, json!({
+                    "action": "waveformWave",
+                    "wave": wave
+                })).await.ok();
+                // Check reply
+                if websocket.recv().await.is_none() {
+                    cancel_tx.send(true).ok();
+                }
+            }
+            // Done
+            send_socket(websocket, json!({
+                "action": "waveformDone",
+            })).await.ok();
+        },
+        // Load player file
+        Action::PlayerLoad { path } => {
+            let source = AudioSources::from_path(&path)?;
+            // Meta
+            let tag = Tag::load_file(&path, false)?;
+            let title = tag.tag().get_field(Field::Title).map(|i| i.first().map(String::from)).flatten();
+            let artists = tag.tag().get_field(Field::Artist).unwrap_or(vec![]);
+            // Send to UI
+            send_socket(websocket, json!({
+                "action": "playerLoad",
+                "title": title,
+                "artists": artists,
+                "duration": source.duration() as u64
+            })).await.ok();
+            // Load
+            context.player.load_file(source);
+        },
+        //  Controls
+        Action::PlayerPlay => context.player.play(),
+        Action::PlayerPause => context.player.pause(),
+        Action::PlayerSeek { pos } => {
+            send_socket(websocket, json!({
+                "action": "playerSync",
+                "playing": context.player.seek(pos)
+            })).await.ok();
+        },
+        Action::PlayerVolume { volume } => context.player.volume(volume),
+        Action::PlayerStop => context.player.stop(),
+        // Load quicktag files or playlist
+        Action::QuickTagLoad { path, playlist, recursive, separators, limit } => {
+            let mut data = QuickTagData::default();
+            // Playlist
+            if let Some(playlist) = playlist {
+                data = QuickTag::load_files_playlist(&playlist, &separators)?;
+            }
+            // Path
+            if let Some(path) = path {
+                if PLAYLIST_EXTENSIONS.iter().any(|e| path.to_lowercase().ends_with(e)) {
+                    data = QuickTag::load_files(get_files_from_playlist_file(&path)?, &separators)?;
+                } else {
+                    data = QuickTag::load_files_path(
+                        &path, 
+                        recursive.unwrap_or(false), 
+                        &separators, 
+                        0, 
+                        limit.map(|l| l.then_some(500)).flatten().unwrap_or(usize::MAX)
+                    )?;
+                }
+            }
+            send_socket(websocket, json!({
+                "action": "quickTagLoad",
+                "data": data
+            })).await.ok();
+        },
+        // Save quicktag changes
+        Action::QuickTagSave { changes } => {
+            let tag = changes.commit()?;
+            send_socket(websocket, json!({
+                "action": "quickTagSaved",
+                "path": &changes.path,
+                "file": QuickTagFile::from_tag(&changes.path, &tag)?
+            })).await.ok();
+        },
+        // List dir
+        Action::QuickTagFolder { path, subdir } => {
+            let (new_path, files) = FileBrowser::list_dir_or_default(path.clone().map(|p| PathBuf::from(p)), subdir, true, false, false)?;
+            send_socket(websocket, json!({
+                "action": "quickTagFolder",
+                "files": files,
+                "path": new_path,
+            })).await.ok();
+        }
+        Action::SpotifyAuthorize { client_id, client_secret } => {
+            // Authorize cached
+            if let Some(spotify) = Spotify::try_cached_token(&client_id, &client_secret) {
+                context.spotify = Some(spotify);
+            // Authorize new
+            } else {
+                let (auth_url, client) = Spotify::generate_auth_url(&client_id, &client_secret)?;
+                webbrowser::open(&auth_url)?;
+                let spotify = tokio::task::spawn_blocking(move || {
+                    Spotify::auth_server(client)
+                }).await??;
+                context.spotify = Some(spotify);
+            }
+            send_socket(websocket, json!({
+                "action": "spotifyAuthorized",
+                "value": true
+            })).await.ok();
+            debug!("Spotify Authorized!");
+        },
+        // Check if authorized
+        Action::SpotifyAuthorized => {
+            send_socket(websocket, json!({
+                "action": "spotifyAuthorized",
+                "value": context.spotify.is_some()
+            })).await.ok();
+        },
+        Action::TagEditorFolder { path, subdir, recursive } => {
+            let recursive = recursive.unwrap_or(false);
+            let (new_path, files) = FileBrowser::list_dir_or_default(path.clone().map(|p| PathBuf::from(p)), subdir, true, true, recursive)?;
+            send_socket(websocket, json!({
+                "action": "tagEditorFolder",
+                "files": files,
+                "path": new_path,
+                // Stateless
+                "recursive": recursive
+            })).await.ok();
+        },
+        // Load tags of file
+        Action::TagEditorLoad { path } => {
+            let data = TagEditor::load_file(&path)?;
+            send_socket(websocket, json!({
+                "action": "tagEditorLoad",
+                "data": data
+            })).await.ok();
+        },
+        // Save changes
+        Action::TagEditorSave { changes } => {
+            let _tag = changes.commit()?;
+            send_socket(websocket, json!({
+                "action": "tagEditorSave"
+            })).await.ok();
+        },
+        // Syntax highlight for renamer
+        Action::RenamerSyntaxHighlight { template } => {
+            let renamer = Renamer::new(TemplateParser::parse(&template));
+            let html = renamer.generate_html(&template);
+            send_socket(websocket, json!({
+                "action": "renamerSyntaxHighlight",
+                "html": html
+            })).await.ok();
+        },
+        // Autocomplete data
+        Action::RenamerAutocomplete { template } => {
+            let ac = Autocomplete::parse(&template);
+            let suggestions = ac.suggest_html();
+            send_socket(websocket, json!({
+                "action": "renamerAutocomplete",
+                "suggestions": suggestions,
+                "offset": ac.suggestion_offset()
+            })).await.ok();
+        },
+        // Generate new names but don't rename
+        Action::RenamerPreview { config, files } => {
+            let mut renamer = Renamer::new(TemplateParser::parse(&config.template));
+            let files = match files {
+                Some(list) => {
+                    let iter = list.into_iter().take(3).map(|p| AudioFileInfo::load_file(&p, None, None));
+                    renamer.generate(iter, &config).unwrap_or(vec![])
+                },
+                None => {
+                    let iter = AudioFileInfo::load_files_iter(&config.path, config.subfolders, None, None);
+                    renamer.generate(iter.take(3), &config).unwrap_or(vec![])
+                }
+            };
+            send_socket(websocket, json!({
+                "action": "renamerPreview",
+                "files": files,
+            })).await.ok();
+        },
+        // Start renamer
+        Action::RenamerStart { config, files } => {
+            let mut renamer = Renamer::new(TemplateParser::parse(&config.template));
+            let files = match files {
+                Some(list) => {
+                    let iter = list.into_iter().map(|p| AudioFileInfo::load_file(&p, None, None));
+                    renamer.generate(iter, &config)?
+                },
+                None => {
+                    let iter = AudioFileInfo::load_files_iter(&config.path, config.subfolders, None, None);
+                    renamer.generate(iter, &config)?
+                }
+            };
+            renamer.rename(&files, &config)?;
+            send_socket(websocket, json!({
+                "action": "renamerDone",
+            })).await.ok();
+        },
+        // File browser list dir
+        Action::FolderBrowser { path, child , base } => {
+            // Windows root dir override
+            let path = if cfg!(windows) && path.to_string_lossy() == "/" {
+                if child.is_empty() {
+                    PathBuf::from("/".to_string())
+                } else {
+                    PathBuf::from(format!("{}\\", child))
+                }
+            } else {
+                canonicalize(PathBuf::from(path).join(child))?
+            };
+
+            let e = match base {
+                true => FolderBrowser::generate_base(&path)?,
+                false => FolderBrowser::list_dir(&path)?
+            };
+
+            send_socket(websocket, json!({
+                "action": "folderBrowser",
+                "entry": e,
+                "base": base,
+                "path": path
+            })).await.ok();
+        },
+
+        // Manually tag a file
+        Action::ManualTag { config, path } => {
+            // Log config
+            info!("Manual tag starting for path: {path:?}");
+            TaggerConfigs::AutoTagger(config.clone()).debug_print();
+
+            let shazam_enabled = config.enable_shazam;
+            let force_shazam = config.force_shazam;
+
+            let result = tokio::task::spawn_blocking(move || {
+                waxlab_autotag::manual_tagger(path, &config)
+            }).await.unwrap();
+
+            match result {
+                Ok(res) => {
+                    send_socket(websocket, json!({
+                        "action": "manualTagInfo",
+                        "usedShazam": res.used_shazam,
+                        "shazamEnabled": shazam_enabled,
+                        "forceShazam": force_shazam,
+                        "shazamError": res.shazam_error,
+                        "title": res.info.title,
+                        "artists": res.info.artists
+                    })).await.ok();
+
+                    if let Some(shazam_match) = res.shazam_match {
+                        send_socket(websocket, json!({
+                            "action": "manualTag",
+                            "platform": "shazam",
+                            "status": "ok",
+                            "matches": [shazam_match]
+                        })).await.ok();
+                    }
+
+                    for (platform, r) in res.receiver {
+                        match r {
+                            Ok(matches) => {
+                                send_socket(websocket, json!({
+                                    "action": "manualTag",
+                                    "platform": platform,
+                                    "status": "ok",
+                                    "matches": matches
+                                })).await.ok();
+                            },
+                            Err(e) => {
+                                send_socket(websocket, json!({
+                                    "action": "manualTag",
+                                    "platform": platform,
+                                    "status": "error",
+                                    "error": e.to_string()
+                                })).await.ok();
+                            },
+                        }
+                    }
+                },
+                Err(e) => {
+                    send_socket(websocket, json!({
+                        "action": "manualTag",
+                        "platform": if shazam_enabled { "shazam" } else { "file" },
+                        "status": "error",
+                        "error": e.to_string()
+                    })).await.ok();
+                }
+            }
+
+            // On done
+            send_socket(websocket, json!({
+                "action": "manualTagDone"
+            })).await.ok();
+        },
+        // Apply the tags from manual tagger
+        Action::ManualTagApply { matches, path, config } => {
+            match waxlab_autotag::manual_tagger_apply(matches, path, &config) {
+                Ok(_) => {
+                    send_socket(websocket, json!({
+                        "action": "manualTagApplied",
+                        "status": "ok"
+                    })).await.ok();
+                },
+                Err(e) => {
+                    error!("Failed applying manual tag: {e}");
+                    send_socket(websocket, json!({
+                        "action": "manualTagApplied",
+                        "status": "error",
+                        "error": e.to_string()
+                    })).await.ok();
+                },
+            }
+        },
+
+
+        Action::RepoManifest => {
+            send_socket(websocket, json!({
+                "action": "repoManifest",
+                "manifest": waxlab_autotag::repo::fetch_manifest_async().await?
+            })).await.ok();
+        },
+        Action::InstallPlatform { id, version, is_native } => {
+            match waxlab_autotag::repo::install_platform(&id, &version, is_native) {
+                Ok(_) => send_socket(websocket, json!({
+                    "action": "installPlatform",
+                    "status": "ok"
+                })).await.ok(),
+                Err(e) => {
+                    error!("Failed installing platform {id}@{version}: {e}");
+                    send_socket(websocket, json!({
+                        "action": "installPlatform",
+                        "status": "error",
+                        "error": e.to_string()
+                    })).await.ok()
+                },
+            };
+        },
+
+        
+        
+    }
+   
+    Ok(())
+}
+
+fn edit_projects_root() -> Result<PathBuf, Error> {
+    let dir = Settings::get_folder()?.join("edit_projects");
+    std::fs::create_dir_all(&dir)?;
+    Ok(dir)
+}
+
+fn list_edit_projects() -> Result<Vec<Value>, Error> {
+    let root = edit_projects_root()?;
+    let mut out = Vec::new();
+    for entry in std::fs::read_dir(&root)? {
+        let entry = entry?;
+        let p = entry.path().join("project.json");
+        if !p.exists() { continue; }
+        if let Ok(raw) = std::fs::read_to_string(&p) {
+            if let Ok(v) = serde_json::from_str::<Value>(&raw) {
+                let id = v.get("id").and_then(|x| x.as_str()).unwrap_or_default();
+                let name = v.get("name").and_then(|x| x.as_str()).unwrap_or("Untitled");
+                let copy_audio = v.get("copyAudio").and_then(|x| x.as_bool()).unwrap_or(true);
+                let created_at = v.get("createdAt").and_then(|x| x.as_u64()).unwrap_or(0);
+                let updated_at = v.get("updatedAt").and_then(|x| x.as_u64()).unwrap_or(0);
+                let track_count = v.get("tracks").and_then(|x| x.as_array()).map(|a| a.len()).unwrap_or(0);
+                let clip_count = v.get("clips").and_then(|x| x.as_array()).map(|a| a.len()).unwrap_or(0);
+                out.push(json!({
+                    "id": id,
+                    "name": name,
+                    "copyAudio": copy_audio,
+                    "createdAt": created_at,
+                    "updatedAt": updated_at,
+                    "trackCount": track_count,
+                    "clipCount": clip_count,
+                }));
+            }
+        }
+    }
+    out.sort_by(|a, b| {
+        let ua = a.get("updatedAt").and_then(|x| x.as_u64()).unwrap_or(0);
+        let ub = b.get("updatedAt").and_then(|x| x.as_u64()).unwrap_or(0);
+        ub.cmp(&ua)
+    });
+    Ok(out)
+}

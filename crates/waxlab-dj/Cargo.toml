@@ -1,0 +1,54 @@
+[package]
+name = "waxlab-dj"
+version = "1.0.0"
+edition = "2021"
+description = "Complete DJ preparation & audio tagging suite."
+keywords = ["gui", "audio", "dj"]
+categories = ["multimedia::audio"]
+
+[[bin]]
+name = "waxlab-dj"
+path = "src/main.rs"
+
+[dependencies]
+log = "0.4"
+anyhow = "1.0"
+urlencoding = "2.1"
+
+tao = { version = "0.34", features = ["rwh_05"] }
+wry = { version = "0.52", features = ["devtools"] }
+clap = { version = "4.5", features = ["derive"] }
+serde = { version = "1.0", features = ["derive"] }
+
+waxlab-ui = { path = "../waxlab-ui" }
+waxlab-tag = { path = "../waxlab-tag" }
+waxlab-shared = { path = "../waxlab-shared" }
+waxlab-tagger = { path = "../waxlab-tagger" }
+waxlab-player = { path = "../waxlab-player" }
+waxlab-autotag = { path = "../waxlab-autotag" }
+waxlab-renamer = { path = "../waxlab-renamer" }
+waxlab-playlist = { path = "../waxlab-playlist" }
+waxlab-platforms = { path = "../waxlab-platforms" }
+
+[target.'cfg(windows)'.build-dependencies]
+winres = "0.1"
+
+# MacOS specific
+[target.'cfg(target_os = "macos")'.dependencies]
+muda = "0.16"
+native-dialog = "0.9.0"
+
+
+[package.metadata.bundle]
+name = "WaxLab DJ"
+identifier = "com.waxlabdj.app"
+icon = ["../../assets/32x32.png", "../../assets/128x128.png", "../../assets/128x128@2x.png", 
+    "../../assets/icon.icns", "../../assets/icon.ico"]
+version = "1.0.0"
+resources = []
+copyright = "Copyright (c) WaxLab DJ. All rights reserved."
+category = "Music"
+short_description = "Complete DJ preparation & audio tagging suite."
+long_description = """
+Complete DJ preparation & audio tagging suite.
+"""

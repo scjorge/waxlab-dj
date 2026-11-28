@@ -1,0 +1,2239 @@
+<template>
+<div class='qt-root'>
+    <div class='q-mt-xs q-mb-sm text-grey-5 row qt-fixed-section'>
+        <!-- Search -->
+        <div class="col">
+            <q-input 
+                dense
+                v-model='filter'
+                :label-slot="true"
+                class='q-pl-md qt-search-bar'
+                filled
+                @update:model-value='filterTracks()'
+            >
+                <template v-slot:label>
+                    <q-icon name="mdi-magnify" size="xs" class='q-pl-xs'></q-icon>
+                </template>
+            </q-input>
+        </div>
+    
+        <!-- Filter builder toggle + Dense tracks -->
+        <div class="col-auto row items-center no-wrap q-mr-md q-pl-sm">
+            <q-btn
+                dense
+                flat
+                round
+                icon='mdi-filter-variant'
+                :color='showFilterBuilder || activeRuleCount > 0 ? "primary" : "grey-4"'
+                class='q-mr-xs'
+                @click='showFilterBuilder = !showFilterBuilder'
+            >
+                <q-badge v-if='activeRuleCount > 0' color='primary' text-color='black' floating>{{ activeRuleCount }}</q-badge>
+                <q-tooltip>Column & grouped filters</q-tooltip>
+            </q-btn>
+            <q-btn 
+                :icon='$1t.settings.value.quickTag.thinTracks ? "mdi-view-list" : "mdi-format-list-bulleted-square"' 
+                round
+                flat
+                size='sm' 
+                color='text-grey-4' 
+                @click='$1t.settings.value.quickTag.thinTracks = !$1t.settings.value.quickTag.thinTracks'
+            ></q-btn>
+        </div>
+    </div>
+
+    <!-- Grouped column filters -->
+    <div v-if='showFilterBuilder' class='q-mx-md q-mb-sm q-pa-sm bg-dark rounded-borders qt-filter-builder' style='border: 1px solid rgba(255,255,255,0.12);'>
+        <div class='row items-center justify-between q-mb-xs'>
+            <div class='row items-center q-gutter-xs'>
+                <span class='text-caption text-bold text-primary'>GROUPED FILTERS</span>
+                <q-btn-toggle
+                    v-if='filterGroups.length > 1'
+                    v-model='groupCombinator'
+                    dense
+                    no-caps
+                    unelevated
+                    size='xs'
+                    toggle-color='primary'
+                    toggle-text-color='black'
+                    color='grey-9'
+                    text-color='grey-4'
+                    :options='[{ label: "Match ANY group (OR)", value: "or" }, { label: "Match ALL groups (AND)", value: "and" }]'
+                    @update:model-value='filterTracks()'
+                />
+            </div>
+            <div class='row items-center q-gutter-xs'>
+                <q-btn dense flat size='xs' color='primary' icon='mdi-plus' label='Add Group' @click='addFilterGroup()' />
+                <q-btn v-if='filterGroups.length > 0' dense flat size='xs' color='grey-5' icon='mdi-close' label='Clear' @click='clearFilterGroups()' />
+            </div>
+        </div>
+
+        <div v-for='(group, gi) in filterGroups' :key='gi' class='q-pa-xs q-mb-xs bg-darker rounded-borders' style='border: 1px solid rgba(255,255,255,0.08);'>
+            <div class='row items-center justify-between q-mb-xs q-px-xs'>
+                <div class='row items-center q-gutter-xs'>
+                    <span class='text-caption text-grey-5'>Group {{ gi + 1 }}</span>
+                    <q-btn-toggle
+                        v-if='group.rules.length > 1'
+                        v-model='group.match'
+                        dense
+                        no-caps
+                        unelevated
+                        size='xs'
+                        toggle-color='primary'
+                        toggle-text-color='black'
+                        color='grey-9'
+                        text-color='grey-4'
+                        :options='[{ label: "ALL (AND)", value: "and" }, { label: "ANY (OR)", value: "or" }]'
+                        @update:model-value='filterTracks()'
+                    />
+                </div>
+                <div class='row items-center q-gutter-xs'>
+                    <q-btn dense flat size='xs' color='primary' icon='mdi-plus' label='Rule' @click='addFilterRule(gi)' />
+                    <q-btn dense flat round size='xs' color='red-4' icon='mdi-delete-outline' @click='removeFilterGroup(gi)' />
+                </div>
+            </div>
+
+            <div v-for='(rule, ri) in group.rules' :key='ri' class='row items-center q-gutter-xs q-mb-xs q-px-xs no-wrap'>
+                <q-select
+                    dense
+                    filled
+                    emit-value
+                    map-options
+                    v-model='rule.column'
+                    :options='filterColumnOptions'
+                    style='min-width: 150px;'
+                    @update:model-value='filterTracks()'
+                />
+                <q-select
+                    dense
+                    filled
+                    emit-value
+                    map-options
+                    v-model='rule.op'
+                    :options='FILTER_OPERATORS'
+                    style='min-width: 135px;'
+                    @update:model-value='filterTracks()'
+                />
+                <q-input
+                    v-if='rule.op !== "empty" && rule.op !== "not_empty"'
+                    dense
+                    filled
+                    v-model='rule.value'
+                    :placeholder='rule.op === "between" ? "min - max (e.g. 120 - 130)" : "Value..."'
+                    class='col'
+                    @update:model-value='filterTracks()'
+                />
+                <q-btn dense flat round size='xs' color='grey-5' icon='mdi-close' @click='removeFilterRule(gi, ri)' />
+            </div>
+        </div>
+    </div>
+
+    <!-- Stats -->
+    <div class='q-mx-lg text-grey-7 q-my-xs text-caption text-center qt-fixed-section'>
+        {{ t('qt.loadedFiles') }} <span class='monospace text-bold'>{{$1t.quickTag.value.tracks.length}}</span>
+        <span class='q-ml-md'>{{ t('qt.filtered') }} </span><span class='monospace text-bold'>{{tracks.length}}</span>
+        <span v-if='$1t.quickTag.value.failed.length != 0'><span class='q-ml-md'>{{ t('qt.failedToLoad') }} </span>
+            <span class='monospace text-bold' @click='failedDialog = true'>{{$1t.quickTag.value.failed.length}} 
+                <span class='text-weight-medium show-link cursor-pointer'>{{ t('qt.showDetails') }}</span>
+            </span>
+        </span>
+        
+        <span class='q-ml-md text-caption cursor-pointer' :style='"margin-left: 13px"' v-if='$1t.quickTag.value.isLimited()' @click='$1t.loadQuickTag(undefined, false)'>
+            {{ t('qt.cappedPrefix') }} <span class='text-caption monospace text-bold'>500</span> {{ t('qt.cappedSuffix') }} <span class='q-ml-xs text-weight-medium show-link cursor-pointer'>{{ t('qt.showAll') }}</span>
+        </span>
+    </div>
+
+    <!-- Tools bar (selected track(s) or batch) -->
+    <div class='row justify-center q-my-xs qt-fixed-section'>
+        <div class='qt-batch-bar row items-center no-wrap q-gutter-x-xs q-px-sm q-py-xs'>
+            <div class='row items-center no-wrap text-caption text-grey-3 text-weight-bold q-mr-xs'>
+                <q-icon name='mdi-layers-triple-outline' size='15px' class='q-mr-xs' />
+                <span>{{ t('qt.batchActions') }} ({{ toolsTargetPaths.length }})</span>
+            </div>
+            <q-checkbox dense size='xs' v-model='toolsBatch' :label='t("qt.batch")' color='primary' class='text-caption text-grey-3 q-mr-xs' />
+            <q-separator vertical dark class='q-mx-xs' />
+            <q-btn
+                dense
+                outline
+                no-caps
+                color='grey-4'
+                icon='mdi-tag-multiple'
+                class='q-px-sm text-caption text-weight-bold'
+                label='Auto Tag'
+                :disable='toolsTargetPaths.length === 0 || $1t.lock.value.locked'
+                @click='runToolAutoTag'
+            >
+                <q-tooltip>Start Auto Tag for {{ toolsTargetPaths.length }} track(s)</q-tooltip>
+            </q-btn>
+            <q-btn
+                dense
+                outline
+                no-caps
+                color='grey-4'
+                icon='mdi-file-edit-outline'
+                class='q-px-sm text-caption text-weight-bold'
+                label='Auto Rename'
+                :disable='toolsTargetPaths.length === 0 || $1t.lock.value.locked'
+                @click='openAutoRenameDialog(toolsTargetPaths)'
+            >
+                <q-tooltip>Rename {{ toolsTargetPaths.length }} track(s)</q-tooltip>
+            </q-btn>
+            <q-btn
+                dense
+                outline
+                no-caps
+                color='grey-4'
+                icon='mdi-volume-high'
+                class='q-px-sm text-caption text-weight-bold'
+                label='Loudness'
+                :disable='toolsTargetPaths.length === 0 || $1t.lock.value.locked'
+                @click='openLoudnessDialog(toolsTargetPaths)'
+            >
+                <q-tooltip>Analyze / normalize loudness for {{ toolsTargetPaths.length }} track(s)</q-tooltip>
+            </q-btn>
+            <q-btn
+                dense
+                outline
+                no-caps
+                color='grey-4'
+                icon='mdi-swap-horizontal'
+                class='q-px-sm text-caption text-weight-bold'
+                :label='t("nav.converter")'
+                :disable='toolsTargetPaths.length === 0 || $1t.lock.value.locked'
+                @click='runToolConvert'
+            >
+                <q-tooltip>{{ toolsTargetPaths.length === 1 ? t('qt.convert.title') : t('qt.cvModal.desc', { count: toolsTargetPaths.length }) }}</q-tooltip>
+            </q-btn>
+            <q-btn
+                dense
+                outline
+                no-caps
+                color='grey-4'
+                icon='mdi-sine-wave'
+                class='q-px-sm text-caption text-weight-bold'
+                :label='t("nav.analyzer")'
+                :disable='toolsTargetPaths.length === 0 || $1t.lock.value.locked'
+                @click='openAnalyzerDialog(toolsTargetPaths)'
+            >
+                <q-tooltip>{{ t('qt.anModal.desc', { count: toolsTargetPaths.length }) }}</q-tooltip>
+            </q-btn>
+        </div>
+    </div>
+
+    <!-- Selected track actions bar -->
+    <div class='q-mx-md row items-center justify-center q-gutter-x-xs qt-fixed-section'>
+        <q-btn dense flat no-caps size='13px' color='grey-4' icon='mdi-pencil' :label="t('qt.ctx.editTags')" :disable='!selectedTrackPath' @click='selectedTrackPath && onEditTags(selectedTrackPath)' />
+        <q-btn dense flat no-caps size='13px' color='grey-4' icon='mdi-content-cut' :label="t('qt.ctx.openEdit')" :disable='!selectedTrackPath' @click='selectedTrackPath && openInEdit(selectedTrackPath)' />
+        <q-btn dense flat no-caps size='13px' color='grey-4' icon='mdi-waveform' :label="t('qt.ctx.spectrogram')" :disable='!selectedTrackPath' @click='selectedTrackPath && onSpectrogram(selectedTrackPath)' />
+        <q-btn dense flat no-caps size='13px' color='grey-4' icon='mdi-folder-open-outline' :label="t('qt.ctx.reveal')" :disable='!selectedTrackPath' @click='selectedTrackPath && openLocation(selectedTrackPath)' />
+        <q-separator vertical dark class='q-mx-xs' />
+        <q-btn dense flat no-caps size='13px' color='red' icon='mdi-delete' :label="t('qt.ctx.delete')" :disable='selectedTrackPaths.length === 0' @click='deleteSelectedFiles()' />
+    </div>
+
+
+    <!-- Column header (fixed above scroll area) -->
+    <div v-if='$1t.quickTag.value.tracks.length > 0' class='qt-fixed-section' style='overflow: hidden;'>
+        <QuickTagListHeader
+            v-if='!$1t.settings.value.quickTag.thinTracks'
+            :sort-option='sortOption'
+            :sort-descending='sortDescending'
+            @sort='sort'
+        ></QuickTagListHeader>
+        <div v-else :style='[{ width: tracklistWidth, transform: `translateX(${-tracklistScrollLeft}px)` }, columnWidthVars]'>
+            <QuickTagListHeader
+                thin
+                :sort-option='sortOption'
+                :sort-descending='sortDescending'
+                @sort='sort'
+                @resized='fixTracklistWidth()'
+            ></QuickTagListHeader>
+        </div>
+    </div>
+
+    <!-- Tracks -->
+    <div class='tracklist qt-tracklist-flex' v-if='$1t.quickTag.value.tracks.length > 0' ref='tracklist' @scroll='onScroll'>
+        <!-- Tracklist -->
+        <div v-for='item in tracks' :key='item.path' v-if='!$1t.settings.value.quickTag.thinTracks'>
+            <q-intersection style='height: 116px;' @click.native='(e: MouseEvent) => trackClick(item, e)' once>
+                <QuickTagTile :track='item' :no-art-cache="noArtCacheList.includes(item.path)"></QuickTagTile>
+                <QuickTagContextMenu 
+                    @manual-tag="onManualTag(item.path)"
+                    @auto-rename="openAutoRenameDialog(item.path)"
+                    @loudness="openLoudnessDialog(item.path)"
+                    @edit-tags="onEditTags(item.path)"
+                    @convert="onConvert(item.path)"
+                    @analyzer="openAnalyzerDialog(item.path)"
+                    @spectrogram="onSpectrogram(item.path)"
+                    :path="item.path"
+                ></QuickTagContextMenu>
+            </q-intersection>
+        </div>
+        <!-- Thin tracks -->
+        <div v-if='$1t.settings.value.quickTag.thinTracks' :style='[{ width: tracklistWidth }, columnWidthVars]'>
+            <div v-for='(item, i) in tracks' :key='item.path'>
+                <q-intersection style='height: 32px;' @click.native='(e: MouseEvent) => trackClick(item, e)' once>
+                    <QuickTagTileThin :track='item' :odd='i % 2 == 1' :no-art-cache='noArtCacheList.includes(item.path)'></QuickTagTileThin>
+                    <QuickTagContextMenu 
+                        @manual-tag="onManualTag(item.path)"
+                        @auto-rename="openAutoRenameDialog(item.path)"
+                        @loudness="openLoudnessDialog(item.path)"
+                        @edit-tags="onEditTags(item.path)"
+                        @convert="onConvert(item.path)"
+                        @analyzer="openAnalyzerDialog(item.path)"
+                        @spectrogram="onSpectrogram(item.path)"
+                        :path="item.path"
+                    ></QuickTagContextMenu>
+                </q-intersection>
+            </div>
+        </div>
+
+        <!-- No results -->
+        <div v-if='tracks.length == 0'>
+            <div class='text-center text-h5 text-grey-6 q-my-lg'>No results!</div>
+        </div>
+    </div>
+
+    <div v-if='$1t.quickTag.value.tracks.length == 0' class='qtbg-container qt-full-height'>
+        <!-- Loading -->
+        <div v-if='$1t.lock.value.locked' class='row justify-center'>
+            <q-circular-progress indeterminate color='primary' size='64px'></q-circular-progress>
+        </div>
+
+        <!-- No path selected -->
+        <div @click='selectFolder' v-if='!$1t.lock.value.locked'>
+            <div class='text-center text-subtitle2 text-bold text-primary q-my-sm'>NO FOLDER SELECTED</div>
+            <div class='text-center text-subtitle2 text-grey-6'><span class='keybind-icon q-px-sm text-caption text-bold'>CLICK</span> here to select folder</div>
+            
+            <div class="q-pa-lg q-mt-lg">
+                <div class="row q-py-xs text-caption text-grey-6 text-weight-medium text-right">
+                    <div class="col">
+                        Play / Pause:
+                    </div>
+
+                    <div class="col text-body text-weight-bold text-grey-6 text-left">
+                    <q-icon name='mdi-keyboard-space' class='keybind-icon'></q-icon>
+                    </div>            
+                </div>
+
+                <div class="row text-body q-py-xs text-caption text-grey-6 text-weight-medium text-right">
+                    <div class="col">
+                        Seek back / forwards:        
+                    </div>
+                    <div class="col text-body text-weight-bold text-grey-6 text-left">
+                        <q-icon name='mdi-chevron-left' class='keybind-icon q-mr-xs'></q-icon> / <q-icon name='mdi-chevron-right' class='keybind-icon'></q-icon>
+                    </div>           
+                </div>
+                <div class="row text-body q-py-xs text-caption text-grey-6 text-weight-medium text-right">
+                    <div class="col">
+                        Switch Track:
+                    </div>
+                    <div class="col text-body text-weight-bold text-grey-6 text-left">
+                        <q-icon name='mdi-chevron-up' class='keybind-icon q-mr-xs'></q-icon> / <q-icon name='mdi-chevron-down' class='keybind-icon'></q-icon>
+                    </div>           
+                </div>
+                <div class="row text-body q-py-xs text-caption text-grey-6 text-weight-medium text-right">
+                    <div class="col">
+                        Select multiple:
+                    </div>
+                    <div class="col text-body text-weight-bold text-grey-6 text-left">
+                        <q-icon name='mdi-apple-keyboard-control' class='keybind-icon q-mr-xs'></q-icon> + <span class='keybind-icon q-px-sm'>CLICK</span>
+                    </div>           
+                </div>
+                <div class="row text-body q-py-xs text-caption text-grey-6 text-weight-medium text-right">
+                    <div class="col">
+                        Save:      
+                    </div>
+                    <div class="col text-body text-weight-bold text-grey-6 text-left">
+                        <q-icon name='mdi-apple-keyboard-control' class='keybind-icon q-mr-xs'></q-icon> + <span class='keybind-icon q-px-sm'>S</span>
+                    </div>           
+                </div>
+                <div class="row text-body q-py-xs text-caption text-grey-6 text-weight-medium text-right">
+                    <div class="col">
+                        Delete:
+                    </div>
+                    <div class="col text-body text-weight-bold text-grey-6 text-left">
+                        <q-icon name='mdi-apple-keyboard-control' class='keybind-icon q-mr-xs'></q-icon> + <span class='keybind-icon q-px-sm'>DEL</span>
+                    </div>           
+                </div>
+                <div class="row text-body q-py-xs text-caption text-grey-6 text-weight-medium text-right">
+                    <div class="col">
+                        Confirm:
+                    </div>
+                    <div class="col text-body text-weight-bold text-grey-6 text-left">
+                        <q-icon name='mdi-keyboard-return' class='keybind-icon'></q-icon>
+                    </div> 
+                </div>
+                <div class="row text-body q-py-xs text-caption text-grey-6 text-weight-medium text-right">
+                    <div class="col">
+                        Context Menu:
+                    </div>
+                    <div class="col text-body text-weight-bold text-grey-6 text-left">
+                        <span class='keybind-icon q-pl-sm'>RIGHT</span><span class='keybind-icon q-px-sm'>CLICK</span>
+                    </div> 
+                </div>
+            </div>
+        </div>
+    </div>
+            
+    
+    <!-- Save dialog -->
+    <q-dialog v-model='saveDialog'>
+        <q-card>
+            <q-card-section>
+                <div class='text-h6 text-grey-3'>{{ t('qt.unsaved.title') }}</div>
+            </q-card-section>
+            <q-card-section>
+                <div class='text-grey-3'>{{ t('qt.unsaved.msg') }}</div>
+            </q-card-section>
+            <q-card-actions align='right'>
+                <q-btn color='red' flat text @click='saveDialogCallback(false)'>{{ t('qt.unsaved.discard') }}</q-btn>
+                <q-btn color='primary' flat text @click='saveDialogCallback(true)' ref='saveButton'>{{ t('common.save') }}</q-btn>
+            </q-card-actions>
+        </q-card>
+    </q-dialog>
+
+    <!-- Note tag dialog -->
+    <q-dialog v-model='noteDialog' @show='onNoteDialogShow'>
+        <q-card v-if='$1t.quickTag.value.track'>
+            <q-card-section>
+                <div class='text-h6'>{{ t('qt.note.title') }}</div>
+            </q-card-section>
+            <q-card-section>
+                <q-input
+                    filled
+                    dense
+                    :label="t('qt.note.label')"
+                    style='width: 256px;'
+                    :model-value='$1t.quickTag.value.track.getNote()'
+                    @update:model-value='(d: any) => $1t.quickTag.value.track!.setNote(d)'
+                    @keyup.enter="noteDialog = false"
+                    ref='noteDialogInput'
+                ></q-input>
+            </q-card-section>
+        </q-card>
+    </q-dialog>
+
+    <!-- Failed files dialog -->
+    <q-dialog v-model='failedDialog'>
+        <q-card class='q-pa-md'>
+            <q-card-section>
+                <div class='text-subtitle2 text-bold text-center text-red'>{{ t('qt.failed.title') }}</div>
+            </q-card-section>
+            <q-card-section>
+                <div>
+                    <div v-for='failed in $1t.quickTag.value.failed' class='q-my-sm'>
+                        <div class='text-subtitle3 text-grey-4 monospace'>{{failed.path}}</div>
+                        <div class='text-body2 text-red'>{{failed.error}}</div>
+                    </div>
+                </div>
+            </q-card-section>
+            <q-card-section horizontal>
+                <q-space></q-space>
+                <q-btn flat color='primary' @click='failedDialog = false'>{{ t('common.close') }}</q-btn>
+            </q-card-section>
+        </q-card>
+    </q-dialog>
+
+    <!-- Manual Tagger -->
+    <ManualTag :path='manualTagPath' @exit='onManualTagDone'></ManualTag>
+
+    <!-- Tag editor -->
+    <TagEditorDialog :path='editTagsPath' @exit='onEditTagsDone'></TagEditorDialog>
+
+    <!-- Spectrogram dialog -->
+    <q-dialog v-model='spectrogramDialog'>
+        <q-card style='min-width: 780px; max-width: 92vw;'>
+            <q-card-section class='row items-center justify-between q-pb-sm'>
+                <div>
+                    <div class='text-subtitle2 text-bold text-primary'>{{ t('qt.spectrogram.title') }}</div>
+                    <div class='text-caption text-grey-5 monospace'>{{ spectrogramPath }}</div>
+                </div>
+                <q-btn-toggle
+                    v-model='spectrogramScale'
+                    dense
+                    no-caps
+                    unelevated
+                    toggle-color='primary'
+                    text-color='grey-4'
+                    toggle-text-color='black'
+                    :options='[
+                        { label: t("qt.spec.linear"), value: "lin" },
+                        { label: t("qt.spec.log"), value: "log" }
+                    ]'
+                />
+            </q-card-section>
+            <q-card-section class='q-pt-xs text-center'>
+                <div v-if='spectrogramLoading' class='q-py-xl'>
+                    <q-spinner color='primary' size='40px' />
+                    <div class='text-caption text-grey-5 q-mt-sm'>{{ t('qt.spec.generating') }}</div>
+                </div>
+                <div v-if='spectrogramError' class='text-red text-body2 q-py-lg'>
+                    {{ spectrogramError }}
+                </div>
+                <img
+                    v-if='spectrogramUrl && !spectrogramError'
+                    v-show='!spectrogramLoading'
+                    :src='spectrogramUrl'
+                    style='max-width: 100%; border-radius: 4px;'
+                    @load='spectrogramLoading = false'
+                    @error='spectrogramLoading = false; spectrogramError = "Failed to generate spectrogram (ensure ffmpeg is installed)."'
+                />
+            </q-card-section>
+            <q-card-actions align='right'>
+                <q-btn flat color='primary' :label="t('common.close')" v-close-popup />
+            </q-card-actions>
+        </q-card>
+    </q-dialog>
+
+    <!-- Auto Tag profile picker dialog -->
+    <q-dialog v-model='autoTagDialog' :persistent='autoTagRunning'>
+        <q-card style='min-width: 440px;'>
+            <q-card-section class='q-pb-sm'>
+                <div class='text-subtitle2 text-bold text-primary'>AUTO TAG</div>
+                <div class='text-caption text-grey-5'>
+                    {{ autoTagCustomPaths?.length === 1 ? autoTagCustomPaths[0].split(/[\\/]/).pop() : t('qt.atModal.desc', { count: autoTagCustomPaths ? autoTagCustomPaths.length : tracks.length }) }}
+                </div>
+            </q-card-section>
+            <q-card-section class='q-gutter-sm'>
+                <q-select
+                    filled
+                    dense
+                    v-model='selectedAutoTagProfile'
+                    :options='autoTagProfiles'
+                    :label="t('qt.atModal.profile')"
+                    :disable='autoTagRunning'
+                    popup-content-class='no-shadow'
+                    @update:model-value='onSelectAutoTagProfile'
+                />
+                <div class='q-pa-sm bg-darker rounded-borders text-caption'>
+                    <div class='text-grey-4'>
+                        <span class='text-grey-6'>{{ t('qt.atModal.platforms') }}</span>
+                        <span v-if='$1t.config.value.platforms.length > 0' class='text-white q-ml-xs'>
+                            {{ $1t.config.value.platforms.join(', ') }}
+                        </span>
+                        <span v-else class='text-red-4 q-ml-xs'>{{ t('qt.atModal.none') }}</span>
+                    </div>
+                    <div class='text-grey-4 q-mt-xs'>
+                        <span class='text-grey-6'>Shazam:</span>
+                        <span class='text-white q-ml-xs'>
+                            {{ $1t.config.value.enableShazam ? ($1t.config.value.forceShazam ? 'ON (Force)' : 'ON (Fallback)') : 'OFF' }}
+                        </span>
+                        <span class='text-grey-6 q-ml-md'>Tags:</span>
+                        <span class='text-white q-ml-xs'>{{ t('qt.atModal.selected', { count: $1t.config.value.tags.length }) }}</span>
+                    </div>
+                </div>
+                <div v-if='autoTagRunning || autoTagDone' class='q-pa-sm bg-darker rounded-borders'>
+                    <div class='row items-center justify-between text-caption q-mb-xs'>
+                        <span class='text-grey-4'>{{ autoTagRunning ? t('qt.atModal.tagging') : t('qt.atModal.done') }}</span>
+                        <span class='monospace text-primary'>{{ Math.round(($1t.taggerStatus.value.progress || 0) * 100) }}%</span>
+                    </div>
+                    <q-linear-progress :value='$1t.taggerStatus.value.progress || 0' color='primary' />
+                    <div v-if='$1t.taggerStatus.value.statuses.length > 0' class='q-mt-sm column q-gutter-y-xs' style='max-height: 150px; overflow-y: auto;'>
+                        <div
+                            v-for='(item, idx) in $1t.taggerStatus.value.statuses'
+                            :key='"at-st-" + idx'
+                            class='row items-center justify-between no-wrap text-caption'
+                            style='gap: 8px;'
+                        >
+                            <span class='col ellipsis text-grey-3'>
+                                {{ item[0]?.status?.path?.split(/[\\/]/).pop() }}
+                            </span>
+                            <div class='row items-center no-wrap' style='gap: 6px;'>
+                                <span
+                                    v-for='(st, si) in item'
+                                    :key='"at-p-" + si'
+                                    class='row items-center no-wrap'
+                                    style='gap: 3px;'
+                                >
+                                    <span class='text-weight-bold' :class='st.status.status === "ok" ? "text-positive" : (st.status.status === "skipped" ? "text-grey-5" : "text-red-4")'>
+                                        {{ st.platform === 'junodownload' ? 'JUNO' : st.platform.toUpperCase() }}
+                                    </span>
+                                    <q-badge v-if='st.status.usedShazam' color='blue-8' text-color='white' class='q-px-xs' style='font-size: 9px;'>
+                                        Shazam
+                                    </q-badge>
+                                    <q-icon
+                                        size='14px'
+                                        :name='st.status.status === "ok" ? "mdi-check-circle" : (st.status.status === "skipped" ? "mdi-skip-next-circle" : "mdi-alert-circle")'
+                                        :color='st.status.status === "ok" ? "positive" : (st.status.status === "skipped" ? "grey-5" : "red-4")'
+                                    >
+                                        <q-tooltip v-if='st.status.status === "ok"'>
+                                            {{ Math.round((st.status.accuracy || 0) * 100) }}%
+                                        </q-tooltip>
+                                        <q-tooltip v-else-if='st.status.message'>
+                                            {{ st.status.message }}
+                                        </q-tooltip>
+                                    </q-icon>
+                                </span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </q-card-section>
+            <q-card-actions align='right'>
+                <q-btn v-if='autoTagRunning' flat color='red' :label="t('common.stop')" @click='stopAutoTagFiltered' />
+                <q-btn v-else flat color='grey-5' :label="autoTagDone ? t('common.close') : t('common.cancel')" v-close-popup />
+                <q-btn
+                    v-if='!autoTagRunning'
+                    flat
+                    color='primary'
+                    icon='mdi-play'
+                    :label="t('common.start')"
+                    :disable='$1t.config.value.platforms.length == 0'
+                    @click='startAutoTagFiltered'
+                />
+            </q-card-actions>
+        </q-card>
+    </q-dialog>
+
+    <!-- Auto Rename profile picker dialog -->
+    <q-dialog v-model='autoRenameDialog' :persistent='renaming'>
+        <q-card style='min-width: 440px; max-width: 90vw;'>
+            <q-card-section class='q-pb-sm'>
+                <div class='text-subtitle2 text-bold text-primary'>AUTO RENAME</div>
+                <div class='text-caption text-grey-5'>
+                    {{ autoRenameCustomPaths?.length === 1 ? autoRenameCustomPaths[0].split(/[\\/]/).pop() : t('qt.rnModal.desc', { count: autoRenameCustomPaths ? autoRenameCustomPaths.length : tracks.length }) }}
+                </div>
+            </q-card-section>
+            <q-card-section class='q-gutter-sm'>
+                <q-select
+                    filled
+                    dense
+                    v-model='selectedRenamerProfile'
+                    :options='renamerProfileNames'
+                    :label="t('qt.atModal.profile')"
+                    :disable='renaming'
+                    popup-content-class='no-shadow'
+                    @update:model-value='onSelectRenamerProfile'
+                />
+                <div class='q-pa-sm bg-darker rounded-borders text-caption'>
+                    <div class='text-grey-4 ellipsis'>
+                        <span class='text-grey-6'>Template:</span>
+                        <span class='text-white monospace q-ml-xs'>{{ renameConfig.template }}</span>
+                    </div>
+                    <div class='text-grey-4 q-mt-xs ellipsis' v-if='renameConfig.outDir'>
+                        <span class='text-grey-6'>{{ t('renamer.outputFolder') }}:</span>
+                        <span class='text-white q-ml-xs'>{{ renameConfig.outDir }}</span>
+                    </div>
+                    <div class='text-grey-4 q-mt-xs'>
+                        <span class='text-grey-6'>{{ t('renamer.copyFiles') }}:</span>
+                        <span class='text-white q-ml-xs'>{{ renameConfig.copy ? 'ON' : 'OFF' }}</span>
+                        <span class='text-grey-6 q-ml-md'>{{ t('renamer.overwrite') }}:</span>
+                        <span class='text-white q-ml-xs'>{{ renameConfig.overwrite ? 'ON' : 'OFF' }}</span>
+                    </div>
+                </div>
+                <div v-if='renamePreview.length > 0' class='q-pa-sm bg-darker rounded-borders'>
+                    <div class='text-caption text-primary text-bold q-mb-xs'>{{ t('renamer.preview') }}</div>
+                    <div v-for='(f, idx) in renamePreview' :key='"rp"+idx' class='text-caption monospace text-grey-4 ellipsis'>
+                        {{ f[1] }}
+                    </div>
+                </div>
+                <div v-if='renaming || renameDone' class='q-pa-sm bg-darker rounded-borders'>
+                    <div class='row items-center justify-between text-caption q-mb-xs'>
+                        <span class='text-grey-4'>{{ renaming ? t('renamer.renaming') : t('renamer.done') }}</span>
+                        <span class='monospace text-primary'>{{ renameDone ? '100%' : '...' }}</span>
+                    </div>
+                    <q-linear-progress :indeterminate='renaming' :value='renameDone ? 1 : 0' color='primary' />
+                </div>
+            </q-card-section>
+            <q-card-actions align='right'>
+                <q-btn flat color='grey-5' :label="renameDone ? t('common.close') : t('common.cancel')" :disable='renaming' v-close-popup />
+                <q-btn
+                    v-if='!renaming'
+                    flat
+                    color='primary'
+                    icon='mdi-play'
+                    :label="t('common.start')"
+                    :disable='!renameConfig.template || !renameConfig.template.trim()'
+                    @click='startAutoRenameFiltered'
+                />
+            </q-card-actions>
+        </q-card>
+    </q-dialog>
+
+    <!-- Loudness profile picker dialog -->
+    <q-dialog v-model='loudnessDialog' :persistent='loudnessRunning'>
+        <q-card style='min-width: 440px; max-width: 90vw;'>
+            <q-card-section class='q-pb-sm'>
+                <div class='text-subtitle2 text-bold text-primary'>LOUDNESS</div>
+                <div class='text-caption text-grey-5'>
+                    {{ loudnessCustomPaths?.length === 1 ? loudnessCustomPaths[0].split(/[\\/]/).pop() : t('qt.lnModal.desc', { count: loudnessCustomPaths ? loudnessCustomPaths.length : tracks.length }) }}
+                </div>
+            </q-card-section>
+            <q-card-section class='q-gutter-sm'>
+                <q-select
+                    filled
+                    dense
+                    v-model='selectedLoudnessProfile'
+                    :options='loudnessProfileNames'
+                    :label="t('qt.atModal.profile')"
+                    :disable='loudnessRunning'
+                    popup-content-class='no-shadow'
+                    @update:model-value='onSelectLoudnessProfile'
+                />
+                <div class='q-pa-sm bg-darker rounded-borders text-caption'>
+                    <div class='text-grey-4'>
+                        <span class='text-grey-6'>Target:</span>
+                        <span class='text-white monospace q-ml-xs'>{{ loudnessConfig.target }} LUFS</span>
+                        <span class='text-grey-6 q-ml-md'>{{ t('loudness.gainTitle') }}:</span>
+                        <span class='text-white q-ml-xs'>{{ loudnessConfig.mode }}</span>
+                    </div>
+                    <div class='text-grey-4 q-mt-xs'>
+                        <span class='text-grey-6'>{{ t('loudness.dryRun') }}:</span>
+                        <span class='text-white q-ml-xs'>{{ loudnessConfig.dryRun ? 'ON' : 'OFF' }}</span>
+                        <span class='text-grey-6 q-ml-md'>{{ t('loudness.changeVolTitle') }}:</span>
+                        <span class='text-white q-ml-xs'>{{ loudnessConfig.apply }}</span>
+                    </div>
+                </div>
+                <div v-if='loudnessRunning || loudnessDoneCount > 0' class='q-pa-sm bg-darker rounded-borders'>
+                    <div class='row items-center justify-between text-caption q-mb-xs'>
+                        <span class='text-grey-4'>{{ loudnessRunning ? t('qt.lnModal.processing') : t('qt.lnModal.done') }}</span>
+                        <span class='monospace text-primary'>{{ loudnessDoneCount }} / {{ loudnessTotal }}</span>
+                    </div>
+                    <q-linear-progress :value='loudnessTotal > 0 ? loudnessDoneCount / loudnessTotal : 0' color='primary' />
+                </div>
+            </q-card-section>
+            <q-card-actions align='right'>
+                <q-btn v-if='loudnessRunning' flat color='red' :label="t('common.stop')" @click='stopLoudnessFiltered' />
+                <q-btn v-else flat color='grey-5' :label="t('common.close')" v-close-popup />
+                <q-btn
+                    v-if='!loudnessRunning'
+                    flat
+                    color='primary'
+                    :icon='loudnessConfig.dryRun ? "mdi-waveform" : (loudnessConfig.apply != "none" ? "mdi-volume-high" : "mdi-play")'
+                    :label='loudnessConfig.dryRun ? t("loudness.analyze") : (loudnessConfig.apply != "none" ? t("loudness.startChange") : t("common.start"))'
+                    @click='startLoudnessFiltered'
+                />
+            </q-card-actions>
+        </q-card>
+    </q-dialog>
+
+    <!-- Analyzer profile picker dialog -->
+    <q-dialog v-model='analyzerDialog' :persistent='analyzing'>
+        <q-card style='min-width: 440px; max-width: 90vw;'>
+            <q-card-section class='q-pb-sm'>
+                <div class='text-subtitle2 text-bold text-primary'>{{ t('nav.analyzer').toUpperCase() }}</div>
+                <div class='text-caption text-grey-5'>
+                    {{ analyzerCustomPaths?.length === 1 ? analyzerCustomPaths[0].split(/[\\/]/).pop() : t('qt.anModal.desc', { count: analyzerCustomPaths ? analyzerCustomPaths.length : tracks.length }) }}
+                </div>
+            </q-card-section>
+            <q-card-section class='q-gutter-sm'>
+                <q-select
+                    filled
+                    dense
+                    v-model='selectedAnalyzerProfile'
+                    :options='analyzerProfileNames'
+                    :label="t('qt.atModal.profile')"
+                    :disable='analyzing'
+                    popup-content-class='no-shadow'
+                    @update:model-value='onSelectAnalyzerProfile'
+                />
+                <div class='q-pa-sm bg-darker rounded-borders text-caption'>
+                    <div class='text-grey-4'>
+                        <span class='text-grey-6'>BPM:</span>
+                        <span class='text-white q-ml-xs'>{{ analyzerConfig.analyzeBpm ? (analyzerConfig.overwriteBpm ? 'ON (Overwrite)' : 'ON') : 'OFF' }}</span>
+                        <span class='text-grey-6 q-ml-md'>Key:</span>
+                        <span class='text-white q-ml-xs'>{{ analyzerConfig.analyzeKey ? `${analyzerConfig.keyFormat.toUpperCase()}${analyzerConfig.overwriteKey ? ' (Overwrite)' : ''}` : 'OFF' }}</span>
+                    </div>
+                    <div class='text-grey-4 q-mt-xs'>
+                        <span class='text-grey-6'>{{ t('analyzer.dryRun') }}:</span>
+                        <span class='text-white q-ml-xs'>{{ analyzerConfig.dryRun ? 'ON' : 'OFF' }}</span>
+                    </div>
+                </div>
+                <div v-if='analyzing || analyzerDoneCount > 0' class='q-pa-sm bg-darker rounded-borders'>
+                    <div class='row items-center justify-between text-caption q-mb-xs'>
+                        <span class='text-grey-4'>{{ analyzing ? t('analyzer.analyzing') : t('analyzer.done') }}</span>
+                        <span class='monospace text-primary'>{{ analyzerDoneCount }} / {{ analyzerTotal }}</span>
+                    </div>
+                    <q-linear-progress :value='analyzerTotal > 0 ? analyzerDoneCount / analyzerTotal : 0' color='primary' />
+                </div>
+            </q-card-section>
+            <q-card-actions align='right'>
+                <q-btn v-if='analyzing' flat color='red' :label="t('common.stop')" @click='stopAnalyzerFiltered' />
+                <q-btn v-else flat color='grey-5' :label="t('common.close')" v-close-popup />
+                <q-btn
+                    v-if='!analyzing'
+                    flat
+                    color='primary'
+                    icon='mdi-sine-wave'
+                    :label="t('common.start')"
+                    :disable='!analyzerConfig.analyzeBpm && !analyzerConfig.analyzeKey'
+                    @click='startAnalyzerFiltered'
+                />
+            </q-card-actions>
+        </q-card>
+    </q-dialog>
+
+    <!-- Batch Converter profile picker dialog -->
+    <q-dialog v-model='batchConvertDialog' :persistent='batchConverting'>
+        <q-card style='min-width: 440px; max-width: 90vw;'>
+            <q-card-section class='q-pb-sm'>
+                <div class='text-subtitle2 text-bold text-primary'>{{ t('nav.converter').toUpperCase() }}</div>
+                <div class='text-caption text-grey-5'>
+                    {{ t('qt.cvModal.desc', { count: batchConvertCustomPaths ? batchConvertCustomPaths.length : tracks.length }) }}
+                </div>
+            </q-card-section>
+            <q-card-section class='q-gutter-sm'>
+                <q-select
+                    filled
+                    dense
+                    v-model='selectedConverterProfile'
+                    :options='converterProfileNames'
+                    :label="t('qt.atModal.profile')"
+                    :disable='batchConverting'
+                    popup-content-class='no-shadow'
+                    @update:model-value='onSelectConverterProfile'
+                />
+                <div class='q-pa-sm bg-darker rounded-borders text-caption'>
+                    <div class='text-grey-4'>
+                        <span class='text-grey-6'>{{ t('qt.convert.format') }}:</span>
+                        <span class='text-white text-bold q-ml-xs'>{{ batchConvertConfig.format }}</span>
+                        <span class='text-grey-6 q-ml-md'>{{ t('converter.sampleRate') }}:</span>
+                        <span class='text-white q-ml-xs'>{{ batchConvertConfig.sampleRate ? `${batchConvertConfig.sampleRate} Hz` : t('converter.original') }}</span>
+                    </div>
+                    <div class='text-grey-4 q-mt-xs ellipsis' v-if='batchConvertConfig.outDir'>
+                        <span class='text-grey-6'>{{ t('renamer.outputFolder') }}:</span>
+                        <span class='text-white q-ml-xs'>{{ batchConvertConfig.outDir }}</span>
+                    </div>
+                    <div class='text-grey-4 q-mt-xs'>
+                        <span class='text-grey-6'>{{ t('converter.copyTags') }}:</span>
+                        <span class='text-white q-ml-xs'>{{ batchConvertConfig.copyTags ? 'ON' : 'OFF' }}</span>
+                        <span class='text-grey-6 q-ml-md'>{{ t('converter.originalActionTitle') }}:</span>
+                        <span class='text-white q-ml-xs'>{{ batchConvertConfig.originalAction }}</span>
+                    </div>
+                </div>
+                <div v-if='batchConverting || batchConvertDoneCount > 0' class='q-pa-sm bg-darker rounded-borders'>
+                    <div class='row items-center justify-between text-caption q-mb-xs'>
+                        <span class='text-grey-4'>{{ batchConverting ? t('converter.converting') : t('converter.done') }}</span>
+                        <span class='monospace text-primary'>{{ batchConvertDoneCount }} / {{ batchConvertTotal }}</span>
+                    </div>
+                    <q-linear-progress :value='batchConvertTotal > 0 ? batchConvertDoneCount / batchConvertTotal : 0' color='primary' />
+                </div>
+            </q-card-section>
+            <q-card-actions align='right'>
+                <q-btn v-if='batchConverting' flat color='red' :label="t('common.stop')" @click='stopBatchConvert' />
+                <q-btn v-else flat color='grey-5' :label="t('common.close')" v-close-popup />
+                <q-btn
+                    v-if='!batchConverting'
+                    flat
+                    color='primary'
+                    icon='mdi-swap-horizontal'
+                    :label="t('qt.convert.convert')"
+                    @click='startBatchConvert'
+                />
+            </q-card-actions>
+        </q-card>
+    </q-dialog>
+
+    <!-- Convert format dialog -->
+    <q-dialog v-model='convertDialog' :persistent='converting'>
+        <q-card style='min-width: 440px;'>
+            <q-card-section class='q-pb-sm'>
+                <div class='text-subtitle2 text-bold text-primary'>{{ t('qt.convert.title') }}</div>
+                <div class='text-caption text-grey-5 monospace' style='word-break: break-all;'>{{ convertPath }}</div>
+            </q-card-section>
+            <q-card-section class='q-gutter-sm'>
+                <q-select
+                    filled
+                    dense
+                    v-model='convertFormat'
+                    :options='CONVERT_FORMATS'
+                    emit-value
+                    map-options
+                    :label="t('qt.convert.format')"
+                    :disable='converting'
+                />
+                <q-checkbox
+                    v-model='convertDeleteOriginal'
+                    :label="t('qt.convert.deleteOriginal')"
+                    :disable='converting'
+                />
+                <div v-if='converting || convertDone' class='q-pa-sm bg-darker rounded-borders'>
+                    <div class='row items-center justify-between text-caption q-mb-xs'>
+                        <span class='text-grey-4'>{{ converting ? t('converter.converting') : t('converter.done') }}</span>
+                        <span class='monospace text-primary'>{{ convertDone ? '100%' : '...' }}</span>
+                    </div>
+                    <q-linear-progress :indeterminate='converting' :value='convertDone ? 1 : 0' color='primary' />
+                </div>
+            </q-card-section>
+            <q-card-actions align='right'>
+                <q-btn flat color='grey-5' :label="convertDone ? t('common.close') : t('common.cancel')" :disable='converting' v-close-popup />
+                <q-btn v-if='!converting' flat color='primary' :label="t('qt.convert.convert')" @click='startConvert' />
+            </q-card-actions>
+        </q-card>
+    </q-dialog>
+
+</div>
+</template>
+
+<script lang='ts' setup>
+import { scroll, useQuasar } from 'quasar';
+import { Ref, computed, onMounted, onUnmounted, ref, watch } from 'vue';
+import { useRouter } from 'vue-router';
+import { get1t } from '../scripts/onetagger.js';
+import { useI18n } from '../scripts/i18n';
+import { CustomTagInfo, QTTrack } from '../scripts/quicktag.js';
+import { columnValue, columnVar, getColumnFilterValue, getFilterableColumns, getTagColumn } from '../scripts/qtcolumns';
+import { Playlist, httpUrl } from '../scripts/utils';
+
+import ManualTag from '../components/ManualTag.vue';
+import TagEditorDialog from '../components/TagEditorDialog.vue';
+import QuickTagTile from '../components/QuickTagTile.vue';
+import QuickTagTileThin from '../components/QuickTagTileThin.vue';
+import QuickTagListHeader from '../components/QuickTagListHeader.vue';
+import QuickTagContextMenu from '../components/QuickTagContextMenu.vue';
+
+const { setVerticalScrollPosition } = scroll;
+
+const $1t = get1t();
+const $q = useQuasar();
+const router = useRouter();
+const { t } = useI18n();
+const toolsBatch = ref(false);
+
+let pendingRestorePaths: string[] = [];
+function reloadQuickTagKeepingSelection(preferredPaths?: string[]) {
+    const current = $1t.quickTag.value.track.tracks.map(tr => tr.path);
+    pendingRestorePaths = preferredPaths && preferredPaths.length > 0 ? [...preferredPaths] : current;
+    $1t.loadQuickTag();
+}
+
+const selectedTrackPaths = computed(() => $1t.quickTag.value.track.tracks.map(t => t.path));
+const selectedTrackPath = computed(() => selectedTrackPaths.value.length === 1 ? selectedTrackPaths.value[0] : undefined);
+const toolsTargetPaths = computed(() => toolsBatch.value ? tracks.value.map(t => t.path) : selectedTrackPaths.value);
+
+function runToolAutoTag() {
+    if (toolsTargetPaths.value.length === 1) onManualTag(toolsTargetPaths.value[0]);
+    else if (toolsTargetPaths.value.length > 1) openAutoTagDialog(toolsTargetPaths.value);
+}
+
+function runToolConvert() {
+    if (toolsTargetPaths.value.length === 1) onConvert(toolsTargetPaths.value[0]);
+    else if (toolsTargetPaths.value.length > 1) openBatchConvertDialog(toolsTargetPaths.value);
+}
+
+function openInEdit(path: string) {
+    $1t.editPath.value = path;
+    router.push('/edit');
+}
+
+function openLocation(path: string) {
+    $1t.send('revealFile', { path });
+}
+
+function deleteSelectedFiles() {
+    const paths = $1t.quickTag.value.track.tracks.map(tr => tr.path);
+    if (paths.length === 0) return;
+    $q.dialog({
+        title: t('qt.ctx.delete'),
+        message: t('qt.ctx.deleteConfirm'),
+        persistent: false,
+        ok: { color: 'red' },
+        cancel: { color: '' },
+    }).onOk(() => {
+        if ($1t.player.value.path && paths.includes($1t.player.value.path)) {
+            $1t.player.value.stop();
+        }
+        $1t.send('deleteFiles', { paths });
+        setTimeout(() => {
+            $1t.quickTag.value.track.removeAll();
+            $1t.loadQuickTag();
+        }, 50);
+    });
+}
+
+const CONVERT_FORMATS = [
+    { label: 'MP3 (320 kbps)', value: 'mp3_320' },
+    { label: 'MP3 (VBR V0)', value: 'mp3_v0' },
+    { label: 'FLAC (Lossless)', value: 'flac' },
+    { label: 'WAV (16-bit PCM)', value: 'wav' },
+    { label: 'AIFF (16-bit PCM)', value: 'aiff' },
+    { label: 'M4A / AAC (256 kbps)', value: 'm4a_256' },
+    { label: 'OGG Vorbis (q8)', value: 'ogg' },
+];
+
+const spectrogramDialog = ref(false);
+const spectrogramPath = ref('');
+const spectrogramScale = ref<'lin' | 'log'>('lin');
+const spectrogramLoading = ref(false);
+const spectrogramError = ref<string | undefined>(undefined);
+const spectrogramUrl = computed(() => {
+    if (!spectrogramDialog.value || !spectrogramPath.value) return '';
+    return `${httpUrl()}/spectrogram?path=${encodeURIComponent(spectrogramPath.value)}&scale=${spectrogramScale.value}`;
+});
+watch([spectrogramPath, spectrogramScale], () => {
+    if (spectrogramDialog.value) {
+        spectrogramLoading.value = true;
+        spectrogramError.value = undefined;
+    }
+});
+
+function onSpectrogram(path: string) {
+    spectrogramPath.value = path;
+    spectrogramLoading.value = true;
+    spectrogramError.value = undefined;
+    spectrogramDialog.value = true;
+}
+
+const convertDialog = ref(false);
+const convertPath = ref('');
+const convertFormat = ref('mp3_320');
+const convertDeleteOriginal = ref(false);
+const converting = ref(false);
+const convertDone = ref(false);
+
+function onConvert(path: string) {
+    convertPath.value = path;
+    converting.value = false;
+    convertDone.value = false;
+    convertDialog.value = true;
+}
+
+function startConvert() {
+    if (!convertPath.value || converting.value) return;
+    converting.value = true;
+    convertDone.value = false;
+    if (convertDeleteOriginal.value && $1t.player.value.path == convertPath.value) {
+        $1t.player.value.stop();
+    }
+    $1t.onConvertAudioDone = (json: any) => {
+        converting.value = false;
+        if (json.status === 'ok') {
+            convertDone.value = true;
+            $q.notify({
+                message: `Converted: ${json.outputPath}`,
+                color: 'positive',
+                textColor: 'black',
+                position: 'top-right',
+                timeout: 3500,
+            });
+            reloadQuickTagKeepingSelection([convertPath.value]);
+        } else {
+            $q.notify({
+                message: `Conversion failed: ${json.error}`,
+                color: 'negative',
+                position: 'top-right',
+                timeout: 5000,
+            });
+        }
+    };
+    $1t.send('convertAudio', {
+        path: convertPath.value,
+        format: convertFormat.value,
+        deleteOriginal: convertDeleteOriginal.value,
+    });
+}
+
+const autoTagDialog = ref(false);
+const autoTagCustomPaths = ref<string[] | undefined>(undefined);
+const autoTagRunning = ref(false);
+const autoTagDone = ref(false);
+const selectedAutoTagProfile = ref($1t.settings.value.autoTaggerProfile || 'Default');
+const autoTagProfiles = computed(() =>
+    $1t.settings.value.autoTaggerProfiles.map((p: any) => p.name)
+);
+
+function openAutoTagDialog(customPaths?: string[]) {
+    const targetCount = customPaths ? customPaths.length : tracks.value.length;
+    if (targetCount == 0 || $1t.lock.value.locked) return;
+    autoTagCustomPaths.value = customPaths ? [...customPaths] : undefined;
+    autoTagRunning.value = false;
+    autoTagDone.value = false;
+    selectedAutoTagProfile.value = $1t.settings.value.autoTaggerProfile || 'Default';
+    $1t.loadATProfile(selectedAutoTagProfile.value);
+    autoTagDialog.value = true;
+}
+
+function onSelectAutoTagProfile(name: string) {
+    $1t.loadATProfile(name);
+    $1t.saveSettings(false);
+}
+
+const autoRenameDialog = ref(false);
+const autoRenameCustomPaths = ref<string[] | undefined>(undefined);
+const renaming = ref(false);
+const renameDone = ref(false);
+const renamePreview = ref<[string, string][]>([]);
+const selectedRenamerProfile = ref($1t.settings.value.renamerProfile || 'Default');
+const renamerProfileNames = computed(() =>
+    $1t.settings.value.renamerProfiles.map(p => p.name)
+);
+const renameConfig = ref({
+    path: '',
+    outDir: '' as string | undefined,
+    template: '%artist% - %title%',
+    copy: false,
+    subfolders: true,
+    overwrite: false,
+    separator: ', ',
+    keepSubfolders: false,
+});
+
+function applyRenamerProfileToModal(name: string) {
+    const p = $1t.settings.value.renamerProfiles.find(x => x.name === name);
+    const saved = p?.config || $1t.settings.value.renamer;
+    renameConfig.value = {
+        path: $1t.settings.value.path || '',
+        outDir: saved.outDir || '',
+        template: saved.template || '%artist% - %title%',
+        copy: !!saved.copy,
+        subfolders: saved.subfolders !== false,
+        overwrite: !!saved.overwrite,
+        separator: saved.separator || ', ',
+        keepSubfolders: !!saved.keepSubfolders,
+    };
+}
+
+function onSelectRenamerProfile(name: string) {
+    $1t.settings.value.renamerProfile = name;
+    applyRenamerProfileToModal(name);
+    $1t.saveSettings(false);
+    updateRenamePreview();
+}
+
+function openAutoRenameDialog(target?: string | string[]) {
+    const custom = Array.isArray(target) ? [...target] : (target ? [target] : undefined);
+    const targetCount = custom ? custom.length : tracks.value.length;
+    if (targetCount == 0 || $1t.lock.value.locked) return;
+    autoRenameCustomPaths.value = custom;
+    selectedRenamerProfile.value = $1t.settings.value.renamerProfile || renamerProfileNames.value[0] || 'Default';
+    applyRenamerProfileToModal(selectedRenamerProfile.value);
+    renaming.value = false;
+    renameDone.value = false;
+    autoRenameDialog.value = true;
+    updateRenamePreview();
+}
+
+function updateRenamePreview() {
+    const previewFiles = autoRenameCustomPaths.value
+        ? autoRenameCustomPaths.value.slice(0, 3)
+        : tracks.value.slice(0, 3).map(t => t.path);
+    if (!autoRenameDialog.value || !renameConfig.value.template?.trim() || previewFiles.length === 0) {
+        renamePreview.value = [];
+        return;
+    }
+    $1t.onRenamerEvent = (json: any) => {
+        if (json.action === 'renamerPreview') {
+            renamePreview.value = json.files ?? [];
+        }
+    };
+    $1t.send('renamerPreview', {
+        config: {
+            ...renameConfig.value,
+            outDir: renameConfig.value.outDir?.trim() ? renameConfig.value.outDir.trim() : null,
+        },
+        files: previewFiles,
+    });
+}
+
+function startAutoRenameFiltered() {
+    const targetFiles = autoRenameCustomPaths.value
+        ? [...autoRenameCustomPaths.value]
+        : tracks.value.map(t => t.path);
+    if (targetFiles.length == 0 || !renameConfig.value.template?.trim() || renaming.value) return;
+    renaming.value = true;
+    renameDone.value = false;
+
+    if (!renameConfig.value.copy && $1t.player.value.path && targetFiles.includes($1t.player.value.path)) {
+        $1t.player.value.stop();
+    }
+
+    // Persist renamer preferences
+    $1t.settings.value.renamer.template = renameConfig.value.template;
+    $1t.settings.value.renamer.outDir = renameConfig.value.outDir;
+    $1t.settings.value.renamer.copy = renameConfig.value.copy;
+    $1t.settings.value.renamer.overwrite = renameConfig.value.overwrite;
+    $1t.saveSettings(false);
+
+    $1t.onRenamerEvent = (json: any) => {
+        if (json.action === 'renamerDone') {
+            renaming.value = false;
+            renameDone.value = true;
+            $q.notify({
+                message: t('renamer.done'),
+                color: 'positive',
+                textColor: 'black',
+                position: 'top-right',
+                timeout: 3000,
+            });
+            reloadQuickTagKeepingSelection(targetFiles);
+        }
+    };
+
+    $1t.send('renamerStart', {
+        config: {
+            ...renameConfig.value,
+            outDir: renameConfig.value.outDir?.trim() ? renameConfig.value.outDir.trim() : null,
+        },
+        files: targetFiles,
+    });
+}
+
+const loudnessDialog = ref(false);
+const loudnessCustomPaths = ref<string[] | undefined>(undefined);
+const loudnessRunning = ref(false);
+const loudnessTotal = ref(0);
+const loudnessDoneCount = ref(0);
+const selectedLoudnessProfile = ref($1t.settings.value.loudnessProfile || 'Default');
+const loudnessProfileNames = computed(() =>
+    $1t.settings.value.loudnessProfiles.map(p => p.name)
+);
+const loudnessConfig = ref({
+    path: '',
+    subfolders: true,
+    target: -18,
+    mode: 'both' as 'track' | 'album' | 'both',
+    preventClipping: true,
+    skipTagged: false,
+    dryRun: false,
+    apply: 'none' as 'none' | 'track' | 'album',
+    backup: true,
+});
+
+function applyLoudnessProfileToModal(name: string) {
+    const p = $1t.settings.value.loudnessProfiles.find(x => x.name === name);
+    const saved = p?.config || $1t.settings.value.loudness;
+    loudnessConfig.value = {
+        path: $1t.settings.value.path || '',
+        subfolders: saved.subfolders !== false,
+        target: saved.target ?? -18,
+        mode: saved.mode ?? 'both',
+        preventClipping: saved.preventClipping !== false,
+        skipTagged: !!saved.skipTagged,
+        dryRun: !!saved.dryRun,
+        apply: saved.apply ?? 'none',
+        backup: saved.backup !== false,
+    };
+}
+
+function onSelectLoudnessProfile(name: string) {
+    $1t.settings.value.loudnessProfile = name;
+    applyLoudnessProfileToModal(name);
+    $1t.saveSettings(false);
+}
+
+function openLoudnessDialog(target?: string | string[]) {
+    const custom = Array.isArray(target) ? [...target] : (target ? [target] : undefined);
+    const targetCount = custom ? custom.length : tracks.value.length;
+    if (targetCount == 0 || $1t.lock.value.locked) return;
+    loudnessCustomPaths.value = custom;
+    selectedLoudnessProfile.value = $1t.settings.value.loudnessProfile || loudnessProfileNames.value[0] || 'Default';
+    applyLoudnessProfileToModal(selectedLoudnessProfile.value);
+    loudnessRunning.value = false;
+    loudnessTotal.value = 0;
+    loudnessDoneCount.value = 0;
+    loudnessDialog.value = true;
+}
+
+function stopLoudnessFiltered() {
+    $1t.stopLoudness();
+}
+
+function startLoudnessFiltered() {
+    const targetFiles = loudnessCustomPaths.value
+        ? [...loudnessCustomPaths.value]
+        : tracks.value.map(t => t.path);
+    if (targetFiles.length == 0 || loudnessRunning.value) return;
+    const changesAudio = loudnessConfig.value.apply !== 'none' && !loudnessConfig.value.dryRun;
+
+    if (changesAudio && $1t.player.value.path && targetFiles.includes($1t.player.value.path)) {
+        $1t.player.value.stop();
+    }
+
+    $1t.settings.value.loudness = JSON.parse(JSON.stringify(loudnessConfig.value));
+    $1t.saveSettings(false);
+
+    loudnessRunning.value = true;
+    loudnessTotal.value = targetFiles.length;
+    loudnessDoneCount.value = 0;
+    const seen = new Set<string>();
+
+    $1t.onLoudnessEvent = (json: any) => {
+        if (json.action === 'loudnessStart') {
+            loudnessTotal.value = json.files ?? targetFiles.length;
+        } else if (json.action === 'loudnessProgress') {
+            const p = json.status?.path;
+            const state = json.status?.state;
+            if (p && (state === 'written' || state === 'skipped' || state === 'failed' || (loudnessConfig.value.dryRun && state === 'analyzed'))) {
+                seen.add(p);
+                loudnessDoneCount.value = seen.size;
+            }
+        } else if (json.action === 'loudnessDone') {
+            loudnessRunning.value = false;
+            $q.notify({
+                message: 'Loudness finished!',
+                color: 'positive',
+                textColor: 'black',
+                position: 'top-right',
+                timeout: 3000,
+            });
+            if (!loudnessConfig.value.dryRun) {
+                reloadQuickTagKeepingSelection(targetFiles);
+            }
+        }
+    };
+
+    $1t.send('loudnessStart', {
+        config: {
+            ...loudnessConfig.value,
+            skipTagged: loudnessConfig.value.skipTagged && !loudnessConfig.value.dryRun,
+            apply: changesAudio ? loudnessConfig.value.apply : 'none',
+            threads: 0,
+        },
+        files: targetFiles,
+    });
+}
+
+const batchConvertDialog = ref(false);
+const batchConvertCustomPaths = ref<string[] | undefined>(undefined);
+const batchConverting = ref(false);
+const batchConvertTotal = ref(0);
+const batchConvertDoneCount = ref(0);
+const selectedConverterProfile = ref($1t.settings.value.converterProfile || 'Default');
+const converterProfileNames = computed(() =>
+    $1t.settings.value.converterProfiles.map(p => p.name)
+);
+const batchConvertConfig = ref({
+    outDir: '' as string | undefined,
+    subfolders: true,
+    keepSubfolders: false,
+    format: 'mp3_320',
+    sampleRate: null as number | null,
+    channels: null as number | null,
+    skipSameFormat: true,
+    overwrite: false,
+    copyTags: true,
+    originalAction: 'keep' as 'keep' | 'trash' | 'delete',
+});
+
+function applyConverterProfileToModal(name: string) {
+    const p = $1t.settings.value.converterProfiles.find(x => x.name === name);
+    const saved = p?.config || $1t.settings.value.converter;
+    batchConvertConfig.value = {
+        outDir: saved.outDir || '',
+        subfolders: saved.subfolders !== false,
+        keepSubfolders: !!saved.keepSubfolders,
+        format: saved.format || 'mp3_320',
+        sampleRate: saved.sampleRate ?? null,
+        channels: saved.channels ?? null,
+        skipSameFormat: saved.skipSameFormat !== false,
+        overwrite: !!saved.overwrite,
+        copyTags: saved.copyTags !== false,
+        originalAction: saved.originalAction || 'keep',
+    };
+}
+
+function onSelectConverterProfile(name: string) {
+    $1t.settings.value.converterProfile = name;
+    applyConverterProfileToModal(name);
+    $1t.saveSettings(false);
+}
+
+function openBatchConvertDialog(customPaths?: string[]) {
+    const targetCount = customPaths ? customPaths.length : tracks.value.length;
+    if (targetCount == 0 || $1t.lock.value.locked) return;
+    batchConvertCustomPaths.value = customPaths ? [...customPaths] : undefined;
+    selectedConverterProfile.value = $1t.settings.value.converterProfile || converterProfileNames.value[0] || 'Default';
+    applyConverterProfileToModal(selectedConverterProfile.value);
+    batchConverting.value = false;
+    batchConvertTotal.value = 0;
+    batchConvertDoneCount.value = 0;
+    batchConvertDialog.value = true;
+}
+
+function stopBatchConvert() {
+    $1t.send('converterStop');
+}
+
+function startBatchConvert() {
+    const targetFiles = batchConvertCustomPaths.value
+        ? [...batchConvertCustomPaths.value]
+        : tracks.value.map(t => t.path);
+    if (targetFiles.length == 0 || batchConverting.value) return;
+    if (batchConvertConfig.value.originalAction !== 'keep' && $1t.player.value.path && targetFiles.includes($1t.player.value.path)) {
+        $1t.player.value.stop();
+    }
+
+    $1t.settings.value.converter = Object.assign({}, $1t.settings.value.converter, batchConvertConfig.value);
+    $1t.saveSettings(false);
+
+    batchConverting.value = true;
+    batchConvertTotal.value = tracks.value.length;
+    batchConvertDoneCount.value = 0;
+
+    $1t.onConverterEvent = (json: any) => {
+        if (json.action === 'converterStart') {
+            batchConvertTotal.value = json.files ?? targetFiles.length;
+        } else if (json.action === 'converterProgress') {
+            batchConvertDoneCount.value += 1;
+        } else if (json.action === 'converterDone') {
+            batchConverting.value = false;
+            $q.notify({
+                message: t('converter.done'),
+                color: 'positive',
+                textColor: 'black',
+                position: 'top-right',
+                timeout: 3000,
+            });
+            reloadQuickTagKeepingSelection(targetFiles);
+        }
+    };
+
+    $1t.send('converterStart', {
+        config: {
+            ...batchConvertConfig.value,
+            outDir: batchConvertConfig.value.outDir?.trim() ? batchConvertConfig.value.outDir.trim() : null,
+        },
+        files: targetFiles,
+    });
+}
+
+const analyzerDialog = ref(false);
+const analyzerCustomPaths = ref<string[] | undefined>(undefined);
+const analyzing = ref(false);
+const analyzerTotal = ref(0);
+const analyzerDoneCount = ref(0);
+const selectedAnalyzerProfile = ref($1t.settings.value.analyzerProfile || 'Default');
+const analyzerProfileNames = computed(() =>
+    $1t.settings.value.analyzerProfiles.map(p => p.name)
+);
+const analyzerConfig = ref({
+    subfolders: true,
+    analyzeBpm: true,
+    analyzeKey: true,
+    keyFormat: 'camelot' as 'camelot' | 'openkey' | 'standard',
+    overwriteBpm: false,
+    overwriteKey: false,
+    dryRun: false,
+    roundBpm: true,
+});
+
+function applyAnalyzerProfileToModal(name: string) {
+    const p = $1t.settings.value.analyzerProfiles.find(x => x.name === name);
+    const saved = p?.config || $1t.settings.value.analyzer;
+    analyzerConfig.value = {
+        subfolders: saved.subfolders !== false,
+        analyzeBpm: saved.analyzeBpm !== false,
+        analyzeKey: saved.analyzeKey !== false,
+        keyFormat: saved.keyFormat || 'camelot',
+        overwriteBpm: !!saved.overwriteBpm,
+        overwriteKey: !!saved.overwriteKey,
+        dryRun: !!saved.dryRun,
+        roundBpm: saved.roundBpm !== false,
+    };
+}
+
+function onSelectAnalyzerProfile(name: string) {
+    $1t.settings.value.analyzerProfile = name;
+    applyAnalyzerProfileToModal(name);
+    $1t.saveSettings(false);
+}
+
+function openAnalyzerDialog(target?: string | string[]) {
+    const custom = Array.isArray(target) ? [...target] : (target ? [target] : undefined);
+    const targetCount = custom ? custom.length : tracks.value.length;
+    if (targetCount == 0 || $1t.lock.value.locked) return;
+    analyzerCustomPaths.value = custom;
+    selectedAnalyzerProfile.value = $1t.settings.value.analyzerProfile || analyzerProfileNames.value[0] || 'Default';
+    applyAnalyzerProfileToModal(selectedAnalyzerProfile.value);
+    analyzing.value = false;
+    analyzerTotal.value = 0;
+    analyzerDoneCount.value = 0;
+    analyzerDialog.value = true;
+}
+
+function stopAnalyzerFiltered() {
+    $1t.send('analyzerStop');
+}
+
+function startAnalyzerFiltered() {
+    const targetFiles = analyzerCustomPaths.value
+        ? [...analyzerCustomPaths.value]
+        : tracks.value.map(t => t.path);
+    if (targetFiles.length == 0 || analyzing.value) return;
+    $1t.settings.value.analyzer = Object.assign({}, $1t.settings.value.analyzer, analyzerConfig.value);
+    $1t.saveSettings(false);
+
+    analyzing.value = true;
+    analyzerTotal.value = targetFiles.length;
+    analyzerDoneCount.value = 0;
+
+    $1t.onAnalyzerEvent = (json: any) => {
+        if (json.action === 'analyzerStart') {
+            analyzerTotal.value = json.files ?? targetFiles.length;
+        } else if (json.action === 'analyzerProgress') {
+            analyzerDoneCount.value += 1;
+        } else if (json.action === 'analyzerDone') {
+            analyzing.value = false;
+            $q.notify({
+                message: t('analyzer.done'),
+                color: 'positive',
+                textColor: 'black',
+                position: 'top-right',
+                timeout: 3000,
+            });
+            if (!analyzerConfig.value.dryRun) {
+                reloadQuickTagKeepingSelection(targetFiles);
+            }
+        }
+    };
+
+    $1t.send('analyzerStart', {
+        config: { ...analyzerConfig.value },
+        files: targetFiles,
+    });
+}
+
+function stopAutoTagFiltered() {
+    $1t.send('stopTagging');
+}
+
+function startAutoTagFiltered() {
+    const targetPaths = autoTagCustomPaths.value
+        ? [...autoTagCustomPaths.value]
+        : tracks.value.map(t => t.path);
+    if (targetPaths.length == 0 || $1t.lock.value.locked || autoTagRunning.value) return;
+
+    const m3u = targetPaths.map(p => encodeURIComponent(p)).join('\n');
+    const playlist: Playlist = {
+        filename: 'quicktag.m3u',
+        format: 'm3u',
+        data: `data:audio/x-mpegurl;base64,${btoa(m3u)}`,
+    };
+
+    if ($1t.config.value.platforms.length == 0) {
+        $1t.autoTaggerPlaylist.value = playlist;
+        autoTagDialog.value = false;
+        $q.notify({
+            message: 'Select at least one platform in Auto Tag first',
+            color: 'warning',
+            textColor: 'black',
+            position: 'top-right',
+            timeout: 3000,
+        });
+        router.push('/autotagger');
+        return;
+    }
+
+    autoTagRunning.value = true;
+    autoTagDone.value = false;
+    $1t.saveSettings(false);
+    $1t.config.value.type = 'autoTagger';
+    const config = JSON.parse(JSON.stringify($1t.config.value));
+
+    $1t.onTaggingDone = () => {
+        autoTagRunning.value = false;
+        autoTagDone.value = true;
+        $q.notify({
+            message: t('qt.atModal.done'),
+            color: 'positive',
+            textColor: 'black',
+            position: 'top-right',
+            timeout: 3000,
+        });
+        noArtCacheList.value.push(...targetPaths);
+        reloadQuickTagKeepingSelection(targetPaths);
+    };
+
+    setTimeout(() => {
+        $1t.send('startTagging', {
+            config,
+            playlist,
+        });
+    }, 100);
+}
+const saveDialog = ref(false);
+const noteDialog = ref(false);
+const filter = ref<string | undefined>(undefined);
+const sortDescending = ref(false);
+const sortOption = ref('title');
+const failedDialog = ref(false);
+const manualTagPath = ref<string | undefined>(undefined);
+const editTagsPath = ref<string | undefined>(undefined);
+const noArtCacheList = ref<string[]>([])
+
+let afterSave: undefined | Function = undefined;
+
+// Click on track card
+function trackClick(track: QTTrack, event: MouseEvent) {
+    const mod = event.ctrlKey || event.metaKey || ($1t.info.value.os == 'macos' && event.altKey);
+
+    // Range selection: Shift+Click or Ctrl/Cmd+Shift+Click
+    if (event.shiftKey) {
+        event.preventDefault();
+        event.stopPropagation();
+        event.stopImmediatePropagation();
+
+        if (selectionCursor === -1 && $1t.quickTag.value.track.tracks.length > 0) {
+            selectionCursor = tracks.value.findIndex(t => t.path == $1t.quickTag.value.track.tracks[0].path);
+        }
+        const currentIndex = tracks.value.findIndex(t => t.path == track.path);
+        if (currentIndex === -1) return;
+        if (selectionCursor === -1) {
+            selectionCursor = currentIndex;
+            $1t.loadQTTrack(track);
+            return;
+        }
+
+        const startIndex = Math.min(selectionCursor, currentIndex);
+        const endIndex = Math.max(selectionCursor, currentIndex);
+
+        if (!mod) {
+            $1t.quickTag.value.track.removeAll();
+        }
+        for (let i = startIndex; i <= endIndex; i++) {
+            $1t.addQTTrack(tracks.value[i]);
+        }
+        return;
+    }
+
+    // Add/remove single track with Ctrl/Cmd (or Option on macOS)
+    if (mod) {
+        event.preventDefault();
+        event.stopPropagation();
+        event.stopImmediatePropagation();
+
+        selectionCursor = tracks.value.findIndex(t => t.path == track.path);
+        $1t.toggleQTTrack(track);
+        return;
+    }
+
+    // Normal click: if only this track is selected, do nothing; if multiple are selected, collapse to this single track
+    if ($1t.quickTag.value.track.tracks.length === 1 && $1t.quickTag.value.track.isSelected(track)) return;
+    selectionCursor = tracks.value.findIndex(t => t.path == track.path);
+    $1t.loadQTTrack(track);
+}
+
+// Save dialog callback
+async function saveDialogCallback(save: boolean) {
+    if (save) {
+        await $1t.saveQTTrack();
+        $q.notify({
+            message: "Tags saved!",
+            color: 'primary',
+            textColor: 'black',
+            timeout: 500,
+            position: 'top-right'
+        });
+    }
+    $1t.loadQTTrack(undefined, true);
+    saveDialog.value = false;
+    // focus on custom tags fix
+    setTimeout(() => { $1t.quickTagUnfocus(); }, 50);
+
+    // Do after save action
+    if (afterSave) {
+        afterSave();
+        afterSave = undefined;
+    }
+}
+
+// Select folder and load tracks
+function selectFolder() {
+    $1t.browse('qt');
+}
+
+// Focus
+const noteDialogInput = ref<HTMLElement | undefined>();
+function onNoteDialogShow() {
+    noteDialogInput.value?.focus();
+}
+
+// Sort by option
+function sort(option: string) {
+    if (sortOption.value != option) {
+        // reset sort direction
+        sortDescending.value = false;
+        sortOption.value = option;
+    } else {
+        sortDescending.value = !sortDescending.value;
+    }
+    // Unselect first
+    $1t.quickTag.value.track.removeAll();
+    filterTracks();
+}
+
+/// Filter tracks with search and sorting
+type FilterOp = 'contains' | 'not_contains' | 'equals' | 'not_equals' | 'empty' | 'not_empty' | 'gt' | 'lt' | 'between';
+
+interface FilterRule {
+    column: string;
+    op: FilterOp;
+    value: string;
+}
+
+interface FilterGroup {
+    match: 'and' | 'or';
+    rules: FilterRule[];
+}
+
+const FILTER_OPERATORS: { label: string; value: FilterOp }[] = [
+    { label: 'contains', value: 'contains' },
+    { label: 'not contains', value: 'not_contains' },
+    { label: 'equals', value: 'equals' },
+    { label: 'not equals', value: 'not_equals' },
+    { label: 'is empty', value: 'empty' },
+    { label: 'is not empty', value: 'not_empty' },
+    { label: '> greater than', value: 'gt' },
+    { label: '< less than', value: 'lt' },
+    { label: 'between', value: 'between' },
+];
+
+const showFilterBuilder = ref(false);
+const groupCombinator = ref<'and' | 'or'>('or');
+const filterGroups = ref<FilterGroup[]>([
+    { match: 'and', rules: [{ column: 'genre', op: 'contains', value: '' }] },
+]);
+
+const filterColumnOptions = computed(() =>
+    getFilterableColumns($1t.settings.value.quickTag.extraColumns ?? [])
+        .map(c => ({ label: c.label, value: c.id }))
+);
+
+const activeRuleCount = computed(() =>
+    filterGroups.value.reduce((acc, g) =>
+        acc + g.rules.filter(r => r.op === 'empty' || r.op === 'not_empty' || r.value.trim() !== '').length, 0)
+);
+
+function addFilterGroup() {
+    filterGroups.value.push({ match: 'and', rules: [{ column: 'title', op: 'contains', value: '' }] });
+}
+
+function removeFilterGroup(gi: number) {
+    filterGroups.value.splice(gi, 1);
+    filterTracks();
+}
+
+function addFilterRule(gi: number) {
+    filterGroups.value[gi].rules.push({ column: 'title', op: 'contains', value: '' });
+}
+
+function removeFilterRule(gi: number, ri: number) {
+    filterGroups.value[gi].rules.splice(ri, 1);
+    if (filterGroups.value[gi].rules.length === 0) {
+        filterGroups.value.splice(gi, 1);
+    }
+    filterTracks();
+}
+
+function clearFilterGroups() {
+    filterGroups.value = [{ match: 'and', rules: [{ column: 'genre', op: 'contains', value: '' }] }];
+    filterTracks();
+}
+
+function matchRule(track: QTTrack, rule: FilterRule): boolean {
+    const val = rule.value.trim();
+    if (rule.op !== 'empty' && rule.op !== 'not_empty' && val === '') return true;
+
+    const { text, num } = getColumnFilterValue(track, rule.column);
+    const lowerText = text.toLowerCase();
+    const lowerVal = val.toLowerCase();
+
+    switch (rule.op) {
+        case 'empty':
+            return text.trim() === '';
+        case 'not_empty':
+            return text.trim() !== '';
+        case 'contains':
+            return lowerText.includes(lowerVal);
+        case 'not_contains':
+            return !lowerText.includes(lowerVal);
+        case 'equals':
+            return num !== undefined && !Number.isNaN(Number(val)) ? num === Number(val) : lowerText === lowerVal;
+        case 'not_equals':
+            return num !== undefined && !Number.isNaN(Number(val)) ? num !== Number(val) : lowerText !== lowerVal;
+        case 'gt': {
+            const target = Number(val);
+            return num !== undefined && Number.isFinite(target) && num > target;
+        }
+        case 'lt': {
+            const target = Number(val);
+            return num !== undefined && Number.isFinite(target) && num < target;
+        }
+        case 'between': {
+            const parts = val.split(/[-,;]/).map(s => Number(s.trim())).filter(n => Number.isFinite(n));
+            if (parts.length < 2 || num === undefined) return false;
+            const min = Math.min(parts[0], parts[1]);
+            const max = Math.max(parts[0], parts[1]);
+            return num >= min && num <= max;
+        }
+    }
+}
+
+function filterTracks() {
+    let t = (() => {
+        let tracks = $1t.quickTag.value.tracks;
+
+        if (filter.value) {
+            let newFilter = filter.value.toLowerCase();
+            tracks = tracks.filter((t) => 
+                t.title.toLowerCase().includes(newFilter) ||
+                t.path.toLowerCase().includes(newFilter) ||
+                t.artists.some((a: any) => a.toLowerCase().includes(newFilter)) ||
+                (t.mood ?? '').toLowerCase().includes(newFilter) ||
+                (t.key ?? '').toLowerCase().includes(newFilter) ||
+                (t.bpm ? String(t.bpm).includes(newFilter) : false) ||
+                (t.year ? String(t.year).includes(newFilter) : false) ||
+                t.format.toLowerCase().includes(newFilter) ||
+                t.getAllCustom().some((i: CustomTagInfo) => i.value.toLowerCase().includes(newFilter)) ||
+                (t.genres ?? []).some((i: any) => i.toLowerCase().includes(newFilter)) ||
+                columnValue(t, 'album').toLowerCase().includes(newFilter) ||
+                columnValue(t, 'label').toLowerCase().includes(newFilter)
+            );
+        }
+
+        // Apply grouped column filters
+        const activeGroups = filterGroups.value.filter(g =>
+            g.rules.some(r => r.op === 'empty' || r.op === 'not_empty' || r.value.trim() !== '')
+        );
+        if (activeGroups.length > 0) {
+            tracks = tracks.filter((t) => {
+                const groupResults = activeGroups.map((g) => {
+                    const activeRules = g.rules.filter(r => r.op === 'empty' || r.op === 'not_empty' || r.value.trim() !== '');
+                    return g.match === 'and'
+                        ? activeRules.every(r => matchRule(t, r))
+                        : activeRules.some(r => matchRule(t, r));
+                });
+                return groupCombinator.value === 'and'
+                    ? groupResults.every(Boolean)
+                    : groupResults.some(Boolean);
+            });
+        }
+        if (!sortOption.value) return tracks;
+
+        // Sort
+        tracks.sort((a, b) => {
+            let va, vb;
+            switch (sortOption.value) {
+                // Arrays
+                case 'artist':
+                case 'genre':
+                    va = a[`${sortOption.value}s`].join(', ').toLowerCase();
+                    vb = b[`${sortOption.value}s`].join(', ').toLowerCase();
+                    break;
+                case 'duration':
+                case 'bitrate':
+                case 'sampleRate':
+                case 'bitDepth':
+                case 'channels':
+                case 'fileSize':
+                case 'modifiedAt':
+                    va = (a as any)[sortOption.value] ?? 0;
+                    vb = (b as any)[sortOption.value] ?? 0;
+                    break;
+                default:
+                    // Extra tag columns
+                    if (getTagColumn(sortOption.value)) {
+                        va = columnValue(a, sortOption.value).toLowerCase();
+                        vb = columnValue(b, sortOption.value).toLowerCase();
+                        break;
+                    }
+                    va = (a as any)[sortOption.value]??''.toLowerCase();
+                    vb = (b as any)[sortOption.value]??''.toLowerCase();
+                    break;
+            }
+
+            // Compare
+            if (va < vb) {
+                return -1;
+            }
+            if (va > vb) {
+                return 1;
+            }
+            return 0;
+        });
+        if (sortDescending.value) tracks.reverse();
+
+        return tracks;
+    })();
+
+    // Unselect
+    if (tracks.value.length != t.length) {
+        $1t.quickTag.value.track.removeAll();
+    }
+    tracks.value = t;
+
+    // Fix width
+    fixTracklistWidth();
+}
+
+/// Find index of selected track in tracklist
+function findIndex(highest: boolean = true) {
+    var finalIndex = -1;
+    for (let i=0; i < $1t.quickTag.value.track.tracks.length; i++) {
+        let index = tracks.value.findIndex(t => t.path == $1t.quickTag.value.track.tracks[i].path);
+        // Get at least some index
+        if (finalIndex == -1 && index != -1) {
+            finalIndex = index;
+            continue;
+        }
+        // Highest index
+        if (highest && index > finalIndex) {
+            finalIndex = index;
+            continue;
+        }
+        // Lowest index
+        if (!highest && index != -1 && index < finalIndex) {
+            finalIndex = index;
+            continue;
+        }
+    }
+    return finalIndex;
+}
+
+// On scroll event
+const tracklistScrollLeft = ref(0);
+function onScroll(e: Event) {
+    tracklistScrollLeft.value = (e.target as HTMLElement)?.scrollLeft || 0;
+    // Fix width
+    fixTracklistWidth(true);
+}
+
+/// Save or discard pending Quick Tag changes and unselect, so its keybinds don't apply
+async function releaseTrack() {
+    if ($1t.quickTag.value.track.isChanged()) {
+        let promise = new Promise((res, _) => afterSave = res);
+        $1t.onQuickTagEvent('onUnsavedChanges');
+        await promise;
+    }
+    $1t.quickTag.value.track.removeAll();
+}
+
+// Open auto tag profile modal for a specific track
+async function onManualTag(path: string) {
+    if ($1t.lock.value.locked) return;
+    await releaseTrack();
+    autoTagCustomPaths.value = [path];
+    autoTagRunning.value = false;
+    autoTagDone.value = false;
+    selectedAutoTagProfile.value = $1t.settings.value.autoTaggerProfile || 'Default';
+    $1t.loadATProfile(selectedAutoTagProfile.value);
+    autoTagDialog.value = true;
+}
+
+// Open tag editor
+async function onEditTags(path: string) {
+    await releaseTrack();
+    editTagsPath.value = path;
+}
+
+// Tag editor closed, reload to show the new tags
+function onEditTagsDone(saved: boolean) {
+    const path = editTagsPath.value!;
+    editTagsPath.value = undefined;
+    if (!saved) {
+        const tr = $1t.quickTag.value.tracks.find(t => t.path === path);
+        if (tr) $1t.loadQTTrack(tr, true);
+        return;
+    }
+    noArtCacheList.value.push(path);
+    reloadQuickTagKeepingSelection([path]);
+}
+
+// Manual tagging done
+function onManualTagDone() {
+    const path = manualTagPath.value!;
+    noArtCacheList.value.push(path);
+    manualTagPath.value = undefined;
+    reloadQuickTagKeepingSelection([path]);
+}
+
+/// Export playlist from selected tracks or filtered
+function generatePlaylist() {
+    let paths = $1t.quickTag.value.track.tracks.map(t => t.path);
+    if (paths.length == 0) {
+        paths = tracks.value.map(t => t.path);
+    }
+    $1t.send('generatePlaylist', { paths });
+}
+
+// Scroll to track index
+const tracklist = ref<HTMLElement | undefined>();
+function scrollToIndex(index: number) {
+    if ($1t.settings.value.quickTag.thinTracks) {
+        setVerticalScrollPosition(tracklist.value!, index * 33 - (tracklist.value!.clientHeight / 68) * 34, 250);
+        return;
+    }
+    setVerticalScrollPosition(tracklist.value!, index * 116 - 154, 250);
+}
+
+/// Update tracklist width to fit
+const tracklistWidth = ref('100%');
+/// User resized column widths as CSS variables
+const columnWidthVars = computed(() => Object.fromEntries(
+    Object.entries($1t.settings.value.quickTag.columnWidths ?? {}).map(([id, w]) => [columnVar(id), `${w}px`])
+));
+function fixTracklistWidth(force = false) {
+    if (force) {
+        if (tracklist.value) {
+            tracklistWidth.value = `${tracklist.value!.scrollWidth}px`;
+        }
+        return;
+    }
+    tracklistWidth.value = '100%';
+    setTimeout(() => {
+        if (tracklist.value) {
+            tracklistWidth.value = `${tracklist.value!.scrollWidth}px`;
+        }
+    }, 20);
+}
+let resizeListener = () => fixTracklistWidth();
+window.addEventListener('resize', resizeListener);
+// Side panel resized or hidden
+window.addEventListener('panelresize', resizeListener);
+
+// Update track list
+let tracks: Ref<QTTrack[]> = ref([]);
+watch(() => $1t.quickTag.value.tracks, () => filterTracks());
+
+/// Index of track for selection cursor
+let selectionCursor = -1;
+let selectionDirection = 0;
+
+
+const saveButton = ref<any>();
+onMounted(() => {
+    $1t.onQuickTagEvent = (action, data) => {
+        switch (action) {
+            // Save dialog
+            case 'onUnsavedChanges':
+                // Autosave enabled
+                if ($1t.settings.value.quickTag.autosave) {
+                    saveDialogCallback(true);
+                    return;
+                }
+
+                saveDialog.value = true;
+                setTimeout(() => {
+                    saveButton.value?.$el.focus()
+                }, 100);
+                break;
+
+            // Note tag updated
+            case 'onNoteTag':
+                noteDialog.value = true;
+                break;
+
+            // Change track position relatively
+            case 'changeTrack':
+                var offset = data.offset as number;
+                // Get largest index from selected tracks
+                var i = findIndex(offset > 0);
+                // Load next track
+                if (i != -1 && (i + offset) != tracks.value.length && (i + offset) >= 0) {
+                    $1t.loadQTTrack(tracks.value[i + offset], data.force??false);
+                }
+                break;
+
+            // Add track to selection
+            case 'addTrack':
+                var offset = data.offset as number;
+                
+                // Update cursor
+                if (offset == 0 || $1t.quickTag.value.track.tracks.length == 0) {
+                    break;
+                }
+                if ($1t.quickTag.value.track.tracks.length == 1) {
+                    selectionCursor = findIndex();
+                }
+                var i = selectionCursor;
+
+                // Save directions and offsets to make the shift select working
+                var normOffset = Math.min(Math.max(offset, -1), 1);
+                if ($1t.quickTag.value.track.tracks.length > 1 && selectionDirection != 0 && selectionDirection != normOffset) {
+                    offset = 0;
+                }
+
+                // Load next track
+                if (i != -1 && (i + offset) != tracks.value.length && (i + offset) >= 0) {
+                    // Save correct direction and offset
+                    selectionCursor = i + offset;
+                    selectionDirection = normOffset;
+
+                    $1t.toggleQTTrack(tracks.value[i + offset]);
+                }
+                break;
+
+            case 'focusSearch':
+                break
+
+            case 'quickTagLoad':
+                if (pendingRestorePaths.length > 0 && $1t.quickTag.value.tracks.length > 0 && !$1t.lock.value.locked) {
+                    const restoreSet = new Set(pendingRestorePaths);
+                    pendingRestorePaths = [];
+                    const matched = $1t.quickTag.value.tracks.filter(t => restoreSet.has(t.path));
+                    if (matched.length > 0) {
+                        setTimeout(() => {
+                            $1t.loadQTTrack(matched[0], true);
+                            for (let i = 1; i < matched.length; i++) {
+                                $1t.toggleQTTrack(matched[i]);
+                            }
+                        }, 50);
+                        return;
+                    }
+                }
+                if ($1t.settings.value.quickTag.trackIndex == -1 || $1t.quickTag.value.tracks.length == 0 || $1t.lock.value.locked) return;
+                // Reload last opened track track
+                setTimeout(() => {
+                    $1t.loadQTTrack($1t.quickTag.value.tracks[$1t.settings.value.quickTag.trackIndex]);
+                    $1t.settings.value.quickTag.trackIndex = -1;
+                }, 50);
+
+                break;
+
+            case 'onDeleteTrack':
+                // Confirm dialog
+                $q.dialog({
+                    title: 'Delete File',
+                    message: 'Do you really want to delete the selected file(s)?',
+                    persistent: false,
+                    ok: {
+                        color: 'red'                        
+                    },
+                    cancel: {
+                        color: ''
+                    }
+                }).onOk(() => {
+                    $1t.player.value.stop();
+                    $1t.send('deleteFiles', { paths: $1t.quickTag.value.track.tracks.map(t => t.path) });
+                    setTimeout(() => {
+                        $1t.quickTag.value.track.removeAll();
+                        $1t.loadQuickTag();
+                    }, 50);
+                });
+                break;
+
+            case 'quickTagSaved':
+                filterTracks();
+                break;
+
+            // Manual tag trigger
+            case 'onManualTag':
+                onManualTag(data.path);
+                return;
+            case 'onEditTags':
+                onEditTags(data.path);
+                return;
+
+            case 'generatePlaylist':
+                generatePlaylist();
+                break;
+                
+            default:
+                console.log(`Unknown QT Event: ${action} ${data}`);
+                break;
+        }
+    }
+
+    // Restore sort state
+    sortOption.value = $1t.settings.value.quickTag.sortOption||'title';
+    sortDescending.value = $1t.settings.value.quickTag.sortDescending === true;
+
+    // Load tracks if path available
+    $1t.loadQuickTag();
+});
+
+onUnmounted(() => {
+    // Save track index if single
+    if ($1t.quickTag.value.track.tracks.length == 1) {
+        $1t.settings.value.quickTag.trackIndex = $1t.quickTag.value.tracks.findIndex((t) => $1t.quickTag.value.track.tracks[0].path == t.path);
+    } else {
+        $1t.settings.value.quickTag.trackIndex = -1;
+    }
+
+    // Save sorting
+    $1t.settings.value.quickTag.sortOption = sortOption.value;
+    $1t.settings.value.quickTag.sortDescending = sortDescending.value;
+
+    // Unregister listener
+    window.removeEventListener('resize', resizeListener);
+    window.removeEventListener('panelresize', resizeListener);
+});
+
+/// Scroll to position
+watch($1t.quickTag.value.track, () => {
+    if ($1t.quickTag.value.track.tracks.length != 1) return;
+    let index = tracks.value.findIndex((t) => $1t.quickTag.value.track.tracks[0].path == t.path);
+    scrollToIndex(index);
+});
+
+</script>
+
+<style lang='scss'>
+.tracklist {
+    overflow-y: auto;
+    overflow-x: auto;
+}
+
+.qt-root {
+    height: calc(100vh - 204px);
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+}
+
+.qt-fixed-section {
+    flex-shrink: 0;
+}
+
+.qt-batch-bar {
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    background: rgba(255, 255, 255, 0.03);
+    border-radius: 6px;
+}
+
+.qt-filter-builder {
+    flex-shrink: 0;
+    max-height: 35vh;
+    overflow-y: auto;
+}
+
+.qt-tracklist-flex {
+    flex: 1 1 0;
+    min-height: 0;
+    overflow-y: auto;
+    position: relative;
+}
+
+.qtbg-container {
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    cursor: pointer;
+    flex: 1 1 0;
+    min-height: 0;
+}
+
+.keybind-icon {
+    padding: 4px;
+    border-radius: 2px;
+    background: #262828;
+    margin-bottom: 4px;
+    margin-left: 4px;
+}
+
+.bar-bg {
+    background: #00ff00;
+}
+
+.show-link {
+    color: gray;
+    text-decoration-line: underline;
+}
+.show-link:hover {
+    color: #f0f0f0;
+    text-decoration-line: underline;
+}
+
+
+.qt-search-bar {
+    background-color: transparent !important;
+    background: transparent !important;
+}
+
+.qt-search-bar * {
+    background-color: transparent !important;
+    background: transparent !important;
+}
+
+
+</style>

@@ -1,0 +1,36 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "backend-dev",
+      "runtimeExecutable": "env",
+      "runtimeArgs": [
+        "ONETAGGER_PORT=36914",
+        "BROWSER=/usr/bin/true",
+        "target/release/onetagger",
+        "--server"
+      ],
+      "port": 36914,
+      "url": "http://127.0.0.1:36914"
+    },
+    {
+      "name": "client-dev",
+      "runtimeExecutable": "env",
+      "runtimeArgs": [
+        "VITE_BACKEND_PORT=36914",
+        "pnpm",
+        "--dir",
+        "client",
+        "exec",
+        "vite",
+        "--host",
+        "127.0.0.1",
+        "--port",
+        "8090",
+        "--strictPort"
+      ],
+      "port": 8090,
+      "url": "http://localhost:8090"
+    }
+  ]
+}
