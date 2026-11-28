@@ -1,6 +1,6 @@
 [package]
 name = "waxlab-dj"
-version = "0.0.5"
+version = "0.0.6"
 edition = "2021"
 description = "Complete DJ preparation & audio tagging suite."
 keywords = ["gui", "audio", "dj"]
@@ -44,7 +44,7 @@ name = "WaxLab DJ"
 identifier = "com.waxlabdj.app"
 icon = ["../../assets/32x32.png", "../../assets/128x128.png", "../../assets/128x128@2x.png", 
     "../../assets/icon.icns", "../../assets/icon.ico"]
-version = "0.0.5"
+version = "0.0.6"
 resources = []
 copyright = "Copyright (c) WaxLab DJ. All rights reserved."
 category = "Music"
