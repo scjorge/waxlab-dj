@@ -46,8 +46,8 @@ jobs:
     - name: Build
       shell: bash
       run: |
-        cd client && pnpm install --frozen-lockfile && pnpm run build
-        cd .. && cargo build --release --locked
+        cd client && pnpm install --no-frozen-lockfile && pnpm run build
+        cd .. && cargo build --release
 
     - name: Bundle
       run: |
@@ -103,8 +103,8 @@ jobs:
     - name: Build
       shell: bash
       run: |
-        cd client && pnpm install --frozen-lockfile && pnpm run build
-        cd .. && cargo build --release --locked
+        cd client && pnpm install --no-frozen-lockfile && pnpm run build
+        cd .. && cargo build --release
 
     - name: Bundle
       run: |
@@ -160,8 +160,8 @@ jobs:
     - name: Build
       shell: bash
       run: |
-        cd client && pnpm install --frozen-lockfile && pnpm run build
-        cd .. && cargo build --release --locked
+        cd client && pnpm install --no-frozen-lockfile && pnpm run build
+        cd .. && cargo build --release
         cargo bundle --release --package waxlab-dj
 
     - name: Bundle

@@ -6120,7 +6120,7 @@ dependencies = [
 
 [[package]]
 name = "waxlab-dj"
-version = "0.0.2"
+version = "0.0.3"
 dependencies = [
  "anyhow",
  "clap",
@@ -6145,7 +6145,7 @@ dependencies = [
 
 [[package]]
 name = "waxlab-dj-cli"
-version = "0.0.2"
+version = "0.0.3"
 dependencies = [
  "anyhow",
  "clap",
@@ -6247,7 +6247,7 @@ dependencies = [
 
 [[package]]
 name = "waxlab-shared"
-version = "0.0.2"
+version = "0.0.3"
 dependencies = [
  "anyhow",
  "backtrace",
