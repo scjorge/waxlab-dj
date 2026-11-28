@@ -1,5 +1,5 @@
 <template>
-<div class='qt-root'>
+<div class='qt-root' :style='{ height: qtRootHeight }'>
     <div class='q-mt-xs q-mb-sm text-grey-5 row qt-fixed-section'>
         <!-- Search -->
         <div class="col">
@@ -31,14 +31,6 @@
                 <q-badge v-if='activeRuleCount > 0' color='primary' text-color='black' floating>{{ activeRuleCount }}</q-badge>
                 <q-tooltip>Column & grouped filters</q-tooltip>
             </q-btn>
-            <q-btn 
-                :icon='$1t.settings.value.quickTag.thinTracks ? "mdi-view-list" : "mdi-format-list-bulleted-square"' 
-                round
-                flat
-                size='sm' 
-                color='text-grey-4' 
-                @click='$1t.settings.value.quickTag.thinTracks = !$1t.settings.value.quickTag.thinTracks'
-            ></q-btn>
         </div>
     </div>
 
@@ -223,7 +215,9 @@
     <!-- Selected track actions bar -->
     <div class='q-mx-md row items-center justify-center q-gutter-x-xs qt-fixed-section'>
         <q-btn dense flat no-caps size='13px' color='grey-4' icon='mdi-pencil' :label="t('qt.ctx.editTags')" :disable='!selectedTrackPath' @click='selectedTrackPath && onEditTags(selectedTrackPath)' />
-        <q-btn dense flat no-caps size='13px' color='grey-4' icon='mdi-content-cut' :label="t('qt.ctx.openEdit')" :disable='!selectedTrackPath' @click='selectedTrackPath && openInEdit(selectedTrackPath)' />
+        <q-btn dense flat no-caps size='13px' color='grey-4' icon='mdi-content-cut' :label="t('qt.ctx.openEdit')" :disable='!selectedTrackPath || !$1t.editProjectId.value' @click='selectedTrackPath && openInEdit(selectedTrackPath)'>
+            <q-tooltip v-if='!$1t.editProjectId.value'>Abra um projeto na aba Edit primeiro</q-tooltip>
+        </q-btn>
         <q-btn dense flat no-caps size='13px' color='grey-4' icon='mdi-waveform' :label="t('qt.ctx.spectrogram')" :disable='!selectedTrackPath' @click='selectedTrackPath && onSpectrogram(selectedTrackPath)' />
         <q-btn dense flat no-caps size='13px' color='grey-4' icon='mdi-folder-open-outline' :label="t('qt.ctx.reveal')" :disable='!selectedTrackPath' @click='selectedTrackPath && openLocation(selectedTrackPath)' />
         <q-separator vertical dark class='q-mx-xs' />
@@ -233,13 +227,7 @@
 
     <!-- Column header (fixed above scroll area) -->
     <div v-if='$1t.quickTag.value.tracks.length > 0' class='qt-fixed-section' style='overflow: hidden;'>
-        <QuickTagListHeader
-            v-if='!$1t.settings.value.quickTag.thinTracks'
-            :sort-option='sortOption'
-            :sort-descending='sortDescending'
-            @sort='sort'
-        ></QuickTagListHeader>
-        <div v-else :style='[{ width: tracklistWidth, transform: `translateX(${-tracklistScrollLeft}px)` }, columnWidthVars]'>
+        <div :style='[{ width: tracklistWidth, transform: `translateX(${-tracklistScrollLeft}px)` }, columnWidthVars]'>
             <QuickTagListHeader
                 thin
                 :sort-option='sortOption'
@@ -252,24 +240,8 @@
 
     <!-- Tracks -->
     <div class='tracklist qt-tracklist-flex' v-if='$1t.quickTag.value.tracks.length > 0' ref='tracklist' @scroll='onScroll'>
-        <!-- Tracklist -->
-        <div v-for='item in tracks' :key='item.path' v-if='!$1t.settings.value.quickTag.thinTracks'>
-            <q-intersection style='height: 116px;' @click.native='(e: MouseEvent) => trackClick(item, e)' once>
-                <QuickTagTile :track='item' :no-art-cache="noArtCacheList.includes(item.path)"></QuickTagTile>
-                <QuickTagContextMenu 
-                    @manual-tag="onManualTag(item.path)"
-                    @auto-rename="openAutoRenameDialog(item.path)"
-                    @loudness="openLoudnessDialog(item.path)"
-                    @edit-tags="onEditTags(item.path)"
-                    @convert="onConvert(item.path)"
-                    @analyzer="openAnalyzerDialog(item.path)"
-                    @spectrogram="onSpectrogram(item.path)"
-                    :path="item.path"
-                ></QuickTagContextMenu>
-            </q-intersection>
-        </div>
-        <!-- Thin tracks -->
-        <div v-if='$1t.settings.value.quickTag.thinTracks' :style='[{ width: tracklistWidth }, columnWidthVars]'>
+        <!-- Compact tracks -->
+        <div :style='[{ width: tracklistWidth }, columnWidthVars]'>
             <div v-for='(item, i) in tracks' :key='item.path'>
                 <q-intersection style='height: 32px;' @click.native='(e: MouseEvent) => trackClick(item, e)' once>
                     <QuickTagTileThin :track='item' :odd='i % 2 == 1' :no-art-cache='noArtCacheList.includes(item.path)'></QuickTagTileThin>
@@ -877,7 +849,6 @@ import { Playlist, httpUrl } from '../scripts/utils';
 
 import ManualTag from '../components/ManualTag.vue';
 import TagEditorDialog from '../components/TagEditorDialog.vue';
-import QuickTagTile from '../components/QuickTagTile.vue';
 import QuickTagTileThin from '../components/QuickTagTileThin.vue';
 import QuickTagListHeader from '../components/QuickTagListHeader.vue';
 import QuickTagContextMenu from '../components/QuickTagContextMenu.vue';
@@ -1949,11 +1920,7 @@ function generatePlaylist() {
 // Scroll to track index
 const tracklist = ref<HTMLElement | undefined>();
 function scrollToIndex(index: number) {
-    if ($1t.settings.value.quickTag.thinTracks) {
-        setVerticalScrollPosition(tracklist.value!, index * 33 - (tracklist.value!.clientHeight / 68) * 34, 250);
-        return;
-    }
-    setVerticalScrollPosition(tracklist.value!, index * 116 - 154, 250);
+    setVerticalScrollPosition(tracklist.value!, index * 33 - (tracklist.value!.clientHeight / 68) * 34, 250);
 }
 
 /// Update tracklist width to fit
@@ -1991,7 +1958,23 @@ let selectionDirection = 0;
 
 
 const saveButton = ref<any>();
+const qtRootHeight = ref('calc(100vh - 234px)');
+let layoutResizeObserver: ResizeObserver | null = null;
+
+function updateQtRootHeight() {
+    const header = document.querySelector('.q-header') as HTMLElement | null;
+    const footer = document.querySelector('.q-footer') as HTMLElement | null;
+    const used = (header?.offsetHeight ?? 58) + (footer?.offsetHeight ?? 176);
+    qtRootHeight.value = `calc(100vh - ${Math.ceil(used)}px)`;
+}
+
 onMounted(() => {
+    updateQtRootHeight();
+    layoutResizeObserver = new ResizeObserver(updateQtRootHeight);
+    const header = document.querySelector('.q-header');
+    const footer = document.querySelector('.q-footer');
+    if (header) layoutResizeObserver.observe(header);
+    if (footer) layoutResizeObserver.observe(footer);
     $1t.onQuickTagEvent = (action, data) => {
         switch (action) {
             // Save dialog
@@ -2133,6 +2116,8 @@ onMounted(() => {
 });
 
 onUnmounted(() => {
+    layoutResizeObserver?.disconnect();
+    layoutResizeObserver = null;
     // Save track index if single
     if ($1t.quickTag.value.track.tracks.length == 1) {
         $1t.settings.value.quickTag.trackIndex = $1t.quickTag.value.tracks.findIndex((t) => $1t.quickTag.value.track.tracks[0].path == t.path);
@@ -2165,7 +2150,7 @@ watch($1t.quickTag.value.track, () => {
 }
 
 .qt-root {
-    height: calc(100vh - 204px);
+    height: calc(100vh - 234px);
     display: flex;
     flex-direction: column;
     overflow: hidden;

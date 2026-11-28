@@ -79,11 +79,10 @@ class OneTagger {
             this.incomingEvent(json);
         });
 
-        // Keybinds
+        // Keybinds (capture phase so Space never activates a focused button instead of play/pause)
         document.addEventListener('keydown', (e) => {
-            // Can be safely error ignored
             // @ts-ignore
-            if (e.target && (e.target.nodeName == "INPUT" || e.target.nodeName == "TEXTAREA")) return true;
+            if (e.target && (e.target.nodeName == "INPUT" || e.target.nodeName == "TEXTAREA" || e.target.nodeName == "SELECT" || e.target.isContentEditable)) return true;
 
             // Dev tools
             if (e.key == 'F3') {
@@ -95,9 +94,10 @@ class OneTagger {
 
             if (this.handleKeyDown(e)) {
                 e.preventDefault();
+                e.stopPropagation();
                 return false;
             }
-        });
+        }, true);
     }
 
     // SHOULD BE OVERWRITTEN
@@ -115,6 +115,8 @@ class OneTagger {
     onEditEvent(_: any) {}
     onConvertAudioDone(_: any) {}
     onAppUpdateEvent(_: any) {}
+    onYtdlpVersionEvent(_: any) {}
+    onYtdlpUpdateResult(_: any) {}
     /// Local player started, other audio must stop
     onLocalAudioPlay() {}
     onFolderBrowserEvent(_: any) {}
@@ -397,6 +399,14 @@ class OneTagger {
                 }
                 if (json.action === 'appUpdateStatus') {
                     this.onAppUpdateEvent(json);
+                    break;
+                }
+                if (json.action === 'ytdlpVersion') {
+                    this.onYtdlpVersionEvent(json);
+                    break;
+                }
+                if (json.action === 'ytdlpUpdateResult') {
+                    this.onYtdlpUpdateResult(json);
                     break;
                 }
 
@@ -704,6 +714,15 @@ class OneTagger {
 
     // Handle keydown event for keyboard bindings
     handleKeyDown(event: KeyboardEvent) {
+        // Space is always Play/Pause on Quick Tag when a track is loaded
+        if (event.code == "Space" && router.currentRoute.value.path.startsWith('/quicktag') && (this.player.value.path || this.quickTag.value.track.hasTracks())) {
+            if (this.player.value.playing)
+                this.player.value.pause();
+            else
+                this.player.value.play();
+            return true;
+        }
+
         // QT Keybinds (only active on Quick Tag route)
         if (this.quickTag.value.track.hasTracks() && router.currentRoute.value.path.startsWith('/quicktag')) {
             // Arrow keys

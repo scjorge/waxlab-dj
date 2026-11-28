@@ -177,6 +177,9 @@ enum Action {
     AnalyzerStart { config: crate::analyzer::AnalyzerConfig, #[serde(default)] files: Option<Vec<PathBuf>> },
     AnalyzerStop,
 
+    YtdlpVersion,
+    YtdlpUpdate,
+
     StreamStatus,
     #[serde(rename_all = "camelCase")]
     StreamConfigure { platform: Platform, client_id: String, client_secret: Option<String>, api_key: Option<String> },
@@ -994,6 +997,36 @@ async fn handle_message(text: &str, websocket: &mut WebSocket, context: &mut Soc
                         "action": "appUpdateStatus",
                         "status": "error",
                         "message": e.to_string()
+                    })).await.ok();
+                }
+            }
+        },
+        Action::YtdlpVersion => {
+            let ver = tokio::task::spawn_blocking(waxlab_stream::ytdlp::ytdlp_version)
+                .await
+                .ok()
+                .and_then(|r| r.ok())
+                .flatten();
+            send_socket(websocket, json!({
+                "action": "ytdlpVersion",
+                "version": ver
+            })).await.ok();
+        },
+        Action::YtdlpUpdate => {
+            let res = tokio::task::spawn_blocking(waxlab_stream::ytdlp::update_now).await?;
+            match res {
+                Ok(ver) => {
+                    send_socket(websocket, json!({
+                        "action": "ytdlpUpdateResult",
+                        "ok": true,
+                        "version": ver
+                    })).await.ok();
+                },
+                Err(e) => {
+                    send_socket(websocket, json!({
+                        "action": "ytdlpUpdateResult",
+                        "ok": false,
+                        "error": e.to_string()
                     })).await.ok();
                 }
             }

@@ -214,12 +214,12 @@ fn detect_bpm(samples: &[f32], round_int: bool) -> Option<f32> {
     if duration < 3.0 {
         return None;
     }
-    let slice_sec = 22.0f32.min(duration);
+    let slice_sec = 25.0f32.min(duration);
     let slice_samples = (slice_sec * SAMPLE_RATE as f32) as usize;
-    let hop = 256usize;
+    let hop = (SAMPLE_RATE / 100).max(1); // 100 Hz onset resolution
     let frame_rate = SAMPLE_RATE as f32 / hop as f32;
 
-    let positions: Vec<usize> = if duration > slice_sec + 10.0 {
+    let positions: Vec<usize> = if duration > 55.0 {
         [0.22f32, 0.48, 0.72]
             .iter()
             .map(|&f| ((samples.len().saturating_sub(slice_samples)) as f32 * f) as usize)
@@ -318,45 +318,58 @@ fn compute_band_onset(slice: &[f32], hop: usize) -> Vec<f32> {
     if n < 8 {
         return Vec::new();
     }
-    let mut low = vec![0.0f32; n];
-    let mut high = vec![0.0f32; n];
-    let mut lp = 0.0f32;
-    let mut prev = 0.0f32;
-    let alpha = 0.045f32;
+    // 3-band crossover: Low (<180 Hz), Mid (180..2200 Hz), High (>2200 Hz)
+    let sr = SAMPLE_RATE as f32;
+    let two_pi = 2.0 * std::f32::consts::PI;
+    let a_low = (two_pi * 180.0) / (sr + two_pi * 180.0);
+    let a_high = (two_pi * 2200.0) / (sr + two_pi * 2200.0);
+    let mut e_low = vec![0.0f32; n];
+    let mut e_mid = vec![0.0f32; n];
+    let mut e_high = vec![0.0f32; n];
+    let mut lp1 = 0.0f32;
+    let mut lp2 = 0.0f32;
     for f in 0..n {
         let base = f * hop;
-        let mut le = 0.0f32;
-        let mut he = 0.0f32;
+        let mut s_l = 0.0f32;
+        let mut s_m = 0.0f32;
+        let mut s_h = 0.0f32;
         for i in 0..hop {
             let x = slice[base + i];
-            lp += alpha * (x - lp);
-            let hp = x - prev;
-            prev = x;
-            le += lp * lp;
-            he += hp * hp;
+            lp1 += a_low * (x - lp1);
+            lp2 += a_high * (x - lp2);
+            let low = lp1;
+            let mid = lp2 - lp1;
+            let high = x - lp2;
+            s_l += low * low;
+            s_m += mid * mid;
+            s_h += high * high;
         }
-        low[f] = (1.0 + 100.0 * (le / hop as f32).sqrt()).ln();
-        high[f] = (1.0 + 100.0 * (he / hop as f32).sqrt()).ln();
+        e_low[f] = (120.0 * (s_l / hop as f32).sqrt()).ln_1p();
+        e_mid[f] = (120.0 * (s_m / hop as f32).sqrt()).ln_1p();
+        e_high[f] = (120.0 * (s_h / hop as f32).sqrt()).ln_1p();
     }
 
     let mut onset = vec![0.0f32; n];
     for f in 1..n {
-        let dl = (low[f] - low[f - 1]).max(0.0);
-        let dh = (high[f] - high[f - 1]).max(0.0);
-        onset[f] = 1.6 * dl + 0.8 * dh;
+        let d_l = (e_low[f] - e_low[f - 1]).max(0.0);
+        let d_m = (e_mid[f] - e_mid[f - 1]).max(0.0);
+        let d_h = (e_high[f] - e_high[f - 1]).max(0.0);
+        onset[f] = 1.5 * d_l + 1.0 * d_m + 0.65 * d_h;
     }
 
-    let mean_win = 16isize;
+    let mean_win = 15isize;
     let mut filtered = vec![0.0f32; n];
     for f in 0..n {
         let a = (f as isize - mean_win).max(0) as usize;
         let b = (f + mean_win as usize + 1).min(n);
         let avg: f32 = onset[a..b].iter().sum::<f32>() / (b - a) as f32;
-        filtered[f] = (onset[f] - avg * 1.1).max(0.0);
+        filtered[f] = (onset[f] - avg * 1.15).max(0.0);
     }
-    let peak = filtered.iter().copied().fold(0.001f32, f32::max);
-    for v in &mut filtered {
-        *v /= peak;
+    let peak = filtered.iter().copied().fold(0.0f32, f32::max);
+    if peak > 0.0 {
+        for v in &mut filtered {
+            *v /= peak;
+        }
     }
     filtered
 }

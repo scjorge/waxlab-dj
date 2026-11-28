@@ -76,14 +76,14 @@
 
 
             <!-- Footer -->
-            <q-footer reveal class="bg-darker text-white" v-if="footer">
+            <q-footer reveal class="bg-darker text-white" v-if="$1t.info.value.ready" :model-value="footer && isRoute('quicktag')">
                 
                 <div v-if='isRoute("quicktag")'>
                     <QuickTagMoods v-if="$1t.quickTag.value.track"></QuickTagMoods>
                     <QuickTagGenreBar v-if="$1t.quickTag.value.track"></QuickTagGenreBar>
                 </div>
 
-                <PlayerBar v-if='isRoute("quicktag")'></PlayerBar>
+                <PlayerBar v-show='isRoute("quicktag")'></PlayerBar>
                 
             </q-footer>
         </q-layout>

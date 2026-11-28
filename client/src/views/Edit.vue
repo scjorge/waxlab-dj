@@ -1,98 +1,327 @@
 <template>
 <div class='edit-root column no-wrap'>
-    <!-- Ableton-style top transport, edit & grid bar -->
-    <div class='edit-toolbar row items-center justify-between q-px-md q-py-xs'>
-        <div class='row items-center q-gutter-xs'>
+    <!-- Projects Start Screen (when no project is open) -->
+    <div v-if='!currentProjectId' class='edit-hub col row no-wrap'>
+        <!-- Left Folders Sidebar -->
+        <div class='edit-hub-sidebar column no-wrap q-pa-sm'>
+            <div class='row items-center justify-between q-px-xs q-pb-sm'>
+                <span class='text-caption text-weight-bold text-grey-4'>PASTAS</span>
+                <q-btn dense flat round size='xs' icon='mdi-folder-plus-outline' color='primary' @click='createProjectFolder'>
+                    <q-tooltip>Nova pasta</q-tooltip>
+                </q-btn>
+            </div>
+            <q-list dense dark class='col scroll'>
+                <q-item
+                    clickable
+                    :active='selectedFolderId === "all"'
+                    active-class='edit-hub-folder-active'
+                    class='rounded-borders q-mb-xs'
+                    @click='selectedFolderId = "all"'
+                >
+                    <q-item-section avatar style='min-width: 26px; padding-right: 6px;'>
+                        <q-icon name='mdi-folder-multiple-outline' size='18px' color='grey-4' />
+                    </q-item-section>
+                    <q-item-section class='text-caption text-white'>Todos os Projetos</q-item-section>
+                    <q-item-section side class='text-caption text-grey-5'>{{ projectsList.length }}</q-item-section>
+                </q-item>
+
+                <q-item
+                    clickable
+                    :active='selectedFolderId === "none"'
+                    active-class='edit-hub-folder-active'
+                    class='rounded-borders q-mb-xs'
+                    @click='selectedFolderId = "none"'
+                >
+                    <q-item-section avatar style='min-width: 26px; padding-right: 6px;'>
+                        <q-icon name='mdi-folder-outline' size='18px' color='grey-5' />
+                    </q-item-section>
+                    <q-item-section class='text-caption text-grey-3'>Sem Pasta</q-item-section>
+                </q-item>
+
+                <q-separator dark class='q-my-xs' />
+
+                <q-item
+                    v-for='folder in projectFolders'
+                    :key='folder.id'
+                    clickable
+                    :active='selectedFolderId === folder.id'
+                    active-class='edit-hub-folder-active'
+                    class='rounded-borders q-mb-xs'
+                    @click='selectedFolderId = folder.id'
+                >
+                    <q-item-section avatar style='min-width: 26px; padding-right: 6px;'>
+                        <q-icon name='mdi-folder' size='18px' color='primary' />
+                    </q-item-section>
+                    <q-item-section class='text-caption text-white ellipsis'>{{ folder.name }}</q-item-section>
+                    <q-item-section side>
+                        <div class='row items-center no-wrap' style='gap: 2px;'>
+                            <q-btn dense flat round size='xs' icon='mdi-pencil-outline' color='grey-6' @click.stop='renameProjectFolder(folder)' />
+                            <q-btn dense flat round size='xs' icon='mdi-close' color='grey-6' @click.stop='deleteProjectFolder(folder)' />
+                        </div>
+                    </q-item-section>
+                </q-item>
+            </q-list>
+        </div>
+
+        <!-- Main Projects Area -->
+        <div class='col column no-wrap q-pa-md' style='min-width: 0;'>
+            <div class='row items-center justify-between q-mb-md' style='gap: 12px;'>
+                <div class='row items-center' style='gap: 8px;'>
+                    <q-icon name='mdi-folder-music-outline' color='primary' size='24px' />
+                    <span class='text-h6 text-white text-weight-bold'>{{ t('edit.projectsTitle') }}</span>
+                </div>
+                <div class='row items-center no-wrap dj-pill-group' style='gap: 6px; padding: 4px 8px;'>
+                    <q-input
+                        v-model='newProjectName'
+                        dense
+                        filled
+                        :label='t("edit.projectName")'
+                        style='width: 220px;'
+                        @keyup.enter='createProject'
+                    />
+                    <q-btn
+                        unelevated
+                        no-caps
+                        color='primary'
+                        text-color='black'
+                        icon='mdi-plus'
+                        :label='t("common.create")'
+                        class='text-weight-bold'
+                        :disable='!newProjectName.trim()'
+                        @click='createProject'
+                    />
+                    <q-separator vertical dark class='q-mx-xs' />
+                    <q-btn
+                        dense
+                        flat
+                        round
+                        size='sm'
+                        icon='mdi-view-grid-outline'
+                        :color='projectsViewMode === "grid" ? "primary" : "grey-5"'
+                        @click='setProjectsViewMode("grid")'
+                    >
+                        <q-tooltip>Grade</q-tooltip>
+                    </q-btn>
+                    <q-btn
+                        dense
+                        flat
+                        round
+                        size='sm'
+                        icon='mdi-view-list'
+                        :color='projectsViewMode === "list" ? "primary" : "grey-5"'
+                        @click='setProjectsViewMode("list")'
+                    >
+                        <q-tooltip>Lista</q-tooltip>
+                    </q-btn>
+                </div>
+            </div>
+
+            <div v-if='filteredHubProjects.length === 0' class='col column items-center justify-center text-grey-6'>
+                <q-icon name='mdi-music-box-multiple-outline' size='48px' class='q-mb-sm' />
+                <div class='text-body2'>{{ t('edit.noProjects') }}</div>
+            </div>
+
+            <div v-else class='col scroll'>
+                <!-- Grid View -->
+                <div v-if='projectsViewMode === "grid"' class='edit-hub-grid'>
+                    <div
+                        v-for='proj in filteredHubProjects'
+                        :key='proj.id'
+                        class='edit-hub-card column justify-between'
+                        @click='openProjectById(proj.id)'
+                    >
+                        <div class='row items-start justify-between no-wrap'>
+                            <div class='row items-center no-wrap ellipsis' style='gap: 8px; min-width: 0;'>
+                                <q-icon name='mdi-waveform' color='primary' size='22px' />
+                                <div class='column no-wrap ellipsis'>
+                                    <span class='text-subtitle2 text-white text-weight-bold ellipsis'>{{ proj.name }}</span>
+                                    <span class='text-caption text-grey-5'>
+                                        {{ proj.trackCount }} {{ t('edit.tracksLabel').toLowerCase() }} · {{ proj.clipCount }} {{ t('edit.clipsLabel').toLowerCase() }}
+                                    </span>
+                                </div>
+                            </div>
+                        </div>
+                        <div class='row items-center justify-between q-mt-sm'>
+                            <div class='column no-wrap ellipsis' style='min-width: 0;'>
+                                <span class='text-caption text-grey-5 ellipsis' style='font-size: 11px;'>
+                                    {{ getProjectFolderName(proj.id) || 'Sem Pasta' }}
+                                </span>
+                                <span class='text-caption text-grey-6 monospace' style='font-size: 10px;'>
+                                    {{ fmtProjectDate(proj.updatedAt) }}
+                                </span>
+                            </div>
+                            <div class='row items-center no-wrap' style='gap: 2px;' @click.stop>
+                                <q-btn dense flat round size='xs' icon='mdi-folder-move-outline' color='grey-4'>
+                                    <q-tooltip>Mover para pasta</q-tooltip>
+                                    <q-menu dark>
+                                        <q-list dense style='min-width: 150px; background: #181a1f;'>
+                                            <q-item clickable v-close-popup @click='moveProjectToFolder(proj.id, "none")'>
+                                                <q-item-section class='text-caption'>Sem Pasta</q-item-section>
+                                            </q-item>
+                                            <q-item v-for='f in projectFolders' :key='f.id' clickable v-close-popup @click='moveProjectToFolder(proj.id, f.id)'>
+                                                <q-item-section class='text-caption'>{{ f.name }}</q-item-section>
+                                            </q-item>
+                                        </q-list>
+                                    </q-menu>
+                                </q-btn>
+                                <q-btn dense flat round size='xs' icon='mdi-pencil-outline' color='grey-4' @click='renameProject(proj)' />
+                                <q-btn dense flat round size='xs' icon='mdi-delete-outline' color='red-4' @click='deleteProject(proj)' />
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- List View -->
+                <div v-else class='column no-wrap' style='gap: 4px;'>
+                    <div
+                        v-for='proj in filteredHubProjects'
+                        :key='proj.id'
+                        class='edit-hub-list-row row items-center justify-between no-wrap'
+                        @click='openProjectById(proj.id)'
+                    >
+                        <div class='row items-center no-wrap ellipsis' style='gap: 10px; min-width: 0; flex: 1;'>
+                            <q-icon name='mdi-waveform' color='primary' size='18px' />
+                            <span class='text-body2 text-white text-weight-medium ellipsis' style='min-width: 160px; max-width: 280px;'>
+                                {{ proj.name }}
+                            </span>
+                            <span class='text-caption text-grey-5' style='min-width: 110px;'>
+                                {{ getProjectFolderName(proj.id) || 'Sem Pasta' }}
+                            </span>
+                            <span class='text-caption text-grey-5' style='min-width: 120px;'>
+                                {{ proj.trackCount }} {{ t('edit.tracksLabel').toLowerCase() }} · {{ proj.clipCount }} {{ t('edit.clipsLabel').toLowerCase() }}
+                            </span>
+                            <span class='text-caption text-grey-5 monospace'>
+                                {{ fmtProjectDate(proj.updatedAt) }}
+                            </span>
+                        </div>
+                        <div class='row items-center no-wrap' style='gap: 4px;' @click.stop>
+                            <q-btn dense flat round size='xs' icon='mdi-folder-move-outline' color='grey-4'>
+                                <q-tooltip>Mover para pasta</q-tooltip>
+                                <q-menu dark>
+                                    <q-list dense style='min-width: 150px; background: #181a1f;'>
+                                        <q-item clickable v-close-popup @click='moveProjectToFolder(proj.id, "none")'>
+                                            <q-item-section class='text-caption'>Sem Pasta</q-item-section>
+                                        </q-item>
+                                        <q-item v-for='f in projectFolders' :key='f.id' clickable v-close-popup @click='moveProjectToFolder(proj.id, f.id)'>
+                                            <q-item-section class='text-caption'>{{ f.name }}</q-item-section>
+                                        </q-item>
+                                    </q-list>
+                                </q-menu>
+                            </q-btn>
+                            <q-btn dense flat round size='xs' icon='mdi-pencil-outline' color='grey-4' @click='renameProject(proj)' />
+                            <q-btn dense flat round size='xs' icon='mdi-delete-outline' color='red-4' @click='deleteProject(proj)' />
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <template v-else>
+    <!-- Pro-DJ style top transport, edit & grid bar -->
+    <div class='edit-toolbar row items-center no-wrap q-px-md q-py-xs' style='gap: 8px; overflow-x: auto;'>
+        <!-- Project & Tracks Pill -->
+        <div class='row items-center no-wrap dj-pill-group' style='gap: 2px; padding: 2px 6px;'>
             <q-btn
                 dense
                 flat
                 no-caps
+                size='sm'
                 color='grey-3'
                 icon='mdi-folder-music-outline'
                 :label='currentProjectName || t("edit.projects")'
-                @click='openProjectsDialog'
+                @click='closeProjectToHub'
             >
-                <q-tooltip>{{ t('edit.projectsTitle') }}</q-tooltip>
+                <q-tooltip>Voltar para Projetos</q-tooltip>
             </q-btn>
             <q-btn
                 v-if='currentProjectId'
                 dense
                 round
                 flat
-                size='sm'
+                size='xs'
                 :color='savingProject ? "amber-5" : "grey-4"'
                 icon='mdi-content-save-outline'
                 @click='saveCurrentProject'
             >
                 <q-tooltip>{{ savingProject ? t("edit.saving") : t("edit.saveProject") }}</q-tooltip>
             </q-btn>
-            <q-separator vertical dark class='q-mx-xs' />
-            <q-btn dense flat no-caps color='grey-3' icon='mdi-plus' :label='t("edit.addTrack")' @click='addTrack' />
-            <q-btn dense flat no-caps color='grey-3' icon='mdi-folder-open-outline' :label='t("edit.addClip")' :disable='pickingFile' @click='pickFileForTrack(activeTrackId)' />
-            <q-separator vertical dark class='q-mx-xs' />
+            <q-btn dense flat no-caps size='sm' color='grey-3' icon='mdi-plus' :label='t("edit.addTrack")' @click='addTrack' />
+            <q-btn dense flat no-caps size='sm' color='grey-3' icon='mdi-folder-open-outline' :label='t("edit.addClip")' :disable='pickingFile' @click='pickFileForTrack(activeTrackId)' />
+        </div>
+
+        <!-- Transport & Time Pill -->
+        <div class='row items-center no-wrap dj-pill-group' style='gap: 4px; padding: 2px 6px;'>
             <q-btn
                 dense
                 round
-                flat
-                color='white'
+                unelevated
+                size='xs'
+                :color='playing ? "primary" : "white"'
+                text-color='black'
                 :icon='playing ? "mdi-pause" : "mdi-play"'
                 :disable='allClips.length === 0'
                 @click='togglePlay'
             >
                 <q-tooltip>{{ t('edit.playPause') }}</q-tooltip>
             </q-btn>
-            <q-btn dense round flat color='grey-4' icon='mdi-stop' :disable='allClips.length === 0' @click='stopPlayback'>
+            <q-btn dense round flat size='xs' color='grey-4' icon='mdi-stop' :disable='allClips.length === 0' @click='stopPlayback'>
                 <q-tooltip>{{ t('common.stop') }}</q-tooltip>
             </q-btn>
             <q-btn
                 dense
                 round
                 flat
-                :color='loop ? "grey-3" : "grey-6"'
+                size='xs'
+                :color='loop ? "primary" : "grey-6"'
                 icon='mdi-repeat'
                 :disable='allClips.length === 0'
                 @click='loop = !loop; draw()'
             >
                 <q-tooltip>{{ t('edit.loop') }}</q-tooltip>
             </q-btn>
-            <div class='edit-lcd monospace q-px-sm q-py-xs q-ml-xs q-mr-md'>
-                <span class='text-grey-3'>{{ fmtTime(playheadSec) }}</span>
+            <div class='edit-lcd monospace q-px-sm q-py-xs'>
+                <span class='text-white'>{{ fmtTime(playheadSec) }}</span>
                 <span class='text-grey-6'> / {{ fmtTime(arrangementEndSec) }}</span>
                 <span class='text-grey-3 q-ml-sm'>{{ fmtBarBeat(playheadSec) }}</span>
             </div>
-            <q-separator vertical dark class='q-mx-xs' />
-            <q-btn dense flat round color='grey-3' icon='mdi-undo' :disable='undoStack.length === 0' @click='undo'>
+        </div>
+
+        <!-- History & Clip Edit Pill -->
+        <div class='row items-center no-wrap dj-pill-group' style='gap: 2px; padding: 2px 6px;'>
+            <q-btn dense flat round size='xs' color='grey-3' icon='mdi-undo' :disable='undoStack.length === 0' @click='undo'>
                 <q-tooltip>{{ t('edit.undo') }}</q-tooltip>
             </q-btn>
-            <q-btn dense flat round color='grey-3' icon='mdi-redo' :disable='redoStack.length === 0' @click='redo'>
+            <q-btn dense flat round size='xs' color='grey-3' icon='mdi-redo' :disable='redoStack.length === 0' @click='redo'>
                 <q-tooltip>{{ t('edit.redo') }}</q-tooltip>
             </q-btn>
-            <q-separator vertical dark class='q-mx-xs' />
-            <q-btn dense flat no-caps color='grey-3' icon='mdi-select-all' :label='t("edit.selectAll")' :disable='allClips.length === 0' @click='selectAllClips'>
+            <q-btn dense flat no-caps size='sm' color='grey-3' icon='mdi-select-all' :label='t("edit.selectAll")' :disable='allClips.length === 0' @click='selectAllClips'>
                 <q-tooltip>{{ t('edit.selectAll') }} (Cmd/Ctrl+A)</q-tooltip>
             </q-btn>
-            <q-btn dense flat no-caps color='grey-3' icon='mdi-content-copy' :label='t("edit.copy")' :disable='!canCopyOrCut' @click='copySelection'>
+            <q-btn dense flat no-caps size='sm' color='grey-3' icon='mdi-content-copy' :label='t("edit.copy")' :disable='!canCopyOrCut' @click='copySelection'>
                 <q-tooltip>{{ t('edit.copy') }} (Cmd/Ctrl+C)</q-tooltip>
             </q-btn>
-            <q-btn dense flat no-caps color='grey-3' icon='mdi-content-cut' :label='t("edit.cut")' :disable='!canCopyOrCut' @click='cutSelection'>
+            <q-btn dense flat no-caps size='sm' color='grey-3' icon='mdi-content-cut' :label='t("edit.cut")' :disable='!canCopyOrCut' @click='cutSelection'>
                 <q-tooltip>{{ t('edit.cut') }} (Cmd/Ctrl+X)</q-tooltip>
             </q-btn>
-            <q-btn dense flat no-caps color='grey-3' icon='mdi-content-paste' :label='t("edit.paste")' :disable='clipboardClips.length === 0' @click='pasteClipboard'>
+            <q-btn dense flat no-caps size='sm' color='grey-3' icon='mdi-content-paste' :label='t("edit.paste")' :disable='clipboardClips.length === 0' @click='pasteClipboard'>
                 <q-tooltip>{{ t('edit.paste') }} (Cmd/Ctrl+V)</q-tooltip>
             </q-btn>
-            <q-btn dense flat no-caps color='grey-3' icon='mdi-arrow-split-vertical' :label='t("edit.split")' :disable='!canSplit' @click='splitAtPlayheadOrSelection'>
+            <q-btn dense flat no-caps size='sm' color='grey-3' icon='mdi-arrow-split-vertical' :label='t("edit.split")' :disable='!canSplit' @click='splitAtPlayheadOrSelection'>
                 <q-tooltip>{{ t('edit.split') }} (Cmd/Ctrl+E)</q-tooltip>
             </q-btn>
-            <q-btn dense flat no-caps color='grey-3' icon='mdi-content-duplicate' :label='t("edit.dup")' :disable='!selectedClip' @click='duplicateSelectedClip'>
+            <q-btn dense flat no-caps size='sm' color='grey-3' icon='mdi-content-duplicate' :label='t("edit.dup")' :disable='!selectedClip' @click='duplicateSelectedClip'>
                 <q-tooltip>{{ t('edit.dup') }} (Cmd/Ctrl+D)</q-tooltip>
             </q-btn>
-            <q-btn dense flat round color='red-4' icon='mdi-delete-outline' :disable='!canCopyOrCut' @click='deleteSelectionOrClip'>
+            <q-btn dense flat round size='xs' color='red-4' icon='mdi-delete-outline' :disable='!canCopyOrCut' @click='deleteSelectionOrClip'>
                 <q-tooltip>{{ t('common.delete') }} (Del)</q-tooltip>
             </q-btn>
         </div>
 
-        <!-- Tempo / Grid / Zoom -->
-        <div class='row items-center q-gutter-xs'>
+        <q-space />
+
+        <!-- Tempo / Grid Pill -->
+        <div class='row items-center no-wrap dj-pill-group' style='gap: 4px; padding: 2px 6px;'>
             <q-input
                 v-model.number='bpm'
                 type='number'
@@ -101,7 +330,7 @@
                 dense
                 filled
                 suffix='BPM'
-                style='width: 100px;'
+                style='width: 96px;'
                 @update:model-value='draw'
                 @change='draw'
             />
@@ -109,7 +338,8 @@
                 dense
                 round
                 flat
-                :color='metronome ? "grey-3" : "grey-6"'
+                size='xs'
+                :color='metronome ? "primary" : "grey-6"'
                 icon='mdi-metronome'
                 @click='metronome = !metronome'
             >
@@ -119,7 +349,8 @@
                 dense
                 flat
                 no-caps
-                :color='snapToGrid ? "grey-3" : "grey-6"'
+                size='sm'
+                :color='snapToGrid ? "grey-2" : "grey-6"'
                 icon='mdi-grid'
                 :label='t("edit.snap")'
                 @click='snapToGrid = !snapToGrid'
@@ -131,19 +362,22 @@
                 emit-value
                 map-options
                 :options='GRID_OPTIONS'
-                style='width: 84px;'
+                style='width: 80px;'
                 @update:model-value='draw'
             />
-            <q-separator vertical dark class='q-mx-xs' />
-            <q-btn dense round flat icon='mdi-magnify-minus-outline' color='grey-4' @click='zoomOut' />
-            <q-btn dense flat no-caps color='grey-4' :label='t("edit.fit")' @click='zoomFit' />
-            <q-btn dense round flat icon='mdi-magnify-plus-outline' color='grey-4' @click='zoomIn' />
-            <q-separator vertical dark class='q-mx-xs' />
+        </div>
+
+        <!-- Zoom & Export Pill -->
+        <div class='row items-center no-wrap dj-pill-group' style='gap: 2px; padding: 2px 6px;'>
+            <q-btn dense round flat size='xs' icon='mdi-magnify-minus-outline' color='grey-4' @click='zoomOut' />
+            <q-btn dense flat no-caps size='sm' color='grey-4' :label='t("edit.fit")' @click='zoomFit' />
+            <q-btn dense round flat size='xs' icon='mdi-magnify-plus-outline' color='grey-4' @click='zoomIn' />
             <q-btn
                 dense
                 flat
                 no-caps
-                color='grey-3'
+                size='sm'
+                color='grey-2'
                 icon='mdi-export'
                 :label='t("edit.export")'
                 :loading='exporting'
@@ -229,9 +463,10 @@
                             :max='6'
                             :step='0.5'
                             dense
-                            color='primary'
+                            color='grey-4'
                             class='col'
                             @update:model-value='updateLiveTrackMix(); draw()'
+                            @dblclick.stop='tr.volumeDb = 0; updateLiveTrackMix(); draw()'
                         />
                         <span class='monospace text-grey-4' style='font-size: 10px; width: 38px; text-align: right;'>
                             {{ tr.volumeDb >= 0 ? '+' : '' }}{{ tr.volumeDb.toFixed(0) }}dB
@@ -246,9 +481,10 @@
                             :max='1'
                             :step='0.05'
                             dense
-                            color='primary'
+                            color='grey-4'
                             class='col'
                             @update:model-value='updateLiveTrackMix()'
+                            @dblclick.stop='tr.pan = 0; updateLiveTrackMix()'
                         />
                         <span class='monospace text-grey-4' style='font-size: 10px; width: 38px; text-align: right;'>
                             {{ Math.abs(tr.pan) < 0.05 ? 'C' : (tr.pan < 0 ? `${Math.round(-tr.pan * 100)}L` : `${Math.round(tr.pan * 100)}R`) }}
@@ -284,62 +520,73 @@
         </div>
     </div>
 
-    <!-- Bottom Ableton-style Clip Inspector & Clip FX Rack (Fixed Height) -->
+    <!-- Bottom Pro-DJ Style Clip Inspector & Clip FX Rack (Fixed Height) -->
     <div class='edit-inspector column no-wrap'>
-        <div class='column no-wrap'>
-            <div class='row items-center justify-between q-px-md q-py-sm' :style='{ visibility: selectedClip && selectedClipIds.length <= 1 ? "visible" : "hidden" }'>
-                <div class='row items-center no-wrap' style='gap: 10px; overflow-x: auto;'>
-                    <div class='edit-panel-label text-white'>CLIP</div>
-                    <q-btn
-                        dense
-                        flat
-                        round
-                        size='xs'
-                        :disable='!selectedClip'
-                        @click.stop
-                    >
-                        <div class='edit-clip-color-dot' :style='{ background: selectedClip ? (selectedClip.color || tracks.find(t => t.id === selectedClip!.trackId)?.color || "#ff9d00") : "#666" }'></div>
-                        <q-menu class='bg-darker q-pa-xs' style='border: 1px solid rgba(255,255,255,0.12);'>
-                            <div class='row q-gutter-xs items-center' style='max-width: 170px;'>
-                                <div
-                                    v-for='col in CLIP_COLORS'
-                                    :key='col'
-                                    class='edit-color-swatch cursor-pointer'
-                                    :style='{ background: col, outline: selectedClip?.color === col ? "2px solid #fff" : "none" }'
-                                    v-close-popup
-                                    @click='setSelectedClipColor(col)'
-                                />
-                                <q-btn
-                                    dense
-                                    flat
-                                    round
-                                    size='xs'
-                                    icon='mdi-restore'
-                                    color='grey-4'
-                                    v-close-popup
-                                    @click='setSelectedClipColor(undefined)'
-                                >
-                                    <q-tooltip>Track color</q-tooltip>
-                                </q-btn>
-                            </div>
-                        </q-menu>
-                    </q-btn>
-                    <span class='text-caption text-white ellipsis' style='width: 150px;'>
-                        {{ clipModel.name }}
-                    </span>
-                <q-input v-model.number='clipModel.timelineStart' type='number' step='0.1' min='0' dense filled :label='t("edit.pos")' :disable='!selectedClip' style='width: 82px;' @update:model-value='draw' />
-                <q-input v-model.number='clipModel.trimStart' type='number' step='0.05' min='0' dense filled :label='t("edit.in")' :disable='!selectedClip' style='width: 78px;' @update:model-value='clampSelectedClip(); draw()' />
-                <q-input v-model.number='clipModel.trimEnd' type='number' step='0.05' min='0.05' dense filled :label='t("edit.out")' :disable='!selectedClip' style='width: 78px;' @update:model-value='clampSelectedClip(); draw()' />
-                <q-input v-model.number='clipModel.fadeIn' type='number' step='0.1' min='0' dense filled :label='t("edit.fadeIn")' :disable='!selectedClip' style='width: 74px;' @update:model-value='clampSelectedClip(); draw()' />
-                <q-input v-model.number='clipModel.fadeOut' type='number' step='0.1' min='0' dense filled :label='t("edit.fadeOut")' :disable='!selectedClip' style='width: 74px;' @update:model-value='clampSelectedClip(); draw()' />
-                <div class='column q-ml-xs' style='width: 110px;'>
-                    <div class='row justify-between text-grey-5' style='font-size: 10px;'>
+        <div class='edit-clip-row row items-center no-wrap' :style='{ visibility: selectedClip && selectedClipIds.length <= 1 ? "visible" : "hidden" }'>
+            <!-- Identity Pill -->
+            <div class='row items-center no-wrap dj-pill-group' style='gap: 6px; padding: 3px 8px;'>
+                <div class='edit-panel-label text-grey-4' style='margin-right: 2px;'>CLIP</div>
+                <q-btn
+                    dense
+                    flat
+                    round
+                    size='xs'
+                    :disable='!selectedClip'
+                    @click.stop
+                >
+                    <div class='edit-clip-color-dot' :style='{ background: selectedClip ? (selectedClip.color || tracks.find(t => t.id === selectedClip!.trackId)?.color || "#ff9d00") : "#666" }'></div>
+                    <q-menu class='bg-darker q-pa-xs' style='border: 1px solid rgba(255,255,255,0.12);'>
+                        <div class='row q-gutter-xs items-center' style='max-width: 170px;'>
+                            <div
+                                v-for='col in CLIP_COLORS'
+                                :key='col'
+                                class='edit-color-swatch cursor-pointer'
+                                :style='{ background: col, outline: selectedClip?.color === col ? "2px solid #fff" : "none" }'
+                                v-close-popup
+                                @click='setSelectedClipColor(col)'
+                            />
+                            <q-btn
+                                dense
+                                flat
+                                round
+                                size='xs'
+                                icon='mdi-restore'
+                                color='grey-4'
+                                v-close-popup
+                                @click='setSelectedClipColor(undefined)'
+                            >
+                                <q-tooltip>Track color</q-tooltip>
+                            </q-btn>
+                        </div>
+                    </q-menu>
+                </q-btn>
+                <span class='text-caption text-weight-medium text-white ellipsis' style='width: 120px;'>
+                    {{ clipModel.name }}
+                </span>
+            </div>
+
+            <!-- Timing & Trim Pill -->
+            <div class='row items-center no-wrap dj-pill-group' style='gap: 4px; padding: 2px 6px;'>
+                <q-input v-model.number='clipModel.timelineStart' type='number' step='0.1' min='0' dense filled :label='t("edit.pos")' :disable='!selectedClip' style='width: 70px;' @update:model-value='draw' />
+                <q-input v-model.number='clipModel.trimStart' type='number' step='0.05' min='0' dense filled :label='t("edit.in")' :disable='!selectedClip' style='width: 68px;' @update:model-value='clampSelectedClip(); draw()' />
+                <q-input v-model.number='clipModel.trimEnd' type='number' step='0.05' min='0.05' dense filled :label='t("edit.out")' :disable='!selectedClip' style='width: 68px;' @update:model-value='clampSelectedClip(); draw()' />
+                <q-input v-model.number='clipModel.fadeIn' type='number' step='0.1' min='0' dense filled :label='t("edit.fadeIn")' :disable='!selectedClip' style='width: 66px;' @update:model-value='clampSelectedClip(); draw()' />
+                <q-input v-model.number='clipModel.fadeOut' type='number' step='0.1' min='0' dense filled :label='t("edit.fadeOut")' :disable='!selectedClip' style='width: 66px;' @update:model-value='clampSelectedClip(); draw()' />
+            </div>
+
+            <!-- Gain Pill -->
+            <div class='row items-center no-wrap dj-pill-group' style='padding: 2px 8px;'>
+                <div class='column no-wrap' style='width: 96px;'>
+                    <div class='row justify-between text-grey-5' style='font-size: 10px; line-height: 11px;'>
                         <span>{{ t('edit.gain') }}</span>
-                        <span class='monospace text-white'>{{ clipModel.gainDb >= 0 ? '+' : '' }}{{ clipModel.gainDb.toFixed(1) }}dB</span>
+                        <span class='monospace text-grey-2'>{{ clipModel.gainDb >= 0 ? '+' : '' }}{{ clipModel.gainDb.toFixed(1) }}dB</span>
                     </div>
-                    <q-slider v-model='clipModel.gainDb' :min='-12' :max='12' :step='0.5' dense color='primary' :disable='!selectedClip' @update:model-value='draw' />
+                    <q-slider v-model='clipModel.gainDb' :min='-12' :max='12' :step='0.5' dense color='grey-4' :disable='!selectedClip' @update:model-value='draw' @dblclick.stop='if (selectedClip) { clipModel.gainDb = 0; draw(); }' />
                 </div>
-                <q-separator vertical dark class='q-mx-xs' />
+            </div>
+
+            <!-- Tempo / BPM & Keep Pitch Pill -->
+            <div class='row items-center no-wrap dj-pill-group' style='gap: 4px; padding: 2px 6px;'>
                 <q-input
                     v-model.number='clipModel.clipBpm'
                     type='number'
@@ -350,24 +597,26 @@
                     filled
                     :label='t("edit.clipBpm")'
                     :disable='!selectedClip'
-                    style='width: 82px;'
+                    style='width: 78px;'
                     @update:model-value='onClipBpmChange'
                 />
-                <q-toggle
-                    v-model='clipModel.preservePitch'
-                    dense
-                    color='primary'
-                    :label='t("edit.keepPitch")'
-                    :disable='!selectedClip'
-                    @update:model-value='restartIfPlaying'
-                >
-                    <q-tooltip>{{ t('edit.keepPitchTip') }}</q-tooltip>
-                </q-toggle>
                 <q-btn
                     dense
                     flat
                     round
-                    size='sm'
+                    size='xs'
+                    :icon='clipModel.preservePitch ? "mdi-checkbox-marked" : "mdi-checkbox-blank-outline"'
+                    :color='clipModel.preservePitch ? "primary" : "grey-5"'
+                    :disable='!selectedClip'
+                    @click='if (selectedClip) { clipModel.preservePitch = !clipModel.preservePitch; restartIfPlaying(); }'
+                >
+                    <q-tooltip>{{ t('edit.keepPitch') }} — {{ t('edit.keepPitchTip') }}</q-tooltip>
+                </q-btn>
+                <q-btn
+                    dense
+                    flat
+                    round
+                    size='xs'
                     icon='mdi-restore'
                     color='grey-4'
                     :disable='!selectedClip || Math.abs(clipModel.clipBpm - clipModel.origBpm) < 0.05'
@@ -375,57 +624,68 @@
                 >
                     <q-tooltip>{{ t('edit.resetBpmTip', { bpm: clipModel.origBpm }) }}</q-tooltip>
                 </q-btn>
-                <q-separator vertical dark class='q-mx-xs' />
-                <div class='row items-center no-wrap q-gutter-xs'>
-                    <div class='column items-center' style='min-width: 58px;'>
-                        <div class='text-grey-6' style='font-size: 9px; line-height: 10px;'>KEY</div>
-                        <div class='text-caption text-bold text-white monospace' style='line-height: 16px;'>
-                            {{ transposedKeyLabel(clipModel) }}
-                        </div>
+            </div>
+
+            <!-- Key Transpose & Camelot Wheel Pill -->
+            <div class='row items-center no-wrap dj-pill-group' style='gap: 2px; padding: 2px 6px;'>
+                <div class='column items-center cursor-pointer' style='width: 72px;' title='Clique para alterar a tonalidade'>
+                    <div class='text-grey-6' style='font-size: 9px; line-height: 10px;'>KEY</div>
+                    <div class='text-caption text-bold monospace ellipsis' style='line-height: 16px; max-width: 72px; white-space: nowrap;' :style='clipCurrentCamelot(clipModel) ? keyColor(clipCurrentCamelot(clipModel)) : { color: "#ffffff" }'>
+                        {{ transposedKeyLabel(clipModel) }}
                     </div>
-                    <q-btn
-                        dense
-                        flat
-                        round
-                        size='xs'
-                        icon='mdi-minus'
-                        color='grey-4'
-                        :disable='!selectedClip || (clipModel.pitchSemitones || 0) <= -12'
-                        @click='selectedClip && shiftClipPitch(selectedClip, -1)'
-                    />
-                    <span class='text-caption monospace text-grey-4' style='min-width: 34px; text-align: center;'>
-                        {{ (clipModel.pitchSemitones || 0) > 0 ? `+${clipModel.pitchSemitones}` : (clipModel.pitchSemitones || 0) }}st
-                    </span>
-                    <q-btn
-                        dense
-                        flat
-                        round
-                        size='xs'
-                        icon='mdi-plus'
-                        color='grey-4'
-                        :disable='!selectedClip || (clipModel.pitchSemitones || 0) >= 12'
-                        @click='selectedClip && shiftClipPitch(selectedClip, 1)'
-                    />
-                    <q-btn
-                        v-if='(clipModel.pitchSemitones || 0) !== 0'
-                        dense
-                        flat
-                        round
-                        size='xs'
-                        icon='mdi-restore'
-                        color='grey-4'
-                        :disable='!selectedClip'
-                        @click='selectedClip && resetClipPitch(selectedClip)'
+                    <CamelotWheelMenu
+                        v-if='selectedClip'
+                        :current-key='clipCurrentCamelot(clipModel)'
+                        :can-reset='(clipModel.pitchSemitones || 0) !== 0'
+                        @select='k => selectedClip && selectClipCamelotKey(selectedClip, k)'
+                        @reset='selectedClip && resetClipPitch(selectedClip)'
                     />
                 </div>
+                <q-btn
+                    dense
+                    flat
+                    round
+                    size='xs'
+                    icon='mdi-minus'
+                    color='grey-4'
+                    :disable='!selectedClip || (clipModel.pitchSemitones || 0) <= -12'
+                    @click='selectedClip && shiftClipPitch(selectedClip, -1)'
+                />
+                <span class='text-caption monospace text-grey-4' style='width: 34px; text-align: center; font-variant-numeric: tabular-nums;'>
+                    {{ (clipModel.pitchSemitones || 0) > 0 ? `+${clipModel.pitchSemitones}` : (clipModel.pitchSemitones || 0) }}st
+                </span>
+                <q-btn
+                    dense
+                    flat
+                    round
+                    size='xs'
+                    icon='mdi-plus'
+                    color='grey-4'
+                    :disable='!selectedClip || (clipModel.pitchSemitones || 0) >= 12'
+                    @click='selectedClip && shiftClipPitch(selectedClip, 1)'
+                />
+                <q-btn
+                    dense
+                    flat
+                    round
+                    size='xs'
+                    icon='mdi-restore'
+                    color='grey-4'
+                    :disable='!selectedClip || (clipModel.pitchSemitones || 0) === 0'
+                    @click='selectedClip && resetClipPitch(selectedClip)'
+                />
             </div>
         </div>
 
-        <!-- Always-visible Per-Clip Effects Rack -->
-        <div class='edit-fx-rack row items-center' :style='{ visibility: selectedClip ? "visible" : "hidden" }'>
-            <div class='edit-panel-label text-white'>CLIP FX</div>
-            <div class='row items-center no-wrap' style='gap: 6px;'>
-                <q-toggle v-model='clipModel.normalize' dense label='Loudness' color='primary' :disable='!selectedClip' @update:model-value='onFxUpdate("normalize")' />
+        <!-- Always-visible Per-Clip Effects Rack (Pro-DJ Pill Layout) -->
+        <div class='edit-fx-rack row items-center no-wrap' :style='{ visibility: selectedClip ? "visible" : "hidden" }'>
+            <!-- Dynamics Pill -->
+            <div class='row items-center no-wrap dj-pill-group' style='gap: 8px; padding: 3px 8px;'>
+                <div class='edit-panel-label text-grey-4' style='margin-right: 0;'>FX</div>
+                <div class='row items-center no-wrap cursor-pointer' style='gap: 3px;' @click='if (selectedClip) { clipModel.normalize = !clipModel.normalize; onFxUpdate("normalize"); }'>
+                    <q-icon :name='clipModel.normalize ? "mdi-checkbox-marked" : "mdi-checkbox-blank-outline"' size='16px' :color='clipModel.normalize ? "primary" : "grey-5"' />
+                    <span class='text-caption text-grey-3' style='font-size: 11px;'>Loudness</span>
+                </div>
                 <q-input
                     :model-value='clipModel.loudnessLufs ?? -14'
                     type='number'
@@ -436,82 +696,95 @@
                     filled
                     suffix='LUFS'
                     :disable='!selectedClip'
-                    style='width: 92px;'
+                    style='width: 112px;'
                     @update:model-value='v => { clipModel.loudnessLufs = Number(v); onFxUpdate("loudnessLufs"); }'
                 />
-            </div>
-            <q-toggle v-model='clipModel.comp' dense label='Comp' color='primary' :disable='!selectedClip' @update:model-value='onFxUpdate("comp")' />
-
-            <div class='edit-fx-knob'>
-                <div class='row justify-between text-grey-5' style='font-size: 10px;'>
-                    <span>HPF</span>
-                    <span class='monospace text-white'>{{ clipModel.hpfHz <= 25 ? 'Off' : `${Math.round(clipModel.hpfHz)}Hz` }}</span>
+                <div class='row items-center no-wrap cursor-pointer' style='gap: 3px;' @click='if (selectedClip) { clipModel.comp = !clipModel.comp; onFxUpdate("comp"); }'>
+                    <q-icon :name='clipModel.comp ? "mdi-checkbox-marked" : "mdi-checkbox-blank-outline"' size='16px' :color='clipModel.comp ? "primary" : "grey-5"' />
+                    <span class='text-caption text-grey-3' style='font-size: 11px;'>Comp</span>
                 </div>
-                <q-slider v-model='clipModel.hpfHz' :min='20' :max='1500' :step='10' dense color='primary' :disable='!selectedClip' @change='onFxUpdate("hpfHz")' />
             </div>
 
-            <div class='edit-fx-knob'>
-                <div class='row justify-between text-grey-5' style='font-size: 10px;'>
-                    <span>LPF</span>
-                    <span class='monospace text-white'>{{ clipModel.lpfHz >= 19500 ? 'Off' : `${(clipModel.lpfHz / 1000).toFixed(1)}k` }}</span>
+            <!-- Filter Pill -->
+            <div class='row items-center no-wrap dj-pill-group' style='gap: 12px; padding: 2px 10px;'>
+                <div class='edit-fx-knob'>
+                    <div class='row justify-between text-grey-5' style='font-size: 10px; line-height: 11px;'>
+                        <span>HPF</span>
+                        <span class='monospace text-grey-2'>{{ clipModel.hpfHz <= 25 ? 'Off' : `${Math.round(clipModel.hpfHz)}Hz` }}</span>
+                    </div>
+                    <q-slider v-model='clipModel.hpfHz' :min='20' :max='1500' :step='10' dense color='grey-4' :disable='!selectedClip' @change='onFxUpdate("hpfHz")' @dblclick.stop='resetClipFxField("hpfHz", 20)' />
                 </div>
-                <q-slider v-model='clipModel.lpfHz' :min='400' :max='20000' :step='100' dense color='primary' :disable='!selectedClip' @change='onFxUpdate("lpfHz")' />
-            </div>
 
-            <div class='edit-fx-knob-sm'>
-                <div class='row justify-between text-grey-5' style='font-size: 10px;'>
-                    <span>Low</span>
-                    <span class='monospace text-white'>{{ clipModel.eqLowDb >= 0 ? '+' : '' }}{{ clipModel.eqLowDb.toFixed(0) }}dB</span>
+                <div class='edit-fx-knob'>
+                    <div class='row justify-between text-grey-5' style='font-size: 10px; line-height: 11px;'>
+                        <span>LPF</span>
+                        <span class='monospace text-grey-2'>{{ clipModel.lpfHz >= 19500 ? 'Off' : `${(clipModel.lpfHz / 1000).toFixed(1)}k` }}</span>
+                    </div>
+                    <q-slider v-model='clipModel.lpfHz' :min='400' :max='20000' :step='100' dense color='grey-4' :disable='!selectedClip' @change='onFxUpdate("lpfHz")' @dblclick.stop='resetClipFxField("lpfHz", 20000)' />
                 </div>
-                <q-slider v-model='clipModel.eqLowDb' :min='-12' :max='12' :step='0.5' dense color='primary' :disable='!selectedClip' @change='onFxUpdate("eqLowDb")' />
             </div>
 
-            <div class='edit-fx-knob-sm'>
-                <div class='row justify-between text-grey-5' style='font-size: 10px;'>
-                    <span>Mid</span>
-                    <span class='monospace text-white'>{{ clipModel.eqMidDb >= 0 ? '+' : '' }}{{ clipModel.eqMidDb.toFixed(0) }}dB</span>
+            <!-- 3-Band EQ Pill -->
+            <div class='row items-center no-wrap dj-pill-group' style='gap: 12px; padding: 2px 10px;'>
+                <div class='edit-fx-knob-sm'>
+                    <div class='row justify-between text-grey-5' style='font-size: 10px; line-height: 11px;'>
+                        <span>Low</span>
+                        <span class='monospace text-grey-2'>{{ clipModel.eqLowDb >= 0 ? '+' : '' }}{{ clipModel.eqLowDb.toFixed(0) }}dB</span>
+                    </div>
+                    <q-slider v-model='clipModel.eqLowDb' :min='-12' :max='12' :step='0.5' dense color='grey-4' :disable='!selectedClip' @change='onFxUpdate("eqLowDb")' @dblclick.stop='resetClipFxField("eqLowDb", 0)' />
                 </div>
-                <q-slider v-model='clipModel.eqMidDb' :min='-12' :max='12' :step='0.5' dense color='primary' :disable='!selectedClip' @change='onFxUpdate("eqMidDb")' />
-            </div>
 
-            <div class='edit-fx-knob-sm'>
-                <div class='row justify-between text-grey-5' style='font-size: 10px;'>
-                    <span>High</span>
-                    <span class='monospace text-white'>{{ clipModel.eqHighDb >= 0 ? '+' : '' }}{{ clipModel.eqHighDb.toFixed(0) }}dB</span>
+                <div class='edit-fx-knob-sm'>
+                    <div class='row justify-between text-grey-5' style='font-size: 10px; line-height: 11px;'>
+                        <span>Mid</span>
+                        <span class='monospace text-grey-2'>{{ clipModel.eqMidDb >= 0 ? '+' : '' }}{{ clipModel.eqMidDb.toFixed(0) }}dB</span>
+                    </div>
+                    <q-slider v-model='clipModel.eqMidDb' :min='-12' :max='12' :step='0.5' dense color='grey-4' :disable='!selectedClip' @change='onFxUpdate("eqMidDb")' @dblclick.stop='resetClipFxField("eqMidDb", 0)' />
                 </div>
-                <q-slider v-model='clipModel.eqHighDb' :min='-12' :max='12' :step='0.5' dense color='primary' :disable='!selectedClip' @change='onFxUpdate("eqHighDb")' />
-            </div>
 
-            <div class='edit-fx-knob-sm'>
-                <div class='row justify-between text-grey-5' style='font-size: 10px;'>
-                    <span>Delay</span>
-                    <span class='monospace text-white'>{{ Math.round(clipModel.delayMix * 100) }}%</span>
+                <div class='edit-fx-knob-sm'>
+                    <div class='row justify-between text-grey-5' style='font-size: 10px; line-height: 11px;'>
+                        <span>High</span>
+                        <span class='monospace text-grey-2'>{{ clipModel.eqHighDb >= 0 ? '+' : '' }}{{ clipModel.eqHighDb.toFixed(0) }}dB</span>
+                    </div>
+                    <q-slider v-model='clipModel.eqHighDb' :min='-12' :max='12' :step='0.5' dense color='grey-4' :disable='!selectedClip' @change='onFxUpdate("eqHighDb")' @dblclick.stop='resetClipFxField("eqHighDb", 0)' />
                 </div>
-                <q-slider v-model='clipModel.delayMix' :min='0' :max='0.8' :step='0.05' dense color='primary' :disable='!selectedClip' @change='onFxUpdate("delayMix")' />
             </div>
 
-            <div class='edit-fx-knob-sm'>
-                <div class='row justify-between text-grey-5' style='font-size: 10px;'>
-                    <span>Time</span>
-                    <span class='monospace text-white'>{{ Math.round(clipModel.delayMs) }}ms</span>
+            <!-- Delay & Reverb Pill -->
+            <div class='row items-center no-wrap dj-pill-group' style='gap: 12px; padding: 2px 10px;'>
+                <div class='edit-fx-knob-sm'>
+                    <div class='row justify-between text-grey-5' style='font-size: 10px; line-height: 11px;'>
+                        <span>Delay</span>
+                        <span class='monospace text-grey-2'>{{ Math.round(clipModel.delayMix * 100) }}%</span>
+                    </div>
+                    <q-slider v-model='clipModel.delayMix' :min='0' :max='0.8' :step='0.05' dense color='grey-4' :disable='!selectedClip' @change='onFxUpdate("delayMix")' @dblclick.stop='resetClipFxField("delayMix", 0)' />
                 </div>
-                <q-slider v-model='clipModel.delayMs' :min='80' :max='750' :step='10' dense color='primary' :disable='!selectedClip || clipModel.delayMix <= 0.02' @change='onFxUpdate("delayMs")' />
-            </div>
 
-            <div class='edit-fx-knob-sm'>
-                <div class='row justify-between text-grey-5' style='font-size: 10px;'>
-                    <span>Reverb</span>
-                    <span class='monospace text-white'>{{ Math.round(clipModel.reverbMix * 100) }}%</span>
+                <div class='edit-fx-knob-sm'>
+                    <div class='row justify-between text-grey-5' style='font-size: 10px; line-height: 11px;'>
+                        <span>Time</span>
+                        <span class='monospace text-grey-2'>{{ Math.round(clipModel.delayMs) }}ms</span>
+                    </div>
+                    <q-slider v-model='clipModel.delayMs' :min='80' :max='750' :step='10' dense color='grey-4' :disable='!selectedClip || clipModel.delayMix <= 0.02' @change='onFxUpdate("delayMs")' @dblclick.stop='resetClipFxField("delayMs", 250)' />
                 </div>
-                <q-slider v-model='clipModel.reverbMix' :min='0' :max='0.75' :step='0.05' dense color='primary' :disable='!selectedClip' @change='onFxUpdate("reverbMix")' />
-            </div>
 
-            <q-btn dense flat round size='sm' color='grey-4' icon='mdi-restore' :disable='!selectedClip' @click='selectedClip && resetSelectedClipsFx()'>
-                <q-tooltip>{{ t('common.reset') }}</q-tooltip>
-            </q-btn>
-        </div>
+                <div class='edit-fx-knob-sm'>
+                    <div class='row justify-between text-grey-5' style='font-size: 10px; line-height: 11px;'>
+                        <span>Reverb</span>
+                        <span class='monospace text-grey-2'>{{ Math.round(clipModel.reverbMix * 100) }}%</span>
+                    </div>
+                    <q-slider v-model='clipModel.reverbMix' :min='0' :max='0.75' :step='0.05' dense color='grey-4' :disable='!selectedClip' @change='onFxUpdate("reverbMix")' @dblclick.stop='resetClipFxField("reverbMix", 0)' />
+                </div>
+
+                <q-btn dense flat round size='xs' color='grey-4' icon='mdi-restore' :disable='!selectedClip' @click='selectedClip && resetSelectedClipsFx()'>
+                    <q-tooltip>{{ t('common.reset') }}</q-tooltip>
+                </q-btn>
+            </div>
         </div>
     </div>
+
+    </template>
 
     <!-- Export Mixdown Modal -->
     <q-dialog v-model='exportDialog'>
@@ -560,100 +833,6 @@
             </q-card-actions>
         </q-card>
     </q-dialog>
-
-    <!-- Edit Projects Modal (Create / Open) -->
-    <q-dialog v-model='projectsDialog' :persistent='!currentProjectId'>
-        <q-card class='bg-dark text-white' style='min-width: 500px; max-width: 620px;'>
-            <q-card-section class='row items-center justify-between q-pb-sm'>
-                <div class='row items-center' style='gap: 8px;'>
-                    <q-icon name='mdi-folder-music-outline' color='primary' size='22px' />
-                    <div class='text-subtitle1 text-weight-bold'>{{ t('edit.projectsTitle') }}</div>
-                </div>
-                <q-btn v-if='currentProjectId' dense flat round icon='mdi-close' color='grey-5' v-close-popup />
-            </q-card-section>
-            <q-separator dark />
-
-            <q-card-section class='column q-gutter-sm'>
-                <div class='text-caption text-white text-weight-bold'>{{ t('edit.createProject') }}</div>
-                <div class='row items-center' style='gap: 10px;'>
-                    <q-input
-                        v-model='newProjectName'
-                        dense
-                        filled
-                        :label='t("edit.projectName")'
-                        class='col'
-                        @keyup.enter='createProject'
-                    />
-                    <q-btn
-                        push
-                        no-caps
-                        color='primary'
-                        text-color='black'
-                        icon='mdi-plus'
-                        :label='t("common.create")'
-                        class='text-weight-bold'
-                        :disable='!newProjectName.trim()'
-                        @click='createProject'
-                    />
-                </div>
-            </q-card-section>
-
-            <q-separator dark />
-
-            <q-card-section class='column q-gutter-xs'>
-                <div class='text-caption text-white text-weight-bold'>{{ t('edit.existingProjects') }}</div>
-                <div v-if='projectsList.length === 0' class='text-caption text-grey-6 q-py-md text-center'>
-                    {{ t('edit.noProjects') }}
-                </div>
-                <q-list v-else dark separator style='max-height: 260px; overflow-y: auto;'>
-                    <q-item
-                        v-for='proj in projectsList'
-                        :key='proj.id'
-                        clickable
-                        :active='proj.id === currentProjectId'
-                        active-class='bg-grey-9'
-                        @click='openProjectById(proj.id)'
-                    >
-                        <q-item-section avatar>
-                            <q-icon name='mdi-waveform' :color='proj.id === currentProjectId ? "primary" : "grey-5"' />
-                        </q-item-section>
-                        <q-item-section>
-                            <q-item-label class='text-weight-medium text-white'>{{ proj.name }}</q-item-label>
-                            <q-item-label caption class='text-grey-5'>
-                                {{ proj.trackCount }} {{ t('common.tracks') }} · {{ proj.clipCount }} {{ t('common.clips') }} · {{ fmtProjectDate(proj.updatedAt) }}
-                            </q-item-label>
-                        </q-item-section>
-                        <q-item-section side>
-                            <div class='row items-center' style='gap: 6px;'>
-                                <q-btn
-                                    dense
-                                    flat
-                                    round
-                                    size='sm'
-                                    color='grey-4'
-                                    icon='mdi-pencil-outline'
-                                    @click.stop='renameProject(proj)'
-                                >
-                                    <q-tooltip>{{ t('edit.renameProject') }}</q-tooltip>
-                                </q-btn>
-                                <q-btn
-                                    dense
-                                    flat
-                                    round
-                                    size='sm'
-                                    color='red-4'
-                                    icon='mdi-delete-outline'
-                                    @click.stop='deleteProject(proj)'
-                                >
-                                    <q-tooltip>{{ t('edit.deleteProject') }}</q-tooltip>
-                                </q-btn>
-                            </div>
-                        </q-item-section>
-                    </q-item>
-                </q-list>
-            </q-card-section>
-        </q-card>
-    </q-dialog>
 </div>
 </template>
 
@@ -663,6 +842,10 @@ import { useQuasar } from 'quasar';
 import { get1t } from '../scripts/onetagger';
 import { httpUrl } from '../scripts/utils';
 import { useI18n } from '../scripts/i18n';
+import { keyColor } from '../scripts/quicktag';
+import { semitonesBetweenCamelot, transposeCamelot } from '../scripts/camelot';
+import { detectBpmFromBuffer } from '../scripts/bpm';
+import CamelotWheelMenu from '../components/CamelotWheelMenu.vue';
 
 const $1t = get1t();
 const { t } = useI18n();
@@ -869,7 +1052,6 @@ interface EditProjectSummary {
     trackCount: number;
     clipCount: number;
 }
-const projectsDialog = ref(!$1t.editProjectId.value);
 const projectsList = ref<EditProjectSummary[]>([]);
 const currentProjectId = ref<string | undefined>($1t.editProjectId.value);
 const currentProjectName = ref('');
@@ -1090,205 +1272,6 @@ function fmtBarBeat(sec: number) {
     return `${bar}.${beatInBar}`;
 }
 
-function computeBandOnsetSlice(ch0: Float32Array, ch1: Float32Array | null, sr: number, startSample: number, numFrames: number, hop: number): Float32Array {
-    // 3-band crossover: Low (<180 Hz), Mid (180..2200 Hz), High (>2200 Hz)
-    const aLow = (2 * Math.PI * 180) / (sr + 2 * Math.PI * 180);
-    const aHigh = (2 * Math.PI * 2200) / (sr + 2 * Math.PI * 2200);
-    const eLow = new Float32Array(numFrames);
-    const eMid = new Float32Array(numFrames);
-    const eHigh = new Float32Array(numFrames);
-    let lp1 = 0;
-    let lp2 = 0;
-
-    for (let f = 0; f < numFrames; f++) {
-        const base = startSample + f * hop;
-        let sL = 0;
-        let sM = 0;
-        let sH = 0;
-        for (let i = 0; i < hop; i++) {
-            const idx = base + i;
-            const x = ch1 ? 0.5 * (ch0[idx] + ch1[idx]) : ch0[idx];
-            lp1 += aLow * (x - lp1);
-            lp2 += aHigh * (x - lp2);
-            const low = lp1;
-            const mid = lp2 - lp1;
-            const high = x - lp2;
-            sL += low * low;
-            sM += mid * mid;
-            sH += high * high;
-        }
-        eLow[f] = Math.log1p(120 * Math.sqrt(sL / hop));
-        eMid[f] = Math.log1p(120 * Math.sqrt(sM / hop));
-        eHigh[f] = Math.log1p(120 * Math.sqrt(sH / hop));
-    }
-
-    // Half-wave rectified onset flux per band
-    const raw = new Float32Array(numFrames);
-    for (let f = 1; f < numFrames; f++) {
-        const dL = Math.max(0, eLow[f] - eLow[f - 1]);
-        const dM = Math.max(0, eMid[f] - eMid[f - 1]);
-        const dH = Math.max(0, eHigh[f] - eHigh[f - 1]);
-        raw[f] = 1.5 * dL + 1.0 * dM + 0.65 * dH;
-    }
-
-    // Adaptive local-mean subtraction (+/- 15 frames = +/- 150ms) so only true rhythmic transients remain
-    const onset = new Float32Array(numFrames);
-    const win = 15;
-    let maxVal = 0;
-    for (let f = 0; f < numFrames; f++) {
-        const a = Math.max(0, f - win);
-        const b = Math.min(numFrames - 1, f + win);
-        let sum = 0;
-        for (let k = a; k <= b; k++) sum += raw[k];
-        const mean = sum / (b - a + 1);
-        const v = Math.max(0, raw[f] - mean * 1.15);
-        onset[f] = v;
-        if (v > maxVal) maxVal = v;
-    }
-    if (maxVal > 0) {
-        for (let f = 0; f < numFrames; f++) onset[f] /= maxVal;
-    }
-    return onset;
-}
-
-function scoreComb(onset: Float32Array, frameRate: number, bpmCand: number): number {
-    const period = (60 / bpmCand) * frameRate;
-    const p1 = Math.round(period);
-    const p2 = Math.round(period * 2);
-    const p4 = Math.round(period * 4);
-    const n = onset.length;
-    const count = n - p4;
-    if (count <= 0) return 0;
-
-    let comb = 0;
-    for (let f = 0; f < count; f++) {
-        const o = onset[f];
-        if (o <= 0) continue;
-        comb += o * (onset[f + p1] + 0.65 * onset[f + p2] + 0.40 * onset[f + p4]);
-    }
-    return comb / count;
-}
-
-function scoreGrid(onset: Float32Array, frameRate: number, bpmCand: number): number {
-    const period = (60 / bpmCand) * frameRate;
-    const n = onset.length;
-    const pInt = Math.max(2, Math.round(period));
-    let bestGrid = 0;
-    for (let phase = 0; phase < pInt; phase++) {
-        let onBeat = 0;
-        let hits = 0;
-        let beats = 0;
-        for (let pos = phase; pos + 2 < n; pos += period) {
-            const idx = Math.round(pos);
-            const pk = Math.max(onset[Math.max(0, idx - 1)], onset[idx], onset[Math.min(n - 1, idx + 1)]);
-            onBeat += pk;
-            if (pk > 0.12) hits++;
-            beats++;
-        }
-        if (beats === 0) continue;
-        const avgOn = onBeat / beats;
-        const hitRatio = hits / beats;
-        const score = avgOn * (0.4 + 0.6 * hitRatio);
-        if (score > bestGrid) bestGrid = score;
-    }
-    return bestGrid;
-}
-
-function tempoPrior(bpmCand: number): number {
-    // Broad perceptual tempo prior centered at 112 BPM (keeps 80..145 natural while suppressing <72 and >160)
-    const z = Math.log2(bpmCand / 112) / 0.70;
-    return Math.exp(-0.5 * z * z);
-}
-
-function detectBpmFromBuffer(buf: AudioBuffer): number {
-    try {
-        const sr = buf.sampleRate;
-        const ch0 = buf.getChannelData(0);
-        const ch1 = buf.numberOfChannels > 1 ? buf.getChannelData(1) : null;
-        const hop = Math.max(1, Math.floor(sr * 0.01)); // 100 Hz onset resolution
-        const frameRate = sr / hop;
-
-        // Sample up to 3 representative 25s sections (22%, 48%, 72%) or full track if short
-        const sliceSec = Math.min(buf.duration, 25);
-        const numFrames = Math.floor((sliceSec * sr) / hop);
-        if (numFrames < 300) return 120;
-
-        const positions = buf.duration > 55
-            ? [0.22, 0.48, 0.72].map(frac => Math.max(0, Math.floor((buf.duration - sliceSec) * frac * sr)))
-            : [Math.max(0, Math.floor(((buf.duration - sliceSec) / 2) * sr))];
-
-        const onsets = positions
-            .map(pos => computeBandOnsetSlice(ch0, ch1, sr, pos, numFrames, hop))
-            .filter(o => o.some(v => v > 0.05));
-        if (onsets.length === 0) return 120;
-
-        // Coarse-to-fine comb scan across 60..185 BPM (0.25 BPM steps)
-        const scores: { bpm: number; score: number }[] = [];
-        for (let b = 60.0; b <= 185.0; b += 0.25) {
-            let totalComb = 0;
-            for (const onset of onsets) {
-                totalComb += scoreComb(onset, frameRate, b);
-            }
-            scores.push({ bpm: b, score: totalComb * tempoPrior(b) });
-        }
-
-        // Pick top distinct tempo peaks + their octave (2x, 0.5x) and 3:2 / 2:3 counterparts
-        const sorted = [...scores].sort((a, b) => b.score - a.score);
-        const candidates = new Set<number>();
-        for (const item of sorted) {
-            if (candidates.size >= 14) break;
-            if (!Array.from(candidates).some(c => Math.abs(c - item.bpm) < 1.5)) {
-                candidates.add(item.bpm);
-                if (item.bpm * 2 <= 185) candidates.add(item.bpm * 2);
-                if (item.bpm * 0.5 >= 60) candidates.add(item.bpm * 0.5);
-                if (item.bpm * (2 / 3) >= 60) candidates.add(Number((item.bpm * (2 / 3)).toFixed(2)));
-                if (item.bpm * 1.5 <= 185) candidates.add(Number((item.bpm * 1.5).toFixed(2)));
-                if (item.bpm * 0.75 >= 60) candidates.add(Number((item.bpm * 0.75).toFixed(2)));
-                if (item.bpm * (4 / 3) <= 185) candidates.add(Number((item.bpm * (4 / 3)).toFixed(2)));
-            }
-        }
-
-        let bestBpm = sorted[0]?.bpm ?? 120;
-        let bestTotal = -1;
-        for (const cand of candidates) {
-            let totalComb = 0;
-            let totalGrid = 0;
-            for (const onset of onsets) {
-                totalComb += scoreComb(onset, frameRate, cand);
-                totalGrid += scoreGrid(onset, frameRate, cand);
-            }
-            const avgComb = totalComb / onsets.length;
-            const avgGrid = totalGrid / onsets.length;
-            const combined = (avgComb * 2.5 + avgGrid * 1.8) * tempoPrior(cand);
-            if (combined > bestTotal) {
-                bestTotal = combined;
-                bestBpm = cand;
-            }
-        }
-
-        // Fine refinement (+/- 0.5 BPM in 0.02 BPM steps)
-        let fineBpm = bestBpm;
-        let fineScore = -1;
-        for (let b = Math.max(60, bestBpm - 0.5); b <= Math.min(185, bestBpm + 0.5); b += 0.02) {
-            let s = 0;
-            for (const onset of onsets) {
-                s += scoreGrid(onset, frameRate, b);
-            }
-            if (s > fineScore) {
-                fineScore = s;
-                fineBpm = b;
-            }
-        }
-
-        // Snap to integer if within 0.14 BPM (most studio tracks are exact integer BPMs)
-        const nearestInt = Math.round(fineBpm);
-        if (Math.abs(fineBpm - nearestInt) <= 0.14) return nearestInt;
-        return Number(fineBpm.toFixed(1));
-    } catch {
-        return 120;
-    }
-}
-
 const CAMELOT_MAJOR = ['8B', '3B', '10B', '5B', '12B', '7B', '2B', '9B', '4B', '11B', '6B', '1B'];
 const CAMELOT_MINOR = ['5A', '12A', '7A', '2A', '9A', '4A', '11A', '6A', '1A', '8A', '3A', '10A'];
 const CHROMATIC_MAJOR = ['C', 'C#', 'D', 'Eb', 'E', 'F', 'F#', 'G', 'Ab', 'A', 'Bb', 'B'];
@@ -1314,6 +1297,24 @@ function transposeKeyStr(camelot?: string, standard?: string, semitones = 0): st
 
 function transposedKeyLabel(c: DawClip): string {
     return transposeKeyStr(c.origCamelot, c.origKey, c.pitchSemitones || 0);
+}
+
+function clipCurrentCamelot(c: DawClip): string {
+    const base = c.origCamelot || c.origKey;
+    if (!base) return '';
+    return transposeCamelot(base, c.pitchSemitones || 0);
+}
+
+function selectClipCamelotKey(c: DawClip, k: string) {
+    pushHistory();
+    if (c.origCamelot) {
+        c.pitchSemitones = semitonesBetweenCamelot(c.origCamelot, k);
+    } else {
+        c.origCamelot = k;
+        c.pitchSemitones = 0;
+    }
+    draw();
+    restartIfPlaying();
 }
 
 function shiftClipPitch(c: DawClip, delta: number) {
@@ -1677,6 +1678,12 @@ function hasClipFx(c: DawClip): boolean {
 }
 
 type ClipFxKey = 'normalize' | 'loudnessLufs' | 'comp' | 'hpfHz' | 'lpfHz' | 'eqLowDb' | 'eqMidDb' | 'eqHighDb' | 'delayMix' | 'delayMs' | 'reverbMix';
+
+function resetClipFxField(key: ClipFxKey, value: number) {
+    if (!selectedClip.value) return;
+    (clipModel.value as any)[key] = value;
+    onFxUpdate(key);
+}
 
 function onFxUpdate(key: ClipFxKey) {
     const src = selectedClip.value;
@@ -3120,14 +3127,128 @@ function fmtProjectDate(ts: number) {
     }
 }
 
-function openProjectsDialog() {
+const PROJECTS_FOLDERS_KEY = 'waxlab_edit_folders_v1';
+const PROJECTS_VIEW_KEY = 'waxlab_edit_view_mode_v1';
+interface ProjectFolder { id: string; name: string; }
+const projectFolders = ref<ProjectFolder[]>([]);
+const projectFolderMap = ref<Record<string, string>>({});
+const selectedFolderId = ref<string>('all');
+const projectsViewMode = ref<'grid' | 'list'>(localStorage.getItem(PROJECTS_VIEW_KEY) === 'list' ? 'list' : 'grid');
+let pendingCreateFolderId: string | null = null;
+
+function setProjectsViewMode(mode: 'grid' | 'list') {
+    projectsViewMode.value = mode;
+    try { localStorage.setItem(PROJECTS_VIEW_KEY, mode); } catch {}
+}
+
+function loadProjectFolders() {
+    try {
+        const raw = localStorage.getItem(PROJECTS_FOLDERS_KEY);
+        if (!raw) return;
+        const data = JSON.parse(raw);
+        if (Array.isArray(data.folders)) projectFolders.value = data.folders;
+        if (data.map && typeof data.map === 'object') projectFolderMap.value = data.map;
+    } catch {}
+}
+
+function saveProjectFolders() {
+    try {
+        localStorage.setItem(PROJECTS_FOLDERS_KEY, JSON.stringify({
+            folders: projectFolders.value,
+            map: projectFolderMap.value,
+        }));
+    } catch {}
+}
+
+const filteredHubProjects = computed(() => {
+    if (selectedFolderId.value === 'all') return projectsList.value;
+    if (selectedFolderId.value === 'none') {
+        return projectsList.value.filter(p => !projectFolderMap.value[p.id]);
+    }
+    return projectsList.value.filter(p => projectFolderMap.value[p.id] === selectedFolderId.value);
+});
+
+function getProjectFolderName(projectId: string): string {
+    const fid = projectFolderMap.value[projectId];
+    if (!fid) return '';
+    return projectFolders.value.find(f => f.id === fid)?.name || '';
+}
+
+function createProjectFolder() {
+    $q.dialog({
+        title: 'Nova Pasta',
+        color: 'primary',
+        prompt: { model: '', type: 'text', color: 'primary' },
+        cancel: { color: 'grey-4', flat: true },
+    }).onOk((name: string) => {
+        const clean = (name || '').trim();
+        if (!clean) return;
+        const id = uid('fld');
+        projectFolders.value.push({ id, name: clean });
+        selectedFolderId.value = id;
+        saveProjectFolders();
+    });
+}
+
+function renameProjectFolder(folder: ProjectFolder) {
+    $q.dialog({
+        title: 'Renomear Pasta',
+        color: 'primary',
+        prompt: { model: folder.name, type: 'text', color: 'primary' },
+        cancel: { color: 'grey-4', flat: true },
+    }).onOk((name: string) => {
+        const clean = (name || '').trim();
+        if (!clean) return;
+        folder.name = clean;
+        saveProjectFolders();
+    });
+}
+
+function deleteProjectFolder(folder: ProjectFolder) {
+    projectFolders.value = projectFolders.value.filter(f => f.id !== folder.id);
+    for (const pid of Object.keys(projectFolderMap.value)) {
+        if (projectFolderMap.value[pid] === folder.id) {
+            delete projectFolderMap.value[pid];
+        }
+    }
+    if (selectedFolderId.value === folder.id) selectedFolderId.value = 'all';
+    saveProjectFolders();
+}
+
+function moveProjectToFolder(projectId: string, folderId: string) {
+    if (folderId === 'none' || folderId === 'all') {
+        delete projectFolderMap.value[projectId];
+    } else {
+        projectFolderMap.value[projectId] = folderId;
+    }
+    saveProjectFolders();
+}
+
+function closeProjectToHub() {
+    if (currentProjectId.value) {
+        saveCurrentProject();
+    }
+    stopPlayback();
+    $1t.editProjectId.value = undefined;
+    currentProjectId.value = undefined;
+    currentProjectName.value = '';
+    clips.value = [];
+    selectedClipIds.value = [];
+    rangeSelection.value = undefined;
+    loadProjectFolders();
     $1t.send('editListProjects');
-    projectsDialog.value = true;
+}
+
+function openProjectsDialog() {
+    closeProjectToHub();
 }
 
 function createProject() {
     const name = newProjectName.value.trim();
     if (!name) return;
+    pendingCreateFolderId = (selectedFolderId.value !== 'all' && selectedFolderId.value !== 'none')
+        ? selectedFolderId.value
+        : null;
     $1t.send('editCreateProject', {
         name,
         copyAudio: true,
@@ -3170,7 +3291,6 @@ function deleteProject(proj: EditProjectSummary) {
             clips.value = [];
             selectedClipIds.value = [];
             rangeSelection.value = undefined;
-            projectsDialog.value = true;
             draw();
         }
     });
@@ -3294,7 +3414,6 @@ async function applyLoadedProject(proj: any) {
         undoStack.value = [];
         redoStack.value = [];
     }
-    projectsDialog.value = false;
 
     const uniquePaths = Array.from(new Set(clips.value.map(c => c.path)));
     if (uniquePaths.length > 0) {
@@ -3313,6 +3432,7 @@ async function applyLoadedProject(proj: any) {
     } else {
         zoomFit();
     }
+    loadProjectFolders();
     $1t.send('editListProjects');
 
     for (const c of clips.value) {
@@ -3342,7 +3462,6 @@ watch(() => $1t.editPath.value, (p) => {
             addClipFromPath(activeTrackId.value, p, 0);
         } else {
             pendingQuickTagPath = p;
-            projectsDialog.value = true;
         }
         $1t.editPath.value = undefined;
     }
@@ -3353,6 +3472,11 @@ onMounted(() => {
         if (json.action === 'editProjectsList') {
             projectsList.value = json.projects || [];
         } else if (json.action === 'editProjectLoaded' && json.project) {
+            if (pendingCreateFolderId && json.project.id) {
+                projectFolderMap.value[json.project.id] = pendingCreateFolderId;
+                saveProjectFolders();
+                pendingCreateFolderId = null;
+            }
             applyLoadedProject(json.project);
         } else if (json.action === 'editProjectSaved') {
             savingProject.value = false;
@@ -3405,6 +3529,7 @@ onMounted(() => {
     window.addEventListener('keydown', onKeyDown, true);
     window.addEventListener('resize', draw);
 
+    loadProjectFolders();
     $1t.send('editListProjects');
     if ($1t.editPath.value) {
         pendingQuickTagPath = $1t.editPath.value;
@@ -3439,12 +3564,12 @@ onUnmounted(() => {
     user-select: none;
 }
 .edit-toolbar {
-    background: #242424;
-    border-bottom: 1px solid #333;
+    background: #141518;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.08);
 }
 .edit-lcd {
-    background: #141414;
-    border: 1px solid #383838;
+    background: #0e0f12;
+    border: 1px solid rgba(255, 255, 255, 0.1);
     border-radius: 4px;
     font-size: 13px;
     font-variant-numeric: tabular-nums;
@@ -3500,21 +3625,21 @@ onUnmounted(() => {
 }
 .edit-track-headers {
     width: 240px;
-    background: #202020;
-    border-right: 1px solid #333;
+    background: #141518;
+    border-right: 1px solid rgba(255, 255, 255, 0.08);
 }
 .edit-ruler-corner {
     height: 34px;
-    background: #252525;
-    border-bottom: 1px solid #383838;
+    background: #121316;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.08);
 }
 .edit-track-header {
     height: 96px;
-    border-bottom: 1px solid #2c2c2c;
-    background: #222;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+    background: rgba(255, 255, 255, 0.02);
 }
 .edit-track-active {
-    background: #2c3138;
+    background: rgba(255, 255, 255, 0.06);
     box-shadow: inset 3px 0 0 var(--q-primary);
 }
 .edit-track-color {
@@ -3543,11 +3668,67 @@ onUnmounted(() => {
     background: #242424;
     border-top: 1px solid #333;
 }
+.edit-hub {
+    background: #121316;
+    min-height: 0;
+}
+.edit-hub-sidebar {
+    width: 240px;
+    background: #141518;
+    border-right: 1px solid rgba(255, 255, 255, 0.08);
+}
+.edit-hub-folder-active {
+    background: rgba(255, 255, 255, 0.08);
+    color: #ffffff;
+}
+.edit-hub-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+    gap: 12px;
+}
+.edit-hub-card {
+    background: rgba(255, 255, 255, 0.04);
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    border-radius: 8px;
+    padding: 12px 14px;
+    cursor: pointer;
+    transition: background 0.12s ease, border-color 0.12s ease;
+}
+.edit-hub-card:hover {
+    background: rgba(255, 255, 255, 0.07);
+    border-color: rgba(255, 255, 255, 0.18);
+}
+.edit-hub-list-row {
+    background: rgba(255, 255, 255, 0.03);
+    border: 1px solid rgba(255, 255, 255, 0.06);
+    border-radius: 6px;
+    padding: 8px 12px;
+    cursor: pointer;
+    transition: background 0.12s ease, border-color 0.12s ease;
+}
+.edit-hub-list-row:hover {
+    background: rgba(255, 255, 255, 0.07);
+    border-color: rgba(255, 255, 255, 0.16);
+}
+.dj-pill-group {
+    background: rgba(255, 255, 255, 0.04);
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    border-radius: 5px;
+    padding: 1px 4px;
+}
+.edit-clip-row {
+    background: #141518;
+    border-top: 1px solid rgba(255, 255, 255, 0.08);
+    padding: 6px 14px;
+    gap: 8px;
+    overflow-x: auto;
+}
 .edit-fx-rack {
-    background: #1d1d1d;
-    border-top: 1px solid #333;
-    padding: 10px 16px;
-    gap: 18px;
+    background: #121316;
+    border-top: 1px solid rgba(255, 255, 255, 0.06);
+    padding: 6px 14px;
+    gap: 8px;
+    overflow-x: auto;
 }
 .edit-fx-knob {
     width: 96px;

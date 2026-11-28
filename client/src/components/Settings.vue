@@ -341,11 +341,6 @@
                     :label='t("settings.gen.externalPlayer")'
                     class='checkbox'
                 ></q-checkbox><br>
-                <q-checkbox
-                    v-model='$1t.settings.value.quickTag.thinTracks'
-                    :label='t("settings.gen.thinTracks")'
-                    class='checkbox'
-                ></q-checkbox><br>
             </div>
             </div>
 
@@ -409,6 +404,91 @@
                 >
                     {{ t('settings.gen.resetColor') }}
                 </q-btn>
+
+                <!-- Updates section -->
+                <div class='q-mt-lg q-pt-md' style='border-top: 1px solid rgba(255,255,255,0.08);'>
+                    <div class='text-subtitle1 text-primary text-bold q-mb-sm'>{{ t('settings.gen.updates') }}</div>
+
+                    <!-- WaxLab DJ -->
+                    <div class='row items-center justify-between q-py-xs'>
+                        <div class='column'>
+                            <div class='text-body2 text-white text-weight-medium'>
+                                WaxLab DJ
+                                <span class='monospace text-caption text-grey-4 q-ml-xs'>v{{ $1t.info.value.version || '—' }}</span>
+                            </div>
+                            <div v-if='appUpdateStatus' class='text-caption' :class='appUpdateInfo ? "text-primary" : "text-grey-5"'>
+                                {{ appUpdateStatus }}
+                            </div>
+                        </div>
+                        <div class='row items-center q-gutter-xs'>
+                            <q-btn
+                                dense
+                                flat
+                                no-caps
+                                size='sm'
+                                color='grey-3'
+                                icon='mdi-refresh'
+                                :label='t("settings.gen.checkUpdate")'
+                                :loading='checkingAppUpdate'
+                                :disable='updatingApp'
+                                @click='checkAppUpdateNow'
+                            />
+                            <q-btn
+                                v-if='appUpdateInfo'
+                                dense
+                                unelevated
+                                no-caps
+                                size='sm'
+                                color='primary'
+                                text-color='black'
+                                icon='mdi-download'
+                                :label='t("settings.gen.installUpdate")'
+                                :loading='updatingApp'
+                                @click='applyAppUpdateNow'
+                            />
+                        </div>
+                    </div>
+
+                    <!-- yt-dlp -->
+                    <div class='row items-center justify-between q-py-xs q-mt-xs'>
+                        <div class='column'>
+                            <div class='text-body2 text-white text-weight-medium'>
+                                yt-dlp
+                                <span class='monospace text-caption text-grey-4 q-ml-xs'>{{ ytdlpVersion || t('settings.gen.notInstalled') }}</span>
+                            </div>
+                            <div v-if='ytdlpStatus' class='text-caption' :class='ytdlpUpdateAvailable ? "text-primary" : "text-grey-5"'>
+                                {{ ytdlpStatus }}
+                            </div>
+                        </div>
+                        <div class='row items-center q-gutter-xs'>
+                            <q-btn
+                                dense
+                                flat
+                                no-caps
+                                size='sm'
+                                color='grey-3'
+                                icon='mdi-refresh'
+                                :label='t("settings.gen.checkUpdate")'
+                                :loading='checkingYtdlp'
+                                :disable='updatingYtdlp'
+                                @click='checkYtdlpNow'
+                            />
+                            <q-btn
+                                v-if='ytdlpUpdateAvailable || !ytdlpVersion'
+                                dense
+                                unelevated
+                                no-caps
+                                size='sm'
+                                color='primary'
+                                text-color='black'
+                                icon='mdi-download'
+                                :label='t("settings.gen.installUpdate")'
+                                :loading='updatingYtdlp'
+                                @click='applyYtdlpUpdateNow'
+                            />
+                        </div>
+                    </div>
+                </div>
             </div>
 
             <!-- Stream settings -->
@@ -496,6 +576,8 @@
 <script lang='ts' setup>
 import draggable from 'vuedraggable';
 import { computed, Ref, ref, watch } from 'vue';
+import axios from 'axios';
+import { compareVersions } from 'compare-versions';
 import { get1t } from '../scripts/onetagger';
 import { LOCALE_OPTIONS, useI18n } from '../scripts/i18n';
 import { FrameName, Keybind } from '../scripts/utils';
@@ -538,6 +620,119 @@ const newGenre = ref<string | undefined>();
 const newCustomQT = ref('');
 const customQTEdit = ref<boolean[]>([]);
 const emit = defineEmits(['close']);
+
+// Updates state (WaxLab DJ + yt-dlp)
+const checkingAppUpdate = ref(false);
+const updatingApp = ref(false);
+const appUpdateStatus = ref('');
+const appUpdateInfo = ref<{ version: string; url: string; assetUrl?: string } | null>(null);
+
+const ytdlpVersion = ref<string | null>(null);
+const checkingYtdlp = ref(false);
+const updatingYtdlp = ref(false);
+const ytdlpStatus = ref('');
+const ytdlpUpdateAvailable = ref(false);
+
+$1t.onYtdlpVersionEvent = (json: any) => {
+    ytdlpVersion.value = json.version || null;
+};
+
+$1t.onYtdlpUpdateResult = (json: any) => {
+    updatingYtdlp.value = false;
+    if (json.ok) {
+        ytdlpVersion.value = json.version || ytdlpVersion.value;
+        ytdlpUpdateAvailable.value = false;
+        ytdlpStatus.value = `${t('settings.gen.upToDate')} (${ytdlpVersion.value || 'OK'})`;
+    } else {
+        ytdlpStatus.value = json.error || t('settings.gen.checkError');
+    }
+};
+
+async function checkAppUpdateNow() {
+    checkingAppUpdate.value = true;
+    appUpdateStatus.value = t('settings.gen.checking');
+    appUpdateInfo.value = null;
+    try {
+        const res = await axios.get('https://api.github.com/repos/scjorge/waxlab-dj/releases/latest', {
+            headers: { Accept: 'application/vnd.github+json' },
+        });
+        const release = res.data;
+        const latest = String(release?.tag_name || '').replace(/^v/i, '');
+        const current = String($1t.info.value.version || '0.0.0').replace(/^v/i, '');
+        if (latest && compareVersions(latest, current) === 1) {
+            const os = $1t.info.value.os;
+            const targetAssetName = os === 'macos'
+                ? 'WaxLabDJ-mac.zip'
+                : os === 'windows'
+                    ? 'WaxLabDJ-windows.exe'
+                    : 'WaxLabDJ-linux.tar.gz';
+            const assets: any[] = Array.isArray(release.assets) ? release.assets : [];
+            const matched = assets.find(a => a.name === targetAssetName);
+            appUpdateInfo.value = {
+                version: release.tag_name,
+                url: release.html_url || 'https://github.com/scjorge/waxlab-dj/releases/latest',
+                assetUrl: matched?.browser_download_url,
+            };
+            appUpdateStatus.value = `${t('settings.gen.updateAvailable')}: ${release.tag_name}`;
+        } else {
+            appUpdateStatus.value = `${t('settings.gen.upToDate')} (v${current})`;
+        }
+    } catch {
+        appUpdateStatus.value = t('settings.gen.checkError');
+    } finally {
+        checkingAppUpdate.value = false;
+    }
+}
+
+function applyAppUpdateNow() {
+    if (!appUpdateInfo.value || updatingApp.value) return;
+    if (!appUpdateInfo.value.assetUrl) {
+        $1t.url(appUpdateInfo.value.url);
+        return;
+    }
+    updatingApp.value = true;
+    appUpdateStatus.value = t('settings.gen.updating');
+    $1t.onAppUpdateEvent = (json: any) => {
+        if (json.status === 'error') {
+            updatingApp.value = false;
+            appUpdateStatus.value = json.message || t('settings.gen.checkError');
+        }
+    };
+    $1t.send('appSelfUpdate', { url: appUpdateInfo.value.assetUrl });
+}
+
+async function checkYtdlpNow() {
+    checkingYtdlp.value = true;
+    ytdlpStatus.value = t('settings.gen.checking');
+    ytdlpUpdateAvailable.value = false;
+    $1t.send('ytdlpVersion');
+    try {
+        const res = await axios.get('https://api.github.com/repos/yt-dlp/yt-dlp/releases/latest', {
+            headers: { Accept: 'application/vnd.github+json' },
+        });
+        const latest = String(res.data?.tag_name || '').trim();
+        if (!ytdlpVersion.value) {
+            ytdlpUpdateAvailable.value = true;
+            ytdlpStatus.value = latest ? `${t('settings.gen.updateAvailable')}: ${latest}` : t('settings.gen.notInstalled');
+        } else if (latest && latest !== ytdlpVersion.value) {
+            ytdlpUpdateAvailable.value = true;
+            ytdlpStatus.value = `${t('settings.gen.updateAvailable')}: ${latest}`;
+        } else {
+            ytdlpStatus.value = `${t('settings.gen.upToDate')} (${ytdlpVersion.value})`;
+        }
+    } catch {
+        ytdlpStatus.value = t('settings.gen.checkError');
+    } finally {
+        checkingYtdlp.value = false;
+    }
+}
+
+function applyYtdlpUpdateNow() {
+    if (updatingYtdlp.value) return;
+    updatingYtdlp.value = true;
+    ytdlpStatus.value = t('settings.gen.updating');
+    $1t.send('ytdlpUpdate');
+}
 
 // Primary color change
 function colorChange() {
@@ -717,6 +912,9 @@ function close() {
 // Watch if opened or no
 watch(props, () => {
     open.value = props.modelValue;
+    if (props.modelValue) {
+        $1t.send('ytdlpVersion');
+    }
 });
 
 

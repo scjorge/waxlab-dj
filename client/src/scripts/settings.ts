@@ -275,7 +275,7 @@ class QuickTagSettings {
     separators: Separators = new Separators();
     noteTag: NoteTagSettings = new NoteTagSettings();
     id3CommLang?: string;
-    thinTracks: boolean = false;
+    thinTracks: boolean = true;
 
     moods: QuickTagMood[] = [
         {mood: 'Happy', color: 'amber'},

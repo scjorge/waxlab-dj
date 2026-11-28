@@ -61,7 +61,7 @@
             </q-item>
 
             <!-- Open in Edit -->
-            <q-item dense clickable v-close-popup @click='openInEdit'>
+            <q-item dense :clickable='!!$1t.editProjectId.value' :disable='!$1t.editProjectId.value' v-close-popup @click='$1t.editProjectId.value && openInEdit()'>
                 <q-item-section avatar>
                     <q-icon name='mdi-content-cut'></q-icon>
                 </q-item-section>

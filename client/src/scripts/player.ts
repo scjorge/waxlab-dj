@@ -20,11 +20,20 @@ class Player {
     _waveformPath?: string;
     _playerLoadPromise?: Promise<any>;
     _playerLoadResolve?: any;
+    _djEngine?: {
+        loadTrack: (path: string) => void;
+        play: () => void;
+        pause: () => void;
+        seek: (posMs: number) => void;
+        setVolume: (vol: number) => void;
+        stop: () => void;
+    };
 
     constructor($1t: OneTagger) {
         // Setup
         this.generateDefaultWaveform();
         setInterval(() => {
+            if (this._djEngine) return;
             if (this.position > this.duration) {
                 // Auto play next track
                 if ($1t.settings.value.autoPlayNext) {
@@ -41,6 +50,9 @@ class Player {
 
     // Stop & reset player
     stop() {
+        if (this._djEngine) {
+            this._djEngine.stop();
+        }
         this.pause();
         const $1t = get1t();
         $1t.send('playerStop');
@@ -137,6 +149,12 @@ class Player {
             $1t.send('openFile', { path: this.path });
             return;
         }
+
+        // DJ WebAudio engine
+        if (this._djEngine) {
+            this._djEngine.play();
+            return;
+        }
             
         // Client side player
         if ($1t.settings.value.clientSidePlayer) {
@@ -158,6 +176,12 @@ class Player {
     // Pause playback
     pause() {
         const $1t = get1t();
+        if (this._djEngine) {
+            this._djEngine.pause();
+            this.playing = false;
+            this.wasPlaying = false;
+            return;
+        }
         $1t.settings.value.clientSidePlayer ? this.audio.pause() : $1t.send("playerPause");
         this.playing = false;
         this.wasPlaying = false;
@@ -166,6 +190,11 @@ class Player {
     // Seek to position (ms)
     seek(pos: number) {
         const $1t = get1t();
+        if (this._djEngine) {
+            this._djEngine.seek(pos);
+            this.position = pos;
+            return;
+        }
         this.playing = false;
 
         if ($1t.settings.value.clientSidePlayer) {
@@ -178,7 +207,11 @@ class Player {
 
     // Set volume
     setVolume(volume: number | undefined | null) {
-        if (!volume) return;
+        if (volume === undefined || volume === null) return;
+        this.volume = volume;
+        if (this._djEngine) {
+            this._djEngine.setVolume(volume);
+        }
         this.audio.volume = volume;
         get1t().send("playerVolume", {volume});
     }
@@ -186,6 +219,12 @@ class Player {
     // Load track to play
     loadTrack(path: string) {
         const $1t = get1t();
+
+        if (this._djEngine) {
+            this.path = path;
+            this._djEngine.loadTrack(path);
+            return;
+        }
 
         // Setup client-side audio player
         if ($1t.settings.value.clientSidePlayer) {

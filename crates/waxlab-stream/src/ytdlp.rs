@@ -120,6 +120,42 @@ pub fn ensure_and_update() -> Result<(), Error> {
     Ok(())
 }
 
+/// Return installed `yt-dlp` version string if present, or `None` if not installed.
+pub fn ytdlp_version() -> Result<Option<String>, Error> {
+    let path = ytdlp_path()?;
+    if !path.exists() {
+        return Ok(None);
+    }
+    let output = Command::new(&path).arg("--version").output()?;
+    if !output.status.success() {
+        return Ok(None);
+    }
+    let v = String::from_utf8_lossy(&output.stdout).trim().to_string();
+    Ok(if v.is_empty() { None } else { Some(v) })
+}
+
+/// Immediately install or update `yt-dlp` and return the resulting version string.
+pub fn update_now() -> Result<Option<String>, Error> {
+    let _guard = YTDLP_LOCK.lock().unwrap();
+    let dir = bin_dir()?;
+    let path = ytdlp_path()?;
+    let stamp = dir.join(".ytdlp_checked");
+
+    if !path.exists() {
+        download_latest_binary(&path)?;
+    } else {
+        let output = Command::new(&path).arg("-U").output()?;
+        if !output.status.success() {
+            let stderr = String::from_utf8_lossy(&output.stderr);
+            return Err(anyhow!("yt-dlp update failed ({}): {}", output.status, stderr.trim()));
+        }
+    }
+    let _ = std::fs::write(&stamp, now_secs().to_string());
+    let ver_out = Command::new(&path).arg("--version").output()?;
+    let v = String::from_utf8_lossy(&ver_out.stdout).trim().to_string();
+    Ok(if v.is_empty() { None } else { Some(v) })
+}
+
 /// Spawn background thread on app startup to ensure & update `yt-dlp`.
 pub fn update_in_background() {
     std::thread::spawn(|| {
