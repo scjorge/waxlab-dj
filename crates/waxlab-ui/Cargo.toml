@@ -26,6 +26,7 @@ axum = { version = "0.8", features = ["ws"] }
 serde = { version = "1.0", features = ["derive"] }
 tokio = { version = "1.45", features = ["rt-multi-thread"] }
 ort = "2.0.0-rc.10"
+reqwest = { version = "0.12", features = ["blocking", "rustls-tls"], default-features = false }
 
 waxlab-tag = { path = "../waxlab-tag" }
 waxlab-shared = { path = "../waxlab-shared" }

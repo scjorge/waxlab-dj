@@ -1,13 +1,14 @@
 #!/usr/bin/env bash
 # Build WaxLabDJ executables into ./build/<platform>
 #
-# Usage: scripts/build.sh [all | mac | windows | linux ...] [--version <ver>] [--skip-ui]
+# Usage: scripts/build.sh [all | mac | windows | linux ...] [--version <ver>] [--skip-ui] [--publish]
 #   all (default)        every platform
 #   mac                  native macOS (.app + CLI), must run on a Mac
 #   windows              Windows x86_64 (cross compiled with mingw-w64 in Docker)
 #   linux                Linux x86_64 (built in a linux/amd64 Docker container)
 #   -v, --version <ver>  override build version (e.g. --version 2.0.0)
 #   --skip-ui            don't rebuild the client (only Rust changed)
+#   -p, --publish        tag v<version>, push to GitHub, and publish GitHub Release
 #
 # Windows and Linux need Docker. The builder image (scripts/docker/Dockerfile) is built on first use.
 set -euo pipefail
@@ -17,6 +18,7 @@ OUT="$ROOT/build"
 IMAGE="waxlabdj-builder:amd64"
 PLATFORMS=()
 SKIP_UI=0
+PUBLISH=0
 CUSTOM_VERSION=""
 while [ $# -gt 0 ]; do
     case "$1" in
@@ -25,6 +27,7 @@ while [ $# -gt 0 ]; do
         windows|win) PLATFORMS+=(windows) ;;
         linux) PLATFORMS+=(linux) ;;
         --skip-ui) SKIP_UI=1 ;;
+        -p|--publish) PUBLISH=1 ;;
         -v|--version)
             shift
             [ $# -eq 0 ] && { echo "Missing value for --version" >&2; exit 1; }
@@ -33,8 +36,8 @@ while [ $# -gt 0 ]; do
         --version=*)
             CUSTOM_VERSION="${1#*=}"
             ;;
-        -h|--help) sed -n '2,12p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
-        *) echo "Unknown option: $1 (use all, mac, windows, linux, --version, --skip-ui)" >&2; exit 1 ;;
+        -h|--help) sed -n '2,13p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+        *) echo "Unknown option: $1 (use all, mac, windows, linux, --version, --skip-ui, --publish)" >&2; exit 1 ;;
     esac
     shift
 done
@@ -156,4 +159,40 @@ find "$OUT" -maxdepth 2 -mindepth 2 \( -name '*.zip' -o -name '*.tar.gz' -o -nam
 if [ ${#FAILED[@]} -gt 0 ]; then
     echo "==> Failed: ${FAILED[*]}" >&2
     exit 1
+fi
+
+if [ "$PUBLISH" = 1 ]; then
+    TAG="v$VERSION"
+    REL_DIR="$OUT/release"
+    rm -rf "$REL_DIR" && mkdir -p "$REL_DIR"
+    [ -d "$OUT/mac/WaxLabDJ.app" ] && (cd "$OUT/mac" && zip -qry "$REL_DIR/WaxLabDJ-mac.zip" WaxLabDJ.app)
+    [ -f "$OUT/windows/WaxLabDJ.exe" ] && cp "$OUT/windows/WaxLabDJ.exe" "$REL_DIR/WaxLabDJ-windows.exe"
+    [ -f "$OUT/linux/WaxLabDJ-$VERSION-linux-x86_64.tar.gz" ] && cp "$OUT/linux/WaxLabDJ-$VERSION-linux-x86_64.tar.gz" "$REL_DIR/WaxLabDJ-linux.tar.gz"
+
+    echo "==> Publishing $TAG"
+    (
+        cd "$ROOT"
+        if ! git diff --quiet -- crates/waxlab-shared/Cargo.toml crates/waxlab-dj/Cargo.toml crates/waxlab-dj-cli/Cargo.toml; then
+            git add crates/waxlab-shared/Cargo.toml crates/waxlab-dj/Cargo.toml crates/waxlab-dj-cli/Cargo.toml
+            git commit -m "Release $TAG"
+        fi
+        git tag -f "$TAG"
+        git push origin HEAD
+        git push -f origin "$TAG"
+
+        if command -v gh > /dev/null 2>&1 && gh auth status > /dev/null 2>&1; then
+            ASSETS=()
+            for f in "$REL_DIR"/*; do
+                [ -e "$f" ] && ASSETS+=("$f")
+            done
+            if gh release view "$TAG" > /dev/null 2>&1; then
+                [ ${#ASSETS[@]} -gt 0 ] && gh release upload "$TAG" "${ASSETS[@]}" --clobber
+            else
+                gh release create "$TAG" "${ASSETS[@]}" --title "WaxLab DJ $TAG" --generate-notes
+            fi
+            echo "==> GitHub Release $TAG published!"
+        else
+            echo "==> Tag $TAG pushed! GitHub Actions will build and publish the Release automatically."
+        fi
+    )
 fi

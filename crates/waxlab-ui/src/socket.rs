@@ -127,6 +127,7 @@ enum Action {
     EditImportAudio { project_id: String, path: PathBuf, copy_audio: bool },
     DeleteFiles { paths: Vec<String> },
     GetLog,
+    AppSelfUpdate { url: String },
     GeneratePlaylist { paths: Vec<String> },
 
     LoadPlatforms,
@@ -968,6 +969,35 @@ async fn handle_message(text: &str, websocket: &mut WebSocket, context: &mut Soc
             })).await.ok();
         },
         Action::DeleteFiles { paths } => { trash::delete_all(&paths)?; },
+        Action::AppSelfUpdate { url } => {
+            send_socket(websocket, json!({
+                "action": "appUpdateStatus",
+                "status": "downloading"
+            })).await.ok();
+
+            let res = tokio::task::spawn_blocking(move || -> anyhow::Result<()> {
+                perform_self_update(&url)
+            }).await?;
+
+            match res {
+                Ok(()) => {
+                    send_socket(websocket, json!({
+                        "action": "appUpdateStatus",
+                        "status": "restarting"
+                    })).await.ok();
+                    tokio::time::sleep(std::time::Duration::from_millis(350)).await;
+                    std::process::exit(0);
+                },
+                Err(e) => {
+                    error!("Self-update failed: {e}");
+                    send_socket(websocket, json!({
+                        "action": "appUpdateStatus",
+                        "status": "error",
+                        "message": e.to_string()
+                    })).await.ok();
+                }
+            }
+        },
 
         Action::GeneratePlaylist { paths } => {
             let playlist = waxlab_playlist::create_m3u_playlist(&paths.into_iter().map(|i| i.into()).collect::<Vec<_>>());
@@ -1774,4 +1804,115 @@ fn list_edit_projects() -> Result<Vec<Value>, Error> {
         ub.cmp(&ua)
     });
     Ok(out)
+}
+
+fn perform_self_update(url: &str) -> anyhow::Result<()> {
+    let tmp_dir = std::env::temp_dir().join("waxlab_dj_update");
+    if tmp_dir.exists() {
+        std::fs::remove_dir_all(&tmp_dir).ok();
+    }
+    std::fs::create_dir_all(&tmp_dir)?;
+
+    let client = reqwest::blocking::Client::builder()
+        .user_agent("WaxLab-DJ-Updater")
+        .timeout(std::time::Duration::from_secs(300))
+        .build()?;
+    let mut resp = client.get(url).send()?.error_for_status()?;
+
+    #[cfg(target_os = "macos")]
+    {
+        let zip_path = tmp_dir.join("WaxLabDJ-mac.zip");
+        let mut file = std::fs::File::create(&zip_path)?;
+        std::io::copy(&mut resp, &mut file)?;
+        drop(file);
+
+        let extract_dir = tmp_dir.join("extracted");
+        std::fs::create_dir_all(&extract_dir)?;
+        let status = std::process::Command::new("/usr/bin/unzip")
+            .args(["-o", "-q"])
+            .arg(&zip_path)
+            .arg("-d")
+            .arg(&extract_dir)
+            .status()?;
+        if !status.success() {
+            return Err(anyhow!("Failed to extract update archive"));
+        }
+
+        let new_app = std::fs::read_dir(&extract_dir)?
+            .filter_map(|e| e.ok().map(|x| x.path()))
+            .find(|p| p.extension().and_then(|e| e.to_str()) == Some("app"))
+            .ok_or_else(|| anyhow!("No .app bundle found in update archive"))?;
+
+        let exe = std::env::current_exe()?;
+        let target_app = exe.ancestors()
+            .find(|p| p.extension().and_then(|e| e.to_str()) == Some("app"))
+            .ok_or_else(|| anyhow!("App is not running from a .app bundle (use GitHub download)"))?
+            .to_path_buf();
+
+        let script = format!(
+            "sleep 1 && rm -rf \"{dst}\" && mv \"{src}\" \"{dst}\" && xattr -cr \"{dst}\" 2>/dev/null || true; open -n \"{dst}\"",
+            src = new_app.display(),
+            dst = target_app.display()
+        );
+        std::process::Command::new("/bin/sh")
+            .args(["-c", &script])
+            .spawn()?;
+        return Ok(());
+    }
+
+    #[cfg(target_os = "windows")]
+    {
+        let new_exe = tmp_dir.join("waxlab-dj-new.exe");
+        let mut file = std::fs::File::create(&new_exe)?;
+        std::io::copy(&mut resp, &mut file)?;
+        drop(file);
+
+        let current_exe = std::env::current_exe()?;
+        let cmd = format!(
+            "ping 127.0.0.1 -n 2 > nul & move /Y \"{src}\" \"{dst}\" & start \"\" \"{dst}\"",
+            src = new_exe.display(),
+            dst = current_exe.display()
+        );
+        std::process::Command::new("cmd")
+            .args(["/C", &cmd])
+            .spawn()?;
+        return Ok(());
+    }
+
+    #[cfg(target_os = "linux")]
+    {
+        let tgz_path = tmp_dir.join("WaxLabDJ-linux.tar.gz");
+        let mut file = std::fs::File::create(&tgz_path)?;
+        std::io::copy(&mut resp, &mut file)?;
+        drop(file);
+
+        let extract_dir = tmp_dir.join("extracted");
+        std::fs::create_dir_all(&extract_dir)?;
+        let status = std::process::Command::new("tar")
+            .args(["zxf"])
+            .arg(&tgz_path)
+            .arg("-C")
+            .arg(&extract_dir)
+            .status()?;
+        if !status.success() {
+            return Err(anyhow!("Failed to extract update archive"));
+        }
+        let new_bin = [extract_dir.join("waxlab-dj"), extract_dir.join("WaxLabDJ")]
+            .into_iter()
+            .find(|p| p.exists())
+            .ok_or_else(|| anyhow!("Updated binary not found in archive"))?;
+        let current_exe = std::env::current_exe()?;
+        let script = format!(
+            "sleep 1 && chmod +x \"{src}\" && mv -f \"{src}\" \"{dst}\" && \"{dst}\" &",
+            src = new_bin.display(),
+            dst = current_exe.display()
+        );
+        std::process::Command::new("/bin/sh")
+            .args(["-c", &script])
+            .spawn()?;
+        return Ok(());
+    }
+
+    #[allow(unreachable_code)]
+    Err(anyhow!("Unsupported OS for self-update"))
 }

@@ -114,6 +114,7 @@ class OneTagger {
     onStreamEvent(_: any) {}
     onEditEvent(_: any) {}
     onConvertAudioDone(_: any) {}
+    onAppUpdateEvent(_: any) {}
     /// Local player started, other audio must stop
     onLocalAudioPlay() {}
     onFolderBrowserEvent(_: any) {}
@@ -392,6 +393,10 @@ class OneTagger {
                 // Stream platforms
                 if (json.action.startsWith('stream')) {
                     this.onStreamEvent(json);
+                    break;
+                }
+                if (json.action === 'appUpdateStatus') {
+                    this.onAppUpdateEvent(json);
                     break;
                 }
 

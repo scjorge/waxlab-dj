@@ -107,23 +107,31 @@
         </q-dialog>
 
         <!-- Update dialog -->
-        <q-dialog v-model="updateDialog">
-            <q-card v-if="update">
-                <q-card-section class="text-center">
+        <q-dialog v-model="updateDialog" :persistent="updatingApp">
+            <q-card v-if="update" style="min-width: 400px; max-width: 520px;">
+                <q-card-section class="text-center q-pb-sm">
                     <div class="text-h5">{{ t('app.newUpdate') }}</div>
                 </q-card-section>
                 <q-card-section>
                     <div class="text-center">
-                        <div class="text-h6 text-weight-bold">
+                        <div class="text-h6 text-weight-bold text-primary">
                             {{ update.version }}
                         </div>
-                        <br />
-                        <div v-html="update.changelog" class="text-subtitle1"></div>
+                        <div v-if="update.changelog" class="text-body2 text-grey-4 q-mt-md text-left" style="white-space: pre-wrap; max-height: 220px; overflow-y: auto;">{{ update.changelog }}</div>
+                    </div>
+                    <div v-if="updatingApp || updateStatusText" class="q-mt-md q-pa-sm bg-darker rounded-borders">
+                        <div class="text-caption text-grey-3 q-mb-xs">{{ updateStatusText }}</div>
+                        <q-linear-progress v-if="updatingApp" indeterminate color="primary" />
                     </div>
                 </q-card-section>
-                <q-card-section class="justify-center row">
-                    <q-btn color="primary" class="text-black" @click="$1t.url(update!.url)" > {{ t('app.download') }} </q-btn>
-                </q-card-section>
+                <q-card-actions class="justify-center q-gutter-sm q-pb-md">
+                    <q-btn v-if="update.assetUrl" color="primary" text-color="black" class="text-weight-bold" :loading="updatingApp" :disable="updatingApp" @click="installUpdate">
+                        {{ t('app.updateNow') }}
+                    </q-btn>
+                    <q-btn flat color="grey-4" :disable="updatingApp" @click="$1t.url(update!.url)">
+                        {{ t('app.openGithub') }}
+                    </q-btn>
+                </q-card-actions>
             </q-card>
         </q-dialog>
 
@@ -167,8 +175,10 @@ const right = ref(false);
 const footer = ref(false);
 const settings = ref(false);
 const sizeDialog = ref(false);
-const update = ref<undefined | { url: string, version: string, changelog: string }>(undefined);
+const update = ref<undefined | { url: string, version: string, changelog: string, assetUrl?: string }>(undefined);
 const updateDialog = ref(false);
+const updatingApp = ref(false);
+const updateStatusText = ref('');
 
 // Hide/Show footer and drawer
 function hideSide() {
@@ -221,36 +231,71 @@ function isRoute(route: string) {
     return router.currentRoute.value.path.includes(route);
 }
 
-/// Check for updates
+/// Check for updates from GitHub Releases
 async function checkUpdates() {
-    // Fetch latest version info
-    let url = "https://1t.marekkon5.workers.dev/latest";
-    let data = null;
+    const url = "https://api.github.com/repos/scjorge/waxlab-dj/releases/latest";
+    let release: any = null;
     try {
-        let res = await axios.get(url);
-        data = res.data;
-    } catch (e) {
+        const res = await axios.get(url, { headers: { Accept: 'application/vnd.github+json' } });
+        release = res.data;
+    } catch {
         return;
     }
-    if (!data) return;
-    // New version
-    if (compareVersions(data.version, $1t.info.value.version) == 1) {
-        update.value = data;
-        $q.notify({
-            message: `New update available (${data.version})!`,
-            timeout: 10000,
-            progress: true,
-            actions: [
-                {
-                    label: "Show",
-                    handler: () => {
-                        updateDialog.value = true;
-                    },
-                },
-            ],
-            position: 'top-right'
-        });
+    if (!release || !release.tag_name) return;
+    const latestVersion = String(release.tag_name).replace(/^v/i, '');
+    const currentVersion = String($1t.info.value.version || '0.0.0').replace(/^v/i, '');
+    try {
+        if (compareVersions(latestVersion, currentVersion) !== 1) return;
+    } catch {
+        return;
     }
+
+    const os = $1t.info.value.os;
+    const targetAssetName = os === 'macos'
+        ? 'WaxLabDJ-mac.zip'
+        : os === 'windows'
+            ? 'WaxLabDJ-windows.exe'
+            : 'WaxLabDJ-linux.tar.gz';
+    const assets: any[] = Array.isArray(release.assets) ? release.assets : [];
+    const matchedAsset = assets.find(a => a.name === targetAssetName);
+
+    update.value = {
+        version: release.tag_name,
+        changelog: release.body || '',
+        url: release.html_url || 'https://github.com/scjorge/waxlab-dj/releases/latest',
+        assetUrl: matchedAsset?.browser_download_url,
+    };
+    $q.notify({
+        message: `${t('app.newUpdate')} (${release.tag_name})`,
+        timeout: 10000,
+        progress: true,
+        actions: [
+            {
+                label: "Show",
+                handler: () => {
+                    updateDialog.value = true;
+                },
+            },
+        ],
+        position: 'top-right'
+    });
+}
+
+function installUpdate() {
+    if (!update.value?.assetUrl || updatingApp.value) return;
+    updatingApp.value = true;
+    updateStatusText.value = t('app.downloadingUpdate');
+    $1t.onAppUpdateEvent = (json: any) => {
+        if (json.status === 'downloading') {
+            updateStatusText.value = t('app.downloadingUpdate');
+        } else if (json.status === 'restarting') {
+            updateStatusText.value = t('app.restartingUpdate');
+        } else if (json.status === 'error') {
+            updatingApp.value = false;
+            updateStatusText.value = `${t('app.updateError')}: ${json.message || ''}`;
+        }
+    };
+    $1t.send('appSelfUpdate', { url: update.value.assetUrl });
 }
 
 // When settings closed

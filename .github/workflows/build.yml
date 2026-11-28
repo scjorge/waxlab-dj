@@ -1,5 +1,10 @@
 name: Build
-on: [push, pull_request]
+on:
+  push:
+    branches: [ main, master ]
+    tags: [ 'v*' ]
+  pull_request:
+
 permissions:
   contents: read
 
@@ -9,12 +14,11 @@ jobs:
     runs-on: ubuntu-22.04
 
     steps:
-
     - name: Checkout
-      uses: actions/checkout@v3
+      uses: actions/checkout@v4
 
     - name: Rust Cache
-      uses: actions/cache@v3
+      uses: actions/cache@v4
       with:
         path: |
           ~/.cargo/bin/
@@ -26,59 +30,53 @@ jobs:
 
     - name: Install dependencies
       run: |
-        sudo apt update
-        sudo apt install -y lld autogen libasound2-dev pkg-config make libssl-dev gcc g++ curl wget git libwebkit2gtk-4.1-dev
+        sudo apt-get update
+        sudo apt-get install -y lld autogen libasound2-dev pkg-config make libssl-dev gcc g++ curl wget git libwebkit2gtk-4.1-dev
 
     - name: Install NodeJS
-      uses: actions/setup-node@v3
+      uses: actions/setup-node@v4
       with:
-        node-version: 18
+        node-version: 20
 
     - name: Install pnpm
-      uses: pnpm/action-setup@v2
+      uses: pnpm/action-setup@v4
       with:
-        version: 8
+        version: 12
 
     - name: Build
+      shell: bash
       run: |
-        cd client
-        pnpm i
-        pnpm run build
-        cd ..
-        cargo update
-        cargo build --release
+        cd client && pnpm install --frozen-lockfile && pnpm run build
+        cd .. && cargo build --release --locked
 
     - name: Bundle
       run: |
-        tar zcf OneTagger-linux.tar.gz -C target/release onetagger
-        tar zcf OneTagger-linux-cli.tar.gz -C target/release onetagger-cli
-        mkdir dist
-        mv OneTagger-linux.tar.gz dist/
-        mv OneTagger-linux-cli.tar.gz dist/
-    
+        mkdir -p dist
+        tar zcf dist/WaxLabDJ-linux.tar.gz -C target/release waxlab-dj
+        tar zcf dist/WaxLabDJ-linux-cli.tar.gz -C target/release waxlab-dj-cli
+
     - name: Upload Linux
       uses: actions/upload-artifact@v4
       with:
-        name: onetagger-linux
-        path: dist/OneTagger-linux.tar.gz
-    
+        name: waxlab-dj-linux
+        path: dist/WaxLabDJ-linux.tar.gz
+
     - name: Upload Linux CLI
       uses: actions/upload-artifact@v4
       with:
-        name: onetagger-linux-cli
-        path: dist/OneTagger-linux-cli.tar.gz
-
+        name: waxlab-dj-linux-cli
+        path: dist/WaxLabDJ-linux-cli.tar.gz
 
   build-win:
     name: Windows
     runs-on: windows-2022
-    
+
     steps:
     - name: Checkout
-      uses: actions/checkout@v3
+      uses: actions/checkout@v4
 
     - name: Rust Cache
-      uses: actions/cache@v3
+      uses: actions/cache@v4
       with:
         path: |
           ~/.cargo/bin/
@@ -89,69 +87,53 @@ jobs:
         key: ${{ runner.os }}-cargo-${{ hashFiles('**/Cargo.lock') }}
 
     - name: Install NodeJS
-      uses: actions/setup-node@v3
+      uses: actions/setup-node@v4
       with:
-        node-version: 18
+        node-version: 20
 
     - name: Install pnpm
-      uses: pnpm/action-setup@v2
+      uses: pnpm/action-setup@v4
       with:
-        version: 8
+        version: 12
 
     - name: Install Dependencies
       run: |
-        choco install nsis -y
-        rustup update
+        rustup update stable
 
     - name: Build
+      shell: bash
       run: |
-        cd client
-        pnpm i
-        pnpm run build
-        cd ..
-        cargo update
-        cargo build --release
-        
+        cd client && pnpm install --frozen-lockfile && pnpm run build
+        cd .. && cargo build --release --locked
+
     - name: Bundle
       run: |
         mkdir dist
-        powershell -command "(new-object System.Net.WebClient).DownloadFile('https://aka.ms/vs/16/release/vc_redist.x64.exe','vc_redist.x64.exe')"
-        powershell -command "(new-object System.Net.WebClient).DownloadFile('https://go.microsoft.com/fwlink/p/?LinkId=2124703','MicrosoftEdgeWebview2Setup.exe')"
-        &'C:\Program Files (x86)\NSIS\makensis.exe' 'assets\installer.nsi'
-        copy target\release\onetagger.exe dist\OneTagger-windows.exe
-        copy target\release\onetagger-cli.exe dist\OneTagger-windows-cli.exe
+        copy target\release\waxlab-dj.exe dist\WaxLabDJ-windows.exe
+        copy target\release\waxlab-dj-cli.exe dist\WaxLabDJ-windows-cli.exe
 
-    - name: Upload Archive
+    - name: Upload Windows
       uses: actions/upload-artifact@v4
       with:
-        name: onetagger-win
-        path: | 
-          dist/OneTagger-windows.exe
-    
-    - name: Upload Archive
-      uses: actions/upload-artifact@v4
-      with:
-        name: onetagger-win-setup
-        path: dist/OneTagger-windows-setup.exe
+        name: waxlab-dj-win
+        path: dist/WaxLabDJ-windows.exe
 
     - name: Upload CLI
       uses: actions/upload-artifact@v4
       with:
-        name: onetagger-win-cli
-        path: |
-          dist/OneTagger-windows-cli.exe
+        name: waxlab-dj-win-cli
+        path: dist/WaxLabDJ-windows-cli.exe
 
   build-mac:
     name: Mac
-    runs-on: macos-13
+    runs-on: macos-14
 
     steps:
-
     - name: Checkout
-      uses: actions/checkout@v3
+      uses: actions/checkout@v4
 
     - name: Rust Cache
-      uses: actions/cache@v3
+      uses: actions/cache@v4
       with:
         path: |
           ~/.cargo/bin/
@@ -161,48 +143,69 @@ jobs:
           target/
         key: ${{ runner.os }}-cargo-${{ hashFiles('**/Cargo.lock') }}
 
-    - name: Install dependencies
+    - name: Install NodeJS
+      uses: actions/setup-node@v4
+      with:
+        node-version: 20
+
+    - name: Install pnpm
+      uses: pnpm/action-setup@v4
+      with:
+        version: 12
+
+    - name: Install cargo-bundle
       run: |
-        brew install rustup nodejs pnpm
-        rustup install stable
         cargo install cargo-bundle --version 0.6.1 --locked || true
-    
+
     - name: Build
+      shell: bash
       run: |
-        cd client
-        pnpm i
-        pnpm run build
-        cd ..
-        cargo update
-        cargo build --release
-        cargo bundle --release
+        cd client && pnpm install --frozen-lockfile && pnpm run build
+        cd .. && cargo build --release --locked
+        cargo bundle --release --package waxlab-dj
 
     - name: Bundle
       run: |
-        mkdir dist
-
+        mkdir -p dist
         cd target/release/bundle/osx
-        chmod +x OneTagger.app/Contents/MacOS/onetagger
-        zip -r OneTagger-mac.zip .
+        chmod +x "WaxLab DJ.app/Contents/MacOS/waxlab-dj"
+        zip -r WaxLabDJ-mac.zip "WaxLab DJ.app"
         cd -
-
         cd target/release
-        chmod +x onetagger-cli
-        zip OneTagger-mac-cli.zip onetagger-cli
+        chmod +x waxlab-dj-cli
+        zip WaxLabDJ-mac-cli.zip waxlab-dj-cli
         cd -
-
-        mv target/release/bundle/osx/OneTagger-mac.zip dist/
-        mv target/release/OneTagger-mac-cli.zip dist/
+        mv target/release/bundle/osx/WaxLabDJ-mac.zip dist/
+        mv target/release/WaxLabDJ-mac-cli.zip dist/
 
     - name: Upload Mac
       uses: actions/upload-artifact@v4
       with:
-        name: onetagger-mac
-        path: dist/OneTagger-mac.zip
+        name: waxlab-dj-mac
+        path: dist/WaxLabDJ-mac.zip
 
     - name: Upload Mac CLI
       uses: actions/upload-artifact@v4
       with:
-        name: onetagger-mac-cli
-        path: dist/OneTagger-mac-cli.zip
+        name: waxlab-dj-mac-cli
+        path: dist/WaxLabDJ-mac-cli.zip
 
+  release:
+    name: Release
+    needs: [build-linux, build-win, build-mac]
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+    - name: Download artifacts
+      uses: actions/download-artifact@v4
+      with:
+        path: release-assets
+        merge-multiple: true
+
+    - name: Publish GitHub Release
+      uses: softprops/action-gh-release@v2
+      with:
+        generate_release_notes: true
+        files: release-assets/*

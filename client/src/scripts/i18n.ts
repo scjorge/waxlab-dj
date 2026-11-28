@@ -24,6 +24,11 @@ const messages: Record<AppLocale, Record<string, string>> = {
         'app.minSize': 'WaxLab DJ requires at least 1200x550 window size. Please resize to continue.',
         'app.newUpdate': 'New update available!',
         'app.download': 'Download',
+        'app.updateNow': 'Update now',
+        'app.openGithub': 'Open on GitHub',
+        'app.downloadingUpdate': 'Downloading update...',
+        'app.restartingUpdate': 'Installing and restarting...',
+        'app.updateError': 'Update failed',
 
         // Common
         'common.cancel': 'Cancel',
@@ -695,6 +700,11 @@ const messages: Record<AppLocale, Record<string, string>> = {
         'app.minSize': 'O WaxLab DJ precisa de uma janela de pelo menos 1200x550. Redimensione para continuar.',
         'app.newUpdate': 'Nova atualização disponível!',
         'app.download': 'Baixar',
+        'app.updateNow': 'Atualizar agora',
+        'app.openGithub': 'Abrir no GitHub',
+        'app.downloadingUpdate': 'Baixando atualização...',
+        'app.restartingUpdate': 'Instalando e reiniciando...',
+        'app.updateError': 'Falha ao atualizar',
 
         // Common
         'common.cancel': 'Cancelar',
