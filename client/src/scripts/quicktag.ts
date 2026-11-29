@@ -3,11 +3,30 @@ import { QuickTagSettings } from "./settings";
 import { FrameName, Keybind } from "./utils";
 import { get1t } from "./onetagger";
 
+export interface QuickTagLoadJob {
+    jobId: string;
+    path: string;
+    folderName: string;
+    paused: boolean;
+    loaded: number;
+    total: number;
+    scanning?: boolean;
+}
+
 class QuickTag { 
     tracks: QTTrack[] = [];
     track: QTMultiTrack = new QTMultiTrack();
     failed: QuickTagFailed[] = [];
     wasLimited = false;
+    loadedPath?: string;
+    expandedPaths: Set<string> = new Set();
+    scrollTop = 0;
+    scrollIndex = 0;
+    loadJobs: QuickTagLoadJob[] = [];
+    filterText: string | undefined = undefined;
+    showFilterBuilder = false;
+    groupCombinator: 'and' | 'or' = 'or';
+    filterGroups: any[] = [{ match: 'and', rules: [{ column: 'genre', op: 'contains', value: '' }] }];
 
     /// Number of tracks to save
     saving: number = 0;
@@ -21,9 +40,15 @@ class QuickTag {
         }
     }
 
-    /// Check if the loading was limited
-    isLimited() {
-        return (this.wasLimited && (this.tracks.length + this.failed.length) == 500);
+    isStreamingPath(currentPath?: string) {
+        return currentPath
+            ? this.loadJobs.some(j => j.path === currentPath)
+            : this.loadJobs.length > 0;
+    }
+
+    /// Check if the loading was limited or cancelled early (show "Mostrar todas" whenever <= 300 or cancelled)
+    isLimited(_currentPath?: string) {
+        return this.wasLimited;
     }
 }
 

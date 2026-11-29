@@ -13,43 +13,59 @@ use waxlab_playlist::{UIPlaylist, get_files_from_playlist_file};
 pub struct QuickTag {}
 
 impl QuickTag {
-    /// Load all files from folder
-    pub fn load_files_path(path: impl AsRef<Path>, recursive: bool, separators: &TagSeparators, skip: usize, limit: usize) -> Result<QuickTagData, Error> {
-        // Check if path to playlist
+    /// Collect audio file paths from folder or playlist without reading tags yet.
+    /// When `max_files` is Some(n), stops walking immediately once `n` files are found.
+    pub fn collect_folder_files(path: impl AsRef<Path>, recursive: bool, max_files: Option<usize>) -> Result<Vec<PathBuf>, Error> {
         if !path.as_ref().is_dir() {
-            return QuickTag::load_files(get_files_from_playlist_file(path)?, separators);
+            let mut list = get_files_from_playlist_file(path)?;
+            if let Some(max) = max_files {
+                list.truncate(max);
+            }
+            return Ok(list);
         }
-        
         let mut files = vec![];
-        // Load recursivly
+        let cap = max_files.unwrap_or(usize::MAX);
         if recursive {
-            for e in WalkDir::new(path) {
+            for e in WalkDir::new(path)
+                .into_iter()
+                .filter_entry(|e| !crate::is_hidden_or_system_entry(e))
+            {
                 if let Ok(entry) = e {
-                    // Filter extensions to not make large arrays
+                    if !entry.file_type().is_file() {
+                        continue;
+                    }
                     if EXTENSIONS.iter().any(|e| entry.path().extension().unwrap_or_default().to_ascii_lowercase() == *e) {
                         files.push(entry.path().to_owned());
+                        if files.len() >= cap {
+                            break;
+                        }
                     }
                 }
             }
         } else {
-            //  Load just dir
             for entry in read_dir(path)? {
-                // Check if valid
-                if entry.is_err() {
-                    continue;
-                }
-                let entry = entry.unwrap();
-                // Skip dirs
+                let Ok(entry) = entry else { continue; };
                 if entry.path().is_dir() {
                     continue;
                 }
-                // Filter extensions to not make large arrays
                 if EXTENSIONS.iter().any(|e| entry.path().extension().unwrap_or_default().to_ascii_lowercase() == *e) {
                     files.push(entry.path());
+                    if files.len() >= cap {
+                        break;
+                    }
                 }
             }
         }
-        
+        if max_files.is_none() {
+            files.sort();
+        }
+        Ok(files)
+    }
+
+    /// Load all files from folder
+    pub fn load_files_path(path: impl AsRef<Path>, recursive: bool, separators: &TagSeparators, skip: usize, limit: usize) -> Result<QuickTagData, Error> {
+        let max_files = if skip == 0 && limit < usize::MAX { Some(limit) } else { None };
+        let files = Self::collect_folder_files(path, recursive, max_files)?;
         let files = files.into_iter().skip(skip).take(limit).collect();
         QuickTag::load_files(files, separators)
     }
@@ -59,24 +75,110 @@ impl QuickTag {
         QuickTag::load_files(playlist.get_files()?, separators)
     }
 
-    /// Check extension and load file
+    /// Check extension and load file (batch SQLite qt_cache lookup + bounded parallel tag parsing)
     pub fn load_files(files: Vec<PathBuf>, separators: &TagSeparators) -> Result<QuickTagData, Error> {
-        let mut out = vec![];
+        let mut out: Vec<Option<QuickTagFile>> = Vec::with_capacity(files.len());
+        let mut misses: Vec<(usize, PathBuf, String, i64, u64)> = Vec::new();
+
+        // 1. Stat & batch-lookup qt_cache under a single SQLite lock
+        let valid_files: Vec<PathBuf> = files
+            .into_iter()
+            .filter(|p| EXTENSIONS.iter().any(|e| p.extension().unwrap_or_default().to_ascii_lowercase() == *e))
+            .collect();
+
+        let stats: Vec<(PathBuf, String, u64, i64)> = valid_files
+            .into_iter()
+            .map(|p| {
+                let (size, mtime) = crate::similarity::identity::get_file_stat(&p);
+                let p_str = p.to_string_lossy().to_string();
+                (p, p_str, size, mtime)
+            })
+            .collect();
+
+        out.resize_with(stats.len(), || None);
+
+        let _ = crate::similarity::db::with_db(|db| {
+            for (idx, (p, p_str, size, mtime)) in stats.iter().enumerate() {
+                if let Some(cached_json) = db.qt_cache_get(p_str, *mtime, *size) {
+                    if let Ok(qt) = serde_json::from_str::<QuickTagFile>(&cached_json) {
+                        out[idx] = Some(qt);
+                        continue;
+                    }
+                }
+                misses.push((idx, p.clone(), p_str.clone(), *mtime, *size));
+            }
+            Ok(())
+        });
+
+        // If db lock failed, fall back to parsing all
+        if misses.is_empty() && out.iter().all(|o| o.is_none()) && !stats.is_empty() {
+            for (idx, (p, p_str, size, mtime)) in stats.iter().enumerate() {
+                misses.push((idx, p.clone(), p_str.clone(), *mtime, *size));
+            }
+        }
+
+        // 2. Parse cache misses in parallel with bounded workers (2-4 threads: fast on SSD, safe on HDD)
         let mut failed = vec![];
-        for path in files {
-            if EXTENSIONS.iter().any(|e| path.extension().unwrap_or_default().to_ascii_lowercase() == *e) {
-                match QuickTagFile::from_path(&path, separators) {
-                    Ok(t) => out.push(t),
-                    Err(e) => {
-                        failed.push(QuickTagFailed::new(&path, e.to_string()));
-                        error!("Error loading file: {:?} {}", path, e);
+        let mut to_cache: Vec<(String, i64, u64, String)> = Vec::new();
+
+        if !misses.is_empty() {
+            let workers = std::thread::available_parallelism()
+                .map(|n| n.get().clamp(2, 4))
+                .unwrap_or(4)
+                .min(misses.len());
+            let next_idx = std::sync::atomic::AtomicUsize::new(0);
+            let parsed_slots: std::sync::Mutex<Vec<(usize, Result<QuickTagFile, String>, String, i64, u64)>> =
+                std::sync::Mutex::new(Vec::with_capacity(misses.len()));
+
+            std::thread::scope(|s| {
+                for _ in 0..workers {
+                    s.spawn(|| {
+                        loop {
+                            let i = next_idx.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                            if i >= misses.len() {
+                                break;
+                            }
+                            let (orig_idx, ref p, ref p_str, mtime, size) = misses[i];
+                            let res = QuickTagFile::from_path(p, separators)
+                                .map_err(|e| e.to_string());
+                            if let Ok(mut guard) = parsed_slots.lock() {
+                                guard.push((orig_idx, res, p_str.clone(), mtime, size));
+                            }
+                        }
+                    });
+                }
+            });
+
+            if let Ok(results) = parsed_slots.into_inner() {
+                for (orig_idx, res, p_str, mtime, size) in results {
+                    match res {
+                        Ok(t) => {
+                            if let Ok(json_str) = serde_json::to_string(&t) {
+                                to_cache.push((p_str, mtime, size, json_str));
+                            }
+                            out[orig_idx] = Some(t);
+                        }
+                        Err(e) => {
+                            let p = &stats[orig_idx].0;
+                            failed.push(QuickTagFailed::new(p, e.clone()));
+                            error!("Error loading file: {:?} {}", p, e);
+                        }
                     }
                 }
             }
         }
+
+        if !to_cache.is_empty() {
+            let _ = crate::similarity::db::with_db(|db| {
+                db.qt_cache_put_many(&to_cache);
+                Ok(())
+            });
+        }
+
+        let files_out = out.into_iter().flatten().collect();
         Ok(QuickTagData {
-            files: out,
-            failed
+            files: files_out,
+            failed,
         })
     }
 

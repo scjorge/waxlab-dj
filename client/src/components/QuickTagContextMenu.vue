@@ -80,6 +80,16 @@
                 </q-item-section>
             </q-item>
 
+            <!-- Show similar tracks -->
+            <q-item dense clickable v-close-popup @click='emit("similar")'>
+                <q-item-section avatar>
+                    <q-icon name='mdi-creation' color='primary'></q-icon>
+                </q-item-section>
+                <q-item-section>
+                    {{ t('qt.ctx.showSimilar') }}
+                </q-item-section>
+            </q-item>
+
             <!-- Open file location -->
             <q-item dense clickable v-close-popup @click='openLocation'>
                 <q-item-section avatar>
@@ -114,7 +124,7 @@ import { get1t } from '../scripts/onetagger';
 import { useI18n } from '../scripts/i18n';
 import { useQuasar } from 'quasar';
 
-const emit = defineEmits(['manual-tag', 'auto-rename', 'loudness', 'convert', 'analyzer', 'edit-tags', 'spectrogram']);
+const emit = defineEmits(['manual-tag', 'auto-rename', 'loudness', 'convert', 'analyzer', 'edit-tags', 'spectrogram', 'similar']);
 const props = defineProps({
     path: { type: String, required: true }
 });

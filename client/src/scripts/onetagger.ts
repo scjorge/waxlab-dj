@@ -1,5 +1,5 @@
 import { Dialog, DialogChainObject, Notify, setCssVar } from 'quasar';
-import { ref, Ref } from 'vue';
+import { markRaw, ref, Ref } from 'vue';
 import { AutotaggerConfig, AutotaggerPlatform, ConfigCallbackResponse, TaggerStatus } from './autotagger';
 import { Player } from './player';
 import { QTTrack, QuickTag, QuickTagFile } from './quicktag';
@@ -111,6 +111,7 @@ class OneTagger {
     onLoudnessEvent(_: any) {}
     onConverterEvent(_: any) {}
     onAnalyzerEvent(_: any) {}
+    onSimilarityEvent(_: any) {}
     onStreamEvent(_: any) {}
     onEditEvent(_: any) {}
     onConvertAudioDone(_: any) {}
@@ -255,10 +256,108 @@ class OneTagger {
             // Quicktag
             case 'quickTagLoad':
                 this.lock.value.locked = false;
-                this.quickTag.value.tracks = json.data.files.map((t: QuickTagFile) => new QTTrack(t, this.settings.value.quickTag));
+                if (json.path && this.settings.value.path && json.path !== this.settings.value.path) {
+                    break;
+                }
+                this.quickTag.value.loadJobs = this.quickTag.value.loadJobs.filter(
+                    j => !(j.scanning && j.path === (json.path || this.settings.value.path))
+                );
+                this.quickTag.value.loadedPath = json.path || this.settings.value.path;
+                this.quickTag.value.tracks = json.data.files.map((t: QuickTagFile) => markRaw(new QTTrack(t, this.settings.value.quickTag)));
                 this.quickTag.value.failed = json.data.failed;
+                this.quickTag.value.wasLimited =
+                    this.quickTag.value.wasLimited &&
+                    (this.quickTag.value.tracks.length + this.quickTag.value.failed.length) >= 300;
                 this.onQuickTagEvent('quickTagLoad');
                 break;
+            case 'quickTagLoadStart': {
+                const jobPath = json.path || '';
+                const folderName = jobPath.split(/[\\/]/).filter(Boolean).pop() || jobPath || 'Playlist';
+                this.quickTag.value.loadJobs = this.quickTag.value.loadJobs.filter(
+                    j => j.jobId !== json.jobId && !(j.scanning && j.path === jobPath)
+                );
+                this.quickTag.value.loadJobs.push({
+                    jobId: json.jobId,
+                    path: jobPath,
+                    folderName,
+                    paused: false,
+                    loaded: 0,
+                    total: json.total || 0,
+                    scanning: false,
+                });
+                if (jobPath === this.settings.value.path) {
+                    this.quickTag.value.loadedPath = jobPath;
+                    this.quickTag.value.tracks = [];
+                    this.quickTag.value.failed = [];
+                    this.quickTag.value.wasLimited = false;
+                }
+                this.lock.value.locked = false;
+                break;
+            }
+            case 'quickTagLoadChunk': {
+                this.lock.value.locked = false;
+                const job = this.quickTag.value.loadJobs.find(j => j.jobId === json.jobId);
+                if (job) {
+                    job.loaded = json.loaded ?? job.loaded;
+                    job.total = json.total ?? job.total;
+                }
+                // Only inject tracks into the visible list if this job belongs to the currently open folder
+                if (json.path === this.settings.value.path) {
+                    if (json.data?.files?.length) {
+                        const existing = new Set(this.quickTag.value.tracks.map(t => t.path));
+                        const mapped = json.data.files
+                            .filter((t: QuickTagFile) => !existing.has(t.path))
+                            .map((t: QuickTagFile) => markRaw(new QTTrack(t, this.settings.value.quickTag)));
+                        if (mapped.length > 0) {
+                            this.quickTag.value.tracks.push(...mapped);
+                        }
+                    }
+                    if (json.data?.failed?.length) {
+                        const existingFailed = new Set(this.quickTag.value.failed.map(f => f.path));
+                        const newFailed = json.data.failed.filter((f: any) => !existingFailed.has(f.path));
+                        if (newFailed.length > 0) {
+                            this.quickTag.value.failed.push(...newFailed);
+                        }
+                    }
+                    if ((json.loaded ?? 0) <= 300) {
+                        this.onQuickTagEvent('quickTagLoad');
+                    }
+                }
+                break;
+            }
+            case 'quickTagLoadDone': {
+                this.lock.value.locked = false;
+                this.quickTag.value.loadJobs = this.quickTag.value.loadJobs.filter(j => j.jobId !== json.jobId);
+                if (json.disconnected) {
+                    Notify.create({
+                        message: `Drive disconnected: ${json.path}`,
+                        color: 'warning',
+                        textColor: 'black',
+                        position: 'top-right',
+                        timeout: 4500,
+                    });
+                }
+                if (json.path === this.settings.value.path) {
+                    this.quickTag.value.wasLimited = !!json.cancelled;
+                    this.onQuickTagEvent('quickTagLoad');
+                }
+                break;
+            }
+            case 'quickTagCoveredByParent': {
+                this.lock.value.locked = false;
+                this.quickTag.value.loadJobs = this.quickTag.value.loadJobs.filter(
+                    j => !(j.scanning && j.path === json.childPath)
+                );
+                const parentName = (json.parentPath || '').split(/[\\/]/).filter(Boolean).pop() || json.parentPath;
+                Notify.create({
+                    message: `Esta subpasta já está sendo escaneada em segundo plano por "${parentName}"`,
+                    color: 'info',
+                    textColor: 'black',
+                    position: 'top-right',
+                    timeout: 3500,
+                });
+                break;
+            }
             /*eslint-disable no-case-declarations*/
             case 'quickTagSaved':
                 var i = this.quickTag.value.tracks.findIndex((t) => t.path == json.path);
@@ -391,6 +490,11 @@ class OneTagger {
                 // Analyzer
                 if (json.action.startsWith('analyzer')) {
                     this.onAnalyzerEvent(json);
+                    break;
+                }
+                // Similarity
+                if (json.action.startsWith('similarity')) {
+                    this.onSimilarityEvent(json);
                     break;
                 }
                 // Stream platforms
@@ -667,11 +771,35 @@ class OneTagger {
 
 
     // Quicktag
-    loadQuickTag(playlist?: Playlist, limit = true) { 
+    loadQuickTag(playlist?: Playlist, limit?: boolean) { 
+        const currentPath = this.settings.value.path;
+        const effectiveLimit = limit !== undefined
+            ? limit
+            : (currentPath ? !this.quickTag.value.expandedPaths.has(currentPath) : true);
+
+        if (!playlist && currentPath && limit === false) {
+            this.quickTag.value.expandedPaths.add(currentPath);
+            const folderName = currentPath.split(/[\\/]/).filter(Boolean).pop() || currentPath;
+            this.quickTag.value.loadJobs = this.quickTag.value.loadJobs.filter(
+                j => !(j.scanning && j.path === currentPath)
+            );
+            this.quickTag.value.loadJobs.push({
+                jobId: `pending:${currentPath}`,
+                path: currentPath,
+                folderName,
+                paused: false,
+                loaded: 0,
+                total: 0,
+                scanning: true,
+            });
+        }
+
         // Loading
-        if (playlist || this.settings.value.path) {
+        if (playlist || currentPath) {
             this.lock.value.locked = true;
-            this.quickTag.value.tracks = [];
+            if (playlist || effectiveLimit) {
+                this.quickTag.value.tracks = [];
+            }
         }
 
         // Load playlist
@@ -682,35 +810,28 @@ class OneTagger {
         }
 
         // Load by path
-        if (this.settings.value.path) {
+        if (currentPath) {
             this.lock.value.locked = true;
             this.send('quickTagLoad', {
-                path: this.settings.value.path,
+                path: currentPath,
                 recursive: this.settings.value.quickTag.recursive,
                 separators: this.settings.value.quickTag.separators,
-                limit: limit
+                limit: effectiveLimit
             });
             this.saveSettings(false);
             // Save limit info
-            this.quickTag.value.wasLimited = limit;
+            this.quickTag.value.wasLimited = effectiveLimit;
         }
     }
 
     /// Stop the tagging process
     stopTagging() {
-        let ws = new WebSocket(wsUrl());
-        ws.onopen = () => {
-            ws.send(JSON.stringify({action: 'stopTagging'}));
-            setTimeout(() => ws.close(), 100);
-        };
+        this.send('stopTagging');
     }
 
-    /// Stop the loudness analysis (main socket is busy with progress)
+    /// Stop the loudness analysis
     stopLoudness() {
-        let ws = new WebSocket(wsUrl());
-        ws.onopen = () => {
-            ws.send(JSON.stringify({action: 'loudnessStop'}));
-        };
+        this.send('loudnessStop');
     }
 
     // Handle keydown event for keyboard bindings

@@ -282,8 +282,24 @@ function toggleFavorite(p?: string) {
     $1t.saveSettings(false);
 }
 
+let pendingFolderNav = false;
+let pendingFolderTimer: any = null;
+function startFolderNavGuard(): boolean {
+    if (pendingFolderNav) return false;
+    pendingFolderNav = true;
+    clearTimeout(pendingFolderTimer);
+    pendingFolderTimer = setTimeout(() => { pendingFolderNav = false; }, 1200);
+    return true;
+}
+function endFolderNavGuard() {
+    pendingFolderNav = false;
+    clearTimeout(pendingFolderTimer);
+}
+
 function openFolder(target: string) {
     if (!target) return;
+    if (target === path.value && target === $1t.settings.value.path && $1t.quickTag.value.loadedPath === target) return;
+    if (!startFolderNavGuard()) return;
     $1t.settings.value.path = target;
     $1t.saveSettings(false);
     initial.value = false;
@@ -291,11 +307,13 @@ function openFolder(target: string) {
 }
 
 function openMusicFolder() {
+    if (!startFolderNavGuard()) return;
     initial.value = false;
     $1t.send('quickTagFolder', {});
 }
 
 function loadFiles(f?: string) {
+    if (!initial.value && !startFolderNavGuard()) return;
     $1t.send('quickTagFolder', {path: path.value, subdir: f});
 }
 
@@ -324,11 +342,15 @@ onMounted(() => {
     $1t.onQuickTagBrowserEvent = (json) => {
         switch (json.action) {
             case 'quickTagFolder':
+                endFolderNavGuard();
                 // Load dir
                 if (!initial.value) {
+                    const sameLoaded = json.path === $1t.quickTag.value.loadedPath && $1t.quickTag.value.tracks.length > 0;
                     $1t.settings.value.path = json.path;
                     $1t.saveSettings(false);
-                    $1t.loadQuickTag();
+                    if (!sameLoaded) {
+                        $1t.loadQuickTag();
+                    }
                 }
                 initial.value = false;
 

@@ -198,6 +198,9 @@ class AnalyzerSettings {
     overwriteKey: boolean = false;
     dryRun: boolean = false;
     roundBpm: boolean = true;
+    analyzeSimilarity: boolean = true;
+    forceReanalyzeSimilarity: boolean = false;
+    useDiscogsEffnet: boolean = true;
 }
 
 class ConverterSettings {

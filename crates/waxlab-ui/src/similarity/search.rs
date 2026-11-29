@@ -1,0 +1,497 @@
+use std::collections::HashMap;
+use std::fs;
+use std::path::Path;
+use std::sync::{Mutex, OnceLock};
+use anyhow::{anyhow, Error};
+use serde::{Deserialize, Serialize};
+
+use super::db::{with_db, SimilarityDb, TrackRecord};
+use super::embedding::load_embedding;
+use super::{
+    EFFNET_DIM, EFFNET_MODEL_NAME, EFFNET_MODEL_VERSION, EMBEDDING_DIM, SPECTRAL_MODEL_NAME,
+    SPECTRAL_MODEL_VERSION,
+};
+
+type VectorMap = HashMap<String, Vec<f32>>;
+static VECTOR_CACHE: OnceLock<Mutex<HashMap<(String, String), VectorMap>>> = OnceLock::new();
+
+fn vector_cache() -> &'static Mutex<HashMap<(String, String), VectorMap>> {
+    VECTOR_CACHE.get_or_init(|| Mutex::new(HashMap::new()))
+}
+
+pub fn invalidate_vector_cache() {
+    if let Ok(mut guard) = vector_cache().lock() {
+        guard.clear();
+    }
+}
+
+/// Load compact `.idx` snapshot into RAM in one sequential read when available.
+fn try_load_idx_into(model_name: &str, model_version: &str, expected_dim: usize, map: &mut VectorMap) {
+    let Ok(base_dir) = SimilarityDb::base_dir() else {
+        return;
+    };
+    let idx_path = base_dir
+        .join("index")
+        .join(format!("{model_name}_{model_version}.idx"));
+    let Ok(bytes) = fs::read(&idx_path) else {
+        return;
+    };
+    if bytes.len() < 8 {
+        return;
+    }
+    let count = u32::from_le_bytes([bytes[0], bytes[1], bytes[2], bytes[3]]) as usize;
+    let dim = u32::from_le_bytes([bytes[4], bytes[5], bytes[6], bytes[7]]) as usize;
+    if dim != expected_dim {
+        return;
+    }
+    let mut pos = 8usize;
+    map.reserve(count);
+    for _ in 0..count {
+        if pos + 4 > bytes.len() {
+            break;
+        }
+        let tid_len = u32::from_le_bytes([bytes[pos], bytes[pos + 1], bytes[pos + 2], bytes[pos + 3]]) as usize;
+        pos += 4;
+        if pos + tid_len + dim * 4 > bytes.len() {
+            break;
+        }
+        let tid = String::from_utf8_lossy(&bytes[pos..pos + tid_len]).to_string();
+        pos += tid_len;
+        let mut vec = Vec::with_capacity(dim);
+        for chunk in bytes[pos..pos + dim * 4].chunks_exact(4) {
+            vec.push(f32::from_le_bytes([chunk[0], chunk[1], chunk[2], chunk[3]]));
+        }
+        pos += dim * 4;
+        map.insert(tid, vec);
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SimilarityQuery {
+    pub path: String,
+    #[serde(default = "default_mode")]
+    pub mode: String, // "sonic" | "dj"
+    #[serde(default = "default_limit")]
+    pub limit: usize,
+    pub bpm_tolerance: Option<f32>,
+    #[serde(default)]
+    pub only_compatible_key: bool,
+    #[serde(default)]
+    pub same_genre_only: bool,
+    pub min_similarity: Option<f32>,
+}
+
+fn default_mode() -> String {
+    "sonic".to_string()
+}
+
+fn default_limit() -> usize {
+    25
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TrackSummary {
+    pub track_id: String,
+    pub path: String,
+    pub filename: String,
+    pub artist: String,
+    pub title: String,
+    pub genre: String,
+    pub bpm: Option<f32>,
+    pub key: Option<String>,
+    pub energy: Option<f32>,
+    pub duration_sec: f32,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SimilarTrackResult {
+    pub track_id: String,
+    pub path: String,
+    pub filename: String,
+    pub artist: String,
+    pub title: String,
+    pub genre: String,
+    pub bpm: Option<f32>,
+    pub key: Option<String>,
+    pub energy: Option<f32>,
+    pub duration_sec: f32,
+    pub sonic_similarity: f32,
+    pub dj_compatibility: f32,
+    pub score: f32,
+    pub match_reasons: Vec<String>,
+    pub available: bool,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SimilarityResponse {
+    pub source: TrackSummary,
+    pub results: Vec<SimilarTrackResult>,
+    pub total_indexed: usize,
+    pub model_name: String,
+    pub model_version: String,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SimilarityStats {
+    pub total_tracks: usize,
+    pub total_files: usize,
+    pub analyzed_embeddings: usize,
+    pub missing_files: usize,
+    pub model_name: String,
+    pub model_version: String,
+    pub embedding_dim: usize,
+    pub db_path: String,
+}
+
+#[inline]
+fn cosine_dot(a: &[f32], b: &[f32]) -> f32 {
+    let mut sum = 0.0f32;
+    for (x, y) in a.iter().zip(b.iter()) {
+        sum += x * y;
+    }
+    sum.clamp(-1.0, 1.0)
+}
+
+/// Parse Camelot key like "8A", "12B" -> (number 1..12, letter 'A' | 'B')
+fn parse_camelot(key: &str) -> Option<(i32, char)> {
+    let k = key.trim().to_uppercase();
+    if k.len() < 2 || k.len() > 3 {
+        return None;
+    }
+    let letter = k.chars().last()?;
+    if letter != 'A' && letter != 'B' {
+        return None;
+    }
+    let num: i32 = k[..k.len() - 1].parse().ok()?;
+    if !(1..=12).contains(&num) {
+        return None;
+    }
+    Some((num, letter))
+}
+
+fn camelot_compatibility(a: Option<&str>, b: Option<&str>) -> Option<f32> {
+    let (na, la) = parse_camelot(a?)?;
+    let (nb, lb) = parse_camelot(b?)?;
+    if na == nb && la == lb {
+        return Some(1.0); // Exact match
+    }
+    let diff = ((na - nb).abs()).min(12 - (na - nb).abs());
+    if la == lb && diff == 1 {
+        return Some(0.92); // +/- 1 on wheel
+    }
+    if na == nb && la != lb {
+        return Some(0.88); // Relative major/minor
+    }
+    if la == lb && diff == 2 {
+        return Some(0.65); // Energy boost (+2)
+    }
+    Some(0.25)
+}
+
+fn bpm_proximity(a: Option<f32>, b: Option<f32>) -> Option<(f32, f32)> {
+    let ba = a?;
+    let bb = b?;
+    if ba <= 0.0 || bb <= 0.0 {
+        return None;
+    }
+    let direct_diff = (ba - bb).abs();
+    let half_diff = (ba - bb * 0.5).abs();
+    let double_diff = (ba - bb * 2.0).abs();
+    let min_diff = direct_diff.min(half_diff).min(double_diff);
+    let score = (1.0 - (min_diff / 14.0)).clamp(0.0, 1.0);
+    Some((score, min_diff))
+}
+
+fn build_summary(tr: &TrackRecord, path: String, filename: String) -> TrackSummary {
+    TrackSummary {
+        track_id: tr.track_id.clone(),
+        path,
+        filename,
+        artist: tr.artist.clone(),
+        title: tr.title.clone(),
+        genre: tr.genre.clone(),
+        bpm: tr.bpm,
+        key: tr.key.clone(),
+        energy: tr.energy,
+        duration_sec: tr.duration_sec,
+    }
+}
+
+pub fn find_similar(query: SimilarityQuery) -> Result<SimilarityResponse, Error> {
+    let target_path = Path::new(&query.path);
+
+    // Snapshot candidate metadata + embedding paths under lock, then do disk/math outside if needed
+    let (source_summary, source_emb_path, active_model, active_version, active_dim, candidates, total_indexed) =
+        with_db(|db| {
+            let source_tid = db
+                .find_track_id_by_path(target_path)
+                .ok_or_else(|| anyhow!("Track not analyzed for similarity yet"))?;
+
+            let source_track = db
+                .get_track(&source_tid)
+                .ok_or_else(|| anyhow!("Track record missing"))?;
+
+            let (src_path, src_filename) = db
+                .primary_file_for_track(&source_tid)
+                .unwrap_or_else(|| (query.path.clone(), String::new()));
+
+            // Prefer Discogs-EffNet if the source track has it, otherwise fall back to spectral embed
+            let analyses = db.list_analyses_for_track(&source_tid);
+            let source_analysis = analyses
+                .iter()
+                .find(|a| {
+                    a.model_name == EFFNET_MODEL_NAME
+                        && a.model_version == EFFNET_MODEL_VERSION
+                        && Path::new(&a.embedding_path).exists()
+                })
+                .or_else(|| {
+                    analyses.iter().find(|a| {
+                        a.model_name == SPECTRAL_MODEL_NAME
+                            && a.model_version == SPECTRAL_MODEL_VERSION
+                            && Path::new(&a.embedding_path).exists()
+                    })
+                })
+                .cloned()
+                .ok_or_else(|| anyhow!("Embedding not found for this track. Analyze it first."))?;
+
+            let cand_list = db.list_candidates(
+                &source_tid,
+                &source_analysis.model_name,
+                &source_analysis.model_version,
+                source_analysis.embedding_dim,
+            );
+
+            let total_indexed = cand_list.len() + 1;
+            Ok((
+                build_summary(&source_track, src_path, src_filename),
+                source_analysis.embedding_path,
+                source_analysis.model_name,
+                source_analysis.model_version,
+                source_analysis.embedding_dim,
+                cand_list,
+                total_indexed,
+            ))
+        })?;
+
+    let source_vec = load_embedding(Path::new(&source_emb_path), active_dim)?;
+    let is_dj_mode = query.mode == "dj";
+    let min_sim = query.min_similarity.unwrap_or(0.0);
+
+    // Ensure RAM cache is warm for (active_model, active_version); load only missing vectors from disk
+    let mut cache_guard = vector_cache()
+        .lock()
+        .map_err(|_| anyhow!("Vector cache lock poisoned"))?;
+    let model_key = (active_model.clone(), active_version.clone());
+    let vec_map = cache_guard.entry(model_key).or_insert_with(|| {
+        let mut m = HashMap::new();
+        try_load_idx_into(&active_model, &active_version, active_dim, &mut m);
+        m
+    });
+    for (tr, _, _, emb_path) in &candidates {
+        if !vec_map.contains_key(&tr.track_id) {
+            if let Ok(v) = load_embedding(Path::new(emb_path), active_dim) {
+                vec_map.insert(tr.track_id.clone(), v);
+            }
+        }
+    }
+
+    let mut scored: Vec<SimilarTrackResult> = Vec::with_capacity(candidates.len());
+
+    for (tr, path, filename, _) in candidates {
+        // Optional metadata pre-filters
+        if query.same_genre_only && !source_summary.genre.is_empty() {
+            if !tr.genre.eq_ignore_ascii_case(&source_summary.genre) {
+                continue;
+            }
+        }
+
+        if let Some(tol) = query.bpm_tolerance {
+            if let Some((_, diff)) = bpm_proximity(source_summary.bpm, tr.bpm) {
+                if diff > tol {
+                    continue;
+                }
+            }
+        }
+
+        let key_compat = camelot_compatibility(source_summary.key.as_deref(), tr.key.as_deref());
+        if query.only_compatible_key {
+            if key_compat.unwrap_or(0.0) < 0.85 {
+                continue;
+            }
+        }
+
+        let Some(cand_vec) = vec_map.get(&tr.track_id) else {
+            continue;
+        };
+
+        // Map cosine [-1..1] -> [0..100] (real audio embeddings typically sit in 0.55..0.99)
+        let raw_cos = cosine_dot(&source_vec, cand_vec);
+        let sonic_pct = (raw_cos.max(0.0) * 100.0).clamp(0.0, 100.0);
+
+        if sonic_pct < min_sim {
+            continue;
+        }
+
+        let bpm_info = bpm_proximity(source_summary.bpm, tr.bpm);
+        let bpm_score = bpm_info.map(|(s, _)| s).unwrap_or(0.5);
+        let key_score = key_compat.unwrap_or(0.5);
+        let energy_score = match (source_summary.energy, tr.energy) {
+            (Some(ea), Some(eb)) => (1.0 - (ea - eb).abs() * 1.4).clamp(0.0, 1.0),
+            _ => 0.6,
+        };
+
+        let dj_pct = ((raw_cos.max(0.0) * 0.52)
+            + (bpm_score * 0.22)
+            + (key_score * 0.18)
+            + (energy_score * 0.08))
+            .clamp(0.0, 1.0)
+            * 100.0;
+
+        let final_score = if is_dj_mode { dj_pct } else { sonic_pct };
+
+        let mut reasons = Vec::new();
+        reasons.push(format!("Som {:.0}%", sonic_pct));
+        if let Some((_, diff)) = bpm_info {
+            if diff <= 3.0 {
+                reasons.push(format!("BPM ±{:.1}", diff));
+            }
+        }
+        if let Some(kc) = key_compat {
+            if kc >= 0.85 {
+                if let Some(ref k) = tr.key {
+                    reasons.push(format!("Key {}", k));
+                }
+            }
+        }
+
+        scored.push(SimilarTrackResult {
+            track_id: tr.track_id,
+            path,
+            filename,
+            artist: tr.artist,
+            title: tr.title,
+            genre: tr.genre,
+            bpm: tr.bpm,
+            key: tr.key,
+            energy: tr.energy,
+            duration_sec: tr.duration_sec,
+            sonic_similarity: (sonic_pct * 10.0).round() / 10.0,
+            dj_compatibility: (dj_pct * 10.0).round() / 10.0,
+            score: (final_score * 10.0).round() / 10.0,
+            match_reasons: reasons,
+            available: true,
+        });
+    }
+
+    drop(cache_guard);
+
+    scored.sort_by(|a, b| {
+        b.score
+            .partial_cmp(&a.score)
+            .unwrap_or(std::cmp::Ordering::Equal)
+    });
+    scored.truncate(query.limit.max(1).min(200));
+
+    // Only stat() files for the final Top-N results instead of 40,000+ candidates
+    for item in &mut scored {
+        item.available = Path::new(&item.path).exists();
+    }
+
+    Ok(SimilarityResponse {
+        source: source_summary,
+        results: scored,
+        total_indexed,
+        model_name: active_model,
+        model_version: active_version,
+    })
+}
+
+pub fn get_stats() -> Result<SimilarityStats, Error> {
+    with_db(|db| {
+        let (total_tracks, total_files, effnet_count) =
+            db.count_stats(EFFNET_MODEL_NAME, EFFNET_MODEL_VERSION);
+        let (_, _, spectral_count) =
+            db.count_stats(SPECTRAL_MODEL_NAME, SPECTRAL_MODEL_VERSION);
+
+        let (model_name, model_version, embedding_dim, analyzed_embeddings) = if effnet_count > 0 {
+            (
+                EFFNET_MODEL_NAME,
+                EFFNET_MODEL_VERSION,
+                EFFNET_DIM,
+                effnet_count,
+            )
+        } else {
+            (
+                SPECTRAL_MODEL_NAME,
+                SPECTRAL_MODEL_VERSION,
+                EMBEDDING_DIM,
+                spectral_count,
+            )
+        };
+
+        let missing_files = db.count_missing_files();
+
+        Ok(SimilarityStats {
+            total_tracks,
+            total_files,
+            analyzed_embeddings,
+            missing_files,
+            model_name: model_name.to_string(),
+            model_version: model_version.to_string(),
+            embedding_dim,
+            db_path: db.db_path.to_string_lossy().to_string(),
+        })
+    })
+}
+
+pub fn purge_missing() -> Result<(usize, SimilarityStats), Error> {
+    let purged = with_db(|db| db.purge_missing_files())?;
+    let stats = rebuild_index()?;
+    Ok((purged, stats))
+}
+
+/// Verify embedding files & physical audio availability, and write a compact binary index snapshot.
+pub fn rebuild_index() -> Result<SimilarityStats, Error> {
+    with_db(|db| {
+        db.refresh_file_availability()?;
+
+        let index_dir = db.base_dir.join("index");
+        fs::create_dir_all(&index_dir)?;
+
+        for (m_name, m_ver, m_dim) in [
+            (EFFNET_MODEL_NAME, EFFNET_MODEL_VERSION, EFFNET_DIM),
+            (SPECTRAL_MODEL_NAME, SPECTRAL_MODEL_VERSION, EMBEDDING_DIM),
+        ] {
+            let mut valid_entries: Vec<(String, Vec<f32>)> = Vec::new();
+            for (tid, emb_path) in db.list_model_embeddings(m_name, m_ver) {
+                if let Ok(vec) = load_embedding(Path::new(&emb_path), m_dim) {
+                    valid_entries.push((tid, vec));
+                }
+            }
+            let idx_path = index_dir.join(format!("{m_name}_{m_ver}.idx"));
+            let tmp_idx = index_dir.join(format!("{m_name}_{m_ver}.idx.tmp"));
+            let mut buf = Vec::with_capacity(8 + valid_entries.len() * (36 + m_dim * 4));
+            buf.extend_from_slice(&(valid_entries.len() as u32).to_le_bytes());
+            buf.extend_from_slice(&(m_dim as u32).to_le_bytes());
+            for (tid, vec) in &valid_entries {
+                let tid_bytes = tid.as_bytes();
+                buf.extend_from_slice(&(tid_bytes.len() as u32).to_le_bytes());
+                buf.extend_from_slice(tid_bytes);
+                for &v in vec {
+                    buf.extend_from_slice(&v.to_le_bytes());
+                }
+            }
+            fs::write(&tmp_idx, buf)?;
+            fs::rename(&tmp_idx, &idx_path)?;
+        }
+
+        Ok(())
+    })?;
+    invalidate_vector_cache();
+    get_stats()
+}

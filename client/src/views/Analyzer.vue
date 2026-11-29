@@ -24,6 +24,29 @@
                 <div class='column flex-center'>
                     <q-toggle left-label class='justify-between' style='width: 320px;' :label='t("analyzer.analyzeBpm")' v-model='config.analyzeBpm' :disable='running' />
                     <q-toggle left-label class='justify-between' style='width: 320px;' :label='t("analyzer.analyzeKey")' v-model='config.analyzeKey' :disable='running' />
+                    <q-toggle left-label class='justify-between' style='width: 320px;' :label='t("analyzer.analyzeSimilarity")' v-model='config.analyzeSimilarity' :disable='running' />
+                    <q-toggle left-label class='justify-between' style='width: 320px;' :label='t("analyzer.useDiscogsEffnet")' v-model='config.useDiscogsEffnet' :disable='running || !config.analyzeSimilarity' />
+                </div>
+
+                <!-- Similarity index card -->
+                <div v-if='similarityStats' class='q-mx-auto q-mt-md q-pa-sm rounded-borders bg-darker row items-center justify-between' style='max-width: 460px; border: 1px solid rgba(255,255,255,0.08);'>
+                    <div class='text-left'>
+                        <div class='text-caption text-primary text-weight-bold'>{{ t('analyzer.similarityIndexTitle') }}</div>
+                        <div class='text-caption text-grey-5'>
+                            {{ similarityStats.analyzedEmbeddings }} {{ t('analyzer.embeddingsReady') }} · {{ similarityStats.modelName }} v{{ similarityStats.modelVersion }}
+                            <span v-if='similarityStats.missingFiles > 0' class='text-amber-5 q-ml-xs'>
+                                · {{ similarityStats.missingFiles }} {{ t('analyzer.missingFiles') }}
+                            </span>
+                        </div>
+                    </div>
+                    <div class='row items-center q-gutter-x-xs'>
+                        <q-btn flat dense no-caps size='sm' :color='similarityStats.missingFiles > 0 ? "amber-5" : "grey-5"' icon='mdi-broom' :label='t("analyzer.purgeMissing")' :loading='purgingMissing' @click='confirmPurgeMissing' :disable='running || rebuildingIndex || purgingMissing'>
+                            <q-tooltip>{{ t('analyzer.purgeMissingHint') }}</q-tooltip>
+                        </q-btn>
+                        <q-btn flat dense no-caps size='sm' color='primary' icon='mdi-database-refresh-outline' :label='t("analyzer.rebuildIndex")' :loading='rebuildingIndex' @click='rebuildSimilarityIndex' :disable='running || rebuildingIndex || purgingMissing'>
+                            <q-tooltip>{{ t('analyzer.rebuildIndexHint') }}</q-tooltip>
+                        </q-btn>
+                    </div>
                 </div>
 
                 <!-- Key format -->
@@ -48,6 +71,7 @@
                     <q-toggle left-label class='justify-between' style='width: 340px;' :label='t("analyzer.overwriteBpm")' v-model='config.overwriteBpm' :disable='running || !config.analyzeBpm || config.dryRun' />
                     <q-toggle left-label class='justify-between' style='width: 340px;' :label='t("analyzer.overwriteKey")' v-model='config.overwriteKey' :disable='running || !config.analyzeKey || config.dryRun' />
                     <q-toggle left-label class='justify-between' style='width: 340px;' :label='t("analyzer.dryRun")' v-model='config.dryRun' :disable='running' />
+                    <q-toggle left-label class='justify-between' style='width: 340px;' :label='t("analyzer.forceReanalyzeSimilarity")' v-model='config.forceReanalyzeSimilarity' :disable='running || !config.analyzeSimilarity' />
                 </div>
             </div>
         </div>
@@ -167,20 +191,39 @@
                         <span class='monospace text-grey-4'>{{ processed }} / {{ total }} · {{ Math.round(progress * 100) }}%</span>
                     </div>
                     <q-linear-progress :value='progress' color='primary' size='10px' rounded :stripe='running' class='q-my-sm' />
-                    <div class='text-caption text-grey-5'>
-                        {{ t('loudness.analyzed') }}: <span class='monospace text-bold text-primary'>{{ counts.ok }}</span>
-                        · {{ t('loudness.failed') }}: <span class='monospace text-bold text-red'>{{ counts.failed }}</span>
+                    <div class='row items-center justify-between text-caption text-grey-5'>
+                        <div>
+                            {{ t('loudness.analyzed') }}: <span class='monospace text-bold text-primary'>{{ counts.ok }}</span>
+                            · {{ t('loudness.failed') }}: <span class='monospace text-bold text-red'>{{ counts.failed }}</span>
+                        </div>
+                        <q-btn-toggle
+                            v-if='failedResults.length > 0'
+                            v-model='resultsFilter'
+                            dense
+                            no-caps
+                            unelevated
+                            size='sm'
+                            toggle-color='primary'
+                            toggle-text-color='black'
+                            color='dark'
+                            text-color='grey-4'
+                            :options='[
+                                { label: `Recentes (${results.length})`, value: "recent" },
+                                { label: `Erros (${counts.failed})`, value: "failed" },
+                            ]'
+                        />
                     </div>
                 </div>
 
-                <div v-if='results.length > 0' class='row no-wrap text-caption text-weight-medium text-grey-6 text-uppercase q-px-md q-pb-xs'>
+                <div v-if='displayedResults.length > 0' class='row no-wrap text-caption text-weight-medium text-grey-6 text-uppercase q-px-md q-pb-xs'>
                     <div class='col'>{{ t('loudness.colFile') }}</div>
                     <div class='an-cell'>BPM</div>
                     <div class='an-cell'>KEY</div>
                     <div class='an-cell'>{{ t('analyzer.confidence') }}</div>
+                    <div class='an-cell'>SIM</div>
                     <div class='an-state'></div>
                 </div>
-                <div v-for='item in results' :key='item.path' class='row items-center no-wrap q-px-md q-py-xs an-row'>
+                <div v-for='item in displayedResults' :key='item.path' class='row items-center no-wrap q-px-md q-py-xs an-row'>
                     <div class='col ellipsis text-caption text-grey-4'>
                         {{ fileName(item.path) }}
                         <div v-if='item.error' class='text-caption text-red ellipsis'>{{ item.error }}</div>
@@ -188,6 +231,10 @@
                     <div class='an-cell monospace text-amber-4'>{{ item.bpm != null ? item.bpm : '-' }}</div>
                     <div class='an-cell monospace text-primary text-bold'>{{ item.key || '-' }}</div>
                     <div class='an-cell monospace text-grey-5'>{{ item.confidence != null ? `${item.confidence}%` : '-' }}</div>
+                    <div class='an-cell monospace text-caption' :class='item.similarityStatus === "computed" ? "text-primary" : item.similarityStatus === "reused" ? "text-cyan-4" : item.similarityStatus?.startsWith("failed") ? "text-red" : "text-grey-6"'>
+                        {{ item.similarityStatus === 'computed' ? 'NEW' : item.similarityStatus === 'reused' ? 'REUSED' : item.similarityStatus?.startsWith('failed') ? 'ERR' : '-' }}
+                        <q-tooltip v-if='item.similarityStatus?.startsWith("failed")'>{{ item.similarityStatus }}</q-tooltip>
+                    </div>
                     <div class='an-state'>
                         <q-icon
                             :name='item.state === "failed" ? "mdi-alert-circle" : "mdi-check"'
@@ -257,6 +304,9 @@ function newProfile(name: string) {
         overwriteKey: false,
         dryRun: false,
         roundBpm: true,
+        analyzeSimilarity: true,
+        forceReanalyzeSimilarity: false,
+        useDiscogsEffnet: true,
     });
     loadProfile(name);
     $1t.saveSettings();
@@ -276,25 +326,64 @@ interface AnalyzerResult {
     bpm?: number;
     key?: string;
     confidence?: number;
+    similarityStatus?: string;
+    trackId?: string;
     error?: string;
 }
 
+const similarityStats = ref<any>(null);
+const rebuildingIndex = ref(false);
+const purgingMissing = ref(false);
+
+function fetchSimilarityStats() {
+    $1t.send('similarityStats');
+}
+
+function rebuildSimilarityIndex() {
+    if (rebuildingIndex.value) return;
+    rebuildingIndex.value = true;
+    $1t.send('similarityRebuildIndex');
+}
+
+function confirmPurgeMissing() {
+    if (purgingMissing.value) return;
+    if (!similarityStats.value?.missingFiles) {
+        $q.notify({
+            message: t('analyzer.purgeMissingNone'),
+            color: 'info',
+            textColor: 'black',
+            position: 'top-right',
+            timeout: 2500,
+        });
+        return;
+    }
+    $q.dialog({
+        title: t('analyzer.purgeMissing'),
+        message: t('analyzer.purgeMissingConfirm', { count: similarityStats.value.missingFiles }),
+        cancel: true,
+        ok: { color: 'amber-5', textColor: 'black' },
+    }).onOk(() => {
+        purgingMissing.value = true;
+        $1t.send('similarityPurgeMissing');
+    });
+}
+
+const MAX_VISIBLE_RESULTS = 200;
 const running = ref(false);
 const started = ref(false);
 const total = ref(0);
+const okCount = ref(0);
+const failedCount = ref(0);
 const results = ref<AnalyzerResult[]>([]);
+const failedResults = ref<AnalyzerResult[]>([]);
+const resultsFilter = ref<'recent' | 'failed'>('recent');
 
-const processed = computed(() => results.value.length);
+const processed = computed(() => okCount.value + failedCount.value);
 const progress = computed(() => total.value > 0 ? processed.value / total.value : 0);
-const counts = computed(() => {
-    let ok = 0;
-    let failed = 0;
-    for (const r of results.value) {
-        if (r.state === 'failed') failed++;
-        else ok++;
-    }
-    return { ok, failed };
-});
+const counts = computed(() => ({ ok: okCount.value, failed: failedCount.value }));
+const displayedResults = computed(() =>
+    resultsFilter.value === 'failed' ? failedResults.value : results.value
+);
 
 function fileName(p: string) {
     return p.split(/[\\/]/).pop() || p;
@@ -305,6 +394,10 @@ function start() {
     $1t.settings.value.analyzer = JSON.parse(JSON.stringify(config.value));
     $1t.saveSettings(false);
     results.value = [];
+    failedResults.value = [];
+    resultsFilter.value = 'recent';
+    okCount.value = 0;
+    failedCount.value = 0;
     total.value = 0;
     started.value = true;
     running.value = true;
@@ -324,22 +417,87 @@ onMounted(() => {
             started.value = true;
             total.value = json.files ?? 0;
         } else if (json.action === 'analyzerProgress' && json.status) {
-            results.value.push(json.status);
+            const item: AnalyzerResult = json.status;
+            const isFail = item.state === 'failed' || !!item.similarityStatus?.startsWith('failed');
+            if (isFail) {
+                failedCount.value += 1;
+                failedResults.value.unshift(item);
+                if (failedResults.value.length > MAX_VISIBLE_RESULTS) {
+                    failedResults.value.pop();
+                }
+            } else {
+                okCount.value += 1;
+            }
+            results.value.unshift(item);
+            if (results.value.length > MAX_VISIBLE_RESULTS) {
+                results.value.pop();
+            }
         } else if (json.action === 'analyzerDone') {
             running.value = false;
+            fetchSimilarityStats();
             $q.notify({
-                message: t('analyzer.done'),
-                color: 'positive',
+                message: json.disconnected
+                    ? t('analyzer.driveDisconnected')
+                    : json.stopped
+                        ? `${t('analyzer.done')} (Stopped)`
+                        : t('analyzer.done'),
+                color: json.disconnected || json.stopped ? 'warning' : 'positive',
                 textColor: 'black',
                 position: 'top-right',
-                timeout: 3000,
+                timeout: json.disconnected ? 5000 : 3000,
             });
         }
     };
+    $1t.onSimilarityEvent = (json: any) => {
+        if (json.action === 'similarityStats') {
+            const wasRebuilding = rebuildingIndex.value;
+            rebuildingIndex.value = false;
+            if (json.ok) {
+                similarityStats.value = json.stats;
+                if (wasRebuilding) {
+                    $q.notify({
+                        message: t('analyzer.rebuildIndexDone', { count: json.stats?.analyzedEmbeddings ?? 0 }),
+                        color: 'positive',
+                        textColor: 'black',
+                        position: 'top-right',
+                        timeout: 3000,
+                    });
+                }
+            } else if (wasRebuilding) {
+                $q.notify({
+                    message: json.error || 'Error rebuilding index',
+                    color: 'negative',
+                    position: 'top-right',
+                    timeout: 4000,
+                });
+            }
+        } else if (json.action === 'similarityPurged') {
+            purgingMissing.value = false;
+            if (json.ok) {
+                similarityStats.value = json.stats;
+                $q.notify({
+                    message: t('analyzer.purgeMissingDone', { count: json.purged ?? 0 }),
+                    color: 'positive',
+                    textColor: 'black',
+                    position: 'top-right',
+                    timeout: 3000,
+                });
+            } else {
+                $q.notify({
+                    message: json.error || 'Error purging missing files',
+                    color: 'negative',
+                    position: 'top-right',
+                    timeout: 4000,
+                });
+            }
+        }
+    };
+    fetchSimilarityStats();
 });
 
 onUnmounted(() => {
     $1t.onAnalyzerEvent = () => {};
+    $1t.onSimilarityEvent = () => {};
 });
 </script>
 

@@ -130,9 +130,73 @@
             </span>
         </span>
         
-        <span class='q-ml-md text-caption cursor-pointer' :style='"margin-left: 13px"' v-if='$1t.quickTag.value.isLimited()' @click='$1t.loadQuickTag(undefined, false)'>
-            {{ t('qt.cappedPrefix') }} <span class='text-caption monospace text-bold'>500</span> {{ t('qt.cappedSuffix') }} <span class='q-ml-xs text-weight-medium show-link cursor-pointer'>{{ t('qt.showAll') }}</span>
+        <span
+            v-if='$1t.settings.value.path && !$1t.quickTag.value.isStreamingPath($1t.settings.value.path) && !$1t.quickTag.value.isLimited($1t.settings.value.path) && $1t.quickTag.value.tracks.length > 0'
+            class='q-ml-md text-caption text-primary inline-flex items-center'
+        >
+            <q-icon name='mdi-check-circle-outline' size='14px' class='q-mr-xs' />
+            {{ t('qt.allLoaded') }}
         </span>
+        <span class='q-ml-md text-caption cursor-pointer show-link text-weight-medium' v-if='$1t.settings.value.path && !$1t.quickTag.value.isStreamingPath($1t.settings.value.path)' @click='$1t.loadQuickTag(undefined, false)'>
+            {{ t('qt.showAll') }}
+        </span>
+    </div>
+
+    <!-- Active folder streaming load progress bars -->
+    <div v-if='$1t.quickTag.value.loadJobs.length > 0' class='q-mx-md q-mb-xs qt-fixed-section q-gutter-y-xs'>
+        <div
+            v-for='job in $1t.quickTag.value.loadJobs'
+            :key='job.jobId'
+            class='row items-center justify-between q-gutter-x-sm q-px-sm q-py-xs rounded-borders'
+            style='background: rgba(255, 255, 255, 0.03); border: 1px solid rgba(255, 255, 255, 0.06);'
+        >
+            <div class='col' style='min-width: 0;'>
+                <div class='row items-center justify-between text-caption text-grey-4 q-mb-xs no-wrap'>
+                    <div class='row items-center no-wrap ellipsis' style='min-width: 0;'>
+                        <q-icon name='mdi-folder-outline' size='14px' class='q-mr-xs text-primary' />
+                        <span class='text-weight-medium text-grey-2 ellipsis'>{{ job.folderName }}</span>
+                        <span v-if='job.scanning' class='q-ml-xs text-grey-5'>· {{ t('qt.scanningFolder') }}</span>
+                        <span v-else-if='job.path !== $1t.settings.value.path' class='q-ml-xs text-grey-6'>({{ t('qt.background') }})</span>
+                        <span v-if='job.paused' class='q-ml-xs text-amber-5'>· {{ t('qt.loadingPaused') }}</span>
+                    </div>
+                    <span class='monospace text-primary q-ml-sm' style='flex-shrink: 0;' v-if='!job.scanning'>
+                        {{ job.loaded }} / {{ job.total }}
+                        <span v-if='job.total > 0'>
+                            ({{ Math.round((job.loaded / job.total) * 100) }}%)
+                        </span>
+                    </span>
+                </div>
+                <q-linear-progress
+                    :indeterminate='!!job.scanning'
+                    :value='job.total > 0 ? job.loaded / job.total : 0'
+                    :color='job.paused ? "amber-5" : "primary"'
+                    size='4px'
+                    rounded
+                />
+            </div>
+            <div class='row items-center no-wrap q-gutter-x-xs' v-if='!job.scanning'>
+                <q-btn
+                    dense
+                    flat
+                    no-caps
+                    size='sm'
+                    :color='job.paused ? "primary" : "amber-5"'
+                    :icon='job.paused ? "mdi-play" : "mdi-pause"'
+                    :label='job.paused ? t("qt.resume") : t("qt.pause")'
+                    @click='toggleQuickTagLoadPause(job.jobId)'
+                />
+                <q-btn
+                    dense
+                    flat
+                    no-caps
+                    size='sm'
+                    color='red'
+                    icon='mdi-close'
+                    :label='t("common.cancel")'
+                    @click='cancelQuickTagLoad(job.jobId)'
+                />
+            </div>
+        </div>
     </div>
 
     <!-- Tools bar (selected track(s) or batch) -->
@@ -220,6 +284,7 @@
                 <q-tooltip v-if='!$1t.editProjectId.value'>Abra um projeto na aba Edit primeiro</q-tooltip>
             </q-btn>
             <q-btn dense flat no-caps size='13px' color='grey-4' icon='mdi-waveform' :label="t('qt.ctx.spectrogram')" :disable='!selectedTrackPath' @click='selectedTrackPath && onSpectrogram(selectedTrackPath)' />
+            <q-btn dense flat no-caps size='13px' color='primary' icon='mdi-creation' :label="t('qt.ctx.showSimilar')" :disable='!selectedTrackPath' @click='selectedTrackPath && openSimilarDialog(selectedTrackPath)' />
             <q-btn dense flat no-caps size='13px' color='grey-4' icon='mdi-folder-open-outline' :label="t('qt.ctx.reveal')" :disable='!selectedTrackPath' @click='selectedTrackPath && openLocation(selectedTrackPath)' />
             <q-separator vertical dark class='q-mx-xs' />
             <q-btn dense flat no-caps size='13px' color='red' icon='mdi-delete' :label="t('qt.ctx.delete')" :disable='selectedTrackPaths.length === 0' @click='deleteSelectedFiles()' />
@@ -240,31 +305,42 @@
         </div>
     </div>
 
-    <!-- Tracks -->
-    <div class='tracklist qt-tracklist-flex' v-if='$1t.quickTag.value.tracks.length > 0' ref='tracklist' @scroll='onScroll'>
-        <!-- Compact tracks -->
-        <div :style='[{ width: tracklistWidth }, columnWidthVars]'>
-            <div v-for='(item, i) in tracks' :key='item.path'>
-                <q-intersection style='height: 32px;' @click.native='(e: MouseEvent) => trackClick(item, e)' once>
-                    <QuickTagTileThin :track='item' :odd='i % 2 == 1' :no-art-cache='noArtCacheList.includes(item.path)'></QuickTagTileThin>
-                    <QuickTagContextMenu 
-                        @manual-tag="onManualTag(item.path)"
-                        @auto-rename="openAutoRenameDialog(item.path)"
-                        @loudness="openLoudnessDialog(item.path)"
-                        @edit-tags="onEditTags(item.path)"
-                        @convert="onConvert(item.path)"
-                        @analyzer="openAnalyzerDialog(item.path)"
-                        @spectrogram="onSpectrogram(item.path)"
-                        :path="item.path"
-                    ></QuickTagContextMenu>
-                </q-intersection>
-            </div>
+    <!-- Tracks (virtualized for 40k+ track libraries) -->
+    <q-virtual-scroll
+        v-if='$1t.quickTag.value.tracks.length > 0 && tracks.length > 0'
+        ref='virtualScrollRef'
+        class='tracklist qt-tracklist-flex'
+        :style='columnWidthVars'
+        :items='tracks'
+        :virtual-scroll-item-size='32'
+        :virtual-scroll-slice-size='50'
+        @scroll='onScroll'
+        v-slot='{ item, index: i }'
+    >
+        <div
+            :key='item.path'
+            style='height: 32px;'
+            :style='{ width: tracklistWidth }'
+            @click='(e: MouseEvent) => trackClick(item, e)'
+        >
+            <QuickTagTileThin :track='item' :odd='i % 2 == 1' :no-art-cache='noArtCacheList.includes(item.path)'></QuickTagTileThin>
+            <QuickTagContextMenu 
+                @manual-tag="onManualTag(item.path)"
+                @auto-rename="openAutoRenameDialog(item.path)"
+                @loudness="openLoudnessDialog(item.path)"
+                @edit-tags="onEditTags(item.path)"
+                @convert="onConvert(item.path)"
+                @analyzer="openAnalyzerDialog(item.path)"
+                @spectrogram="onSpectrogram(item.path)"
+                @similar="openSimilarDialog(item.path)"
+                :path="item.path"
+            ></QuickTagContextMenu>
         </div>
+    </q-virtual-scroll>
 
-        <!-- No results -->
-        <div v-if='tracks.length == 0'>
-            <div class='text-center text-h5 text-grey-6 q-my-lg'>No results!</div>
-        </div>
+    <!-- No results -->
+    <div v-else-if='$1t.quickTag.value.tracks.length > 0 && tracks.length == 0' class='tracklist qt-tracklist-flex'>
+        <div class='text-center text-h5 text-grey-6 q-my-lg'>{{ t('qt.noResults') }}</div>
     </div>
 
     <div v-if='$1t.quickTag.value.tracks.length == 0' class='qtbg-container qt-full-height'>
@@ -275,8 +351,8 @@
 
         <!-- No path selected -->
         <div @click='selectFolder' v-if='!$1t.lock.value.locked'>
-            <div class='text-center text-subtitle2 text-bold text-primary q-my-sm'>NO FOLDER SELECTED</div>
-            <div class='text-center text-subtitle2 text-grey-6'><span class='keybind-icon q-px-sm text-caption text-bold'>CLICK</span> here to select folder</div>
+            <div class='text-center text-subtitle2 text-bold text-primary q-my-sm'>{{ t('qt.noFolderTitle') }}</div>
+            <div class='text-center text-subtitle2 text-grey-6'><span class='keybind-icon q-px-sm text-caption text-bold'>{{ t('qt.noFolderClick') }}</span> {{ t('qt.noFolderSuffix') }}</div>
             
             <div class="q-pa-lg q-mt-lg">
                 <div class="row q-py-xs text-caption text-grey-6 text-weight-medium text-right">
@@ -711,6 +787,8 @@
                     <div class='text-grey-4 q-mt-xs'>
                         <span class='text-grey-6'>{{ t('analyzer.dryRun') }}:</span>
                         <span class='text-white q-ml-xs'>{{ analyzerConfig.dryRun ? 'ON' : 'OFF' }}</span>
+                        <span class='text-grey-6 q-ml-md'>{{ t('analyzer.similarityShort') }}:</span>
+                        <span class='text-primary q-ml-xs'>{{ analyzerConfig.analyzeSimilarity ? (analyzerConfig.useDiscogsEffnet ? 'Discogs-EffNet' : 'Spectral') : 'OFF' }}</span>
                     </div>
                 </div>
                 <div v-if='analyzing || analyzerDoneCount > 0' class='q-pa-sm bg-darker rounded-borders'>
@@ -730,7 +808,7 @@
                     color='primary'
                     icon='mdi-sine-wave'
                     :label="t('common.start')"
-                    :disable='!analyzerConfig.analyzeBpm && !analyzerConfig.analyzeKey'
+                    :disable='!analyzerConfig.analyzeBpm && !analyzerConfig.analyzeKey && !analyzerConfig.analyzeSimilarity'
                     @click='startAnalyzerFiltered'
                 />
             </q-card-actions>
@@ -836,6 +914,9 @@
         </q-card>
     </q-dialog>
 
+    <!-- Similar tracks dialog -->
+    <SimilarTracksDialog v-model='similarDialog' :track-path='similarTrackPath' />
+
 </div>
 </template>
 
@@ -854,6 +935,7 @@ import TagEditorDialog from '../components/TagEditorDialog.vue';
 import QuickTagTileThin from '../components/QuickTagTileThin.vue';
 import QuickTagListHeader from '../components/QuickTagListHeader.vue';
 import QuickTagContextMenu from '../components/QuickTagContextMenu.vue';
+import SimilarTracksDialog from '../components/SimilarTracksDialog.vue';
 
 const { setVerticalScrollPosition } = scroll;
 
@@ -891,6 +973,31 @@ function openInEdit(path: string) {
 
 function openLocation(path: string) {
     $1t.send('revealFile', { path });
+}
+
+const similarDialog = ref(false);
+const similarTrackPath = ref<string | null>(null);
+function openSimilarDialog(path: string) {
+    similarTrackPath.value = path;
+    similarDialog.value = true;
+}
+
+function toggleQuickTagLoadPause(jobId: string) {
+    const job = $1t.quickTag.value.loadJobs.find(j => j.jobId === jobId);
+    if (!job) return;
+    const nextPaused = !job.paused;
+    job.paused = nextPaused;
+    $1t.send('quickTagLoadPause', { jobId, paused: nextPaused });
+}
+
+function cancelQuickTagLoad(jobId: string) {
+    const job = $1t.quickTag.value.loadJobs.find(j => j.jobId === jobId);
+    const isCurrent = job?.path === $1t.settings.value.path;
+    $1t.send('quickTagLoadCancel', { jobId });
+    $1t.quickTag.value.loadJobs = $1t.quickTag.value.loadJobs.filter(j => j.jobId !== jobId);
+    if (isCurrent) {
+        $1t.quickTag.value.wasLimited = true;
+    }
 }
 
 function deleteSelectedFiles() {
@@ -1128,7 +1235,9 @@ function startAutoRenameFiltered() {
                 position: 'top-right',
                 timeout: 3000,
             });
-            reloadQuickTagKeepingSelection(targetFiles);
+            if (batchConvertDoneCount.value > 0) {
+                reloadQuickTagKeepingSelection(targetFiles);
+            }
         }
     };
 
@@ -1218,6 +1327,7 @@ function startLoudnessFiltered() {
     loudnessRunning.value = true;
     loudnessTotal.value = targetFiles.length;
     loudnessDoneCount.value = 0;
+    let loudnessFailed = 0;
     const seen = new Set<string>();
 
     $1t.onLoudnessEvent = (json: any) => {
@@ -1227,20 +1337,23 @@ function startLoudnessFiltered() {
             const p = json.status?.path;
             const state = json.status?.state;
             if (p && (state === 'written' || state === 'skipped' || state === 'failed' || (loudnessConfig.value.dryRun && state === 'analyzed'))) {
+                if (state === 'failed' && !seen.has(p)) loudnessFailed += 1;
                 seen.add(p);
                 loudnessDoneCount.value = seen.size;
             }
         } else if (json.action === 'loudnessDone') {
             loudnessRunning.value = false;
             $q.notify({
-                message: 'Loudness finished!',
-                color: 'positive',
+                message: loudnessFailed > 0 ? `Loudness finished (${loudnessFailed} failed)` : 'Loudness finished!',
+                color: loudnessFailed > 0 ? 'warning' : 'positive',
                 textColor: 'black',
                 position: 'top-right',
                 timeout: 3000,
             });
             if (!loudnessConfig.value.dryRun) {
+                if (batchConvertDoneCount.value > 0) {
                 reloadQuickTagKeepingSelection(targetFiles);
+            }
             }
         }
     };
@@ -1332,22 +1445,31 @@ function startBatchConvert() {
     batchConverting.value = true;
     batchConvertTotal.value = tracks.value.length;
     batchConvertDoneCount.value = 0;
+    let convertFailed = 0;
 
     $1t.onConverterEvent = (json: any) => {
         if (json.action === 'converterStart') {
             batchConvertTotal.value = json.files ?? targetFiles.length;
         } else if (json.action === 'converterProgress') {
             batchConvertDoneCount.value += 1;
+            if (json.status?.state === 'failed') convertFailed += 1;
         } else if (json.action === 'converterDone') {
             batchConverting.value = false;
+            const stopped = !!json.stopped;
             $q.notify({
-                message: t('converter.done'),
-                color: 'positive',
+                message: stopped
+                    ? `${t('converter.done')} (Stopped)`
+                    : convertFailed > 0
+                        ? `${t('converter.done')} (${convertFailed} failed)`
+                        : t('converter.done'),
+                color: stopped || convertFailed > 0 ? 'warning' : 'positive',
                 textColor: 'black',
                 position: 'top-right',
                 timeout: 3000,
             });
-            reloadQuickTagKeepingSelection(targetFiles);
+            if (batchConvertDoneCount.value > 0) {
+                reloadQuickTagKeepingSelection(targetFiles);
+            }
         }
     };
 
@@ -1378,6 +1500,9 @@ const analyzerConfig = ref({
     overwriteKey: false,
     dryRun: false,
     roundBpm: true,
+    analyzeSimilarity: true,
+    forceReanalyzeSimilarity: false,
+    useDiscogsEffnet: true,
 });
 
 function applyAnalyzerProfileToModal(name: string) {
@@ -1392,6 +1517,9 @@ function applyAnalyzerProfileToModal(name: string) {
         overwriteKey: !!saved.overwriteKey,
         dryRun: !!saved.dryRun,
         roundBpm: saved.roundBpm !== false,
+        analyzeSimilarity: saved.analyzeSimilarity !== false,
+        forceReanalyzeSimilarity: !!saved.forceReanalyzeSimilarity,
+        useDiscogsEffnet: saved.useDiscogsEffnet !== false,
     };
 }
 
@@ -1429,23 +1557,34 @@ function startAnalyzerFiltered() {
     analyzing.value = true;
     analyzerTotal.value = targetFiles.length;
     analyzerDoneCount.value = 0;
+    let analyzerFailed = 0;
 
     $1t.onAnalyzerEvent = (json: any) => {
         if (json.action === 'analyzerStart') {
             analyzerTotal.value = json.files ?? targetFiles.length;
         } else if (json.action === 'analyzerProgress') {
             analyzerDoneCount.value += 1;
+            if (json.status?.state === 'failed' || json.status?.similarityStatus?.startsWith('failed')) {
+                analyzerFailed += 1;
+            }
         } else if (json.action === 'analyzerDone') {
             analyzing.value = false;
+            const stopped = !!json.stopped;
             $q.notify({
-                message: t('analyzer.done'),
-                color: 'positive',
+                message: stopped
+                    ? `${t('analyzer.done')} (Stopped)`
+                    : analyzerFailed > 0
+                        ? `${t('analyzer.done')} (${analyzerFailed} failed)`
+                        : t('analyzer.done'),
+                color: stopped || analyzerFailed > 0 ? 'warning' : 'positive',
                 textColor: 'black',
                 position: 'top-right',
                 timeout: 3000,
             });
-            if (!analyzerConfig.value.dryRun) {
+            if (!analyzerConfig.value.dryRun && analyzerDoneCount.value > 0) {
+                if (batchConvertDoneCount.value > 0) {
                 reloadQuickTagKeepingSelection(targetFiles);
+            }
             }
         }
     };
@@ -1516,7 +1655,10 @@ function startAutoTagFiltered() {
 }
 const saveDialog = ref(false);
 const noteDialog = ref(false);
-const filter = ref<string | undefined>(undefined);
+const filter = computed({
+    get: () => $1t.quickTag.value.filterText,
+    set: (v) => { $1t.quickTag.value.filterText = v; },
+});
 const sortDescending = ref(false);
 const sortOption = ref('title');
 const failedDialog = ref(false);
@@ -1651,11 +1793,18 @@ const FILTER_OPERATORS: { label: string; value: FilterOp }[] = [
     { label: 'between', value: 'between' },
 ];
 
-const showFilterBuilder = ref(false);
-const groupCombinator = ref<'and' | 'or'>('or');
-const filterGroups = ref<FilterGroup[]>([
-    { match: 'and', rules: [{ column: 'genre', op: 'contains', value: '' }] },
-]);
+const showFilterBuilder = computed({
+    get: () => $1t.quickTag.value.showFilterBuilder,
+    set: (v) => { $1t.quickTag.value.showFilterBuilder = v; },
+});
+const groupCombinator = computed<'and' | 'or'>({
+    get: () => $1t.quickTag.value.groupCombinator,
+    set: (v) => { $1t.quickTag.value.groupCombinator = v; },
+});
+const filterGroups = computed<FilterGroup[]>({
+    get: () => $1t.quickTag.value.filterGroups,
+    set: (v) => { $1t.quickTag.value.filterGroups = v; },
+});
 
 const filterColumnOptions = computed(() =>
     getFilterableColumns($1t.settings.value.quickTag.extraColumns ?? [])
@@ -1732,7 +1881,7 @@ function matchRule(track: QTTrack, rule: FilterRule): boolean {
     }
 }
 
-function filterTracks() {
+function filterTracks(keepSelection = false) {
     let t = (() => {
         let tracks = $1t.quickTag.value.tracks;
 
@@ -1819,14 +1968,31 @@ function filterTracks() {
         return tracks;
     })();
 
-    // Unselect
-    if (tracks.value.length != t.length) {
+    // Unselect only when user-initiated filter changed list length, never on tab restore or streaming
+    if (!keepSelection && tracks.value.length != t.length) {
         $1t.quickTag.value.track.removeAll();
     }
     tracks.value = t;
 
-    // Fix width
-    fixTracklistWidth();
+    // Only recompute scrollWidth on explicit filter/sort/initial load, not on every streaming chunk
+    if (!keepSelection) {
+        fixTracklistWidth();
+    }
+}
+
+let streamFilterTimer: any = null;
+function scheduleStreamFilter() {
+    if ($1t.quickTag.value.loadJobs.length === 0) {
+        clearTimeout(streamFilterTimer);
+        streamFilterTimer = null;
+        filterTracks(true);
+        return;
+    }
+    if (streamFilterTimer) return;
+    streamFilterTimer = setTimeout(() => {
+        streamFilterTimer = null;
+        filterTracks(true);
+    }, 1000);
 }
 
 /// Find index of selected track in tracklist
@@ -1856,7 +2022,13 @@ function findIndex(highest: boolean = true) {
 // On scroll event
 const tracklistScrollLeft = ref(0);
 function onScroll(e: Event) {
-    tracklistScrollLeft.value = (e.target as HTMLElement)?.scrollLeft || 0;
+    const el = e.target as HTMLElement | null;
+    tracklistScrollLeft.value = el?.scrollLeft || 0;
+    if (el) {
+        const st = el.scrollTop || 0;
+        $1t.quickTag.value.scrollTop = st;
+        $1t.quickTag.value.scrollIndex = Math.floor(st / 32);
+    }
     // Fix width
     fixTracklistWidth(true);
 }
@@ -1920,9 +2092,14 @@ function generatePlaylist() {
 }
 
 // Scroll to track index
-const tracklist = ref<HTMLElement | undefined>();
+const virtualScrollRef = ref<any>(undefined);
+const tracklist = computed<HTMLElement | undefined>(() => virtualScrollRef.value?.$el as HTMLElement | undefined);
 function scrollToIndex(index: number) {
-    setVerticalScrollPosition(tracklist.value!, index * 33 - (tracklist.value!.clientHeight / 68) * 34, 250);
+    if (virtualScrollRef.value?.scrollTo) {
+        virtualScrollRef.value.scrollTo(index, 'center');
+    } else if (tracklist.value) {
+        setVerticalScrollPosition(tracklist.value, index * 32 - tracklist.value.clientHeight / 2, 250);
+    }
 }
 
 /// Update tracklist width to fit
@@ -1952,7 +2129,7 @@ window.addEventListener('panelresize', resizeListener);
 
 // Update track list
 let tracks: Ref<QTTrack[]> = ref([]);
-watch(() => $1t.quickTag.value.tracks, () => filterTracks());
+watch(() => $1t.quickTag.value.tracks.length, () => scheduleStreamFilter());
 
 /// Index of track for selection cursor
 let selectionCursor = -1;
@@ -2113,11 +2290,28 @@ onMounted(() => {
     sortOption.value = $1t.settings.value.quickTag.sortOption||'title';
     sortDescending.value = $1t.settings.value.quickTag.sortDescending === true;
 
-    // Load tracks if path available
-    $1t.loadQuickTag();
+    // Load tracks only if not already loaded for the current folder (preserves 40k+ tracks across tab switches)
+    if ($1t.settings.value.path && ($1t.quickTag.value.tracks.length === 0 || $1t.quickTag.value.loadedPath !== $1t.settings.value.path)) {
+        $1t.loadQuickTag();
+    } else if ($1t.quickTag.value.tracks.length > 0) {
+        filterTracks(true);
+        setTimeout(() => {
+            fixTracklistWidth(true);
+            const savedIdx = $1t.quickTag.value.scrollIndex;
+            if (savedIdx > 0 && virtualScrollRef.value?.scrollTo) {
+                virtualScrollRef.value.scrollTo(savedIdx, 'start');
+            } else if ($1t.quickTag.value.track.tracks.length > 0) {
+                const idx = findIndex();
+                if (idx >= 0) scrollToIndex(idx);
+            }
+        }, 80);
+    }
 });
 
 onUnmounted(() => {
+    if (tracklist.value) {
+        $1t.quickTag.value.scrollTop = tracklist.value.scrollTop;
+    }
     layoutResizeObserver?.disconnect();
     layoutResizeObserver = null;
     // Save track index if single

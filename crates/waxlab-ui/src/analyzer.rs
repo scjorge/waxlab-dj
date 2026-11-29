@@ -10,6 +10,18 @@ const SKEY_MODEL_BYTES: &[u8] = include_bytes!("../assets/skey.onnx");
 const SAMPLE_RATE: usize = 22050;
 
 static SKEY_SESSION: OnceLock<Mutex<Session>> = OnceLock::new();
+static ORT_ENV: OnceLock<ort::environment::Environment> = OnceLock::new();
+
+pub fn get_ort_env() -> Result<&'static ort::environment::Environment, Error> {
+    if let Some(env) = ORT_ENV.get() {
+        return Ok(env);
+    }
+    let env = ort::init()
+        .build()
+        .map_err(|e| anyhow!("ORT init failed: {e}"))?;
+    let _ = ORT_ENV.set(env);
+    Ok(ORT_ENV.get().unwrap())
+}
 
 fn default_true() -> bool { true }
 fn default_camelot() -> String { "camelot".to_string() }
@@ -34,6 +46,12 @@ pub struct AnalyzerConfig {
     pub dry_run: bool,
     #[serde(default = "default_true")]
     pub round_bpm: bool,
+    #[serde(default)]
+    pub analyze_similarity: bool,
+    #[serde(default)]
+    pub force_reanalyze_similarity: bool,
+    #[serde(default = "default_true")]
+    pub use_discogs_effnet: bool,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -47,6 +65,8 @@ pub struct AnalyzerFileResult {
     pub open_key: Option<String>,
     pub standard_key: Option<String>,
     pub confidence: Option<f32>,
+    pub similarity_status: Option<String>,
+    pub track_id: Option<String>,
     pub error: Option<String>,
 }
 
@@ -89,10 +109,8 @@ fn get_session() -> Result<&'static Mutex<Session>, Error> {
     if let Some(s) = SKEY_SESSION.get() {
         return Ok(s);
     }
-    let env = ort::init()
-        .build()
-        .map_err(|e| anyhow!("ORT init failed: {e}"))?;
-    let session = Session::builder(&env)
+    let env = get_ort_env()?;
+    let session = Session::builder(env)
         .map_err(|e| anyhow!("ORT builder failed: {e}"))?
         .commit_from_memory(SKEY_MODEL_BYTES)
         .map_err(|e| anyhow!("Failed loading skey.onnx: {e}"))?;
@@ -100,19 +118,57 @@ fn get_session() -> Result<&'static Mutex<Session>, Error> {
     Ok(SKEY_SESSION.get().unwrap())
 }
 
-/// Decode any audio file to 22050 Hz mono f32 PCM via ffmpeg.
+/// Decode any audio file to 22050 Hz mono f32 PCM via ffmpeg with a 35s timeout per file.
 fn decode_mono_22k(path: &Path) -> Result<Vec<f32>, Error> {
+    use std::io::Read;
+    use std::process::Stdio;
+    use std::time::{Duration, Instant};
+
     let ffmpeg = crate::find_ffmpeg().ok_or_else(|| anyhow!("ffmpeg not found"))?;
-    let out = std::process::Command::new(ffmpeg)
+    let mut child = std::process::Command::new(ffmpeg)
         .args(["-v", "error", "-i"])
         .arg(path)
         .args(["-vn", "-ac", "1", "-ar", "22050", "-f", "f32le", "pipe:1"])
-        .output()?;
-    if !out.status.success() || out.stdout.is_empty() {
-        let err = String::from_utf8_lossy(&out.stderr).trim().to_string();
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()?;
+
+    let mut stdout = child.stdout.take().ok_or_else(|| anyhow!("No ffmpeg stdout"))?;
+    let mut stderr = child.stderr.take().ok_or_else(|| anyhow!("No ffmpeg stderr"))?;
+
+    let out_handle = std::thread::spawn(move || {
+        let mut buf = Vec::new();
+        let _ = stdout.read_to_end(&mut buf);
+        buf
+    });
+    let err_handle = std::thread::spawn(move || {
+        let mut buf = Vec::new();
+        let _ = stderr.read_to_end(&mut buf);
+        buf
+    });
+
+    let deadline = Instant::now() + Duration::from_secs(35);
+    let status = loop {
+        match child.try_wait()? {
+            Some(s) => break s,
+            None => {
+                if Instant::now() >= deadline {
+                    let _ = child.kill();
+                    let _ = child.wait();
+                    return Err(anyhow!("ffmpeg decode timeout (>35s)"));
+                }
+                std::thread::sleep(Duration::from_millis(25));
+            }
+        }
+    };
+
+    let out_bytes = out_handle.join().unwrap_or_default();
+    let err_bytes = err_handle.join().unwrap_or_default();
+    if !status.success() || out_bytes.is_empty() {
+        let err = String::from_utf8_lossy(&err_bytes).trim().to_string();
         return Err(anyhow!(if err.is_empty() { "Failed decoding audio".to_string() } else { err }));
     }
-    let samples: Vec<f32> = out.stdout
+    let samples: Vec<f32> = out_bytes
         .chunks_exact(4)
         .map(|b| f32::from_le_bytes([b[0], b[1], b[2], b[3]]))
         .collect();
@@ -438,6 +494,112 @@ fn score_grid(onset: &[f32], frame_rate: f32, bpm: f32) -> f32 {
 }
 
 pub fn analyze_file(path: &Path, config: &AnalyzerConfig) -> AnalyzerFileResult {
+    let (file_size, mtime_sec) = crate::similarity::identity::get_file_stat(path);
+    let spec = crate::similarity::model_spec(config.use_discogs_effnet);
+
+    // 1. Ultra-fast O(1) skip: unchanged (path, file_size, mtime_sec) with completed embedding
+    //    Also skips when BPM/Key are enabled as long as overwrite is OFF and values already exist.
+    if config.analyze_similarity
+        && !config.force_reanalyze_similarity
+        && (!config.analyze_bpm || !config.overwrite_bpm)
+        && (!config.analyze_key || !config.overwrite_key)
+    {
+        if let Ok(Some((tid, bpm, key))) = crate::similarity::db::with_db(|db| {
+            Ok(db.try_fast_skip_unchanged(path, file_size, mtime_sec, spec))
+        }) {
+            let bpm_ok = !config.analyze_bpm || (!config.overwrite_bpm && bpm.is_some());
+            let key_ok = !config.analyze_key || (!config.overwrite_key && key.is_some());
+            if bpm_ok && key_ok {
+                return AnalyzerFileResult {
+                    path: path.to_path_buf(),
+                    state: "reused".to_string(),
+                    bpm,
+                    key,
+                    camelot: None,
+                    open_key: None,
+                    standard_key: None,
+                    confidence: None,
+                    similarity_status: Some("reused".to_string()),
+                    track_id: Some(tid),
+                    error: None,
+                };
+            }
+        }
+    }
+
+    let fast_hash_opt = if config.analyze_similarity {
+        crate::similarity::identity::compute_partial_fast_hash(path, file_size).ok()
+    } else {
+        None
+    };
+    let mut file_hash_opt: Option<String> = None;
+
+    // 2. Fast pre-decode relink: try partial fast_hash first (192 KB) before full SHA-256
+    if config.analyze_similarity
+        && !config.force_reanalyze_similarity
+        && (!config.analyze_bpm || !config.overwrite_bpm)
+        && (!config.analyze_key || !config.overwrite_key)
+    {
+        let meta = crate::similarity::identity::read_track_metadata(path, 0.0);
+        let bpm_ok = !config.analyze_bpm || (!config.overwrite_bpm && meta.bpm.is_some());
+        let key_ok = !config.analyze_key || (!config.overwrite_key && meta.key.is_some());
+        if bpm_ok && key_ok {
+            let fast_h = fast_hash_opt.as_deref().unwrap_or("");
+            if let Ok(Some(tid)) = crate::similarity::db::with_db(|db| {
+                Ok(db.try_reuse_by_fast_or_file_hash(
+                    path,
+                    fast_h,
+                    "",
+                    file_size,
+                    mtime_sec,
+                    &meta,
+                    spec,
+                ))
+            }) {
+                return AnalyzerFileResult {
+                    path: path.to_path_buf(),
+                    state: "reused".to_string(),
+                    bpm: meta.bpm,
+                    key: meta.key,
+                    camelot: None,
+                    open_key: None,
+                    standard_key: None,
+                    confidence: None,
+                    similarity_status: Some("reused".to_string()),
+                    track_id: Some(tid),
+                    error: None,
+                };
+            }
+            let fhash = crate::similarity::identity::compute_file_hash(path).ok();
+            if let Ok(Some(tid)) = crate::similarity::db::with_db(|db| {
+                Ok(db.try_reuse_by_fast_or_file_hash(
+                    path,
+                    "",
+                    fhash.as_deref().unwrap_or(""),
+                    file_size,
+                    mtime_sec,
+                    &meta,
+                    spec,
+                ))
+            }) {
+                return AnalyzerFileResult {
+                    path: path.to_path_buf(),
+                    state: "reused".to_string(),
+                    bpm: meta.bpm,
+                    key: meta.key,
+                    camelot: None,
+                    open_key: None,
+                    standard_key: None,
+                    confidence: None,
+                    similarity_status: Some("reused".to_string()),
+                    track_id: Some(tid),
+                    error: None,
+                };
+            }
+            file_hash_opt = fhash;
+        }
+    }
+
     let samples = match decode_mono_22k(path) {
         Ok(s) => s,
         Err(e) => {
@@ -450,6 +612,8 @@ pub fn analyze_file(path: &Path, config: &AnalyzerConfig) -> AnalyzerFileResult 
                 open_key: None,
                 standard_key: None,
                 confidence: None,
+                similarity_status: None,
+                track_id: None,
                 error: Some(e.to_string()),
             };
         }
@@ -491,6 +655,8 @@ pub fn analyze_file(path: &Path, config: &AnalyzerConfig) -> AnalyzerFileResult 
                     open_key: None,
                     standard_key: None,
                     confidence: None,
+                    similarity_status: None,
+                    track_id: None,
                     error: Some(e.to_string()),
                 };
             }
@@ -526,6 +692,8 @@ pub fn analyze_file(path: &Path, config: &AnalyzerConfig) -> AnalyzerFileResult 
                             open_key,
                             standard_key,
                             confidence,
+                            similarity_status: None,
+                            track_id: None,
                             error: Some(format!("Failed saving tags: {e}")),
                         };
                     }
@@ -541,21 +709,103 @@ pub fn analyze_file(path: &Path, config: &AnalyzerConfig) -> AnalyzerFileResult 
                     open_key,
                     standard_key,
                     confidence,
+                    similarity_status: None,
+                    track_id: None,
                     error: Some(format!("Failed opening tags: {e}")),
                 };
             }
         }
     }
 
+    let mut similarity_status: Option<String> = None;
+    let mut track_id: Option<String> = None;
+
+    if config.analyze_similarity {
+        let duration_sec = samples.len() as f32 / SAMPLE_RATE as f32;
+        let fhash = file_hash_opt.unwrap_or_else(|| {
+            crate::similarity::identity::compute_file_hash(path).unwrap_or_default()
+        });
+        let decoded_hash = crate::similarity::identity::compute_decoded_audio_hash(&samples);
+        let fp = crate::similarity::identity::compute_acoustic_fingerprint(&samples, SAMPLE_RATE);
+        let energy = crate::similarity::embedding::compute_energy_score(&samples);
+        let mut meta = crate::similarity::identity::read_track_metadata(path, duration_sec);
+        if bpm.is_some() {
+            meta.bpm = bpm;
+        }
+        if camelot.is_some() {
+            meta.key = camelot.clone();
+        } else if chosen_key.is_some() {
+            meta.key = chosen_key.clone();
+        }
+
+        let force = config.force_reanalyze_similarity;
+        let fast_h = fast_hash_opt.unwrap_or_default();
+        let sim_res = crate::similarity::db::with_db(|db| {
+            let (tid, has_emb) = db.resolve_identity(
+                path,
+                file_size,
+                mtime_sec,
+                &fast_h,
+                &fhash,
+                &decoded_hash,
+                &fp,
+                &meta,
+                energy,
+                spec,
+            );
+            let status = if !has_emb || force {
+                let emb = if spec.is_effnet {
+                    crate::similarity::effnet::extract_effnet_embedding(&samples, SAMPLE_RATE)?
+                } else {
+                    crate::similarity::embedding::extract_embedding(&samples, SAMPLE_RATE)
+                };
+                let emb_path = crate::similarity::embedding::save_embedding_atomic(
+                    &db.base_dir,
+                    spec.name,
+                    spec.version,
+                    &tid,
+                    &emb,
+                )?;
+                db.record_analysis(&tid, &decoded_hash, &emb_path, spec);
+                "computed".to_string()
+            } else {
+                "reused".to_string()
+            };
+            db.save_atomic()?;
+            Ok((tid, status))
+        });
+
+        match sim_res {
+            Ok((tid, status)) => {
+                track_id = Some(tid);
+                similarity_status = Some(status);
+            }
+            Err(e) => {
+                error!("Similarity analysis failed for {}: {e}", path.display());
+                similarity_status = Some(format!("failed: {e}"));
+            }
+        }
+    }
+
+    let final_state = if !config.dry_run && wrote_any {
+        "written"
+    } else if similarity_status.as_deref() == Some("reused") && !config.analyze_bpm && !config.analyze_key {
+        "reused"
+    } else {
+        "analyzed"
+    };
+
     AnalyzerFileResult {
         path: path.to_path_buf(),
-        state: if config.dry_run || !wrote_any { "analyzed".to_string() } else { "written".to_string() },
+        state: final_state.to_string(),
         bpm,
         key: chosen_key,
         camelot,
         open_key,
         standard_key,
         confidence,
+        similarity_status,
+        track_id,
         error: None,
     }
 }

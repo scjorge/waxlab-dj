@@ -23,12 +23,25 @@ use waxlab_shared::{Settings, COMMIT};
 use waxlab_playlist::{UIPlaylist, PLAYLIST_EXTENSIONS, get_files_from_playlist_file};
 
 use crate::StartContext;
-use crate::quicktag::{QuickTag, QuickTagFile, QuickTagData};
+use crate::quicktag::{QuickTag, QuickTagFile};
 use crate::tageditor::TagEditor;
 use crate::browser::{FileBrowser, FolderBrowser};
 
 static CONVERTER_STOP: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 static ANALYZER_STOP: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+struct QtLoadJobHandle {
+    path: String,
+    is_limited: bool,
+    recursive: bool,
+    paused: std::sync::Arc<std::sync::atomic::AtomicBool>,
+    cancel: std::sync::Arc<std::sync::atomic::AtomicBool>,
+}
+static QT_LOAD_JOBS: std::sync::OnceLock<std::sync::Mutex<HashMap<String, QtLoadJobHandle>>> = std::sync::OnceLock::new();
+
+fn qt_load_jobs() -> &'static std::sync::Mutex<HashMap<String, QtLoadJobHandle>> {
+    QT_LOAD_JOBS.get_or_init(|| std::sync::Mutex::new(HashMap::new()))
+}
 
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -147,6 +160,10 @@ enum Action {
     PlayerStop,
 
     QuickTagLoad { path: Option<String>, playlist: Option<UIPlaylist>, recursive: Option<bool>, separators: TagSeparators, limit: Option<bool> },
+    #[serde(rename_all = "camelCase")]
+    QuickTagLoadPause { job_id: String, paused: bool },
+    #[serde(rename_all = "camelCase")]
+    QuickTagLoadCancel { job_id: String },
     QuickTagSave { changes: TagChanges },
     QuickTagFolder { path: Option<String>, subdir: Option<String> },
 
@@ -177,6 +194,11 @@ enum Action {
 
     AnalyzerStart { config: crate::analyzer::AnalyzerConfig, #[serde(default)] files: Option<Vec<PathBuf>> },
     AnalyzerStop,
+
+    SimilarityFind { query: crate::similarity::search::SimilarityQuery },
+    SimilarityStats,
+    SimilarityRebuildIndex,
+    SimilarityPurgeMissing,
 
     YtdlpVersion,
     YtdlpUpdate,
@@ -236,15 +258,17 @@ impl TaggerConfigs {
 struct SocketContext {
     player: AudioPlayer,
     spotify: Option<Spotify>,
-    start_context: StartContext
+    start_context: StartContext,
+    bg_tx: tokio::sync::mpsc::UnboundedSender<Value>,
 } 
 
 impl SocketContext {
-    pub fn new(start_context: StartContext) -> SocketContext {
+    pub fn new(start_context: StartContext, bg_tx: tokio::sync::mpsc::UnboundedSender<Value>) -> SocketContext {
         SocketContext {
             player: AudioPlayer::new(),
             spotify: None,
-            start_context
+            start_context,
+            bg_tx,
         }
     }
 }
@@ -304,35 +328,45 @@ impl InitData {
 }
 
 pub(crate) async fn handle_ws_connection(mut websocket: WebSocket, context: StartContext) -> Result<(), Error> {
-    let mut context = SocketContext::new(context);
+    let (bg_tx, mut bg_rx) = tokio::sync::mpsc::unbounded_channel::<Value>();
+    let mut context = SocketContext::new(context, bg_tx);
     
-    while let Some(message) = websocket.recv().await {
-        match message {
-            Ok(msg) => {
-                match msg.to_text() {
-                    Ok(text) => {
-                        // Handle the WS message
-                        match handle_message(text, &mut websocket, &mut context).await {
-                            Ok(_) => {},
-                            Err(err) => {
-                                // Send error to UI
-                                error!("Websocket: {:?}, Data: {}", err, text);
-                                send_socket(&mut websocket, json!({
-                                    "action": "error",
-                                    "message": &format!("{}", err)
-                                })).await.ok();
-                            }
+    loop {
+        tokio::select! {
+            maybe_msg = websocket.recv() => {
+                let Some(message) = maybe_msg else {
+                    break;
+                };
+                match message {
+                    Ok(msg) => {
+                        match msg.to_text() {
+                            Ok(text) => {
+                                // Handle the WS message
+                                match handle_message(text, &mut websocket, &mut context).await {
+                                    Ok(_) => {},
+                                    Err(err) => {
+                                        // Send error to UI
+                                        error!("Websocket: {:?}, Data: {}", err, text);
+                                        send_socket(&mut websocket, json!({
+                                            "action": "error",
+                                            "message": &format!("{}", err)
+                                        })).await.ok();
+                                    }
+                                }
+                            },
+                            Err(e) => warn!("WebSocket Message is not text: {e}"),
                         }
-                    },
-                    Err(e) => warn!("WebSocket Message is not text: {e}"),
+                    }
+
+                    Err(e) => {
+                        warn!("WebSocket error: {e}");
+                    }
                 }
             }
-
-            Err(e) => {
-                warn!("WebSocket error: {e}");
+            Some(bg_val) = bg_rx.recv() => {
+                send_socket(&mut websocket, bg_val).await.ok();
             }
         }
-    
     }
 
     Ok(())
@@ -439,12 +473,20 @@ async fn handle_message(text: &str, websocket: &mut WebSocket, context: &mut Soc
             }
         },
         Action::ConvertAudio { path, format, delete_original } => {
+            let orig_path = path.clone();
             let result = tokio::task::spawn_blocking(move || {
                 crate::convert_audio_file(&path, &format, if delete_original { Some(true) } else { None })
             }).await.unwrap();
 
             match result {
                 Ok(output_path) => {
+                    let out_clone = output_path.clone();
+                    let _ = tokio::task::spawn_blocking(move || {
+                        let _ = crate::similarity::db::with_db(|db| {
+                            db.on_file_moved_or_converted(&orig_path, &out_clone, !delete_original);
+                            Ok(())
+                        });
+                    }).await;
                     send_socket(websocket, json!({
                         "action": "convertAudioDone",
                         "status": "ok",
@@ -501,6 +543,9 @@ async fn handle_message(text: &str, websocket: &mut WebSocket, context: &mut Soc
                     overwrite_key: false,
                     dry_run: true,
                     round_bpm: true,
+                    analyze_similarity: false,
+                    force_reanalyze_similarity: false,
+                    use_discogs_effnet: false,
                 };
                 crate::analyzer::analyze_file(&path, &cfg)
             }).await.unwrap_or_else(|e| crate::analyzer::AnalyzerFileResult {
@@ -512,6 +557,8 @@ async fn handle_message(text: &str, websocket: &mut WebSocket, context: &mut Soc
                 open_key: None,
                 standard_key: None,
                 confidence: None,
+                similarity_status: None,
+                track_id: None,
                 error: Some(e.to_string()),
             });
             send_socket(websocket, json!({
@@ -972,7 +1019,17 @@ async fn handle_message(text: &str, websocket: &mut WebSocket, context: &mut Soc
                 "path": final_path
             })).await.ok();
         },
-        Action::DeleteFiles { paths } => { trash::delete_all(&paths)?; },
+        Action::DeleteFiles { paths } => {
+            trash::delete_all(&paths)?;
+            let del_paths = paths.clone();
+            let _ = tokio::task::spawn_blocking(move || {
+                let _ = crate::similarity::db::with_db(|db| {
+                    db.on_files_deleted(&del_paths);
+                    Ok(())
+                });
+                crate::similarity::search::invalidate_vector_cache();
+            }).await;
+        },
         Action::AppSelfUpdate { url } => {
             send_socket(websocket, json!({
                 "action": "appUpdateStatus",
@@ -1116,33 +1173,35 @@ async fn handle_message(text: &str, websocket: &mut WebSocket, context: &mut Soc
 
             // Start
             let start = timestamp!();
-            send_socket(websocket, json!({
+            let tx = context.bg_tx.clone();
+            let _ = tx.send(json!({
                 "action": "startTagging",
                 "files": file_count,
                 "type": tagger_type
-            })).await.ok();
-            // Tagging (bridge crossbeam rx off the async runtime so stopTagging isn't stalled)
-            let (async_tx, mut async_rx) = tokio::sync::mpsc::unbounded_channel();
-            tokio::task::spawn_blocking(move || {
-                for status in rx {
-                    if async_tx.send(status).is_err() {
-                        break;
+            }));
+            // Tagging in background task so WebSocket stays responsive for `stopTagging`
+            tokio::spawn(async move {
+                let (async_tx, mut async_rx) = tokio::sync::mpsc::unbounded_channel();
+                tokio::task::spawn_blocking(move || {
+                    for status in rx {
+                        if async_tx.send(status).is_err() {
+                            break;
+                        }
                     }
+                });
+                while let Some(status) = async_rx.recv().await {
+                    let _ = tx.send(json!({
+                        "action": "taggingProgress",
+                        "status": status
+                    }));
                 }
+                info!("Tagging finished, took: {} seconds.", (timestamp!() - start) / 1000);
+                let _ = tx.send(json!({
+                    "action": "taggingDone",
+                    "path": folder_path,
+                    "data": *tagger_finished.lock().unwrap()
+                }));
             });
-            while let Some(status) = async_rx.recv().await {
-                send_socket(websocket, json!({
-                    "action": "taggingProgress",
-                    "status": status
-                })).await.ok();
-            }
-            info!("Tagging finished, took: {} seconds.", (timestamp!() - start) / 1000);
-            // Done
-            send_socket(websocket, json!({
-                "action": "taggingDone",
-                "path": folder_path,
-                "data": *tagger_finished.lock().unwrap()
-            })).await.ok();
         },
         Action::StopTagging => {
             waxlab_autotag::STOP_TAGGING.store(true, Ordering::SeqCst);
@@ -1154,21 +1213,23 @@ async fn handle_message(text: &str, websocket: &mut WebSocket, context: &mut Soc
                 Some(list) => Loudness::start_files(config, list),
                 None => Loudness::start(config),
             };
-            send_socket(websocket, json!({
+            let tx = context.bg_tx.clone();
+            let _ = tx.send(json!({
                 "action": "loudnessStart",
                 "files": total
-            })).await.ok();
-            // Blocking recv would stall the runtime and the `loudnessStop` message on the other socket
-            while let Ok(status) = tokio::task::block_in_place(|| rx.recv()) {
-                send_socket(websocket, json!({
-                    "action": "loudnessProgress",
-                    "status": status
-                })).await.ok();
-            }
-            send_socket(websocket, json!({
-                "action": "loudnessDone",
-                "path": path
-            })).await.ok();
+            }));
+            tokio::spawn(async move {
+                while let Ok(status) = tokio::task::block_in_place(|| rx.recv()) {
+                    let _ = tx.send(json!({
+                        "action": "loudnessProgress",
+                        "status": status
+                    }));
+                }
+                let _ = tx.send(json!({
+                    "action": "loudnessDone",
+                    "path": path
+                }));
+            });
         },
         Action::LoudnessStop => Loudness::stop(),
 
@@ -1185,49 +1246,63 @@ async fn handle_message(text: &str, websocket: &mut WebSocket, context: &mut Soc
                 }
             };
             let total = list.len();
-            send_socket(websocket, json!({
+            let tx = context.bg_tx.clone();
+            let _ = tx.send(json!({
                 "action": "converterStart",
                 "files": total
-            })).await.ok();
+            }));
 
-            for file in list {
-                if CONVERTER_STOP.load(Ordering::SeqCst) {
-                    break;
+            tokio::spawn(async move {
+                for file in list {
+                    if CONVERTER_STOP.load(Ordering::SeqCst) {
+                        break;
+                    }
+                    let cfg = config.clone();
+                    let base = base_dir.clone();
+                    let f = file.clone();
+                    let res = tokio::task::spawn_blocking(move || {
+                        crate::convert_audio_with_config(&f, &cfg, base.as_deref())
+                    }).await.unwrap_or_else(|e| Err(anyhow::anyhow!("{e}")));
+
+                    let status = match res {
+                        Ok((out, true)) => json!({
+                            "path": file,
+                            "outputPath": out,
+                            "state": "skipped"
+                        }),
+                        Ok((out, false)) => {
+                            let keep_old = config.original_action == "keep";
+                            let orig_f = file.clone();
+                            let out_f = out.clone();
+                            let _ = tokio::task::spawn_blocking(move || {
+                                let _ = crate::similarity::db::with_db(|db| {
+                                    db.on_file_moved_or_converted(&orig_f, &out_f, keep_old);
+                                    Ok(())
+                                });
+                            }).await;
+                            json!({
+                                "path": file,
+                                "outputPath": out,
+                                "state": "done"
+                            })
+                        },
+                        Err(e) => json!({
+                            "path": file,
+                            "state": "failed",
+                            "error": e.to_string()
+                        }),
+                    };
+                    let _ = tx.send(json!({
+                        "action": "converterProgress",
+                        "status": status
+                    }));
                 }
-                let cfg = config.clone();
-                let base = base_dir.clone();
-                let f = file.clone();
-                let res = tokio::task::spawn_blocking(move || {
-                    crate::convert_audio_with_config(&f, &cfg, base.as_deref())
-                }).await.unwrap_or_else(|e| Err(anyhow::anyhow!("{e}")));
 
-                let status = match res {
-                    Ok((out, true)) => json!({
-                        "path": file,
-                        "outputPath": out,
-                        "state": "skipped"
-                    }),
-                    Ok((out, false)) => json!({
-                        "path": file,
-                        "outputPath": out,
-                        "state": "done"
-                    }),
-                    Err(e) => json!({
-                        "path": file,
-                        "state": "failed",
-                        "error": e.to_string()
-                    }),
-                };
-                send_socket(websocket, json!({
-                    "action": "converterProgress",
-                    "status": status
-                })).await.ok();
-            }
-
-            send_socket(websocket, json!({
-                "action": "converterDone",
-                "stopped": CONVERTER_STOP.load(Ordering::SeqCst)
-            })).await.ok();
+                let _ = tx.send(json!({
+                    "action": "converterDone",
+                    "stopped": CONVERTER_STOP.load(Ordering::SeqCst)
+                }));
+            });
         },
         Action::ConverterStop => {
             CONVERTER_STOP.store(true, std::sync::atomic::Ordering::SeqCst);
@@ -1245,43 +1320,157 @@ async fn handle_message(text: &str, websocket: &mut WebSocket, context: &mut Soc
                 }
             };
             let total = list.len();
-            send_socket(websocket, json!({
+            let tx = context.bg_tx.clone();
+            let _ = tx.send(json!({
                 "action": "analyzerStart",
                 "files": total
-            })).await.ok();
+            }));
 
-            for file in list {
-                if ANALYZER_STOP.load(Ordering::SeqCst) {
-                    break;
+            tokio::spawn(async move {
+                // Prevent macOS idle sleep during long batch analysis (400GB+ HDDs)
+                #[cfg(target_os = "macos")]
+                let mut sleep_guard = std::process::Command::new("caffeinate")
+                    .args(["-i", "-w", &std::process::id().to_string()])
+                    .spawn()
+                    .ok();
+
+                let workers = std::thread::available_parallelism()
+                    .map(|n| n.get().clamp(2, 4))
+                    .unwrap_or(4);
+                let mut iter = list.into_iter();
+                let mut set = tokio::task::JoinSet::new();
+
+                for _ in 0..workers {
+                    if ANALYZER_STOP.load(Ordering::SeqCst) {
+                        break;
+                    }
+                    if let Some(file) = iter.next() {
+                        let cfg = config.clone();
+                        set.spawn_blocking(move || crate::analyzer::analyze_file(&file, &cfg));
+                    }
                 }
-                let cfg = config.clone();
-                let f = file.clone();
-                let status = tokio::task::spawn_blocking(move || {
-                    crate::analyzer::analyze_file(&f, &cfg)
-                }).await.unwrap_or_else(|e| crate::analyzer::AnalyzerFileResult {
-                    path: file,
-                    state: "failed".to_string(),
-                    bpm: None,
-                    key: None,
-                    camelot: None,
-                    open_key: None,
-                    standard_key: None,
-                    confidence: None,
-                    error: Some(e.to_string()),
-                });
-                send_socket(websocket, json!({
-                    "action": "analyzerProgress",
-                    "status": status
-                })).await.ok();
-            }
 
-            send_socket(websocket, json!({
-                "action": "analyzerDone",
-                "stopped": ANALYZER_STOP.load(Ordering::SeqCst)
-            })).await.ok();
+                let mut disconnected = false;
+                while let Some(res) = set.join_next().await {
+                    if let Ok(status) = res {
+                        let _ = tx.send(json!({
+                            "action": "analyzerProgress",
+                            "status": status
+                        }));
+                    }
+                    if let Some(ref root) = config.path {
+                        if !root.exists() {
+                            disconnected = true;
+                            ANALYZER_STOP.store(true, Ordering::SeqCst);
+                        }
+                    }
+                    if !ANALYZER_STOP.load(Ordering::SeqCst) {
+                        if let Some(file) = iter.next() {
+                            let cfg = config.clone();
+                            set.spawn_blocking(move || crate::analyzer::analyze_file(&file, &cfg));
+                        }
+                    }
+                }
+
+                if config.analyze_similarity {
+                    let _ = tokio::task::spawn_blocking(crate::similarity::search::rebuild_index).await;
+                }
+
+                #[cfg(target_os = "macos")]
+                if let Some(ref mut child) = sleep_guard {
+                    let _ = child.kill();
+                    let _ = child.wait();
+                }
+
+                let _ = tx.send(json!({
+                    "action": "analyzerDone",
+                    "stopped": ANALYZER_STOP.load(Ordering::SeqCst),
+                    "disconnected": disconnected,
+                }));
+            });
         },
         Action::AnalyzerStop => {
             ANALYZER_STOP.store(true, std::sync::atomic::Ordering::SeqCst);
+        },
+
+        Action::SimilarityFind { query } => {
+            let res = tokio::task::spawn_blocking(move || {
+                crate::similarity::search::find_similar(query)
+            }).await?;
+            match res {
+                Ok(data) => {
+                    send_socket(websocket, json!({
+                        "action": "similarityResults",
+                        "ok": true,
+                        "data": data
+                    })).await.ok();
+                },
+                Err(e) => {
+                    send_socket(websocket, json!({
+                        "action": "similarityResults",
+                        "ok": false,
+                        "error": e.to_string()
+                    })).await.ok();
+                }
+            }
+        },
+        Action::SimilarityStats => {
+            let res = tokio::task::spawn_blocking(crate::similarity::search::get_stats).await?;
+            match res {
+                Ok(stats) => {
+                    send_socket(websocket, json!({
+                        "action": "similarityStats",
+                        "ok": true,
+                        "stats": stats
+                    })).await.ok();
+                },
+                Err(e) => {
+                    send_socket(websocket, json!({
+                        "action": "similarityStats",
+                        "ok": false,
+                        "error": e.to_string()
+                    })).await.ok();
+                }
+            }
+        },
+        Action::SimilarityRebuildIndex => {
+            let res = tokio::task::spawn_blocking(crate::similarity::search::rebuild_index).await?;
+            match res {
+                Ok(stats) => {
+                    send_socket(websocket, json!({
+                        "action": "similarityStats",
+                        "ok": true,
+                        "stats": stats
+                    })).await.ok();
+                },
+                Err(e) => {
+                    send_socket(websocket, json!({
+                        "action": "similarityStats",
+                        "ok": false,
+                        "error": e.to_string()
+                    })).await.ok();
+                }
+            }
+        },
+        Action::SimilarityPurgeMissing => {
+            let res = tokio::task::spawn_blocking(crate::similarity::search::purge_missing).await?;
+            match res {
+                Ok((purged, stats)) => {
+                    send_socket(websocket, json!({
+                        "action": "similarityPurged",
+                        "ok": true,
+                        "purged": purged,
+                        "stats": stats
+                    })).await.ok();
+                },
+                Err(e) => {
+                    send_socket(websocket, json!({
+                        "action": "similarityPurged",
+                        "ok": false,
+                        "error": e.to_string()
+                    })).await.ok();
+                }
+            }
         },
 
         // Stream platforms, API calls are blocking. Errors are sent as `streamError` so the UI can recover.
@@ -1502,37 +1691,303 @@ async fn handle_message(text: &str, websocket: &mut WebSocket, context: &mut Soc
         Action::PlayerStop => context.player.stop(),
         // Load quicktag files or playlist
         Action::QuickTagLoad { path, playlist, recursive, separators, limit } => {
-            let mut data = QuickTagData::default();
-            // Playlist
-            if let Some(playlist) = playlist {
-                data = QuickTag::load_files_playlist(&playlist, &separators)?;
+            use std::sync::atomic::{AtomicBool, Ordering};
+            use std::sync::Arc;
+
+            let job_id = uuid::Uuid::new_v4().to_string();
+            let job_path = path.clone().unwrap_or_else(|| "Playlist".to_string());
+            let is_recursive = recursive.unwrap_or(false);
+            let is_limited = limit == Some(true);
+            let paused_flag = Arc::new(AtomicBool::new(false));
+            let cancel_flag = Arc::new(AtomicBool::new(false));
+            let mut covered_by_parent: Option<String> = None;
+            if let Ok(mut map) = qt_load_jobs().lock() {
+                // Cancel duplicate job on the same path (unless an active full job is already running
+                // and the user just returned to browse the initial 300), or cancel covered child jobs.
+                let new_p = Path::new(&job_path);
+                for existing in map.values() {
+                    let same_path = existing.path == job_path;
+                    let keep_existing_full = same_path && is_limited && !existing.is_limited;
+                    let covered_child = !is_limited && is_recursive && Path::new(&existing.path).starts_with(new_p);
+                    if !same_path && !existing.is_limited && existing.recursive && new_p.starts_with(Path::new(&existing.path)) {
+                        covered_by_parent = Some(existing.path.clone());
+                    }
+                    if (same_path && !keep_existing_full) || covered_child {
+                        existing.cancel.store(true, Ordering::SeqCst);
+                        existing.paused.store(false, Ordering::SeqCst);
+                    }
+                }
+                map.insert(job_id.clone(), QtLoadJobHandle {
+                    path: job_path.clone(),
+                    is_limited,
+                    recursive: is_recursive,
+                    paused: paused_flag.clone(),
+                    cancel: cancel_flag.clone(),
+                });
             }
-            // Path
-            if let Some(path) = path {
-                if PLAYLIST_EXTENSIONS.iter().any(|e| path.to_lowercase().ends_with(e)) {
-                    data = QuickTag::load_files(get_files_from_playlist_file(&path)?, &separators)?;
-                } else {
-                    data = QuickTag::load_files_path(
-                        &path, 
-                        recursive.unwrap_or(false), 
-                        &separators, 
-                        0, 
-                        limit.map(|l| l.then_some(500)).flatten().unwrap_or(usize::MAX)
-                    )?;
+
+            let tx = context.bg_tx.clone();
+            if let Some(parent_path) = covered_by_parent {
+                let _ = tx.send(json!({
+                    "action": "quickTagCoveredByParent",
+                    "parentPath": parent_path,
+                    "childPath": job_path,
+                }));
+                if !is_limited {
+                    if let Ok(mut map) = qt_load_jobs().lock() {
+                        map.remove(&job_id);
+                    }
+                    return Ok(());
                 }
             }
-            send_socket(websocket, json!({
-                "action": "quickTagLoad",
-                "data": data
-            })).await.ok();
+            tokio::spawn(async move {
+                let is_folder = playlist.is_none()
+                    && path.as_ref().map(|p| !PLAYLIST_EXTENSIONS.iter().any(|e| p.to_lowercase().ends_with(e))).unwrap_or(false);
+
+                // Phase 1: Serve already-cached tracks from SQLite qt_cache immediately (< 50ms)
+                let mut already_sent_paths = std::collections::HashSet::<String>::new();
+                if is_folder {
+                    if let Some(ref p_str) = path {
+                        let p_clone = p_str.clone();
+                        let max_cached = if is_limited { Some(300) } else { None };
+                        let cached_rows = tokio::task::spawn_blocking(move || {
+                            crate::similarity::db::with_db(|db| {
+                                Ok(db.qt_cache_list_by_folder(&p_clone, is_recursive, max_cached))
+                            })
+                            .unwrap_or_default()
+                        })
+                        .await
+                        .unwrap_or_default();
+
+                        if is_limited && cached_rows.len() >= 300 {
+                            let files_out: Vec<QuickTagFile> = cached_rows
+                                .into_iter()
+                                .filter_map(|(_, j)| serde_json::from_str::<QuickTagFile>(&j).ok())
+                                .collect();
+                            if let Ok(mut map) = qt_load_jobs().lock() { map.remove(&job_id); }
+                            let _ = tx.send(json!({
+                                "action": "quickTagLoad",
+                                "path": job_path,
+                                "data": { "files": files_out, "failed": [] }
+                            }));
+                            return;
+                        }
+
+                        if !is_limited && !cached_rows.is_empty() {
+                            let cached_total = cached_rows.len();
+                            let _ = tx.send(json!({
+                                "action": "quickTagLoadStart",
+                                "jobId": job_id,
+                                "path": job_path,
+                                "total": cached_total
+                            }));
+                            let mut sent = 0usize;
+                            for chunk in cached_rows.chunks(500) {
+                                while paused_flag.load(Ordering::SeqCst) && !cancel_flag.load(Ordering::SeqCst) {
+                                    tokio::time::sleep(std::time::Duration::from_millis(80)).await;
+                                }
+                                if cancel_flag.load(Ordering::SeqCst) {
+                                    if let Ok(mut map) = qt_load_jobs().lock() { map.remove(&job_id); }
+                                    let _ = tx.send(json!({
+                                        "action": "quickTagLoadDone",
+                                        "jobId": job_id,
+                                        "path": job_path,
+                                        "total": sent,
+                                        "cancelled": true,
+                                    }));
+                                    return;
+                                }
+                                let mut files_out = Vec::with_capacity(chunk.len());
+                                for (cp, cj) in chunk {
+                                    already_sent_paths.insert(cp.clone());
+                                    if let Ok(qt) = serde_json::from_str::<QuickTagFile>(cj) {
+                                        files_out.push(qt);
+                                    }
+                                }
+                                sent += files_out.len();
+                                let _ = tx.send(json!({
+                                    "action": "quickTagLoadChunk",
+                                    "jobId": job_id,
+                                    "path": job_path,
+                                    "data": { "files": files_out, "failed": [] },
+                                    "loaded": sent,
+                                    "total": cached_total,
+                                }));
+                            }
+                        }
+                    }
+                }
+
+                // Phase 2: Walk disk for uncached / newly added files
+                let path_for_collect = path.clone();
+                let collected = tokio::task::spawn_blocking(move || -> Result<Vec<PathBuf>, Error> {
+                    if let Some(playlist) = playlist {
+                        return playlist.get_files();
+                    }
+                    if let Some(path) = path_for_collect {
+                        if PLAYLIST_EXTENSIONS.iter().any(|e| path.to_lowercase().ends_with(e)) {
+                            return get_files_from_playlist_file(&path);
+                        }
+                        let max_files = if limit == Some(true) { Some(300) } else { None };
+                        let files = QuickTag::collect_folder_files(&path, recursive.unwrap_or(false), max_files)?;
+                        return Ok(files);
+                    }
+                    Ok(Vec::new())
+                }).await;
+
+                let mut files = match collected {
+                    Ok(Ok(f)) => f,
+                    Ok(Err(e)) => {
+                        if let Ok(mut map) = qt_load_jobs().lock() { map.remove(&job_id); }
+                        let _ = tx.send(json!({ "action": "error", "message": e.to_string() }));
+                        return;
+                    }
+                    Err(e) => {
+                        if let Ok(mut map) = qt_load_jobs().lock() { map.remove(&job_id); }
+                        let _ = tx.send(json!({ "action": "error", "message": e.to_string() }));
+                        return;
+                    }
+                };
+
+                let had_cached_stream = !already_sent_paths.is_empty();
+                if had_cached_stream {
+                    files.retain(|p| !already_sent_paths.contains(&p.to_string_lossy().to_string()));
+                    if files.is_empty() {
+                        if let Ok(mut map) = qt_load_jobs().lock() { map.remove(&job_id); }
+                        let _ = tx.send(json!({
+                            "action": "quickTagLoadDone",
+                            "jobId": job_id,
+                            "path": job_path,
+                            "total": already_sent_paths.len(),
+                            "cancelled": false
+                        }));
+                        return;
+                    }
+                }
+
+                let total = already_sent_paths.len() + files.len();
+                if !had_cached_stream && total <= 300 {
+                    let res = tokio::task::spawn_blocking(move || QuickTag::load_files(files, &separators)).await;
+                    if let Ok(mut map) = qt_load_jobs().lock() { map.remove(&job_id); }
+                    match res {
+                        Ok(Ok(data)) => {
+                            let _ = tx.send(json!({
+                                "action": "quickTagLoad",
+                                "path": job_path,
+                                "data": data
+                            }));
+                        }
+                        Ok(Err(e)) => {
+                            let _ = tx.send(json!({ "action": "error", "message": e.to_string() }));
+                        }
+                        Err(e) => {
+                            let _ = tx.send(json!({ "action": "error", "message": e.to_string() }));
+                        }
+                    }
+                    return;
+                }
+
+                if !had_cached_stream {
+                    let _ = tx.send(json!({
+                        "action": "quickTagLoadStart",
+                        "jobId": job_id,
+                        "path": job_path,
+                        "total": total
+                    }));
+                }
+                let mut loaded = already_sent_paths.len();
+                let mut chunk_iter: Vec<&[PathBuf]> = Vec::new();
+                if had_cached_stream {
+                    chunk_iter.extend(files.chunks(500));
+                } else {
+                    let (first_chunk, rest) = files.split_at(300.min(files.len()));
+                    chunk_iter.push(first_chunk);
+                    chunk_iter.extend(rest.chunks(500));
+                }
+
+                for chunk in chunk_iter {
+                    while paused_flag.load(Ordering::SeqCst) && !cancel_flag.load(Ordering::SeqCst) {
+                        tokio::time::sleep(std::time::Duration::from_millis(80)).await;
+                    }
+                    if job_path != "Playlist" && !Path::new(&job_path).exists() {
+                        if let Ok(mut map) = qt_load_jobs().lock() { map.remove(&job_id); }
+                        let _ = tx.send(json!({
+                            "action": "quickTagLoadDone",
+                            "jobId": job_id,
+                            "path": job_path,
+                            "total": loaded,
+                            "cancelled": true,
+                            "disconnected": true,
+                        }));
+                        return;
+                    }
+                    if cancel_flag.load(Ordering::SeqCst) {
+                        if let Ok(mut map) = qt_load_jobs().lock() { map.remove(&job_id); }
+                        let _ = tx.send(json!({
+                            "action": "quickTagLoadDone",
+                            "jobId": job_id,
+                            "path": job_path,
+                            "total": loaded,
+                            "cancelled": true,
+                        }));
+                        return;
+                    }
+
+                    let chunk_vec = chunk.to_vec();
+                    let sep = separators.clone();
+                    let chunk_len = chunk_vec.len();
+                    if let Ok(Ok(data)) = tokio::task::spawn_blocking(move || QuickTag::load_files(chunk_vec, &sep)).await {
+                        loaded += chunk_len;
+                        let _ = tx.send(json!({
+                            "action": "quickTagLoadChunk",
+                            "jobId": job_id,
+                            "path": job_path,
+                            "data": data,
+                            "loaded": loaded,
+                            "total": total,
+                        }));
+                    }
+                }
+                if let Ok(mut map) = qt_load_jobs().lock() { map.remove(&job_id); }
+                let _ = tx.send(json!({
+                    "action": "quickTagLoadDone",
+                    "jobId": job_id,
+                    "path": job_path,
+                    "total": total,
+                    "cancelled": false
+                }));
+            });
+        },
+        Action::QuickTagLoadPause { job_id, paused } => {
+            if let Ok(map) = qt_load_jobs().lock() {
+                if let Some(handle) = map.get(&job_id) {
+                    handle.paused.store(paused, std::sync::atomic::Ordering::SeqCst);
+                }
+            }
+        },
+        Action::QuickTagLoadCancel { job_id } => {
+            if let Ok(map) = qt_load_jobs().lock() {
+                if let Some(handle) = map.get(&job_id) {
+                    handle.cancel.store(true, std::sync::atomic::Ordering::SeqCst);
+                    handle.paused.store(false, std::sync::atomic::Ordering::SeqCst);
+                }
+            }
         },
         // Save quicktag changes
         Action::QuickTagSave { changes } => {
             let tag = changes.commit()?;
+            let qt_file = QuickTagFile::from_tag(&changes.path, &tag)?;
+            let p_sync = changes.path.clone();
+            let _ = tokio::task::spawn_blocking(move || {
+                let _ = crate::similarity::db::with_db(|db| {
+                    db.on_track_tags_updated(&p_sync);
+                    Ok(())
+                });
+            }).await;
             send_socket(websocket, json!({
                 "action": "quickTagSaved",
                 "path": &changes.path,
-                "file": QuickTagFile::from_tag(&changes.path, &tag)?
+                "file": qt_file
             })).await.ok();
         },
         // List dir
@@ -1647,6 +2102,18 @@ async fn handle_message(text: &str, websocket: &mut WebSocket, context: &mut Soc
                 }
             };
             renamer.rename(&files, &config)?;
+            let copied = config.copy;
+            let moved_pairs = files;
+            let _ = tokio::task::spawn_blocking(move || {
+                let _ = crate::similarity::db::with_db(|db| {
+                    for (from, to) in &moved_pairs {
+                        if to.exists() {
+                            db.on_file_moved_or_converted(from, to, copied);
+                        }
+                    }
+                    Ok(())
+                });
+            }).await;
             send_socket(websocket, json!({
                 "action": "renamerDone",
             })).await.ok();

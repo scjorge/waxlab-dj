@@ -174,9 +174,9 @@
 
         <!-- Key Transpose & Camelot Wheel Selector (Fixed Width) -->
         <div class='row items-center no-wrap dj-pill-group' style='gap: 2px; padding: 2px 6px;'>
-            <div class='column items-center cursor-pointer' style='width: 68px;' title='Clique para alterar a tonalidade'>
+            <div class='column items-center cursor-pointer' style='width: 92px;' title='Clique para alterar a tonalidade'>
                 <div class='text-grey-6' style='font-size: 9px; line-height: 10px;'>KEY</div>
-                <div class='text-caption text-bold monospace ellipsis' style='line-height: 15px; max-width: 68px; white-space: nowrap;' :style='displayedKey ? keyColor(displayedKey) : { color: "#e5e7eb" }'>
+                <div class='text-caption text-bold monospace ellipsis' style='line-height: 15px; max-width: 92px; white-space: nowrap;' :style='displayedKey ? keyColor(displayedKey) : { color: "#e5e7eb" }'>
                     {{ displayedKeyLabel || '--' }}
                 </div>
                 <CamelotWheelMenu

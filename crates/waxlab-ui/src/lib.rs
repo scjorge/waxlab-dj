@@ -26,6 +26,7 @@ pub mod browser;
 pub mod quicktag;
 pub mod tageditor;
 pub mod analyzer;
+pub mod similarity;
 
 static CLIENT_DIR: Dir<'_> = include_dir!("$CARGO_MANIFEST_DIR/../../client/dist");
 
@@ -249,6 +250,16 @@ fn format_ffmpeg_args(format: &str) -> Result<(&'static str, Vec<&'static str>),
     }
 }
 
+pub(crate) fn is_hidden_or_system_entry(entry: &walkdir::DirEntry) -> bool {
+    if entry.depth() == 0 {
+        return false;
+    }
+    let name = entry.file_name().to_string_lossy();
+    name.starts_with('.')
+        || name.eq_ignore_ascii_case("$RECYCLE.BIN")
+        || name.eq_ignore_ascii_case("System Volume Information")
+}
+
 pub(crate) fn collect_converter_files(path: &std::path::Path, subfolders: bool) -> Vec<std::path::PathBuf> {
     const EXTS: &[&str] = &["mp3", "flac", "wav", "aiff", "aif", "m4a", "mp4", "ogg", "opus", "aac", "wma"];
     let mut files = Vec::new();
@@ -257,7 +268,11 @@ pub(crate) fn collect_converter_files(path: &std::path::Path, subfolders: bool) 
     } else {
         walkdir::WalkDir::new(path).max_depth(1)
     };
-    for entry in walker.into_iter().filter_map(|e| e.ok()) {
+    for entry in walker
+        .into_iter()
+        .filter_entry(|e| !is_hidden_or_system_entry(e))
+        .filter_map(|e| e.ok())
+    {
         if entry.file_type().is_file() {
             if let Some(ext) = entry.path().extension().and_then(|e| e.to_str()) {
                 if EXTS.iter().any(|x| x.eq_ignore_ascii_case(ext)) {
