@@ -268,11 +268,15 @@ async function checkUpdates() {
     };
     $q.notify({
         message: `${t('app.newUpdate')} (${release.tag_name})`,
+        icon: 'mdi-update',
+        color: 'dark',
+        textColor: 'white',
         timeout: 10000,
         progress: true,
         actions: [
             {
-                label: "Show",
+                label: 'Show',
+                color: 'primary',
                 handler: () => {
                     updateDialog.value = true;
                 },

@@ -287,6 +287,7 @@ class OneTagger {
                 break;
             // Browser folder
             case 'quickTagFolder':
+            case 'externalStorages':
                 this.onQuickTagBrowserEvent(json);
                 break;
             // Spotify

@@ -336,11 +336,6 @@
                     :label='t("settings.gen.id3v24")'
                     class='checkbox'
                 ></q-checkbox><br>
-                <q-checkbox
-                    v-model='$1t.settings.value.externalAudioPlayer'
-                    :label='t("settings.gen.externalPlayer")'
-                    class='checkbox'
-                ></q-checkbox><br>
             </div>
             </div>
 

@@ -144,12 +144,6 @@ class Player {
         // Only one audio at a time
         $1t.onLocalAudioPlay();
 
-        // External
-        if ($1t.settings.value.externalAudioPlayer) {
-            $1t.send('openFile', { path: this.path });
-            return;
-        }
-
         // DJ WebAudio engine
         if (this._djEngine) {
             this._djEngine.play();

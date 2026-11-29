@@ -39,90 +39,135 @@
         ></q-checkbox>
     </div>
 
-    <!-- Acesso rápido (Sistema), OneTagger & Favoritos -->
+    <!-- Acesso rápido (Sistema), OneTagger, Armazenamento Externo & Favoritos -->
     <div class='q-mb-sm'>
+        <!-- Quick Access -->
         <div class='q-mb-xs'>
-            <div class='text-caption text-grey-6 text-uppercase q-mb-xs'>{{ t('explorer.quickAccess') }}</div>
-            <div
-                class='clickable te-file row items-center no-wrap'
-                :class='{"text-primary text-weight-bold qt-folder-selected": systemDirs.music && isSelected(systemDirs.music), "text-grey-4": !(systemDirs.music && isSelected(systemDirs.music))}'
-                @click='systemDirs.music ? openFolder(systemDirs.music) : openMusicFolder()'
-            >
-                <q-icon size='xs' class='q-mr-sm text-primary' name='mdi-folder-music'></q-icon>
-                <span class='text-caption ellipsis'>{{ t('explorer.music') }}</span>
-                <q-tooltip>{{systemDirs.music || t('explorer.musicTooltip')}}</q-tooltip>
+            <div class='qt-sec-header row items-center justify-between text-caption text-grey-6 text-uppercase q-mb-xs clickable' @click='toggleSection("quickAccess")'>
+                <span>{{ t('explorer.quickAccess') }}</span>
+                <q-icon :name='sections.quickAccess ? "mdi-chevron-down" : "mdi-chevron-right"' size='15px' />
             </div>
-            <div
-                v-if='systemDirs.downloads'
-                class='clickable te-file row items-center no-wrap'
-                :class='{"text-primary text-weight-bold qt-folder-selected": isSelected(systemDirs.downloads), "text-grey-4": !isSelected(systemDirs.downloads)}'
-                @click='openFolder(systemDirs.downloads)'
-            >
-                <q-icon size='xs' class='q-mr-sm text-primary' name='mdi-download'></q-icon>
-                <span class='text-caption ellipsis'>{{ t('explorer.downloads') }}</span>
-                <q-tooltip>{{systemDirs.downloads}}</q-tooltip>
-            </div>
-            <div
-                v-if='systemDirs.documents'
-                class='clickable te-file row items-center no-wrap'
-                :class='{"text-primary text-weight-bold qt-folder-selected": isSelected(systemDirs.documents), "text-grey-4": !isSelected(systemDirs.documents)}'
-                @click='openFolder(systemDirs.documents)'
-            >
-                <q-icon size='xs' class='q-mr-sm text-primary' name='mdi-file-document-outline'></q-icon>
-                <span class='text-caption ellipsis'>{{ t('explorer.documents') }}</span>
-                <q-tooltip>{{systemDirs.documents}}</q-tooltip>
-            </div>
-            <div
-                v-if='systemDirs.desktop'
-                class='clickable te-file row items-center no-wrap'
-                :class='{"text-primary text-weight-bold qt-folder-selected": isSelected(systemDirs.desktop), "text-grey-4": !isSelected(systemDirs.desktop)}'
-                @click='openFolder(systemDirs.desktop)'
-            >
-                <q-icon size='xs' class='q-mr-sm text-primary' name='mdi-monitor'></q-icon>
-                <span class='text-caption ellipsis'>{{ t('explorer.desktop') }}</span>
-                <q-tooltip>{{systemDirs.desktop}}</q-tooltip>
+            <div v-show='sections.quickAccess'>
+                <div
+                    class='clickable te-file row items-center no-wrap'
+                    :class='{"text-primary text-weight-bold qt-folder-selected": systemDirs.music && isSelected(systemDirs.music), "text-grey-4": !(systemDirs.music && isSelected(systemDirs.music))}'
+                    @click='systemDirs.music ? openFolder(systemDirs.music) : openMusicFolder()'
+                >
+                    <q-icon size='xs' class='q-mr-sm text-primary' name='mdi-folder-music'></q-icon>
+                    <span class='text-caption ellipsis'>{{ t('explorer.music') }}</span>
+                    <q-tooltip>{{systemDirs.music || t('explorer.musicTooltip')}}</q-tooltip>
+                </div>
+                <div
+                    v-if='systemDirs.downloads'
+                    class='clickable te-file row items-center no-wrap'
+                    :class='{"text-primary text-weight-bold qt-folder-selected": isSelected(systemDirs.downloads), "text-grey-4": !isSelected(systemDirs.downloads)}'
+                    @click='openFolder(systemDirs.downloads)'
+                >
+                    <q-icon size='xs' class='q-mr-sm text-primary' name='mdi-download'></q-icon>
+                    <span class='text-caption ellipsis'>{{ t('explorer.downloads') }}</span>
+                    <q-tooltip>{{systemDirs.downloads}}</q-tooltip>
+                </div>
+                <div
+                    v-if='systemDirs.documents'
+                    class='clickable te-file row items-center no-wrap'
+                    :class='{"text-primary text-weight-bold qt-folder-selected": isSelected(systemDirs.documents), "text-grey-4": !isSelected(systemDirs.documents)}'
+                    @click='openFolder(systemDirs.documents)'
+                >
+                    <q-icon size='xs' class='q-mr-sm text-primary' name='mdi-file-document-outline'></q-icon>
+                    <span class='text-caption ellipsis'>{{ t('explorer.documents') }}</span>
+                    <q-tooltip>{{systemDirs.documents}}</q-tooltip>
+                </div>
+                <div
+                    v-if='systemDirs.desktop'
+                    class='clickable te-file row items-center no-wrap'
+                    :class='{"text-primary text-weight-bold qt-folder-selected": isSelected(systemDirs.desktop), "text-grey-4": !isSelected(systemDirs.desktop)}'
+                    @click='openFolder(systemDirs.desktop)'
+                >
+                    <q-icon size='xs' class='q-mr-sm text-primary' name='mdi-monitor'></q-icon>
+                    <span class='text-caption ellipsis'>{{ t('explorer.desktop') }}</span>
+                    <q-tooltip>{{systemDirs.desktop}}</q-tooltip>
+                </div>
             </div>
         </div>
 
+        <!-- OneTagger / WaxLab Downloads -->
         <div class='q-mt-xs q-mb-xs' v-if='oneTaggerDownloadDir'>
-            <div class='text-caption text-grey-6 text-uppercase q-mb-xs'>{{ t('explorer.oneTagger') }}</div>
-            <div
-                class='clickable te-file row items-center no-wrap'
-                :class='{"text-primary text-weight-bold qt-folder-selected": isSelected(oneTaggerDownloadDir), "text-grey-4": !isSelected(oneTaggerDownloadDir)}'
-                @click='openFolder(oneTaggerDownloadDir)'
-            >
-                <q-icon size='xs' class='q-mr-sm text-primary' name='mdi-folder-download'></q-icon>
-                <span class='text-caption ellipsis'>{{ t('explorer.downloads') }}</span>
-                <q-tooltip>{{oneTaggerDownloadDir}}</q-tooltip>
+            <div class='qt-sec-header row items-center justify-between text-caption text-grey-6 text-uppercase q-mb-xs clickable' @click='toggleSection("oneTagger")'>
+                <span>{{ t('explorer.oneTagger') }}</span>
+                <q-icon :name='sections.oneTagger ? "mdi-chevron-down" : "mdi-chevron-right"' size='15px' />
+            </div>
+            <div v-show='sections.oneTagger'>
+                <div
+                    class='clickable te-file row items-center no-wrap'
+                    :class='{"text-primary text-weight-bold qt-folder-selected": isSelected(oneTaggerDownloadDir), "text-grey-4": !isSelected(oneTaggerDownloadDir)}'
+                    @click='openFolder(oneTaggerDownloadDir)'
+                >
+                    <q-icon size='xs' class='q-mr-sm text-primary' name='mdi-folder-download'></q-icon>
+                    <span class='text-caption ellipsis'>{{ t('explorer.downloads') }}</span>
+                    <q-tooltip>{{oneTaggerDownloadDir}}</q-tooltip>
+                </div>
             </div>
         </div>
 
+        <!-- External Storage (USB / External Drives) -->
+        <div class='q-mt-xs q-mb-xs'>
+            <div class='qt-sec-header row items-center justify-between text-caption text-grey-6 text-uppercase q-mb-xs clickable' @click='toggleSection("external")'>
+                <span>{{ t('explorer.externalStorage') }}</span>
+                <div class='row items-center no-wrap' style='gap: 2px;'>
+                    <q-btn flat round dense size='xs' icon='mdi-refresh' color='grey-6' @click.stop='refreshExternalStorages'>
+                        <q-tooltip>{{ t('explorer.refreshStorages') }}</q-tooltip>
+                    </q-btn>
+                    <q-icon :name='sections.external ? "mdi-chevron-down" : "mdi-chevron-right"' size='15px' />
+                </div>
+            </div>
+            <div v-show='sections.external'>
+                <div v-if='externalStorages.length === 0' class='text-caption text-grey-7 q-mb-xs'>
+                    {{ t('explorer.externalEmpty') }}
+                </div>
+                <div
+                    v-for='st in externalStorages'
+                    :key='st.path'
+                    class='clickable te-file row items-center no-wrap'
+                    :class='{"text-primary text-weight-bold qt-folder-selected": isSelected(st.path), "text-grey-4": !isSelected(st.path)}'
+                    @click='openFolder(st.path)'
+                >
+                    <q-icon size='xs' class='q-mr-sm text-primary' name='mdi-usb-flash-drive'></q-icon>
+                    <span class='text-caption ellipsis'>{{st.name}}</span>
+                    <q-tooltip>{{st.path}}</q-tooltip>
+                </div>
+            </div>
+        </div>
+
+        <!-- Favorites -->
         <div class='q-mt-xs'>
-            <div class='row items-center justify-between text-caption text-grey-6 text-uppercase q-mb-xs'>
+            <div class='qt-sec-header row items-center justify-between text-caption text-grey-6 text-uppercase q-mb-xs clickable' @click='toggleSection("favorites")'>
                 <span>{{ t('explorer.favorites') }}</span>
+                <q-icon :name='sections.favorites ? "mdi-chevron-down" : "mdi-chevron-right"' size='15px' />
             </div>
-            <div v-if='favorites.length == 0' class='text-caption text-grey-7 q-mb-xs'>
-                {{ t('explorer.favoritesEmpty') }}
-            </div>
-            <div
-                v-for='fav in favorites'
-                :key='fav'
-                class='clickable te-file row items-center no-wrap qt-fav-row'
-                :class='{"text-primary": isSelected(fav), "text-grey-4": !isSelected(fav)}'
-                @click='openFolder(fav)'
-            >
-                <q-icon size='xs' class='q-mr-sm text-amber' name='mdi-star'></q-icon>
-                <span class='text-caption col ellipsis'>{{folderName(fav)}}<q-tooltip>{{fav}}</q-tooltip></span>
-                <q-btn
-                    flat
-                    round
-                    dense
-                    size='xs'
-                    icon='mdi-close'
-                    color='grey-6'
-                    class='qt-fav-remove'
-                    @click.stop='toggleFavorite(fav)'
-                ><q-tooltip>{{ t('explorer.removeFav') }}</q-tooltip></q-btn>
+            <div v-show='sections.favorites'>
+                <div v-if='favorites.length == 0' class='text-caption text-grey-7 q-mb-xs'>
+                    {{ t('explorer.favoritesEmpty') }}
+                </div>
+                <div
+                    v-for='fav in favorites'
+                    :key='fav'
+                    class='clickable te-file row items-center no-wrap qt-fav-row'
+                    :class='{"text-primary": isSelected(fav), "text-grey-4": !isSelected(fav)}'
+                    @click='openFolder(fav)'
+                >
+                    <q-icon size='xs' class='q-mr-sm text-amber' name='mdi-star'></q-icon>
+                    <span class='text-caption col ellipsis'>{{folderName(fav)}}<q-tooltip>{{fav}}</q-tooltip></span>
+                    <q-btn
+                        flat
+                        round
+                        dense
+                        size='xs'
+                        icon='mdi-close'
+                        color='grey-6'
+                        class='qt-fav-remove'
+                        @click.stop='toggleFavorite(fav)'
+                    ><q-tooltip>{{ t('explorer.removeFav') }}</q-tooltip></q-btn>
+                </div>
             </div>
         </div>
         <q-separator class='q-my-sm' color='dark' />
@@ -130,7 +175,11 @@
 
 
     <div class='q-mt-sm'>
-
+        <div class='qt-sec-header row items-center justify-between text-caption text-grey-6 text-uppercase q-mb-xs clickable' @click='toggleSection("folders")'>
+            <span>{{ t('explorer.folders') }}</span>
+            <q-icon :name='sections.folders ? "mdi-chevron-down" : "mdi-chevron-right"' size='15px' />
+        </div>
+        <div v-show='sections.folders'>
         <!-- Filter -->        
         <q-input dense filled :label='t("common.filter")' class='q-mb-sm' @update:model-value='applyFilter' v-model='filter'></q-input>
 
@@ -165,6 +214,7 @@
         </div>
 
     </div>
+    </div>
 
 </div>
 </template>
@@ -182,6 +232,25 @@ const originalFiles = ref<any[]>([]);
 const filter = ref<string | undefined>(undefined);
 const initial = ref(true);
 const editPath = ref(false);
+const externalStorages = ref<{ name: string; path: string }[]>([]);
+
+const SECTIONS_KEY = 'waxlab_qt_explorer_sections_v1';
+const defaultSections = { quickAccess: true, oneTagger: true, external: true, favorites: true, folders: true };
+function loadSections() {
+    try {
+        const raw = localStorage.getItem(SECTIONS_KEY);
+        if (raw) return { ...defaultSections, ...JSON.parse(raw) };
+    } catch {}
+    return { ...defaultSections };
+}
+const sections = ref<Record<string, boolean>>(loadSections());
+function toggleSection(key: string) {
+    sections.value[key] = !sections.value[key];
+    try { localStorage.setItem(SECTIONS_KEY, JSON.stringify(sections.value)); } catch {}
+}
+function refreshExternalStorages() {
+    $1t.send('externalStorages');
+}
 
 const systemDirs = computed(() => $1t.info.value.systemDirs || {});
 const oneTaggerDownloadDir = computed(() => ($1t.settings.value.streamDownloadDir || '').trim() || systemDirs.value.downloads || '');
@@ -270,16 +339,24 @@ onMounted(() => {
             case 'pathUpdate':
                 initial.value = true;
                 $1t.send('quickTagFolder', { path: $1t.settings.value.path, subdir: '..' });
+                break;
+            case 'externalStorages':
+                externalStorages.value = json.storages ?? [];
+                break;
         }
     }
 
     initial.value = true;
     loadFiles('..');
+    refreshExternalStorages();
 });
 
 </script>
 
 <style scoped>
+.qt-sec-header:hover {
+    color: #d1d5db !important;
+}
 .qt-folder-selected {
     background: rgba(255, 255, 255, 0.06);
     border-radius: 4px;

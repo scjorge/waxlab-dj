@@ -164,6 +164,7 @@ enum Action {
     RenamerStart { config: RenamerConfig, #[serde(default)] files: Option<Vec<PathBuf>> },
 
     FolderBrowser { path: PathBuf, child: String, base: bool },
+    ExternalStorages,
 
     ManualTag { config: TaggerConfig, path: PathBuf },
     ManualTagApply { matches: Vec<TrackMatch>, path: PathBuf, config: TaggerConfig },
@@ -1675,6 +1676,13 @@ async fn handle_message(text: &str, websocket: &mut WebSocket, context: &mut Soc
                 "path": path
             })).await.ok();
         },
+        Action::ExternalStorages => {
+            let storages = tokio::task::spawn_blocking(list_external_storages).await.unwrap_or_default();
+            send_socket(websocket, json!({
+                "action": "externalStorages",
+                "storages": storages
+            })).await.ok();
+        },
 
         // Manually tag a file
         Action::ManualTag { config, path } => {
@@ -1948,4 +1956,57 @@ fn perform_self_update(url: &str) -> anyhow::Result<()> {
 
     #[allow(unreachable_code)]
     Err(anyhow!("Unsupported OS for self-update"))
+}
+
+/// List external / removable storage volumes (USB drives, external HDDs) per OS
+fn list_external_storages() -> Vec<serde_json::Value> {
+    let mut out = Vec::new();
+    #[cfg(target_os = "macos")]
+    {
+        if let Ok(entries) = std::fs::read_dir("/Volumes") {
+            for entry in entries.flatten() {
+                let p = entry.path();
+                let name = entry.file_name().to_string_lossy().to_string();
+                if name.starts_with('.') || name == "Macintosh HD" || name == "Recovery" || name == "Preboot" || name == "VM" {
+                    continue;
+                }
+                if let Ok(meta) = std::fs::symlink_metadata(&p) {
+                    if !meta.file_type().is_symlink() && p.is_dir() {
+                        out.push(json!({ "name": name, "path": p.to_string_lossy().to_string() }));
+                    }
+                }
+            }
+        }
+    }
+    #[cfg(target_os = "linux")]
+    {
+        let mut roots = vec![PathBuf::from("/mnt")];
+        if let Ok(user) = std::env::var("USER") {
+            roots.push(PathBuf::from(format!("/media/{user}")));
+            roots.push(PathBuf::from(format!("/run/media/{user}")));
+        }
+        for root in roots {
+            if let Ok(entries) = std::fs::read_dir(&root) {
+                for entry in entries.flatten() {
+                    let p = entry.path();
+                    if p.is_dir() {
+                        let name = entry.file_name().to_string_lossy().to_string();
+                        out.push(json!({ "name": name, "path": p.to_string_lossy().to_string() }));
+                    }
+                }
+            }
+        }
+    }
+    #[cfg(target_os = "windows")]
+    {
+        for letter in b'D'..=b'Z' {
+            let drive = format!("{}:\\", letter as char);
+            let p = PathBuf::from(&drive);
+            if p.exists() {
+                out.push(json!({ "name": format!("Drive ({}:)", letter as char), "path": drive }));
+            }
+        }
+    }
+    out.sort_by(|a, b| a["name"].as_str().unwrap_or("").to_lowercase().cmp(&b["name"].as_str().unwrap_or("").to_lowercase()));
+    out
 }
