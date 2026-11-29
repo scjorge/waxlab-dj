@@ -24,6 +24,18 @@
                     {{ $1t.player.value.artists?.length ? $1t.player.value.artists.join(', ') : '—' }}
                 </div>
             </div>
+            <q-btn
+                dense
+                flat
+                round
+                size='sm'
+                :icon='$1t.isTrackSaved($1t.player.value.path) ? "mdi-bookmark" : "mdi-bookmark-outline"'
+                :color='$1t.isTrackSaved($1t.player.value.path) ? "primary" : "grey-5"'
+                :disable='!hasTrack'
+                @click='$1t.toggleSavedTrack($1t.player.value.path)'
+            >
+                <q-tooltip>{{ $1t.isTrackSaved($1t.player.value.path) ? t('player.unsaveTrack') : t('player.saveTrack') }}</q-tooltip>
+            </q-btn>
         </div>
 
         <!-- Transport: CUE / PLAY / Time -->
@@ -845,6 +857,7 @@ async function startSourceAt(offsetSec: number) {
         currentSec.value = 0;
         $1t.player.value.position = 0;
         if ($1t.settings.value.autoPlayNext) {
+            $1t.player.value.wasPlaying = true;
             $1t.onQuickTagEvent('changeTrack', { offset: 1 });
         }
     };

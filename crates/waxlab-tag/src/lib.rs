@@ -26,8 +26,8 @@ pub mod vorbis;
 mod wav;
 
 // Supported extensions
-pub static EXTENSIONS : [&'static str; 11] = ["mp3", "flac", "aif", "aiff", "m4a", 
-    "mp4", "wav", "ogg", "opus", "spx", "oga"];
+pub static EXTENSIONS : [&'static str; 10] = ["mp3", "flac", "aif", "aiff", "m4a", 
+    "wav", "ogg", "opus", "spx", "oga"];
 
 #[cfg(feature = "tag")]
 pub enum Tag {

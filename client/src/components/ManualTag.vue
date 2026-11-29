@@ -139,7 +139,7 @@
                             </span>
                             <span v-if='match.track.bpm'>
                                 <q-badge outline color='grey-9' class='q-mx-xs'><span class='text-uppercase text-grey-6'>BPM</span></q-badge>
-                                <span class='text-caption monospace text-weight-medium text-grey-4'>{{ match.track.bpm }}</span>
+                                <span class='text-caption monospace text-weight-medium text-grey-4'>{{ formatBpm(match.track.bpm) }}</span>
                             </span>
                             <span v-if='match.track.key'>
                                 <q-badge outline color='grey-9' class='q-mx-xs'><span class='text-uppercase text-grey-6'>Key</span></q-badge>
@@ -263,6 +263,7 @@
 
 <script lang='ts' setup>
 import { ref, toRefs, watch } from 'vue';
+import { formatBpm } from '../scripts/utils';
 import { TrackMatch } from '../scripts/manualtag';
 import { get1t } from '../scripts/onetagger';
 import { AutotaggerConfig } from '../scripts/autotagger';

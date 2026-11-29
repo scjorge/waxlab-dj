@@ -160,6 +160,7 @@ enum Action {
     PlayerStop,
 
     QuickTagLoad { path: Option<String>, playlist: Option<UIPlaylist>, recursive: Option<bool>, separators: TagSeparators, limit: Option<bool> },
+    QuickTagLoadFiles { paths: Vec<PathBuf>, separators: TagSeparators },
     #[serde(rename_all = "camelCase")]
     QuickTagLoadPause { job_id: String, paused: bool },
     #[serde(rename_all = "camelCase")]
@@ -1819,6 +1820,13 @@ async fn handle_message(text: &str, websocket: &mut WebSocket, context: &mut Soc
                 }
 
                 // Phase 2: Walk disk for uncached / newly added files
+                if !already_sent_paths.is_empty() {
+                    let _ = tx.send(json!({
+                        "action": "quickTagLoadScanning",
+                        "jobId": job_id,
+                        "path": job_path,
+                    }));
+                }
                 let path_for_collect = path.clone();
                 let collected = tokio::task::spawn_blocking(move || -> Result<Vec<PathBuf>, Error> {
                     if let Some(playlist) = playlist {
@@ -1958,6 +1966,35 @@ async fn handle_message(text: &str, websocket: &mut WebSocket, context: &mut Soc
                 }));
             });
         },
+        Action::QuickTagLoadFiles { paths, separators } => {
+            let tx = context.bg_tx.clone();
+            tokio::spawn(async move {
+                let existing: Vec<PathBuf> = paths.into_iter().filter(|p| p.exists()).collect();
+                if existing.is_empty() {
+                    let _ = tx.send(json!({
+                        "action": "quickTagLoad",
+                        "path": "__saved__",
+                        "data": { "files": [], "failed": [] }
+                    }));
+                    return;
+                }
+                match tokio::task::spawn_blocking(move || QuickTag::load_files(existing, &separators)).await {
+                    Ok(Ok(data)) => {
+                        let _ = tx.send(json!({
+                            "action": "quickTagLoad",
+                            "path": "__saved__",
+                            "data": data
+                        }));
+                    }
+                    Ok(Err(e)) => {
+                        let _ = tx.send(json!({ "action": "error", "message": e.to_string() }));
+                    }
+                    Err(e) => {
+                        let _ = tx.send(json!({ "action": "error", "message": e.to_string() }));
+                    }
+                }
+            });
+        },
         Action::QuickTagLoadPause { job_id, paused } => {
             if let Ok(map) = qt_load_jobs().lock() {
                 if let Some(handle) = map.get(&job_id) {
@@ -1975,20 +2012,34 @@ async fn handle_message(text: &str, websocket: &mut WebSocket, context: &mut Soc
         },
         // Save quicktag changes
         Action::QuickTagSave { changes } => {
-            let tag = changes.commit()?;
-            let qt_file = QuickTagFile::from_tag(&changes.path, &tag)?;
-            let p_sync = changes.path.clone();
-            let _ = tokio::task::spawn_blocking(move || {
-                let _ = crate::similarity::db::with_db(|db| {
-                    db.on_track_tags_updated(&p_sync);
-                    Ok(())
-                });
-            }).await;
-            send_socket(websocket, json!({
-                "action": "quickTagSaved",
-                "path": &changes.path,
-                "file": qt_file
-            })).await.ok();
+            let path = changes.path.clone();
+            match (|| -> Result<QuickTagFile, Error> {
+                let tag = changes.commit()?;
+                let qt_file = QuickTagFile::from_tag(&changes.path, &tag)?;
+                Ok(qt_file)
+            })() {
+                Ok(qt_file) => {
+                    let p_sync = path.clone();
+                    let _ = tokio::task::spawn_blocking(move || {
+                        let _ = crate::similarity::db::with_db(|db| {
+                            db.on_track_tags_updated(&p_sync);
+                            Ok(())
+                        });
+                    }).await;
+                    send_socket(websocket, json!({
+                        "action": "quickTagSaved",
+                        "path": &path,
+                        "file": qt_file
+                    })).await.ok();
+                }
+                Err(e) => {
+                    send_socket(websocket, json!({
+                        "action": "quickTagSaveError",
+                        "path": &path,
+                        "message": e.to_string()
+                    })).await.ok();
+                }
+            }
         },
         // List dir
         Action::QuickTagFolder { path, subdir } => {

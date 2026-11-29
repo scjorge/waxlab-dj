@@ -49,7 +49,7 @@
 
             <!-- Year, BPM, Key -->
             <div v-else-if='colId == "year"' class='text-caption monospace text-grey-6 text-weight-medium text-no-wrap ellipsis q-pl-sm qt-thin-col qt-thin-year'>{{track.year}}</div>
-            <div v-else-if='colId == "bpm"' class='text-caption monospace text-grey-4 text-weight-medium text-no-wrap ellipsis qt-thin-col qt-thin-bpm'><span v-if='track.bpm'>{{track.bpm}}</span></div>
+            <div v-else-if='colId == "bpm"' class='text-caption monospace text-grey-4 text-weight-medium text-no-wrap ellipsis qt-thin-col qt-thin-bpm'><span v-if='track.bpm'>{{formatBpm(track.bpm)}}</span></div>
             <div v-else-if='colId == "key"' class='text-caption monospace text-weight-medium text-no-wrap ellipsis qt-thin-col qt-thin-key' :style='keyColor(track.key)'>{{track.key}}</div>
 
             <!-- Custom -->
@@ -87,7 +87,7 @@ import { computed, toRef } from 'vue';
 import { get1t } from '../scripts/onetagger';
 import { CustomTagInfo, keyColor, PLACEHOLDER_IMG, QTTrack } from '../scripts/quicktag';
 import { columnValue, columnVar, orderedThinColumnIds } from '../scripts/qtcolumns';
-import { httpUrl } from '../scripts/utils';
+import { formatBpm, httpUrl } from '../scripts/utils';
 
 const $1t = get1t();
 const props = defineProps({
@@ -151,6 +151,7 @@ const selected = computed(() => $1t.quickTag.value.track.isSelected(track.value)
 
 .qt-tile-thin {
     height: 29px;
+    min-width: max-content;
     margin-top: 2px;
     margin-bottom: 2px;
     margin-left: 4px;

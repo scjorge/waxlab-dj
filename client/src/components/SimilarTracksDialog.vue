@@ -11,7 +11,7 @@
                     </div>
                     <div class='text-caption text-grey-5 ellipsis' v-if='sourceLabel'>
                         {{ sourceLabel }}
-                        <span v-if='sourceInfo?.bpm' class='q-ml-xs text-amber-4 monospace'>{{ sourceInfo.bpm }} BPM</span>
+                        <span v-if='sourceInfo?.bpm' class='q-ml-xs text-amber-4 monospace'>{{ formatBpm(sourceInfo.bpm) }} BPM</span>
                         <span v-if='sourceInfo?.key' class='q-ml-xs text-primary monospace'>{{ sourceInfo.key }}</span>
                     </div>
                 </div>
@@ -208,6 +208,7 @@ import { computed, onUnmounted, ref, watch } from 'vue';
 import { useRouter } from 'vue-router';
 import { get1t } from '../scripts/onetagger';
 import { useI18n } from '../scripts/i18n';
+import { formatBpm } from '../scripts/utils';
 
 const props = defineProps<{
     modelValue: boolean;

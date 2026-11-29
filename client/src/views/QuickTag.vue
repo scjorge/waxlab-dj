@@ -153,17 +153,23 @@
             <div class='col' style='min-width: 0;'>
                 <div class='row items-center justify-between text-caption text-grey-4 q-mb-xs no-wrap'>
                     <div class='row items-center no-wrap ellipsis' style='min-width: 0;'>
-                        <q-icon name='mdi-folder-outline' size='14px' class='q-mr-xs text-primary' />
+                        <q-spinner-dots v-if='job.scanning' size='14px' color='primary' class='q-mr-xs' style='flex-shrink: 0;' />
+                        <q-icon v-else name='mdi-folder-outline' size='14px' class='q-mr-xs text-primary' />
                         <span class='text-weight-medium text-grey-2 ellipsis'>{{ job.folderName }}</span>
-                        <span v-if='job.scanning' class='q-ml-xs text-grey-5'>· {{ t('qt.scanningFolder') }}</span>
+                        <span v-if='job.scanning' class='q-ml-xs text-primary text-weight-medium'>
+                            · {{ job.loaded > 0 ? t('qt.scanningNewFolders') : t('qt.scanningFolder') }}
+                        </span>
                         <span v-else-if='job.path !== $1t.settings.value.path' class='q-ml-xs text-grey-6'>({{ t('qt.background') }})</span>
                         <span v-if='job.paused' class='q-ml-xs text-amber-5'>· {{ t('qt.loadingPaused') }}</span>
                     </div>
-                    <span class='monospace text-primary q-ml-sm' style='flex-shrink: 0;' v-if='!job.scanning'>
-                        {{ job.loaded }} / {{ job.total }}
-                        <span v-if='job.total > 0'>
-                            ({{ Math.round((job.loaded / job.total) * 100) }}%)
-                        </span>
+                    <span class='monospace text-primary q-ml-sm' style='flex-shrink: 0;' v-if='!job.scanning || job.loaded > 0'>
+                        <template v-if='job.scanning'>{{ job.loaded }}</template>
+                        <template v-else>
+                            {{ job.loaded }} / {{ job.total }}
+                            <span v-if='job.total > 0'>
+                                ({{ Math.round((job.loaded / job.total) * 100) }}%)
+                            </span>
+                        </template>
                     </span>
                 </div>
                 <q-linear-progress
@@ -319,7 +325,7 @@
     >
         <div
             :key='item.path'
-            style='height: 32px;'
+            style='height: 32px; min-width: max-content;'
             :style='{ width: tracklistWidth }'
             @click='(e: MouseEvent) => trackClick(item, e)'
         >
@@ -1720,18 +1726,20 @@ function trackClick(track: QTTrack, event: MouseEvent) {
 
 // Save dialog callback
 async function saveDialogCallback(save: boolean) {
+    saveDialog.value = false;
     if (save) {
-        await $1t.saveQTTrack();
-        $q.notify({
-            message: "Tags saved!",
-            color: 'primary',
-            textColor: 'black',
-            timeout: 500,
-            position: 'top-right'
-        });
+        const savedOk = await $1t.saveQTTrack();
+        if (savedOk) {
+            $q.notify({
+                message: "Tags saved!",
+                color: 'primary',
+                textColor: 'black',
+                timeout: 500,
+                position: 'top-right'
+            });
+        }
     }
     $1t.loadQTTrack(undefined, true);
-    saveDialog.value = false;
     // focus on custom tags fix
     setTimeout(() => { $1t.quickTagUnfocus(); }, 50);
 
@@ -2180,9 +2188,12 @@ onMounted(() => {
                 var offset = data.offset as number;
                 // Get largest index from selected tracks
                 var i = findIndex(offset > 0);
-                // Load next track
-                if (i != -1 && (i + offset) != tracks.value.length && (i + offset) >= 0) {
-                    $1t.loadQTTrack(tracks.value[i + offset], data.force??false);
+                // Load next track (clamped to list bounds for multi-track jumps)
+                if (i != -1 && tracks.value.length > 0) {
+                    const targetIdx = Math.max(0, Math.min(tracks.value.length - 1, i + offset));
+                    if (targetIdx !== i) {
+                        $1t.loadQTTrack(tracks.value[targetIdx], data.force??false);
+                    }
                 }
                 break;
 
@@ -2341,8 +2352,13 @@ watch($1t.quickTag.value.track, () => {
 
 <style lang='scss'>
 .tracklist {
-    overflow-y: auto;
-    overflow-x: auto;
+    overflow-y: auto !important;
+    overflow-x: auto !important;
+}
+
+.tracklist .q-virtual-scroll__content {
+    min-width: 100%;
+    width: max-content;
 }
 
 .qt-root {

@@ -90,25 +90,6 @@
             </div>
         </div>
 
-        <!-- OneTagger / WaxLab Downloads -->
-        <div class='q-mt-xs q-mb-xs' v-if='oneTaggerDownloadDir'>
-            <div class='qt-sec-header row items-center justify-between text-caption text-grey-6 text-uppercase q-mb-xs clickable' @click='toggleSection("oneTagger")'>
-                <span>{{ t('explorer.oneTagger') }}</span>
-                <q-icon :name='sections.oneTagger ? "mdi-chevron-down" : "mdi-chevron-right"' size='15px' />
-            </div>
-            <div v-show='sections.oneTagger'>
-                <div
-                    class='clickable te-file row items-center no-wrap'
-                    :class='{"text-primary text-weight-bold qt-folder-selected": isSelected(oneTaggerDownloadDir), "text-grey-4": !isSelected(oneTaggerDownloadDir)}'
-                    @click='openFolder(oneTaggerDownloadDir)'
-                >
-                    <q-icon size='xs' class='q-mr-sm text-primary' name='mdi-folder-download'></q-icon>
-                    <span class='text-caption ellipsis'>{{ t('explorer.downloads') }}</span>
-                    <q-tooltip>{{oneTaggerDownloadDir}}</q-tooltip>
-                </div>
-            </div>
-        </div>
-
         <!-- External Storage (USB / External Drives) -->
         <div class='q-mt-xs q-mb-xs'>
             <div class='qt-sec-header row items-center justify-between text-caption text-grey-6 text-uppercase q-mb-xs clickable' @click='toggleSection("external")'>
@@ -134,6 +115,34 @@
                     <q-icon size='xs' class='q-mr-sm text-primary' name='mdi-usb-flash-drive'></q-icon>
                     <span class='text-caption ellipsis'>{{st.name}}</span>
                     <q-tooltip>{{st.path}}</q-tooltip>
+                </div>
+            </div>
+        </div>
+
+        <!-- OneTagger / WaxLab Downloads -->
+        <div class='q-mt-xs q-mb-xs'>
+            <div class='qt-sec-header row items-center justify-between text-caption text-grey-6 text-uppercase q-mb-xs clickable' @click='toggleSection("oneTagger")'>
+                <span>{{ t('explorer.oneTagger') }}</span>
+                <q-icon :name='sections.oneTagger ? "mdi-chevron-down" : "mdi-chevron-right"' size='15px' />
+            </div>
+            <div v-show='sections.oneTagger'>
+                <div
+                    v-if='oneTaggerDownloadDir'
+                    class='clickable te-file row items-center no-wrap'
+                    :class='{"text-primary text-weight-bold qt-folder-selected": isSelected(oneTaggerDownloadDir), "text-grey-4": !isSelected(oneTaggerDownloadDir)}'
+                    @click='openFolder(oneTaggerDownloadDir)'
+                >
+                    <q-icon size='xs' class='q-mr-sm text-primary' name='mdi-folder-download'></q-icon>
+                    <span class='text-caption ellipsis'>{{ t('explorer.downloadStream') }}</span>
+                    <q-tooltip>{{oneTaggerDownloadDir}}</q-tooltip>
+                </div>
+                <div
+                    class='clickable te-file row items-center no-wrap'
+                    :class='{"text-primary text-weight-bold qt-folder-selected": isSavedSelected, "text-grey-4": !isSavedSelected}'
+                    @click='openSavedTracks()'
+                >
+                    <q-icon size='xs' class='q-mr-sm text-primary' name='mdi-bookmark-music'></q-icon>
+                    <span class='text-caption ellipsis'>{{ t('explorer.savedTracks') }} ({{ $1t.settings.value.savedTracks.length }})</span>
                 </div>
             </div>
         </div>
@@ -329,7 +338,15 @@ function applyFilter() {
     files.value = originalFiles.value.filter(f => f.filename.toLowerCase().includes(filter.value?.toLowerCase()));
 }
 
+const isSavedSelected = computed(() => $1t.quickTag.value.loadedPath === '__saved__');
+
+function openSavedTracks() {
+    if (isSavedSelected.value) return;
+    $1t.loadSavedTracks();
+}
+
 function isSelected(targetPath: string) {
+    if (isSavedSelected.value) return false;
     const a = (targetPath || '').replace(/[/\\]+$/, '');
     const b = ($1t.settings.value.path || '').replace(/[/\\]+$/, '');
     return !!a && a === b;

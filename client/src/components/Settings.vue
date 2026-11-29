@@ -16,7 +16,7 @@
         <q-card-section>
             <!-- Quicktag options -->
             <div v-if='tab == "quicktag"'>
-                <q-tabs v-model='qtSubTab' dense align='center' active-color='primary' indicator-color='primary' class='text-grey-5 q-mb-md'>
+                <q-tabs v-model='qtSubTab' dense align='left' active-color='primary' indicator-color='primary' class='text-grey-5 q-mb-md'>
                     <q-tab :label='t("settings.qt.subDefault")' name='default'></q-tab>
                     <q-tab :label='t("settings.qt.subCustom")' name='custom'></q-tab>
                     <q-tab :label='t("settings.tab.general")' name='general'></q-tab>
@@ -329,6 +329,11 @@
                 <q-checkbox
                     v-model='$1t.settings.value.autoPlayNext'
                     :label='t("settings.gen.autoPlayNext")'
+                    class='checkbox'
+                ></q-checkbox><br>
+                <q-checkbox
+                    v-model='$1t.settings.value.jkNavigation'
+                    :label='t("settings.gen.jkNavigation")'
                     class='checkbox'
                 ></q-checkbox><br>
                 <q-checkbox

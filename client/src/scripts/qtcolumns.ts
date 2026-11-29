@@ -1,4 +1,5 @@
 import type { QTTrack } from './quicktag';
+import { formatBpm } from './utils';
 
 /// Quick Tag thin list column
 interface QTColumn {
@@ -161,7 +162,7 @@ function getColumnFilterValue(track: QTTrack, id: string): { text: string; num?:
         }
         case 'bpm': {
             const n = track.bpm ? Number(track.bpm) : NaN;
-            return { text: track.bpm ? String(track.bpm) : '', num: Number.isFinite(n) && n > 0 ? n : undefined };
+            return { text: track.bpm ? formatBpm(track.bpm) : '', num: Number.isFinite(n) && n > 0 ? n : undefined };
         }
         case 'key':
             return { text: track.key ?? '' };

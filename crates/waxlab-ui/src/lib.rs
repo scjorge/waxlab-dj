@@ -261,7 +261,7 @@ pub(crate) fn is_hidden_or_system_entry(entry: &walkdir::DirEntry) -> bool {
 }
 
 pub(crate) fn collect_converter_files(path: &std::path::Path, subfolders: bool) -> Vec<std::path::PathBuf> {
-    const EXTS: &[&str] = &["mp3", "flac", "wav", "aiff", "aif", "m4a", "mp4", "ogg", "opus", "aac", "wma"];
+    const EXTS: &[&str] = &["mp3", "flac", "wav", "aiff", "aif", "m4a", "ogg", "opus", "aac", "wma"];
     let mut files = Vec::new();
     let walker = if subfolders {
         walkdir::WalkDir::new(path)

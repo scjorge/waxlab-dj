@@ -118,5 +118,12 @@ interface RustDuration {
     nanos: number;
 }
 
+function formatBpm(bpm: number | string | null | undefined): string {
+    if (bpm === null || bpm === undefined || bpm === '') return '';
+    const n = typeof bpm === 'number' ? bpm : Number(String(bpm).replace(',', '.').trim());
+    if (!Number.isFinite(n) || n <= 0) return String(bpm);
+    return String(Number(n.toFixed(2)));
+}
+
 export type { Playlist, RustDuration };
-export { wsUrl, httpUrl, spotifyUrl, Separators, FrameName, Keybind, Spotify };
+export { wsUrl, httpUrl, spotifyUrl, Separators, FrameName, Keybind, Spotify, formatBpm };

@@ -18,6 +18,7 @@ class Settings {
     nonNativeBrowser: boolean = false;
     playOnSeek: boolean = false;
     autoPlayNext: boolean = false;
+    jkNavigation: boolean = false;
     externalAudioPlayer: boolean = false;
     devtools: boolean = false;
     /// Spotify tracks: control the Spotify app (Premium) or embedded player
@@ -51,6 +52,7 @@ class Settings {
     analyzer: AnalyzerSettings = new AnalyzerSettings();
     analyzerProfiles: AnalyzerProfile[] = [];
     analyzerProfile: string = 'Default';
+    savedTracks: string[] = [];
 
 
     // Read from json
@@ -86,6 +88,7 @@ class Settings {
             settings.analyzerProfiles = [{ name: 'Default', config: JSON.parse(JSON.stringify(settings.analyzer)) }];
         }
         settings.analyzerProfile = data.analyzerProfile || settings.analyzerProfiles[0].name;
+        settings.savedTracks = Array.isArray(data.savedTracks) ? data.savedTracks : [];
         return settings;
     }
 

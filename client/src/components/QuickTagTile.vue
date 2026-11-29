@@ -62,7 +62,7 @@
                         <div class='text-grey-6 text-weight-medium monospace'>{{track.year}}</div>
                     </div>
                     <div class='mt-3 col-1 qt-tile-col text-caption text-grey-4 text-weight-medium'>
-                        <span class='monospace' v-if='track.bpm'>{{track.bpm}}</span>
+                        <span class='monospace' v-if='track.bpm'>{{formatBpm(track.bpm)}}</span>
                         <br v-if='track.bpm && track.key'>
                         <span :style='keyColor(track.key)'>{{track.key}}</span>
                     </div>
@@ -97,7 +97,7 @@
 import { computed, toRef } from 'vue';
 import { get1t } from '../scripts/onetagger.js';
 import { CAMELOT_KEYS, CustomTagInfo, KEY_COLORS, OPENKEY_KEYS, PLACEHOLDER_IMG, QTTrack } from '../scripts/quicktag.js';
-import { httpUrl } from '../scripts/utils.js';
+import { formatBpm, httpUrl } from '../scripts/utils.js';
 
 
 const $1t = get1t();

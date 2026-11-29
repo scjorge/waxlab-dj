@@ -228,7 +228,7 @@
                         {{ fileName(item.path) }}
                         <div v-if='item.error' class='text-caption text-red ellipsis'>{{ item.error }}</div>
                     </div>
-                    <div class='an-cell monospace text-amber-4'>{{ item.bpm != null ? item.bpm : '-' }}</div>
+                    <div class='an-cell monospace text-amber-4'>{{ item.bpm != null ? formatBpm(item.bpm) : '-' }}</div>
                     <div class='an-cell monospace text-primary text-bold'>{{ item.key || '-' }}</div>
                     <div class='an-cell monospace text-grey-5'>{{ item.confidence != null ? `${item.confidence}%` : '-' }}</div>
                     <div class='an-cell monospace text-caption' :class='item.similarityStatus === "computed" ? "text-primary" : item.similarityStatus === "reused" ? "text-cyan-4" : item.similarityStatus?.startsWith("failed") ? "text-red" : "text-grey-6"'>
@@ -255,6 +255,7 @@ import { computed, onMounted, onUnmounted, ref } from 'vue';
 import { useQuasar } from 'quasar';
 import { get1t } from '../scripts/onetagger';
 import { useI18n } from '../scripts/i18n';
+import { formatBpm } from '../scripts/utils';
 import ToolProfileBar from '../components/ToolProfileBar.vue';
 
 const KEY_FORMATS = [

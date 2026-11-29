@@ -123,15 +123,41 @@ class OneTagger {
     onFolderBrowserEvent(_: any) {}
     // =======================
 
+    private quickTagSaveHadError = false;
+
     // Display error to the user
     onError(msg: any) {
-        // Show error dialog
-        Dialog.create({
+        // Release any UI locks / pending modals or save waits on error
+        this.lock.value.locked = false;
+        if (this.quickTag.value.saving > 0) {
+            this.quickTag.value.saving = 0;
+            this.quickTagSaveHadError = true;
+        }
+        if (this.loadingPlatformsDialog) {
+            this.loadingPlatformsDialog.hide();
+            this.loadingPlatformsDialog = undefined;
+        }
+
+        // Show error dialog (allow closing with Enter / Escape regardless of focus)
+        const dlg = Dialog.create({
             title: 'Error',
             message: `${msg}`,
+            focus: 'ok',
             ok: {
-                color: 'primary'
+                color: 'primary',
+                autofocus: true,
             }
+        });
+        const onKey = (e: KeyboardEvent) => {
+            if (e.key === 'Enter' || e.key === 'Escape') {
+                e.preventDefault();
+                e.stopPropagation();
+                dlg.hide();
+            }
+        };
+        document.addEventListener('keydown', onKey, true);
+        dlg.onDismiss(() => {
+            document.removeEventListener('keydown', onKey, true);
         });
 
         console.error(msg);
@@ -204,8 +230,12 @@ class OneTagger {
                 break;
             // Error
             case 'error':
-                // Unlock, callback
+                // Unlock, reset pending save counter, callback
                 this.lock.value.locked = false;
+                if (this.quickTag.value.saving > 0) {
+                    this.quickTag.value.saving = 0;
+                    this.quickTagSaveHadError = true;
+                }
                 this.onError(json.message);
                 break;
             case 'startTagging':
@@ -256,7 +286,7 @@ class OneTagger {
             // Quicktag
             case 'quickTagLoad':
                 this.lock.value.locked = false;
-                if (json.path && this.settings.value.path && json.path !== this.settings.value.path) {
+                if (json.path && json.path !== '__saved__' && this.settings.value.path && json.path !== this.settings.value.path) {
                     break;
                 }
                 this.quickTag.value.loadJobs = this.quickTag.value.loadJobs.filter(
@@ -294,10 +324,18 @@ class OneTagger {
                 this.lock.value.locked = false;
                 break;
             }
+            case 'quickTagLoadScanning': {
+                const job = this.quickTag.value.loadJobs.find(j => j.jobId === json.jobId);
+                if (job) {
+                    job.scanning = true;
+                }
+                break;
+            }
             case 'quickTagLoadChunk': {
                 this.lock.value.locked = false;
                 const job = this.quickTag.value.loadJobs.find(j => j.jobId === json.jobId);
                 if (job) {
+                    job.scanning = false;
                     job.loaded = json.loaded ?? job.loaded;
                     job.total = json.total ?? job.total;
                 }
@@ -366,9 +404,20 @@ class OneTagger {
                 } else {
                     // this.onError('quickTagSaved: Invalid track');
                 }
-                this.quickTag.value.saving -= 1;
+                this.quickTag.value.saving = Math.max(0, this.quickTag.value.saving - 1);
                 this.onQuickTagEvent('quickTagSaved');
 
+                break;
+            case 'quickTagSaveError':
+                this.quickTag.value.saving = Math.max(0, this.quickTag.value.saving - 1);
+                this.quickTagSaveHadError = true;
+                if (!this.nextQTTrack && json.path) {
+                    const orig = this.quickTag.value.tracks.find((t) => t.path == json.path);
+                    if (orig) {
+                        this.quickTag.value.track.loadSingle(new QTTrack(JSON.parse(JSON.stringify(orig)), this.settings.value.quickTag));
+                    }
+                }
+                this.onError(json.message);
                 break;
             case 'convertAudioDone':
                 this.onConvertAudioDone(json);
@@ -760,13 +809,15 @@ class OneTagger {
     }
 
     // Save quickTagTrack
-    async saveQTTrack() {
+    async saveQTTrack(): Promise<boolean> {
+        this.quickTagSaveHadError = false;
         let changes = this.quickTag.value.track.getOutputs();
         for (const change of changes) {
             this.quickTag.value.saving += 1;
             this.send('quickTagSave', { changes: change });
         }
         await this.quickTag.value.waitForSave();
+        return !this.quickTagSaveHadError;
     }
 
 
@@ -824,6 +875,34 @@ class OneTagger {
         }
     }
 
+    isTrackSaved(path?: string): boolean {
+        if (!path) return false;
+        return this.settings.value.savedTracks.includes(path);
+    }
+
+    toggleSavedTrack(path?: string) {
+        if (!path) return;
+        const idx = this.settings.value.savedTracks.indexOf(path);
+        if (idx >= 0) {
+            this.settings.value.savedTracks.splice(idx, 1);
+            if (this.quickTag.value.loadedPath === '__saved__') {
+                this.quickTag.value.tracks = this.quickTag.value.tracks.filter(t => t.path !== path);
+            }
+        } else {
+            this.settings.value.savedTracks.unshift(path);
+        }
+        this.saveSettings(false);
+    }
+
+    loadSavedTracks() {
+        this.lock.value.locked = true;
+        this.quickTag.value.wasLimited = false;
+        this.send('quickTagLoadFiles', {
+            paths: this.settings.value.savedTracks,
+            separators: this.settings.value.quickTag.separators
+        });
+    }
+
     /// Stop the tagging process
     stopTagging() {
         this.send('stopTagging');
@@ -842,6 +921,12 @@ class OneTagger {
                 this.player.value.pause();
             else
                 this.player.value.play();
+            return true;
+        }
+
+        // M toggles bookmark/saved status for the track currently loaded in the player
+        if (event.code == "KeyM" && !event.ctrlKey && !event.metaKey && !event.altKey && this.player.value.path) {
+            this.toggleSavedTrack(this.player.value.path);
             return true;
         }
 
@@ -866,14 +951,35 @@ class OneTagger {
                         this.player.value.seek(pos);
                 }
 
-                // Skip tracks using arrow keys
+                // Skip tracks using arrow keys (hold Alt/Option or Ctrl/Cmd to jump 10 tracks)
+                const step = (event.altKey || event.ctrlKey || event.metaKey) ? 10 : 1;
                 if (event.key == 'ArrowUp') {
-                    this.onQuickTagEvent(event.shiftKey ? 'addTrack' : 'changeTrack', { offset: -1 });
+                    this.onQuickTagEvent(event.shiftKey ? 'addTrack' : 'changeTrack', { offset: -step });
                 }
                 if (event.key == 'ArrowDown') {
-                    this.onQuickTagEvent(event.shiftKey ? 'addTrack' : 'changeTrack', { offset: 1 });
+                    this.onQuickTagEvent(event.shiftKey ? 'addTrack' : 'changeTrack', { offset: step });
                 }
                 return true;
+            }
+
+            // Optional H/J/K/L Vim-style navigation (H = left, J = down, K = up, L = right)
+            if (this.settings.value.jkNavigation) {
+                if (event.code == 'KeyH' && !event.altKey) {
+                    const pos = this.player.value.position - 10000;
+                    this.player.value.seek(pos < 0 ? 0 : pos);
+                    return true;
+                }
+                if (event.code == 'KeyL' && !event.altKey) {
+                    const pos = this.player.value.position + 30000;
+                    this.player.value.seek(pos > this.player.value.duration ? this.player.value.duration : pos);
+                    return true;
+                }
+                if (event.code == 'KeyJ' || event.code == 'KeyK') {
+                    const step = (event.altKey || event.ctrlKey || event.metaKey) ? 10 : 1;
+                    const offset = event.code == 'KeyK' ? -step : step;
+                    this.onQuickTagEvent(event.shiftKey ? 'addTrack' : 'changeTrack', { offset });
+                    return true;
+                }
             }
             
             // Play pause

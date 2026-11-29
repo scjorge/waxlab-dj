@@ -340,4 +340,8 @@ function icon(option: string) {
     margin-bottom: 2px;
     margin-left: 2px;
 }
+
+.qt-list-header-thin {
+    min-width: max-content;
+}
 </style>
