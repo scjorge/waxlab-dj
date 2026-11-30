@@ -1,8 +1,8 @@
 <template>
 <div class='qt-root' :style='{ height: qtRootHeight }'>
-    <div class='q-mt-xs q-mb-sm text-grey-5 row qt-fixed-section'>
+    <div class='q-mt-xs q-mb-xs text-grey-5 row items-center no-wrap qt-fixed-section'>
         <!-- Search -->
-        <div class="col">
+        <div class="col" style="min-width: 140px;">
             <q-input 
                 dense
                 v-model='filter'
@@ -17,20 +17,54 @@
             </q-input>
         </div>
     
-        <!-- Filter builder toggle + Dense tracks -->
-        <div class="col-auto row items-center no-wrap q-mr-md q-pl-sm">
+        <!-- Filter builder toggle -->
+        <div class="col-auto row items-center no-wrap q-pl-xs">
             <q-btn
                 dense
                 flat
                 round
                 icon='mdi-filter-variant'
                 :color='showFilterBuilder || activeRuleCount > 0 ? "primary" : "grey-4"'
-                class='q-mr-xs'
                 @click='showFilterBuilder = !showFilterBuilder'
             >
                 <q-badge v-if='activeRuleCount > 0' color='primary' text-color='black' floating>{{ activeRuleCount }}</q-badge>
                 <q-tooltip>Column & grouped filters</q-tooltip>
             </q-btn>
+        </div>
+
+        <q-separator vertical dark class='q-mx-sm' style='height: 22px; align-self: center;' />
+
+        <!-- Loaded / Filtered / Status info -->
+        <div class='col-auto row items-center no-wrap q-mr-md text-caption text-grey-6' style='gap: 10px;'>
+            <span>
+                {{ t('qt.loadedFiles') }}
+                <span class='monospace text-bold text-grey-4'>{{$1t.quickTag.value.tracks.length}}</span>
+            </span>
+            <span>
+                {{ t('qt.filtered') }}
+                <span class='monospace text-bold text-grey-4'>{{tracks.length}}</span>
+            </span>
+            <span v-if='$1t.quickTag.value.failed.length != 0'>
+                {{ t('qt.failedToLoad') }}
+                <span class='monospace text-bold text-red-4' @click='failedDialog = true'>{{$1t.quickTag.value.failed.length}}
+                    <span class='text-weight-medium show-link cursor-pointer'>{{ t('qt.showDetails') }}</span>
+                </span>
+            </span>
+            <span
+                v-if='$1t.settings.value.path && !$1t.quickTag.value.isStreamingPath($1t.settings.value.path)'
+                class='text-caption cursor-pointer show-link text-weight-medium'
+                @click='$1t.loadQuickTag(undefined, false)'
+            >
+                {{ t('qt.showAll') }}
+            </span>
+            <q-icon
+                v-if='$1t.settings.value.path && !$1t.quickTag.value.isStreamingPath($1t.settings.value.path) && !$1t.quickTag.value.isLimited($1t.settings.value.path) && $1t.quickTag.value.tracks.length > 0'
+                name='mdi-check-circle-outline'
+                size='16px'
+                color='primary'
+            >
+                <q-tooltip>{{ t('qt.allLoaded') }}</q-tooltip>
+            </q-icon>
         </div>
     </div>
 
@@ -120,28 +154,6 @@
         </div>
     </div>
 
-    <!-- Stats -->
-    <div class='q-mx-lg text-grey-7 q-my-xs text-caption text-center qt-fixed-section'>
-        {{ t('qt.loadedFiles') }} <span class='monospace text-bold'>{{$1t.quickTag.value.tracks.length}}</span>
-        <span class='q-ml-md'>{{ t('qt.filtered') }} </span><span class='monospace text-bold'>{{tracks.length}}</span>
-        <span v-if='$1t.quickTag.value.failed.length != 0'><span class='q-ml-md'>{{ t('qt.failedToLoad') }} </span>
-            <span class='monospace text-bold' @click='failedDialog = true'>{{$1t.quickTag.value.failed.length}} 
-                <span class='text-weight-medium show-link cursor-pointer'>{{ t('qt.showDetails') }}</span>
-            </span>
-        </span>
-        
-        <span
-            v-if='$1t.settings.value.path && !$1t.quickTag.value.isStreamingPath($1t.settings.value.path) && !$1t.quickTag.value.isLimited($1t.settings.value.path) && $1t.quickTag.value.tracks.length > 0'
-            class='q-ml-md text-caption text-primary inline-flex items-center'
-        >
-            <q-icon name='mdi-check-circle-outline' size='14px' class='q-mr-xs' />
-            {{ t('qt.allLoaded') }}
-        </span>
-        <span class='q-ml-md text-caption cursor-pointer show-link text-weight-medium' v-if='$1t.settings.value.path && !$1t.quickTag.value.isStreamingPath($1t.settings.value.path)' @click='$1t.loadQuickTag(undefined, false)'>
-            {{ t('qt.showAll') }}
-        </span>
-    </div>
-
     <!-- Active folder streaming load progress bars -->
     <div v-if='$1t.quickTag.value.loadJobs.length > 0' class='q-mx-md q-mb-xs qt-fixed-section q-gutter-y-xs'>
         <div
@@ -205,22 +217,41 @@
         </div>
     </div>
 
-    <!-- Tools bar (selected track(s) or batch) -->
-    <div class='row justify-center q-my-xs qt-fixed-section'>
-        <div class='qt-batch-bar row items-center no-wrap q-gutter-x-xs q-px-sm q-py-xs'>
-            <div class='row items-center no-wrap text-caption text-grey-3 text-weight-bold q-mr-xs'>
-                <q-icon name='mdi-layers-triple-outline' size='15px' class='q-mr-xs' />
-                <span>{{ t('qt.batchActions') }} ({{ toolsTargetPaths.length }})</span>
+    <!-- Track Actions (left) + Tools (right), wraps cleanly on smaller screens -->
+    <div class='row items-center justify-start wrap q-mx-md q-mb-xs qt-fixed-section' style='gap: 6px;'>
+        <!-- Selected track actions (left, icon-only with tooltips) -->
+        <div class='qt-batch-bar row items-center no-wrap q-px-xs q-py-xs' style='gap: 2px;'>
+            <q-btn dense flat round size='sm' color='grey-4' icon='mdi-pencil' :disable='!selectedTrackPath' @click='selectedTrackPath && onEditTags(selectedTrackPath)'>
+                <q-tooltip>{{ t('qt.ctx.editTags') }}</q-tooltip>
+            </q-btn>
+            <q-btn dense flat round size='sm' color='grey-4' icon='mdi-content-cut' :disable='!selectedTrackPath || !$1t.editProjectId.value' @click='selectedTrackPath && openInEdit(selectedTrackPath)'>
+                <q-tooltip>{{ !$1t.editProjectId.value ? 'Abra um projeto na aba Edit primeiro' : t('qt.ctx.openEdit') }}</q-tooltip>
+            </q-btn>
+            <q-btn dense flat round size='sm' color='grey-4' icon='mdi-waveform' :disable='!selectedTrackPath' @click='selectedTrackPath && onSpectrogram(selectedTrackPath)'>
+                <q-tooltip>{{ t('qt.ctx.spectrogram') }}</q-tooltip>
+            </q-btn>
+            <q-btn dense flat round size='sm' color='primary' icon='mdi-creation' :disable='!selectedTrackPath' @click='selectedTrackPath && openSimilarDialog(selectedTrackPath)'>
+                <q-tooltip>{{ t('qt.ctx.showSimilar') }}</q-tooltip>
+            </q-btn>
+        </div>
+
+        <!-- Batch Tools (right) -->
+        <div class='qt-batch-bar row items-center wrap q-px-sm q-py-xs' style='gap: 4px;'>
+            <div class='row items-center no-wrap text-caption text-grey-3 text-weight-bold' style='font-size: 11px;'>
+                <q-icon name='mdi-layers-triple-outline' size='14px' class='q-mr-xs' />
+                <span>({{ toolsTargetPaths.length }})</span>
             </div>
-            <q-checkbox dense size='xs' v-model='toolsBatch' :label='t("qt.batch")' color='primary' class='text-caption text-grey-3 q-mr-xs' />
+            <q-checkbox dense size='xs' v-model='toolsBatch' :label='t("qt.batch")' color='primary' class='text-caption text-grey-3' style='font-size: 11px;' />
             <q-separator vertical dark class='q-mx-xs' />
             <q-btn
                 dense
                 outline
                 no-caps
+                size='sm'
                 color='grey-4'
                 icon='mdi-tag-multiple'
-                class='q-px-sm text-caption text-weight-bold'
+                class='q-px-xs text-weight-bold'
+                style='font-size: 11px;'
                 label='Auto Tag'
                 :disable='toolsTargetPaths.length === 0 || $1t.lock.value.locked'
                 @click='runToolAutoTag'
@@ -231,9 +262,11 @@
                 dense
                 outline
                 no-caps
+                size='sm'
                 color='grey-4'
                 icon='mdi-file-edit-outline'
-                class='q-px-sm text-caption text-weight-bold'
+                class='q-px-xs text-weight-bold'
+                style='font-size: 11px;'
                 label='Auto Rename'
                 :disable='toolsTargetPaths.length === 0 || $1t.lock.value.locked'
                 @click='openAutoRenameDialog(toolsTargetPaths)'
@@ -244,9 +277,11 @@
                 dense
                 outline
                 no-caps
+                size='sm'
                 color='grey-4'
                 icon='mdi-volume-high'
-                class='q-px-sm text-caption text-weight-bold'
+                class='q-px-xs text-weight-bold'
+                style='font-size: 11px;'
                 label='Loudness'
                 :disable='toolsTargetPaths.length === 0 || $1t.lock.value.locked'
                 @click='openLoudnessDialog(toolsTargetPaths)'
@@ -257,9 +292,11 @@
                 dense
                 outline
                 no-caps
+                size='sm'
                 color='grey-4'
                 icon='mdi-swap-horizontal'
-                class='q-px-sm text-caption text-weight-bold'
+                class='q-px-xs text-weight-bold'
+                style='font-size: 11px;'
                 :label='t("nav.converter")'
                 :disable='toolsTargetPaths.length === 0 || $1t.lock.value.locked'
                 @click='runToolConvert'
@@ -270,30 +307,17 @@
                 dense
                 outline
                 no-caps
+                size='sm'
                 color='grey-4'
                 icon='mdi-sine-wave'
-                class='q-px-sm text-caption text-weight-bold'
+                class='q-px-xs text-weight-bold'
+                style='font-size: 11px;'
                 :label='t("nav.analyzer")'
                 :disable='toolsTargetPaths.length === 0 || $1t.lock.value.locked'
                 @click='openAnalyzerDialog(toolsTargetPaths)'
             >
                 <q-tooltip>{{ t('qt.anModal.desc', { count: toolsTargetPaths.length }) }}</q-tooltip>
             </q-btn>
-        </div>
-    </div>
-
-    <!-- Selected track actions bar -->
-    <div class='row justify-center q-mx-md q-mb-xs qt-fixed-section'>
-        <div class='qt-batch-bar row items-center justify-center no-wrap q-gutter-x-xs q-px-sm q-py-xs'>
-            <q-btn dense flat no-caps size='13px' color='grey-4' icon='mdi-pencil' :label="t('qt.ctx.editTags')" :disable='!selectedTrackPath' @click='selectedTrackPath && onEditTags(selectedTrackPath)' />
-            <q-btn dense flat no-caps size='13px' color='grey-4' icon='mdi-content-cut' :label="t('qt.ctx.openEdit')" :disable='!selectedTrackPath || !$1t.editProjectId.value' @click='selectedTrackPath && openInEdit(selectedTrackPath)'>
-                <q-tooltip v-if='!$1t.editProjectId.value'>Abra um projeto na aba Edit primeiro</q-tooltip>
-            </q-btn>
-            <q-btn dense flat no-caps size='13px' color='grey-4' icon='mdi-waveform' :label="t('qt.ctx.spectrogram')" :disable='!selectedTrackPath' @click='selectedTrackPath && onSpectrogram(selectedTrackPath)' />
-            <q-btn dense flat no-caps size='13px' color='primary' icon='mdi-creation' :label="t('qt.ctx.showSimilar')" :disable='!selectedTrackPath' @click='selectedTrackPath && openSimilarDialog(selectedTrackPath)' />
-            <q-btn dense flat no-caps size='13px' color='grey-4' icon='mdi-folder-open-outline' :label="t('qt.ctx.reveal')" :disable='!selectedTrackPath' @click='selectedTrackPath && openLocation(selectedTrackPath)' />
-            <q-separator vertical dark class='q-mx-xs' />
-            <q-btn dense flat no-caps size='13px' color='red' icon='mdi-delete' :label="t('qt.ctx.delete')" :disable='selectedTrackPaths.length === 0' @click='deleteSelectedFiles()' />
         </div>
     </div>
 

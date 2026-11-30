@@ -721,10 +721,18 @@ pub fn analyze_file(path: &Path, config: &AnalyzerConfig) -> AnalyzerFileResult 
     let mut track_id: Option<String> = None;
 
     if config.analyze_similarity {
+        let (file_size, mtime_sec, fast_h, fhash) = if wrote_any {
+            let (sz, mt) = crate::similarity::identity::get_file_stat(path);
+            let fh = crate::similarity::identity::compute_partial_fast_hash(path, sz).unwrap_or_default();
+            let full_h = crate::similarity::identity::compute_file_hash(path).unwrap_or_default();
+            (sz, mt, fh, full_h)
+        } else {
+            let full_h = file_hash_opt.unwrap_or_else(|| {
+                crate::similarity::identity::compute_file_hash(path).unwrap_or_default()
+            });
+            (file_size, mtime_sec, fast_hash_opt.unwrap_or_default(), full_h)
+        };
         let duration_sec = samples.len() as f32 / SAMPLE_RATE as f32;
-        let fhash = file_hash_opt.unwrap_or_else(|| {
-            crate::similarity::identity::compute_file_hash(path).unwrap_or_default()
-        });
         let decoded_hash = crate::similarity::identity::compute_decoded_audio_hash(&samples);
         let fp = crate::similarity::identity::compute_acoustic_fingerprint(&samples, SAMPLE_RATE);
         let energy = crate::similarity::embedding::compute_energy_score(&samples);
@@ -739,7 +747,6 @@ pub fn analyze_file(path: &Path, config: &AnalyzerConfig) -> AnalyzerFileResult 
         }
 
         let force = config.force_reanalyze_similarity;
-        let fast_h = fast_hash_opt.unwrap_or_default();
         let sim_res = crate::similarity::db::with_db(|db| {
             let (tid, has_emb) = db.resolve_identity(
                 path,
@@ -752,7 +759,7 @@ pub fn analyze_file(path: &Path, config: &AnalyzerConfig) -> AnalyzerFileResult 
                 &meta,
                 energy,
                 spec,
-            );
+            )?;
             let status = if !has_emb || force {
                 let emb = if spec.is_effnet {
                     crate::similarity::effnet::extract_effnet_embedding(&samples, SAMPLE_RATE)?
@@ -766,7 +773,7 @@ pub fn analyze_file(path: &Path, config: &AnalyzerConfig) -> AnalyzerFileResult 
                     &tid,
                     &emb,
                 )?;
-                db.record_analysis(&tid, &decoded_hash, &emb_path, spec);
+                db.record_analysis(&tid, &decoded_hash, &emb_path, spec)?;
                 "computed".to_string()
             } else {
                 "reused".to_string()

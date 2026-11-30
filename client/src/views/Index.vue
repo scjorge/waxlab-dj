@@ -30,6 +30,7 @@
                 infinite
                 height='auto'
                 class='bg-transparent home-carousel'
+                @wheel.prevent='onCarouselWheel'
             >
                 <q-carousel-slide
                     v-for='(group, gi) in slideGroups'
@@ -92,6 +93,22 @@ const slideGroups = computed(() => {
     }
     return groups;
 });
+
+let lastCarouselWheelAt = 0;
+function onCarouselWheel(e: WheelEvent) {
+    const total = slideGroups.value.length;
+    if (total <= 1) return;
+    const now = Date.now();
+    if (now - lastCarouselWheelAt < 220) return;
+    const delta = Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY;
+    if (Math.abs(delta) < 8) return;
+    lastCarouselWheelAt = now;
+    if (delta > 0) {
+        slide.value = (slide.value + 1) % total;
+    } else {
+        slide.value = (slide.value - 1 + total) % total;
+    }
+}
 
 function help(route: string) {
     $1t.helpDialog.value.route = route;

@@ -12,6 +12,7 @@ const AutotaggerStatus = () => import('../views/AutotaggerStatus.vue');
 const Autotagger = () => import('../views/Autotagger.vue');
 const QuickTag = () => import('../views/QuickTag.vue');
 const Edit = () => import('../views/Edit.vue');
+const Explorer = () => import('../views/Explorer.vue');
 
 const history = createWebHashHistory();
 
@@ -35,6 +36,10 @@ const routes = [
     {
         path: '/quicktag',
         component: QuickTag
+    },
+    {
+        path: '/explorer',
+        component: Explorer
     },
     {
         path: '/edit',

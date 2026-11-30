@@ -19,6 +19,7 @@ class Settings {
     playOnSeek: boolean = false;
     autoPlayNext: boolean = false;
     jkNavigation: boolean = false;
+    robustExplorer: boolean = false;
     externalAudioPlayer: boolean = false;
     devtools: boolean = false;
     /// Spotify tracks: control the Spotify app (Premium) or embedded player

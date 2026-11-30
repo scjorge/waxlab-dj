@@ -265,6 +265,18 @@ pub fn extract_effnet_embedding(samples: &[f32], sample_rate: usize) -> Result<V
 #[cfg(test)]
 mod tests {
     #[test]
+    fn test_effnet_inference_synthetic() {
+        let sr = 22050usize;
+        let samples: Vec<f32> = (0..(sr * 3))
+            .map(|i| (2.0 * std::f32::consts::PI * 440.0 * (i as f32) / (sr as f32)).sin() * 0.5)
+            .collect();
+        let emb = super::extract_effnet_embedding(&samples, sr).expect("effnet inference failed");
+        assert_eq!(emb.len(), super::EFFNET_DIM);
+        let norm: f32 = emb.iter().map(|v| v * v).sum::<f32>().sqrt();
+        assert!((norm - 1.0).abs() < 1e-3, "expected L2-normalized embedding, got {norm}");
+    }
+
+    #[test]
     fn test_effnet_inference_smoke() {
         let real_path = std::path::Path::new("/Users/jorge/Documents/teste_downlaods_onetagger/50 Cent - Candy Shop [TIDAL] (converted).mp3");
         if real_path.exists() {

@@ -168,9 +168,18 @@ impl QuickTag {
             }
         }
 
-        if !to_cache.is_empty() {
+        if !to_cache.is_empty() || !misses.is_empty() {
+            let relink_candidates: Vec<(PathBuf, u64, i64)> = misses
+                .iter()
+                .map(|(_, p, _, mtime, size)| (p.clone(), *size, *mtime))
+                .collect();
             let _ = crate::similarity::db::with_db(|db| {
-                db.qt_cache_put_many(&to_cache);
+                if !to_cache.is_empty() {
+                    db.qt_cache_put_many(&to_cache);
+                }
+                if !relink_candidates.is_empty() {
+                    db.relink_moved_candidates(&relink_candidates);
+                }
                 Ok(())
             });
         }

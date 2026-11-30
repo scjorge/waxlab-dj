@@ -5,6 +5,7 @@ import { Player } from './player';
 import { QTTrack, QuickTag, QuickTagFile } from './quicktag';
 import { Settings } from './settings';
 import { Keybind, Playlist, Spotify, wsUrl } from './utils';
+import { useExplorerActions, explorerState } from './explorer';
 import { ManualTag } from './manualtag';
 import ExitDialog from '../components/ExitDialog.vue';
 import router from './router';
@@ -41,6 +42,11 @@ class OneTagger {
 
     // Dialog when loading platforms
     loadingPlatformsDialog?: DialogChainObject;
+    explorerState = explorerState;
+    explorer = useExplorerActions(
+        (action, params) => this.send(action, params),
+        (op, pairs, deleted) => this.syncSavedTracksWithExplorerOp(op, pairs, deleted)
+    );
 
     constructor() {
         // Singleton
@@ -435,8 +441,18 @@ class OneTagger {
                 break;
             // Browser folder
             case 'quickTagFolder':
-            case 'externalStorages':
                 this.onQuickTagBrowserEvent(json);
+                break;
+            case 'externalStorages':
+                this.explorer.handleExplorerEvent(json);
+                this.onQuickTagBrowserEvent(json);
+                break;
+            case 'explorerList':
+            case 'explorerOpDone':
+            case 'similarityRoots':
+            case 'similarityRootRelinked':
+            case 'similarityMissingRelocated':
+                this.explorer.handleExplorerEvent(json);
                 break;
             // Spotify
             case 'spotifyAuthorized':
@@ -901,6 +917,44 @@ class OneTagger {
             paths: this.settings.value.savedTracks,
             separators: this.settings.value.quickTag.separators
         });
+    }
+
+    private syncSavedTracksWithExplorerOp(op: string, pairs: [string, string][], deleted: string[]) {
+        let changed = false;
+        if ((op === 'move' || op === 'rename') && pairs.length > 0) {
+            this.settings.value.savedTracks = this.settings.value.savedTracks.map((saved) => {
+                for (const [oldP, newP] of pairs) {
+                    if (saved === oldP) {
+                        changed = true;
+                        return newP;
+                    }
+                    const sep = oldP.includes('\\') ? '\\' : '/';
+                    const prefix = oldP.endsWith('/') || oldP.endsWith('\\') ? oldP : `${oldP}${sep}`;
+                    if (saved.startsWith(prefix)) {
+                        changed = true;
+                        const newSep = newP.includes('\\') ? '\\' : '/';
+                        const newPrefix = newP.endsWith('/') || newP.endsWith('\\') ? newP : `${newP}${newSep}`;
+                        return `${newPrefix}${saved.slice(prefix.length)}`;
+                    }
+                }
+                return saved;
+            });
+        } else if (op === 'delete' && deleted.length > 0) {
+            const before = this.settings.value.savedTracks.length;
+            this.settings.value.savedTracks = this.settings.value.savedTracks.filter((saved) => {
+                return !deleted.some((del) => {
+                    if (saved === del) return true;
+                    const prefix = del.endsWith('/') || del.endsWith('\\') ? del : `${del}/`;
+                    return saved.startsWith(prefix);
+                });
+            });
+            if (this.settings.value.savedTracks.length !== before) {
+                changed = true;
+            }
+        }
+        if (changed) {
+            this.saveSettings(false);
+        }
     }
 
     /// Stop the tagging process

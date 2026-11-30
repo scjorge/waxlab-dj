@@ -25,7 +25,7 @@ use waxlab_playlist::{UIPlaylist, PLAYLIST_EXTENSIONS, get_files_from_playlist_f
 use crate::StartContext;
 use crate::quicktag::{QuickTag, QuickTagFile};
 use crate::tageditor::TagEditor;
-use crate::browser::{FileBrowser, FolderBrowser};
+use crate::browser::{ExplorerOps, FileBrowser, FolderBrowser};
 
 static CONVERTER_STOP: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 static ANALYZER_STOP: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
@@ -184,6 +184,23 @@ enum Action {
     FolderBrowser { path: PathBuf, child: String, base: bool },
     ExternalStorages,
 
+    #[serde(rename_all = "camelCase")]
+    ExplorerList { path: Option<String>, show_hidden: Option<bool>, pane_id: Option<String> },
+    #[serde(rename_all = "camelCase")]
+    ExplorerCopy { sources: Vec<PathBuf>, dest_dir: PathBuf, overwrite: Option<bool>, pane_id: Option<String> },
+    #[serde(rename_all = "camelCase")]
+    ExplorerMove { sources: Vec<PathBuf>, dest_dir: PathBuf, overwrite: Option<bool>, pane_id: Option<String> },
+    #[serde(rename_all = "camelCase")]
+    ExplorerDelete { paths: Vec<PathBuf>, permanent: Option<bool>, pane_id: Option<String> },
+    #[serde(rename_all = "camelCase")]
+    ExplorerRename { path: PathBuf, new_name: String, pane_id: Option<String> },
+    #[serde(rename_all = "camelCase")]
+    ExplorerMkdir { parent: PathBuf, name: String, pane_id: Option<String> },
+    #[serde(rename_all = "camelCase")]
+    ExplorerDuplicate { sources: Vec<PathBuf>, pane_id: Option<String> },
+    #[serde(rename_all = "camelCase")]
+    ExplorerReveal { path: PathBuf },
+
     ManualTag { config: TaggerConfig, path: PathBuf },
     ManualTagApply { matches: Vec<TrackMatch>, path: PathBuf, config: TaggerConfig },
 
@@ -200,6 +217,12 @@ enum Action {
     SimilarityStats,
     SimilarityRebuildIndex,
     SimilarityPurgeMissing,
+    #[serde(rename_all = "camelCase")]
+    SimilarityRootsList { stream_download_dir: Option<String> },
+    #[serde(rename_all = "camelCase")]
+    SimilarityRootRelink { root_id: String, new_path: PathBuf },
+    #[serde(rename_all = "camelCase")]
+    SimilarityRelocateMissing { old_path: PathBuf, new_path: PathBuf },
 
     YtdlpVersion,
     YtdlpUpdate,
@@ -1473,6 +1496,80 @@ async fn handle_message(text: &str, websocket: &mut WebSocket, context: &mut Soc
                 }
             }
         },
+        Action::SimilarityRootsList { stream_download_dir } => {
+            let res = tokio::task::spawn_blocking(move || {
+                crate::similarity::db::with_db(|db| {
+                    let auto_updated = db.sync_mounted_roots(stream_download_dir.as_deref());
+                    let roots = db.list_library_roots();
+                    let missing = db.list_missing_files(20);
+                    Ok((auto_updated, roots, missing))
+                })
+            }).await?;
+            match res {
+                Ok((auto_updated, roots, missing)) => {
+                    if auto_updated > 0 {
+                        crate::similarity::search::invalidate_vector_cache();
+                    }
+                    send_socket(websocket, json!({
+                        "action": "similarityRoots",
+                        "autoUpdated": auto_updated,
+                        "roots": roots,
+                        "missingSamples": missing,
+                    })).await.ok();
+                }
+                Err(e) => {
+                    send_socket(websocket, json!({ "action": "error", "message": e.to_string() })).await.ok();
+                }
+            }
+        },
+        Action::SimilarityRootRelink { root_id, new_path } => {
+            let res = tokio::task::spawn_blocking(move || {
+                crate::similarity::db::with_db(|db| {
+                    let updated = db.relink_root(&root_id, &new_path);
+                    let roots = db.list_library_roots();
+                    let missing = db.list_missing_files(20);
+                    Ok((updated, roots, missing))
+                })
+            }).await?;
+            match res {
+                Ok((updated, roots, missing)) => {
+                    crate::similarity::search::invalidate_vector_cache();
+                    send_socket(websocket, json!({
+                        "action": "similarityRootRelinked",
+                        "updated": updated,
+                        "roots": roots,
+                        "missingSamples": missing,
+                    })).await.ok();
+                }
+                Err(e) => {
+                    send_socket(websocket, json!({ "action": "error", "message": e.to_string() })).await.ok();
+                }
+            }
+        },
+        Action::SimilarityRelocateMissing { old_path, new_path } => {
+            let res = tokio::task::spawn_blocking(move || {
+                crate::similarity::db::with_db(|db| {
+                    let updated = db.relocate_missing_prefix(&old_path, &new_path);
+                    let roots = db.list_library_roots();
+                    let missing = db.list_missing_files(20);
+                    Ok((updated, roots, missing))
+                })
+            }).await?;
+            match res {
+                Ok((updated, roots, missing)) => {
+                    crate::similarity::search::invalidate_vector_cache();
+                    send_socket(websocket, json!({
+                        "action": "similarityMissingRelocated",
+                        "updated": updated,
+                        "roots": roots,
+                        "missingSamples": missing,
+                    })).await.ok();
+                }
+                Err(e) => {
+                    send_socket(websocket, json!({ "action": "error", "message": e.to_string() })).await.ok();
+                }
+            }
+        },
 
         // Stream platforms, API calls are blocking. Errors are sent as `streamError` so the UI can recover.
         Action::StreamStatus => {
@@ -2195,11 +2292,196 @@ async fn handle_message(text: &str, websocket: &mut WebSocket, context: &mut Soc
             })).await.ok();
         },
         Action::ExternalStorages => {
-            let storages = tokio::task::spawn_blocking(list_external_storages).await.unwrap_or_default();
+            let storages = tokio::task::spawn_blocking(|| {
+                let list = list_external_storages();
+                let _ = crate::similarity::db::with_db(|db| {
+                    if db.sync_mounted_roots(None) > 0 {
+                        crate::similarity::search::invalidate_vector_cache();
+                    }
+                    Ok(())
+                });
+                list
+            }).await.unwrap_or_default();
             send_socket(websocket, json!({
                 "action": "externalStorages",
                 "storages": storages
             })).await.ok();
+        },
+        Action::ExplorerList { path, show_hidden, pane_id } => {
+            let target = path.map(PathBuf::from);
+            let show = show_hidden.unwrap_or(false);
+            let res = tokio::task::spawn_blocking(move || ExplorerOps::list_dir(target, show)).await?;
+            match res {
+                Ok((resolved, entries)) => {
+                    send_socket(websocket, json!({
+                        "action": "explorerList",
+                        "paneId": pane_id,
+                        "path": resolved,
+                        "entries": entries,
+                    })).await.ok();
+                }
+                Err(e) => {
+                    send_socket(websocket, json!({
+                        "action": "error",
+                        "message": e.to_string(),
+                    })).await.ok();
+                }
+            }
+        },
+        Action::ExplorerCopy { sources, dest_dir, overwrite, pane_id } => {
+            let ow = overwrite.unwrap_or(false);
+            let res = tokio::task::spawn_blocking(move || -> anyhow::Result<Vec<(String, String)>> {
+                let pairs = ExplorerOps::copy_entries(&sources, &dest_dir, ow)?;
+                let _ = crate::similarity::db::with_db(|db| {
+                    db.sync_paths_copied(&pairs);
+                    Ok(())
+                });
+                crate::similarity::search::invalidate_vector_cache();
+                Ok(pairs)
+            }).await?;
+            match res {
+                Ok(pairs) => {
+                    send_socket(websocket, json!({
+                        "action": "explorerOpDone",
+                        "op": "copy",
+                        "paneId": pane_id,
+                        "pairs": pairs,
+                    })).await.ok();
+                }
+                Err(e) => {
+                    send_socket(websocket, json!({ "action": "error", "message": e.to_string() })).await.ok();
+                }
+            }
+        },
+        Action::ExplorerMove { sources, dest_dir, overwrite, pane_id } => {
+            let ow = overwrite.unwrap_or(false);
+            let res = tokio::task::spawn_blocking(move || -> anyhow::Result<Vec<(String, String)>> {
+                let pairs = ExplorerOps::move_entries(&sources, &dest_dir, ow)?;
+                let _ = crate::similarity::db::with_db(|db| {
+                    db.sync_paths_moved(&pairs);
+                    Ok(())
+                });
+                crate::similarity::search::invalidate_vector_cache();
+                Ok(pairs)
+            }).await?;
+            match res {
+                Ok(pairs) => {
+                    send_socket(websocket, json!({
+                        "action": "explorerOpDone",
+                        "op": "move",
+                        "paneId": pane_id,
+                        "pairs": pairs,
+                    })).await.ok();
+                }
+                Err(e) => {
+                    send_socket(websocket, json!({ "action": "error", "message": e.to_string() })).await.ok();
+                }
+            }
+        },
+        Action::ExplorerDelete { paths, permanent, pane_id } => {
+            let perm = permanent.unwrap_or(false);
+            let res = tokio::task::spawn_blocking(move || -> anyhow::Result<Vec<String>> {
+                let deleted = ExplorerOps::delete_entries(&paths, perm)?;
+                let _ = crate::similarity::db::with_db(|db| {
+                    db.sync_paths_deleted(&deleted);
+                    Ok(())
+                });
+                crate::similarity::search::invalidate_vector_cache();
+                Ok(deleted)
+            }).await?;
+            match res {
+                Ok(deleted) => {
+                    send_socket(websocket, json!({
+                        "action": "explorerOpDone",
+                        "op": "delete",
+                        "paneId": pane_id,
+                        "deleted": deleted,
+                    })).await.ok();
+                }
+                Err(e) => {
+                    send_socket(websocket, json!({ "action": "error", "message": e.to_string() })).await.ok();
+                }
+            }
+        },
+        Action::ExplorerRename { path, new_name, pane_id } => {
+            let res = tokio::task::spawn_blocking(move || -> anyhow::Result<(String, String)> {
+                let pair = ExplorerOps::rename_entry(&path, &new_name)?;
+                let pairs = vec![pair.clone()];
+                let _ = crate::similarity::db::with_db(|db| {
+                    db.sync_paths_moved(&pairs);
+                    Ok(())
+                });
+                crate::similarity::search::invalidate_vector_cache();
+                Ok(pair)
+            }).await?;
+            match res {
+                Ok(pair) => {
+                    send_socket(websocket, json!({
+                        "action": "explorerOpDone",
+                        "op": "rename",
+                        "paneId": pane_id,
+                        "pairs": [pair],
+                    })).await.ok();
+                }
+                Err(e) => {
+                    send_socket(websocket, json!({ "action": "error", "message": e.to_string() })).await.ok();
+                }
+            }
+        },
+        Action::ExplorerMkdir { parent, name, pane_id } => {
+            let res = tokio::task::spawn_blocking(move || ExplorerOps::create_dir(&parent, &name)).await?;
+            match res {
+                Ok(created) => {
+                    send_socket(websocket, json!({
+                        "action": "explorerOpDone",
+                        "op": "mkdir",
+                        "paneId": pane_id,
+                        "createdPath": created,
+                    })).await.ok();
+                }
+                Err(e) => {
+                    send_socket(websocket, json!({ "action": "error", "message": e.to_string() })).await.ok();
+                }
+            }
+        },
+        Action::ExplorerDuplicate { sources, pane_id } => {
+            let res = tokio::task::spawn_blocking(move || -> anyhow::Result<Vec<(String, String)>> {
+                let pairs = ExplorerOps::duplicate_entries(&sources)?;
+                let _ = crate::similarity::db::with_db(|db| {
+                    db.sync_paths_copied(&pairs);
+                    Ok(())
+                });
+                crate::similarity::search::invalidate_vector_cache();
+                Ok(pairs)
+            }).await?;
+            match res {
+                Ok(pairs) => {
+                    send_socket(websocket, json!({
+                        "action": "explorerOpDone",
+                        "op": "duplicate",
+                        "paneId": pane_id,
+                        "pairs": pairs,
+                    })).await.ok();
+                }
+                Err(e) => {
+                    send_socket(websocket, json!({ "action": "error", "message": e.to_string() })).await.ok();
+                }
+            }
+        },
+        Action::ExplorerReveal { path } => {
+            #[cfg(target_os = "macos")]
+            {
+                let _ = std::process::Command::new("open").arg("-R").arg(&path).spawn();
+            }
+            #[cfg(target_os = "windows")]
+            {
+                let _ = std::process::Command::new("explorer").arg(format!("/select,{}", path.display())).spawn();
+            }
+            #[cfg(target_os = "linux")]
+            {
+                let target = if path.is_dir() { path.as_path() } else { path.parent().unwrap_or(path.as_path()) };
+                let _ = opener::open(target);
+            }
         },
 
         // Manually tag a file
@@ -2481,6 +2763,25 @@ fn list_external_storages() -> Vec<serde_json::Value> {
     let mut out = Vec::new();
     #[cfg(target_os = "macos")]
     {
+        // Read mount flags (fs type + read-only) once for all /Volumes entries
+        let mut mount_info: std::collections::HashMap<String, (String, bool)> = std::collections::HashMap::new();
+        if let Ok(m_out) = std::process::Command::new("mount").output() {
+            let text = String::from_utf8_lossy(&m_out.stdout);
+            for line in text.lines() {
+                if let Some(on_idx) = line.find(" on ") {
+                    let rest = &line[on_idx + 4..];
+                    if let Some(paren_idx) = rest.rfind(" (") {
+                        let mpath = rest[..paren_idx].trim().to_string();
+                        let flags = &rest[paren_idx + 2..rest.len().saturating_sub(1)];
+                        let mut parts = flags.split(',').map(|s| s.trim());
+                        let fs = parts.next().unwrap_or("").to_uppercase();
+                        let ro = flags.split(',').any(|s| s.trim() == "read-only");
+                        mount_info.insert(mpath, (fs, ro));
+                    }
+                }
+            }
+        }
+
         if let Ok(entries) = std::fs::read_dir("/Volumes") {
             for entry in entries.flatten() {
                 let p = entry.path();
@@ -2490,7 +2791,20 @@ fn list_external_storages() -> Vec<serde_json::Value> {
                 }
                 if let Ok(meta) = std::fs::symlink_metadata(&p) {
                     if !meta.file_type().is_symlink() && p.is_dir() {
-                        out.push(json!({ "name": name, "path": p.to_string_lossy().to_string() }));
+                        let p_str = p.to_string_lossy().to_string();
+                        let (fs_type, read_only) = mount_info
+                            .get(&p_str)
+                            .cloned()
+                            .unwrap_or_else(|| (String::new(), false));
+                        let (total_bytes, free_bytes) = df_space_bytes(&p_str);
+                        out.push(json!({
+                            "name": name,
+                            "path": p_str,
+                            "fsType": fs_type,
+                            "readOnly": read_only,
+                            "totalBytes": total_bytes,
+                            "freeBytes": free_bytes,
+                        }));
                     }
                 }
             }
@@ -2498,6 +2812,15 @@ fn list_external_storages() -> Vec<serde_json::Value> {
     }
     #[cfg(target_os = "linux")]
     {
+        let mut ro_mounts: std::collections::HashSet<String> = std::collections::HashSet::new();
+        if let Ok(mounts) = std::fs::read_to_string("/proc/mounts") {
+            for line in mounts.lines() {
+                let cols: Vec<&str> = line.split_whitespace().collect();
+                if cols.len() >= 4 && cols[3].split(',').any(|o| o == "ro") {
+                    ro_mounts.insert(cols[1].to_string());
+                }
+            }
+        }
         let mut roots = vec![PathBuf::from("/mnt")];
         if let Ok(user) = std::env::var("USER") {
             roots.push(PathBuf::from(format!("/media/{user}")));
@@ -2509,7 +2832,17 @@ fn list_external_storages() -> Vec<serde_json::Value> {
                     let p = entry.path();
                     if p.is_dir() {
                         let name = entry.file_name().to_string_lossy().to_string();
-                        out.push(json!({ "name": name, "path": p.to_string_lossy().to_string() }));
+                        let p_str = p.to_string_lossy().to_string();
+                        let (fs_type, total_bytes, free_bytes) = linux_df_info(&p_str);
+                        let read_only = ro_mounts.contains(&p_str);
+                        out.push(json!({
+                            "name": name,
+                            "path": p_str,
+                            "fsType": fs_type,
+                            "readOnly": read_only,
+                            "totalBytes": total_bytes,
+                            "freeBytes": free_bytes,
+                        }));
                     }
                 }
             }
@@ -2517,14 +2850,64 @@ fn list_external_storages() -> Vec<serde_json::Value> {
     }
     #[cfg(target_os = "windows")]
     {
-        for letter in b'D'..=b'Z' {
-            let drive = format!("{}:\\", letter as char);
-            let p = PathBuf::from(&drive);
-            if p.exists() {
-                out.push(json!({ "name": format!("Drive ({}:)", letter as char), "path": drive }));
+        use sysinfo::Disks;
+        let disks = Disks::new_with_refreshed_list();
+        for d in disks.list() {
+            let mp = d.mount_point().to_string_lossy().to_string();
+            if mp.eq_ignore_ascii_case("C:\\") {
+                continue;
             }
+            let label = d.name().to_string_lossy().trim().to_string();
+            let drive_letter = mp.trim_end_matches('\\');
+            let display = if label.is_empty() {
+                format!("Drive ({drive_letter})")
+            } else {
+                format!("{label} ({drive_letter})")
+            };
+            out.push(json!({
+                "name": display,
+                "path": mp,
+                "fsType": d.file_system().to_string_lossy().to_uppercase(),
+                "readOnly": d.is_read_only(),
+                "totalBytes": d.total_space(),
+                "freeBytes": d.available_space(),
+            }));
         }
     }
     out.sort_by(|a, b| a["name"].as_str().unwrap_or("").to_lowercase().cmp(&b["name"].as_str().unwrap_or("").to_lowercase()));
     out
+}
+
+#[cfg(target_os = "linux")]
+fn linux_df_info(path: &str) -> (String, u64, u64) {
+    if let Ok(out) = std::process::Command::new("df").args(["-kT", path]).output() {
+        let text = String::from_utf8_lossy(&out.stdout);
+        if let Some(line) = text.lines().nth(1) {
+            let cols: Vec<&str> = line.split_whitespace().collect();
+            if cols.len() >= 5 {
+                let fs = cols[1].to_uppercase();
+                let total = cols[2].parse::<u64>().unwrap_or(0).saturating_mul(1024);
+                let free = cols[4].parse::<u64>().unwrap_or(0).saturating_mul(1024);
+                return (fs, total, free);
+            }
+        }
+    }
+    (String::new(), 0, 0)
+}
+
+#[cfg(target_os = "macos")]
+fn df_space_bytes(path: &str) -> (u64, u64) {
+    if let Ok(out) = std::process::Command::new("df").args(["-k", path]).output() {
+        let text = String::from_utf8_lossy(&out.stdout);
+        if let Some(line) = text.lines().nth(1) {
+            let cols: Vec<&str> = line.split_whitespace().collect();
+            // Filesystem 1024-blocks Used Available Capacity ...
+            if cols.len() >= 4 {
+                let total = cols[1].parse::<u64>().unwrap_or(0).saturating_mul(1024);
+                let free = cols[3].parse::<u64>().unwrap_or(0).saturating_mul(1024);
+                return (total, free);
+            }
+        }
+    }
+    (0, 0)
 }

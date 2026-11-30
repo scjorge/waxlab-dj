@@ -1,0 +1,416 @@
+import { ref } from 'vue';
+import { Notify } from 'quasar';
+
+export interface ExplorerEntry {
+    path: string;
+    filename: string;
+    dir: boolean;
+    playlist: boolean;
+    isAudio: boolean;
+    ext: string;
+    size: number;
+    mtimeSec: number;
+    readonly: boolean;
+}
+
+export interface ExternalStorageInfo {
+    name: string;
+    path: string;
+    fsType?: string;
+    readOnly?: boolean;
+    totalBytes?: number;
+    freeBytes?: number;
+}
+
+export interface LibraryRootInfo {
+    rootId: string;
+    volumeUuid: string;
+    label: string;
+    lastMountPath: string;
+    kind: string;
+    trackCount: number;
+    missingCount: number;
+    mounted: boolean;
+}
+
+export interface ExplorerTab {
+    id: string;
+    path: string;
+    title: string;
+    history: string[];
+    historyIndex: number;
+    entries: ExplorerEntry[];
+    loading: boolean;
+    filter: string;
+    sortBy: 'name' | 'size' | 'date' | 'ext';
+    sortDesc: boolean;
+    selected: string[];
+    dirty?: boolean;
+}
+
+export interface ExplorerPane {
+    id: 'left' | 'right';
+    tabs: ExplorerTab[];
+    activeTabId: string;
+}
+
+export interface ExplorerClipboard {
+    mode: 'copy' | 'cut';
+    paths: string[];
+}
+
+let tabCounter = 1;
+function nextTabId(): string {
+    return `tab-${tabCounter++}`;
+}
+
+function folderTitle(path: string): string {
+    if (!path) return 'Explorer';
+    if (path === '/') return '/';
+    const parts = path.split(/[/\\]/).filter(Boolean);
+    return parts.pop() || path;
+}
+
+function makeTab(initialPath = ''): ExplorerTab {
+    return {
+        id: nextTabId(),
+        path: initialPath,
+        title: folderTitle(initialPath),
+        history: initialPath ? [initialPath] : [],
+        historyIndex: initialPath ? 0 : -1,
+        entries: [],
+        loading: false,
+        filter: '',
+        sortBy: 'name',
+        sortDesc: false,
+        selected: [],
+    };
+}
+
+export const explorerState = ref({
+    panes: {
+        left: {
+            id: 'left' as const,
+            tabs: [makeTab()],
+            activeTabId: 'tab-1',
+        },
+        right: {
+            id: 'right' as const,
+            tabs: [makeTab()],
+            activeTabId: 'tab-2',
+        },
+    },
+    activePaneId: 'left' as 'left' | 'right',
+    dualPane: false,
+    showHidden: false,
+    audioOnly: false,
+    clipboard: null as ExplorerClipboard | null,
+    dragPayload: null as { paneId: 'left' | 'right'; paths: string[] } | null,
+    dragCursor: null as { x: number; y: number; count: number; copy: boolean } | null,
+    dropTargetDir: '',
+    dropTargetPaneId: '' as 'left' | 'right' | '',
+    externalStorages: [] as ExternalStorageInfo[],
+    libraryRoots: [] as LibraryRootInfo[],
+    missingSamples: [] as string[],
+});
+
+export function getActiveTab(paneId: 'left' | 'right'): ExplorerTab {
+    const pane = explorerState.value.panes[paneId];
+    return pane.tabs.find(t => t.id === pane.activeTabId) || pane.tabs[0];
+}
+
+export function formatBytes(bytes?: number): string {
+    if (!bytes || bytes <= 0) return '';
+    const units = ['B', 'KB', 'MB', 'GB', 'TB'];
+    let val = bytes;
+    let u = 0;
+    while (val >= 1024 && u < units.length - 1) {
+        val /= 1024;
+        u++;
+    }
+    return `${val >= 100 || u === 0 ? val.toFixed(0) : val.toFixed(1)} ${units[u]}`;
+}
+
+export function formatDate(mtimeSec?: number): string {
+    if (!mtimeSec) return '—';
+    const d = new Date(mtimeSec * 1000);
+    return d.toLocaleDateString(undefined, { year: '2-digit', month: '2-digit', day: '2-digit' })
+        + ' ' + d.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' });
+}
+
+export function useExplorerActions(send: (action: string, params?: any) => void, onSavedPathsSync?: (op: string, pairs: [string, string][], deleted: string[]) => void) {
+    function navigateTab(paneId: 'left' | 'right', tabId: string, path?: string, pushHistory = true) {
+        const pane = explorerState.value.panes[paneId];
+        const tab = pane.tabs.find(t => t.id === tabId);
+        if (!tab) return;
+        tab.loading = true;
+        tab.selected = [];
+        if (path && pushHistory) {
+            if (tab.history[tab.historyIndex] !== path) {
+                tab.history = tab.history.slice(0, tab.historyIndex + 1);
+                tab.history.push(path);
+                tab.historyIndex = tab.history.length - 1;
+            }
+        }
+        send('explorerList', {
+            path: path || undefined,
+            showHidden: explorerState.value.showHidden,
+            paneId: `${paneId}:${tab.id}`,
+        });
+    }
+
+    function openInActiveTab(paneId: 'left' | 'right', path?: string) {
+        const tab = getActiveTab(paneId);
+        navigateTab(paneId, tab.id, path, true);
+    }
+
+    function refreshTab(paneId: 'left' | 'right', tabId?: string) {
+        const tab = tabId
+            ? explorerState.value.panes[paneId].tabs.find(t => t.id === tabId)
+            : getActiveTab(paneId);
+        if (!tab) return;
+        if (!tab.path) {
+            send('externalStorages');
+            return;
+        }
+        navigateTab(paneId, tab.id, tab.path, false);
+    }
+
+    function goBack(paneId: 'left' | 'right') {
+        const tab = getActiveTab(paneId);
+        if (tab.historyIndex <= 0) return;
+        tab.historyIndex -= 1;
+        navigateTab(paneId, tab.id, tab.history[tab.historyIndex], false);
+    }
+
+    function goForward(paneId: 'left' | 'right') {
+        const tab = getActiveTab(paneId);
+        if (tab.historyIndex >= tab.history.length - 1) return;
+        tab.historyIndex += 1;
+        navigateTab(paneId, tab.id, tab.history[tab.historyIndex], false);
+    }
+
+    function goUp(paneId: 'left' | 'right') {
+        const tab = getActiveTab(paneId);
+        if (!tab.path) return;
+        const normalized = tab.path.replace(/[/\\]+$/, '');
+        if (!normalized || normalized === '/' || /^[A-Za-z]:$/.test(normalized)) return;
+        const idx = Math.max(normalized.lastIndexOf('/'), normalized.lastIndexOf('\\'));
+        let parent = idx <= 0 ? '/' : normalized.slice(0, idx);
+        if (/^[A-Za-z]:$/.test(parent)) {
+            parent = `${parent}\\`;
+        }
+        navigateTab(paneId, tab.id, parent, true);
+    }
+
+    function addTab(paneId: 'left' | 'right', path?: string) {
+        const pane = explorerState.value.panes[paneId];
+        const newTab = makeTab(path || '');
+        pane.tabs.push(newTab);
+        pane.activeTabId = newTab.id;
+        if (path) {
+            navigateTab(paneId, newTab.id, path, false);
+        }
+    }
+
+    function closeTab(paneId: 'left' | 'right', tabId: string) {
+        const pane = explorerState.value.panes[paneId];
+        if (pane.tabs.length <= 1) return;
+        const idx = pane.tabs.findIndex(t => t.id === tabId);
+        if (idx === -1) return;
+        pane.tabs.splice(idx, 1);
+        if (pane.activeTabId === tabId) {
+            pane.activeTabId = pane.tabs[Math.max(0, idx - 1)].id;
+        }
+    }
+
+    function reorderTab(paneId: 'left' | 'right', fromIdx: number, toIdx: number) {
+        const pane = explorerState.value.panes[paneId];
+        if (fromIdx === toIdx || fromIdx < 0 || toIdx < 0 || fromIdx >= pane.tabs.length || toIdx >= pane.tabs.length) {
+            return;
+        }
+        const [moved] = pane.tabs.splice(fromIdx, 1);
+        pane.tabs.splice(toIdx, 0, moved);
+    }
+
+    function copySelected(paneId: 'left' | 'right') {
+        const tab = getActiveTab(paneId);
+        if (!tab.selected.length) return;
+        explorerState.value.clipboard = { mode: 'copy', paths: [...tab.selected] };
+    }
+
+    function cutSelected(paneId: 'left' | 'right') {
+        const tab = getActiveTab(paneId);
+        if (!tab.selected.length) return;
+        explorerState.value.clipboard = { mode: 'cut', paths: [...tab.selected] };
+    }
+
+    function pasteTo(paneId: 'left' | 'right', destDir?: string) {
+        const clip = explorerState.value.clipboard;
+        if (!clip || !clip.paths.length) return;
+        const target = destDir || getActiveTab(paneId).path;
+        if (!target) return;
+        const action = clip.mode === 'cut' ? 'explorerMove' : 'explorerCopy';
+        send(action, {
+            sources: clip.paths,
+            destDir: target,
+            overwrite: false,
+            paneId,
+        });
+        explorerState.value.clipboard = null;
+    }
+
+    function moveOrCopyTo(mode: 'copy' | 'move', sources: string[], destDir: string, paneId?: 'left' | 'right') {
+        if (!sources.length || !destDir) return;
+        send(mode === 'move' ? 'explorerMove' : 'explorerCopy', {
+            sources,
+            destDir,
+            overwrite: false,
+            paneId: paneId || explorerState.value.activePaneId,
+        });
+    }
+
+    function deletePaths(paths: string[], permanent = false, paneId?: 'left' | 'right') {
+        if (!paths.length) return;
+        send('explorerDelete', {
+            paths,
+            permanent,
+            paneId: paneId || explorerState.value.activePaneId,
+        });
+    }
+
+    function renamePath(path: string, newName: string, paneId?: 'left' | 'right') {
+        if (!path || !newName.trim()) return;
+        send('explorerRename', {
+            path,
+            newName: newName.trim(),
+            paneId: paneId || explorerState.value.activePaneId,
+        });
+    }
+
+    function createDir(parent: string, name: string, paneId?: 'left' | 'right') {
+        if (!parent || !name.trim()) return;
+        send('explorerMkdir', {
+            parent,
+            name: name.trim(),
+            paneId: paneId || explorerState.value.activePaneId,
+        });
+    }
+
+    function duplicatePaths(sources: string[], paneId?: 'left' | 'right') {
+        if (!sources.length) return;
+        send('explorerDuplicate', {
+            sources,
+            paneId: paneId || explorerState.value.activePaneId,
+        });
+    }
+
+    function revealInOS(path: string) {
+        if (!path) return;
+        send('explorerReveal', { path });
+    }
+
+    function handleExplorerEvent(json: any) {
+        if (json.action === 'externalStorages' && Array.isArray(json.storages)) {
+            explorerState.value.externalStorages = json.storages;
+            return;
+        }
+
+        if (json.action === 'similarityRoots' || json.action === 'similarityRootRelinked' || json.action === 'similarityMissingRelocated') {
+            if (Array.isArray(json.roots)) {
+                explorerState.value.libraryRoots = json.roots;
+            }
+            if (Array.isArray(json.missingSamples)) {
+                explorerState.value.missingSamples = json.missingSamples;
+            }
+            if ((json.action === 'similarityRootRelinked' || json.action === 'similarityMissingRelocated') && (json.updated ?? 0) > 0) {
+                Notify.create({
+                    message: `SQLite: ${json.updated} faixa(s) religada(s)`,
+                    color: 'primary',
+                    textColor: 'black',
+                    position: 'top-right',
+                    timeout: 2400,
+                });
+            }
+            return;
+        }
+
+        if (json.action === 'explorerList') {
+            const rawId: string = json.paneId || '';
+            const [panePart, tabPart] = rawId.split(':');
+            const paneId: 'left' | 'right' = panePart === 'right' ? 'right' : 'left';
+            const pane = explorerState.value.panes[paneId];
+            const tab = pane.tabs.find(t => t.id === tabPart) || getActiveTab(paneId);
+            if (!tab) return;
+            tab.loading = false;
+            tab.path = json.path || tab.path;
+            tab.title = folderTitle(tab.path);
+            tab.entries = Array.isArray(json.entries) ? json.entries : [];
+            if (tab.history.length === 0 && tab.path) {
+                tab.history = [tab.path];
+                tab.historyIndex = 0;
+            } else if (tab.historyIndex >= 0 && tab.path && tab.history[tab.historyIndex] !== tab.path) {
+                tab.history[tab.historyIndex] = tab.path;
+            }
+            return;
+        }
+
+        if (json.action === 'explorerOpDone') {
+            const op: string = json.op || '';
+            const pairs: [string, string][] = Array.isArray(json.pairs) ? json.pairs : [];
+            const deleted: string[] = Array.isArray(json.deleted) ? json.deleted : [];
+            onSavedPathsSync?.(op, pairs, deleted);
+
+            // Refresh only visible active tabs immediately; mark background tabs dirty for lazy refresh
+            (['left', 'right'] as const).forEach((pid) => {
+                const pane = explorerState.value.panes[pid];
+                const isVisiblePane = pid === 'left' || explorerState.value.dualPane;
+                for (const tab of pane.tabs) {
+                    if (!tab.path) continue;
+                    if (isVisiblePane && tab.id === pane.activeTabId) {
+                        tab.dirty = false;
+                        refreshTab(pid, tab.id);
+                    } else {
+                        tab.dirty = true;
+                    }
+                }
+            });
+
+            // Refresh external drive free space
+            send('externalStorages');
+
+            const count = pairs.length || deleted.length || (json.createdPath ? 1 : 0);
+            if (count > 0) {
+                Notify.create({
+                    message: `Explorer: ${op} (${count}) · SQLite synced`,
+                    color: 'primary',
+                    textColor: 'black',
+                    position: 'top-right',
+                    timeout: 1800,
+                });
+            }
+        }
+    }
+
+    return {
+        navigateTab,
+        openInActiveTab,
+        refreshTab,
+        goBack,
+        goForward,
+        goUp,
+        addTab,
+        closeTab,
+        reorderTab,
+        copySelected,
+        cutSelected,
+        pasteTo,
+        moveOrCopyTo,
+        deletePaths,
+        renamePath,
+        createDir,
+        duplicatePaths,
+        revealInOS,
+        handleExplorerEvent,
+    };
+}

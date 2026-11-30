@@ -16,6 +16,7 @@
                             </q-tab>
                             <q-tab name="tools" :disable="$1t.lock.value.locked" class="text-weight-bolder" @click="goTab(lastToolsRoute)">{{ t('nav.tools') }}</q-tab>
                             <q-tab name="quicktag" :disable="$1t.lock.value.locked" class="text-weight-bolder" @click="goTab('/quicktag')">{{ t('nav.quicktag') }}</q-tab>
+                            <q-tab name="explorer" :disable="$1t.lock.value.locked" class="text-weight-bolder" @click="goTab('/explorer')">{{ t('nav.explorer') }}</q-tab>
                             <q-tab name="edit" :disable="$1t.lock.value.locked" class="text-weight-bolder" @click="goTab('/edit')">{{ t('nav.edit') }}</q-tab>
                             <q-tab name="stream" :disable="$1t.lock.value.locked" class="text-weight-bolder" @click="goTab('/stream')">{{ t('nav.stream') }}</q-tab>
                         </q-tabs>
@@ -76,14 +77,14 @@
 
 
             <!-- Footer -->
-            <q-footer reveal class="bg-darker text-white" v-if="$1t.info.value.ready" :model-value="footer && isRoute('quicktag')">
+            <q-footer reveal class="bg-darker text-white" v-if="$1t.info.value.ready" :model-value="(footer && isRoute('quicktag')) || isRoute('explorer')">
                 
                 <div v-if='isRoute("quicktag")'>
                     <QuickTagMoods v-if="$1t.quickTag.value.track"></QuickTagMoods>
                     <QuickTagGenreBar v-if="$1t.quickTag.value.track"></QuickTagGenreBar>
                 </div>
 
-                <PlayerBar v-show='isRoute("quicktag")'></PlayerBar>
+                <PlayerBar v-show='isRoute("quicktag") || isRoute("explorer")'></PlayerBar>
                 
             </q-footer>
         </q-layout>
@@ -198,6 +199,7 @@ const lastToolsRoute = ref('/autotagger');
 const topTab = computed(() => {
     const p = router.currentRoute.value.path;
     if (p.startsWith('/quicktag')) return 'quicktag';
+    if (p.startsWith('/explorer')) return 'explorer';
     if (p.startsWith('/edit')) return 'edit';
     if (p.startsWith('/stream')) return 'stream';
     if (p.startsWith('/autotagger') || p.startsWith('/renamer') || p.startsWith('/loudness') || p.startsWith('/converter') || p.startsWith('/analyzer') || p.startsWith('/tools')) return 'tools';

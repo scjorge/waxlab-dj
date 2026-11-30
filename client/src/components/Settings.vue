@@ -405,6 +405,40 @@
                     {{ t('settings.gen.resetColor') }}
                 </q-btn>
 
+                <!-- Library Roots & Smart Relocate (SQLite) -->
+                <div class='q-mt-lg q-pt-md' style='border-top: 1px solid rgba(255,255,255,0.08);'>
+                    <div class='row items-center justify-between q-mb-sm'>
+                        <div class='text-subtitle1 text-primary text-bold'>{{ t('settings.roots.title') }}</div>
+                        <q-btn flat dense no-caps size='sm' icon='mdi-refresh' color='primary' :label='t("settings.roots.scan")' @click='loadLibraryRoots' />
+                    </div>
+                    <div class='text-caption text-grey-5 q-mb-sm'>{{ t('settings.roots.desc') }}</div>
+                    <div v-if='explorerState.libraryRoots.length === 0' class='text-caption text-grey-6 q-mb-sm'>
+                        {{ t('settings.roots.empty') }}
+                    </div>
+                    <div v-for='root in explorerState.libraryRoots' :key='root.rootId' class='q-pa-xs q-mb-xs rounded-borders row items-center justify-between no-wrap' style='background: rgba(255,255,255,0.03); border: 1px solid rgba(255,255,255,0.06);'>
+                        <div class='col ellipsis q-pr-sm'>
+                            <div class='row items-center no-wrap q-gutter-x-xs'>
+                                <span class='text-caption text-weight-bold text-grey-2 ellipsis'>{{ root.label || root.rootId }}</span>
+                                <q-badge dense :color='root.mounted ? "primary" : "amber-9"' :text-color='root.mounted ? "black" : "white"' style='font-size: 9px;'>
+                                    {{ root.mounted ? 'ONLINE' : 'OFFLINE' }}
+                                </q-badge>
+                                <span class='text-caption text-grey-5 monospace'>{{ root.trackCount }} {{ t('exp.items') }}</span>
+                                <span v-if='root.missingCount > 0' class='text-caption text-amber-4 monospace'>({{ root.missingCount }} missing)</span>
+                            </div>
+                            <div class='text-caption text-grey-6 ellipsis monospace' style='font-size: 10px;'>{{ root.lastMountPath || root.rootId }}</div>
+                        </div>
+                        <q-btn flat dense no-caps size='xs' color='primary' icon='mdi-link-variant' :label='t("settings.roots.relink")' @click='promptRelinkRoot(root.rootId, root.lastMountPath)' />
+                    </div>
+
+                    <div v-if='explorerState.missingSamples.length > 0' class='q-mt-sm'>
+                        <div class='text-caption text-amber-4 text-weight-bold q-mb-xs'>{{ t('settings.roots.missingTitle') }}</div>
+                        <div v-for='mp in explorerState.missingSamples.slice(0, 5)' :key='mp' class='row items-center justify-between no-wrap q-py-xs'>
+                            <span class='col text-caption text-grey-5 ellipsis monospace' style='font-size: 10px;'>{{ mp }}</span>
+                            <q-btn flat dense no-caps size='xs' color='primary' icon='mdi-folder-search-outline' :label='t("settings.roots.locate")' @click='promptRelocateMissing(mp)' />
+                        </div>
+                    </div>
+                </div>
+
                 <!-- Updates section -->
                 <div class='q-mt-lg q-pt-md' style='border-top: 1px solid rgba(255,255,255,0.08);'>
                     <div class='text-subtitle1 text-primary text-bold q-mb-sm'>{{ t('settings.gen.updates') }}</div>
@@ -584,13 +618,45 @@ import { FrameName, Keybind } from '../scripts/utils';
 import KeybindVue from './Keybind.vue';
 import Separators from './Separators.vue';
 import TagFields from './TagFields.vue';
-import { setCssVar } from 'quasar';
+import { setCssVar, useQuasar } from 'quasar';
+import { explorerState } from '../scripts/explorer';
 
 const props = defineProps({
     modelValue: { type: Boolean, required: true }
 });
 const $1t = get1t();
+const $q = useQuasar();
 const { t } = useI18n();
+
+function loadLibraryRoots() {
+    $1t.send('similarityRootsList', {
+        streamDownloadDir: $1t.settings.value.streamDownloadDir || undefined,
+    });
+}
+
+function promptRelinkRoot(rootId: string, currentPath: string) {
+    $q.dialog({
+        title: t('settings.roots.relink'),
+        message: t('settings.roots.relinkPrompt'),
+        prompt: { model: currentPath || '', type: 'text', color: 'primary', isValid: val => val.trim().length > 0 },
+        ok: { color: 'primary', flat: true },
+        cancel: { color: 'grey-5', flat: true },
+    }).onOk((newPath: string) => {
+        $1t.send('similarityRootRelink', { rootId, newPath: newPath.trim() });
+    });
+}
+
+function promptRelocateMissing(oldPath: string) {
+    $q.dialog({
+        title: t('settings.roots.locate'),
+        message: oldPath,
+        prompt: { model: oldPath, type: 'text', color: 'primary', isValid: val => val.trim().length > 0 },
+        ok: { color: 'primary', flat: true },
+        cancel: { color: 'grey-5', flat: true },
+    }).onOk((newPath: string) => {
+        $1t.send('similarityRelocateMissing', { oldPath, newPath: newPath.trim() });
+    });
+}
 const colors = [
     'amber',
     'blue', 'blue-4',

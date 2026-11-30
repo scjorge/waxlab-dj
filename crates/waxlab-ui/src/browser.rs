@@ -214,3 +214,270 @@ pub struct DirectoryEntry {
     pub path: PathBuf,
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ExplorerEntry {
+    pub path: PathBuf,
+    pub filename: String,
+    pub dir: bool,
+    pub playlist: bool,
+    pub is_audio: bool,
+    pub ext: String,
+    pub size: u64,
+    pub mtime_sec: i64,
+    pub readonly: bool,
+}
+
+pub struct ExplorerOps;
+
+impl ExplorerOps {
+    pub fn list_dir(path: Option<PathBuf>, show_hidden: bool) -> Result<(PathBuf, Vec<ExplorerEntry>), Error> {
+        let user_dirs = UserDirs::new().ok_or_else(|| anyhow!("Invalid home dir!"))?;
+        let target = path.unwrap_or_else(|| {
+            user_dirs
+                .audio_dir()
+                .map(|p| p.to_owned())
+                .unwrap_or_else(|| user_dirs.home_dir().to_owned())
+        });
+        let canon = canonicalize(&target).unwrap_or(target);
+        if !canon.is_dir() {
+            return Err(anyhow!("Not a directory: {}", canon.display()));
+        }
+
+        let mut entries = Vec::new();
+        for entry in std::fs::read_dir(&canon)? {
+            let Ok(entry) = entry else { continue };
+            let p = entry.path();
+            let Some(filename) = p.file_name().and_then(|s| s.to_str()).map(|s| s.to_string()) else {
+                continue;
+            };
+            if !show_hidden && filename.starts_with('.') {
+                continue;
+            }
+            let Ok(meta) = entry.metadata() else { continue };
+            let dir = meta.is_dir();
+            let ext = if dir {
+                String::new()
+            } else {
+                p.extension()
+                    .and_then(|s| s.to_str())
+                    .map(|s| s.to_lowercase())
+                    .unwrap_or_default()
+            };
+            let playlist = !dir
+                && PLAYLIST_EXTENSIONS
+                    .iter()
+                    .any(|e| filename.to_lowercase().ends_with(e));
+            let is_audio = !dir && !ext.is_empty() && EXTENSIONS.iter().any(|e| *e == ext);
+            let mtime_sec = meta
+                .modified()
+                .ok()
+                .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+                .map(|d| d.as_secs() as i64)
+                .unwrap_or(0);
+
+            entries.push(ExplorerEntry {
+                path: p,
+                filename,
+                dir,
+                playlist,
+                is_audio,
+                ext,
+                size: if dir { 0 } else { meta.len() },
+                mtime_sec,
+                readonly: meta.permissions().readonly(),
+            });
+        }
+
+        entries.sort_by_cached_key(|e| (!e.dir, e.filename.to_lowercase()));
+
+        Ok((canon, entries))
+    }
+
+    pub fn unique_dest_path(dst_dir: &Path, name: &str) -> PathBuf {
+        let candidate = dst_dir.join(name);
+        if !candidate.exists() {
+            return candidate;
+        }
+        let p = Path::new(name);
+        let stem = p.file_stem().and_then(|s| s.to_str()).unwrap_or(name);
+        let ext = p.extension().and_then(|s| s.to_str());
+        for idx in 1..1000 {
+            let suffix = if idx == 1 {
+                " (copy)".to_string()
+            } else {
+                format!(" (copy {idx})")
+            };
+            let new_name = match ext {
+                Some(e) if !p.is_dir() => format!("{stem}{suffix}.{e}"),
+                _ => format!("{name}{suffix}"),
+            };
+            let next = dst_dir.join(new_name);
+            if !next.exists() {
+                return next;
+            }
+        }
+        dst_dir.join(format!("{name}_{}", std::process::id()))
+    }
+
+    fn copy_recursive(src: &Path, dst: &Path) -> Result<(), Error> {
+        let meta = std::fs::symlink_metadata(src)?;
+        if meta.file_type().is_symlink() {
+            return Ok(());
+        }
+        if meta.is_dir() {
+            std::fs::create_dir_all(dst)?;
+            for entry in std::fs::read_dir(src)? {
+                let entry = entry?;
+                let child_src = entry.path();
+                let child_dst = dst.join(entry.file_name());
+                Self::copy_recursive(&child_src, &child_dst)?;
+            }
+        } else {
+            if let Some(parent) = dst.parent() {
+                std::fs::create_dir_all(parent)?;
+            }
+            std::fs::copy(src, dst)?;
+        }
+        Ok(())
+    }
+
+    pub fn copy_entries(sources: &[PathBuf], dst_dir: &Path, overwrite: bool) -> Result<Vec<(String, String)>, Error> {
+        if !dst_dir.is_dir() {
+            return Err(anyhow!("Destination is not a directory: {}", dst_dir.display()));
+        }
+        let mut pairs = Vec::new();
+        for src in sources {
+            if !src.exists() {
+                continue;
+            }
+            let name = src
+                .file_name()
+                .and_then(|s| s.to_str())
+                .ok_or_else(|| anyhow!("Invalid source filename: {}", src.display()))?;
+            if src.is_dir() && dst_dir.starts_with(src) {
+                return Err(anyhow!("Cannot copy a folder into itself: {}", src.display()));
+            }
+            let dst = if overwrite && dst_dir.join(name) != *src {
+                dst_dir.join(name)
+            } else {
+                Self::unique_dest_path(dst_dir, name)
+            };
+            if dst == *src {
+                continue;
+            }
+            Self::copy_recursive(src, &dst)?;
+            pairs.push((src.to_string_lossy().to_string(), dst.to_string_lossy().to_string()));
+        }
+        Ok(pairs)
+    }
+
+    pub fn move_entries(sources: &[PathBuf], dst_dir: &Path, overwrite: bool) -> Result<Vec<(String, String)>, Error> {
+        if !dst_dir.is_dir() {
+            return Err(anyhow!("Destination is not a directory: {}", dst_dir.display()));
+        }
+        let mut pairs = Vec::new();
+        for src in sources {
+            if !src.exists() {
+                continue;
+            }
+            let name = src
+                .file_name()
+                .and_then(|s| s.to_str())
+                .ok_or_else(|| anyhow!("Invalid source filename: {}", src.display()))?;
+            if src.is_dir() && dst_dir.starts_with(src) {
+                return Err(anyhow!("Cannot move a folder into itself: {}", src.display()));
+            }
+            let dst = if overwrite {
+                dst_dir.join(name)
+            } else {
+                Self::unique_dest_path(dst_dir, name)
+            };
+            if dst == *src {
+                continue;
+            }
+            if overwrite && dst.exists() {
+                if dst.is_dir() {
+                    std::fs::remove_dir_all(&dst)?;
+                } else {
+                    std::fs::remove_file(&dst)?;
+                }
+            }
+            if std::fs::rename(src, &dst).is_err() {
+                Self::copy_recursive(src, &dst)?;
+                if src.is_dir() {
+                    std::fs::remove_dir_all(src)?;
+                } else {
+                    std::fs::remove_file(src)?;
+                }
+            }
+            pairs.push((src.to_string_lossy().to_string(), dst.to_string_lossy().to_string()));
+        }
+        Ok(pairs)
+    }
+
+    pub fn delete_entries(paths: &[PathBuf], permanent: bool) -> Result<Vec<String>, Error> {
+        let existing: Vec<PathBuf> = paths.iter().filter(|p| p.exists()).cloned().collect();
+        if existing.is_empty() {
+            return Ok(Vec::new());
+        }
+        if permanent {
+            for p in &existing {
+                if p.is_dir() {
+                    std::fs::remove_dir_all(p)?;
+                } else {
+                    std::fs::remove_file(p)?;
+                }
+            }
+        } else {
+            trash::delete_all(&existing).map_err(|e| anyhow!("Trash error: {e}"))?;
+        }
+        Ok(existing.into_iter().map(|p| p.to_string_lossy().to_string()).collect())
+    }
+
+    pub fn rename_entry(path: &Path, new_name: &str) -> Result<(String, String), Error> {
+        let trimmed = new_name.trim();
+        if trimmed.is_empty() || trimmed.contains('/') || trimmed.contains('\\') {
+            return Err(anyhow!("Invalid name: {new_name}"));
+        }
+        let parent = path.parent().ok_or_else(|| anyhow!("No parent directory"))?;
+        let dst = parent.join(trimmed);
+        if dst == path {
+            return Ok((path.to_string_lossy().to_string(), dst.to_string_lossy().to_string()));
+        }
+        if dst.exists() {
+            return Err(anyhow!("Target already exists: {}", dst.display()));
+        }
+        std::fs::rename(path, &dst)?;
+        Ok((path.to_string_lossy().to_string(), dst.to_string_lossy().to_string()))
+    }
+
+    pub fn create_dir(parent: &Path, name: &str) -> Result<PathBuf, Error> {
+        let trimmed = name.trim();
+        if trimmed.is_empty() || trimmed.contains('/') || trimmed.contains('\\') {
+            return Err(anyhow!("Invalid folder name: {name}"));
+        }
+        let target = parent.join(trimmed);
+        if target.exists() {
+            return Err(anyhow!("Folder already exists: {}", target.display()));
+        }
+        std::fs::create_dir_all(&target)?;
+        Ok(target)
+    }
+
+    pub fn duplicate_entries(sources: &[PathBuf]) -> Result<Vec<(String, String)>, Error> {
+        let mut pairs = Vec::new();
+        for src in sources {
+            if !src.exists() {
+                continue;
+            }
+            let Some(parent) = src.parent() else { continue };
+            let Some(name) = src.file_name().and_then(|s| s.to_str()) else { continue };
+            let dst = Self::unique_dest_path(parent, name);
+            Self::copy_recursive(src, &dst)?;
+            pairs.push((src.to_string_lossy().to_string(), dst.to_string_lossy().to_string()));
+        }
+        Ok(pairs)
+    }
+}
+
