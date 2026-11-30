@@ -27,6 +27,14 @@ use crate::quicktag::{QuickTag, QuickTagFile};
 use crate::tageditor::TagEditor;
 use crate::browser::{ExplorerOps, FileBrowser, FolderBrowser};
 
+fn deserialize_double_option<'de, T, D>(deserializer: D) -> Result<Option<Option<T>>, D::Error>
+where
+    T: serde::Deserialize<'de>,
+    D: serde::Deserializer<'de>,
+{
+    Ok(Some(Option::<T>::deserialize(deserializer)?))
+}
+
 static CONVERTER_STOP: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 static ANALYZER_STOP: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
@@ -223,6 +231,49 @@ enum Action {
     SimilarityRootRelink { root_id: String, new_path: PathBuf },
     #[serde(rename_all = "camelCase")]
     SimilarityRelocateMissing { old_path: PathBuf, new_path: PathBuf },
+
+    PlaylistListTree,
+    #[serde(rename_all = "camelCase")]
+    PlaylistCreateNode {
+        parent_id: Option<String>,
+        kind: String,
+        name: String,
+        #[serde(default)]
+        color: String,
+        #[serde(default)]
+        smart_rules_json: String,
+        smart_limit: Option<i64>,
+        #[serde(default)]
+        smart_sort: String,
+    },
+    #[serde(rename_all = "camelCase")]
+    PlaylistUpdateNode {
+        node_id: String,
+        name: Option<String>,
+        #[serde(default, deserialize_with = "deserialize_double_option")]
+        parent_id: Option<Option<String>>,
+        color: Option<String>,
+        smart_rules_json: Option<String>,
+        #[serde(default, deserialize_with = "deserialize_double_option")]
+        smart_limit: Option<Option<i64>>,
+        smart_sort: Option<String>,
+    },
+    #[serde(rename_all = "camelCase")]
+    PlaylistReorderNodes { parent_id: Option<String>, ordered_node_ids: Vec<String> },
+    #[serde(rename_all = "camelCase")]
+    PlaylistDeleteNode { node_id: String },
+    #[serde(rename_all = "camelCase")]
+    PlaylistGetTracks { node_id: String },
+    #[serde(rename_all = "camelCase")]
+    PlaylistAddTracks { playlist_id: String, paths: Vec<PathBuf> },
+    #[serde(rename_all = "camelCase")]
+    PlaylistRemoveItems { playlist_id: String, item_ids: Vec<String> },
+    #[serde(rename_all = "camelCase")]
+    PlaylistReorderItems { playlist_id: String, ordered_item_ids: Vec<String> },
+    #[serde(rename_all = "camelCase")]
+    PlaylistExportM3u { node_id: String, dest_path: PathBuf },
+    #[serde(rename_all = "camelCase")]
+    PlaylistImportM3u { m3u_path: PathBuf, parent_id: Option<String>, name: Option<String> },
 
     YtdlpVersion,
     YtdlpUpdate,
@@ -1564,6 +1615,162 @@ async fn handle_message(text: &str, websocket: &mut WebSocket, context: &mut Soc
                         "roots": roots,
                         "missingSamples": missing,
                     })).await.ok();
+                }
+                Err(e) => {
+                    send_socket(websocket, json!({ "action": "error", "message": e.to_string() })).await.ok();
+                }
+            }
+        },
+
+        Action::PlaylistListTree => {
+            let res = tokio::task::spawn_blocking(crate::similarity::playlists::list_nodes).await?;
+            match res {
+                Ok(nodes) => {
+                    send_socket(websocket, json!({ "action": "playlistTree", "nodes": nodes })).await.ok();
+                }
+                Err(e) => {
+                    send_socket(websocket, json!({ "action": "error", "message": e.to_string() })).await.ok();
+                }
+            }
+        },
+        Action::PlaylistCreateNode { parent_id, kind, name, color, smart_rules_json, smart_limit, smart_sort } => {
+            let res = tokio::task::spawn_blocking(move || {
+                let node = crate::similarity::playlists::create_node(parent_id, &kind, &name, &color, &smart_rules_json, smart_limit, &smart_sort)?;
+                let nodes = crate::similarity::playlists::list_nodes()?;
+                Ok::<_, Error>((node, nodes))
+            }).await?;
+            match res {
+                Ok((node, nodes)) => {
+                    send_socket(websocket, json!({ "action": "playlistNodeCreated", "node": node, "nodes": nodes })).await.ok();
+                }
+                Err(e) => {
+                    send_socket(websocket, json!({ "action": "error", "message": e.to_string() })).await.ok();
+                }
+            }
+        },
+        Action::PlaylistUpdateNode { node_id, name, parent_id, color, smart_rules_json, smart_limit, smart_sort } => {
+            let res = tokio::task::spawn_blocking(move || {
+                let node = crate::similarity::playlists::update_node(&node_id, name, parent_id, color, smart_rules_json, smart_limit, smart_sort)?;
+                let nodes = crate::similarity::playlists::list_nodes()?;
+                Ok::<_, Error>((node, nodes))
+            }).await?;
+            match res {
+                Ok((node, nodes)) => {
+                    send_socket(websocket, json!({ "action": "playlistNodeUpdated", "node": node, "nodes": nodes })).await.ok();
+                }
+                Err(e) => {
+                    send_socket(websocket, json!({ "action": "error", "message": e.to_string() })).await.ok();
+                }
+            }
+        },
+        Action::PlaylistDeleteNode { node_id } => {
+            let res = tokio::task::spawn_blocking(move || {
+                crate::similarity::playlists::delete_node(&node_id)?;
+                let nodes = crate::similarity::playlists::list_nodes()?;
+                Ok::<_, Error>((node_id, nodes))
+            }).await?;
+            match res {
+                Ok((deleted_id, nodes)) => {
+                    send_socket(websocket, json!({ "action": "playlistNodeDeleted", "nodeId": deleted_id, "nodes": nodes })).await.ok();
+                }
+                Err(e) => {
+                    send_socket(websocket, json!({ "action": "error", "message": e.to_string() })).await.ok();
+                }
+            }
+        },
+        Action::PlaylistReorderNodes { parent_id, ordered_node_ids } => {
+            let res = tokio::task::spawn_blocking(move || {
+                crate::similarity::playlists::reorder_nodes(parent_id, &ordered_node_ids)
+            }).await?;
+            match res {
+                Ok(nodes) => {
+                    send_socket(websocket, json!({ "action": "playlistTree", "nodes": nodes })).await.ok();
+                }
+                Err(e) => {
+                    send_socket(websocket, json!({ "action": "error", "message": e.to_string() })).await.ok();
+                }
+            }
+        },
+        Action::PlaylistGetTracks { node_id } => {
+            let nid = node_id.clone();
+            let res = tokio::task::spawn_blocking(move || crate::similarity::playlists::get_tracks(&nid)).await?;
+            match res {
+                Ok(tracks) => {
+                    send_socket(websocket, json!({ "action": "playlistTracks", "nodeId": node_id, "tracks": tracks })).await.ok();
+                }
+                Err(e) => {
+                    send_socket(websocket, json!({ "action": "error", "message": e.to_string() })).await.ok();
+                }
+            }
+        },
+        Action::PlaylistAddTracks { playlist_id, paths } => {
+            let pid = playlist_id.clone();
+            let res = tokio::task::spawn_blocking(move || {
+                let added = crate::similarity::playlists::add_tracks(&pid, &paths)?;
+                let nodes = crate::similarity::playlists::list_nodes()?;
+                Ok::<_, Error>((added, nodes))
+            }).await?;
+            match res {
+                Ok((added, nodes)) => {
+                    send_socket(websocket, json!({ "action": "playlistTracksAdded", "playlistId": playlist_id, "added": added, "nodes": nodes })).await.ok();
+                }
+                Err(e) => {
+                    send_socket(websocket, json!({ "action": "error", "message": e.to_string() })).await.ok();
+                }
+            }
+        },
+        Action::PlaylistRemoveItems { playlist_id, item_ids } => {
+            let pid = playlist_id.clone();
+            let res = tokio::task::spawn_blocking(move || {
+                let removed = crate::similarity::playlists::remove_items(&pid, &item_ids)?;
+                let tracks = crate::similarity::playlists::get_tracks(&pid)?;
+                let nodes = crate::similarity::playlists::list_nodes()?;
+                Ok::<_, Error>((removed, tracks, nodes))
+            }).await?;
+            match res {
+                Ok((removed, tracks, nodes)) => {
+                    send_socket(websocket, json!({ "action": "playlistItemsRemoved", "playlistId": playlist_id, "removed": removed, "tracks": tracks, "nodes": nodes })).await.ok();
+                }
+                Err(e) => {
+                    send_socket(websocket, json!({ "action": "error", "message": e.to_string() })).await.ok();
+                }
+            }
+        },
+        Action::PlaylistReorderItems { playlist_id, ordered_item_ids } => {
+            let pid = playlist_id.clone();
+            let res = tokio::task::spawn_blocking(move || {
+                crate::similarity::playlists::reorder_items(&pid, &ordered_item_ids)?;
+                crate::similarity::playlists::get_tracks(&pid)
+            }).await?;
+            match res {
+                Ok(tracks) => {
+                    send_socket(websocket, json!({ "action": "playlistItemsReordered", "playlistId": playlist_id, "tracks": tracks })).await.ok();
+                }
+                Err(e) => {
+                    send_socket(websocket, json!({ "action": "error", "message": e.to_string() })).await.ok();
+                }
+            }
+        },
+        Action::PlaylistExportM3u { node_id, dest_path } => {
+            let res = tokio::task::spawn_blocking(move || crate::similarity::playlists::export_m3u(&node_id, &dest_path)).await?;
+            match res {
+                Ok(count) => {
+                    send_socket(websocket, json!({ "action": "playlistM3uExported", "count": count })).await.ok();
+                }
+                Err(e) => {
+                    send_socket(websocket, json!({ "action": "error", "message": e.to_string() })).await.ok();
+                }
+            }
+        },
+        Action::PlaylistImportM3u { m3u_path, parent_id, name } => {
+            let res = tokio::task::spawn_blocking(move || {
+                let (node, count) = crate::similarity::playlists::import_m3u(&m3u_path, parent_id, name)?;
+                let nodes = crate::similarity::playlists::list_nodes()?;
+                Ok::<_, Error>((node, count, nodes))
+            }).await?;
+            match res {
+                Ok((node, count, nodes)) => {
+                    send_socket(websocket, json!({ "action": "playlistM3uImported", "node": node, "count": count, "nodes": nodes })).await.ok();
                 }
                 Err(e) => {
                     send_socket(websocket, json!({ "action": "error", "message": e.to_string() })).await.ok();

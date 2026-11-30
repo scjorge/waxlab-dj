@@ -186,20 +186,23 @@
 
         <!-- Column Headers (hidden on New Tab / Places page) -->
         <div v-if='activeTab.path' class='exp-cols-header row items-center no-wrap q-px-sm text-caption text-grey-5'>
-            <div class='col row items-center clickable' @click='toggleSort("name")'>
-                <span>{{ t('exp.colName') }}</span>
+            <div class='col row items-center clickable' style='min-width: 80px;' @click='toggleSort("name")'>
+                <span class='ellipsis'>{{ t('exp.colName') }}</span>
                 <q-icon v-if='activeTab.sortBy === "name"' :name='activeTab.sortDesc ? "mdi-chevron-down" : "mdi-chevron-up"' size='14px' />
             </div>
-            <div v-if='!compact' class='exp-col-ext clickable' @click='toggleSort("ext")'>
-                <span>{{ t('exp.colType') }}</span>
+            <div v-if='!compact' class='exp-col-ext exp-col-resizable row items-center clickable' :style='{ width: colWidths.ext + "px" }' @click='toggleSort("ext")'>
+                <div class='exp-col-resizer' @mousedown.stop.prevent='startColResize("ext", $event)' @click.stop></div>
+                <span class='ellipsis'>{{ t('exp.colType') }}</span>
                 <q-icon v-if='activeTab.sortBy === "ext"' :name='activeTab.sortDesc ? "mdi-chevron-down" : "mdi-chevron-up"' size='14px' />
             </div>
-            <div v-if='!compact' class='exp-col-size text-right clickable' @click='toggleSort("size")'>
-                <span>{{ t('exp.colSize') }}</span>
+            <div v-if='!compact' class='exp-col-size exp-col-resizable row items-center justify-end clickable' :style='{ width: colWidths.size + "px" }' @click='toggleSort("size")'>
+                <div class='exp-col-resizer' @mousedown.stop.prevent='startColResize("size", $event)' @click.stop></div>
+                <span class='ellipsis'>{{ t('exp.colSize') }}</span>
                 <q-icon v-if='activeTab.sortBy === "size"' :name='activeTab.sortDesc ? "mdi-chevron-down" : "mdi-chevron-up"' size='14px' />
             </div>
-            <div v-if='!compact' class='exp-col-date text-right clickable' @click='toggleSort("date")'>
-                <span>{{ t('exp.colModified') }}</span>
+            <div v-if='!compact' class='exp-col-date exp-col-resizable row items-center justify-end clickable' :style='{ width: colWidths.date + "px" }' @click='toggleSort("date")'>
+                <div class='exp-col-resizer' @mousedown.stop.prevent='startColResize("date", $event)' @click.stop></div>
+                <span class='ellipsis'>{{ t('exp.colModified') }}</span>
                 <q-icon v-if='activeTab.sortBy === "date"' :name='activeTab.sortDesc ? "mdi-chevron-down" : "mdi-chevron-up"' size='14px' />
             </div>
         </div>
@@ -342,13 +345,13 @@
                     >
                         <q-tooltip>{{ t('exp.openInQuickTagTip') }}</q-tooltip>
                     </q-btn>
-                    <div v-if='!compact' class='exp-col-ext text-caption text-grey-6 ellipsis'>
+                    <div v-if='!compact' class='exp-col-ext text-caption text-grey-6 ellipsis' :style='{ width: colWidths.ext + "px" }'>
                         {{ item.dir ? t('exp.folder') : (item.ext ? item.ext.toUpperCase() : '—') }}
                     </div>
-                    <div v-if='!compact' class='exp-col-size text-caption monospace text-grey-5 text-right'>
+                    <div v-if='!compact' class='exp-col-size text-caption monospace text-grey-5 text-right ellipsis' :style='{ width: colWidths.size + "px" }'>
                         {{ item.dir ? '—' : formatBytes(item.size) }}
                     </div>
-                    <div v-if='!compact' class='exp-col-date text-caption monospace text-grey-6 text-right'>
+                    <div v-if='!compact' class='exp-col-date text-caption monospace text-grey-6 text-right ellipsis' :style='{ width: colWidths.date + "px" }'>
                         {{ formatDate(item.mtimeSec) }}
                     </div>
 
@@ -376,6 +379,12 @@
                                     <q-icon :name='$1t.isTrackSaved(item.path) ? "mdi-bookmark" : "mdi-bookmark-outline"' color='primary' size='xs' />
                                 </q-item-section>
                                 <q-item-section>{{ $1t.isTrackSaved(item.path) ? t('player.unsaveTrack') : t('player.saveTrack') }}</q-item-section>
+                            </q-item>
+                            <q-item v-if='item.isAudio' clickable>
+                                <q-item-section avatar><q-icon name='mdi-playlist-plus' color='primary' size='xs' /></q-item-section>
+                                <q-item-section>{{ t('playlists.addToPlaylist') }}</q-item-section>
+                                <q-item-section side><q-icon name='mdi-chevron-right' size='xs' /></q-item-section>
+                                <PlaylistAddMenu @select='(pid) => addSelectionToPlaylist(pid, item.path)' />
                             </q-item>
                             <q-separator />
                             <q-item clickable v-close-popup @click='ensureSelected(item.path); $1t.explorer.copySelected(paneId)'>
@@ -446,6 +455,7 @@ import { computed, nextTick, ref, watch } from 'vue';
 import { useQuasar } from 'quasar';
 import { useRouter } from 'vue-router';
 import { get1t } from '../scripts/onetagger';
+import PlaylistAddMenu from './PlaylistAddMenu.vue';
 import { useI18n } from '../scripts/i18n';
 import {
     ExplorerEntry,
@@ -473,6 +483,15 @@ const systemDirs = computed(() => $1t.info.value.systemDirs || {});
 const oneTaggerDownloadDir = computed(() => ($1t.settings.value.streamDownloadDir || '').trim() || systemDirs.value.downloads || '');
 const favorites = computed(() => $1t.settings.value.quickTag.favoriteFolders || []);
 const qtLoadedPath = computed(() => $1t.quickTag.value.loadedPath || $1t.settings.value.path || '');
+
+function addSelectionToPlaylist(playlistId: string, fallbackPath: string) {
+    const selected = activeTab.value.selected.length > 0 && activeTab.value.selected.includes(fallbackPath)
+        ? activeTab.value.selected
+        : [fallbackPath];
+    const audioMap = new Set(activeTab.value.entries.filter(e => e.isAudio).map(e => e.path));
+    const paths = selected.filter(p => audioMap.has(p));
+    $1t.playlists.addTracks(playlistId, paths.length ? paths : [fallbackPath]);
+}
 
 function normalizePath(p?: string): string {
     return (p || '').replace(/[/\\]+$/, '');
@@ -506,6 +525,39 @@ function openSavedTracksFromTab() {
 }
 
 const editingPath = ref(false);
+const colWidths = ref<{ ext: number; size: number; date: number }>(loadExpColWidths());
+
+function loadExpColWidths() {
+    try {
+        const raw = localStorage.getItem('waxlab_exp_col_widths');
+        if (raw) {
+            const p = JSON.parse(raw);
+            return {
+                ext: Math.max(48, Math.min(260, Number(p.ext) || 72)),
+                size: Math.max(56, Math.min(260, Number(p.size) || 82)),
+                date: Math.max(80, Math.min(320, Number(p.date) || 120)),
+            };
+        }
+    } catch (_) {}
+    return { ext: 72, size: 82, date: 120 };
+}
+
+function startColResize(col: 'ext' | 'size' | 'date', e: MouseEvent) {
+    const startX = e.clientX;
+    const startW = colWidths.value[col];
+    const minW = col === 'date' ? 80 : 48;
+    const onMove = (ev: MouseEvent) => {
+        const next = Math.max(minW, Math.min(340, startW + (startX - ev.clientX)));
+        colWidths.value[col] = next;
+    };
+    const onUp = () => {
+        window.removeEventListener('mousemove', onMove);
+        window.removeEventListener('mouseup', onUp);
+        try { localStorage.setItem('waxlab_exp_col_widths', JSON.stringify(colWidths.value)); } catch (_) {}
+    };
+    window.addEventListener('mousemove', onMove);
+    window.addEventListener('mouseup', onUp);
+}
 const pathDraft = ref('');
 const draggingTabId = ref('');
 const tabsScrollRef = ref<HTMLElement | null>(null);
@@ -1120,6 +1172,22 @@ function onRowMouseDown(item: ExplorerEntry, e: MouseEvent) {
 .exp-col-date {
     width: 120px;
     flex-shrink: 0;
+}
+.exp-col-resizable {
+    position: relative;
+    padding-left: 6px;
+}
+.exp-col-resizer {
+    position: absolute;
+    left: 0;
+    top: 3px;
+    bottom: 3px;
+    width: 6px;
+    cursor: col-resize;
+    border-left: 1px solid rgba(255, 255, 255, 0.14);
+}
+.exp-col-resizer:hover {
+    border-left-color: var(--q-primary);
 }
 .exp-row {
     height: 30px;

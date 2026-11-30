@@ -1,5 +1,5 @@
 <template>
-    <div class='full-height column no-wrap q-pa-xs' style='overflow: hidden;'>
+    <div class='full-height column no-wrap q-pa-xs' style='overflow: hidden; padding-right: 18px;'>
         <div class='col' style='min-height: 0;'>
             <ExplorerPaneView pane-id='left' compact />
         </div>

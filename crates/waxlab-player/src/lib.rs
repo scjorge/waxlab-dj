@@ -4,8 +4,9 @@
 use anyhow::Error;
 use std::io::Cursor;
 use std::path::Path;
-use std::sync::mpsc::{Sender, Receiver, channel};
+use std::sync::mpsc::{Sender, Receiver, channel, RecvTimeoutError};
 use std::thread;
+use std::time::{Duration, Instant};
 use hound::{WavSpec, SampleFormat, WavWriter};
 use rodio::{Sink, Source};
 
@@ -32,66 +33,180 @@ impl AudioPlayer {
         let (tx_main, rx) = channel();
         let (tx, rx_main) = channel();
         thread::spawn(move || {
-            let mut volume = 0.5;
-            let mut source = None;
-            // Create sink
-            let (_stream, stream_handle) = rodio::OutputStream::try_default().unwrap();
-            let mut sink = Sink::try_new(&stream_handle).unwrap();
-            sink.set_volume(volume);
-            sink.pause();
-            // Wait for messages
-            for action in rx {
-                match action {
-                    PlayerAction::Volume(v) => {
-                        sink.set_volume(v);
-                        volume = v;
-                    },
-                    PlayerAction::Stop => {
-                        sink.stop();
-                    }
-                    PlayerAction::Play => sink.play(),
-                    PlayerAction::Pause => sink.pause(),
-                    // Play new source
-                    PlayerAction::Load(audio_source) => {
-                        // Create new sink
-                        sink.stop();
-                        sink = Sink::try_new(&stream_handle).unwrap();
-                        sink.set_volume(volume);
-                        sink.pause();
-                        // Append source
-                        if let Ok(s) = audio_source.get_source() {
-                            sink.append(s);
+            let mut volume = 0.5f32;
+            let mut source: Option<Box<dyn AudioSource + Send + 'static>> = None;
+            let mut stream: Option<(rodio::OutputStream, rodio::OutputStreamHandle)> = None;
+            let mut sink: Option<Sink> = None;
+            let mut is_playing = false;
+            let mut play_started_at: Option<Instant> = None;
+            let mut accumulated_ms: u64 = 0;
+            let mut last_activity = Instant::now();
+
+            fn open_output(volume: f32) -> Option<(rodio::OutputStream, rodio::OutputStreamHandle, Sink)> {
+                match rodio::OutputStream::try_default() {
+                    Ok((st, handle)) => match Sink::try_new(&handle) {
+                        Ok(s) => {
+                            s.set_volume(volume);
+                            s.pause();
+                            Some((st, handle, s))
                         }
-                        // Save source
-                        source = Some(audio_source);
+                        Err(e) => {
+                            error!("Failed creating audio Sink: {e}");
+                            None
+                        }
                     },
-                    // Seek by re-creating new source
-                    PlayerAction::Seek(pos) => {
-                        if source.is_some() {
-                            // Create new sink
-                            let paused = sink.is_paused();
-                            sink.stop();
-                            sink = Sink::try_new(&stream_handle).unwrap();
-                            sink.set_volume(volume);
-                            if paused {
-                                sink.pause();
+                    Err(e) => {
+                        error!("Failed opening audio OutputStream: {e}");
+                        None
+                    }
+                }
+            }
+
+            fn append_source_at(sink: &Sink, src: &dyn AudioSource, pos_ms: u64) {
+                if let Ok(mut s) = src.get_source() {
+                    if pos_ms > 0 {
+                        let n_skip = s.sample_rate() as f32 * s.channels() as f32 * pos_ms as f32 / 1000.0;
+                        for _ in 0..n_skip as u64 {
+                            if s.next().is_none() {
+                                break;
                             }
-                            // Add source again
-                            let s = source.as_ref().unwrap();
-                            if let Ok(mut s) = s.get_source() {
-                                // Skip manually because some sources are kinda bugged
-                                let n_skip = s.sample_rate() as f32 * s.channels() as f32 * pos as f32 / 1000.0;
-                                for _ in 0..n_skip as u64 {
-                                    if s.next().is_none() {
-                                        break;
+                        }
+                    }
+                    sink.append(s);
+                }
+            }
+
+            loop {
+                match rx.recv_timeout(Duration::from_secs(15)) {
+                    Ok(action) => {
+                        last_activity = Instant::now();
+                        match action {
+                            PlayerAction::Volume(v) => {
+                                volume = v;
+                                if let Some(ref s) = sink {
+                                    s.set_volume(v);
+                                }
+                            }
+                            PlayerAction::Stop => {
+                                if let Some(ref s) = sink {
+                                    s.stop();
+                                }
+                                is_playing = false;
+                                play_started_at = None;
+                                accumulated_ms = 0;
+                            }
+                            PlayerAction::Play => {
+                                if stream.is_none() || sink.is_none() {
+                                    if let Some((st, handle, new_sink)) = open_output(volume) {
+                                        if let Some(ref src) = source {
+                                            append_source_at(&new_sink, src.as_ref(), accumulated_ms);
+                                        }
+                                        stream = Some((st, handle));
+                                        sink = Some(new_sink);
                                     }
                                 }
-                                sink.append(s);
+                                if let Some(ref s) = sink {
+                                    s.play();
+                                    if !is_playing {
+                                        is_playing = true;
+                                        play_started_at = Some(Instant::now());
+                                    }
+                                }
                             }
-                            // Sync
-                            tx.send(!sink.is_paused()).ok();
+                            PlayerAction::Pause => {
+                                if is_playing {
+                                    if let Some(started) = play_started_at.take() {
+                                        accumulated_ms = accumulated_ms.saturating_add(started.elapsed().as_millis() as u64);
+                                    }
+                                    is_playing = false;
+                                }
+                                if let Some(ref s) = sink {
+                                    s.pause();
+                                }
+                            }
+                            PlayerAction::Load(audio_source) => {
+                                is_playing = false;
+                                play_started_at = None;
+                                accumulated_ms = 0;
+
+                                // Always drop stale sink and re-open output if missing or idle
+                                if let Some(old_s) = sink.take() {
+                                    old_s.stop();
+                                }
+                                if stream.is_none() {
+                                    if let Some((st, handle, new_sink)) = open_output(volume) {
+                                        stream = Some((st, handle));
+                                        sink = Some(new_sink);
+                                    }
+                                } else if let Some((_, ref handle)) = stream {
+                                    match Sink::try_new(handle) {
+                                        Ok(new_sink) => {
+                                            new_sink.set_volume(volume);
+                                            new_sink.pause();
+                                            sink = Some(new_sink);
+                                        }
+                                        Err(_) => {
+                                            stream = None;
+                                            if let Some((st, h, new_sink)) = open_output(volume) {
+                                                stream = Some((st, h));
+                                                sink = Some(new_sink);
+                                            }
+                                        }
+                                    }
+                                }
+                                if let Some(ref s) = sink {
+                                    append_source_at(s, audio_source.as_ref(), 0);
+                                }
+                                source = Some(audio_source);
+                            }
+                            PlayerAction::Seek(pos) => {
+                                accumulated_ms = pos;
+                                if is_playing {
+                                    play_started_at = Some(Instant::now());
+                                }
+                                if source.is_some() {
+                                    if let Some(old_s) = sink.take() {
+                                        old_s.stop();
+                                    }
+                                    if stream.is_none() {
+                                        if let Some((st, handle, new_sink)) = open_output(volume) {
+                                            stream = Some((st, handle));
+                                            sink = Some(new_sink);
+                                        }
+                                    } else if let Some((_, ref handle)) = stream {
+                                        if let Ok(new_sink) = Sink::try_new(handle) {
+                                            new_sink.set_volume(volume);
+                                            sink = Some(new_sink);
+                                        }
+                                    }
+                                    if let (Some(ref s), Some(ref src)) = (&sink, &source) {
+                                        if !is_playing {
+                                            s.pause();
+                                        }
+                                        append_source_at(s, src.as_ref(), pos);
+                                        if is_playing {
+                                            s.play();
+                                        }
+                                    }
+                                    tx.send(is_playing).ok();
+                                } else {
+                                    tx.send(false).ok();
+                                }
+                            }
                         }
                     }
+                    Err(RecvTimeoutError::Timeout) => {
+                        // Release OS audio stream after 60s of idle/pause so macOS/Windows/Linux
+                        // never leave a dead/suspended OutputStream attached.
+                        let idle = !is_playing || sink.as_ref().map(|s| s.empty()).unwrap_or(true);
+                        if idle && stream.is_some() && last_activity.elapsed() >= Duration::from_secs(60) {
+                            if let Some(old_s) = sink.take() {
+                                old_s.stop();
+                            }
+                            stream = None;
+                        }
+                    }
+                    Err(RecvTimeoutError::Disconnected) => break,
                 }
             }
         });

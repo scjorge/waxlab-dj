@@ -318,6 +318,21 @@
             >
                 <q-tooltip>{{ t('qt.anModal.desc', { count: toolsTargetPaths.length }) }}</q-tooltip>
             </q-btn>
+            <q-btn
+                dense
+                outline
+                no-caps
+                size='sm'
+                color='primary'
+                icon='mdi-playlist-plus'
+                class='q-px-xs text-weight-bold'
+                style='font-size: 11px;'
+                :label='t("playlists.addToPlaylist")'
+                :disable='toolsTargetPaths.length === 0 || $1t.lock.value.locked'
+            >
+                <q-tooltip>{{ t('playlists.addToPlaylist') }} ({{ toolsTargetPaths.length }})</q-tooltip>
+                <PlaylistAddMenu anchor="bottom left" self="top left" @select='(pid) => $1t.playlists.addTracks(pid, toolsTargetPaths)' />
+            </q-btn>
         </div>
     </div>
 
@@ -355,12 +370,12 @@
         >
             <QuickTagTileThin :track='item' :odd='i % 2 == 1' :no-art-cache='noArtCacheList.includes(item.path)'></QuickTagTileThin>
             <QuickTagContextMenu 
-                @manual-tag="onManualTag(item.path)"
-                @auto-rename="openAutoRenameDialog(item.path)"
-                @loudness="openLoudnessDialog(item.path)"
+                @manual-tag="onManualTag(contextTargetPaths(item.path))"
+                @auto-rename="openAutoRenameDialog(contextTargetPaths(item.path))"
+                @loudness="openLoudnessDialog(contextTargetPaths(item.path))"
                 @edit-tags="onEditTags(item.path)"
-                @convert="onConvert(item.path)"
-                @analyzer="openAnalyzerDialog(item.path)"
+                @convert="onConvertOrBatch(contextTargetPaths(item.path))"
+                @analyzer="openAnalyzerDialog(contextTargetPaths(item.path))"
                 @spectrogram="onSpectrogram(item.path)"
                 @similar="openSimilarDialog(item.path)"
                 :path="item.path"
@@ -965,6 +980,7 @@ import TagEditorDialog from '../components/TagEditorDialog.vue';
 import QuickTagTileThin from '../components/QuickTagTileThin.vue';
 import QuickTagListHeader from '../components/QuickTagListHeader.vue';
 import QuickTagContextMenu from '../components/QuickTagContextMenu.vue';
+import PlaylistAddMenu from '../components/PlaylistAddMenu.vue';
 import SimilarTracksDialog from '../components/SimilarTracksDialog.vue';
 
 const { setVerticalScrollPosition } = scroll;
@@ -1090,6 +1106,17 @@ const convertFormat = ref('mp3_320');
 const convertDeleteOriginal = ref(false);
 const converting = ref(false);
 const convertDone = ref(false);
+
+function contextTargetPaths(clickedPath: string): string[] {
+    const sel = $1t.quickTag.value.track.tracks.map(t => t.path);
+    if (sel.length > 1 && sel.includes(clickedPath)) return sel;
+    return [clickedPath];
+}
+
+function onConvertOrBatch(paths: string[]) {
+    if (paths.length > 1) openBatchConvertDialog(paths);
+    else onConvert(paths[0]);
+}
 
 function onConvert(path: string) {
     convertPath.value = path;
@@ -2075,11 +2102,11 @@ async function releaseTrack() {
     $1t.quickTag.value.track.removeAll();
 }
 
-// Open auto tag profile modal for a specific track
-async function onManualTag(path: string) {
+// Open auto tag profile modal for one or more tracks
+async function onManualTag(target: string | string[]) {
     if ($1t.lock.value.locked) return;
     await releaseTrack();
-    autoTagCustomPaths.value = [path];
+    autoTagCustomPaths.value = Array.isArray(target) ? [...target] : [target];
     autoTagRunning.value = false;
     autoTagDone.value = false;
     selectedAutoTagProfile.value = $1t.settings.value.autoTaggerProfile || 'Default';

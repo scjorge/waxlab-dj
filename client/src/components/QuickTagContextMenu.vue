@@ -51,7 +51,7 @@
             </q-item>
 
             <!-- Edit tags -->
-            <q-item dense clickable v-close-popup @click='emit("edit-tags")'>
+            <q-item dense :clickable='!isMulti' :disable='isMulti' v-close-popup @click='!isMulti && emit("edit-tags")'>
                 <q-item-section avatar>
                     <q-icon name='mdi-pencil'></q-icon>
                 </q-item-section>
@@ -60,8 +60,22 @@
                 </q-item-section>
             </q-item>
 
+            <!-- Add to Playlist submenu -->
+            <q-item dense clickable>
+                <q-item-section avatar>
+                    <q-icon name='mdi-playlist-plus'></q-icon>
+                </q-item-section>
+                <q-item-section>
+                    {{ t('playlists.addToPlaylist') }}
+                </q-item-section>
+                <q-item-section side>
+                    <q-icon name='mdi-chevron-right' size='xs' />
+                </q-item-section>
+                <PlaylistAddMenu menu-class="no-menu-shadow" @select="(pid) => $1t.playlists.addTracks(pid, targetPaths)" />
+            </q-item>
+
             <!-- Open in Edit -->
-            <q-item dense :clickable='!!$1t.editProjectId.value' :disable='!$1t.editProjectId.value' v-close-popup @click='$1t.editProjectId.value && openInEdit()'>
+            <q-item dense :clickable='!isMulti && !!$1t.editProjectId.value' :disable='isMulti || !$1t.editProjectId.value' v-close-popup @click='!isMulti && $1t.editProjectId.value && openInEdit()'>
                 <q-item-section avatar>
                     <q-icon name='mdi-content-cut'></q-icon>
                 </q-item-section>
@@ -71,7 +85,7 @@
             </q-item>
 
             <!-- View spectrogram -->
-            <q-item dense clickable v-close-popup @click='emit("spectrogram")'>
+            <q-item dense :clickable='!isMulti' :disable='isMulti' v-close-popup @click='!isMulti && emit("spectrogram")'>
                 <q-item-section avatar>
                     <q-icon name='mdi-waveform'></q-icon>
                 </q-item-section>
@@ -81,7 +95,7 @@
             </q-item>
 
             <!-- Show similar tracks -->
-            <q-item dense clickable v-close-popup @click='emit("similar")'>
+            <q-item dense :clickable='!isMulti' :disable='isMulti' v-close-popup @click='!isMulti && emit("similar")'>
                 <q-item-section avatar>
                     <q-icon name='mdi-creation' color='primary'></q-icon>
                 </q-item-section>
@@ -91,24 +105,12 @@
             </q-item>
 
             <!-- Open file location -->
-            <q-item dense clickable v-close-popup @click='openLocation'>
+            <q-item dense :clickable='!isMulti' :disable='isMulti' v-close-popup @click='!isMulti && openLocation()'>
                 <q-item-section avatar>
                     <q-icon name='mdi-folder-open-outline'></q-icon>
                 </q-item-section>
                 <q-item-section>
                     {{ t('qt.ctx.reveal') }}
-                </q-item-section>
-            </q-item>
-
-            <q-separator class='q-my-xs' />
-
-            <!-- Delete file -->
-            <q-item dense clickable v-close-popup @click='deleteFile'>
-                <q-item-section avatar>
-                    <q-icon name='mdi-delete' color='red'></q-icon>
-                </q-item-section>
-                <q-item-section class='text-red'>
-                    {{ t('qt.ctx.delete') }}
                 </q-item-section>
             </q-item>
 
@@ -118,11 +120,11 @@
 </template>
 
 <script lang='ts' setup>
-import { toRefs } from 'vue';
+import { computed, toRefs } from 'vue';
 import { useRouter } from 'vue-router';
 import { get1t } from '../scripts/onetagger';
 import { useI18n } from '../scripts/i18n';
-import { useQuasar } from 'quasar';
+import PlaylistAddMenu from './PlaylistAddMenu.vue';
 
 const emit = defineEmits(['manual-tag', 'auto-rename', 'loudness', 'convert', 'analyzer', 'edit-tags', 'spectrogram', 'similar']);
 const props = defineProps({
@@ -131,8 +133,14 @@ const props = defineProps({
 const { path } = toRefs(props);
 const $1t = get1t();
 const { t } = useI18n();
-const $q = useQuasar();
 const router = useRouter();
+
+const targetPaths = computed(() => {
+    const sel = $1t.quickTag.value.track.tracks.map(tr => tr.path);
+    if (sel.length > 1 && sel.includes(path.value)) return sel;
+    return [path.value];
+});
+const isMulti = computed(() => targetPaths.value.length > 1);
 
 function openInEdit() {
     $1t.editPath.value = path.value;
@@ -141,30 +149,6 @@ function openInEdit() {
 
 function openLocation() {
     $1t.send('revealFile', { path: path.value });
-}
-
-// Delete file option
-function deleteFile() {
-    // Confirm dialog
-    $q.dialog({
-        title: t('qt.ctx.delete'),
-        message: t('qt.ctx.deleteConfirm'),
-        persistent: false,
-        ok: {
-            color: 'red'                        
-        },
-        cancel: {
-            color: ''
-        }
-    }).onOk(() => {
-        if ($1t.player.value.path == path.value)
-            $1t.player.value.stop();
-        $1t.send('deleteFiles', { paths: [path.value] });
-        setTimeout(() => {
-            $1t.quickTag.value.track.removeAll();
-            $1t.loadQuickTag();
-        }, 50);
-    });
 }
 
 </script>

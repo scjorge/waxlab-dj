@@ -73,8 +73,8 @@ pub struct SimilarityDb {
     pub base_dir: PathBuf,
     pub db_path: PathBuf,
     pub conn: Connection,
-    detected_roots: Vec<super::roots::DetectedRoot>,
-    root_mounts: HashMap<String, String>,
+    pub(crate) detected_roots: Vec<super::roots::DetectedRoot>,
+    pub(crate) root_mounts: HashMap<String, String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -200,6 +200,58 @@ impl SimilarityDb {
                 kind TEXT NOT NULL DEFAULT 'folder',
                 updated_at INTEGER NOT NULL
             );
+
+            CREATE TABLE IF NOT EXISTS playlist_nodes (
+                node_id TEXT PRIMARY KEY,
+                parent_id TEXT,
+                kind TEXT NOT NULL,
+                name TEXT NOT NULL,
+                sort_order INTEGER NOT NULL DEFAULT 0,
+                color TEXT NOT NULL DEFAULT '',
+                icon TEXT NOT NULL DEFAULT '',
+                smart_rules_json TEXT NOT NULL DEFAULT '',
+                smart_limit INTEGER,
+                smart_sort TEXT NOT NULL DEFAULT '',
+                external_sync_json TEXT NOT NULL DEFAULT '',
+                created_at INTEGER NOT NULL,
+                updated_at INTEGER NOT NULL,
+                FOREIGN KEY(parent_id) REFERENCES playlist_nodes(node_id) ON DELETE CASCADE
+            );
+
+            CREATE TABLE IF NOT EXISTS playlist_items (
+                item_id TEXT PRIMARY KEY,
+                playlist_id TEXT NOT NULL,
+                position INTEGER NOT NULL DEFAULT 0,
+                track_id TEXT NOT NULL DEFAULT '',
+                root_id TEXT NOT NULL,
+                rel_path TEXT NOT NULL,
+                filename TEXT NOT NULL DEFAULT '',
+                artist TEXT NOT NULL DEFAULT '',
+                title TEXT NOT NULL DEFAULT '',
+                bpm REAL,
+                key_str TEXT,
+                duration_sec REAL NOT NULL DEFAULT 0,
+                added_at INTEGER NOT NULL,
+                external_refs_json TEXT NOT NULL DEFAULT '',
+                FOREIGN KEY(playlist_id) REFERENCES playlist_nodes(node_id) ON DELETE CASCADE
+            );
+
+            CREATE TABLE IF NOT EXISTS playlist_sync_targets (
+                sync_id TEXT PRIMARY KEY,
+                node_id TEXT NOT NULL,
+                provider TEXT NOT NULL,
+                external_id TEXT NOT NULL DEFAULT '',
+                external_path TEXT NOT NULL DEFAULT '',
+                sync_mode TEXT NOT NULL DEFAULT 'export',
+                last_synced_at INTEGER NOT NULL DEFAULT 0,
+                last_status TEXT NOT NULL DEFAULT '',
+                FOREIGN KEY(node_id) REFERENCES playlist_nodes(node_id) ON DELETE CASCADE
+            );
+
+            CREATE INDEX IF NOT EXISTS idx_playlist_nodes_parent ON playlist_nodes(parent_id, sort_order);
+            CREATE INDEX IF NOT EXISTS idx_playlist_items_pl ON playlist_items(playlist_id, position);
+            CREATE INDEX IF NOT EXISTS idx_playlist_items_path ON playlist_items(root_id, rel_path);
+            CREATE INDEX IF NOT EXISTS idx_playlist_sync_node ON playlist_sync_targets(node_id);
             ",
         )?;
 
@@ -240,7 +292,7 @@ impl SimilarityDb {
         }
     }
 
-    fn decompose_readonly(&self, path: &Path) -> (String, String) {
+    pub(crate) fn decompose_readonly(&self, path: &Path) -> (String, String) {
         if let Some((root, rel)) = super::roots::decompose_path(path, &self.detected_roots) {
             (root.root_id, rel)
         } else {
@@ -248,7 +300,7 @@ impl SimilarityDb {
         }
     }
 
-    fn decompose_and_register(&mut self, path: &Path) -> (String, String) {
+    pub(crate) fn decompose_and_register(&mut self, path: &Path) -> (String, String) {
         if let Some((root, rel)) = super::roots::decompose_path(path, &self.detected_roots) {
             let needs_upsert = self
                 .root_mounts
@@ -287,7 +339,7 @@ impl SimilarityDb {
         }
     }
 
-    fn resolve_file_path(&self, root_id: &str, rel_path: &str) -> Option<PathBuf> {
+    pub(crate) fn resolve_file_path(&self, root_id: &str, rel_path: &str) -> Option<PathBuf> {
         if root_id == "@abs" || root_id.is_empty() {
             return Some(Self::native_abs_path(rel_path));
         }
@@ -304,7 +356,7 @@ impl SimilarityDb {
         None
     }
 
-    fn resolve_file_path_str(&self, root_id: &str, rel_path: &str, fallback_filename: &str) -> String {
+    pub(crate) fn resolve_file_path_str(&self, root_id: &str, rel_path: &str, fallback_filename: &str) -> String {
         if let Some(p) = self.resolve_file_path(root_id, rel_path) {
             return p.to_string_lossy().to_string();
         }
@@ -1887,6 +1939,58 @@ mod tests {
                 kind TEXT NOT NULL DEFAULT 'folder',
                 updated_at INTEGER NOT NULL
             );
+
+            CREATE TABLE IF NOT EXISTS playlist_nodes (
+                node_id TEXT PRIMARY KEY,
+                parent_id TEXT,
+                kind TEXT NOT NULL,
+                name TEXT NOT NULL,
+                sort_order INTEGER NOT NULL DEFAULT 0,
+                color TEXT NOT NULL DEFAULT '',
+                icon TEXT NOT NULL DEFAULT '',
+                smart_rules_json TEXT NOT NULL DEFAULT '',
+                smart_limit INTEGER,
+                smart_sort TEXT NOT NULL DEFAULT '',
+                external_sync_json TEXT NOT NULL DEFAULT '',
+                created_at INTEGER NOT NULL,
+                updated_at INTEGER NOT NULL,
+                FOREIGN KEY(parent_id) REFERENCES playlist_nodes(node_id) ON DELETE CASCADE
+            );
+
+            CREATE TABLE IF NOT EXISTS playlist_items (
+                item_id TEXT PRIMARY KEY,
+                playlist_id TEXT NOT NULL,
+                position INTEGER NOT NULL DEFAULT 0,
+                track_id TEXT NOT NULL DEFAULT '',
+                root_id TEXT NOT NULL,
+                rel_path TEXT NOT NULL,
+                filename TEXT NOT NULL DEFAULT '',
+                artist TEXT NOT NULL DEFAULT '',
+                title TEXT NOT NULL DEFAULT '',
+                bpm REAL,
+                key_str TEXT,
+                duration_sec REAL NOT NULL DEFAULT 0,
+                added_at INTEGER NOT NULL,
+                external_refs_json TEXT NOT NULL DEFAULT '',
+                FOREIGN KEY(playlist_id) REFERENCES playlist_nodes(node_id) ON DELETE CASCADE
+            );
+
+            CREATE TABLE IF NOT EXISTS playlist_sync_targets (
+                sync_id TEXT PRIMARY KEY,
+                node_id TEXT NOT NULL,
+                provider TEXT NOT NULL,
+                external_id TEXT NOT NULL DEFAULT '',
+                external_path TEXT NOT NULL DEFAULT '',
+                sync_mode TEXT NOT NULL DEFAULT 'export',
+                last_synced_at INTEGER NOT NULL DEFAULT 0,
+                last_status TEXT NOT NULL DEFAULT '',
+                FOREIGN KEY(node_id) REFERENCES playlist_nodes(node_id) ON DELETE CASCADE
+            );
+
+            CREATE INDEX IF NOT EXISTS idx_playlist_nodes_parent ON playlist_nodes(parent_id, sort_order);
+            CREATE INDEX IF NOT EXISTS idx_playlist_items_pl ON playlist_items(playlist_id, position);
+            CREATE INDEX IF NOT EXISTS idx_playlist_items_path ON playlist_items(root_id, rel_path);
+            CREATE INDEX IF NOT EXISTS idx_playlist_sync_node ON playlist_sync_targets(node_id);
             ",
         )
         .unwrap();

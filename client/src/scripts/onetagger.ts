@@ -6,6 +6,7 @@ import { QTTrack, QuickTag, QuickTagFile } from './quicktag';
 import { Settings } from './settings';
 import { Keybind, Playlist, Spotify, wsUrl } from './utils';
 import { useExplorerActions, explorerState } from './explorer';
+import { usePlaylistActions, playlistState } from './playlists';
 import { ManualTag } from './manualtag';
 import ExitDialog from '../components/ExitDialog.vue';
 import router from './router';
@@ -47,6 +48,8 @@ class OneTagger {
         (action, params) => this.send(action, params),
         (op, pairs, deleted) => this.syncSavedTracksWithExplorerOp(op, pairs, deleted)
     );
+    playlistState = playlistState;
+    playlists = usePlaylistActions((action, params) => this.send(action, params));
 
     constructor() {
         // Singleton
@@ -453,6 +456,18 @@ class OneTagger {
             case 'similarityRootRelinked':
             case 'similarityMissingRelocated':
                 this.explorer.handleExplorerEvent(json);
+                break;
+            case 'playlistTree':
+            case 'playlistNodeCreated':
+            case 'playlistNodeUpdated':
+            case 'playlistNodeDeleted':
+            case 'playlistTracks':
+            case 'playlistTracksAdded':
+            case 'playlistItemsRemoved':
+            case 'playlistItemsReordered':
+            case 'playlistM3uExported':
+            case 'playlistM3uImported':
+                this.playlists.handlePlaylistEvent(json);
                 break;
             // Spotify
             case 'spotifyAuthorized':

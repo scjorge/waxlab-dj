@@ -13,6 +13,7 @@ const Autotagger = () => import('../views/Autotagger.vue');
 const QuickTag = () => import('../views/QuickTag.vue');
 const Edit = () => import('../views/Edit.vue');
 const Explorer = () => import('../views/Explorer.vue');
+const Playlists = () => import('../views/Playlists.vue');
 
 const history = createWebHashHistory();
 
@@ -40,6 +41,10 @@ const routes = [
     {
         path: '/explorer',
         component: Explorer
+    },
+    {
+        path: '/playlists',
+        component: Playlists
     },
     {
         path: '/edit',

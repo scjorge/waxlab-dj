@@ -2,6 +2,7 @@ pub mod db;
 pub mod effnet;
 pub mod embedding;
 pub mod identity;
+pub mod playlists;
 pub mod roots;
 pub mod search;
 

@@ -96,7 +96,7 @@
             </template>
 
             <template v-else>
-            <div class='row items-center justify-between q-mb-xs'>
+            <div class='row items-center justify-between q-mb-sm' style='flex-shrink: 0;'>
                 <span class='text-caption text-weight-bold text-primary text-uppercase'>{{ t('nav.explorer') }}</span>
                 <div class='row items-center no-wrap q-gutter-x-xs'>
                     <q-btn
@@ -117,7 +117,8 @@
                 </div>
             </div>
 
-            <div class='col overflow-auto q-gutter-y-md'>
+            <div class='col overflow-auto q-pr-xs' style='min-height: 0;'>
+                <div class='column no-wrap' style='gap: 14px;'>
                 <!-- WaxLab DJ -->
                 <div>
                     <div class='text-caption text-grey-6 text-uppercase q-mb-xs'>{{ t('explorer.oneTagger') }}</div>
@@ -258,6 +259,7 @@
                         </q-btn>
                         <q-tooltip>{{ fav }}</q-tooltip>
                     </div>
+                </div>
                 </div>
             </div>
             </template>
