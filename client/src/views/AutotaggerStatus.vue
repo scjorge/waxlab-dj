@@ -238,7 +238,7 @@ function stop() {
 function goQT(successful: boolean) {
     if (successful) $1t.settings.value.path = $1t.taggerStatus.value.data.successFile;
     if (!successful) $1t.settings.value.path = $1t.taggerStatus.value.data.failedFile;
-    $router.push('/quicktag');
+    $router.push('/library');
 }
 
 const statuses = computed(() => {
@@ -267,16 +267,17 @@ onMounted(() => {
     // Done callback
     $1t.onTaggingDone = (path) => {
         $q.dialog({
-            title: 'Done',
-            message: 'Tagging finished! Would you like to open the folder?',
+            title: t('common.done'),
+            message: t('at.doneMsg'),
             html: true,
             ok: {
                 color: 'primary',
-                label: 'Open Folder'
+                label: t('common.openFolder')
             },
             cancel: {
                 color: 'primary',
-                flat: true
+                flat: true,
+                label: t('common.close')
             }
         })
         .onOk(() => {

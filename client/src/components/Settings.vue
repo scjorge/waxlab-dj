@@ -19,7 +19,6 @@
                 <q-tabs v-model='qtSubTab' dense align='left' active-color='primary' indicator-color='primary' class='text-grey-5 q-mb-md'>
                     <q-tab :label='t("settings.qt.subDefault")' name='default'></q-tab>
                     <q-tab :label='t("settings.qt.subCustom")' name='custom'></q-tab>
-                    <q-tab :label='t("settings.tab.general")' name='general'></q-tab>
                 </q-tabs>
 
                 <div v-if='qtSubTab == "default"'>
@@ -309,39 +308,6 @@
                 </div>
             </div>
 
-            <!-- Quicktag general -->
-            <div v-if='qtSubTab == "general"' class='q-pt-sm'>
-                <q-checkbox
-                    v-model='$1t.settings.value.quickTag.autosave'
-                    :label='t("settings.gen.autosave")'
-                    class='checkbox'
-                ></q-checkbox><br>
-                <q-checkbox
-                    v-model='$1t.settings.value.continuePlayback'
-                    :label='t("settings.gen.continuePlayback")'
-                    class='checkbox'
-                ></q-checkbox><br>
-                <q-checkbox
-                    v-model='$1t.settings.value.playOnSeek'
-                    :label='t("settings.gen.playOnSeek")'
-                    class='checkbox'
-                ></q-checkbox><br>
-                <q-checkbox
-                    v-model='$1t.settings.value.autoPlayNext'
-                    :label='t("settings.gen.autoPlayNext")'
-                    class='checkbox'
-                ></q-checkbox><br>
-                <q-checkbox
-                    v-model='$1t.settings.value.jkNavigation'
-                    :label='t("settings.gen.jkNavigation")'
-                    class='checkbox'
-                ></q-checkbox><br>
-                <q-checkbox
-                    v-model='$1t.settings.value.quickTag.id3v24'
-                    :label='t("settings.gen.id3v24")'
-                    class='checkbox'
-                ></q-checkbox><br>
-            </div>
             </div>
 
             <!-- Advanced -->

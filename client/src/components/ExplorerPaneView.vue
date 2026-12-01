@@ -20,7 +20,7 @@
                     class='exp-tab row items-center no-wrap clickable q-px-sm q-py-xs'
                     :class='{
                         "exp-tab-active": tab.id === pane.activeTabId,
-                        "exp-tab-qt-loaded": compact && isQuickTagLoaded(tab.path),
+                        "exp-tab-qt-loaded": isQuickTagLoaded(tab.path),
                         "exp-tab-dragging": draggingTabId === tab.id,
                         "exp-row-drop": !!explorerState.dragPayload && tab.path && explorerState.dropTargetDir === tab.path,
                     }'
@@ -31,7 +31,7 @@
                     @auxclick.middle.prevent.stop='$1t.explorer.closeTab(paneId, tab.id)'
                     @click='selectTab(tab.id)'
                 >
-                    <span v-if='compact && isQuickTagLoaded(tab.path)' class='exp-tab-dot q-mr-xs' />
+                    <span v-if='isQuickTagLoaded(tab.path)' class='exp-tab-dot q-mr-xs' />
                     <q-icon :name='tab.path ? "mdi-folder" : "mdi-home-outline"' size='14px' class='q-mr-xs text-primary' />
                     <span class='text-caption ellipsis exp-tab-title'>{{ tab.path ? tab.title : t('exp.newTab') }}</span>
                     <q-btn
@@ -70,7 +70,7 @@
                 <q-tooltip>{{ t('exp.homePlaces') }}</q-tooltip>
             </q-btn>
             <q-btn
-                v-if='qtLoadedPath && qtLoadedPath !== "__saved__"'
+                v-if='qtLoadedPath && !qtLoadedPath.startsWith("__")'
                 flat
                 dense
                 round
@@ -80,6 +80,18 @@
                 @click='$1t.explorer.openInActiveTab(paneId, qtLoadedPath)'
             >
                 <q-tooltip>{{ t('exp.goToActiveFolder') }}</q-tooltip>
+            </q-btn>
+            <q-btn
+                v-if='activeTab.path'
+                flat
+                dense
+                round
+                size='sm'
+                :icon='isFavorite(activeTab.path) ? "mdi-star" : "mdi-star-outline"'
+                :color='isFavorite(activeTab.path) ? "amber" : "grey-5"'
+                @click='toggleFavorite(activeTab.path)'
+            >
+                <q-tooltip>{{ isFavorite(activeTab.path) ? t('explorer.removeFav') : t('explorer.addFav') }}</q-tooltip>
             </q-btn>
 
             <!-- Breadcrumbs or Editable path -->
@@ -159,12 +171,12 @@
                     icon='mdi-tag-multiple'
                     :color='isQuickTagLoaded(activeTab.path) ? "primary" : "grey-5"'
                     :label='compact ? "" : t("exp.openInQuickTag")'
-                    @click='openInQuickTag(activeTab.path)'
+                    @click='openInQuickTag(activeTab.path, true)'
                 >
                     <q-tooltip>{{ t('exp.openInQuickTagTip') }}</q-tooltip>
                 </q-btn>
                 <q-btn
-                    v-if='compact && isQuickTagLoaded(activeTab.path)'
+                    v-if='isQuickTagLoaded(activeTab.path)'
                     flat
                     dense
                     round
@@ -309,6 +321,7 @@
                     class='exp-row row items-center no-wrap q-px-sm clickable'
                     :class='{
                         "exp-row-selected": isSelected(item.path),
+                        "exp-row-qt-loaded": (item.dir || item.playlist) && isQuickTagLoaded(item.path),
                         "exp-row-cut": isCut(item.path),
                         "exp-row-drop": !!explorerState.dragPayload && item.dir && explorerState.dropTargetDir === item.path,
                     }'
@@ -318,7 +331,11 @@
                     @auxclick.middle.prevent.stop='item.dir ? $1t.explorer.addTab(paneId, item.path) : undefined'
                     @click='onRowClick(item, $event)'
                     @dblclick='onRowDblClick(item)'
+                    @contextmenu.prevent.stop='openContextMenu(item, $event)'
                 >
+                    <span v-if='(item.dir || item.playlist) && isQuickTagLoaded(item.path)' class='exp-tab-dot q-mr-xs'>
+                        <q-tooltip>{{ t('exp.openInQuickTag') }}</q-tooltip>
+                    </span>
                     <q-icon
                         :name='entryIcon(item)'
                         :color='entryColor(item)'
@@ -332,6 +349,21 @@
                         <q-tooltip>Read-only</q-tooltip>
                     </q-icon>
                     <q-btn
+                        v-if='item.dir'
+                        flat
+                        dense
+                        round
+                        size='xs'
+                        :icon='isFavorite(item.path) ? "mdi-star" : "mdi-star-outline"'
+                        :color='isFavorite(item.path) ? "amber" : "grey-6"'
+                        class='exp-fav-btn q-ml-xs'
+                        :class='{ "exp-fav-btn-active": isFavorite(item.path) }'
+                        @mousedown.stop
+                        @click.stop='toggleFavorite(item.path)'
+                    >
+                        <q-tooltip>{{ isFavorite(item.path) ? t('explorer.removeFav') : t('explorer.addFav') }}</q-tooltip>
+                    </q-btn>
+                    <q-btn
                         v-if='compact && (item.dir || item.playlist)'
                         flat
                         dense
@@ -341,7 +373,7 @@
                         :color='isQuickTagLoaded(item.path) ? "primary" : "grey-5"'
                         class='exp-load-qt-btn q-ml-xs'
                         @mousedown.stop
-                        @click.stop='openInQuickTag(item.path)'
+                        @click.stop='openInQuickTag(item.path, item.dir)'
                     >
                         <q-tooltip>{{ t('exp.openInQuickTagTip') }}</q-tooltip>
                     </q-btn>
@@ -354,77 +386,83 @@
                     <div v-if='!compact' class='exp-col-date text-caption monospace text-grey-6 text-right ellipsis' :style='{ width: colWidths.date + "px" }'>
                         {{ formatDate(item.mtimeSec) }}
                     </div>
-
-                    <!-- Context menu -->
-                    <q-menu touch-position context-menu>
-                        <q-list dense style='min-width: 210px;'>
-                            <q-item v-if='item.dir' clickable v-close-popup @click='$1t.explorer.openInActiveTab(paneId, item.path)'>
-                                <q-item-section avatar><q-icon name='mdi-folder-open' color='primary' size='xs' /></q-item-section>
-                                <q-item-section>{{ t('exp.open') }}</q-item-section>
-                            </q-item>
-                            <q-item v-if='item.dir' clickable v-close-popup @click='$1t.explorer.addTab(paneId, item.path)'>
-                                <q-item-section avatar><q-icon name='mdi-tab-plus' color='primary' size='xs' /></q-item-section>
-                                <q-item-section>{{ t('exp.openInNewTab') }}</q-item-section>
-                            </q-item>
-                            <q-item v-if='item.dir || item.playlist' clickable v-close-popup @click='openInQuickTag(item.path)'>
-                                <q-item-section avatar><q-icon name='mdi-tag-multiple' color='primary' size='xs' /></q-item-section>
-                                <q-item-section>{{ t('exp.openInQuickTag') }}</q-item-section>
-                            </q-item>
-                            <q-item v-if='item.isAudio' clickable v-close-popup @click='playTrack(item.path)'>
-                                <q-item-section avatar><q-icon name='mdi-play' color='primary' size='xs' /></q-item-section>
-                                <q-item-section>{{ t('exp.play') }}</q-item-section>
-                            </q-item>
-                            <q-item v-if='item.isAudio' clickable v-close-popup @click='$1t.toggleSavedTrack(item.path)'>
-                                <q-item-section avatar>
-                                    <q-icon :name='$1t.isTrackSaved(item.path) ? "mdi-bookmark" : "mdi-bookmark-outline"' color='primary' size='xs' />
-                                </q-item-section>
-                                <q-item-section>{{ $1t.isTrackSaved(item.path) ? t('player.unsaveTrack') : t('player.saveTrack') }}</q-item-section>
-                            </q-item>
-                            <q-item v-if='item.isAudio' clickable>
-                                <q-item-section avatar><q-icon name='mdi-playlist-plus' color='primary' size='xs' /></q-item-section>
-                                <q-item-section>{{ t('playlists.addToPlaylist') }}</q-item-section>
-                                <q-item-section side><q-icon name='mdi-chevron-right' size='xs' /></q-item-section>
-                                <PlaylistAddMenu @select='(pid) => addSelectionToPlaylist(pid, item.path)' />
-                            </q-item>
-                            <q-separator />
-                            <q-item clickable v-close-popup @click='ensureSelected(item.path); $1t.explorer.copySelected(paneId)'>
-                                <q-item-section avatar><q-icon name='mdi-content-copy' size='xs' /></q-item-section>
-                                <q-item-section>{{ t('exp.copy') }}</q-item-section>
-                            </q-item>
-                            <q-item clickable v-close-popup @click='ensureSelected(item.path); $1t.explorer.cutSelected(paneId)'>
-                                <q-item-section avatar><q-icon name='mdi-content-cut' size='xs' /></q-item-section>
-                                <q-item-section>{{ t('exp.cut') }}</q-item-section>
-                            </q-item>
-                            <q-item v-if='explorerState.clipboard' clickable v-close-popup @click='$1t.explorer.pasteTo(paneId, item.dir ? item.path : activeTab.path)'>
-                                <q-item-section avatar><q-icon name='mdi-content-paste' color='primary' size='xs' /></q-item-section>
-                                <q-item-section>{{ t('exp.paste') }}</q-item-section>
-                            </q-item>
-                            <q-item clickable v-close-popup @click='ensureSelected(item.path); $1t.explorer.duplicatePaths(activeTab.selected, paneId)'>
-                                <q-item-section avatar><q-icon name='mdi-content-duplicate' size='xs' /></q-item-section>
-                                <q-item-section>{{ t('exp.duplicate') }}</q-item-section>
-                            </q-item>
-                            <q-item clickable v-close-popup @click='promptRename(item.path)'>
-                                <q-item-section avatar><q-icon name='mdi-rename-box' size='xs' /></q-item-section>
-                                <q-item-section>{{ t('exp.rename') }}</q-item-section>
-                            </q-item>
-                            <q-separator />
-                            <q-item clickable v-close-popup @click='$1t.explorer.revealInOS(item.path)'>
-                                <q-item-section avatar><q-icon name='mdi-open-in-new' size='xs' /></q-item-section>
-                                <q-item-section>{{ t('exp.revealOS') }}</q-item-section>
-                            </q-item>
-                            <q-separator />
-                            <q-item clickable v-close-popup @click='ensureSelected(item.path); confirmDelete(false)'>
-                                <q-item-section avatar><q-icon name='mdi-delete-outline' color='red-4' size='xs' /></q-item-section>
-                                <q-item-section class='text-red-4'>{{ t('exp.moveToTrash') }}</q-item-section>
-                            </q-item>
-                            <q-item clickable v-close-popup @click='ensureSelected(item.path); confirmDelete(true)'>
-                                <q-item-section avatar><q-icon name='mdi-delete-forever' color='red' size='xs' /></q-item-section>
-                                <q-item-section class='text-red'>{{ t('exp.deletePermanent') }}</q-item-section>
-                            </q-item>
-                        </q-list>
-                    </q-menu>
                 </div>
             </q-virtual-scroll>
+
+            <!-- Shared context menu -->
+            <q-menu ref='ctxMenuRef' v-model='ctxMenuOpen' touch-position no-parent-event>
+                <q-list v-if='ctxMenuItem' dense style='min-width: 210px;'>
+                    <q-item v-if='ctxMenuItem.dir' clickable v-close-popup @click='$1t.explorer.openInActiveTab(paneId, ctxMenuItem.path)'>
+                        <q-item-section avatar><q-icon name='mdi-folder-open' color='primary' size='xs' /></q-item-section>
+                        <q-item-section>{{ t('exp.open') }}</q-item-section>
+                    </q-item>
+                    <q-item v-if='ctxMenuItem.dir' clickable v-close-popup @click='$1t.explorer.addTab(paneId, ctxMenuItem.path)'>
+                        <q-item-section avatar><q-icon name='mdi-tab-plus' color='primary' size='xs' /></q-item-section>
+                        <q-item-section>{{ t('exp.openInNewTab') }}</q-item-section>
+                    </q-item>
+                    <q-item v-if='ctxMenuItem.dir || ctxMenuItem.playlist' clickable v-close-popup @click='openInQuickTag(ctxMenuItem.path, ctxMenuItem.dir)'>
+                        <q-item-section avatar><q-icon name='mdi-tag-multiple' color='primary' size='xs' /></q-item-section>
+                        <q-item-section>{{ t('exp.openInQuickTag') }}</q-item-section>
+                    </q-item>
+                    <q-item v-if='ctxMenuItem.dir' clickable v-close-popup @click='toggleFavorite(ctxMenuItem.path)'>
+                        <q-item-section avatar>
+                            <q-icon :name='isFavorite(ctxMenuItem.path) ? "mdi-star" : "mdi-star-outline"' color='amber' size='xs' />
+                        </q-item-section>
+                        <q-item-section>{{ isFavorite(ctxMenuItem.path) ? t('explorer.removeFav') : t('explorer.addFav') }}</q-item-section>
+                    </q-item>
+                    <q-item v-if='ctxMenuItem.isAudio' clickable v-close-popup @click='playTrack(ctxMenuItem.path)'>
+                        <q-item-section avatar><q-icon name='mdi-play' color='primary' size='xs' /></q-item-section>
+                        <q-item-section>{{ t('exp.play') }}</q-item-section>
+                    </q-item>
+                    <q-item v-if='ctxMenuItem.isAudio' clickable v-close-popup @click='$1t.toggleSavedTrack(ctxMenuItem.path)'>
+                        <q-item-section avatar>
+                            <q-icon :name='$1t.isTrackSaved(ctxMenuItem.path) ? "mdi-bookmark" : "mdi-bookmark-outline"' color='primary' size='xs' />
+                        </q-item-section>
+                        <q-item-section>{{ $1t.isTrackSaved(ctxMenuItem.path) ? t('player.unsaveTrack') : t('player.saveTrack') }}</q-item-section>
+                    </q-item>
+                    <q-item v-if='ctxMenuItem.isAudio' clickable>
+                        <q-item-section avatar><q-icon name='mdi-playlist-plus' color='primary' size='xs' /></q-item-section>
+                        <q-item-section>{{ t('playlists.addToPlaylist') }}</q-item-section>
+                        <q-item-section side><q-icon name='mdi-chevron-right' size='xs' /></q-item-section>
+                        <PlaylistAddMenu @select='(pid) => ctxMenuItem && addSelectionToPlaylist(pid, ctxMenuItem.path)' />
+                    </q-item>
+                    <q-separator />
+                    <q-item clickable v-close-popup @click='ensureSelected(ctxMenuItem.path); $1t.explorer.copySelected(paneId)'>
+                        <q-item-section avatar><q-icon name='mdi-content-copy' size='xs' /></q-item-section>
+                        <q-item-section>{{ t('exp.copy') }}</q-item-section>
+                    </q-item>
+                    <q-item clickable v-close-popup @click='ensureSelected(ctxMenuItem.path); $1t.explorer.cutSelected(paneId)'>
+                        <q-item-section avatar><q-icon name='mdi-content-cut' size='xs' /></q-item-section>
+                        <q-item-section>{{ t('exp.cut') }}</q-item-section>
+                    </q-item>
+                    <q-item v-if='explorerState.clipboard' clickable v-close-popup @click='$1t.explorer.pasteTo(paneId, ctxMenuItem.dir ? ctxMenuItem.path : activeTab.path)'>
+                        <q-item-section avatar><q-icon name='mdi-content-paste' color='primary' size='xs' /></q-item-section>
+                        <q-item-section>{{ t('exp.paste') }}</q-item-section>
+                    </q-item>
+                    <q-item clickable v-close-popup @click='ensureSelected(ctxMenuItem.path); $1t.explorer.duplicatePaths(activeTab.selected, paneId)'>
+                        <q-item-section avatar><q-icon name='mdi-content-duplicate' size='xs' /></q-item-section>
+                        <q-item-section>{{ t('exp.duplicate') }}</q-item-section>
+                    </q-item>
+                    <q-item clickable v-close-popup @click='promptRename(ctxMenuItem.path)'>
+                        <q-item-section avatar><q-icon name='mdi-rename-box' size='xs' /></q-item-section>
+                        <q-item-section>{{ t('exp.rename') }}</q-item-section>
+                    </q-item>
+                    <q-separator />
+                    <q-item clickable v-close-popup @click='$1t.explorer.revealInOS(ctxMenuItem.path)'>
+                        <q-item-section avatar><q-icon name='mdi-open-in-new' size='xs' /></q-item-section>
+                        <q-item-section>{{ t('exp.revealOS') }}</q-item-section>
+                    </q-item>
+                    <q-separator />
+                    <q-item clickable v-close-popup @click='ensureSelected(ctxMenuItem.path); confirmDelete(false)'>
+                        <q-item-section avatar><q-icon name='mdi-delete-outline' color='red-4' size='xs' /></q-item-section>
+                        <q-item-section class='text-red-4'>{{ t('exp.moveToTrash') }}</q-item-section>
+                    </q-item>
+                    <q-item clickable v-close-popup @click='ensureSelected(ctxMenuItem.path); confirmDelete(true)'>
+                        <q-item-section avatar><q-icon name='mdi-delete-forever' color='red' size='xs' /></q-item-section>
+                        <q-item-section class='text-red'>{{ t('exp.deletePermanent') }}</q-item-section>
+                    </q-item>
+                </q-list>
+            </q-menu>
         </div>
 
         <!-- Status bar -->
@@ -441,9 +479,9 @@
             class='exp-drag-ghost row items-center no-wrap q-px-sm q-py-xs text-caption text-weight-bold'
             :style='{ left: `${explorerState.dragCursor.x + 14}px`, top: `${explorerState.dragCursor.y + 14}px` }'
         >
-            <q-icon :name='explorerState.dragCursor.copy ? "mdi-content-copy" : "mdi-file-move-outline"' size='15px' class='q-mr-xs' />
+            <q-icon :name='explorerState.dropTargetDir === PLAYLIST_DROP_TARGET ? "mdi-playlist-plus" : explorerState.dragCursor.copy ? "mdi-content-copy" : "mdi-file-move-outline"' size='15px' class='q-mr-xs' />
             <span>
-                {{ explorerState.dragCursor.copy ? t('exp.copy') : t('exp.move') }}:
+                {{ explorerState.dropTargetDir === PLAYLIST_DROP_TARGET ? t('playlists.addToPlaylist') : explorerState.dragCursor.copy ? t('exp.copy') : t('exp.move') }}:
                 {{ explorerState.dragCursor.count }}
             </span>
         </div>
@@ -463,6 +501,8 @@ import {
     formatBytes,
     formatDate,
     getActiveTab,
+    playlistDrop,
+    PLAYLIST_DROP_TARGET,
 } from '../scripts/explorer';
 
 const props = defineProps<{
@@ -481,8 +521,42 @@ const activeTab = computed(() => getActiveTab(props.paneId));
 const isActivePane = computed(() => explorerState.value.activePaneId === props.paneId);
 const systemDirs = computed(() => $1t.info.value.systemDirs || {});
 const oneTaggerDownloadDir = computed(() => ($1t.settings.value.streamDownloadDir || '').trim() || systemDirs.value.downloads || '');
-const favorites = computed(() => $1t.settings.value.quickTag.favoriteFolders || []);
+const favorites = computed(() => {
+    if (!Array.isArray($1t.settings.value.quickTag.favoriteFolders)) {
+        $1t.settings.value.quickTag.favoriteFolders = [];
+    }
+    return $1t.settings.value.quickTag.favoriteFolders;
+});
 const qtLoadedPath = computed(() => $1t.quickTag.value.loadedPath || $1t.settings.value.path || '');
+
+function isFavorite(p?: string): boolean {
+    if (!p) return false;
+    const norm = normalizePath(p);
+    return favorites.value.some((f: string) => normalizePath(f) === norm);
+}
+
+function toggleFavorite(p?: string) {
+    if (!p) return;
+    const list = favorites.value;
+    const norm = normalizePath(p);
+    const idx = list.findIndex((f: string) => normalizePath(f) === norm);
+    if (idx >= 0) {
+        list.splice(idx, 1);
+    } else {
+        list.push(p);
+    }
+    $1t.saveSettings(false);
+}
+
+const ctxMenuRef = ref<any>(null);
+const ctxMenuOpen = ref(false);
+const ctxMenuItem = ref<ExplorerEntry | null>(null);
+
+function openContextMenu(item: ExplorerEntry, e: MouseEvent) {
+    ctxMenuItem.value = item;
+    ensureSelected(item.path);
+    ctxMenuRef.value?.show(e);
+}
 
 function addSelectionToPlaylist(playlistId: string, fallbackPath: string) {
     const selected = activeTab.value.selected.length > 0 && activeTab.value.selected.includes(fallbackPath)
@@ -520,7 +594,7 @@ function goHomeTab() {
 function openSavedTracksFromTab() {
     $1t.loadSavedTracks();
     if (!props.compact) {
-        router.push('/quicktag');
+        router.push('/library');
     }
 }
 
@@ -767,7 +841,7 @@ function onRowDblClick(item: ExplorerEntry) {
     } else if (item.isAudio) {
         playTrack(item.path);
     } else if (item.playlist) {
-        openInQuickTag(item.path);
+        openInQuickTag(item.path, false);
     }
 }
 
@@ -776,13 +850,27 @@ function playTrack(path: string) {
     setTimeout(() => $1t.player.value.play(), 150);
 }
 
-function openInQuickTag(path: string) {
+function openInQuickTag(path: string, isDir = false) {
     if (!path) return;
     $1t.settings.value.path = path;
+    $1t.quickTag.value.loadedPath = path;
     $1t.saveSettings(false);
     $1t.loadQuickTag();
+    if (isDir) {
+        const normTarget = normalizePath(path);
+        if (normalizePath(activeTab.value.path) !== normTarget) {
+            $1t.explorer.openInActiveTab(props.paneId, path);
+        }
+        if (!props.compact && props.paneId !== 'left') {
+            const leftTab = getActiveTab('left');
+            if (normalizePath(leftTab.path) !== normTarget) {
+                $1t.explorer.openInActiveTab('left', path);
+            }
+        }
+    }
     if (!props.compact) {
-        router.push('/quicktag');
+        try { localStorage.setItem('waxlab_qt_browser_mode', 'explorer'); } catch (_) {}
+        router.push('/library');
     }
 }
 
@@ -1005,6 +1093,10 @@ function onRowMouseDown(item: ExplorerEntry, e: MouseEvent) {
         let foundDir = '';
         let foundPane: 'left' | 'right' | '' = '';
         for (const el of els) {
+            if (playlistDrop.handler && el.hasAttribute('data-drop-playlist')) {
+                foundDir = PLAYLIST_DROP_TARGET;
+                break;
+            }
             const d = el.getAttribute('data-drop-dir');
             if (d) {
                 foundDir = d;
@@ -1031,7 +1123,9 @@ function onRowMouseDown(item: ExplorerEntry, e: MouseEvent) {
             const destPane = explorerState.value.dropTargetPaneId || props.paneId;
             const mode: 'copy' | 'move' = ev.altKey ? 'copy' : 'move';
 
-            if (payload?.paths.length && destDir) {
+            if (payload?.paths.length && destDir === PLAYLIST_DROP_TARGET) {
+                playlistDrop.handler?.(payload.paths);
+            } else if (payload?.paths.length && destDir) {
                 const isNoopMove = mode === 'move' && payload.paths.every(p => parentDirOf(p) === destDir.replace(/[/\\]+$/, ''));
                 const isSelfDrop = payload.paths.some(p => destDir === p || destDir.startsWith(`${p}/`) || destDir.startsWith(`${p}\\`));
                 if (!isNoopMove && !isSelfDrop) {
@@ -1118,6 +1212,14 @@ function onRowMouseDown(item: ExplorerEntry, e: MouseEvent) {
 .exp-row:hover .exp-load-qt-btn {
     opacity: 1;
 }
+.exp-fav-btn {
+    opacity: 0;
+    transition: opacity 0.12s;
+}
+.exp-row:hover .exp-fav-btn,
+.exp-fav-btn-active {
+    opacity: 1;
+}
 .exp-tab-title {
     max-width: 115px;
 }
@@ -1200,6 +1302,10 @@ function onRowMouseDown(item: ExplorerEntry, e: MouseEvent) {
 }
 .exp-row-selected {
     background: color-mix(in srgb, var(--q-primary) 20%, transparent) !important;
+}
+.exp-row-qt-loaded {
+    background: color-mix(in srgb, var(--q-primary) 12%, transparent);
+    box-shadow: inset 3px 0 0 0 var(--q-primary);
 }
 .exp-row-cut {
     opacity: 0.45;

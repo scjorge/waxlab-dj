@@ -8,21 +8,26 @@
                 <q-item
                     v-if="entry.node.kind === 'folder'"
                     dense
+                    clickable
                     :style="{ paddingLeft: `${10 + entry.depth * 14}px` }"
-                    class="text-grey-5"
+                    class="text-grey-4"
+                    @click="toggleFolder(entry.node.nodeId)"
                 >
                     <q-item-section avatar style="min-width: 26px;">
-                        <q-icon name="mdi-folder-outline" size="xs" color="grey-5" />
+                        <q-icon :name="expanded[entry.node.nodeId] !== false ? 'mdi-folder-open-outline' : 'mdi-folder-outline'" size="xs" color="grey-4" />
                     </q-item-section>
                     <q-item-section class="text-caption text-weight-bold ellipsis">
                         {{ entry.node.name }}
+                    </q-item-section>
+                    <q-item-section side>
+                        <q-icon :name="expanded[entry.node.nodeId] !== false ? 'mdi-chevron-down' : 'mdi-chevron-right'" size="14px" color="grey-5" />
                     </q-item-section>
                 </q-item>
                 <q-item
                     v-else
                     dense
                     clickable
-                    v-close-popup="2"
+                    v-close-popup="closeDepth"
                     :style="{ paddingLeft: `${10 + entry.depth * 14}px` }"
                     @click="emit('select', entry.node.nodeId)"
                 >
@@ -45,19 +50,24 @@
 </template>
 
 <script lang="ts" setup>
-import { computed } from 'vue';
+import { computed, ref } from 'vue';
 import { get1t } from '../scripts/onetagger';
 import { useI18n } from '../scripts/i18n';
 import { PlaylistNode } from '../scripts/playlists';
 
 withDefaults(
-    defineProps<{ menuClass?: string; anchor?: any; self?: any }>(),
-    { anchor: 'top end', self: 'top start' }
+    defineProps<{ menuClass?: string; anchor?: any; self?: any; closeDepth?: number }>(),
+    { anchor: 'top end', self: 'top start', closeDepth: 2 }
 );
 const emit = defineEmits<{ (e: 'select', playlistId: string): void }>();
 
 const $1t = get1t();
 const { t } = useI18n();
+const expanded = ref<Record<string, boolean>>({});
+
+function toggleFolder(id: string) {
+    expanded.value[id] = expanded.value[id] === false;
+}
 
 const flatItems = computed(() => {
     const nodes = $1t.playlistState.value.nodes.filter(n => n.kind === 'folder' || n.kind === 'playlist');
@@ -79,7 +89,7 @@ const flatItems = computed(() => {
         for (const node of byParent.get(parentKey) || []) {
             if (!hasManualPlaylist(node)) continue;
             out.push({ node, depth });
-            if (node.kind === 'folder') {
+            if (node.kind === 'folder' && expanded.value[node.nodeId] !== false) {
                 walk(node.nodeId, depth + 1);
             }
         }

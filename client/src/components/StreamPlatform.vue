@@ -14,23 +14,8 @@
                         <q-item v-if='p.status?.connected' clickable v-close-popup @click='loadLibrary(platform)'>
                             <q-item-section side><q-icon name='mdi-refresh' size='xs'></q-icon></q-item-section><q-item-section>{{ t('stream.reloadLib') }}</q-item-section>
                         </q-item>
-                        <q-item clickable v-close-popup @click='showConnect = true'>
+                        <q-item v-if='platform == "spotify"' clickable v-close-popup @click='showConnect = true'>
                             <q-item-section side><q-icon name='mdi-key-outline' size='xs'></q-icon></q-item-section><q-item-section>{{ t('stream.connSettings') }}</q-item-section>
-                        </q-item>
-                        <q-separator v-if='platform == "tidal"'></q-separator>
-                        <q-item v-if='platform == "tidal"' clickable v-close-popup :active='$1t.settings.value.streamTidalQuality == "LOSSLESS"' active-class='text-primary' @click='setTidalQuality("LOSSLESS")'>
-                            <q-item-section side><q-icon name='mdi-high-definition' size='xs'></q-icon></q-item-section>
-                            <q-item-section>
-                                <q-item-label>{{ t('stream.qualityLossless') }}</q-item-label>
-                                <q-item-label caption>FLAC</q-item-label>
-                            </q-item-section>
-                        </q-item>
-                        <q-item v-if='platform == "tidal"' clickable v-close-popup :active='$1t.settings.value.streamTidalQuality == "HIGH"' active-class='text-primary' @click='setTidalQuality("HIGH")'>
-                            <q-item-section side><q-icon name='mdi-music-note' size='xs'></q-icon></q-item-section>
-                            <q-item-section>
-                                <q-item-label>{{ t('stream.qualityHigh') }}</q-item-label>
-                                <q-item-label caption>320 kbps AAC</q-item-label>
-                            </q-item-section>
                         </q-item>
                         <q-item v-if='p.status?.connected' clickable v-close-popup @click='logout'>
                             <q-item-section side><q-icon name='mdi-logout' size='xs'></q-icon></q-item-section><q-item-section>{{ t('stream.disconnect') }}</q-item-section>
@@ -311,7 +296,7 @@ import { useQuasar } from 'quasar';
 import { get1t } from '../scripts/onetagger';
 import { useI18n } from '../scripts/i18n';
 import StreamConnect from './StreamConnect.vue';
-import { streamPlayer, playStream, pauseStream, resumeStream, setTidalQuality } from '../scripts/streamplayer';
+import { streamPlayer, playStream, pauseStream, resumeStream } from '../scripts/streamplayer';
 import {
     PLATFORMS, Platform, StreamTrack, streamState, isUsable, streamSend, loadLibrary, openCollection, openTrack, goBack, loadMore,
     search, matchTracks, cancelQueue, downloadTrack, matchKey, formatDuration

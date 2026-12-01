@@ -164,8 +164,10 @@ input[type="search"] {
     cursor: pointer;
 }
 
-.monospace {
-    font-family: monospace !important;
+.monospace,
+.monospace span {
+    font-family: 'SF Mono', ui-monospace, Menlo, Monaco, Consolas, 'Liberation Mono', monospace !important;
+    font-variant-numeric: tabular-nums;
 }
 
 .dotted-underline { 

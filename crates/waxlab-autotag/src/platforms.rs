@@ -1,16 +1,25 @@
 use anyhow::Error;
+#[cfg(feature = "custom-platforms")]
 use serde_json::Value;
+#[cfg(feature = "custom-platforms")]
 use std::ffi::c_void;
+#[cfg(feature = "custom-platforms")]
 use std::path::PathBuf;
 use std::io::Cursor;
 use std::sync::{Arc, Mutex};
 use base64::Engine;
+#[cfg(feature = "custom-platforms")]
 use libloading::{Library, Symbol};
-use waxlab_platforms::{beatport, discogs, itunes, musicbrainz, bpmsupreme, bandcamp, deezer, musixmatch};
+use waxlab_platforms::{beatport, discogs, itunes, musicbrainz, bpmsupreme, bandcamp, deezer, musixmatch, lrclib};
 use image::{ImageFormat, ImageReader};
+#[cfg(feature = "custom-platforms")]
 use waxlab_shared::Settings;
+#[cfg(feature = "custom-platforms")]
 use waxlab_tagger::custom::MatchTrackResult;
+#[cfg(feature = "custom-platforms")]
 use waxlab_tagger::{AutotaggerSourceBuilder, PlatformInfo, AutotaggerSource, TaggerConfig, AudioFileInfo, Track, SupportedTag, TrackMatch, ConfigCallbackResponse};
+#[cfg(not(feature = "custom-platforms"))]
+use waxlab_tagger::{AutotaggerSourceBuilder, PlatformInfo, SupportedTag};
 use serde::{Serialize, Deserialize};
 
 lazy_static::lazy_static! {
@@ -39,6 +48,7 @@ impl AutotaggerPlatforms {
         AutotaggerPlatforms::add_builtin::<bandcamp::BandcampBuilder>(&mut output);
         AutotaggerPlatforms::add_builtin::<deezer::DeezerBuilder>(&mut output);
         AutotaggerPlatforms::add_builtin::<musixmatch::MusixmatchBuilder>(&mut output);
+        AutotaggerPlatforms::add_builtin::<lrclib::LrcLibBuilder>(&mut output);
 
         AutotaggerPlatforms { platforms: output }
     }
@@ -47,6 +57,7 @@ impl AutotaggerPlatforms {
     pub fn load_all(&mut self) {
         *self = Self::builtin();
         // Custom
+        #[cfg(feature = "custom-platforms")]
         match self.load_custom() {
             Ok(_) => {},
             Err(e) => warn!("Failed loading custom platforms: {e}")
@@ -90,6 +101,7 @@ impl AutotaggerPlatforms {
     }
 
     /// Get custom platforms dir
+    #[cfg(feature = "custom-platforms")]
     fn platforms_dir() -> Result<PathBuf, Error> {
         let folder = Settings::get_folder()?.join("platforms");
         if !folder.exists() {
@@ -99,6 +111,7 @@ impl AutotaggerPlatforms {
     }
 
     /// Load custom platforms
+    #[cfg(feature = "custom-platforms")]
     fn load_custom(&mut self) -> Result<(), Error> {
         let folder = Self::platforms_dir()?;
         for entry in std::fs::read_dir(folder)? {
@@ -143,6 +156,7 @@ pub struct AutotaggerPlatformInfo {
 
 
 /// Wrapper for loaded custom platform
+#[cfg(feature = "custom-platforms")]
 pub struct CustomPlatform {
     library: Library,
     path: PathBuf,
@@ -150,6 +164,7 @@ pub struct CustomPlatform {
     builder: PtrWrap
 }
 
+#[cfg(feature = "custom-platforms")]
 impl CustomPlatform {
     /// Load library
     pub fn open(path: &PathBuf) -> Result<CustomPlatform, Error> {
@@ -250,6 +265,7 @@ impl CustomPlatform {
     }
 }
 
+#[cfg(feature = "custom-platforms")]
 impl Drop for CustomPlatform {
     fn drop(&mut self) {
         // Free the builder in the plugin itself
@@ -260,6 +276,7 @@ impl Drop for CustomPlatform {
     }
 }
 
+#[cfg(feature = "custom-platforms")]
 impl AutotaggerSourceBuilder for CustomPlatform {
     fn new() -> Self where Self: Sized {
         panic!("Not used / use CustomPlatform::load()");
@@ -282,12 +299,14 @@ impl AutotaggerSourceBuilder for CustomPlatform {
     
 }
 
+#[cfg(feature = "custom-platforms")]
 struct CustomPlatformSource {
     ptr: PtrWrap,
     match_fn: Symbol<'static, unsafe extern "C" fn(*mut c_void, &AudioFileInfo, &TaggerConfig) -> *mut MatchTrackResult>,
     extend_fn: Symbol<'static, unsafe extern "C" fn(*mut c_void, &mut Track, &TaggerConfig) -> *mut Option<String>>,
 }
 
+#[cfg(feature = "custom-platforms")]
 impl AutotaggerSource for CustomPlatformSource {
     fn match_track(&mut self, info: &AudioFileInfo, config: &TaggerConfig) -> Result<Vec<TrackMatch>, Error> {
         unsafe {
@@ -316,6 +335,9 @@ impl AutotaggerSource for CustomPlatformSource {
 
 
 /// Pointer wrapper
+#[cfg(feature = "custom-platforms")]
 struct PtrWrap(pub *mut c_void);
+#[cfg(feature = "custom-platforms")]
 unsafe impl Send for PtrWrap {}
+#[cfg(feature = "custom-platforms")]
 unsafe impl Sync for PtrWrap {}

@@ -337,7 +337,7 @@ function toggleDualPane() {
 
 function openSavedTracksInQuickTag() {
     $1t.loadSavedTracks();
-    router.push('/quicktag');
+    router.push('/library');
 }
 
 function onKeyDown(e: KeyboardEvent) {

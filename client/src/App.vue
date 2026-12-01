@@ -14,12 +14,12 @@
                             <q-tab name="home" :disable="$1t.lock.value.locked" class="text-weight-bolder" @click="goTab('/')">
                                 <q-icon name="mdi-home" size="sm"></q-icon>
                             </q-tab>
-                            <q-tab name="tools" :disable="$1t.lock.value.locked" class="text-weight-bolder" @click="goTab(lastToolsRoute)">{{ t('nav.tools') }}</q-tab>
-                            <q-tab name="quicktag" :disable="$1t.lock.value.locked" class="text-weight-bolder" @click="goTab('/quicktag')">{{ t('nav.quicktag') }}</q-tab>
-                            <q-tab name="explorer" :disable="$1t.lock.value.locked" class="text-weight-bolder" @click="goTab('/explorer')">{{ t('nav.explorer') }}</q-tab>
+                            <q-tab name="library" :disable="$1t.lock.value.locked" class="text-weight-bolder" @click="goTab('/library')">{{ t('nav.library') }}</q-tab>
                             <q-tab name="playlists" :disable="$1t.lock.value.locked" class="text-weight-bolder" @click="goTab('/playlists')">{{ t('nav.playlists') }}</q-tab>
+                            <q-tab name="explorer" :disable="$1t.lock.value.locked" class="text-weight-bolder" @click="goTab('/explorer')">{{ t('nav.explorer') }}</q-tab>
                             <q-tab name="edit" :disable="$1t.lock.value.locked" class="text-weight-bolder" @click="goTab('/edit')">{{ t('nav.edit') }}</q-tab>
                             <q-tab name="stream" :disable="$1t.lock.value.locked" class="text-weight-bolder" @click="goTab('/stream')">{{ t('nav.stream') }}</q-tab>
+                            <q-tab name="tools" :disable="$1t.lock.value.locked" class="text-weight-bolder" @click="goTab(lastToolsRoute)">{{ t('nav.tools') }}</q-tab>
                         </q-tabs>
                     </div>
 
@@ -78,14 +78,14 @@
 
 
             <!-- Footer -->
-            <q-footer reveal class="bg-darker text-white" v-if="$1t.info.value.ready" :model-value="(footer && isRoute('quicktag')) || isRoute('explorer') || isRoute('playlists')">
+            <q-footer reveal class="bg-darker text-white" v-if="$1t.info.value.ready" :model-value="(footer && isRoute('library')) || isRoute('explorer') || isRoute('playlists')">
                 
-                <div v-if='isRoute("quicktag")'>
+                <div v-if='isRoute("library")'>
                     <QuickTagMoods v-if="$1t.quickTag.value.track"></QuickTagMoods>
                     <QuickTagGenreBar v-if="$1t.quickTag.value.track"></QuickTagGenreBar>
                 </div>
 
-                <PlayerBar v-show='isRoute("quicktag") || isRoute("explorer") || isRoute("playlists")'></PlayerBar>
+                <PlayerBar v-show='isRoute("library") || isRoute("explorer") || isRoute("playlists")'></PlayerBar>
                 
             </q-footer>
         </q-layout>
@@ -199,7 +199,7 @@ function showSide() {
 const lastToolsRoute = ref('/autotagger');
 const topTab = computed(() => {
     const p = router.currentRoute.value.path;
-    if (p.startsWith('/quicktag')) return 'quicktag';
+    if (p.startsWith('/library')) return 'library';
     if (p.startsWith('/explorer')) return 'explorer';
     if (p.startsWith('/playlists')) return 'playlists';
     if (p.startsWith('/edit')) return 'edit';
@@ -210,13 +210,13 @@ const topTab = computed(() => {
 
 function goTab(path: string) {
     if ($1t.lock.value.locked) return;
-    if (path.startsWith('/quicktag')) showSide();
+    if (path.startsWith('/library')) showSide();
     else hideSide();
     router.push(path);
 }
 
 watch(() => router.currentRoute.value.path, (path) => {
-    if (path.startsWith('/quicktag')) showSide();
+    if (path.startsWith('/library')) showSide();
     else hideSide();
     if (path === '/autotagger' || path === '/renamer' || path === '/loudness' || path === '/converter' || path === '/analyzer') {
         lastToolsRoute.value = path;
@@ -335,7 +335,7 @@ onMounted(() => {
     });
 
     // Show QT sidebar
-    if (isRoute('quicktag')) {
+    if (isRoute('library')) {
         showSide();
     }
 
@@ -348,7 +348,7 @@ const contentContainer = ref(null);
 watch(useRoute(), (r) => {
     // @ts-ignore
     contentContainer.value!.$el.style.overflowY = "hidden";
-    if (r.path == '/quicktag') showSide();
+    if (r.path == '/library') showSide();
 });
 
 // Show again scrollbar after transition

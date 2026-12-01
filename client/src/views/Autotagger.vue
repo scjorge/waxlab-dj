@@ -20,35 +20,14 @@
             <!-- Input -->
             <div class='text-center'>
                 <div class='text-subtitle2 text-bold text-primary'>{{ t('at.selectInput') }}</div>
-                <div class='text-subtitle2 q-mb-md text-grey-6'>{{ t('renamer.ioHint') }}</div>
+                <div class='text-subtitle2 q-mb-md text-grey-6'>{{ t('tools.inputExplorerHint') }}</div>
 
-                <div class='row justify-center input' style='max-width: 725px; margin: auto;'>
-                    <div class='col-1'></div>
-                    <q-input filled class='col-10' :label='t("at.path")' v-model='$1t.config.value.path'>
-                        <template v-slot:append>
-                            <q-btn round dense flat icon='mdi-open-in-app' class='text-grey-4' @click='browseInput'></q-btn>
-                        </template>
-                    </q-input>
-                    <div class='col-1'>
-                        <q-icon name='mdi-help-circle-outline text-grey-6' class='path-tooltip q-mx-sm q-pt-md q-mt-xs'>
-                            <q-tooltip>{{ t('at.subfoldersIncluded') }}</q-tooltip>
-                        </q-icon>
-                    </div>
-                </div>
-
-                <!-- Drag and drop playlist -->
-                <div class='row justify-center input' style='max-width: 725px; margin: auto;'>
-                    <div class='col-1'></div>
-                    <PlaylistDropZone
-                        :value='$1t.autoTaggerPlaylist'
-                        @update:model-value='(p) => $1t.autoTaggerPlaylist.value = p'
-                        class='q-my-sm q-pt-md q-pb-md col-10'
-                    ></PlaylistDropZone>
-                    <div class='col-1'>
-                        <q-icon name='mdi-help-circle-outline text-grey-6' class='playlist-tooltip q-mx-sm q-mt-xl q-pt-sm'>
-                            <q-tooltip>{{ t('at.playlistExt') }}</q-tooltip>
-                        </q-icon>
-                    </div>
+                <div style='max-width: 760px; margin: auto;'>
+                    <ToolInputExplorer
+                        v-model='$1t.config.value.path'
+                        :label='t("tools.inputPathOrM3u")'
+                        @update:model-value='onToolPathChange'
+                    />
                 </div>
             </div>
 
@@ -104,7 +83,7 @@
                         text-color='black'
                         icon='mdi-play'
                         class='q-px-lg text-weight-bold'
-                        :label='t("at.startTagging")'
+                        :label='t("common.start")'
                         :disable='!canStart'
                         @click='startTagging'
                     />
@@ -241,7 +220,7 @@ import AutotaggerTags from '../components/AutotaggerTags.vue';
 import AutotaggerPlatformSpecific from '../components/AutotaggerPlatformSpecific.vue';
 import AutotaggerAdvanced from '../components/AutotaggerAdvanced.vue';
 import AutotaggerProfile from '../components/AutotaggerProfile.vue';
-import PlaylistDropZone from '../components/PlaylistDropZone.vue';
+import ToolInputExplorer from '../components/ToolInputExplorer.vue';
 import CliDialog from '../components/CliDialog.vue';
 
 const $1t = get1t();
@@ -255,8 +234,8 @@ const profileNames = computed(() =>
     $1t.settings.value.autoTaggerProfiles.map((p: any) => p.name)
 );
 
-function browseInput() {
-    $1t.browse('at', $1t.config.value.path);
+function onToolPathChange() {
+    $1t.autoTaggerPlaylist.value = {} as any;
 }
 
 function onSelectProfile(name: string) {
@@ -324,7 +303,7 @@ const canStart = computed(() => (($1t.config.value.path || ($1t.autoTaggerPlayli
     background: #121316;
 }
 .at-run-inner {
-    max-width: 720px;
+    max-width: 780px;
     margin: 0 auto;
 }
 .at-run-profile-box {

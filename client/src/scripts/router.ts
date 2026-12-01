@@ -35,7 +35,7 @@ const routes = [
         component: AutotaggerStatus
     },
     {
-        path: '/quicktag',
+        path: '/library',
         component: QuickTag
     },
     {

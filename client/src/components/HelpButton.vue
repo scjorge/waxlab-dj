@@ -610,9 +610,9 @@
 
 
             <!-- Quicktag -->
-            <div v-if='route == "quicktag"'>
+            <div v-if='route == "library"'>
                 <q-card-section class='q-pa-lg'>
-                    <div class='q-mt-md text-subtitle2 text-primary text-bold text-uppercase text-center'>{{ locale === 'pt-BR' ? 'Primeiros passos com o Quick Tag' : 'Getting started with Quick Tag' }}</div>
+                    <div class='q-mt-md text-subtitle2 text-primary text-bold text-uppercase text-center'>{{ locale === 'pt-BR' ? 'Primeiros passos com a Biblioteca' : 'Getting started with Library' }}</div>
                     <div class='q-mt-xs text-center'>
                     <q-badge color='primary'>
                         <span class='text-number text-bold text-black'>{{page+1}} / {{pages}}</span>
@@ -1090,7 +1090,7 @@
                         <div class='row' style='width: 92%; margin-left: 6%'>
                             <div class='col-2 text-subtitle2 text-primary text-bold q-mt-lg'>Loading & Playback</div>
                             <div class='col-10 q-mt-lg text-subtitle2 text-grey-4' style='line-height: 24px'>
-                                Open an audio file directly or right-click any track in <b>Quick Tag</b> &rarr; <b>Open in Edit</b>.<br>
+                                Open an audio file directly or right-click any track in <b>Library</b> &rarr; <b>Open in Edit</b>.<br>
                                 Use <q-badge outline color='grey-8'><span class='text-uppercase text-grey-3'>Space</span></q-badge> to play/pause, zoom in/out on the waveform, drag to select a region, and toggle loop playback on the active selection.
                             </div>
                         </div>
@@ -1115,7 +1115,7 @@
                         <div class='row' style='width: 92%; margin-left: 6%'>
                             <div class='col-2 text-subtitle2 text-primary text-bold q-mt-lg'>Abrir e Reproduzir</div>
                             <div class='col-10 q-mt-lg text-subtitle2 text-grey-4' style='line-height: 24px'>
-                                Abra um arquivo diretamente ou clique com o botão direito em uma faixa no <b>Quick Tag</b> &rarr; <b>Abrir no Edit</b>.<br>
+                                Abra um arquivo diretamente ou clique com o botão direito em uma faixa na <b>Biblioteca</b> &rarr; <b>Abrir no Edit</b>.<br>
                                 Use <q-badge outline color='grey-8'><span class='text-uppercase text-grey-3'>Espaço</span></q-badge> para tocar/pausar, dê zoom na forma de onda, arraste para selecionar um trecho e ative o loop na seleção.
                             </div>
                         </div>
@@ -1151,7 +1151,7 @@
                             </div>
                         </div>
                         <div class='bg-darker text-subtitle2 text-grey-5 q-my-lg q-py-md text-center' style='line-height: 24px'>
-                            Tip: Use <b>View Spectrogram</b> from Quick Tag or the waveform view to check audio quality and frequency cutoff before exporting.
+                            Tip: Use <b>View Spectrogram</b> from Library or the waveform view to check audio quality and frequency cutoff before exporting.
                         </div>
                         </template>
                         <template v-else>
@@ -1168,7 +1168,7 @@
                             </div>
                         </div>
                         <div class='bg-darker text-subtitle2 text-grey-5 q-my-lg q-py-md text-center' style='line-height: 24px'>
-                            Dica: Use <b>Ver Espectrograma</b> no Quick Tag para conferir a qualidade real e o corte de frequência antes de exportar.
+                            Dica: Use <b>Ver Espectrograma</b> na Biblioteca para conferir a qualidade real e o corte de frequência antes de exportar.
                         </div>
                         </template>
                     </div>
@@ -1326,7 +1326,7 @@
                         <div class='row' style='width: 92%; margin-left: 6%'>
                             <div class='col-2 text-subtitle2 text-primary text-bold q-mt-lg'>Downloads</div>
                             <div class='col-10 q-mt-lg text-subtitle2 text-grey-4' style='line-height: 24px'>
-                                Click the download <q-icon name='mdi-download'></q-icon> icon on a track to save the audio into your configured WaxLab DJ Downloads folder (accessible under the <b>WaxLab DJ</b> section in Quick Tag's file browser).
+                                Click the download <q-icon name='mdi-download'></q-icon> icon on a track to save the audio into your configured WaxLab DJ Downloads folder (accessible under the <b>WaxLab DJ</b> section in Library's file browser).
                             </div>
                         </div>
                         </template>
@@ -1347,7 +1347,7 @@
                         <div class='row' style='width: 92%; margin-left: 6%'>
                             <div class='col-2 text-subtitle2 text-primary text-bold q-mt-lg'>Downloads</div>
                             <div class='col-10 q-mt-lg text-subtitle2 text-grey-4' style='line-height: 24px'>
-                                Clique no ícone de download <q-icon name='mdi-download'></q-icon> em uma faixa para salvar o áudio na pasta de Downloads do WaxLab DJ (acessível na seção <b>WaxLab DJ</b> do explorador de arquivos do Quick Tag).
+                                Clique no ícone de download <q-icon name='mdi-download'></q-icon> em uma faixa para salvar o áudio na pasta de Downloads do WaxLab DJ (acessível na seção <b>WaxLab DJ</b> do explorador de arquivos da Biblioteca).
                             </div>
                         </div>
                         </template>
@@ -1384,7 +1384,7 @@
                         <div class='col-2 text-subtitle2 text-primary text-bold q-mt-lg'>Profiles & Options</div>
                         <div class='col-10 q-mt-lg text-subtitle2 text-grey-4' style='line-height: 24px'>
                             Configure <b>Sample Rate</b> (44.1 / 48 / 96 kHz), <b>Channels</b> (Stereo / Mono), optional <b>Output Folder</b>, <b>Skip same format</b>, and what to do with <b>Original files</b> (Keep, Trash, or Delete).<br>
-                            Use saved profiles directly in <b>Quick Tag</b> batch actions.
+                            Use saved profiles directly in <b>Library</b> batch actions.
                         </div>
                     </div>
                     </template>
@@ -1407,7 +1407,7 @@
                         <div class='col-2 text-subtitle2 text-primary text-bold q-mt-lg'>Perfis e Opções</div>
                         <div class='col-10 q-mt-lg text-subtitle2 text-grey-4' style='line-height: 24px'>
                             Configure <b>Taxa de amostragem</b> (44.1 / 48 / 96 kHz), <b>Canais</b> (Estéreo / Mono), <b>Pasta de saída</b> opcional, <b>Ignorar mesmo formato</b> e o destino dos <b>Arquivos originais</b> (Manter, Lixeira ou Excluir).<br>
-                            Use os perfis salvos diretamente nas ações em massa do <b>Quick Tag</b>.
+                            Use os perfis salvos diretamente nas ações em massa da <b>Biblioteca</b>.
                         </div>
                     </div>
                     </template>
@@ -1438,7 +1438,7 @@
                         <div class='col-2 text-subtitle2 text-primary text-bold q-mt-lg'>Options</div>
                         <div class='col-10 q-mt-lg text-subtitle2 text-grey-4' style='line-height: 24px'>
                             Toggle <b>Analyze BPM</b>, <b>Analyze Key</b>, <b>Round BPM</b>, <b>Overwrite existing tags</b>, or <b>Analyze only (dry run)</b>.<br>
-                            Also integrated into <b>Quick Tag</b> (batch) and <b>Edit</b> (automatic clip Key &amp; pitch transpose).
+                            Also integrated into <b>Library</b> (batch) and <b>Edit</b> (automatic clip Key &amp; pitch transpose).
                         </div>
                     </div>
                     </template>
@@ -1456,7 +1456,7 @@
                         <div class='col-2 text-subtitle2 text-primary text-bold q-mt-lg'>Opções</div>
                         <div class='col-10 q-mt-lg text-subtitle2 text-grey-4' style='line-height: 24px'>
                             Escolha entre <b>Analisar BPM</b>, <b>Analisar Tom</b>, <b>Arredondar BPM</b>, <b>Sobrescrever tags existentes</b> ou <b>Apenas analisar</b>.<br>
-                            Também integrado ao <b>Quick Tag</b> (em massa) e ao <b>Edit</b> (detecção automática de Key e transposição de pitch).
+                            Também integrado à <b>Biblioteca</b> (em massa) e ao <b>Edit</b> (detecção automática de Key e transposição de pitch).
                         </div>
                     </div>
                     </template>
@@ -1498,7 +1498,7 @@
                             <div class='row' style='width: 92%; margin-left: 6%'>
                                 <div class='col-3 text-subtitle2 text-primary text-bold q-mt-lg'>SQLite Sync</div>
                                 <div class='col-9 q-mt-lg text-subtitle2 text-grey-4' style='line-height: 24px'>
-                                    Moving, renaming, copying, duplicating, or deleting tracks automatically updates <b>library.db</b>, <b>Quick Tag cache</b>, <b>Saved Tracks</b>, and <b>Similarity embeddings</b> without needing to re-analyze.
+                                    Moving, renaming, copying, duplicating, or deleting tracks automatically updates <b>library.db</b>, <b>Library cache</b>, <b>Saved Tracks</b>, and <b>Similarity embeddings</b> without needing to re-analyze.
                                 </div>
                             </div>
                             <div class='row' style='width: 92%; margin-left: 6%'>
@@ -1529,7 +1529,7 @@
                             <div class='row' style='width: 92%; margin-left: 6%'>
                                 <div class='col-3 text-subtitle2 text-primary text-bold q-mt-lg'>Sync com SQLite</div>
                                 <div class='col-9 q-mt-lg text-subtitle2 text-grey-4' style='line-height: 24px'>
-                                    Mover, renomear, copiar, duplicar ou apagar faixas atualiza automaticamente o <b>library.db</b>, o <b>cache do Quick Tag</b>, as <b>Músicas Salvas</b> e os <b>embeddings de similaridade</b> sem precisar reanalisar.
+                                    Mover, renomear, copiar, duplicar ou apagar faixas atualiza automaticamente o <b>library.db</b>, o <b>cache da Biblioteca</b>, as <b>Músicas Salvas</b> e os <b>embeddings de similaridade</b> sem precisar reanalisar.
                                 </div>
                             </div>
                             <div class='row' style='width: 92%; margin-left: 6%'>

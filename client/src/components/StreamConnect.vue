@@ -58,37 +58,18 @@
         </div>
     </template>
 
+    <!-- TIDAL (uses built-in default credentials) -->
+    <template v-else-if='platform == "tidal"'>
+        <div class='row items-center q-mt-md q-gutter-sm'>
+            <q-btn push color='primary' class='text-black text-weight-bold' icon='mdi-login' :label='t("stream.connectTidal")' :loading='p.loginPending' @click='connect'></q-btn>
+            <q-btn v-if='p.loginPending' flat color='grey-4' icon='mdi-close' :label='t("common.cancel")' @click='cancelLogin(platform)'></q-btn>
+        </div>
+    </template>
+
     <!-- OAuth login -->
     <template v-else>
         <div class='q-mt-lg q-gutter-sm'>
             <q-input v-model='clientId' outlined dense label='Client ID' :disable='p.loginPending'></q-input>
-            <q-input
-                v-if='platform == "tidal"'
-                v-model='clientSecret'
-                outlined
-                dense
-                :type='showSecret ? "text" : "password"'
-                :label='status?.hasSecret ? t("stream.clientSecretSaved") : "Client Secret"'
-                :disable='p.loginPending'
-            >
-                <template v-slot:append>
-                    <q-btn flat dense round size='sm' :icon='showSecret ? "mdi-eye-off" : "mdi-eye"' @click='showSecret = !showSecret'></q-btn>
-                </template>
-            </q-input>
-            <q-select
-                v-if='platform == "tidal"'
-                v-model='$1t.settings.value.streamTidalQuality'
-                :options='[
-                    { label: "LOSSLESS (FLAC)", value: "LOSSLESS" },
-                    { label: "HIGH (320 kbps AAC)", value: "HIGH" }
-                ]'
-                emit-value
-                map-options
-                outlined
-                dense
-                :label='t("stream.tidalQualityLabel")'
-                @update:model-value='$1t.saveSettings(false)'
-            ></q-select>
         </div>
         <div class='row items-center q-mt-md q-gutter-sm'>
             <q-btn push color='primary' class='text-black text-weight-bold' icon='mdi-login' :label='t("stream.saveAndConnect")' :loading='p.loginPending' :disable='!clientId.trim()' @click='connect'></q-btn>
@@ -124,7 +105,7 @@
         {{p.error}}
         <template v-slot:action><q-btn flat dense icon='mdi-close' @click='p.error = undefined'></q-btn></template>
     </q-banner>
-    <div class='text-caption text-grey-7 q-mt-md'>
+    <div v-if='platform != "tidal"' class='text-caption text-grey-7 q-mt-md'>
         {{ t('stream.localCredsNote') }}
     </div>
 </div>
@@ -146,9 +127,9 @@ const GUIDES_EN: Record<Platform, Guide> = {
         intro: 'Browse your Spotify playlists and liked songs, search the catalog and find the tracks on other platforms.',
         steps: [
             ['Open the ', { link: 'https://developer.spotify.com/dashboard', text: 'Spotify Developer Dashboard' }, ', log in and click ', { bold: 'Create app' }, '.'],
-            ['Fill in name and description, select ', { bold: 'Web API' }, ' and add this Redirect URI (exactly, ', { code: 'localhost' }, ' is not allowed): ', { redirect: true }],
-            ['In the app go to ', { bold: 'Settings → User Management' }, ' and add the name and e-mail of every Spotify account that will log in (up to 5).'],
-            ['Copy the ', { bold: 'Client ID' }, ' from the app settings, paste it below and click Save & Connect. The Client Secret is not needed.'],
+            ['Fill in name and description, select ', { bold: 'Web API' }, ' and in the ', { bold: 'Basic Information' }, ' tab add this Redirect URI (exactly, ', { code: 'localhost' }, ' is not allowed): ', { redirect: true }],
+            ['In the ', { bold: 'User Management' }, ' tab, add the name and e-mail of every Spotify account that will log in (up to 5).'],
+            ['Go back to ', { bold: 'Basic Information' }, ', copy the ', { bold: 'Client ID' }, ', paste it below and click Save & Connect. The Client Secret is not needed.'],
         ],
         notes: [
             'Since February 2026 Spotify requires the app owner to have Spotify Premium for apps in Development Mode.',
@@ -158,7 +139,7 @@ const GUIDES_EN: Record<Platform, Guide> = {
     tidal: {
         intro: 'Browse your TIDAL collection and playlists, search the catalog, look tracks up by ISRC, and play full tracks.',
         steps: [
-            ['Default TIDAL credentials are already filled in. Click ', { bold: 'Save & Connect' }, ' below to start device authorization.'],
+            ['Click ', { bold: 'Connect TIDAL' }, ' below to start device authorization.'],
             ['Log in with your TIDAL account on the page that opens in your browser and confirm access.'],
         ],
         notes: [],
@@ -207,9 +188,9 @@ const GUIDES_PT: Record<Platform, Guide> = {
         intro: 'Navegue pelas suas playlists e músicas curtidas do Spotify, pesquise no catálogo e encontre as faixas em outras plataformas.',
         steps: [
             ['Abra o ', { link: 'https://developer.spotify.com/dashboard', text: 'Spotify Developer Dashboard' }, ', faça login e clique em ', { bold: 'Create app' }, '.'],
-            ['Preencha nome e descrição, selecione ', { bold: 'Web API' }, ' e adicione esta Redirect URI (exatamente, ', { code: 'localhost' }, ' não é permitido): ', { redirect: true }],
-            ['No app, vá em ', { bold: 'Settings → User Management' }, ' e adicione o nome e e-mail de cada conta Spotify que fará login (até 5).'],
-            ['Copie o ', { bold: 'Client ID' }, ' nas configurações do app, cole abaixo e clique em Salvar e Conectar. O Client Secret não é necessário.'],
+            ['Preencha nome e descrição, selecione ', { bold: 'Web API' }, ' e na guia ', { bold: 'Basic Information' }, ' adicione esta Redirect URI (exatamente, ', { code: 'localhost' }, ' não é permitido): ', { redirect: true }],
+            ['Na guia ', { bold: 'User Management' }, ', adicione o nome e e-mail de cada conta Spotify que fará login (até 5).'],
+            ['Volte em ', { bold: 'Basic Information' }, ', copie o ', { bold: 'Client ID' }, ', cole abaixo e clique em Salvar e Conectar. O Client Secret não é necessário.'],
         ],
         notes: [
             'Desde fevereiro de 2026 o Spotify exige que o dono do app tenha Spotify Premium para apps em Modo de Desenvolvimento.',
@@ -219,7 +200,7 @@ const GUIDES_PT: Record<Platform, Guide> = {
     tidal: {
         intro: 'Navegue pela sua coleção e playlists do TIDAL, pesquise no catálogo, busque faixas por ISRC e reproduza faixas completas.',
         steps: [
-            ['As credenciais padrão do TIDAL já estão preenchidas. Clique em ', { bold: 'Salvar e Conectar' }, ' abaixo para iniciar a autorização do dispositivo.'],
+            ['Clique em ', { bold: 'Conectar TIDAL' }, ' abaixo para iniciar a autorização do dispositivo.'],
             ['Faça login com sua conta TIDAL na página que abrir no navegador e confirme o acesso.'],
         ],
         notes: [],
@@ -296,7 +277,9 @@ function configure() {
 }
 
 function connect() {
-    configure();
+    if (props.platform !== 'tidal') {
+        configure();
+    }
     p.value.error = undefined;
     login(props.platform);
 }

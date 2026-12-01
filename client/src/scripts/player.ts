@@ -1,4 +1,5 @@
 import { get1t, OneTagger } from "./onetagger";
+import { playbackOpt } from "./playbackOptions";
 import { httpUrl, wsUrl } from "./utils";
 
 const WAVES = 180;
@@ -36,7 +37,7 @@ class Player {
             if (this._djEngine) return;
             if (this.position > this.duration) {
                 // Auto play next track
-                if ($1t.settings.value.autoPlayNext) {
+                if (playbackOpt($1t.settings.value, 'autoPlayNext')) {
                     $1t.onQuickTagEvent('changeTrack', { offset: 1 });
                 } else {
                     this.pause();
@@ -114,7 +115,7 @@ class Player {
 
                 // Autoplay, delay just in case for windows
                 setTimeout(() => {
-                    if ($1t.settings.value.continuePlayback && this.wasPlaying) {
+                    if (playbackOpt($1t.settings.value, 'continuePlayback') && this.wasPlaying) {
                         this.play();
                         this.wasPlaying = false;
                     }
@@ -132,7 +133,7 @@ class Player {
         });
 
         // Auto play on unix systems (on Windows it causes errors, because file is read twice)
-        if ($1t.info.value.os != 'windows' && $1t.settings.value.continuePlayback && this.wasPlaying) {
+        if ($1t.info.value.os != 'windows' && playbackOpt($1t.settings.value, 'continuePlayback') && this.wasPlaying) {
             this.play();
             this.wasPlaying = false;
         }

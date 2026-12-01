@@ -29,6 +29,8 @@ uuid = { version = "1.17", features = ["v4"] }
 rusqlite = { version = "0.32", features = ["bundled"] }
 tokio = { version = "1.45", features = ["rt-multi-thread"] }
 ort = "2.0.0-rc.10"
+hound = "3.5"
+rustfft = "6.2"
 reqwest = { version = "0.12", features = ["blocking", "rustls-tls"], default-features = false }
 
 waxlab-tag = { path = "../waxlab-tag" }
@@ -45,3 +47,12 @@ waxlab-platforms = { path = "../waxlab-platforms" }
 # Windows specific 
 [target.'cfg(windows)'.dependencies]
 sysinfo = "0.35"
+ort = { version = "2.0.0-rc.10", features = ["directml"] }
+
+# macOS specific
+[target.'cfg(target_os = "macos")'.dependencies]
+ort = { version = "2.0.0-rc.10", features = ["coreml"] }
+
+# Linux specific
+[target.'cfg(target_os = "linux")'.dependencies]
+ort = { version = "2.0.0-rc.10", features = ["cuda"] }

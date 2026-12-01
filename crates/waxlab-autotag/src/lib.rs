@@ -844,10 +844,8 @@ impl Tagger {
     /// Write playlists & execute command
     fn write_results(successful_paths: Vec<PathBuf>, failed_paths: Vec<PathBuf>, config: &TaggerConfig) -> Result<(String, String), Error> {
         let time = timestamp!();
-        let folder = PathBuf::from(Settings::get_folder()?.to_str().unwrap().to_string()).join("runs");
-        if !folder.exists() {
-            std::fs::create_dir_all(&folder)?;
-        }
+        let folder = Settings::get_runs_folder()?;
+        waxlab_shared::cleanup_old_files(&folder, waxlab_shared::LOG_RETENTION_DAYS);
         let failed_file = folder.join(format!("failed-{}.m3u", time));
         let success_file = folder.join(format!("success-{}.m3u", time));
         {

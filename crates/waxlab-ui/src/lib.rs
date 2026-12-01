@@ -27,6 +27,7 @@ pub mod quicktag;
 pub mod tageditor;
 pub mod analyzer;
 pub mod similarity;
+pub mod stems;
 
 static CLIENT_DIR: Dir<'_> = include_dir!("$CARGO_MANIFEST_DIR/../../client/dist");
 

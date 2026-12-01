@@ -21,14 +21,26 @@
             <div style='max-width: 800px; margin: auto;'>
                 <!-- Output folder -->
                 <div class='text-subtitle2 text-bold text-primary'>{{ t('renamer.outputFolder') }}</div>
-                <div class='text-subtitle2 q-mb-md text-grey-6'>{{ t('renamer.ioHint') }}</div>
-
-                <div class='row justify-center input' style='max-width: 725px; margin: auto;'>
-                    <q-input filled class='col-10' :label='t("renamer.outputFolder")' v-model='config.outDir' @update:model-value="updatePreview()">
-                        <template v-slot:append>
-                            <q-btn round dense flat icon='mdi-open-in-app' class='text-grey-4' @click='browse(true)'></q-btn>
-                        </template>
-                    </q-input>
+                <div class='column items-center q-mt-sm' style='max-width: 725px; margin: auto;'>
+                    <q-toggle
+                        left-label
+                        class='justify-between'
+                        style='width: 340px;'
+                        :label='t("renamer.customOutputToggle")'
+                        v-model='customOutDir'
+                        @update:model-value='onToggleCustomOutDir'
+                    />
+                    <div v-if='!customOutDir' class='text-caption text-grey-6 q-mt-xs'>
+                        {{ t('renamer.outputSameAsInput') }}
+                    </div>
+                    <div v-else class='full-width q-mt-sm'>
+                        <ToolInputExplorer
+                            v-model='config.outDir'
+                            folders-only
+                            :label='t("renamer.outputFolderLabel")'
+                            @update:model-value='updatePreview()'
+                        />
+                    </div>
                 </div>
                 <q-separator class='q-mx-auto' :style='"max-width: 513px; margin-top: 34px;"' inset color="dark"/>
 
@@ -172,16 +184,12 @@
 
     <!-- TAB: EXECUTAR -->
     <div v-if='activeTab === "run" && !$1t.lock.value.locked' class='rn-run-container'>
-        <div style='max-width: 640px; margin: 0 auto;'>
+        <div style='max-width: 780px; margin: 0 auto;'>
             <div class='text-subtitle2 text-bold text-primary'>{{ t('at.selectInput') }}</div>
-            <div class='text-subtitle2 q-mb-md text-grey-6'>{{ t('renamer.ioHint') }}</div>
+            <div class='text-subtitle2 q-mb-md text-grey-6'>{{ t('tools.inputExplorerHint') }}</div>
 
-            <div class='row justify-center input' style='max-width: 640px; margin: auto;'>
-                <q-input filled class='col-10' :label='t("renamer.inputFolder")' v-model='config.path' @update:model-value="updatePreview()">
-                    <template v-slot:append>
-                        <q-btn round dense flat icon='mdi-open-in-app' class='text-grey-4' @click='browse(false)'></q-btn>
-                    </template>
-                </q-input>
+            <div style='max-width: 760px; margin: auto;'>
+                <ToolInputExplorer v-model='config.path' @update:model-value='updatePreview()' />
             </div>
 
             <q-separator class='q-mx-auto q-my-lg' style='max-width: 513px;' color='dark' />
@@ -216,10 +224,11 @@
                 <div class='q-pa-sm bg-darker rounded-borders text-caption q-mt-sm' style='border: 1px solid rgba(255,255,255,0.08);'>
                     <div class='text-grey-4 ellipsis'>
                         <span class='text-grey-6'>Template:</span>
-                        <span class='text-white monospace q-ml-xs'>{{ config.template }}</span>
+                        <span v-if='config.template && config.template.trim()' class='text-white monospace q-ml-xs'>{{ config.template }}</span>
+                        <span v-else class='text-warning q-ml-xs'>{{ t('err.missingTemplate') }}</span>
                     </div>
                     <div class='text-grey-4 q-mt-xs ellipsis' v-if='config.outDir'>
-                        <span class='text-grey-6'>{{ t('renamer.outputFolder') }}:</span>
+                        <span class='text-grey-6'>{{ t('renamer.outputFolderLabel') }}:</span>
                         <span class='text-white q-ml-xs'>{{ config.outDir }}</span>
                     </div>
                     <div class='text-grey-4 q-mt-xs'>
@@ -264,6 +273,7 @@
 <script lang='ts' setup>
 import RenamerTokenName from '../components/RenamerTokenName.vue';
 import ToolProfileBar from '../components/ToolProfileBar.vue';
+import ToolInputExplorer from '../components/ToolInputExplorer.vue';
 import { computed, onMounted, onUnmounted, ref, watch, watchEffect } from 'vue';
 import { get1t } from '../scripts/onetagger';
 import { useI18n } from '../scripts/i18n';
@@ -285,6 +295,14 @@ const { t } = useI18n();
 const $q = useQuasar();
 const activeTab = ref<'profiles' | 'run'>('profiles');
 const config = ref(new RenamerConfig());
+const customOutDir = ref(false);
+
+function onToggleCustomOutDir(enabled: boolean) {
+    if (!enabled) {
+        config.value.outDir = undefined;
+        updatePreview();
+    }
+}
 
 const profileNames = computed(() =>
     $1t.settings.value.renamerProfiles.map(p => p.name)
@@ -295,6 +313,7 @@ function loadProfile(name: string) {
     if (!p) return;
     const prevPath = config.value.path;
     config.value = Object.assign(new RenamerConfig(), p.config, { path: prevPath });
+    customOutDir.value = Boolean(config.value.outDir && config.value.outDir.trim());
     $1t.settings.value.renamerProfile = name;
     if (templateInputElem.value) {
         templateInputElem.value.value = config.value.template || '';
@@ -339,11 +358,6 @@ const preview = ref([]);
 
 const templateInputElem = ref<HTMLInputElement | undefined>();
 const textWidthRef = ref<HTMLElement | undefined>();
-
-// Browse folder
-function browse(output = false) {
-    $1t.browse(output ? 'rnOutput' : 'rn', config.value.path);
-};
 
 // Handle typing into the template box
 function templateInput(e: InputEvent) {
@@ -516,16 +530,42 @@ function injectTemplate(index: number, text: string) {
 }
 
 /// Update the preview
+// Generate preview
 function updatePreview() {
-    if (!config.value.path || !config.value.path.trim()) {
+    if (!config.value.path || !config.value.path.trim() || !config.value.template || !config.value.template.trim()) {
         preview.value = [];
         return;
     }
-    $1t.send('renamerPreview', { config: config.value });
+    const payload = {
+        ...config.value,
+        outDir: config.value.outDir?.trim() ? config.value.outDir.trim() : undefined,
+    };
+    $1t.send('renamerPreview', { config: payload });
 }
 
 // Start renaming
 function start(force = false) {
+    if (!config.value.path || !config.value.path.trim()) {
+        $q.notify({
+            message: t('err.selectPathFirst'),
+            color: 'warning',
+            textColor: 'black',
+            position: 'top-right',
+            timeout: 3000,
+        });
+        return;
+    }
+    if (!config.value.template || !config.value.template.trim()) {
+        $q.notify({
+            message: t('err.missingTemplate'),
+            color: 'warning',
+            textColor: 'black',
+            position: 'top-right',
+            timeout: 3000,
+        });
+        return;
+    }
+
     // Dialog
     if (!force) {
         $q.dialog({
@@ -549,10 +589,12 @@ function start(force = false) {
     }
 
     // Prevent reference
-    $1t.settings.value.renamer = JSON.parse(JSON.stringify(config.value));
+    const payload = JSON.parse(JSON.stringify(config.value));
+    if (!payload.outDir?.trim()) payload.outDir = undefined;
+    $1t.settings.value.renamer = payload;
     $1t.saveSettings(true);
     $1t.lock.value.locked = true;
-    $1t.send('renamerStart', { config: config.value });
+    $1t.send('renamerStart', { config: payload });
 }
 
 /// Move suggestions box
@@ -564,15 +606,6 @@ function onScroll(e: Event) {
 onMounted(() => {
     $1t.onRenamerEvent = (json: any) => {
         switch (json.action) {
-            // Browse folder
-            case 'browse':
-                if (json.context == 'rnOutput')
-                    config.value.outDir = json.path
-                else 
-                    config.value.path = json.path;
-
-                updatePreview();
-                break;
             // Syntax highlight
             case 'renamerSyntaxHighlight':
                 highlighted.value = json.html;
@@ -581,16 +614,17 @@ onMounted(() => {
             case 'renamerDone':
                 $1t.lock.value.locked = false;
                 $q.dialog({
-                    title: 'Done',
-                    message: 'Renaming finished!',
+                    title: t('common.done'),
+                    message: t('renamer.doneMsg'),
                     html: true,
                     ok: {
                         color: 'primary',
-                        label: 'Open Folder'
+                        label: t('common.openFolder')
                     },
                     cancel: {
                         color: 'primary',
-                        flat: true
+                        flat: true,
+                        label: t('common.close')
                     }
                 }).onOk(() => {
                     $1t.send('openFolder', { path: config.value.outDir??config.value.path });
@@ -615,6 +649,7 @@ onMounted(() => {
     // Restore settings
     if ($1t.settings.value.renamer) {
         config.value = Object.assign({}, config.value, $1t.settings.value.renamer);
+        customOutDir.value = Boolean(config.value.outDir && config.value.outDir.trim());
         // console.log(config.value);
         if (config.value.template) {
             $1t.send('renamerSyntaxHighlight', { template: config.value.template });
@@ -639,7 +674,7 @@ onUnmounted(() => {
     document.removeEventListener('scroll', onScroll, true);
 });
 
-const startable = computed(() => config.value.path && config.value.template);
+const startable = computed(() => Boolean(config.value.path?.trim() && config.value.template?.trim()));
 const cursorStyle = computed(() => `margin-left: ${12 + cursor.value * charWidth.value}px`);
 const suggestionsStyle = computed(() => {
     let top = `margin-top: -${suggestionsTop}px;`;

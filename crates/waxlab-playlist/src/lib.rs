@@ -71,26 +71,37 @@ pub fn get_files_from_m3u(m3u: &str, base_path: Option<PathBuf>) -> Vec<PathBuf>
     let clean = m3u.replace("\r", "\n").replace("\n\n", "\n");
     let entries = clean.split("\n");
     let mut out = vec![];
-    for entry in entries {
-        if !entry.starts_with("#") && !entry.starts_with("http://") && !entry.is_empty() {
+    for raw in entries {
+        let entry = raw.trim();
+        if !entry.is_empty()
+            && !entry.starts_with('#')
+            && !entry.starts_with("http://")
+            && !entry.starts_with("https://")
+        {
             // Decode
-            let entry = match urlencoding::decode(entry) {
-                Ok(e) => e.to_string(),
+            let decoded = match urlencoding::decode(entry) {
+                Ok(e) => e.trim().to_string(),
                 Err(e) => {
                     warn!("Failed URLDecode: {e}");
                     entry.to_string()
                 }
             };
-
-            if base_path.is_none() {
-                out.push(entry.trim().to_string());
+            if decoded.is_empty() {
+                continue;
+            }
+            if let Some(ref base) = base_path {
+                let p = Path::new(&decoded);
+                if p.is_absolute() {
+                    out.push(p.to_path_buf());
+                } else {
+                    out.push(base.join(p));
+                }
             } else {
-                // Add base path
-                out.push(base_path.clone().unwrap().join(entry).to_str().unwrap().to_string());
+                out.push(PathBuf::from(decoded));
             }
         }
     }
-    out.into_iter().map(|i| i.into()).collect()
+    out
 }
 
 /// Generate m3u playlist from paths

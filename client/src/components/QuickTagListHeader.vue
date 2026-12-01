@@ -4,6 +4,7 @@
 
     <!-- Thin tracks, columns resizable by dragging the right edge (double click = reset), right click = choose columns -->
     <div v-if='thin' class='row items-center no-wrap qt-list-header-thin'>
+        <div v-if='showOrderCol' class='qt-thin-col qt-header-cell text-center' style='width: 46px; flex-shrink: 0;'>#</div>
         <template v-for='column in thinColumns' :key='column.id'>
             <div
                 v-if='column.id != "custom"'
@@ -105,7 +106,8 @@ const $1t = get1t();
 const props = defineProps({
     thin: { default: false, type: Boolean },
     sortOption: { required: true, type: String },
-    sortDescending: { default: false, type: Boolean }
+    sortDescending: { default: false, type: Boolean },
+    showOrderCol: { default: false, type: Boolean }
 });
 const emit = defineEmits<{ sort: [option: string], resized: [] }>();
 

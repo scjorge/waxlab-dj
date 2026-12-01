@@ -1,4 +1,5 @@
 import { Dialog, DialogChainObject, Notify, setCssVar } from 'quasar';
+import { playbackOpt } from './playbackOptions';
 import { markRaw, ref, Ref } from 'vue';
 import { AutotaggerConfig, AutotaggerPlatform, ConfigCallbackResponse, TaggerStatus } from './autotagger';
 import { Player } from './player';
@@ -12,6 +13,7 @@ import ExitDialog from '../components/ExitDialog.vue';
 import router from './router';
 import DevToolsVue from '../components/DevTools.vue';
 import PlatformsRepoVue from '../components/PlatformsRepo.vue';
+import { t, translateError } from './i18n';
 
 class OneTagger {
     // Singleton
@@ -50,6 +52,8 @@ class OneTagger {
     );
     playlistState = playlistState;
     playlists = usePlaylistActions((action, params) => this.send(action, params));
+    private pendingQuickTagPlaylistId: string | null = null;
+    private pendingSpecialLoadedPath: string | null = null;
 
     constructor() {
         // Singleton
@@ -63,7 +67,7 @@ class OneTagger {
         this.wsPromise = new Promise((res) => this.wsPromiseResolve = res);
         // Setup WS connection
         this.ws = new WebSocket(wsUrl());
-        this.ws.addEventListener('error', (e) => this.onError(e ?? 'Websocket error!'));
+        this.ws.addEventListener('error', (e) => this.onError(e instanceof Event ? 'Websocket error!' : (e ?? 'Websocket error!')));
         this.ws.addEventListener('close', (_) => this.onError('WebSocket closed!'));
         this.ws.addEventListener('open', (_) => {
             // Resolve connection promise
@@ -122,6 +126,7 @@ class OneTagger {
     onAnalyzerEvent(_: any) {}
     onSimilarityEvent(_: any) {}
     onStreamEvent(_: any) {}
+    onStemsEvent(_: any) {}
     onEditEvent(_: any) {}
     onConvertAudioDone(_: any) {}
     onAppUpdateEvent(_: any) {}
@@ -129,6 +134,7 @@ class OneTagger {
     onYtdlpUpdateResult(_: any) {}
     /// Local player started, other audio must stop
     onLocalAudioPlay() {}
+    onPlayerTrackEnded: (() => boolean) | null = null;
     onFolderBrowserEvent(_: any) {}
     // =======================
 
@@ -149,8 +155,8 @@ class OneTagger {
 
         // Show error dialog (allow closing with Enter / Escape regardless of focus)
         const dlg = Dialog.create({
-            title: 'Error',
-            message: `${msg}`,
+            title: t('common.error'),
+            message: translateError(msg),
             focus: 'ok',
             ok: {
                 color: 'primary',
@@ -289,19 +295,25 @@ class OneTagger {
             case 'playerSync':
                 this.player.value.playing = json.playing;
                 // Play after seeking
-                if (this.settings.value.playOnSeek && !json.playing)
+                if (playbackOpt(this.settings.value, 'playOnSeek') && !json.playing)
                     this.player.value.play();
                 break;
             // Quicktag
-            case 'quickTagLoad':
+            case 'quickTagLoad': {
                 this.lock.value.locked = false;
-                if (json.path && json.path !== '__saved__' && this.settings.value.path && json.path !== this.settings.value.path) {
-                    break;
+                const pendingSpecial = this.pendingSpecialLoadedPath;
+                if (pendingSpecial) {
+                    this.pendingSpecialLoadedPath = null;
+                    this.quickTag.value.loadedPath = pendingSpecial;
+                } else {
+                    if (json.path && json.path !== '__saved__' && this.settings.value.path && json.path !== this.settings.value.path) {
+                        break;
+                    }
+                    this.quickTag.value.loadedPath = json.path || this.settings.value.path;
                 }
                 this.quickTag.value.loadJobs = this.quickTag.value.loadJobs.filter(
                     j => !(j.scanning && j.path === (json.path || this.settings.value.path))
                 );
-                this.quickTag.value.loadedPath = json.path || this.settings.value.path;
                 this.quickTag.value.tracks = json.data.files.map((t: QuickTagFile) => markRaw(new QTTrack(t, this.settings.value.quickTag)));
                 this.quickTag.value.failed = json.data.failed;
                 this.quickTag.value.wasLimited =
@@ -309,6 +321,7 @@ class OneTagger {
                     (this.quickTag.value.tracks.length + this.quickTag.value.failed.length) >= 300;
                 this.onQuickTagEvent('quickTagLoad');
                 break;
+            }
             case 'quickTagLoadStart': {
                 const jobPath = json.path || '';
                 const folderName = jobPath.split(/[\\/]/).filter(Boolean).pop() || jobPath || 'Playlist';
@@ -377,7 +390,7 @@ class OneTagger {
                 this.quickTag.value.loadJobs = this.quickTag.value.loadJobs.filter(j => j.jobId !== json.jobId);
                 if (json.disconnected) {
                     Notify.create({
-                        message: `Drive disconnected: ${json.path}`,
+                        message: t('err.driveDisconnected', { path: json.path }),
                         color: 'warning',
                         textColor: 'black',
                         position: 'top-right',
@@ -397,7 +410,7 @@ class OneTagger {
                 );
                 const parentName = (json.parentPath || '').split(/[\\/]/).filter(Boolean).pop() || json.parentPath;
                 Notify.create({
-                    message: `Esta subpasta já está sendo escaneada em segundo plano por "${parentName}"`,
+                    message: t('qt.subfolderAlreadyScanning', { parent: parentName }),
                     color: 'info',
                     textColor: 'black',
                     position: 'top-right',
@@ -457,13 +470,44 @@ class OneTagger {
             case 'similarityMissingRelocated':
                 this.explorer.handleExplorerEvent(json);
                 break;
+            case 'playlistTracks':
+                this.playlists.handlePlaylistEvent(json);
+                if (this.pendingQuickTagPlaylistId && json.nodeId === this.pendingQuickTagPlaylistId) {
+                    this.pendingQuickTagPlaylistId = null;
+                    const allTracks = json.tracks || [];
+                    const paths = allTracks.filter((t: any) => t.available).map((t: any) => t.path);
+                    const missingCount = allTracks.length - paths.length;
+                    this.quickTag.value.wasLimited = false;
+                    this.quickTag.value.loadedPath = `__playlist__:${json.nodeId}`;
+                    if (missingCount > 0) {
+                        Notify.create({
+                            message: t('playlists.missingOnDisk', { count: missingCount }),
+                            color: 'warning',
+                            textColor: 'black',
+                            position: 'top-right',
+                            timeout: 3000,
+                        });
+                    }
+                    if (paths.length > 0) {
+                        this.pendingSpecialLoadedPath = `__playlist__:${json.nodeId}`;
+                        this.lock.value.locked = true;
+                        this.send('quickTagLoadFiles', {
+                            paths,
+                            separators: this.settings.value.quickTag.separators
+                        });
+                    } else {
+                        this.pendingSpecialLoadedPath = null;
+                        this.quickTag.value.tracks = [];
+                    }
+                }
+                break;
             case 'playlistTree':
             case 'playlistNodeCreated':
             case 'playlistNodeUpdated':
             case 'playlistNodeDeleted':
-            case 'playlistTracks':
             case 'playlistTracksAdded':
             case 'playlistItemsRemoved':
+            case 'playlistItemsDuplicated':
             case 'playlistItemsReordered':
             case 'playlistM3uExported':
             case 'playlistM3uImported':
@@ -522,8 +566,8 @@ class OneTagger {
             case 'installPlatform':
                 let isOk = json.status == 'ok';
                 Dialog.create({
-                    title: isOk ? 'Platform Installed' : 'Failed to install platform',
-                    message: isOk ? 'Platform was installed succesfully, press OK to continue' : json.error,
+                    title: isOk ? t('at.platformInstalledTitle') : t('at.platformInstallFailedTitle'),
+                    message: isOk ? t('at.platformInstalledMsg') : translateError(json.error),
                     persistent: true,
                     cancel: false,
                     ok: {
@@ -580,6 +624,11 @@ class OneTagger {
                 // Stream platforms
                 if (json.action.startsWith('stream')) {
                     this.onStreamEvent(json);
+                    break;
+                }
+                // Stem separation
+                if (json.action.startsWith('stems')) {
+                    this.onStemsEvent(json);
                     break;
                 }
                 if (json.action === 'appUpdateStatus') {
@@ -645,7 +694,7 @@ class OneTagger {
             // Exit app
             case 'exit':
                 // QT pending changes
-                if (route == 'quicktag' && this.quickTag.value.track.isChanged()) {
+                if (route == 'library' && this.quickTag.value.track.isChanged()) {
                     Dialog.create({
                         component: ExitDialog,
                         componentProps: {
@@ -743,7 +792,7 @@ class OneTagger {
         // Notification
         if (notif)
             Notify.create({
-                message: "Settings saved!",
+                message: t('settings.saved'),
                 color: 'primary',
                 textColor: 'black',
                 timeout: 500,
@@ -816,7 +865,7 @@ class OneTagger {
     loadPlatforms() {
         this.send('loadPlatforms');
         this.loadingPlatformsDialog = Dialog.create({
-            title: 'Loading platforms...',
+            title: t('at.loadingPlatforms'),
             progress: {
                 color: 'primary'
             },
@@ -893,6 +942,7 @@ class OneTagger {
 
         // Load by path
         if (currentPath) {
+            this.quickTag.value.loadedPath = currentPath;
             this.lock.value.locked = true;
             this.send('quickTagLoad', {
                 path: currentPath,
@@ -926,12 +976,18 @@ class OneTagger {
     }
 
     loadSavedTracks() {
+        this.pendingSpecialLoadedPath = '__saved__';
         this.lock.value.locked = true;
         this.quickTag.value.wasLimited = false;
         this.send('quickTagLoadFiles', {
             paths: this.settings.value.savedTracks,
             separators: this.settings.value.quickTag.separators
         });
+    }
+
+    loadPlaylistInQuickTag(nodeId: string) {
+        this.pendingQuickTagPlaylistId = nodeId;
+        this.playlists.selectNode(nodeId);
     }
 
     private syncSavedTracksWithExplorerOp(op: string, pairs: [string, string][], deleted: string[]) {
@@ -985,7 +1041,7 @@ class OneTagger {
     // Handle keydown event for keyboard bindings
     handleKeyDown(event: KeyboardEvent) {
         // Space is always Play/Pause on Quick Tag when a track is loaded
-        if (event.code == "Space" && router.currentRoute.value.path.startsWith('/quicktag') && (this.player.value.path || this.quickTag.value.track.hasTracks())) {
+        if (event.code == "Space" && router.currentRoute.value.path.startsWith('/library') && (this.player.value.path || this.quickTag.value.track.hasTracks())) {
             if (this.player.value.playing)
                 this.player.value.pause();
             else
@@ -1000,7 +1056,7 @@ class OneTagger {
         }
 
         // QT Keybinds (only active on Quick Tag route)
-        if (this.quickTag.value.track.hasTracks() && router.currentRoute.value.path.startsWith('/quicktag')) {
+        if (this.quickTag.value.track.hasTracks() && router.currentRoute.value.path.startsWith('/library')) {
             // Arrow keys
             if (event.key.startsWith('Arrow')) {
                 // Seek audio
@@ -1032,7 +1088,7 @@ class OneTagger {
             }
 
             // Optional H/J/K/L Vim-style navigation (H = left, J = down, K = up, L = right)
-            if (this.settings.value.jkNavigation) {
+            {
                 if (event.code == 'KeyH' && !event.altKey) {
                     const pos = this.player.value.position - 10000;
                     this.player.value.seek(pos < 0 ? 0 : pos);
@@ -1064,7 +1120,7 @@ class OneTagger {
             if (event.code == "KeyS" && (event.ctrlKey || event.metaKey)) {
                 this.saveQTTrack().then(() => {
                     Notify.create({
-                        message: "Track saved!",
+                        message: t('qt.trackSaved'),
                         timeout: 3000,
                         position: 'top-right'
                     });

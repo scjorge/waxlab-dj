@@ -138,7 +138,7 @@ pub struct Store {
 
 impl Store {
     fn path() -> Result<std::path::PathBuf, Error> {
-        Ok(Settings::get_folder()?.join("stream.json"))
+        Settings::migrate_legacy_config_file("stream.json")
     }
 
     pub fn load() -> Store {
@@ -158,7 +158,7 @@ impl Store {
         let mut store = Self::load();
         f(store.platforms.entry(platform).or_default());
         let _lock = STORE_LOCK.lock().unwrap();
-        std::fs::write(Self::path()?, serde_json::to_string_pretty(&store)?)?;
+        waxlab_shared::write_json_atomic(&Self::path()?, &store)?;
         Ok(())
     }
 }

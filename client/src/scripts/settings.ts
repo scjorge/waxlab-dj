@@ -263,7 +263,7 @@ class AudioFeaturesSettings {
 
 
 class QuickTagSettings {
-    id3v24: boolean = false;
+    id3v24: boolean = true;
     recursive: boolean = false;
     autosave: boolean = false;
     sortDescending: boolean = false;

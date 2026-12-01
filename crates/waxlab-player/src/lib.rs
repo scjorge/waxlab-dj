@@ -6,7 +6,7 @@ use std::io::Cursor;
 use std::path::Path;
 use std::sync::mpsc::{Sender, Receiver, channel, RecvTimeoutError};
 use std::thread;
-use std::time::{Duration, Instant};
+use std::time::{Duration, Instant, SystemTime};
 use hound::{WavSpec, SampleFormat, WavWriter};
 use rodio::{Sink, Source};
 
@@ -41,6 +41,15 @@ impl AudioPlayer {
             let mut play_started_at: Option<Instant> = None;
             let mut accumulated_ms: u64 = 0;
             let mut last_activity = Instant::now();
+            let mut last_wall = SystemTime::now();
+
+            fn did_os_sleep_or_idle(last_activity: Instant, last_wall: SystemTime) -> bool {
+                last_activity.elapsed() >= Duration::from_secs(60)
+                    || last_wall
+                        .elapsed()
+                        .map(|d| d >= Duration::from_secs(60))
+                        .unwrap_or(true)
+            }
 
             fn open_output(volume: f32) -> Option<(rodio::OutputStream, rodio::OutputStreamHandle, Sink)> {
                 match rodio::OutputStream::try_default() {
@@ -79,7 +88,9 @@ impl AudioPlayer {
             loop {
                 match rx.recv_timeout(Duration::from_secs(15)) {
                     Ok(action) => {
+                        let idle_or_slept = did_os_sleep_or_idle(last_activity, last_wall);
                         last_activity = Instant::now();
+                        last_wall = SystemTime::now();
                         match action {
                             PlayerAction::Volume(v) => {
                                 volume = v;
@@ -96,6 +107,12 @@ impl AudioPlayer {
                                 accumulated_ms = 0;
                             }
                             PlayerAction::Play => {
+                                if idle_or_slept && !is_playing && stream.is_some() {
+                                    if let Some(old_s) = sink.take() {
+                                        old_s.stop();
+                                    }
+                                    stream = None;
+                                }
                                 if stream.is_none() || sink.is_none() {
                                     if let Some((st, handle, new_sink)) = open_output(volume) {
                                         if let Some(ref src) = source {
@@ -129,9 +146,12 @@ impl AudioPlayer {
                                 play_started_at = None;
                                 accumulated_ms = 0;
 
-                                // Always drop stale sink and re-open output if missing or idle
+                                // Always drop stale sink and re-open output if missing or idle/slept
                                 if let Some(old_s) = sink.take() {
                                     old_s.stop();
+                                }
+                                if idle_or_slept {
+                                    stream = None;
                                 }
                                 if stream.is_none() {
                                     if let Some((st, handle, new_sink)) = open_output(volume) {
@@ -168,6 +188,9 @@ impl AudioPlayer {
                                     if let Some(old_s) = sink.take() {
                                         old_s.stop();
                                     }
+                                    if idle_or_slept && !is_playing {
+                                        stream = None;
+                                    }
                                     if stream.is_none() {
                                         if let Some((st, handle, new_sink)) = open_output(volume) {
                                             stream = Some((st, handle));
@@ -196,10 +219,10 @@ impl AudioPlayer {
                         }
                     }
                     Err(RecvTimeoutError::Timeout) => {
-                        // Release OS audio stream after 60s of idle/pause so macOS/Windows/Linux
+                        // Release OS audio stream after 60s of idle/pause or OS sleep so macOS/Windows/Linux
                         // never leave a dead/suspended OutputStream attached.
                         let idle = !is_playing || sink.as_ref().map(|s| s.empty()).unwrap_or(true);
-                        if idle && stream.is_some() && last_activity.elapsed() >= Duration::from_secs(60) {
+                        if idle && stream.is_some() && did_os_sleep_or_idle(last_activity, last_wall) {
                             if let Some(old_s) = sink.take() {
                                 old_s.stop();
                             }

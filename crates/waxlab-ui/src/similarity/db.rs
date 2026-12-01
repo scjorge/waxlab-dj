@@ -248,10 +248,19 @@ impl SimilarityDb {
                 FOREIGN KEY(node_id) REFERENCES playlist_nodes(node_id) ON DELETE CASCADE
             );
 
+            CREATE TABLE IF NOT EXISTS smart_playlist_order (
+                playlist_id TEXT NOT NULL,
+                track_id TEXT NOT NULL,
+                position INTEGER NOT NULL,
+                PRIMARY KEY (playlist_id, track_id),
+                FOREIGN KEY(playlist_id) REFERENCES playlist_nodes(node_id) ON DELETE CASCADE
+            );
+
             CREATE INDEX IF NOT EXISTS idx_playlist_nodes_parent ON playlist_nodes(parent_id, sort_order);
             CREATE INDEX IF NOT EXISTS idx_playlist_items_pl ON playlist_items(playlist_id, position);
             CREATE INDEX IF NOT EXISTS idx_playlist_items_path ON playlist_items(root_id, rel_path);
             CREATE INDEX IF NOT EXISTS idx_playlist_sync_node ON playlist_sync_targets(node_id);
+            CREATE INDEX IF NOT EXISTS idx_smart_order_pl ON smart_playlist_order(playlist_id, position);
             ",
         )?;
 
@@ -1987,10 +1996,19 @@ mod tests {
                 FOREIGN KEY(node_id) REFERENCES playlist_nodes(node_id) ON DELETE CASCADE
             );
 
+            CREATE TABLE IF NOT EXISTS smart_playlist_order (
+                playlist_id TEXT NOT NULL,
+                track_id TEXT NOT NULL,
+                position INTEGER NOT NULL,
+                PRIMARY KEY (playlist_id, track_id),
+                FOREIGN KEY(playlist_id) REFERENCES playlist_nodes(node_id) ON DELETE CASCADE
+            );
+
             CREATE INDEX IF NOT EXISTS idx_playlist_nodes_parent ON playlist_nodes(parent_id, sort_order);
             CREATE INDEX IF NOT EXISTS idx_playlist_items_pl ON playlist_items(playlist_id, position);
             CREATE INDEX IF NOT EXISTS idx_playlist_items_path ON playlist_items(root_id, rel_path);
             CREATE INDEX IF NOT EXISTS idx_playlist_sync_node ON playlist_sync_targets(node_id);
+            CREATE INDEX IF NOT EXISTS idx_smart_order_pl ON smart_playlist_order(playlist_id, position);
             ",
         )
         .unwrap();

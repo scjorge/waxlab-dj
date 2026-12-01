@@ -2,21 +2,18 @@
 <div class='qt-root' :style='{ height: qtRootHeight }'>
     <div class='q-mt-xs q-mb-xs text-grey-5 row items-center no-wrap qt-fixed-section'>
         <!-- Search -->
-        <div class="col" style="min-width: 140px;">
-            <q-input 
-                dense
-                v-model='filter'
-                :label-slot="true"
-                class='q-pl-md qt-search-bar'
-                filled
-                @update:model-value='filterTracks()'
+        <div class="col-auto q-pl-md">
+            <q-input
+                dense outlined clearable
+                :model-value='filter'
+                :placeholder='t("playlists.filterPlaceholder")'
+                style='width: 270px;'
+                @update:model-value='(v: string | number | null) => { filter = v == null ? "" : String(v); filterTracks(); }'
             >
-                <template v-slot:label>
-                    <q-icon name="mdi-magnify" size="xs" class='q-pl-xs'></q-icon>
-                </template>
+                <template v-slot:prepend><q-icon name="mdi-magnify" size="xs" /></template>
             </q-input>
         </div>
-    
+
         <!-- Filter builder toggle -->
         <div class="col-auto row items-center no-wrap q-pl-xs">
             <q-btn
@@ -31,6 +28,8 @@
                 <q-tooltip>Column & grouped filters</q-tooltip>
             </q-btn>
         </div>
+
+        <PlaybackOptionsBlock autosave class='col-auto q-ml-xs' />
 
         <q-separator vertical dark class='q-mx-sm' style='height: 22px; align-self: center;' />
 
@@ -50,15 +49,23 @@
                     <span class='text-weight-medium show-link cursor-pointer'>{{ t('qt.showDetails') }}</span>
                 </span>
             </span>
+            <q-btn
+                v-if='isPlaylistLoaded'
+                flat dense no-caps size='xs'
+                icon='mdi-refresh'
+                color='primary'
+                :label='t("qt.refreshPlaylist")'
+                @click='refreshActivePlaylist()'
+            />
             <span
-                v-if='$1t.settings.value.path && !$1t.quickTag.value.isStreamingPath($1t.settings.value.path)'
+                v-else-if='!isSpecialCollection && $1t.settings.value.path && !$1t.quickTag.value.isStreamingPath($1t.settings.value.path)'
                 class='text-caption cursor-pointer show-link text-weight-medium'
                 @click='$1t.loadQuickTag(undefined, false)'
             >
                 {{ t('qt.showAll') }}
             </span>
             <q-icon
-                v-if='$1t.settings.value.path && !$1t.quickTag.value.isStreamingPath($1t.settings.value.path) && !$1t.quickTag.value.isLimited($1t.settings.value.path) && $1t.quickTag.value.tracks.length > 0'
+                v-if='!isSpecialCollection && $1t.settings.value.path && !$1t.quickTag.value.isStreamingPath($1t.settings.value.path) && !$1t.quickTag.value.isLimited($1t.settings.value.path) && $1t.quickTag.value.tracks.length > 0'
                 name='mdi-check-circle-outline'
                 size='16px'
                 color='primary'
@@ -331,7 +338,7 @@
                 :disable='toolsTargetPaths.length === 0 || $1t.lock.value.locked'
             >
                 <q-tooltip>{{ t('playlists.addToPlaylist') }} ({{ toolsTargetPaths.length }})</q-tooltip>
-                <PlaylistAddMenu anchor="bottom left" self="top left" @select='(pid) => $1t.playlists.addTracks(pid, toolsTargetPaths)' />
+                <PlaylistAddMenu anchor="bottom left" self="top left" :close-depth="1" @select='(pid) => $1t.playlists.addTracks(pid, toolsTargetPaths)' />
             </q-btn>
         </div>
     </div>
@@ -344,6 +351,7 @@
                 thin
                 :sort-option='sortOption'
                 :sort-descending='sortDescending'
+                :show-order-col='isPlaylistLoaded'
                 @sort='sort'
                 @resized='fixTracklistWidth()'
             ></QuickTagListHeader>
@@ -364,11 +372,24 @@
     >
         <div
             :key='item.path'
+            :data-qt-pl-idx='i'
             style='height: 32px; min-width: max-content;'
+            :class='{
+                "qt-pl-dragging": plTrackDrag.active && plTrackDrag.fromIdx === i,
+                "qt-pl-drop-before": plTrackDrag.active && plTrackDrag.overIdx === i && plTrackDrag.position === "before",
+                "qt-pl-drop-after": plTrackDrag.active && plTrackDrag.overIdx === i && plTrackDrag.position === "after",
+            }'
             :style='{ width: tracklistWidth }'
-            @click='(e: MouseEvent) => trackClick(item, e)'
+            @mousedown.left='onPlaylistTrackMouseDown(i, item, $event)'
+            @click='(e: MouseEvent) => onTrackRowClick(item, e)'
         >
-            <QuickTagTileThin :track='item' :odd='i % 2 == 1' :no-art-cache='noArtCacheList.includes(item.path)'></QuickTagTileThin>
+            <QuickTagTileThin
+                :track='item'
+                :odd='i % 2 == 1'
+                :no-art-cache='noArtCacheList.includes(item.path)'
+                :order-index='isPlaylistLoaded ? i : undefined'
+                :can-reorder='canReorderPlaylist'
+            ></QuickTagTileThin>
             <QuickTagContextMenu 
                 @manual-tag="onManualTag(contextTargetPaths(item.path))"
                 @auto-rename="openAutoRenameDialog(contextTargetPaths(item.path))"
@@ -394,79 +415,9 @@
             <q-circular-progress indeterminate color='primary' size='64px'></q-circular-progress>
         </div>
 
-        <!-- No path selected -->
-        <div @click='selectFolder' v-if='!$1t.lock.value.locked'>
-            <div class='text-center text-subtitle2 text-bold text-primary q-my-sm'>{{ t('qt.noFolderTitle') }}</div>
-            <div class='text-center text-subtitle2 text-grey-6'><span class='keybind-icon q-px-sm text-caption text-bold'>{{ t('qt.noFolderClick') }}</span> {{ t('qt.noFolderSuffix') }}</div>
-            
-            <div class="q-pa-lg q-mt-lg">
-                <div class="row q-py-xs text-caption text-grey-6 text-weight-medium text-right">
-                    <div class="col">
-                        Play / Pause:
-                    </div>
-
-                    <div class="col text-body text-weight-bold text-grey-6 text-left">
-                    <q-icon name='mdi-keyboard-space' class='keybind-icon'></q-icon>
-                    </div>            
-                </div>
-
-                <div class="row text-body q-py-xs text-caption text-grey-6 text-weight-medium text-right">
-                    <div class="col">
-                        Seek back / forwards:        
-                    </div>
-                    <div class="col text-body text-weight-bold text-grey-6 text-left">
-                        <q-icon name='mdi-chevron-left' class='keybind-icon q-mr-xs'></q-icon> / <q-icon name='mdi-chevron-right' class='keybind-icon'></q-icon>
-                    </div>           
-                </div>
-                <div class="row text-body q-py-xs text-caption text-grey-6 text-weight-medium text-right">
-                    <div class="col">
-                        Switch Track:
-                    </div>
-                    <div class="col text-body text-weight-bold text-grey-6 text-left">
-                        <q-icon name='mdi-chevron-up' class='keybind-icon q-mr-xs'></q-icon> / <q-icon name='mdi-chevron-down' class='keybind-icon'></q-icon>
-                    </div>           
-                </div>
-                <div class="row text-body q-py-xs text-caption text-grey-6 text-weight-medium text-right">
-                    <div class="col">
-                        Select multiple:
-                    </div>
-                    <div class="col text-body text-weight-bold text-grey-6 text-left">
-                        <q-icon name='mdi-apple-keyboard-control' class='keybind-icon q-mr-xs'></q-icon> + <span class='keybind-icon q-px-sm'>CLICK</span>
-                    </div>           
-                </div>
-                <div class="row text-body q-py-xs text-caption text-grey-6 text-weight-medium text-right">
-                    <div class="col">
-                        Save:      
-                    </div>
-                    <div class="col text-body text-weight-bold text-grey-6 text-left">
-                        <q-icon name='mdi-apple-keyboard-control' class='keybind-icon q-mr-xs'></q-icon> + <span class='keybind-icon q-px-sm'>S</span>
-                    </div>           
-                </div>
-                <div class="row text-body q-py-xs text-caption text-grey-6 text-weight-medium text-right">
-                    <div class="col">
-                        Delete:
-                    </div>
-                    <div class="col text-body text-weight-bold text-grey-6 text-left">
-                        <q-icon name='mdi-apple-keyboard-control' class='keybind-icon q-mr-xs'></q-icon> + <span class='keybind-icon q-px-sm'>DEL</span>
-                    </div>           
-                </div>
-                <div class="row text-body q-py-xs text-caption text-grey-6 text-weight-medium text-right">
-                    <div class="col">
-                        Confirm:
-                    </div>
-                    <div class="col text-body text-weight-bold text-grey-6 text-left">
-                        <q-icon name='mdi-keyboard-return' class='keybind-icon'></q-icon>
-                    </div> 
-                </div>
-                <div class="row text-body q-py-xs text-caption text-grey-6 text-weight-medium text-right">
-                    <div class="col">
-                        Context Menu:
-                    </div>
-                    <div class="col text-body text-weight-bold text-grey-6 text-left">
-                        <span class='keybind-icon q-pl-sm'>RIGHT</span><span class='keybind-icon q-px-sm'>CLICK</span>
-                    </div> 
-                </div>
-            </div>
+        <!-- Empty state -->
+        <div v-if='!$1t.lock.value.locked' class='text-center text-subtitle1 text-grey-5'>
+            {{ t('qt.noTracksFound') }}
         </div>
     </div>
             
@@ -962,6 +913,16 @@
     <!-- Similar tracks dialog -->
     <SimilarTracksDialog v-model='similarDialog' :track-path='similarTrackPath' />
 
+    <!-- Floating drag pill for playlist reorder -->
+    <div
+        v-if='plTrackDrag.active'
+        class='qt-pl-drag-ghost row items-center q-px-sm q-py-xs rounded-borders text-caption text-white'
+        :style='{ left: `${plTrackDrag.x + 12}px`, top: `${plTrackDrag.y + 12}px` }'
+    >
+        <q-icon name='mdi-drag' size='xs' class='q-mr-xs text-primary' />
+        {{ plTrackDrag.name }}
+    </div>
+
 </div>
 </template>
 
@@ -982,6 +943,7 @@ import QuickTagListHeader from '../components/QuickTagListHeader.vue';
 import QuickTagContextMenu from '../components/QuickTagContextMenu.vue';
 import PlaylistAddMenu from '../components/PlaylistAddMenu.vue';
 import SimilarTracksDialog from '../components/SimilarTracksDialog.vue';
+import PlaybackOptionsBlock from '../components/PlaybackOptionsBlock.vue';
 
 const { setVerticalScrollPosition } = scroll;
 
@@ -991,11 +953,137 @@ const router = useRouter();
 const { t } = useI18n();
 const toolsBatch = ref(false);
 
+const isPlaylistLoaded = computed(() => ($1t.quickTag.value.loadedPath || '').startsWith('__playlist__:'));
+const isSpecialCollection = computed(() => isPlaylistLoaded.value || $1t.quickTag.value.loadedPath === '__saved__');
+const activePlaylistNode = computed(() => {
+    const lp = $1t.quickTag.value.loadedPath || '';
+    if (!lp.startsWith('__playlist__:')) return null;
+    const pid = lp.slice('__playlist__:'.length);
+    return $1t.playlistState.value.nodes.find(n => n.nodeId === pid) || null;
+});
+const canReorderPlaylist = computed(() => activePlaylistNode.value?.kind === 'playlist' && !(filter.value || '').trim() && !sortOption.value);
+
+watch(() => $1t.quickTag.value.loadedPath, (lp) => {
+    if ((lp || '').startsWith('__playlist__:')) {
+        sortOption.value = '';
+    }
+});
+
+let suppressNextTrackClick = false;
+const plTrackDrag = ref<{
+    active: boolean;
+    fromIdx: number;
+    name: string;
+    x: number;
+    y: number;
+    overIdx: number | null;
+    position: 'before' | 'after' | null;
+}>({ active: false, fromIdx: -1, name: '', x: 0, y: 0, overIdx: null, position: null });
+
+function onTrackRowClick(item: QTTrack, e: MouseEvent) {
+    if (suppressNextTrackClick) return;
+    trackClick(item, e);
+}
+
+function onPlaylistTrackMouseDown(idx: number, track: QTTrack, e: MouseEvent) {
+    if (e.button !== 0 || !canReorderPlaylist.value) return;
+    if ((e.target as HTMLElement)?.closest('button, .q-btn, .q-chip, .q-rating')) return;
+    const startX = e.clientX;
+    const startY = e.clientY;
+    const label = track.title || track.path.split(/[\\/]/).pop() || '';
+    plTrackDrag.value = { active: false, fromIdx: idx, name: label, x: startX, y: startY, overIdx: null, position: null };
+
+    const onMove = (ev: MouseEvent) => {
+        if (!plTrackDrag.value.active) {
+            if (Math.hypot(ev.clientX - startX, ev.clientY - startY) < 6) return;
+            plTrackDrag.value.active = true;
+        }
+        plTrackDrag.value.x = ev.clientX;
+        plTrackDrag.value.y = ev.clientY;
+        const rowEl = document.elementFromPoint(ev.clientX, ev.clientY)?.closest('[data-qt-pl-idx]') as HTMLElement | null;
+        if (!rowEl || rowEl.dataset.qtPlIdx === undefined) {
+            plTrackDrag.value.overIdx = null;
+            plTrackDrag.value.position = null;
+            return;
+        }
+        const overIdx = Number(rowEl.dataset.qtPlIdx);
+        if (Number.isNaN(overIdx) || overIdx === idx) {
+            plTrackDrag.value.overIdx = null;
+            plTrackDrag.value.position = null;
+            return;
+        }
+        const rect = rowEl.getBoundingClientRect();
+        plTrackDrag.value.overIdx = overIdx;
+        plTrackDrag.value.position = (ev.clientY - rect.top) < rect.height * 0.5 ? 'before' : 'after';
+    };
+
+    const onUp = () => {
+        window.removeEventListener('mousemove', onMove);
+        window.removeEventListener('mouseup', onUp);
+        if (plTrackDrag.value.active) {
+            suppressNextTrackClick = true;
+            setTimeout(() => { suppressNextTrackClick = false; }, 60);
+            if (plTrackDrag.value.overIdx !== null && activePlaylistNode.value) {
+                const list = [...$1t.quickTag.value.tracks];
+                const [moved] = list.splice(idx, 1);
+                let insertAt = plTrackDrag.value.overIdx;
+                if (idx < insertAt) insertAt -= 1;
+                if (plTrackDrag.value.position === 'after') insertAt += 1;
+                insertAt = Math.max(0, Math.min(list.length, insertAt));
+                list.splice(insertAt, 0, moved);
+                $1t.quickTag.value.tracks = list;
+                filterTracks();
+
+                const itemByPath = new Map($1t.playlistState.value.tracks.map(t => [t.path, t.itemId]));
+                const orderedIds = list.map(t => itemByPath.get(t.path)).filter((id): id is string => !!id);
+                if (orderedIds.length === list.length && orderedIds.length > 0) {
+                    $1t.playlists.reorderItems(activePlaylistNode.value.nodeId, orderedIds);
+                }
+            }
+        }
+        plTrackDrag.value = { active: false, fromIdx: -1, name: '', x: 0, y: 0, overIdx: null, position: null };
+    };
+
+    window.addEventListener('mousemove', onMove);
+    window.addEventListener('mouseup', onUp);
+}
+
+function refreshActivePlaylist() {
+    const lp = $1t.quickTag.value.loadedPath || '';
+    if (lp.startsWith('__playlist__:')) {
+        sortOption.value = '';
+        sortDescending.value = false;
+        $1t.loadPlaylistInQuickTag(lp.slice('__playlist__:'.length));
+    }
+}
+
+function syncActivePlaylistWithState(): boolean {
+    const lp = $1t.quickTag.value.loadedPath || '';
+    if (!lp.startsWith('__playlist__:')) return false;
+    const pid = lp.slice('__playlist__:'.length);
+    if ($1t.playlistState.value.selectedNodeId !== pid) return false;
+    const plTracks = $1t.playlistState.value.tracks.filter(t => t.available);
+    const qtByPath = new Map($1t.quickTag.value.tracks.map(t => [t.path, t]));
+    if (plTracks.length !== $1t.quickTag.value.tracks.length || plTracks.some(t => !qtByPath.has(t.path))) {
+        refreshActivePlaylist();
+        return true;
+    }
+    $1t.quickTag.value.tracks = plTracks.map(t => qtByPath.get(t.path)!);
+    return false;
+}
+
 let pendingRestorePaths: string[] = [];
 function reloadQuickTagKeepingSelection(preferredPaths?: string[]) {
     const current = $1t.quickTag.value.track.tracks.map(tr => tr.path);
     pendingRestorePaths = preferredPaths && preferredPaths.length > 0 ? [...preferredPaths] : current;
-    $1t.loadQuickTag();
+    const lp = $1t.quickTag.value.loadedPath || '';
+    if (lp.startsWith('__playlist__:')) {
+        $1t.loadPlaylistInQuickTag(lp.slice('__playlist__:'.length));
+    } else if (lp === '__saved__') {
+        $1t.loadSavedTracks();
+    } else {
+        $1t.loadQuickTag();
+    }
 }
 
 const selectedTrackPaths = computed(() => $1t.quickTag.value.track.tracks.map(t => t.path));
@@ -2281,6 +2369,10 @@ onMounted(() => {
                 break
 
             case 'quickTagLoad':
+                if (isPlaylistLoaded.value) {
+                    sortOption.value = '';
+                    sortDescending.value = false;
+                }
                 if (pendingRestorePaths.length > 0 && $1t.quickTag.value.tracks.length > 0 && !$1t.lock.value.locked) {
                     const restoreSet = new Set(pendingRestorePaths);
                     pendingRestorePaths = [];
@@ -2348,13 +2440,20 @@ onMounted(() => {
         }
     }
 
-    // Restore sort state
-    sortOption.value = $1t.settings.value.quickTag.sortOption||'title';
-    sortDescending.value = $1t.settings.value.quickTag.sortDescending === true;
+    // Restore sort state (keep unsorted order when a playlist is active)
+    if (isPlaylistLoaded.value) {
+        sortOption.value = '';
+        sortDescending.value = false;
+    } else {
+        sortOption.value = $1t.settings.value.quickTag.sortOption || 'title';
+        sortDescending.value = $1t.settings.value.quickTag.sortDescending === true;
+    }
 
-    // Load tracks only if not already loaded for the current folder (preserves 40k+ tracks across tab switches)
-    if ($1t.settings.value.path && ($1t.quickTag.value.tracks.length === 0 || $1t.quickTag.value.loadedPath !== $1t.settings.value.path)) {
+    // Load tracks only if not already loaded for the current folder or active playlist/saved collection
+    if (!isSpecialCollection.value && $1t.settings.value.path && ($1t.quickTag.value.tracks.length === 0 || $1t.quickTag.value.loadedPath !== $1t.settings.value.path)) {
         $1t.loadQuickTag();
+    } else if (isPlaylistLoaded.value && ($1t.quickTag.value.tracks.length === 0 || syncActivePlaylistWithState())) {
+        if ($1t.quickTag.value.tracks.length === 0) refreshActivePlaylist();
     } else if ($1t.quickTag.value.tracks.length > 0) {
         filterTracks(true);
         setTimeout(() => {
@@ -2446,7 +2545,6 @@ watch($1t.quickTag.value.track, () => {
     display: flex;
     flex-direction: column;
     justify-content: center;
-    cursor: pointer;
     flex: 1 1 0;
     min-height: 0;
 }
@@ -2483,5 +2581,22 @@ watch($1t.quickTag.value.track, () => {
     background: transparent !important;
 }
 
+.qt-pl-dragging {
+    opacity: 0.45;
+}
+.qt-pl-drop-before {
+    box-shadow: inset 0 2px 0 0 var(--q-primary);
+}
+.qt-pl-drop-after {
+    box-shadow: inset 0 -2px 0 0 var(--q-primary);
+}
+.qt-pl-drag-ghost {
+    position: fixed;
+    z-index: 9999;
+    pointer-events: none;
+    background: #1b1e24;
+    border: 1px solid var(--q-primary);
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.5);
+}
 
 </style>

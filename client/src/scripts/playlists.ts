@@ -1,5 +1,6 @@
 import { ref } from 'vue';
 import { Notify } from 'quasar';
+import { t } from './i18n';
 
 export interface PlaylistNode {
     nodeId: string;
@@ -43,6 +44,9 @@ export interface PlaylistTrackItem {
     bpm?: number | null;
     key?: string | null;
     energy?: number | null;
+    rating?: number | null;
+    mood?: string;
+    comments?: string;
     durationSec: number;
     available: boolean;
     analyzed: boolean;
@@ -58,6 +62,9 @@ export const playlistState = ref({
 });
 
 export function usePlaylistActions(send: (action: string, params?: any) => void) {
+    let pendingCreatedTracks: { name: string; paths: string[] } | null = null;
+    let pendingCopyTarget: { sourceNodeId: string; parentId?: string | null; name: string; color?: string } | null = null;
+
     function loadTree() {
         playlistState.value.loadingTree = true;
         send('playlistListTree');
@@ -123,6 +130,11 @@ export function usePlaylistActions(send: (action: string, params?: any) => void)
         send('playlistRemoveItems', { playlistId, itemIds });
     }
 
+    function duplicateItems(playlistId: string, itemIds: string[]) {
+        if (!itemIds.length) return;
+        send('playlistDuplicateItems', { playlistId, itemIds });
+    }
+
     function reorderItems(playlistId: string, orderedItemIds: string[]) {
         send('playlistReorderItems', { playlistId, orderedItemIds });
     }
@@ -135,6 +147,34 @@ export function usePlaylistActions(send: (action: string, params?: any) => void)
         send('playlistImportM3u', { m3uPath, parentId: parentId || null, name: name || null });
     }
 
+    function createPlaylistWithTracks(params: { parentId?: string | null; name: string; color?: string }, paths: string[]) {
+        pendingCreatedTracks = paths.length > 0 ? { name: params.name, paths } : null;
+        createNode({
+            kind: 'playlist',
+            parentId: params.parentId || null,
+            name: params.name,
+            color: params.color || '',
+        });
+    }
+
+    function duplicateAsStatic(node: PlaylistNode, nameSuffix?: string) {
+        if (node.kind === 'folder') return;
+        const suffix = nameSuffix || (node.kind === 'smart' ? t('playlists.staticSuffix') : t('playlists.copySuffix'));
+        const newName = `${node.name} (${suffix})`;
+        if (node.nodeId === playlistState.value.selectedNodeId && !playlistState.value.loadingTracks) {
+            const paths = playlistState.value.tracks.map(tr => tr.path).filter(Boolean);
+            createPlaylistWithTracks({ parentId: node.parentId, name: newName, color: node.color }, paths);
+            return;
+        }
+        pendingCopyTarget = {
+            sourceNodeId: node.nodeId,
+            parentId: node.parentId,
+            name: newName,
+            color: node.color,
+        };
+        send('playlistGetTracks', { nodeId: node.nodeId });
+    }
+
     function handlePlaylistEvent(json: any) {
         switch (json.action) {
             case 'playlistTree':
@@ -143,6 +183,16 @@ export function usePlaylistActions(send: (action: string, params?: any) => void)
                 break;
             case 'playlistNodeCreated':
                 playlistState.value.nodes = json.nodes || [];
+                if (
+                    pendingCreatedTracks
+                    && json.node?.nodeId
+                    && json.node.kind === 'playlist'
+                    && json.node.name === pendingCreatedTracks.name
+                ) {
+                    const paths = pendingCreatedTracks.paths;
+                    pendingCreatedTracks = null;
+                    addTracks(json.node.nodeId, paths);
+                }
                 if (json.node?.nodeId && json.node.kind !== 'folder') {
                     selectNode(json.node.nodeId);
                 }
@@ -161,6 +211,12 @@ export function usePlaylistActions(send: (action: string, params?: any) => void)
                 }
                 break;
             case 'playlistTracks':
+                if (pendingCopyTarget && pendingCopyTarget.sourceNodeId === json.nodeId) {
+                    const target = pendingCopyTarget;
+                    pendingCopyTarget = null;
+                    const paths = ((json.tracks || []) as PlaylistTrackItem[]).map(tr => tr.path).filter(Boolean);
+                    createPlaylistWithTracks({ parentId: target.parentId, name: target.name, color: target.color }, paths);
+                }
                 if (json.nodeId === playlistState.value.selectedNodeId) {
                     playlistState.value.tracks = json.tracks || [];
                 }
@@ -172,7 +228,7 @@ export function usePlaylistActions(send: (action: string, params?: any) => void)
                     selectNode(json.playlistId);
                 }
                 Notify.create({
-                    message: `${json.added ?? 0} track(s) added to playlist`,
+                    message: t('playlists.tracksAdded', { count: json.added ?? 0 }),
                     color: 'positive',
                     textColor: 'black',
                     position: 'top-right',
@@ -185,6 +241,23 @@ export function usePlaylistActions(send: (action: string, params?: any) => void)
                     playlistState.value.tracks = json.tracks || [];
                 }
                 break;
+            case 'playlistItemsDuplicated': {
+                playlistState.value.nodes = json.nodes || [];
+                if (json.playlistId === playlistState.value.selectedNodeId) {
+                    playlistState.value.tracks = json.tracks || [];
+                }
+                const count = (json.newItemIds || []).length;
+                if (count > 0) {
+                    Notify.create({
+                        message: t('playlists.tracksDuplicated', { count }),
+                        color: 'positive',
+                        textColor: 'black',
+                        position: 'top-right',
+                        timeout: 2200,
+                    });
+                }
+                break;
+            }
             case 'playlistItemsReordered':
                 if (json.playlistId === playlistState.value.selectedNodeId) {
                     playlistState.value.tracks = json.tracks || [];
@@ -224,9 +297,12 @@ export function usePlaylistActions(send: (action: string, params?: any) => void)
         reorderNodes,
         addTracks,
         removeItems,
+        duplicateItems,
         reorderItems,
         exportM3u,
         importM3u,
+        createPlaylistWithTracks,
+        duplicateAsStatic,
         handlePlaylistEvent,
     };
 }

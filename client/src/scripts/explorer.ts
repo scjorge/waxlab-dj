@@ -100,6 +100,7 @@ export const explorerState = ref({
             activeTabId: 'tab-2',
         },
     },
+    picker: makeTab(),
     activePaneId: 'left' as 'left' | 'right',
     dualPane: false,
     showHidden: false,
@@ -118,6 +119,10 @@ export function getActiveTab(paneId: 'left' | 'right'): ExplorerTab {
     const pane = explorerState.value.panes[paneId];
     return pane.tabs.find(t => t.id === pane.activeTabId) || pane.tabs[0];
 }
+
+/// Set by the Playlists screen: receives file paths dropped from the Explorer onto the active playlist
+export const playlistDrop = { handler: null as ((paths: string[]) => void) | null };
+export const PLAYLIST_DROP_TARGET = '__playlist_drop__';
 
 export function formatBytes(bytes?: number): string {
     if (!bytes || bytes <= 0) return '';
@@ -138,11 +143,20 @@ export function formatDate(mtimeSec?: number): string {
         + ' ' + d.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' });
 }
 
+function parentDirPath(path: string): string | null {
+    if (!path) return null;
+    const normalized = path.replace(/[/\\]+$/, '');
+    if (!normalized || normalized === '/' || /^[A-Za-z]:$/.test(normalized)) return null;
+    const idx = Math.max(normalized.lastIndexOf('/'), normalized.lastIndexOf('\\'));
+    let parent = idx <= 0 ? '/' : normalized.slice(0, idx);
+    if (/^[A-Za-z]:$/.test(parent)) {
+        parent = `${parent}\\`;
+    }
+    return parent;
+}
+
 export function useExplorerActions(send: (action: string, params?: any) => void, onSavedPathsSync?: (op: string, pairs: [string, string][], deleted: string[]) => void) {
-    function navigateTab(paneId: 'left' | 'right', tabId: string, path?: string, pushHistory = true) {
-        const pane = explorerState.value.panes[paneId];
-        const tab = pane.tabs.find(t => t.id === tabId);
-        if (!tab) return;
+    function loadTabDir(tab: ExplorerTab, paneKey: string, path?: string, pushHistory = true) {
         tab.loading = true;
         tab.selected = [];
         if (path && pushHistory) {
@@ -155,8 +169,37 @@ export function useExplorerActions(send: (action: string, params?: any) => void,
         send('explorerList', {
             path: path || undefined,
             showHidden: explorerState.value.showHidden,
-            paneId: `${paneId}:${tab.id}`,
+            paneId: paneKey,
         });
+    }
+
+    function navigateTab(paneId: 'left' | 'right', tabId: string, path?: string, pushHistory = true) {
+        const pane = explorerState.value.panes[paneId];
+        const tab = pane.tabs.find(t => t.id === tabId);
+        if (!tab) return;
+        loadTabDir(tab, `${paneId}:${tab.id}`, path, pushHistory);
+    }
+
+    function navigatePicker(path?: string, pushHistory = true) {
+        loadTabDir(explorerState.value.picker, 'picker:main', path, pushHistory);
+    }
+
+    function pickerGoBack() {
+        const tab = explorerState.value.picker;
+        if (tab.historyIndex <= 0) return;
+        tab.historyIndex -= 1;
+        loadTabDir(tab, 'picker:main', tab.history[tab.historyIndex], false);
+    }
+
+    function pickerGoUp() {
+        const parent = parentDirPath(explorerState.value.picker.path);
+        if (!parent) return;
+        navigatePicker(parent, true);
+    }
+
+    function pickerRefresh() {
+        const tab = explorerState.value.picker;
+        navigatePicker(tab.path || undefined, false);
     }
 
     function openInActiveTab(paneId: 'left' | 'right', path?: string) {
@@ -192,14 +235,8 @@ export function useExplorerActions(send: (action: string, params?: any) => void,
 
     function goUp(paneId: 'left' | 'right') {
         const tab = getActiveTab(paneId);
-        if (!tab.path) return;
-        const normalized = tab.path.replace(/[/\\]+$/, '');
-        if (!normalized || normalized === '/' || /^[A-Za-z]:$/.test(normalized)) return;
-        const idx = Math.max(normalized.lastIndexOf('/'), normalized.lastIndexOf('\\'));
-        let parent = idx <= 0 ? '/' : normalized.slice(0, idx);
-        if (/^[A-Za-z]:$/.test(parent)) {
-            parent = `${parent}\\`;
-        }
+        const parent = parentDirPath(tab.path);
+        if (!parent) return;
         navigateTab(paneId, tab.id, parent, true);
     }
 
@@ -337,10 +374,15 @@ export function useExplorerActions(send: (action: string, params?: any) => void,
 
         if (json.action === 'explorerList') {
             const rawId: string = json.paneId || '';
-            const [panePart, tabPart] = rawId.split(':');
-            const paneId: 'left' | 'right' = panePart === 'right' ? 'right' : 'left';
-            const pane = explorerState.value.panes[paneId];
-            const tab = pane.tabs.find(t => t.id === tabPart) || getActiveTab(paneId);
+            let tab: ExplorerTab | undefined;
+            if (rawId.startsWith('picker:')) {
+                tab = explorerState.value.picker;
+            } else {
+                const [panePart, tabPart] = rawId.split(':');
+                const paneId: 'left' | 'right' = panePart === 'right' ? 'right' : 'left';
+                const pane = explorerState.value.panes[paneId];
+                tab = pane.tabs.find(t => t.id === tabPart) || getActiveTab(paneId);
+            }
             if (!tab) return;
             tab.loading = false;
             tab.path = json.path || tab.path;
@@ -399,6 +441,10 @@ export function useExplorerActions(send: (action: string, params?: any) => void,
         goBack,
         goForward,
         goUp,
+        navigatePicker,
+        pickerGoBack,
+        pickerGoUp,
+        pickerRefresh,
         addTab,
         closeTab,
         reorderTab,

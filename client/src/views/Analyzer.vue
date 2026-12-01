@@ -102,14 +102,10 @@
     <div v-if='activeTab === "run"' class='an-run-container'>
         <div style='max-width: 860px; margin: auto;'>
             <div class='text-subtitle2 text-bold text-primary'>{{ t('at.selectInput') }}</div>
-            <div class='text-subtitle2 q-mb-md text-grey-6'>{{ t('renamer.ioHint') }}</div>
+            <div class='text-subtitle2 q-mb-md text-grey-6'>{{ t('tools.inputExplorerHint') }}</div>
 
-            <div class='row justify-center input' style='max-width: 640px; margin: auto;'>
-                <q-input filled class='col-10' :label='t("loudness.musicFolder")' v-model='config.path' :disable='running'>
-                    <template v-slot:append>
-                        <q-btn round dense flat icon='mdi-open-in-app' class='text-grey-4' @click='$1t.browse("an", config.path)' :disable='running' />
-                    </template>
-                </q-input>
+            <div style='max-width: 760px; margin: auto;'>
+                <ToolInputExplorer v-model='config.path' :disable='running' />
             </div>
 
             <q-separator class='q-mx-auto q-my-lg' style='max-width: 513px;' color='dark' />
@@ -158,15 +154,14 @@
             </div>
 
             <!-- Start / Stop -->
-            <div class='q-mt-lg q-pb-md'>
+            <div class='row justify-center q-mt-lg q-pb-md'>
                 <q-btn
                     v-if='!running'
                     push
-                    size='lg'
                     color='primary'
                     text-color='black'
-                    class='text-weight-bold q-px-xl'
-                    icon='mdi-sine-wave'
+                    class='q-px-lg text-weight-bold'
+                    icon='mdi-play'
                     :label='t("common.start")'
                     :disable='!config.path || (!config.analyzeBpm && !config.analyzeKey)'
                     @click='start'
@@ -174,9 +169,8 @@
                 <q-btn
                     v-else
                     push
-                    size='lg'
                     color='red'
-                    class='text-weight-bold q-px-xl'
+                    class='q-px-lg text-weight-bold'
                     icon='mdi-stop'
                     :label='t("common.stop")'
                     @click='stop'
@@ -208,8 +202,8 @@
                             color='dark'
                             text-color='grey-4'
                             :options='[
-                                { label: `Recentes (${results.length})`, value: "recent" },
-                                { label: `Erros (${counts.failed})`, value: "failed" },
+                                { label: t("analyzer.recentCount", { count: results.length }), value: "recent" },
+                                { label: t("analyzer.errorsCount", { count: counts.failed }), value: "failed" },
                             ]'
                         />
                     </div>
@@ -254,9 +248,10 @@
 import { computed, onMounted, onUnmounted, ref } from 'vue';
 import { useQuasar } from 'quasar';
 import { get1t } from '../scripts/onetagger';
-import { useI18n } from '../scripts/i18n';
+import { translateError, useI18n } from '../scripts/i18n';
 import { formatBpm } from '../scripts/utils';
 import ToolProfileBar from '../components/ToolProfileBar.vue';
+import ToolInputExplorer from '../components/ToolInputExplorer.vue';
 
 const KEY_FORMATS = [
     { label: 'Camelot (8A / 8B)', value: 'camelot' },
@@ -466,7 +461,7 @@ onMounted(() => {
                 }
             } else if (wasRebuilding) {
                 $q.notify({
-                    message: json.error || 'Error rebuilding index',
+                    message: json.error ? translateError(json.error) : t('analyzer.rebuildIndexError'),
                     color: 'negative',
                     position: 'top-right',
                     timeout: 4000,
@@ -485,7 +480,7 @@ onMounted(() => {
                 });
             } else {
                 $q.notify({
-                    message: json.error || 'Error purging missing files',
+                    message: json.error ? translateError(json.error) : t('analyzer.purgeMissingError'),
                     color: 'negative',
                     position: 'top-right',
                     timeout: 4000,

@@ -50,9 +50,15 @@ jobs:
         cd .. && cargo build --release
 
     - name: Bundle
+      shell: bash
       run: |
-        mkdir -p dist
-        tar zcf dist/WaxLabDJ-linux.tar.gz -C target/release waxlab-dj
+        mkdir -p dist/linux-bundle
+        cp -L target/release/waxlab-dj dist/linux-bundle/
+        shopt -s nullglob
+        for so in target/release/libonnxruntime_providers_*.so* target/release/libonnxruntime*.so*; do
+          cp -L "$so" dist/linux-bundle/
+        done
+        tar zcf dist/WaxLabDJ-linux.tar.gz -C dist/linux-bundle .
         tar zcf dist/WaxLabDJ-linux-cli.tar.gz -C target/release waxlab-dj-cli
 
     - name: Upload Linux

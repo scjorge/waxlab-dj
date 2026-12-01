@@ -6,17 +6,22 @@
             <div class='row q-pt-md q-pl-md full-width full-height'>
                 <!-- Art -->
                 <div class='col-1 qt-tile-main'>
-                    <q-img 
-                        :src='art' 
-                        width='50px' 
-                        height='50px' 
-                        class='rounded-borders' 
-                        :placeholder-src='PLACEHOLDER_IMG'
-                    >
-                        <template v-slot:error>
-                            <q-img :src='PLACEHOLDER_IMG' width='50px' height='50px' class='rounded-borders'></q-img>
-                        </template>
-                    </q-img>
+                    <div class='qt-tile-art-wrap relative-position cursor-pointer' @mousedown.stop @click.stop='toggleTrackPlay'>
+                        <q-img 
+                            :src='art' 
+                            width='50px' 
+                            height='50px' 
+                            class='rounded-borders' 
+                            :placeholder-src='PLACEHOLDER_IMG'
+                        >
+                            <template v-slot:error>
+                                <q-img :src='PLACEHOLDER_IMG' width='50px' height='50px' class='rounded-borders'></q-img>
+                            </template>
+                        </q-img>
+                        <div class='qt-tile-play-overlay row items-center justify-center rounded-borders' :class='{ "qt-tile-playing": isTrackPlaying }'>
+                            <q-icon :name='isTrackPlaying ? "mdi-pause" : "mdi-play"' size='24px' color='white' />
+                        </div>
+                    </div>
                 </div>
                 <!-- Title -->
                 <div class='col-4 q-pl-sm'>
@@ -107,6 +112,20 @@ const props = defineProps({
 });
 const inputTrack = toRef(props, 'track');
 const noArtCache = toRef(props, 'noArtCache');
+
+const isTrackPlaying = computed(() => $1t.player.value.playing && $1t.player.value.path === inputTrack.value.path);
+
+function toggleTrackPlay() {
+    const path = inputTrack.value.path;
+    if (isTrackPlaying.value) {
+        $1t.player.value.pause();
+    } else {
+        if ($1t.player.value.path !== path) {
+            $1t.player.value.loadTrack(path);
+        }
+        $1t.player.value.play();
+    }
+}
 
 // Get mood by name
 function getMood(name?: string) {
@@ -236,6 +255,24 @@ const art = computed(() => `${httpUrl()}/thumb?path=${encodeURIComponent(track.v
 
 .mt-3 {
     margin-top: -40px;
+}
+
+.qt-tile-art-wrap {
+    width: 50px;
+    height: 50px;
+}
+
+.qt-tile-play-overlay {
+    position: absolute;
+    inset: 0;
+    background: rgba(0, 0, 0, 0.55);
+    opacity: 0;
+    transition: opacity 0.12s ease;
+}
+
+.qt-tile:hover .qt-tile-play-overlay,
+.qt-tile-play-overlay.qt-tile-playing {
+    opacity: 1;
 }
 
 </style>

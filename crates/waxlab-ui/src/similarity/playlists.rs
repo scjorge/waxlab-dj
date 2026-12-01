@@ -1,10 +1,11 @@
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::fs;
 use std::path::{Path, PathBuf};
 use anyhow::{anyhow, Error};
 use rusqlite::{params, types::Value, OptionalExtension};
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
+use waxlab_tag::{Field, Tag};
 
 use super::db::{with_db, SimilarityDb};
 
@@ -82,10 +83,42 @@ pub struct PlaylistTrackItem {
     pub bpm: Option<f32>,
     pub key: Option<String>,
     pub energy: Option<f32>,
+    pub rating: Option<u8>,
+    pub mood: String,
+    pub comments: String,
     pub duration_sec: f32,
     pub available: bool,
     pub analyzed: bool,
     pub added_at: i64,
+}
+
+fn read_extra_tags(path: &Path) -> (Option<u8>, String, String) {
+    let Ok(tag_file) = Tag::load_file(path, true) else {
+        return (None, String::new(), String::new());
+    };
+    let t = tag_file.tag();
+    let rating = t.get_rating().filter(|&r| r > 0);
+    let mood = t
+        .get_field(Field::Mood)
+        .and_then(|v| v.into_iter().find(|s| !s.trim().is_empty()))
+        .map(|s| s.replace('\0', "").trim().to_string())
+        .unwrap_or_default();
+
+    let mut comments = String::new();
+    for key in ["COMM", "COMMENT", "©cmt", "COMMENTS"] {
+        if let Some(vals) = t.get_raw(key) {
+            let cleaned: Vec<String> = vals
+                .into_iter()
+                .map(|s| s.replace('\0', "").trim().to_string())
+                .filter(|s| !s.is_empty())
+                .collect();
+            if !cleaned.is_empty() {
+                comments = cleaned.join(", ");
+                break;
+            }
+        }
+    }
+    (rating, mood, comments)
 }
 
 pub fn list_nodes_db(db: &SimilarityDb) -> Result<Vec<PlaylistNode>, Error> {
@@ -499,13 +532,25 @@ pub fn get_tracks_db(db: &SimilarityDb, node_id: &str) -> Result<Vec<PlaylistTra
                 bpm: r.get(11)?,
                 key: r.get(12)?,
                 energy: r.get(13)?,
+                rating: None,
+                mood: String::new(),
+                comments: String::new(),
                 duration_sec: r.get(14)?,
                 available,
                 analyzed: r.get::<_, i64>(16).unwrap_or(0) > 0,
                 added_at: r.get(15)?,
             })
         })?;
-        return Ok(rows.flatten().collect());
+        let mut items: Vec<PlaylistTrackItem> = rows.flatten().collect();
+        for item in &mut items {
+            if item.available {
+                let (rating, mood, comments) = read_extra_tags(Path::new(&item.path));
+                item.rating = rating;
+                item.mood = mood;
+                item.comments = comments;
+            }
+        }
+        return Ok(items);
     }
 
     // Smart playlist evaluation against tracks + audio_files
@@ -565,20 +610,52 @@ pub fn get_tracks_db(db: &SimilarityDb, node_id: &str) -> Result<Vec<PlaylistTra
             bpm: r.get(8)?,
             key: r.get(9)?,
             energy: r.get(10)?,
+            rating: None,
+            mood: String::new(),
+            comments: String::new(),
             duration_sec: r.get(11)?,
             available,
             analyzed: r.get::<_, i64>(13).unwrap_or(0) > 0,
             added_at: r.get(12)?,
         })
     })?;
-    Ok(rows
+    let mut items: Vec<PlaylistTrackItem> = rows
         .flatten()
         .enumerate()
         .map(|(i, mut item)| {
             item.position = i as i64;
             item
         })
-        .collect())
+        .collect();
+
+    let mut custom_order: HashMap<String, i64> = HashMap::new();
+    if let Ok(mut ord_stmt) = db.conn.prepare(
+        "SELECT track_id, position FROM smart_playlist_order WHERE playlist_id = ?1",
+    ) {
+        if let Ok(ord_rows) = ord_stmt.query_map(params![node_id], |r| {
+            Ok((r.get::<_, String>(0)?, r.get::<_, i64>(1)?))
+        }) {
+            for (tid, pos) in ord_rows.flatten() {
+                custom_order.insert(tid, pos);
+            }
+        }
+    }
+    if !custom_order.is_empty() {
+        items.sort_by_key(|item| custom_order.get(&item.track_id).copied().unwrap_or(i64::MAX));
+        for (i, item) in items.iter_mut().enumerate() {
+            item.position = i as i64;
+        }
+    }
+
+    for item in &mut items {
+        if item.available {
+            let (rating, mood, comments) = read_extra_tags(Path::new(&item.path));
+            item.rating = rating;
+            item.mood = mood;
+            item.comments = comments;
+        }
+    }
+    Ok(items)
 }
 
 pub fn add_tracks_db(
@@ -712,12 +789,26 @@ pub fn reorder_items_db(
     playlist_id: &str,
     ordered_item_ids: &[String],
 ) -> Result<(), Error> {
+    let node = get_node_db(db, playlist_id)?;
     let tx = db.conn.transaction()?;
-    for (idx, iid) in ordered_item_ids.iter().enumerate() {
+    if node.kind == "smart" {
         tx.execute(
-            "UPDATE playlist_items SET position = ?1 WHERE playlist_id = ?2 AND item_id = ?3",
-            params![idx as i64, playlist_id, iid],
+            "DELETE FROM smart_playlist_order WHERE playlist_id = ?1",
+            params![playlist_id],
         )?;
+        for (idx, tid) in ordered_item_ids.iter().enumerate() {
+            tx.execute(
+                "INSERT OR REPLACE INTO smart_playlist_order (playlist_id, track_id, position) VALUES (?1, ?2, ?3)",
+                params![playlist_id, tid, idx as i64],
+            )?;
+        }
+    } else {
+        for (idx, iid) in ordered_item_ids.iter().enumerate() {
+            tx.execute(
+                "UPDATE playlist_items SET position = ?1 WHERE playlist_id = ?2 AND item_id = ?3",
+                params![idx as i64, playlist_id, iid],
+            )?;
+        }
     }
     let _ = tx.execute(
         "UPDATE playlist_nodes SET updated_at = ?1 WHERE node_id = ?2",
@@ -725,6 +816,103 @@ pub fn reorder_items_db(
     );
     tx.commit()?;
     Ok(())
+}
+
+pub fn duplicate_items_db(
+    db: &mut SimilarityDb,
+    playlist_id: &str,
+    item_ids: &[String],
+) -> Result<Vec<String>, Error> {
+    let node = get_node_db(db, playlist_id)?;
+    if node.kind != "playlist" {
+        return Err(anyhow!("Tracks can only be duplicated inside manual playlists"));
+    }
+    if item_ids.is_empty() {
+        return Ok(Vec::new());
+    }
+    let targets: HashSet<&str> = item_ids.iter().map(|s| s.as_str()).collect();
+    struct ItemRow {
+        item_id: String,
+        track_id: String,
+        root_id: String,
+        rel_path: String,
+        filename: String,
+        artist: String,
+        title: String,
+        bpm: Option<f32>,
+        key_str: Option<String>,
+        duration_sec: f32,
+        external_refs_json: String,
+    }
+    let existing: Vec<ItemRow> = {
+        let mut stmt = db.conn.prepare(
+            "SELECT item_id, track_id, root_id, rel_path, filename, artist, title, bpm, key_str, duration_sec, external_refs_json
+             FROM playlist_items
+             WHERE playlist_id = ?1
+             ORDER BY position ASC, added_at ASC",
+        )?;
+        let rows = stmt.query_map(params![playlist_id], |r| {
+            Ok(ItemRow {
+                item_id: r.get(0)?,
+                track_id: r.get(1)?,
+                root_id: r.get(2)?,
+                rel_path: r.get(3)?,
+                filename: r.get(4)?,
+                artist: r.get(5)?,
+                title: r.get(6)?,
+                bpm: r.get(7)?,
+                key_str: r.get(8)?,
+                duration_sec: r.get(9)?,
+                external_refs_json: r.get(10)?,
+            })
+        })?;
+        rows.flatten().collect()
+    };
+
+    let now = now_ts();
+    let tx = db.conn.transaction()?;
+    let mut next_pos: i64 = 0;
+    let mut new_ids = Vec::new();
+    for row in &existing {
+        tx.execute(
+            "UPDATE playlist_items SET position = ?1 WHERE item_id = ?2",
+            params![next_pos, &row.item_id],
+        )?;
+        next_pos += 1;
+        if targets.contains(row.item_id.as_str()) {
+            let new_id = Uuid::new_v4().to_string();
+            tx.execute(
+                "INSERT INTO playlist_items (item_id, playlist_id, position, track_id, root_id, rel_path, filename, artist, title, bpm, key_str, duration_sec, added_at, external_refs_json)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14)",
+                params![
+                    &new_id,
+                    playlist_id,
+                    next_pos,
+                    &row.track_id,
+                    &row.root_id,
+                    &row.rel_path,
+                    &row.filename,
+                    &row.artist,
+                    &row.title,
+                    row.bpm,
+                    &row.key_str,
+                    row.duration_sec,
+                    now,
+                    &row.external_refs_json
+                ],
+            )?;
+            next_pos += 1;
+            new_ids.push(new_id);
+        }
+    }
+    if !new_ids.is_empty() {
+        let _ = tx.execute(
+            "UPDATE playlist_nodes SET updated_at = ?1 WHERE node_id = ?2",
+            params![now, playlist_id],
+        );
+    }
+    tx.commit()?;
+    Ok(new_ids)
 }
 
 pub fn export_m3u_db(db: &SimilarityDb, node_id: &str, dest_path: &Path) -> Result<usize, Error> {
@@ -820,6 +1008,10 @@ pub fn add_tracks(playlist_id: &str, paths: &[PathBuf]) -> Result<usize, Error> 
 
 pub fn remove_items(playlist_id: &str, item_ids: &[String]) -> Result<usize, Error> {
     with_db(|db| remove_items_db(db, playlist_id, item_ids))
+}
+
+pub fn duplicate_items(playlist_id: &str, item_ids: &[String]) -> Result<Vec<String>, Error> {
+    with_db(|db| duplicate_items_db(db, playlist_id, item_ids))
 }
 
 pub fn reorder_items(playlist_id: &str, ordered_item_ids: &[String]) -> Result<(), Error> {
@@ -939,6 +1131,13 @@ mod tests {
                 duration_sec REAL NOT NULL DEFAULT 0,
                 added_at INTEGER NOT NULL,
                 external_refs_json TEXT NOT NULL DEFAULT '',
+                FOREIGN KEY(playlist_id) REFERENCES playlist_nodes(node_id) ON DELETE CASCADE
+            );
+            CREATE TABLE smart_playlist_order (
+                playlist_id TEXT NOT NULL,
+                track_id TEXT NOT NULL,
+                position INTEGER NOT NULL,
+                PRIMARY KEY (playlist_id, track_id),
                 FOREIGN KEY(playlist_id) REFERENCES playlist_nodes(node_id) ON DELETE CASCADE
             );
             ",

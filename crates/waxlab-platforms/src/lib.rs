@@ -13,6 +13,7 @@ pub mod beatsource;
 pub mod bpmsupreme;
 pub mod deezer;
 pub mod musixmatch;
+pub mod lrclib;
 pub mod bandcamp;
 mod bandcamp_genres;
 

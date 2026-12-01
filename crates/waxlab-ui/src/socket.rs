@@ -38,6 +38,34 @@ where
 static CONVERTER_STOP: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 static ANALYZER_STOP: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
+fn is_m3u_file(path: &Path) -> bool {
+    path.is_file()
+        && path
+            .extension()
+            .and_then(|e| e.to_str())
+            .map(|e| PLAYLIST_EXTENSIONS.iter().any(|ext| e.eq_ignore_ascii_case(ext)))
+            .unwrap_or(false)
+}
+
+fn resolve_m3u_audio_files(path: &Path) -> Vec<PathBuf> {
+    match get_files_from_playlist_file(path) {
+        Ok(list) => list
+            .into_iter()
+            .filter(|f| {
+                f.is_file()
+                    && f.extension()
+                        .and_then(|e| e.to_str())
+                        .map(|e| waxlab_tag::EXTENSIONS.iter().any(|ext| e.eq_ignore_ascii_case(ext)))
+                        .unwrap_or(false)
+            })
+            .collect(),
+        Err(e) => {
+            warn!("Failed reading M3U playlist {}: {e}", path.display());
+            Vec::new()
+        }
+    }
+}
+
 struct QtLoadJobHandle {
     path: String,
     is_limited: bool,
@@ -221,6 +249,21 @@ enum Action {
     AnalyzerStart { config: crate::analyzer::AnalyzerConfig, #[serde(default)] files: Option<Vec<PathBuf>> },
     AnalyzerStop,
 
+    StemsListModels,
+    #[serde(rename_all = "camelCase")]
+    StemsCheckCache { path: PathBuf, model_id: String },
+    #[serde(rename_all = "camelCase")]
+    StemsSeparate {
+        path: PathBuf,
+        model_id: String,
+        job_id: String,
+        #[serde(default)] context: Option<String>,
+        #[serde(default)] clip_id: Option<String>,
+        #[serde(default)] force: Option<bool>,
+    },
+    #[serde(rename_all = "camelCase")]
+    StemsCancel { job_id: String },
+
     SimilarityFind { query: crate::similarity::search::SimilarityQuery },
     SimilarityStats,
     SimilarityRebuildIndex,
@@ -268,6 +311,8 @@ enum Action {
     PlaylistAddTracks { playlist_id: String, paths: Vec<PathBuf> },
     #[serde(rename_all = "camelCase")]
     PlaylistRemoveItems { playlist_id: String, item_ids: Vec<String> },
+    #[serde(rename_all = "camelCase")]
+    PlaylistDuplicateItems { playlist_id: String, item_ids: Vec<String> },
     #[serde(rename_all = "camelCase")]
     PlaylistReorderItems { playlist_id: String, ordered_item_ids: Vec<String> },
     #[serde(rename_all = "camelCase")]
@@ -520,7 +565,10 @@ async fn handle_message(text: &str, websocket: &mut WebSocket, context: &mut Soc
         // Get 1t Log
         Action::GetLog => {
             log::logger().flush();
-            let log = std::fs::read_to_string(&Settings::get_folder()?.join("onetagger.log"))?;
+            let log = Settings::get_current_log_path()
+                .ok()
+                .and_then(|p| std::fs::read_to_string(p).ok())
+                .unwrap_or_default();
             send_socket(websocket, json!({
                 "action": "log",
                 "log": log
@@ -983,7 +1031,8 @@ async fn handle_message(text: &str, websocket: &mut WebSocket, context: &mut Soc
                 ],
                 "clips": []
             });
-            std::fs::write(proj_dir.join("project.json"), serde_json::to_string_pretty(&project)?)?;
+            waxlab_shared::write_json_atomic(&proj_dir.join("project.json"), &project)?;
+            let _ = upsert_edit_project_index(&project);
             send_socket(websocket, json!({
                 "action": "editProjectLoaded",
                 "project": project
@@ -1009,7 +1058,8 @@ async fn handle_message(text: &str, websocket: &mut WebSocket, context: &mut Soc
             }
             let proj_dir = edit_projects_root()?.join(&id);
             std::fs::create_dir_all(&proj_dir)?;
-            std::fs::write(proj_dir.join("project.json"), serde_json::to_string_pretty(&project)?)?;
+            waxlab_shared::write_json_atomic(&proj_dir.join("project.json"), &project)?;
+            let _ = upsert_edit_project_index(&project);
             send_socket(websocket, json!({
                 "action": "editProjectSaved",
                 "id": id,
@@ -1031,7 +1081,8 @@ async fn handle_message(text: &str, websocket: &mut WebSocket, context: &mut Soc
                         obj.insert("name".to_string(), json!(clean));
                         obj.insert("updatedAt".to_string(), json!(now));
                     }
-                    std::fs::write(&file, serde_json::to_string_pretty(&project)?)?;
+                    waxlab_shared::write_json_atomic(&file, &project)?;
+                    let _ = upsert_edit_project_index(&project);
                 }
             }
             let projects = list_edit_projects()?;
@@ -1045,6 +1096,7 @@ async fn handle_message(text: &str, websocket: &mut WebSocket, context: &mut Soc
             if proj_dir.exists() {
                 std::fs::remove_dir_all(&proj_dir)?;
             }
+            let _ = delete_edit_project_index(&id);
             let projects = list_edit_projects()?;
             send_socket(websocket, json!({
                 "action": "editProjectsList",
@@ -1225,7 +1277,11 @@ async fn handle_message(text: &str, websocket: &mut WebSocket, context: &mut Soc
                     // Load file list
                     if files.is_empty() {
                         let path = c.path.as_ref().map(|p| p.to_owned()).unwrap_or_default();
-                        files = AudioFileInfo::get_file_list(&path, c.include_subfolders);
+                        files = if is_m3u_file(&path) {
+                            resolve_m3u_audio_files(&path)
+                        } else {
+                            AudioFileInfo::get_file_list(&path, c.include_subfolders)
+                        };
                         file_count = files.len();
                         folder_path = Some(path);
                     }
@@ -1235,7 +1291,11 @@ async fn handle_message(text: &str, websocket: &mut WebSocket, context: &mut Soc
                 TaggerConfigs::AudioFeatures(c) => {
                     if files.is_empty() {
                         let path = c.path.as_ref().map(|i| i.to_owned()).unwrap_or_default().to_owned();
-                        files = AudioFileInfo::get_file_list(&path, c.include_subfolders);
+                        files = if is_m3u_file(&path) {
+                            resolve_m3u_audio_files(&path)
+                        } else {
+                            AudioFileInfo::get_file_list(&path, c.include_subfolders)
+                        };
                         folder_path = Some(path);
                         file_count = files.len();
                     }
@@ -1286,7 +1346,14 @@ async fn handle_message(text: &str, websocket: &mut WebSocket, context: &mut Soc
             let path = config.path.clone();
             let (rx, total) = match files {
                 Some(list) => Loudness::start_files(config, list),
-                None => Loudness::start(config),
+                None => {
+                    if is_m3u_file(&config.path) {
+                        let list = resolve_m3u_audio_files(&config.path);
+                        Loudness::start_files(config, list)
+                    } else {
+                        Loudness::start(config)
+                    }
+                }
             };
             let tx = context.bg_tx.clone();
             let _ = tx.send(json!({
@@ -1312,10 +1379,14 @@ async fn handle_message(text: &str, websocket: &mut WebSocket, context: &mut Soc
             use std::sync::atomic::Ordering;
             CONVERTER_STOP.store(false, Ordering::SeqCst);
 
-            let base_dir = config.path.clone();
+            let mut base_dir = config.path.clone();
             let list = match files {
                 Some(f) => f,
-                None => match base_dir.as_ref() {
+                None => match config.path.as_ref() {
+                    Some(p) if is_m3u_file(p) => {
+                        base_dir = p.parent().map(|d| d.to_path_buf());
+                        resolve_m3u_audio_files(p)
+                    }
                     Some(p) => crate::collect_converter_files(p, config.subfolders),
                     None => Vec::new(),
                 }
@@ -1383,6 +1454,122 @@ async fn handle_message(text: &str, websocket: &mut WebSocket, context: &mut Soc
             CONVERTER_STOP.store(true, std::sync::atomic::Ordering::SeqCst);
         },
 
+        Action::StemsListModels => {
+            send_socket(websocket, json!({
+                "action": "stemsModels",
+                "models": crate::stems::list_models()
+            })).await.ok();
+        },
+        Action::StemsCheckCache { path, model_id } => {
+            let stems = crate::stems::check_cache(&path, &model_id).ok().flatten();
+            send_socket(websocket, json!({
+                "action": "stemsCacheResult",
+                "path": path,
+                "modelId": model_id,
+                "ready": stems.is_some(),
+                "stems": stems.unwrap_or_default()
+            })).await.ok();
+        },
+        Action::StemsCancel { job_id } => {
+            crate::stems::cancel_job(&job_id);
+        },
+        Action::StemsSeparate { path, model_id, job_id, context: job_context, clip_id, force } => {
+            let tx = context.bg_tx.clone();
+            let cancel = crate::stems::register_cancel(&job_id);
+            let force = force.unwrap_or(false);
+            let _ = tx.send(json!({
+                "action": "stemsStart",
+                "jobId": job_id,
+                "path": path,
+                "modelId": model_id,
+                "context": job_context,
+                "clipId": clip_id
+            }));
+
+            tokio::spawn(async move {
+                // Prevent macOS idle sleep during long separation
+                #[cfg(target_os = "macos")]
+                let mut sleep_guard = std::process::Command::new("caffeinate")
+                    .args(["-i", "-w", &std::process::id().to_string()])
+                    .spawn()
+                    .ok();
+
+                let tx_work = tx.clone();
+                let job_id_work = job_id.clone();
+                let path_work = path.clone();
+                let model_work = model_id.clone();
+                let ctx_work = job_context.clone();
+                let clip_work = clip_id.clone();
+                let cancel_work = cancel.clone();
+                let result = tokio::task::spawn_blocking(move || {
+                    let mut last_sent = std::time::Instant::now() - std::time::Duration::from_secs(1);
+                    let mut last_stage = String::new();
+                    crate::stems::separate_track(&path_work, &model_work, force, &cancel_work, |p| {
+                        // Throttle progress events, always emit on stage change / completion
+                        if p.stage != last_stage || p.progress >= 1.0 || last_sent.elapsed() >= std::time::Duration::from_millis(250) {
+                            last_sent = std::time::Instant::now();
+                            last_stage = p.stage.clone();
+                            let _ = tx_work.send(json!({
+                                "action": "stemsProgress",
+                                "jobId": job_id_work,
+                                "context": ctx_work,
+                                "clipId": clip_work,
+                                "stage": p.stage,
+                                "progress": p.progress,
+                                "downloadedBytes": p.downloaded_bytes,
+                                "totalBytes": p.total_bytes
+                            }));
+                        }
+                    })
+                }).await;
+
+                #[cfg(target_os = "macos")]
+                if let Some(ref mut child) = sleep_guard {
+                    let _ = child.kill();
+                    let _ = child.wait();
+                }
+
+                crate::stems::finish_job_cancel(&job_id);
+                let cancelled = cancel.load(std::sync::atomic::Ordering::SeqCst);
+                match result {
+                    Ok(Ok(stems)) => {
+                        let _ = tx.send(json!({
+                            "action": "stemsDone",
+                            "jobId": job_id,
+                            "path": path,
+                            "modelId": model_id,
+                            "context": job_context,
+                            "clipId": clip_id,
+                            "stems": stems
+                        }));
+                    },
+                    Ok(Err(e)) => {
+                        if !cancelled {
+                            error!("Stems separation failed ({model_id}): {e}");
+                        }
+                        let _ = tx.send(json!({
+                            "action": "stemsError",
+                            "jobId": job_id,
+                            "context": job_context,
+                            "clipId": clip_id,
+                            "cancelled": cancelled,
+                            "error": e.to_string()
+                        }));
+                    },
+                    Err(e) => {
+                        let _ = tx.send(json!({
+                            "action": "stemsError",
+                            "jobId": job_id,
+                            "context": job_context,
+                            "clipId": clip_id,
+                            "cancelled": false,
+                            "error": format!("Stems worker crashed: {e}")
+                        }));
+                    }
+                }
+            });
+        },
+
         Action::AnalyzerStart { config, files } => {
             use std::sync::atomic::Ordering;
             ANALYZER_STOP.store(false, Ordering::SeqCst);
@@ -1390,6 +1577,7 @@ async fn handle_message(text: &str, websocket: &mut WebSocket, context: &mut Soc
             let list = match files {
                 Some(f) => f,
                 None => match config.path.as_ref() {
+                    Some(p) if is_m3u_file(p) => resolve_m3u_audio_files(p),
                     Some(p) => crate::collect_converter_files(p, config.subfolders),
                     None => Vec::new(),
                 }
@@ -1730,6 +1918,23 @@ async fn handle_message(text: &str, websocket: &mut WebSocket, context: &mut Soc
             match res {
                 Ok((removed, tracks, nodes)) => {
                     send_socket(websocket, json!({ "action": "playlistItemsRemoved", "playlistId": playlist_id, "removed": removed, "tracks": tracks, "nodes": nodes })).await.ok();
+                }
+                Err(e) => {
+                    send_socket(websocket, json!({ "action": "error", "message": e.to_string() })).await.ok();
+                }
+            }
+        },
+        Action::PlaylistDuplicateItems { playlist_id, item_ids } => {
+            let pid = playlist_id.clone();
+            let res = tokio::task::spawn_blocking(move || {
+                let new_ids = crate::similarity::playlists::duplicate_items(&pid, &item_ids)?;
+                let tracks = crate::similarity::playlists::get_tracks(&pid)?;
+                let nodes = crate::similarity::playlists::list_nodes()?;
+                Ok::<_, Error>((new_ids, tracks, nodes))
+            }).await?;
+            match res {
+                Ok((new_ids, tracks, nodes)) => {
+                    send_socket(websocket, json!({ "action": "playlistItemsDuplicated", "playlistId": playlist_id, "newItemIds": new_ids, "tracks": tracks, "nodes": nodes })).await.ok();
                 }
                 Err(e) => {
                     send_socket(websocket, json!({ "action": "error", "message": e.to_string() })).await.ok();
@@ -2428,7 +2633,12 @@ async fn handle_message(text: &str, websocket: &mut WebSocket, context: &mut Soc
         // Generate new names but don't rename
         Action::RenamerPreview { config, files } => {
             let mut renamer = Renamer::new(TemplateParser::parse(&config.template));
-            let files = match files {
+            let resolved_m3u = if files.is_none() && is_m3u_file(&config.path) {
+                Some(resolve_m3u_audio_files(&config.path))
+            } else {
+                None
+            };
+            let files = match files.or(resolved_m3u) {
                 Some(list) => {
                     let iter = list.into_iter().take(3).map(|p| AudioFileInfo::load_file(&p, None, None));
                     renamer.generate(iter, &config).unwrap_or(vec![])
@@ -2446,7 +2656,12 @@ async fn handle_message(text: &str, websocket: &mut WebSocket, context: &mut Soc
         // Start renamer
         Action::RenamerStart { config, files } => {
             let mut renamer = Renamer::new(TemplateParser::parse(&config.template));
-            let files = match files {
+            let resolved_m3u = if files.is_none() && is_m3u_file(&config.path) {
+                Some(resolve_m3u_audio_files(&config.path))
+            } else {
+                None
+            };
+            let files = match files.or(resolved_m3u) {
                 Some(list) => {
                     let iter = list.into_iter().map(|p| AudioFileInfo::load_file(&p, None, None));
                     renamer.generate(iter, &config)?
@@ -2818,39 +3033,116 @@ fn edit_projects_root() -> Result<PathBuf, Error> {
     Ok(dir)
 }
 
+fn open_edit_projects_index() -> Result<rusqlite::Connection, Error> {
+    let db_path = edit_projects_root()?.join("index.db");
+    let conn = rusqlite::Connection::open(db_path)?;
+    conn.execute_batch(
+        "PRAGMA journal_mode = WAL;
+         CREATE TABLE IF NOT EXISTS edit_projects_index (
+             id TEXT PRIMARY KEY,
+             name TEXT NOT NULL,
+             copy_audio INTEGER NOT NULL,
+             created_at INTEGER NOT NULL,
+             updated_at INTEGER NOT NULL,
+             track_count INTEGER NOT NULL,
+             clip_count INTEGER NOT NULL
+         );"
+    )?;
+    Ok(conn)
+}
+
+fn upsert_edit_project_index(v: &Value) -> Result<(), Error> {
+    let id = v.get("id").and_then(|x| x.as_str()).unwrap_or_default();
+    if id.is_empty() {
+        return Ok(());
+    }
+    let name = v.get("name").and_then(|x| x.as_str()).unwrap_or("Untitled");
+    let copy_audio = i64::from(v.get("copyAudio").and_then(|x| x.as_bool()).unwrap_or(true));
+    let created_at = v.get("createdAt").and_then(|x| x.as_i64()).unwrap_or(0);
+    let updated_at = v.get("updatedAt").and_then(|x| x.as_i64()).unwrap_or(0);
+    let track_count = v.get("tracks").and_then(|x| x.as_array()).map(|a| a.len() as i64).unwrap_or(0);
+    let clip_count = v.get("clips").and_then(|x| x.as_array()).map(|a| a.len() as i64).unwrap_or(0);
+    let conn = open_edit_projects_index()?;
+    conn.execute(
+        "INSERT INTO edit_projects_index (id, name, copy_audio, created_at, updated_at, track_count, clip_count)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)
+         ON CONFLICT(id) DO UPDATE SET
+             name = excluded.name,
+             copy_audio = excluded.copy_audio,
+             created_at = excluded.created_at,
+             updated_at = excluded.updated_at,
+             track_count = excluded.track_count,
+             clip_count = excluded.clip_count",
+        rusqlite::params![id, name, copy_audio, created_at, updated_at, track_count, clip_count],
+    )?;
+    Ok(())
+}
+
+fn delete_edit_project_index(id: &str) -> Result<(), Error> {
+    let conn = open_edit_projects_index()?;
+    conn.execute("DELETE FROM edit_projects_index WHERE id = ?1", rusqlite::params![id])?;
+    Ok(())
+}
+
 fn list_edit_projects() -> Result<Vec<Value>, Error> {
     let root = edit_projects_root()?;
-    let mut out = Vec::new();
+    let conn = open_edit_projects_index()?;
+
+    // Collect existing folder IDs on disk without opening/parsing project.json
+    let mut disk_ids = std::collections::HashSet::new();
     for entry in std::fs::read_dir(&root)? {
         let entry = entry?;
-        let p = entry.path().join("project.json");
-        if !p.exists() { continue; }
-        if let Ok(raw) = std::fs::read_to_string(&p) {
-            if let Ok(v) = serde_json::from_str::<Value>(&raw) {
-                let id = v.get("id").and_then(|x| x.as_str()).unwrap_or_default();
-                let name = v.get("name").and_then(|x| x.as_str()).unwrap_or("Untitled");
-                let copy_audio = v.get("copyAudio").and_then(|x| x.as_bool()).unwrap_or(true);
-                let created_at = v.get("createdAt").and_then(|x| x.as_u64()).unwrap_or(0);
-                let updated_at = v.get("updatedAt").and_then(|x| x.as_u64()).unwrap_or(0);
-                let track_count = v.get("tracks").and_then(|x| x.as_array()).map(|a| a.len()).unwrap_or(0);
-                let clip_count = v.get("clips").and_then(|x| x.as_array()).map(|a| a.len()).unwrap_or(0);
-                out.push(json!({
-                    "id": id,
-                    "name": name,
-                    "copyAudio": copy_audio,
-                    "createdAt": created_at,
-                    "updatedAt": updated_at,
-                    "trackCount": track_count,
-                    "clipCount": clip_count,
-                }));
+        let path = entry.path();
+        if path.is_dir() && path.join("project.json").exists() {
+            if let Some(id) = path.file_name().and_then(|n| n.to_str()) {
+                disk_ids.insert(id.to_string());
             }
         }
     }
-    out.sort_by(|a, b| {
-        let ua = a.get("updatedAt").and_then(|x| x.as_u64()).unwrap_or(0);
-        let ub = b.get("updatedAt").and_then(|x| x.as_u64()).unwrap_or(0);
-        ub.cmp(&ua)
-    });
+
+    let mut indexed_ids = std::collections::HashSet::new();
+    {
+        let mut stmt = conn.prepare("SELECT id FROM edit_projects_index")?;
+        let rows = stmt.query_map([], |row| row.get::<_, String>(0))?;
+        for id in rows.flatten() {
+            indexed_ids.insert(id);
+        }
+    }
+
+    // Backfill only projects missing from the index
+    for id in disk_ids.difference(&indexed_ids) {
+        let p = root.join(id).join("project.json");
+        if let Ok(raw) = std::fs::read_to_string(&p) {
+            if let Ok(v) = serde_json::from_str::<Value>(&raw) {
+                let _ = upsert_edit_project_index(&v);
+            }
+        }
+    }
+
+    // Prune deleted folders from the index
+    for id in indexed_ids.difference(&disk_ids) {
+        let _ = conn.execute("DELETE FROM edit_projects_index WHERE id = ?1", rusqlite::params![id]);
+    }
+
+    let mut stmt = conn.prepare(
+        "SELECT id, name, copy_audio, created_at, updated_at, track_count, clip_count
+         FROM edit_projects_index
+         ORDER BY updated_at DESC"
+    )?;
+    let out = stmt
+        .query_map([], |row| {
+            Ok(json!({
+                "id": row.get::<_, String>(0)?,
+                "name": row.get::<_, String>(1)?,
+                "copyAudio": row.get::<_, i64>(2)? != 0,
+                "createdAt": row.get::<_, i64>(3)? as u64,
+                "updatedAt": row.get::<_, i64>(4)? as u64,
+                "trackCount": row.get::<_, i64>(5)? as usize,
+                "clipCount": row.get::<_, i64>(6)? as usize,
+            }))
+        })?
+        .filter_map(|r| r.ok())
+        .collect();
     Ok(out)
 }
 

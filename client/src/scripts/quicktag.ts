@@ -639,7 +639,7 @@ class QTTrack implements QuickTagFile {
             changes, 
             path: this.path,
             separators: this.settings.separators,
-            id3v24: this.settings.id3v24,
+            id3v24: true,
             id3CommLang: this.settings.id3CommLang,
         };
     }

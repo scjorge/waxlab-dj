@@ -69,19 +69,27 @@
                 <!-- Output Folder -->
                 <q-separator class='q-mx-auto' style='max-width: 513px; margin-top: 30px;' inset color='dark' />
                 <div class='text-subtitle2 text-bold text-primary custom-margin'>{{ t('renamer.outputFolder') }}</div>
-                <div class='row justify-center q-mt-sm' style='max-width: 620px; margin: auto;'>
-                    <q-input
-                        filled
-                        dense
-                        class='col-10'
-                        :label='t("converter.outputFolder")'
-                        v-model='config.outDir'
+                <div class='column items-center q-mt-sm' style='max-width: 725px; margin: auto;'>
+                    <q-toggle
+                        left-label
+                        class='justify-between'
+                        style='width: 340px;'
+                        :label='t("renamer.customOutputToggle")'
+                        v-model='customOutDir'
                         :disable='running'
-                    >
-                        <template v-slot:append>
-                            <q-btn round dense flat icon='mdi-open-in-app' class='text-grey-4' @click='$1t.browse("cvOutput", config.outDir || config.path)' :disable='running' />
-                        </template>
-                    </q-input>
+                        @update:model-value='onToggleCustomOutDir'
+                    />
+                    <div v-if='!customOutDir' class='text-caption text-grey-6 q-mt-xs'>
+                        {{ t('renamer.outputSameAsInput') }}
+                    </div>
+                    <div v-else class='full-width q-mt-sm'>
+                        <ToolInputExplorer
+                            v-model='config.outDir'
+                            folders-only
+                            :disable='running'
+                            :label='t("renamer.outputFolderLabel")'
+                        />
+                    </div>
                 </div>
 
                 <!-- Options -->
@@ -141,14 +149,10 @@
         <div style='max-width: 800px; margin: auto;'>
             <!-- Input folder -->
             <div class='text-subtitle2 text-bold text-primary'>{{ t('at.selectInput') }}</div>
-            <div class='text-subtitle2 q-mb-md text-grey-6'>{{ t('renamer.ioHint') }}</div>
+            <div class='text-subtitle2 q-mb-md text-grey-6'>{{ t('tools.inputExplorerHint') }}</div>
 
-            <div class='row justify-center input' style='max-width: 640px; margin: auto;'>
-                <q-input filled class='col-10' :label='t("loudness.musicFolder")' v-model='config.path' :disable='running'>
-                    <template v-slot:append>
-                        <q-btn round dense flat icon='mdi-open-in-app' class='text-grey-4' @click='$1t.browse("cv", config.path)' :disable='running' />
-                    </template>
-                </q-input>
+            <div style='max-width: 760px; margin: auto;'>
+                <ToolInputExplorer v-model='config.path' :disable='running' />
             </div>
 
             <q-separator class='q-mx-auto q-my-lg' style='max-width: 513px;' color='dark' />
@@ -203,25 +207,23 @@
             </div>
 
             <!-- Start / Stop -->
-            <div class='q-mt-lg q-pb-md'>
+            <div class='row justify-center q-mt-lg q-pb-md'>
                 <q-btn
                     v-if='!running'
                     push
-                    size='lg'
                     color='primary'
                     text-color='black'
-                    class='text-weight-bold q-px-xl'
-                    icon='mdi-swap-horizontal'
-                    :label='t("qt.convert.convert")'
+                    class='q-px-lg text-weight-bold'
+                    icon='mdi-play'
+                    :label='t("common.start")'
                     :disable='!config.path'
                     @click='start'
                 />
                 <q-btn
                     v-else
                     push
-                    size='lg'
                     color='red'
-                    class='text-weight-bold q-px-xl'
+                    class='q-px-lg text-weight-bold'
                     icon='mdi-stop'
                     :label='t("common.stop")'
                     @click='stop'
@@ -268,6 +270,7 @@ import { useQuasar } from 'quasar';
 import { get1t } from '../scripts/onetagger';
 import { useI18n } from '../scripts/i18n';
 import ToolProfileBar from '../components/ToolProfileBar.vue';
+import ToolInputExplorer from '../components/ToolInputExplorer.vue';
 
 const FORMAT_OPTIONS = [
     { label: 'MP3 (320 kbps CBR)', value: 'mp3_320' },
@@ -310,6 +313,13 @@ const ORIGINAL_ACTIONS = computed(() => [
 
 const activeTab = ref<'profiles' | 'run'>('profiles');
 const config = ref(Object.assign({}, $1t.settings.value.converter));
+const customOutDir = ref(Boolean(config.value.outDir && config.value.outDir.trim()));
+
+function onToggleCustomOutDir(enabled: boolean) {
+    if (!enabled) {
+        config.value.outDir = '';
+    }
+}
 
 const profileNames = computed(() =>
     $1t.settings.value.converterProfiles.map(p => p.name)
@@ -328,6 +338,7 @@ function loadProfile(name: string) {
     if (!p) return;
     const prevPath = config.value.path;
     config.value = Object.assign({}, config.value, p.config, { path: prevPath });
+    customOutDir.value = Boolean(config.value.outDir && config.value.outDir.trim());
     $1t.settings.value.converterProfile = name;
     $1t.saveSettings(false);
 }
@@ -414,10 +425,7 @@ function stop() {
 
 onMounted(() => {
     $1t.onConverterEvent = (json: any) => {
-        if (json.action === 'browse') {
-            if (json.context === 'cvOutput') config.value.outDir = json.path;
-            else config.value.path = json.path;
-        } else if (json.action === 'converterStart') {
+        if (json.action === 'converterStart') {
             running.value = true;
             started.value = true;
             total.value = json.files ?? 0;

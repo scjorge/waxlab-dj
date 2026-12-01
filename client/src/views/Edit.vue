@@ -280,10 +280,11 @@
             >
                 <q-tooltip>{{ t('edit.loop') }}</q-tooltip>
             </q-btn>
-            <div class='edit-lcd monospace q-px-sm q-py-xs'>
-                <span class='text-white'>{{ fmtTime(playheadSec) }}</span>
-                <span class='text-grey-6'> / {{ fmtTime(arrangementEndSec) }}</span>
-                <span class='text-grey-3 q-ml-sm'>{{ fmtBarBeat(playheadSec) }}</span>
+            <div class='edit-lcd monospace q-px-sm q-py-xs' :class='{ "edit-lcd-hours": showHours }'>
+                <span class='edit-lcd-time text-white'>{{ fmtTime(playheadSec, showHours) }}</span>
+                <span class='edit-lcd-sep text-grey-6'>/</span>
+                <span class='edit-lcd-time edit-lcd-total text-grey-5'>{{ fmtTime(arrangementEndSec, showHours) }}</span>
+                <span class='edit-lcd-bar text-grey-3'>{{ fmtBarBeat(playheadSec) }}</span>
             </div>
         </div>
 
@@ -307,11 +308,43 @@
             <q-btn dense flat no-caps size='sm' color='grey-3' icon='mdi-content-paste' :label='t("edit.paste")' :disable='clipboardClips.length === 0' @click='pasteClipboard'>
                 <q-tooltip>{{ t('edit.paste') }} (Cmd/Ctrl+V)</q-tooltip>
             </q-btn>
+            <q-btn dense flat no-caps size='sm' color='grey-3' icon='mdi-content-duplicate' :label='t("edit.dup")' :disable='!selectedClip' @click='duplicateSelectedClip'>
+                <q-tooltip>{{ t('edit.dup') }} (Cmd/Ctrl+D)</q-tooltip>
+            </q-btn>
             <q-btn dense flat no-caps size='sm' color='grey-3' icon='mdi-arrow-split-vertical' :label='t("edit.split")' :disable='!canSplit' @click='splitAtPlayheadOrSelection'>
                 <q-tooltip>{{ t('edit.split') }} (Cmd/Ctrl+E)</q-tooltip>
             </q-btn>
-            <q-btn dense flat no-caps size='sm' color='grey-3' icon='mdi-content-duplicate' :label='t("edit.dup")' :disable='!selectedClip' @click='duplicateSelectedClip'>
-                <q-tooltip>{{ t('edit.dup') }} (Cmd/Ctrl+D)</q-tooltip>
+            <q-btn
+                dense
+                flat
+                no-caps
+                size='sm'
+                :color='editStemsJob?.running ? "primary" : "grey-3"'
+                :icon='editStemsJob?.running ? undefined : "mdi-layers-triple"'
+                :label='t("stems.title")'
+                :disable='!canRunEditStems'
+            >
+                <q-spinner v-if='editStemsJob?.running' size='14px' color='primary' class='q-mr-xs' />
+                <q-tooltip>{{ selectedClipIds.length === 1 && selectedClip ? t('stems.separate') : t('stems.editSelectClip') }}</q-tooltip>
+                <q-menu dark style='background: #181a1f; border: 1px solid rgba(255,255,255,0.12); min-width: 280px;'>
+                    <q-list dense>
+                        <q-item
+                            v-for='m in stemsState.models'
+                            :key='m.id'
+                            clickable
+                            v-close-popup
+                            @click='startEditStems(m.id)'
+                        >
+                            <q-item-section avatar style='min-width: 24px; padding-right: 6px;'>
+                                <q-icon :name='m.downloaded ? "mdi-check-circle-outline" : "mdi-download-outline"' size='xs' :color='m.downloaded ? "positive" : "amber-5"' />
+                            </q-item-section>
+                            <q-item-section>
+                                <q-item-label class='text-caption text-white'>{{ m.name }}</q-item-label>
+                                <q-item-label caption class='text-grey-5'>{{ m.description }} · {{ formatModelSize(m.bytes) }}</q-item-label>
+                            </q-item-section>
+                        </q-item>
+                    </q-list>
+                </q-menu>
             </q-btn>
             <q-btn dense flat round size='xs' color='red-4' icon='mdi-delete-outline' :disable='!canCopyOrCut' @click='deleteSelectionOrClip'>
                 <q-tooltip>{{ t('common.delete') }} (Del)</q-tooltip>
@@ -330,10 +363,22 @@
                 dense
                 filled
                 suffix='BPM'
-                style='width: 96px;'
+                style='width: 118px;'
                 @update:model-value='draw'
                 @change='draw'
             />
+            <q-btn
+                dense
+                flat
+                no-caps
+                size='sm'
+                :color='tapPulse ? "primary" : "grey-3"'
+                label='TAP'
+                class='q-px-xs text-weight-bold'
+                @pointerdown.prevent='tapBpm'
+            >
+                <q-tooltip>{{ t('edit.tapBpmTip') }}</q-tooltip>
+            </q-btn>
             <q-btn
                 dense
                 round
@@ -387,15 +432,69 @@
         </div>
     </div>
 
-    <!-- Main Arrangement View (Tracks + Multi-Track Timeline) -->
+    <!-- Stem separation progress bar -->
+    <div v-if='editStemsJob?.running' class='row items-center no-wrap q-px-md q-py-xs bg-darker' style='gap: 10px; border-bottom: 1px solid rgba(255,255,255,0.08);'>
+        <q-spinner size='14px' color='primary' />
+        <span class='text-caption text-grey-3 text-no-wrap'>{{ editStemsProgressLabel }}</span>
+        <q-linear-progress
+            :value='editStemsJob.progress'
+            :indeterminate='editStemsJob.stage === "starting" || editStemsJob.stage === "decoding" || editStemsJob.stage === "saving"'
+            color='primary'
+            track-color='grey-9'
+            rounded
+            size='6px'
+            class='col'
+        />
+        <q-btn dense flat no-caps size='xs' color='grey-4' icon='mdi-close' :label='t("stems.cancel")' @click='cancelEditStems' />
+    </div>
+
+    <!-- Main Arrangement View (Tracks / Explorer / Playlists + Resizable Left Panel + Multi-Track Timeline) -->
     <div class='edit-arrangement col row no-wrap'>
-        <!-- Track Headers Column -->
-        <div class='edit-track-headers column no-wrap'>
-            <div class='edit-ruler-corner row items-center justify-between q-px-sm'>
-                <span class='text-caption text-bold text-grey-5'>TRACKS ({{ tracks.length }})</span>
-                <q-spinner v-if='decodingCount > 0' color='primary' size='14px' />
+        <!-- Left Sidebar Column (Tracks | Explorer | Playlists) -->
+        <div
+            class='edit-track-headers column no-wrap'
+            :style='{ width: leftPanelWidth + "px", minWidth: leftPanelWidth + "px", maxWidth: leftPanelWidth + "px" }'
+        >
+            <!-- Top Mode Switcher Corner (34px, aligned with timeline ruler) -->
+            <div class='edit-ruler-corner row items-center justify-between no-wrap q-px-xs' style='gap: 4px;'>
+                <div class='edit-mode-strip col row items-center no-wrap' style='min-width: 0; gap: 2px;'>
+                    <button
+                        type='button'
+                        class='edit-mode-btn col row items-center justify-center no-wrap'
+                        :class='{ "edit-mode-btn-active": leftPanelMode === "tracks" }'
+                        @click='setLeftPanelMode("tracks")'
+                    >
+                        <q-icon name='mdi-tune-vertical' size='13px' />
+                        <span v-if='leftPanelWidth >= 265' class='ellipsis q-ml-xs'>{{ t('edit.tracksLabel') }} ({{ tracks.length }})</span>
+                        <span v-else class='q-ml-xs monospace' style='font-size: 10px;'>{{ tracks.length }}</span>
+                        <q-tooltip>{{ t('edit.tracksLabel') }} ({{ tracks.length }})</q-tooltip>
+                    </button>
+                    <button
+                        type='button'
+                        class='edit-mode-btn col row items-center justify-center no-wrap'
+                        :class='{ "edit-mode-btn-active": leftPanelMode === "explorer" }'
+                        @click='setLeftPanelMode("explorer")'
+                    >
+                        <q-icon name='mdi-folder-outline' size='13px' />
+                        <span v-if='leftPanelWidth >= 265' class='ellipsis q-ml-xs'>{{ t('nav.explorer') }}</span>
+                        <q-tooltip>{{ t('nav.explorer') }}</q-tooltip>
+                    </button>
+                    <button
+                        type='button'
+                        class='edit-mode-btn col row items-center justify-center no-wrap'
+                        :class='{ "edit-mode-btn-active": leftPanelMode === "playlists" }'
+                        @click='setLeftPanelMode("playlists")'
+                    >
+                        <q-icon name='mdi-playlist-music-outline' size='13px' />
+                        <span v-if='leftPanelWidth >= 265' class='ellipsis q-ml-xs'>{{ t('nav.playlists') }}</span>
+                        <q-tooltip>{{ t('nav.playlists') }}</q-tooltip>
+                    </button>
+                </div>
+                <q-spinner v-if='decodingCount > 0' color='primary' size='13px' style='flex-shrink: 0;' />
             </div>
-            <div class='col scroll' ref='trackScrollRef' @scroll='onTrackScroll'>
+
+            <!-- Mode 1: Tracks -->
+            <div v-if='leftPanelMode === "tracks"' class='col edit-tracks-scroll' ref='trackScrollRef' @scroll='onTrackScroll'>
                 <div
                     v-for='(tr, ti) in tracks'
                     :key='tr.id'
@@ -403,19 +502,19 @@
                     :class='{ "edit-track-active": tr.id === activeTrackId }'
                     @click='activeTrackId = tr.id'
                 >
-                    <div class='row items-center justify-between no-wrap'>
-                        <div class='row items-center no-wrap ellipsis'>
+                    <div class='row items-center justify-between no-wrap' style='width: 100%; max-width: 100%; min-width: 0; overflow: hidden; gap: 4px;'>
+                        <div class='col row items-center no-wrap' style='min-width: 0; overflow: hidden;'>
                             <div class='edit-track-color' :style='{ background: getTrackVerticalColor(tr) }'></div>
                             <span
-                                class='text-caption text-bold text-white ellipsis q-ml-xs cursor-pointer'
+                                class='edit-track-name text-caption text-bold text-white q-ml-xs cursor-pointer'
                                 @dblclick.stop='renameTrack(tr)'
                             >
                                 {{ tr.name }}
-                                <q-tooltip>Double-click to rename</q-tooltip>
+                                <q-tooltip>{{ tr.name }} — Double-click to rename</q-tooltip>
                             </span>
-                            <q-btn dense flat round size='xs' icon='mdi-pencil-outline' color='grey-6' class='q-ml-xs' @click.stop='renameTrack(tr)' />
+                            <q-btn dense flat round size='xs' icon='mdi-pencil-outline' color='grey-6' style='flex-shrink: 0;' @click.stop='renameTrack(tr)' />
                         </div>
-                        <div class='row items-center no-wrap'>
+                        <div class='row items-center no-wrap' style='flex-shrink: 0;'>
                             <q-btn
                                 dense
                                 :flat='!tr.muted'
@@ -492,12 +591,391 @@
                     </div>
                 </div>
             </div>
+
+            <!-- Mode 2: Embedded Explorer -->
+            <div v-else-if='leftPanelMode === "explorer"' class='col column no-wrap edit-side-browser' style='min-height: 0; overflow: hidden;'>
+                <!-- Nav bar -->
+                <div class='edit-side-nav row items-center no-wrap q-px-xs q-py-xs' style='gap: 2px; flex-shrink: 0;'>
+                    <q-btn flat dense round size='xs' icon='mdi-arrow-left' color='grey-4' :disable='!editExpShowSaved && editExpTab.historyIndex <= 0' @click='editExpGoBack'>
+                        <q-tooltip>{{ t('exp.back') }}</q-tooltip>
+                    </q-btn>
+                    <q-btn flat dense round size='xs' icon='mdi-arrow-up' color='grey-4' :disable='editExpShowSaved || !editExpTab.path || editExpTab.path === "/"' @click='$1t.explorer.goUp("left")'>
+                        <q-tooltip>{{ t('exp.up') }}</q-tooltip>
+                    </q-btn>
+                    <q-btn flat dense round size='xs' icon='mdi-home-outline' :color='!editExpTab.path && !editExpShowSaved ? "primary" : "grey-4"' @click='editExpGoHome'>
+                        <q-tooltip>{{ t('exp.homePlaces') }}</q-tooltip>
+                    </q-btn>
+                    <q-btn flat dense round size='xs' icon='mdi-refresh' color='grey-4' :loading='editExpTab.loading' @click='editExpRefresh'>
+                        <q-tooltip>{{ t('exp.refresh') }}</q-tooltip>
+                    </q-btn>
+                    <span class='col text-caption text-grey-3 ellipsis q-px-xs' style='min-width: 0; font-size: 11px;'>
+                        {{ editExpHeaderLabel }}
+                        <q-tooltip v-if='editExpTab.path || editExpShowSaved'>{{ editExpShowSaved ? t('explorer.savedTracks') : editExpTab.path }}</q-tooltip>
+                    </span>
+                    <q-btn
+                        flat
+                        dense
+                        round
+                        size='xs'
+                        :icon='editExpAudioOnly ? "mdi-music-note" : "mdi-music-note-off"'
+                        :color='editExpAudioOnly ? "primary" : "grey-5"'
+                        @click='editExpAudioOnly = !editExpAudioOnly'
+                    >
+                        <q-tooltip>{{ t('exp.toggleAudioOnly') }}</q-tooltip>
+                    </q-btn>
+                </div>
+
+                <!-- Filter input -->
+                <div v-if='editExpTab.path || editExpShowSaved' class='q-px-xs q-pb-xs' style='flex-shrink: 0;'>
+                    <q-input
+                        v-model='editExpFilter'
+                        dense
+                        filled
+                        clearable
+                        :placeholder='t("exp.filterPlaceholder")'
+                        class='edit-side-filter'
+                    >
+                        <template #prepend><q-icon name='mdi-magnify' size='14px' color='grey-5' /></template>
+                    </q-input>
+                </div>
+
+                <!-- Home / Places -->
+                <div v-if='!editExpTab.path && !editExpShowSaved' class='col edit-tracks-scroll q-pa-xs'>
+                    <div class='column no-wrap' style='gap: 10px;'>
+                        <div>
+                            <div class='text-caption text-grey-6 text-uppercase q-px-xs q-mb-xs' style='font-size: 10px;'>{{ t('explorer.oneTagger') }}</div>
+                            <div v-if='editStreamDownloadDir' class='edit-side-item row items-center no-wrap clickable q-px-xs q-py-xs rounded-borders' @click='editExpOpenDir(editStreamDownloadDir)'>
+                                <q-icon name='mdi-folder-download' size='15px' color='primary' class='q-mr-xs' />
+                                <span class='col text-caption text-grey-3 ellipsis'>{{ t('explorer.downloadStream') }}</span>
+                            </div>
+                            <div class='edit-side-item row items-center no-wrap clickable q-px-xs q-py-xs rounded-borders' @click='editExpShowSaved = true; editExpFilter = ""'>
+                                <q-icon name='mdi-bookmark-music' size='15px' color='primary' class='q-mr-xs' />
+                                <span class='col text-caption text-grey-3 ellipsis'>{{ t('explorer.savedTracks') }} ({{ $1t.settings.value.savedTracks.length }})</span>
+                            </div>
+                        </div>
+
+                        <div>
+                            <div class='text-caption text-grey-6 text-uppercase q-px-xs q-mb-xs' style='font-size: 10px;'>{{ t('explorer.quickAccess') }}</div>
+                            <div v-if='editSystemDirs.music' class='edit-side-item row items-center no-wrap clickable q-px-xs q-py-xs rounded-borders' @click='editExpOpenDir(editSystemDirs.music)'>
+                                <q-icon name='mdi-folder-music' size='15px' color='primary' class='q-mr-xs' />
+                                <span class='col text-caption text-grey-3 ellipsis'>{{ t('explorer.music') }}</span>
+                            </div>
+                            <div v-if='editSystemDirs.downloads' class='edit-side-item row items-center no-wrap clickable q-px-xs q-py-xs rounded-borders' @click='editExpOpenDir(editSystemDirs.downloads)'>
+                                <q-icon name='mdi-download' size='15px' color='primary' class='q-mr-xs' />
+                                <span class='col text-caption text-grey-3 ellipsis'>{{ t('explorer.downloads') }}</span>
+                            </div>
+                            <div v-if='editSystemDirs.documents' class='edit-side-item row items-center no-wrap clickable q-px-xs q-py-xs rounded-borders' @click='editExpOpenDir(editSystemDirs.documents)'>
+                                <q-icon name='mdi-file-document-outline' size='15px' color='primary' class='q-mr-xs' />
+                                <span class='col text-caption text-grey-3 ellipsis'>{{ t('explorer.documents') }}</span>
+                            </div>
+                            <div v-if='editSystemDirs.desktop' class='edit-side-item row items-center no-wrap clickable q-px-xs q-py-xs rounded-borders' @click='editExpOpenDir(editSystemDirs.desktop)'>
+                                <q-icon name='mdi-monitor' size='15px' color='primary' class='q-mr-xs' />
+                                <span class='col text-caption text-grey-3 ellipsis'>{{ t('explorer.desktop') }}</span>
+                            </div>
+                        </div>
+
+                        <div v-if='explorerState.externalStorages.length > 0'>
+                            <div class='row items-center justify-between q-px-xs q-mb-xs'>
+                                <span class='text-caption text-grey-6 text-uppercase' style='font-size: 10px;'>{{ t('explorer.externalStorage') }}</span>
+                                <q-btn flat dense round size='xs' icon='mdi-refresh' color='grey-6' @click='$1t.send("externalStorages")' />
+                            </div>
+                            <div v-for='drv in explorerState.externalStorages' :key='drv.path' class='edit-side-item row items-center no-wrap clickable q-px-xs q-py-xs rounded-borders' @click='editExpOpenDir(drv.path)'>
+                                <q-icon name='mdi-harddisk' size='15px' :color='drv.readOnly ? "amber-5" : "primary"' class='q-mr-xs' />
+                                <span class='col text-caption text-grey-3 ellipsis'>{{ drv.name }}</span>
+                            </div>
+                        </div>
+
+                        <div v-if='editExpFavorites.length > 0'>
+                            <div class='text-caption text-grey-6 text-uppercase q-px-xs q-mb-xs' style='font-size: 10px;'>{{ t('explorer.favorites') }}</div>
+                            <div v-for='fav in editExpFavorites' :key='fav' class='edit-side-item row items-center no-wrap clickable q-px-xs q-py-xs rounded-borders' @click='editExpOpenDir(fav)'>
+                                <q-icon name='mdi-star' size='15px' color='amber' class='q-mr-xs' />
+                                <span class='col text-caption text-grey-3 ellipsis'>{{ filenameOf(fav) }}</span>
+                                <q-tooltip>{{ fav }}</q-tooltip>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Saved Tracks listing -->
+                <div v-else-if='editExpShowSaved' class='col relative-position overflow-hidden'>
+                    <div v-if='editExpFilteredSavedTracks.length === 0' class='q-pa-md text-center text-caption text-grey-6'>
+                        {{ t('exp.empty') }}
+                    </div>
+                    <q-virtual-scroll
+                        v-else
+                        class='full-height edit-tracks-scroll'
+                        :items='editExpFilteredSavedTracks'
+                        :virtual-scroll-item-size='32'
+                        v-slot='{ item: trackPath }'
+                    >
+                        <div
+                            :key='trackPath'
+                            class='edit-side-item edit-side-draggable row items-center no-wrap q-px-xs'
+                            @mousedown.left='startExternalTrackDrag(trackPath, filenameOf(trackPath), $event)'
+                            @dblclick='addClipFromPath(activeTrackId, trackPath)'
+                        >
+                            <q-btn
+                                flat
+                                dense
+                                round
+                                size='xs'
+                                :icon='$1t.player.value.path === trackPath && $1t.player.value.playing ? "mdi-pause" : "mdi-play"'
+                                :color='$1t.player.value.path === trackPath ? "primary" : "grey-5"'
+                                style='flex-shrink: 0;'
+                                @click.stop='togglePreviewTrack(trackPath)'
+                            />
+                            <span class='col text-caption text-grey-3 ellipsis q-ml-xs' style='min-width: 0;'>
+                                {{ filenameOf(trackPath) }}
+                                <q-tooltip>{{ trackPath }} · {{ t('edit.dragToTimeline') }}</q-tooltip>
+                            </span>
+                            <q-btn
+                                flat
+                                dense
+                                round
+                                size='xs'
+                                icon='mdi-plus'
+                                color='primary'
+                                class='edit-side-add-btn'
+                                @click.stop='addClipFromPath(activeTrackId, trackPath)'
+                            >
+                                <q-tooltip>{{ t('edit.addToTrack') }}</q-tooltip>
+                            </q-btn>
+                        </div>
+                    </q-virtual-scroll>
+                </div>
+
+                <!-- Directory listing -->
+                <div v-else class='col relative-position overflow-hidden'>
+                    <div v-if='editExpTab.loading && editExpEntries.length === 0' class='row flex-center q-pa-lg'>
+                        <q-spinner color='primary' size='24px' />
+                    </div>
+                    <div v-else-if='editExpEntries.length === 0' class='q-pa-md text-center text-caption text-grey-6'>
+                        {{ t('exp.empty') }}
+                    </div>
+                    <q-virtual-scroll
+                        v-else
+                        class='full-height edit-tracks-scroll'
+                        :items='editExpEntries'
+                        :virtual-scroll-item-size='30'
+                        v-slot='{ item }'
+                    >
+                        <div
+                            :key='item.path'
+                            class='edit-side-item row items-center no-wrap q-px-xs clickable'
+                            :class='{ "edit-side-draggable": item.isAudio }'
+                            @mousedown.left='item.isAudio && startExternalTrackDrag(item.path, item.filename, $event)'
+                            @click='item.dir && editExpOpenDir(item.path)'
+                            @dblclick='item.isAudio && addClipFromPath(activeTrackId, item.path)'
+                        >
+                            <q-icon
+                                v-if='item.dir'
+                                name='mdi-folder'
+                                color='primary'
+                                size='15px'
+                                class='q-mx-xs'
+                                style='flex-shrink: 0;'
+                            />
+                            <q-btn
+                                v-else-if='item.isAudio'
+                                flat
+                                dense
+                                round
+                                size='xs'
+                                :icon='$1t.player.value.path === item.path && $1t.player.value.playing ? "mdi-pause" : "mdi-play"'
+                                :color='$1t.player.value.path === item.path ? "primary" : "grey-5"'
+                                style='flex-shrink: 0;'
+                                @click.stop='togglePreviewTrack(item.path)'
+                            />
+                            <q-icon
+                                v-else
+                                name='mdi-file-outline'
+                                color='grey-6'
+                                size='14px'
+                                class='q-mx-xs'
+                                style='flex-shrink: 0;'
+                            />
+                            <span
+                                class='col text-caption ellipsis q-ml-xs'
+                                :class='item.dir ? "text-grey-2 text-weight-medium" : (item.isAudio ? "text-grey-3" : "text-grey-6")'
+                                style='min-width: 0;'
+                            >
+                                {{ item.filename }}
+                                <q-tooltip>{{ item.filename }}{{ item.isAudio ? ` · ${t('edit.dragToTimeline')}` : '' }}</q-tooltip>
+                            </span>
+                            <q-btn
+                                v-if='item.isAudio'
+                                flat
+                                dense
+                                round
+                                size='xs'
+                                icon='mdi-plus'
+                                color='primary'
+                                class='edit-side-add-btn'
+                                @click.stop='addClipFromPath(activeTrackId, item.path)'
+                            >
+                                <q-tooltip>{{ t('edit.addToTrack') }}</q-tooltip>
+                            </q-btn>
+                        </div>
+                    </q-virtual-scroll>
+                </div>
+            </div>
+
+            <!-- Mode 3: Embedded Playlists -->
+            <div v-else class='col column no-wrap edit-side-browser' style='min-height: 0; overflow: hidden;'>
+                <!-- Collapsible Playlist Tree Header -->
+                <div
+                    class='edit-side-nav row items-center justify-between no-wrap q-px-xs q-py-xs clickable'
+                    style='flex-shrink: 0;'
+                    @click='editPlTreeCollapsed = !editPlTreeCollapsed'
+                >
+                    <div class='row items-center no-wrap col' style='min-width: 0;'>
+                        <q-icon :name='editPlTreeCollapsed ? "mdi-chevron-right" : "mdi-chevron-down"' size='15px' color='grey-5' class='q-mr-xs' />
+                        <span class='text-caption text-grey-3 text-weight-medium ellipsis'>
+                            {{ editPlSelectedNode && editPlSelectedNode.kind !== 'folder' ? editPlSelectedNode.name : t('playlists.title') }}
+                        </span>
+                    </div>
+                    <q-btn flat dense round size='xs' icon='mdi-refresh' color='grey-5' @click.stop='$1t.playlists.loadTree()'>
+                        <q-tooltip>{{ t('exp.refresh') }}</q-tooltip>
+                    </q-btn>
+                </div>
+
+                <!-- Playlist Tree -->
+                <div v-if='!editPlTreeCollapsed' class='edit-side-pl-tree edit-tracks-scroll q-px-xs q-py-xs'>
+                    <div v-if='playlistState.loadingTree && editPlFlatTree.length === 0' class='row flex-center q-pa-sm'>
+                        <q-spinner color='primary' size='18px' />
+                    </div>
+                    <div v-else-if='editPlFlatTree.length === 0' class='text-caption text-grey-6 q-pa-sm text-center'>
+                        {{ t('playlists.emptyTree') }}
+                    </div>
+                    <div
+                        v-for='item in editPlFlatTree'
+                        :key='item.node.nodeId'
+                        class='edit-side-item row items-center no-wrap clickable rounded-borders q-pr-xs'
+                        :class='{ "edit-side-item-active": playlistState.selectedNodeId === item.node.nodeId }'
+                        :style='{ paddingLeft: `${4 + item.depth * 12}px` }'
+                        @click='onSelectEditPlaylistNode(item.node)'
+                    >
+                        <q-icon
+                            v-if='item.node.kind === "folder"'
+                            :name='editPlExpandedFolders[item.node.nodeId] !== false ? "mdi-chevron-down" : "mdi-chevron-right"'
+                            size='14px'
+                            color='grey-5'
+                            class='q-mr-xs'
+                        />
+                        <q-icon
+                            :name='item.node.kind === "folder" ? "mdi-folder-open" : (item.node.kind === "smart" ? "mdi-auto-fix" : "mdi-playlist-music")'
+                            size='14px'
+                            :style='item.node.color ? { color: item.node.color } : {}'
+                            :color='item.node.color ? undefined : (item.node.kind === "smart" ? "amber-5" : item.node.kind === "folder" ? "grey-4" : "primary")'
+                            class='q-mr-xs'
+                            style='flex-shrink: 0;'
+                        />
+                        <span class='col text-caption text-grey-3 ellipsis' style='min-width: 0;'>{{ item.node.name }}</span>
+                        <span v-if='item.node.kind === "playlist" && item.node.itemCount != null' class='text-caption text-grey-6 monospace q-ml-xs' style='font-size: 10px;'>
+                            {{ item.node.itemCount }}
+                        </span>
+                    </div>
+                </div>
+
+                <!-- Selected Playlist Tracks -->
+                <div class='col column no-wrap' style='min-height: 0; border-top: 1px solid rgba(255,255,255,0.08);'>
+                    <template v-if='!editPlSelectedNode || editPlSelectedNode.kind === "folder"'>
+                        <div class='col column flex-center q-pa-md text-center text-caption text-grey-6'>
+                            <q-icon name='mdi-playlist-music-outline' size='28px' color='grey-7' class='q-mb-xs' />
+                            <span>{{ t('edit.selectPlaylistHint') }}</span>
+                        </div>
+                    </template>
+                    <template v-else>
+                        <div class='q-pa-xs' style='flex-shrink: 0;'>
+                            <q-input
+                                v-model='editPlFilter'
+                                dense
+                                filled
+                                clearable
+                                :placeholder='t("playlists.filterPlaceholder")'
+                                class='edit-side-filter'
+                            >
+                                <template #prepend><q-icon name='mdi-magnify' size='14px' color='grey-5' /></template>
+                            </q-input>
+                        </div>
+                        <div class='col relative-position overflow-hidden'>
+                            <div v-if='playlistState.loadingTracks' class='row flex-center q-pa-lg'>
+                                <q-spinner color='primary' size='24px' />
+                            </div>
+                            <div v-else-if='editPlFilteredTracks.length === 0' class='q-pa-md text-center text-caption text-grey-6'>
+                                {{ t('playlists.noTracks') }}
+                            </div>
+                            <q-virtual-scroll
+                                v-else
+                                class='full-height edit-tracks-scroll'
+                                :items='editPlFilteredTracks'
+                                :virtual-scroll-item-size='38'
+                                v-slot='{ item: track }'
+                            >
+                                <div
+                                    :key='track.itemId'
+                                    class='edit-side-pl-track row items-center no-wrap q-px-xs'
+                                    :class='{ "edit-side-draggable": track.available, "edit-side-track-missing": !track.available }'
+                                    @mousedown.left='track.available && startExternalTrackDrag(track.path, track.title || track.filename, $event)'
+                                    @dblclick='track.available && addClipFromPath(activeTrackId, track.path)'
+                                >
+                                    <q-btn
+                                        flat
+                                        dense
+                                        round
+                                        size='xs'
+                                        :icon='$1t.player.value.path === track.path && $1t.player.value.playing ? "mdi-pause" : "mdi-play"'
+                                        :color='$1t.player.value.path === track.path ? "primary" : "grey-5"'
+                                        :disable='!track.available'
+                                        style='flex-shrink: 0;'
+                                        @click.stop='track.available && togglePreviewTrack(track.path)'
+                                    />
+                                    <div class='col column no-wrap q-ml-xs' style='min-width: 0;'>
+                                        <span class='text-caption text-grey-2 ellipsis' style='line-height: 15px;'>
+                                            {{ track.title || track.filename }}
+                                        </span>
+                                        <span class='text-caption text-grey-5 ellipsis' style='font-size: 10px; line-height: 13px;'>
+                                            {{ [track.artist, track.bpm ? `${Math.round(track.bpm)} BPM` : '', track.key || ''].filter(Boolean).join(' · ') || track.filename }}
+                                        </span>
+                                        <q-tooltip>
+                                            {{ track.title || track.filename }}{{ track.artist ? ` — ${track.artist}` : '' }}
+                                            · {{ track.available ? t('edit.dragToTimeline') : t('playlists.missingFile') }}
+                                        </q-tooltip>
+                                    </div>
+                                    <q-btn
+                                        flat
+                                        dense
+                                        round
+                                        size='xs'
+                                        icon='mdi-plus'
+                                        color='primary'
+                                        :disable='!track.available'
+                                        class='edit-side-add-btn'
+                                        @click.stop='track.available && addClipFromPath(activeTrackId, track.path)'
+                                    >
+                                        <q-tooltip>{{ t('edit.addToTrack') }}</q-tooltip>
+                                    </q-btn>
+                                </div>
+                            </q-virtual-scroll>
+                        </div>
+                    </template>
+                </div>
+            </div>
         </div>
 
+        <!-- Mouse Resizer Handle -->
+        <div
+            class='edit-panel-resizer'
+            :class='{ "edit-panel-resizer-active": resizingLeftPanel }'
+            :title='t("edit.resizePanelTip")'
+            @mousedown.prevent='startLeftPanelResize'
+            @dblclick='resetLeftPanelWidth'
+        ></div>
+
         <!-- Timeline Canvas Area + Vertical & Horizontal Scrollbars -->
-        <div class='col column no-wrap'>
-            <div class='col row no-wrap' style='min-height: 0;'>
-                <div class='col relative-position' ref='canvasWrap'>
+        <div class='col column no-wrap' style='min-width: 0; overflow: hidden;'>
+            <div class='col row no-wrap' style='min-height: 0; min-width: 0;'>
+                <div class='col relative-position' ref='canvasWrap' style='min-width: 0; overflow: hidden;'>
                     <canvas
                         ref='canvasRef'
                         class='edit-canvas'
@@ -560,18 +1038,35 @@
                         </div>
                     </q-menu>
                 </q-btn>
-                <span class='text-caption text-weight-medium text-white ellipsis' style='width: 120px;'>
+                <span
+                    class='text-caption text-weight-medium text-white ellipsis cursor-pointer'
+                    style='width: 120px;'
+                    @dblclick.stop='selectedClip && renameClip(selectedClip)'
+                >
                     {{ clipModel.name }}
+                    <q-tooltip v-if='selectedClip'>{{ clipModel.name }} — {{ t('edit.renameClip') }}</q-tooltip>
                 </span>
+                <q-btn
+                    dense
+                    flat
+                    round
+                    size='xs'
+                    icon='mdi-pencil-outline'
+                    color='grey-5'
+                    :disable='!selectedClip'
+                    @click.stop='selectedClip && renameClip(selectedClip)'
+                >
+                    <q-tooltip>{{ t('edit.renameClip') }}</q-tooltip>
+                </q-btn>
             </div>
 
             <!-- Timing & Trim Pill -->
             <div class='row items-center no-wrap dj-pill-group' style='gap: 4px; padding: 2px 6px;'>
-                <q-input v-model.number='clipModel.timelineStart' type='number' step='0.1' min='0' dense filled :label='t("edit.pos")' :disable='!selectedClip' style='width: 70px;' @update:model-value='draw' />
-                <q-input v-model.number='clipModel.trimStart' type='number' step='0.05' min='0' dense filled :label='t("edit.in")' :disable='!selectedClip' style='width: 68px;' @update:model-value='clampSelectedClip(); draw()' />
-                <q-input v-model.number='clipModel.trimEnd' type='number' step='0.05' min='0.05' dense filled :label='t("edit.out")' :disable='!selectedClip' style='width: 68px;' @update:model-value='clampSelectedClip(); draw()' />
-                <q-input v-model.number='clipModel.fadeIn' type='number' step='0.1' min='0' dense filled :label='t("edit.fadeIn")' :disable='!selectedClip' style='width: 66px;' @update:model-value='clampSelectedClip(); draw()' />
-                <q-input v-model.number='clipModel.fadeOut' type='number' step='0.1' min='0' dense filled :label='t("edit.fadeOut")' :disable='!selectedClip' style='width: 66px;' @update:model-value='clampSelectedClip(); draw()' />
+                <q-input v-model.number='clipModel.timelineStart' type='number' step='0.1' min='0' dense filled :label='t("edit.pos")' :disable='!selectedClip' style='width: 78px;' @update:model-value='draw' />
+                <q-input v-model.number='clipModel.trimStart' type='number' step='0.05' min='0' dense filled :label='t("edit.in")' :disable='!selectedClip' style='width: 78px;' @update:model-value='clampSelectedClip(); draw()' />
+                <q-input v-model.number='clipModel.trimEnd' type='number' step='0.05' min='0.05' dense filled :label='t("edit.out")' :disable='!selectedClip' style='width: 78px;' @update:model-value='clampSelectedClip(); draw()' />
+                <q-input v-model.number='clipModel.fadeIn' type='number' step='0.1' min='0' dense filled :label='t("edit.fadeIn")' :disable='!selectedClip' style='width: 78px;' @update:model-value='clampSelectedClip(); draw()' />
+                <q-input v-model.number='clipModel.fadeOut' type='number' step='0.1' min='0' dense filled :label='t("edit.fadeOut")' :disable='!selectedClip' style='width: 78px;' @update:model-value='clampSelectedClip(); draw()' />
             </div>
 
             <!-- Gain Pill -->
@@ -833,19 +1328,39 @@
             </q-card-actions>
         </q-card>
     </q-dialog>
+
+    <!-- Floating Drag Ghost from Explorer / Playlists -->
+    <div
+        v-if='externalDrag?.active'
+        class='edit-ext-drag-ghost row items-center no-wrap q-px-sm q-py-xs rounded-borders text-caption text-white'
+        :style='{ left: `${externalDrag.clientX + 12}px`, top: `${externalDrag.clientY + 12}px` }'
+    >
+        <q-icon name='mdi-music-note' size='14px' color='primary' class='q-mr-xs' />
+        <span class='ellipsis' style='max-width: 220px;'>{{ externalDrag.name }}</span>
+        <span v-if='externalDrag.overCanvas' class='q-ml-xs text-primary monospace' style='font-size: 11px;'>
+            → {{ tracks[externalDrag.targetTrackIdx]?.name || t('edit.newTrackDrop') }} · {{ fmtTime(externalDrag.targetSec) }}
+        </span>
+    </div>
 </div>
 </template>
 
 <script lang='ts' setup>
-import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
+import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue';
 import { useQuasar } from 'quasar';
 import { get1t } from '../scripts/onetagger';
 import { httpUrl } from '../scripts/utils';
-import { useI18n } from '../scripts/i18n';
+import { ensureHealthyAudioContext, watchAudioClock } from '../scripts/audioRecovery';
+import { translateError, useI18n } from '../scripts/i18n';
 import { keyColor } from '../scripts/quicktag';
 import { semitonesBetweenCamelot, transposeCamelot } from '../scripts/camelot';
 import { detectBpmFromBuffer } from '../scripts/bpm';
 import CamelotWheelMenu from '../components/CamelotWheelMenu.vue';
+import { explorerState, getActiveTab, type ExplorerEntry } from '../scripts/explorer';
+import { playlistState, type PlaylistNode, type PlaylistTrackItem } from '../scripts/playlists';
+import {
+    stemsState, stemMeta, fetchStemModels, startStemsSeparation, cancelStemsJob,
+    onStemsDone, onStemsError, stageLabelKey, formatModelSize, type StemFile
+} from '../scripts/stems';
 
 const $1t = get1t();
 const { t } = useI18n();
@@ -1018,6 +1533,8 @@ function redo() {
 
 const bufferCache = new Map<string, AudioBuffer>();
 let audioCtx: AudioContext | undefined;
+let audioCtxEpoch = 0;
+let cancelClockWatch: (() => void) | null = null;
 let activeSources: AudioBufferSourceNode[] = [];
 const trackMixNodes = new Map<string, { gain: GainNode; pan: StereoPannerNode }>();
 let rafId: number | undefined;
@@ -1030,12 +1547,38 @@ const loop = ref(false);
 const metronome = ref(false);
 const playheadSec = ref(0);
 const markerSec = ref(0);
+let playFromPlayheadOnce = false;
 let playStartCtxTime = 0;
 let playStartTimelineSec = 0;
 let lastMetronomeBeat = -1;
 let metroNodes: AudioNode[] = [];
 
 const bpm = ref(120);
+const tapPulse = ref(false);
+let tapTimes: number[] = [];
+let tapPulseTimer: number | undefined;
+
+function tapBpm(e: PointerEvent) {
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
+    tapPulse.value = true;
+    if (tapPulseTimer) window.clearTimeout(tapPulseTimer);
+    tapPulseTimer = window.setTimeout(() => {
+        tapPulse.value = false;
+    }, 140);
+
+    const now = performance.now();
+    if (tapTimes.length > 0 && now - tapTimes[tapTimes.length - 1] > 2000) {
+        tapTimes = [];
+    }
+    tapTimes.push(now);
+    if (tapTimes.length > 8) tapTimes.shift();
+
+    if (tapTimes.length >= 2) {
+        const avgMs = (tapTimes[tapTimes.length - 1] - tapTimes[0]) / (tapTimes.length - 1);
+        const nextBpm = Math.max(20, Math.min(300, Math.round(60000 / avgMs)));
+        bpm.value = nextBpm;
+    }
+}
 const snapToGrid = ref(true);
 const gridDiv = ref(1);
 const exportFormat = ref('wav');
@@ -1063,6 +1606,101 @@ let pendingQuickTagPath: string | undefined;
 let autoSaveTimer: number | undefined;
 let suppressAutoSave = false;
 const importWaiters = new Map<string, ((finalPath: string) => void)[]>();
+const editStemsJobId = ref<string | null>(null);
+const editStemsJob = computed(() => editStemsJobId.value ? stemsState.value.jobs[editStemsJobId.value] : undefined);
+const editStemsProgressLabel = computed(() => {
+    const job = editStemsJob.value;
+    if (!job) return '';
+    let label = t(stageLabelKey(job.stage));
+    if (job.stage === 'downloading' && job.totalBytes > 0) {
+        label += ` ${Math.round(job.progress * 100)}% (${formatModelSize(job.downloadedBytes)} / ${formatModelSize(job.totalBytes)})`;
+    } else if (job.stage === 'separating') {
+        label += ` ${Math.round(job.progress * 100)}%`;
+    }
+    return label;
+});
+let offEditStemsListeners: Array<() => void> = [];
+
+const canRunEditStems = computed(() => selectedClipIds.value.length === 1 && !!selectedClip.value && !editStemsJob.value?.running);
+
+function startEditStems(modelId: string) {
+    if (!canRunEditStems.value || !selectedClip.value) return;
+    editStemsJobId.value = startStemsSeparation({
+        path: selectedClip.value.path,
+        modelId,
+        context: 'edit',
+        clipId: selectedClip.value.id,
+    });
+}
+
+function cancelEditStems() {
+    if (editStemsJobId.value) cancelStemsJob(editStemsJobId.value);
+}
+
+async function applyEditStems(clipId: string | undefined, stems: StemFile[]) {
+    const src = clips.value.find(c => c.id === clipId);
+    if (!src || stems.length === 0) return;
+    const srcTrackIdx = tracks.value.findIndex(tr => tr.id === src.trackId);
+
+    decodingCount.value += 1;
+    try {
+        const prepared: Array<{ stem: StemFile; resolvedPath: string; buf: AudioBuffer }> = [];
+        for (const stem of stems) {
+            const resolvedPath = currentProjectId.value && currentProjectCopyAudio.value
+                ? await importAudioForProject(stem.path)
+                : stem.path;
+            const buf = await decodePath(resolvedPath);
+            prepared.push({ stem, resolvedPath, buf });
+        }
+
+        pushHistory();
+        if (srcTrackIdx >= 0) {
+            tracks.value[srcTrackIdx].muted = true;
+        }
+        const baseName = src.name.replace(/\.[^/.]+$/, '');
+        let insertAt = srcTrackIdx >= 0 ? srcTrackIdx + 1 : tracks.value.length;
+
+        for (const item of prepared) {
+            const meta = stemMeta(item.stem.name);
+            const tr: DawTrack = {
+                id: uid('tr'),
+                name: `${baseName} · ${meta.label}`,
+                color: meta.color,
+                muted: false,
+                solo: false,
+                volumeDb: 0,
+                pan: 0,
+            };
+            tracks.value.splice(insertAt, 0, tr);
+            insertAt += 1;
+
+            const dur = item.buf.duration;
+            const trimStart = Math.min(src.trimStart, Math.max(0, dur - 0.05));
+            const trimEnd = Math.max(trimStart + 0.05, Math.min(src.trimEnd, dur));
+            const stemClip: DawClip = {
+                ...src,
+                id: uid('clip'),
+                trackId: tr.id,
+                path: item.resolvedPath,
+                name: `${baseName} [${meta.label}]`,
+                duration: dur,
+                trimStart,
+                trimEnd,
+                color: meta.color,
+            };
+            clips.value.push(stemClip);
+        }
+
+        draw();
+        restartIfPlaying();
+        scheduleAutoSave();
+        $q.notify({ message: t('stems.editDone'), color: 'positive', textColor: 'black', position: 'top-right', timeout: 2500 });
+    } catch (e: any) {
+        $q.notify({ message: t('stems.loadFailed', { error: e?.message || String(e) }), color: 'negative', position: 'top-right' });
+    } finally {
+        decodingCount.value = Math.max(0, decodingCount.value - 1);
+    }
+}
 const stretchCache = new Map<string, AudioBuffer>();
 let reverbIr: AudioBuffer | undefined;
 let fxNodes: AudioNode[] = [];
@@ -1076,6 +1714,381 @@ const hscrollTrack = ref<HTMLDivElement | null>(null);
 const vscrollTrack = ref<HTMLDivElement | null>(null);
 const trackScrollRef = ref<HTMLDivElement | null>(null);
 const scrollY = ref(0);
+
+// Resizable Left Sidebar & Track / Explorer / Playlists Switcher
+const MIN_LEFT_PANEL_W = 200;
+const MAX_LEFT_PANEL_W = 560;
+const DEFAULT_LEFT_PANEL_W = 240;
+const LEFT_PANEL_WIDTH_KEY = 'waxlab_edit_left_panel_width';
+
+function loadLeftPanelWidth(): number {
+    try {
+        const raw = localStorage.getItem(LEFT_PANEL_WIDTH_KEY);
+        if (raw) {
+            const val = Number(raw);
+            if (Number.isFinite(val)) {
+                return Math.max(MIN_LEFT_PANEL_W, Math.min(MAX_LEFT_PANEL_W, Math.round(val)));
+            }
+        }
+    } catch (_) {}
+    return DEFAULT_LEFT_PANEL_W;
+}
+
+const leftPanelWidth = ref<number>(loadLeftPanelWidth());
+const resizingLeftPanel = ref(false);
+const leftPanelMode = ref<'tracks' | 'explorer' | 'playlists'>('tracks');
+
+function formatTrackDisplayName(name: string): string {
+    const maxChars = Math.max(8, Math.floor((leftPanelWidth.value - 126) / 7.5));
+    if (name.length <= maxChars) return name;
+    return `${name.slice(0, Math.max(1, maxChars - 1)).trimEnd()}…`;
+}
+
+let leftResizeCleanup: (() => void) | null = null;
+function startLeftPanelResize(e: MouseEvent) {
+    if (e.button !== 0) return;
+    leftResizeCleanup?.();
+    const startX = e.clientX;
+    const startW = leftPanelWidth.value;
+    resizingLeftPanel.value = true;
+    document.body.style.cursor = 'col-resize';
+
+    const onMove = (ev: MouseEvent) => {
+        const nextW = Math.max(MIN_LEFT_PANEL_W, Math.min(MAX_LEFT_PANEL_W, Math.round(startW + (ev.clientX - startX))));
+        if (nextW !== leftPanelWidth.value) {
+            leftPanelWidth.value = nextW;
+            requestAnimationFrame(() => draw());
+        }
+    };
+    const cleanup = () => {
+        window.removeEventListener('mousemove', onMove, true);
+        window.removeEventListener('mouseup', onUp, true);
+        window.removeEventListener('blur', onUp);
+        resizingLeftPanel.value = false;
+        document.body.style.cursor = '';
+        leftResizeCleanup = null;
+    };
+    const onUp = () => {
+        cleanup();
+        try {
+            localStorage.setItem(LEFT_PANEL_WIDTH_KEY, String(leftPanelWidth.value));
+        } catch (_) {}
+        draw();
+    };
+    leftResizeCleanup = cleanup;
+    window.addEventListener('mousemove', onMove, true);
+    window.addEventListener('mouseup', onUp, true);
+    window.addEventListener('blur', onUp);
+}
+
+function resetLeftPanelWidth() {
+    leftPanelWidth.value = DEFAULT_LEFT_PANEL_W;
+    try {
+        localStorage.setItem(LEFT_PANEL_WIDTH_KEY, String(DEFAULT_LEFT_PANEL_W));
+    } catch (_) {}
+    nextTick(() => draw());
+}
+
+function setLeftPanelMode(mode: 'tracks' | 'explorer' | 'playlists') {
+    leftPanelMode.value = mode;
+    if (mode === 'tracks') {
+        nextTick(() => {
+            if (trackScrollRef.value) {
+                trackScrollRef.value.scrollTop = scrollY.value;
+            }
+            draw();
+        });
+        return;
+    }
+    if (mode === 'explorer') {
+        if (explorerState.value.externalStorages.length === 0) {
+            $1t.send('externalStorages');
+        }
+        draw();
+        return;
+    }
+    if (playlistState.value.nodes.length === 0) {
+        $1t.playlists.loadTree();
+    }
+    draw();
+}
+
+function filenameOf(p: string): string {
+    return p.split(/[/\\]/).filter(Boolean).pop() || p;
+}
+
+function togglePreviewTrack(path: string) {
+    if ($1t.player.value.path === path) {
+        if ($1t.player.value.playing) $1t.player.value.pause();
+        else $1t.player.value.play();
+        return;
+    }
+    $1t.player.value.loadTrack(path);
+    $1t.player.value.play();
+}
+
+// Embedded Explorer state
+const editExpTab = computed(() => getActiveTab('left'));
+const editSystemDirs = computed(() => $1t.info.value.systemDirs || {});
+const editStreamDownloadDir = computed(() => ($1t.settings.value.streamDownloadDir || '').trim() || editSystemDirs.value.downloads || '');
+const editExpFavorites = computed<string[]>(() =>
+    Array.isArray($1t.settings.value.quickTag.favoriteFolders) ? $1t.settings.value.quickTag.favoriteFolders : []
+);
+const editExpAudioOnly = ref(true);
+const editExpFilter = ref('');
+const editExpShowSaved = ref(false);
+
+const editExpHeaderLabel = computed(() => {
+    if (editExpShowSaved.value) return t('explorer.savedTracks');
+    if (!editExpTab.value.path) return t('exp.homePlaces');
+    return editExpTab.value.title || filenameOf(editExpTab.value.path);
+});
+
+const editExpFilteredSavedTracks = computed<string[]>(() => {
+    const list: string[] = Array.isArray($1t.settings.value.savedTracks) ? $1t.settings.value.savedTracks : [];
+    const q = editExpFilter.value.trim().toLowerCase();
+    if (!q) return list;
+    return list.filter(p => filenameOf(p).toLowerCase().includes(q) || p.toLowerCase().includes(q));
+});
+
+const editExpEntries = computed<ExplorerEntry[]>(() => {
+    const q = editExpFilter.value.trim().toLowerCase();
+    const list = editExpTab.value.entries.filter(entry => {
+        if (!entry.dir && editExpAudioOnly.value && !entry.isAudio) return false;
+        if (q && !entry.filename.toLowerCase().includes(q)) return false;
+        return true;
+    });
+    return [...list].sort((a, b) => {
+        if (a.dir !== b.dir) return a.dir ? -1 : 1;
+        return a.filename.localeCompare(b.filename, undefined, { sensitivity: 'base' });
+    });
+});
+
+function editExpOpenDir(path?: string) {
+    if (!path) return;
+    editExpShowSaved.value = false;
+    editExpFilter.value = '';
+    $1t.explorer.openInActiveTab('left', path);
+}
+
+function editExpGoBack() {
+    if (editExpShowSaved.value) {
+        editExpShowSaved.value = false;
+        editExpFilter.value = '';
+        return;
+    }
+    $1t.explorer.goBack('left');
+}
+
+function editExpGoHome() {
+    editExpShowSaved.value = false;
+    editExpFilter.value = '';
+    editExpTab.value.path = '';
+    editExpTab.value.title = 'Explorer';
+    editExpTab.value.entries = [];
+    editExpTab.value.selected = [];
+}
+
+function editExpRefresh() {
+    if (editExpShowSaved.value) return;
+    $1t.explorer.refreshTab('left');
+}
+
+// Embedded Playlists state
+const editPlTreeCollapsed = ref(false);
+const editPlExpandedFolders = ref<Record<string, boolean>>({});
+const editPlFilter = ref('');
+
+const editPlFlatTree = computed(() => {
+    const byParent = new Map<string, PlaylistNode[]>();
+    for (const node of playlistState.value.nodes) {
+        const key = node.parentId || '';
+        if (!byParent.has(key)) byParent.set(key, []);
+        byParent.get(key)!.push(node);
+    }
+    for (const arr of byParent.values()) {
+        arr.sort((a, b) => a.sortOrder - b.sortOrder || a.name.localeCompare(b.name));
+    }
+    const result: Array<{ node: PlaylistNode; depth: number }> = [];
+    const visit = (parentId: string, depth: number) => {
+        const children = byParent.get(parentId) || [];
+        for (const node of children) {
+            result.push({ node, depth });
+            if (node.kind === 'folder' && editPlExpandedFolders.value[node.nodeId] !== false) {
+                visit(node.nodeId, depth + 1);
+            }
+        }
+    };
+    visit('', 0);
+    return result;
+});
+
+const editPlSelectedNode = computed<PlaylistNode | null>(() => {
+    if (!playlistState.value.selectedNodeId) return null;
+    return playlistState.value.nodes.find(n => n.nodeId === playlistState.value.selectedNodeId) || null;
+});
+
+const editPlFilteredTracks = computed<PlaylistTrackItem[]>(() => {
+    const q = editPlFilter.value.trim().toLowerCase();
+    const list = playlistState.value.tracks;
+    if (!q) return list;
+    return list.filter(tr =>
+        (tr.title && tr.title.toLowerCase().includes(q)) ||
+        (tr.artist && tr.artist.toLowerCase().includes(q)) ||
+        (tr.genre && tr.genre.toLowerCase().includes(q)) ||
+        (tr.key && tr.key.toLowerCase().includes(q)) ||
+        tr.filename.toLowerCase().includes(q)
+    );
+});
+
+function onSelectEditPlaylistNode(node: PlaylistNode) {
+    if (node.kind === 'folder') {
+        const cur = editPlExpandedFolders.value[node.nodeId] !== false;
+        editPlExpandedFolders.value[node.nodeId] = !cur;
+        return;
+    }
+    $1t.playlists.selectNode(node.nodeId);
+}
+
+// External Track Drag-and-Drop onto Edit Timeline
+const externalDrag = ref<{
+    active: boolean;
+    path: string;
+    name: string;
+    clientX: number;
+    clientY: number;
+    overCanvas: boolean;
+    targetTrackIdx: number;
+    targetSec: number;
+} | null>(null);
+
+let externalDragCleanup: (() => void) | null = null;
+
+function startExternalTrackDrag(path: string, name: string, e: MouseEvent) {
+    if (e.button !== 0) return;
+    const targetEl = e.target as HTMLElement | null;
+    if (targetEl?.closest('button, .q-btn, input')) return;
+
+    externalDragCleanup?.();
+    const startX = e.clientX;
+    const startY = e.clientY;
+    let dragging = false;
+    let finished = false;
+
+    const cleanup = () => {
+        window.removeEventListener('mousemove', onMove, true);
+        window.removeEventListener('mouseup', onUp, true);
+        window.removeEventListener('pointerup', onUp, true);
+        window.removeEventListener('keydown', onEsc, true);
+        window.removeEventListener('blur', onCancel);
+        externalDragCleanup = null;
+    };
+
+    const onCancel = () => {
+        if (finished) return;
+        finished = true;
+        cleanup();
+        if (externalDrag.value) {
+            externalDrag.value = null;
+            draw();
+        }
+    };
+
+    const onEsc = (ev: KeyboardEvent) => {
+        if (ev.key === 'Escape') {
+            ev.preventDefault();
+            ev.stopPropagation();
+            onCancel();
+        }
+    };
+
+    const onMove = (ev: MouseEvent) => {
+        if (finished) return;
+        if ((ev.buttons & 1) === 0) {
+            onUp();
+            return;
+        }
+        if (!dragging && Math.hypot(ev.clientX - startX, ev.clientY - startY) < 6) {
+            return;
+        }
+        dragging = true;
+
+        let overCanvas = false;
+        let targetTrackIdx = Math.max(0, tracks.value.findIndex(tr => tr.id === activeTrackId.value));
+        let targetSec = 0;
+
+        const rect = canvasRef.value?.getBoundingClientRect();
+        if (
+            rect &&
+            ev.clientX >= rect.left &&
+            ev.clientX <= rect.right &&
+            ev.clientY >= rect.top &&
+            ev.clientY <= rect.bottom
+        ) {
+            overCanvas = true;
+            const x = ev.clientX - rect.left;
+            const y = ev.clientY - rect.top;
+            const w = Math.max(1, rect.width);
+            targetSec = Math.max(0, snap(secFromX(x, w)));
+            const rawIdx = Math.floor((Math.max(RULER_H, y) - RULER_H + scrollY.value) / TRACK_H);
+            targetTrackIdx = Math.max(0, Math.min(tracks.value.length, rawIdx));
+        }
+
+        externalDrag.value = {
+            active: true,
+            path,
+            name,
+            clientX: ev.clientX,
+            clientY: ev.clientY,
+            overCanvas,
+            targetTrackIdx,
+            targetSec,
+        };
+        if (overCanvas) draw();
+    };
+
+    const onUp = () => {
+        if (finished) return;
+        finished = true;
+        cleanup();
+
+        const state = externalDrag.value;
+        externalDrag.value = null;
+        if (dragging && state?.overCanvas) {
+            if (state.targetTrackIdx >= tracks.value.length) {
+                addTrack();
+                addClipFromPath(activeTrackId.value, state.path, state.targetSec);
+            } else {
+                const tr = tracks.value[state.targetTrackIdx];
+                if (tr) {
+                    activeTrackId.value = tr.id;
+                    addClipFromPath(tr.id, state.path, state.targetSec);
+                }
+            }
+        }
+        draw();
+    };
+
+    externalDragCleanup = cleanup;
+    window.addEventListener('mousemove', onMove, true);
+    window.addEventListener('mouseup', onUp, true);
+    window.addEventListener('pointerup', onUp, true);
+    window.addEventListener('keydown', onEsc, true);
+    window.addEventListener('blur', onCancel);
+}
+
+let canvasResizeObserver: ResizeObserver | null = null;
+watch(canvasWrap, (wrap) => {
+    canvasResizeObserver?.disconnect();
+    canvasResizeObserver = null;
+    if (wrap) {
+        canvasResizeObserver = new ResizeObserver(() => {
+            draw();
+        });
+        canvasResizeObserver.observe(wrap);
+        nextTick(() => draw());
+    }
+});
 
 const timelineTotalSec = computed(() => Math.max(60, arrangementEndSec.value * 1.15, viewEnd.value));
 const hscrollThumbStyle = computed(() => {
@@ -1195,6 +2208,7 @@ const arrangementEndSec = computed(() => {
 const hasRange = computed(() => !!rangeSelection.value && (rangeSelection.value.endSec - rangeSelection.value.startSec) > 0.02);
 const canCopyOrCut = computed(() => hasRange.value || !!selectedClip.value);
 const canSplit = computed(() => {
+    if (selectedClipIds.value.length > 1) return false;
     if (hasRange.value) return true;
     const c = selectedClip.value;
     if (!c) return false;
@@ -1202,11 +2216,18 @@ const canSplit = computed(() => {
     return markerSec.value > c.timelineStart + 0.02 && markerSec.value < end - 0.02;
 });
 
-function fmtTime(sec: number) {
+const showHours = computed(() => arrangementEndSec.value >= 3600 || playheadSec.value >= 3600);
+
+function fmtTime(sec: number, forceHours = false) {
     if (!Number.isFinite(sec) || sec < 0) sec = 0;
-    const m = Math.floor(sec / 60);
-    const s = Math.floor(sec % 60);
+    const totalSec = Math.floor(sec);
+    const h = Math.floor(totalSec / 3600);
+    const m = Math.floor((totalSec % 3600) / 60);
+    const s = totalSec % 60;
     const ms = Math.floor((sec % 1) * 1000);
+    if (forceHours || h > 0) {
+        return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}.${String(ms).padStart(3, '0')}`;
+    }
     return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}.${String(ms).padStart(3, '0')}`;
 }
 
@@ -1251,14 +2272,29 @@ function pickFileForTrack(trackId: string) {
     $1t.send('editPickFile');
 }
 
+async function ensureEditCtx(forceRecreate = false): Promise<AudioContext> {
+    const res = await ensureHealthyAudioContext({
+        ctx: audioCtx,
+        lastEpoch: audioCtxEpoch,
+        isPlaying: playing.value,
+        forceRecreate,
+    });
+    audioCtx = res.ctx;
+    audioCtxEpoch = res.epoch;
+    if (res.recreated) {
+        reverbIr = undefined;
+    }
+    return audioCtx;
+}
+
 async function decodePath(path: string): Promise<AudioBuffer> {
     const cached = bufferCache.get(path);
     if (cached) return cached;
-    if (!audioCtx) audioCtx = new AudioContext();
+    const ctx = await ensureEditCtx();
     const res = await fetch(`${httpUrl()}/audio?path=${encodeURIComponent(path)}`);
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     const arr = await res.arrayBuffer();
-    const buf = await audioCtx.decodeAudioData(arr);
+    const buf = await ctx.decodeAudioData(arr);
     bufferCache.set(path, buf);
     return buf;
 }
@@ -1340,11 +2376,7 @@ async function addClipFromPath(trackId: string, path: string, atSec?: number) {
         if (clips.value.length === 0) {
             bpm.value = detectedBpm;
         }
-        const startAt = atSec ?? (() => {
-            const onTrack = clips.value.filter(c => c.trackId === trackId);
-            if (onTrack.length === 0) return 0;
-            return Math.max(...onTrack.map(c => c.timelineStart + clipTimelineDuration(c)));
-        })();
+        const startAt = atSec ?? Math.max(0, markerSec.value);
 
         const clip: DawClip = {
             id: uid('clip'),
@@ -1370,7 +2402,7 @@ async function addClipFromPath(trackId: string, path: string, atSec?: number) {
             draw();
         }
     } catch (e: any) {
-        $q.notify({ message: `Failed loading clip: ${e?.message || e}`, color: 'negative', position: 'top-right' });
+        $q.notify({ message: t('edit.loadClipFailed', { error: translateError(e?.message || e) }), color: 'negative', position: 'top-right' });
     } finally {
         decodingCount.value = Math.max(0, decodingCount.value - 1);
     }
@@ -1481,7 +2513,7 @@ function copySelection() {
         }
         if (copied.length > 0) {
             clipboardClips.value = copied;
-            $q.notify({ message: 'Selection copied', color: 'primary', textColor: 'black', position: 'top-right', timeout: 1200 });
+            $q.notify({ message: t('edit.selectionCopied'), color: 'primary', textColor: 'black', position: 'top-right', timeout: 1200 });
         }
         return;
     }
@@ -1521,7 +2553,7 @@ function copySelection() {
             trackOffset: ti - minTrackIdx,
         };
     });
-    $q.notify({ message: selClips.length > 1 ? `${selClips.length} clips copied` : 'Clip copied', color: 'primary', textColor: 'black', position: 'top-right', timeout: 1200 });
+    $q.notify({ message: selClips.length > 1 ? t('edit.clipsCopied', { count: selClips.length }) : t('edit.clipCopied'), color: 'primary', textColor: 'black', position: 'top-right', timeout: 1200 });
 }
 
 function cutSelection() {
@@ -1551,6 +2583,7 @@ function pasteClipboard() {
     if (newIds.length > 0) selectedClipIds.value = newIds;
     if (arrangementEndSec.value > viewEnd.value) zoomFit();
     else draw();
+    restartIfPlaying();
 }
 
 function deleteSelectionOrClip() {
@@ -1625,7 +2658,7 @@ function toggleSolo(tr: DawTrack) {
 
 function renameTrack(tr: DawTrack) {
     $q.dialog({
-        title: 'Track Name',
+        title: t('edit.trackNameTitle'),
         color: 'primary',
         prompt: { model: tr.name, type: 'text', color: 'primary' },
         cancel: { color: 'grey-4', flat: true },
@@ -1635,6 +2668,22 @@ function renameTrack(tr: DawTrack) {
         pushHistory();
         tr.name = clean;
         draw();
+    });
+}
+
+function renameClip(c: DawClip) {
+    $q.dialog({
+        title: t('edit.renameClip'),
+        color: 'primary',
+        prompt: { model: c.name, type: 'text', color: 'primary' },
+        cancel: { color: 'grey-4', flat: true },
+    }).onOk((name: string) => {
+        const clean = (name || '').trim();
+        if (!clean || clean === c.name) return;
+        pushHistory();
+        c.name = clean;
+        draw();
+        scheduleAutoSave();
     });
 }
 
@@ -1667,8 +2716,15 @@ function updateLiveTrackMix() {
 }
 
 function togglePlay() {
-    if (playing.value) pausePlayback();
-    else startPlayback();
+    if (playing.value) {
+        pausePlayback();
+    } else {
+        if (!playFromPlayheadOnce) {
+            playheadSec.value = markerSec.value;
+        }
+        playFromPlayheadOnce = false;
+        startPlayback();
+    }
 }
 
 function hasClipFx(c: DawClip): boolean {
@@ -1883,13 +2939,13 @@ async function decodeStretchedPath(path: string, ratio: number, semitones = 0): 
     if (existing) return existing;
 
     const p = (async () => {
-        if (!audioCtx) audioCtx = new AudioContext();
+        const ctx = await ensureEditCtx();
         decodingCount.value += 1;
         try {
             const res = await fetch(`${httpUrl()}/audio_stretch?path=${encodeURIComponent(path)}&ratio=${ratio.toFixed(5)}&semitones=${semitones}`);
             if (!res.ok) throw new Error(`HTTP ${res.status}`);
             const arr = await res.arrayBuffer();
-            const buf = await audioCtx.decodeAudioData(arr);
+            const buf = await ctx.decodeAudioData(arr);
             if (stretchCache.size > 16) {
                 const firstKey = stretchCache.keys().next().value;
                 if (firstKey) stretchCache.delete(firstKey);
@@ -1905,12 +2961,9 @@ async function decodeStretchedPath(path: string, ratio: number, semitones = 0): 
     return p;
 }
 
-async function startPlayback() {
+async function startPlayback(forceRecreate = false, allowStallRetry = true) {
     if (clips.value.length === 0) return;
-    if (!audioCtx) audioCtx = new AudioContext();
-    if (audioCtx.state === 'suspended') {
-        try { await audioCtx.resume(); } catch {}
-    }
+    await ensureEditCtx(forceRecreate);
     if ($1t.player.value.playing) $1t.player.value.pause();
 
     stopSourcesOnly();
@@ -1923,7 +2976,7 @@ async function startPlayback() {
             playheadSec.value = rs.startSec;
         }
     } else if (playheadSec.value >= endSec - 0.01) {
-        playheadSec.value = markerSec.value < endSec - 0.01 ? markerSec.value : 0;
+        playheadSec.value = 0;
     }
 
     // Ensure all clip buffers (and any pitch-preserved stretched buffers) are ready
@@ -1946,24 +2999,23 @@ async function startPlayback() {
         if (mySeq !== playSessionSeq) return;
     }
 
-    if (audioCtx.state === 'suspended') {
-        try { await audioCtx.resume(); } catch {}
-    }
+    const ctx = await ensureEditCtx();
+    if (mySeq !== playSessionSeq) return;
 
-    const now = audioCtx.currentTime;
+    const now = ctx.currentTime;
     playStartCtxTime = now;
     playStartTimelineSec = playheadSec.value;
     playing.value = true;
 
     for (const tr of tracks.value) {
-        const trGain = audioCtx.createGain();
-        const trPan = audioCtx.createStereoPanner();
+        const trGain = ctx.createGain();
+        const trPan = ctx.createStereoPanner();
         const volDb = Number(tr.volumeDb) || 0;
         const panVal = Math.max(-1, Math.min(1, Number(tr.pan) || 0));
         trGain.gain.setValueAtTime(isTrackAudible(tr) ? Math.pow(10, volDb / 20) : 0, now);
         trPan.pan.setValueAtTime(panVal, now);
         trGain.connect(trPan);
-        trPan.connect(audioCtx.destination);
+        trPan.connect(ctx.destination);
         trackMixNodes.set(tr.id, { gain: trGain, pan: trPan });
 
         const trClips = clips.value.filter(c => c.trackId === tr.id);
@@ -1993,12 +3045,12 @@ async function startPlayback() {
             const rawPlayLen = usingStretched ? playDur : playDur * ratio;
             const playLen = Math.max(0.01, Math.min(buf.duration - bufferOffset, rawPlayLen));
 
-            const src = audioCtx.createBufferSource();
+            const src = ctx.createBufferSource();
             src.buffer = buf;
             if (!usingStretched && Math.abs(ratio - 1) > 0.002) {
                 src.playbackRate.setValueAtTime(ratio, when);
             }
-            const clipGain = audioCtx.createGain();
+            const clipGain = ctx.createGain();
             const baseGain = Math.pow(10, Number(c.gainDb) || 0 ? (Number(c.gainDb) / 20) : 0);
             clipGain.gain.setValueAtTime(baseGain, when);
 
@@ -2021,13 +3073,23 @@ async function startPlayback() {
             }
 
             src.connect(clipGain);
-            connectClipWithFx(audioCtx, buf, c, clipGain, trGain);
+            connectClipWithFx(ctx, buf, c, clipGain, trGain);
             src.start(when, bufferOffset, playLen);
             activeSources.push(src);
         }
     }
 
     tick();
+
+    if (allowStallRetry) {
+        cancelClockWatch = watchAudioClock(
+            ctx,
+            () => mySeq === playSessionSeq && playing.value,
+            () => {
+                startPlayback(true, false);
+            },
+        );
+    }
 }
 
 function pausePlayback() {
@@ -2035,13 +3097,15 @@ function pausePlayback() {
     playheadSec.value = Math.min(arrangementEndSec.value, playStartTimelineSec + (audioCtx.currentTime - playStartCtxTime));
     stopSourcesOnly();
     playing.value = false;
+    playFromPlayheadOnce = false;
     draw();
 }
 
 function stopPlayback() {
     stopSourcesOnly();
     playing.value = false;
-    playheadSec.value = markerSec.value;
+    playFromPlayheadOnce = true;
+    playheadSec.value = 0;
     draw();
 }
 
@@ -2084,6 +3148,8 @@ function scheduleMetronome(curSec: number) {
 
 function stopSourcesOnly() {
     playSessionSeq++;
+    cancelClockWatch?.();
+    cancelClockWatch = null;
     if (rafId) {
         cancelAnimationFrame(rafId);
         rafId = undefined;
@@ -2124,7 +3190,7 @@ function tick() {
         const end = arrangementEndSec.value;
         if (cur >= end && end > 0) {
             if (loop.value) {
-                playheadSec.value = markerSec.value;
+                playheadSec.value = 0;
                 startPlayback();
                 return;
             } else {
@@ -2197,7 +3263,7 @@ function secFromX(x: number, w: number): number {
     return viewStart.value + (x / Math.max(1, w)) * (viewEnd.value - viewStart.value);
 }
 
-type DragMode = 'playhead' | 'pan' | 'select' | 'rangeL' | 'rangeR' | 'marquee' | 'move' | 'trimL' | 'trimR' | 'fadeIn' | 'fadeOut' | null;
+type DragMode = 'playhead' | 'marker' | 'pan' | 'select' | 'rangeL' | 'rangeR' | 'marquee' | 'move' | 'trimL' | 'trimR' | 'fadeIn' | 'fadeOut' | null;
 let dragMode: DragMode = null;
 let dragClip: DawClip | null = null;
 let dragStartSec = 0;
@@ -2283,11 +3349,22 @@ function onCanvasMouseDown(e: MouseEvent) {
     if (y < RULER_H) {
         dragMode = 'playhead';
         playheadSec.value = Math.max(0, secFromX(x, w));
-        if (playing.value) startPlayback();
-        else {
-            markerSec.value = playheadSec.value;
+        if (playing.value) {
+            playFromPlayheadOnce = false;
+            startPlayback();
+        } else {
+            playFromPlayheadOnce = true;
             draw();
         }
+        return;
+    }
+
+    const mx = xFromSec(markerSec.value, w);
+    if (!multiKey && y >= RULER_H && y <= RULER_H + 10 && Math.abs(x - mx) <= 8) {
+        dragMode = 'marker';
+        markerSec.value = Math.max(0, snap(secFromX(x, w)));
+        playFromPlayheadOnce = false;
+        draw();
         return;
     }
 
@@ -2332,7 +3409,7 @@ function onCanvasMouseDown(e: MouseEvent) {
                     endSec: Math.max(dragStartSec, curSnapped),
                 };
                 markerSec.value = rangeSelection.value.startSec;
-                if (!playing.value) playheadSec.value = markerSec.value;
+                playFromPlayheadOnce = false;
                 draw();
                 return;
             }
@@ -2441,13 +3518,20 @@ function onCanvasMouseDown(e: MouseEvent) {
             dragStartSec = snapped;
             rangeSelection.value = { trackId: tr.id, startSec: snapped, endSec: snapped };
             markerSec.value = snapped;
-            if (!playing.value) playheadSec.value = snapped;
+            playFromPlayheadOnce = false;
             draw();
             return;
         }
     }
 
-    // Dragging from outside any clip (empty lane or below tracks) starts a multi-track marquee box
+    // Dragging from outside any clip (empty lane or below tracks) grabs the marker or starts a multi-track marquee box
+    if (!multiKey && Math.abs(x - mx) <= 6) {
+        dragMode = 'marker';
+        markerSec.value = Math.max(0, snap(secFromX(x, w)));
+        playFromPlayheadOnce = false;
+        draw();
+        return;
+    }
     rangeSelection.value = undefined;
     marqueeBaseIds = multiKey ? [...selectedClipIds.value] : [];
     if (!multiKey) selectedClipIds.value = [];
@@ -2480,10 +3564,15 @@ function updateMarqueeSelection(w: number) {
 function onCanvasMouseMove(e: MouseEvent) {
     if (!canvasRef.value) return;
     if (!dragMode) {
+        const rect = canvasRef.value.getBoundingClientRect();
+        const x = e.clientX - rect.left;
+        const y = e.clientY - rect.top;
+        const mx = xFromSec(markerSec.value, rect.width);
+        if (y >= RULER_H && y <= RULER_H + 10 && Math.abs(x - mx) <= 8) {
+            canvasRef.value.style.cursor = 'ew-resize';
+            return;
+        }
         if (rangeSelection.value && rangeSelection.value.endSec > rangeSelection.value.startSec) {
-            const rect = canvasRef.value.getBoundingClientRect();
-            const x = e.clientX - rect.left;
-            const y = e.clientY - rect.top;
             const ti = Math.floor((y - RULER_H + scrollY.value) / TRACK_H);
             const tr = tracks.value[ti];
             if (tr && tr.id === rangeSelection.value.trackId) {
@@ -2522,7 +3611,13 @@ function applyDragAt(clientX: number, clientY: number) {
 
     if (dragMode === 'playhead') {
         playheadSec.value = Math.max(0, curSec);
-        if (!playing.value) markerSec.value = playheadSec.value;
+        draw();
+        return;
+    }
+
+    if (dragMode === 'marker') {
+        markerSec.value = Math.max(0, snap(curSec));
+        playFromPlayheadOnce = false;
         draw();
         return;
     }
@@ -2559,7 +3654,7 @@ function applyDragAt(clientX: number, clientY: number) {
         };
         if (dragMode !== 'select') {
             markerSec.value = rangeSelection.value.startSec;
-            if (!playing.value) playheadSec.value = markerSec.value;
+            playFromPlayheadOnce = false;
         }
         draw();
         return;
@@ -2619,6 +3714,7 @@ function onCanvasMouseUp() {
         selectedClipIds.value = [pendingClickCollapseId];
         draw();
     }
+    const wasMoved = dragMoved;
     pendingClickCollapseId = null;
     dragMoved = false;
     if (dragSnapshot && ['move', 'trimL', 'trimR', 'fadeIn', 'fadeOut'].includes(dragMode ?? '')) {
@@ -2628,6 +3724,10 @@ function onCanvasMouseUp() {
     }
     dragSnapshot = null;
     if (dragMode === 'marquee') {
+        if (!wasMoved && canvasRef.value) {
+            markerSec.value = Math.max(0, snap(secFromX(dragStartX, canvasRef.value.getBoundingClientRect().width)));
+            playFromPlayheadOnce = false;
+        }
         marqueeBox.value = undefined;
         marqueeBaseIds = [];
         draw();
@@ -2636,10 +3736,10 @@ function onCanvasMouseUp() {
             rangeSelection.value = undefined;
         } else {
             markerSec.value = rangeSelection.value.startSec;
-            if (!playing.value) playheadSec.value = markerSec.value;
+            playFromPlayheadOnce = false;
         }
         draw();
-    } else if (dragMode && playing.value) {
+    } else if (dragMode && dragMode !== 'marker' && dragMode !== 'pan' && playing.value) {
         startPlayback();
     }
     dragMode = null;
@@ -2754,9 +3854,9 @@ function draw() {
     }
 
     // Time ruler ticks & labels on bottom half of ruler
-    const timeSteps = [0.5, 1, 2, 5, 10, 15, 30, 60, 120, 300];
+    const timeSteps = [0.5, 1, 2, 5, 10, 15, 30, 60, 120, 300, 600, 900, 1800, 3600];
     const targetTickSec = span / Math.max(4, Math.floor(w / 85));
-    const timeStep = timeSteps.find(s => s >= targetTickSec) ?? 300;
+    const timeStep = timeSteps.find(s => s >= targetTickSec) ?? 3600;
     const firstTick = Math.floor(viewStart.value / timeStep);
     const lastTick = Math.ceil(viewEnd.value / timeStep);
     ctx.fillStyle = '#8e8e8e';
@@ -2770,9 +3870,14 @@ function draw() {
         ctx.moveTo(x, RULER_H - 5);
         ctx.lineTo(x, RULER_H);
         ctx.stroke();
-        const m = Math.floor(t / 60);
-        const s = Math.floor(t % 60);
-        ctx.fillText(`${m}:${String(s).padStart(2, '0')}`, x + 3, 27);
+        const totalSec = Math.floor(t);
+        const h = Math.floor(totalSec / 3600);
+        const m = Math.floor((totalSec % 3600) / 60);
+        const s = totalSec % 60;
+        const label = h > 0
+            ? `${h}:${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`
+            : `${m}:${String(s).padStart(2, '0')}`;
+        ctx.fillText(label, x + 3, 27);
     }
 
     // Clip clips & overlays below the sticky ruler
@@ -2937,6 +4042,61 @@ function draw() {
         }
     }
 
+    // Track lane name pills on bottom edge of timeline when Explorer / Playlists is active in left sidebar
+    if (leftPanelMode.value !== 'tracks') {
+        tracks.value.forEach((tr, ti) => {
+            const y0 = RULER_H + ti * TRACK_H - scrollY.value;
+            if (y0 + TRACK_H < RULER_H || y0 > h) return;
+            const label = formatTrackDisplayName(tr.name);
+            ctx.font = 'bold 11px sans-serif';
+            const tw = Math.min(180, Math.ceil(ctx.measureText(label).width));
+            const pillW = tw + 18;
+            const pillH = 18;
+            const pillY = y0 + TRACK_H - pillH - 4;
+            ctx.fillStyle = 'rgba(18, 19, 22, 0.82)';
+            ctx.fillRect(6, pillY, pillW, pillH);
+            ctx.fillStyle = getTrackVerticalColor(tr);
+            ctx.fillRect(6, pillY, 3, pillH);
+            ctx.fillStyle = '#e5e7eb';
+            ctx.fillText(label, 14, pillY + 13, tw);
+        });
+    }
+
+    // External track drag-and-drop insertion overlay
+    if (externalDrag.value?.active && externalDrag.value.overCanvas) {
+        const ti = externalDrag.value.targetTrackIdx;
+        const y0 = RULER_H + ti * TRACK_H - scrollY.value;
+        const dx = Math.max(0, Math.min(w, xFromSec(externalDrag.value.targetSec, w)));
+        const dropCol = $1t.settings.value.primaryColor || '#00D2BF';
+        ctx.fillStyle = 'rgba(0, 210, 191, 0.14)';
+        ctx.fillRect(0, y0 + 1, w, TRACK_H - 2);
+        ctx.strokeStyle = dropCol;
+        ctx.lineWidth = 1.5;
+        ctx.setLineDash([5, 4]);
+        ctx.strokeRect(1, y0 + 1, w - 2, TRACK_H - 2);
+        ctx.setLineDash([]);
+
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(dx, y0);
+        ctx.lineTo(dx, y0 + TRACK_H);
+        ctx.stroke();
+
+        const targetLabel = `${tracks.value[ti]?.name || t('edit.newTrackDrop')} · ${fmtTime(externalDrag.value.targetSec)}`;
+        ctx.font = 'bold 11px monospace';
+        const pillW = Math.min(240, ctx.measureText(targetLabel).width + 14);
+        const pillX = dx + 8 + pillW > w ? Math.max(4, dx - pillW - 8) : dx + 8;
+        const pillY = Math.max(RULER_H + 4, y0 + 8);
+        ctx.fillStyle = 'rgba(15, 17, 21, 0.92)';
+        ctx.fillRect(pillX, pillY, pillW, 20);
+        ctx.strokeStyle = dropCol;
+        ctx.lineWidth = 1;
+        ctx.strokeRect(pillX, pillY, pillW, 20);
+        ctx.fillStyle = '#ffffff';
+        ctx.fillText(targetLabel, pillX + 7, pillY + 14, pillW - 14);
+        ctx.lineWidth = 1;
+    }
+
     ctx.restore();
 
     // Edit / Marker cursor (Audacity-style)
@@ -3010,7 +4170,7 @@ function exportMixdown() {
         }
     }
     if (active.length === 0) {
-        $q.notify({ message: 'No active clips to export (check Mute/Solo)', color: 'warning', textColor: 'black', position: 'top-right' });
+        $q.notify({ message: t('edit.noActiveClipsExport'), color: 'warning', textColor: 'black', position: 'top-right' });
         return;
     }
     exporting.value = true;
@@ -3414,6 +4574,7 @@ async function applyLoadedProject(proj: any) {
         undoStack.value = [];
         redoStack.value = [];
     }
+    playFromPlayheadOnce = false;
 
     const uniquePaths = Array.from(new Set(clips.value.map(c => c.path)));
     if (uniquePaths.length > 0) {
@@ -3444,7 +4605,7 @@ async function applyLoadedProject(proj: any) {
     if (pendingQuickTagPath) {
         const p = pendingQuickTagPath;
         pendingQuickTagPath = undefined;
-        await addClipFromPath(activeTrackId.value, p, 0);
+        await addClipFromPath(activeTrackId.value, p, markerSec.value);
     }
 }
 
@@ -3459,7 +4620,7 @@ watch([bpm, gridDiv], () => {
 watch(() => $1t.editPath.value, (p) => {
     if (p) {
         if (currentProjectId.value) {
-            addClipFromPath(activeTrackId.value, p, 0);
+            addClipFromPath(activeTrackId.value, p, markerSec.value);
         } else {
             pendingQuickTagPath = p;
         }
@@ -3496,7 +4657,7 @@ onMounted(() => {
             }
         } else if (json.action === 'editKeyAnalyzed') {
             if (json.error && !json.camelot) {
-                $q.notify({ message: `Key analysis failed: ${json.error}`, color: 'warning', textColor: 'black', position: 'top-right', timeout: 3000 });
+                $q.notify({ message: t('edit.keyAnalysisFailed', { error: translateError(json.error) }), color: 'warning', textColor: 'black', position: 'top-right', timeout: 3000 });
             }
             for (const c of clips.value) {
                 if (c.id === json.clipId || (!c.origCamelot && clips.value.find(x => x.id === json.clipId)?.path === c.path)) {
@@ -3508,7 +4669,7 @@ onMounted(() => {
             exporting.value = false;
             if (json.status === 'ok') {
                 $q.notify({
-                    message: `Mixdown exported: ${json.outputPath}`,
+                    message: t('edit.mixdownExported', { path: json.outputPath }),
                     color: 'positive',
                     textColor: 'black',
                     position: 'top-right',
@@ -3517,7 +4678,7 @@ onMounted(() => {
                 if ($1t.settings.value.path) $1t.loadQuickTag();
             } else if (json.status === 'error') {
                 $q.notify({
-                    message: `Export failed: ${json.error}`,
+                    message: t('edit.exportFailed', { error: translateError(json.error) }),
                     color: 'negative',
                     position: 'top-right',
                     timeout: 5000,
@@ -3530,6 +4691,21 @@ onMounted(() => {
     window.addEventListener('resize', draw);
 
     loadProjectFolders();
+    fetchStemModels();
+    offEditStemsListeners = [
+        onStemsDone((job, stems) => {
+            if (job.context !== 'edit') return;
+            if (job.jobId === editStemsJobId.value) editStemsJobId.value = null;
+            applyEditStems(job.clipId, stems);
+        }),
+        onStemsError((job, error, cancelled) => {
+            if (!job || job.context !== 'edit') return;
+            if (job.jobId === editStemsJobId.value) editStemsJobId.value = null;
+            $q.notify(cancelled
+                ? { message: t('stems.cancelled'), color: 'grey-8', position: 'top-right' }
+                : { message: t('stems.error', { error }), color: 'negative', position: 'top-right' });
+        }),
+    ];
     $1t.send('editListProjects');
     if ($1t.editPath.value) {
         pendingQuickTagPath = $1t.editPath.value;
@@ -3542,6 +4718,18 @@ onMounted(() => {
 });
 
 onUnmounted(() => {
+    if (tapPulseTimer) {
+        window.clearTimeout(tapPulseTimer);
+        tapPulseTimer = undefined;
+    }
+    cancelClockWatch?.();
+    cancelClockWatch = null;
+    offEditStemsListeners.forEach(off => off());
+    offEditStemsListeners = [];
+    leftResizeCleanup?.();
+    externalDragCleanup?.();
+    canvasResizeObserver?.disconnect();
+    canvasResizeObserver = null;
     saveEditViewState();
     window.removeEventListener('mousemove', onCanvasMouseMove);
     window.removeEventListener('mouseup', onCanvasMouseUp);
@@ -3573,8 +4761,44 @@ onUnmounted(() => {
     border-radius: 4px;
     font-size: 13px;
     font-variant-numeric: tabular-nums;
-    min-width: 170px;
-    text-align: center;
+    width: 228px;
+    min-width: 228px;
+    flex-shrink: 0;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    white-space: nowrap;
+}
+.edit-lcd.edit-lcd-hours {
+    width: 288px;
+    min-width: 288px;
+}
+.edit-lcd-time {
+    display: inline-block;
+    width: 9ch;
+    text-align: left;
+    flex-shrink: 0;
+}
+.edit-lcd.edit-lcd-hours .edit-lcd-time {
+    width: 12ch;
+}
+.edit-lcd-total {
+    text-align: left;
+}
+.edit-lcd-sep {
+    display: inline-block;
+    padding: 0 3px;
+    flex-shrink: 0;
+}
+.edit-lcd-bar {
+    display: inline-block;
+    width: 5.5ch;
+    margin-left: 8px;
+    text-align: left;
+    flex-shrink: 0;
+}
+.edit-lcd.edit-lcd-hours .edit-lcd-bar {
+    width: 6.5ch;
 }
 .edit-hscroll {
     height: 16px;
@@ -3622,19 +4846,72 @@ onUnmounted(() => {
 }
 .edit-arrangement {
     min-height: 0;
+    min-width: 0;
+    overflow: hidden;
 }
 .edit-track-headers {
-    width: 240px;
+    flex-shrink: 0;
+    overflow: hidden;
+    box-sizing: border-box;
     background: #141518;
     border-right: 1px solid rgba(255, 255, 255, 0.08);
+}
+.edit-tracks-scroll {
+    overflow-y: auto;
+    overflow-x: hidden;
+    min-height: 0;
+    width: 100%;
 }
 .edit-ruler-corner {
     height: 34px;
     background: #121316;
     border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+    overflow: hidden;
+    flex-shrink: 0;
+}
+.edit-mode-strip {
+    height: 24px;
+}
+.edit-mode-btn {
+    height: 22px;
+    padding: 0 5px;
+    border: 1px solid transparent;
+    border-radius: 4px;
+    background: transparent;
+    color: #8f95a3;
+    font-size: 11px;
+    font-weight: 600;
+    cursor: pointer;
+    min-width: 0;
+    transition: background 0.12s ease, color 0.12s ease, border-color 0.12s ease;
+}
+.edit-mode-btn:hover {
+    color: #e5e7eb;
+    background: rgba(255, 255, 255, 0.06);
+}
+.edit-mode-btn-active {
+    color: var(--q-primary);
+    background: rgba(0, 210, 191, 0.12);
+    border-color: rgba(0, 210, 191, 0.35);
+}
+.edit-panel-resizer {
+    width: 5px;
+    flex-shrink: 0;
+    cursor: col-resize;
+    background: transparent;
+    border-right: 1px solid rgba(255, 255, 255, 0.05);
+    transition: background 0.12s ease;
+}
+.edit-panel-resizer:hover,
+.edit-panel-resizer-active {
+    background: rgba(0, 210, 191, 0.38);
 }
 .edit-track-header {
     height: 96px;
+    width: 100%;
+    max-width: 100%;
+    box-sizing: border-box;
+    overflow: hidden;
     border-bottom: 1px solid rgba(255, 255, 255, 0.06);
     background: rgba(255, 255, 255, 0.02);
 }
@@ -3646,6 +4923,77 @@ onUnmounted(() => {
     width: 4px;
     height: 16px;
     border-radius: 2px;
+    flex-shrink: 0;
+}
+.edit-track-name {
+    display: block;
+    flex: 0 1 auto;
+    min-width: 0;
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+.edit-side-browser {
+    background: #141518;
+}
+.edit-side-nav {
+    border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+    background: #121316;
+}
+.edit-side-filter :deep(.q-field__control) {
+    min-height: 28px;
+    height: 28px;
+    font-size: 12px;
+}
+.edit-side-pl-tree {
+    max-height: 38%;
+    flex-shrink: 0;
+}
+.edit-side-item {
+    height: 30px;
+    border-radius: 4px;
+    overflow: hidden;
+}
+.edit-side-item:hover {
+    background: rgba(255, 255, 255, 0.06);
+}
+.edit-side-item-active {
+    background: rgba(0, 210, 191, 0.14);
+    color: #ffffff;
+}
+.edit-side-pl-track {
+    height: 38px;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.04);
+    overflow: hidden;
+}
+.edit-side-pl-track:hover {
+    background: rgba(255, 255, 255, 0.06);
+}
+.edit-side-draggable {
+    cursor: grab;
+}
+.edit-side-draggable:active {
+    cursor: grabbing;
+}
+.edit-side-track-missing {
+    opacity: 0.45;
+}
+.edit-side-add-btn {
+    opacity: 0.55;
+    flex-shrink: 0;
+}
+.edit-side-item:hover .edit-side-add-btn,
+.edit-side-pl-track:hover .edit-side-add-btn {
+    opacity: 1;
+}
+.edit-ext-drag-ghost {
+    position: fixed;
+    z-index: 9999;
+    pointer-events: none;
+    background: rgba(20, 22, 28, 0.94);
+    border: 1px solid rgba(0, 210, 191, 0.55);
+    box-shadow: 0 6px 20px rgba(0, 0, 0, 0.5);
 }
 .edit-clip-color-dot {
     width: 14px;

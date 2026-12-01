@@ -120,14 +120,10 @@
         <div style='max-width: 800px; margin: auto;'>
             <!-- Input folder -->
             <div class='text-subtitle2 text-bold text-primary'>{{ t('loudness.selectFolder') }}</div>
-            <div class='text-subtitle2 q-mb-md text-grey-6'>{{ t('renamer.ioHint') }}</div>
+            <div class='text-subtitle2 q-mb-md text-grey-6'>{{ t('tools.inputExplorerHint') }}</div>
 
-            <div class='row justify-center input' style='max-width: 640px; margin: auto;'>
-                <q-input filled class='col-10' :label='t("loudness.musicFolder")' v-model='config.path' :disable='running'>
-                    <template v-slot:append>
-                        <q-btn round dense flat icon='mdi-open-in-app' class='text-grey-4' @click='$1t.browse("ln", config.path)' :disable='running'></q-btn>
-                    </template>
-                </q-input>
+            <div style='max-width: 760px; margin: auto;'>
+                <ToolInputExplorer v-model='config.path' :disable='running' />
             </div>
 
             <q-separator class='q-mx-auto q-my-lg' style='max-width: 513px;' color='dark' />
@@ -178,23 +174,23 @@
             </div>
 
             <!-- Start -->
-            <div class='q-mt-lg q-pb-md ln-actions'>
+            <div class='row justify-center q-mt-lg'>
                 <q-btn
                     push
-                    size='lg'
                     color='primary'
-                    class='text-weight-bold q-px-xl'
-                    :icon='config.dryRun ? "mdi-waveform" : (changesAudio ? "mdi-volume-high" : "mdi-play")'
-                    :label='config.dryRun ? t("loudness.analyze") : (changesAudio ? t("loudness.startChange") : t("common.start"))'
+                    text-color='black'
+                    icon='mdi-play'
+                    class='q-px-lg text-weight-bold'
+                    :label='t("common.start")'
                     :disable='!config.path || running'
                     @click='confirmStart'
-                ></q-btn>
-                <div class='text-caption text-grey-6 q-mt-sm'>
-                    <span v-if='!config.path'>{{ t('loudness.selectFirst') }}</span>
-                    <span v-else-if='config.dryRun'>{{ t('loudness.actionDryRun') }}</span>
-                    <span v-else-if='changesAudio'>{{ t('loudness.actionChange') }}</span>
-                    <span v-else>{{ t('loudness.actionTags') }}</span>
-                </div>
+                />
+            </div>
+            <div class='text-caption text-grey-6 q-mt-sm q-pb-md'>
+                <span v-if='!config.path'>{{ t('loudness.selectFirst') }}</span>
+                <span v-else-if='config.dryRun'>{{ t('loudness.actionDryRun') }}</span>
+                <span v-else-if='changesAudio'>{{ t('loudness.actionChange') }}</span>
+                <span v-else>{{ t('loudness.actionTags') }}</span>
             </div>
         </div>
 
@@ -277,6 +273,7 @@ import { useQuasar } from 'quasar';
 import { get1t } from '../scripts/onetagger';
 import { useI18n } from '../scripts/i18n';
 import ToolProfileBar from '../components/ToolProfileBar.vue';
+import ToolInputExplorer from '../components/ToolInputExplorer.vue';
 
 type TrackState = 'analyzed' | 'written' | 'skipped' | 'failed';
 
@@ -541,14 +538,6 @@ onUnmounted(() => {
 </script>
 
 <style lang='scss'>
-.ln-actions {
-    position: sticky;
-    bottom: 0;
-    z-index: 5;
-    padding-top: 16px;
-    background: linear-gradient(to bottom, transparent, #121316 30%);
-}
-
 .ln-progress {
     position: sticky;
     top: 0;

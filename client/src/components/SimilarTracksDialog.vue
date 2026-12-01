@@ -4,7 +4,17 @@
         <!-- Header -->
         <q-card-section class='sim-header row items-center justify-between q-px-md q-py-sm'>
             <div class='row items-center q-gutter-x-sm' style='min-width: 0; flex: 1;'>
-                <q-icon name='mdi-creation' color='primary' size='sm' />
+                <q-btn
+                    round
+                    flat
+                    dense
+                    :color='isPlaying(trackPath || "") ? "primary" : "grey-3"'
+                    :icon='isPlaying(trackPath || "") ? "mdi-pause-circle" : "mdi-play-circle"'
+                    :disable='!trackPath'
+                    @click='trackPath && togglePlay(trackPath)'
+                >
+                    <q-tooltip>{{ isPlaying(trackPath || "") ? 'Pause' : 'Play' }}</q-tooltip>
+                </q-btn>
                 <div style='min-width: 0;'>
                     <div class='text-subtitle1 text-bold text-primary ellipsis'>
                         {{ t('qt.similar.title') }}
@@ -16,7 +26,13 @@
                     </div>
                 </div>
             </div>
-            <q-btn flat round dense icon='mdi-close' color='grey-5' v-close-popup />
+            <div class='row items-center q-gutter-x-xs'>
+                <q-btn v-if='trackPath' flat round dense icon='mdi-playlist-plus' color='grey-4'>
+                    <q-tooltip>{{ t('playlists.addToPlaylist') }}</q-tooltip>
+                    <PlaylistAddMenu anchor="bottom right" self="top right" :close-depth="1" @select='(pid) => $1t.playlists.addTracks(pid, [trackPath!])' />
+                </q-btn>
+                <q-btn flat round dense icon='mdi-close' color='grey-5' v-close-popup />
+            </div>
         </q-card-section>
 
         <!-- Controls bar -->
@@ -170,11 +186,11 @@
                                 round
                                 dense
                                 size='sm'
-                                color='grey-5'
-                                icon='mdi-folder-open-outline'
-                                @click='$1t.send("revealFile", { path: item.path })'
+                                color='primary'
+                                icon='mdi-playlist-plus'
                             >
-                                <q-tooltip>{{ t('qt.ctx.reveal') }}</q-tooltip>
+                                <q-tooltip>{{ t('playlists.addToPlaylist') }}</q-tooltip>
+                                <PlaylistAddMenu anchor="bottom right" self="top right" :close-depth="1" @select='(pid) => $1t.playlists.addTracks(pid, [item.path])' />
                             </q-btn>
                             <q-btn
                                 v-if='$1t.editProjectId.value'
@@ -209,6 +225,7 @@ import { useRouter } from 'vue-router';
 import { get1t } from '../scripts/onetagger';
 import { useI18n } from '../scripts/i18n';
 import { formatBpm } from '../scripts/utils';
+import PlaylistAddMenu from './PlaylistAddMenu.vue';
 
 const props = defineProps<{
     modelValue: boolean;
@@ -265,7 +282,10 @@ function togglePlay(path: string) {
     if (isPlaying(path)) {
         $1t.player.value.pause();
     } else {
-        $1t.player.value.loadTrack(path);
+        if ($1t.player.value.path !== path) {
+            $1t.player.value.loadTrack(path);
+        }
+        $1t.player.value.play();
     }
 }
 

@@ -1,10 +1,14 @@
+#[cfg(feature = "custom-platforms")]
 use std::io::BufWriter;
+#[cfg(feature = "custom-platforms")]
 use std::fs::File;
 use anyhow::Error;
+#[cfg(feature = "custom-platforms")]
 use waxlab_shared::Settings;
 use serde_json::Value;
 
 const MANIFEST_URL: &str = "https://raw.githubusercontent.com/Marekkon5/onetagger-platforms/master/platforms.json";
+#[cfg(feature = "custom-platforms")]
 const DOWNLOAD_URL: &str = "https://github.com/Marekkon5/onetagger-platforms/releases/download/platforms";
 
 /// Fetch custom platforms manifest
@@ -19,6 +23,13 @@ pub async fn fetch_manifest_async() -> Result<Value, Error> {
 }
 
 /// Download and install custom platform
+#[cfg(not(feature = "custom-platforms"))]
+pub fn install_platform(_id: &str, _version: &str, _is_native: bool) -> Result<(), Error> {
+    Err(anyhow!("Custom platforms are disabled in this build"))
+}
+
+/// Download and install custom platform
+#[cfg(feature = "custom-platforms")]
 pub fn install_platform(id: &str, version: &str, is_native: bool) -> Result<(), Error> {
     info!("Installing platform {id}@{version}");
 

@@ -2,10 +2,24 @@
     <div class='selected-bar-thin bg-primary' v-if='selected'></div>
 
     <q-card class='qt-tile-thin row no-wrap items-center' :class='{"qt-tile-thin-selected": selected, "qt-tile-thin-odd": odd}'>
+        <div
+            v-if='orderIndex !== undefined'
+            class='qt-thin-col row items-center no-wrap q-px-xs text-caption text-grey-5'
+            style='width: 46px; flex-shrink: 0;'
+            :class='{ "cursor-grab": canReorder }'
+        >
+            <q-icon v-if='canReorder' name='mdi-drag-vertical' size='13px' class='text-grey-6' />
+            <span class='col text-center monospace' style='font-size: 11px;'>{{ orderIndex + 1 }}</span>
+        </div>
         <template v-for='colId in visibleColumnIds' :key='colId'>
             <!-- Album art, sized to the row -->
             <div v-if='colId == "art"' class='qt-thin-col qt-thin-art row items-center justify-center'>
-                <img :src='art' loading='lazy' class='qt-thin-art-img' @error='(e: Event) => (e.target as HTMLImageElement).src = PLACEHOLDER_IMG'>
+                <div class='qt-thin-art-wrap relative-position cursor-pointer' @mousedown.stop @click.stop='toggleTrackPlay'>
+                    <img :src='art' loading='lazy' class='qt-thin-art-img' @error='(e: Event) => (e.target as HTMLImageElement).src = PLACEHOLDER_IMG'>
+                    <div class='qt-art-play-overlay row items-center justify-center' :class='{ "qt-art-playing": isTrackPlaying }'>
+                        <q-icon :name='isTrackPlaying ? "mdi-pause" : "mdi-play"' size='15px' color='white' />
+                    </div>
+                </div>
             </div>
             <div v-else-if='colId == "title"' class='text-caption text-grey-4 text-weight-medium q-px-sm text-no-wrap ellipsis qt-thin-col qt-thin-title'>{{ track.title }}</div>
             <div v-else-if='colId == "artist"' class='text-caption title-span text-grey-6 text-weight-medium q-px-sm text-no-wrap ellipsis qt-thin-col qt-thin-artist'>{{ track.artists.join(", ") }}</div>
@@ -93,7 +107,9 @@ const $1t = get1t();
 const props = defineProps({
     track: { required: true, type: QTTrack },
     noArtCache: { default: false, type: Boolean },
-    odd: { required: false, type: Boolean, default: false }
+    odd: { required: false, type: Boolean, default: false },
+    orderIndex: { required: false, type: Number, default: undefined },
+    canReorder: { default: false, type: Boolean }
 });
 const visibleColumnIds = computed(() => orderedThinColumnIds($1t.settings.value.quickTag));
 const inputTrack = toRef(props, 'track');
@@ -145,6 +161,20 @@ const art = computed(() => `${httpUrl()}/thumb?path=${encodeURIComponent(track.v
 /// Is track selected
 const selected = computed(() => $1t.quickTag.value.track.isSelected(track.value));
 
+const isTrackPlaying = computed(() => $1t.player.value.playing && $1t.player.value.path === track.value.path);
+
+function toggleTrackPlay() {
+    const path = track.value.path;
+    if (isTrackPlaying.value) {
+        $1t.player.value.pause();
+    } else {
+        if ($1t.player.value.path !== path) {
+            $1t.player.value.loadTrack(path);
+        }
+        $1t.player.value.play();
+    }
+}
+
 </script>
 
 <style lang='scss' scoped>
@@ -172,11 +202,32 @@ const selected = computed(() => $1t.quickTag.value.track.isSelected(track.value)
     border-color: color-mix(in srgb, var(--q-primary) 55%, transparent) !important;
 }
 
+.qt-thin-art-wrap {
+    width: 23px;
+    height: 23px;
+    border-radius: 3px;
+    overflow: hidden;
+}
+
 .qt-thin-art-img {
     width: 23px;
     height: 23px;
     border-radius: 3px;
     object-fit: cover;
+    display: block;
+}
+
+.qt-art-play-overlay {
+    position: absolute;
+    inset: 0;
+    background: rgba(0, 0, 0, 0.55);
+    opacity: 0;
+    transition: opacity 0.12s ease;
+}
+
+.qt-tile-thin:hover .qt-art-play-overlay,
+.qt-art-play-overlay.qt-art-playing {
+    opacity: 1;
 }
 
 .selected-bar-thin {

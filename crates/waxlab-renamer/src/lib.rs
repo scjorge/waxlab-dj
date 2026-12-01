@@ -45,6 +45,9 @@ impl Renamer {
     where
         I: IntoIterator<Item = Result<AudioFileInfo, Error>>
     {
+        if config.template.trim().is_empty() {
+            return Err(anyhow!("Missing template"));
+        }
         let input_path = dunce::canonicalize(&config.path)?;
         if !input_path.exists() {
             return Err(anyhow!("Invalid path!"));
@@ -163,6 +166,7 @@ pub struct RenamerConfig {
     #[serde(default)]
     pub path: PathBuf,
     pub out_dir: Option<PathBuf>,
+    #[serde(default)]
     pub template: String,
     pub copy: bool,
     pub subfolders: bool,
