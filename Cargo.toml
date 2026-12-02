@@ -13,7 +13,8 @@ members = [
     "crates/waxlab-playlist",
     "crates/waxlab-platforms",
     "crates/waxlab-loudness",
-    "crates/waxlab-stream"
+    "crates/waxlab-stream",
+    "crates/waxlab-transfer"
 ]
 
 # Workaround for MacOS

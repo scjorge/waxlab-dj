@@ -14,6 +14,7 @@ const QuickTag = () => import('../views/QuickTag.vue');
 const Edit = () => import('../views/Edit.vue');
 const Explorer = () => import('../views/Explorer.vue');
 const Playlists = () => import('../views/Playlists.vue');
+const Discovery = () => import('../views/Discovery.vue');
 
 const history = createWebHashHistory();
 
@@ -45,6 +46,10 @@ const routes = [
     {
         path: '/playlists',
         component: Playlists
+    },
+    {
+        path: '/discovery',
+        component: Discovery
     },
     {
         path: '/edit',

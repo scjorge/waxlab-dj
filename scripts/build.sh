@@ -4,13 +4,17 @@
 # Usage: scripts/build.sh [all | mac | windows | linux ...] [--version <ver>] [--skip-ui] [--publish]
 #   all (default)        every platform
 #   mac                  native macOS (.app + CLI), must run on a Mac
-#   windows              Windows x86_64 (cross compiled with mingw-w64 in Docker)
-#   linux                Linux x86_64 (built in a linux/amd64 Docker container)
+#   windows              Windows x86_64 (cross compiled to MSVC via cargo-xwin in Docker)
+#   linux                Linux x86_64 (built in an Ubuntu 24.04 linux/amd64 Docker container)
 #   -v, --version <ver>  override build version (e.g. --version 2.0.0)
 #   --skip-ui            don't rebuild the client (only Rust changed)
 #   -p, --publish        tag v<version>, push to GitHub, and publish GitHub Release
 #
 # Windows and Linux need Docker. The builder image (scripts/docker/Dockerfile) is built on first use.
+#
+# Kill worker
+#pkill -f "waxlab-dj --transfer-worker"
+
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
@@ -107,6 +111,9 @@ docker_run() {
         -v "$ROOT":/src \
         -v onetagger-cargo-registry:/usr/local/cargo/registry \
         -v onetagger-cargo-git:/usr/local/cargo/git \
+        -v waxlab-xwin-cache:/usr/local/xwin-cache \
+        -v waxlab-ort-cache:/root/.cache/ort.pyke.io \
+        -e XWIN_ARCH=x86_64 \
         -e CARGO_PROFILE_RELEASE_STRIP=symbols \
         "$IMAGE" "$@"
 }
@@ -118,16 +125,31 @@ docker_cargo() {
 }
 
 build_windows() {
-    echo "==> Building windows (x86_64, mingw-w64)"
-    docker_cargo docker-windows build --release --target x86_64-pc-windows-gnu
-    local bin="$ROOT/target/docker-windows/x86_64-pc-windows-gnu/release"
+    echo "==> Building windows (x86_64, msvc via cargo-xwin)"
+    docker_run bash -c '
+        set -euo pipefail
+        UM_LIB="/usr/local/xwin-cache/xwin/sdk/lib/um/x86_64"
+        if [ ! -d "$UM_LIB" ]; then
+            CARGO_TARGET_DIR="/src/target/docker-windows" cargo xwin check -p waxlab-shared --target x86_64-pc-windows-msvc
+        fi
+        ln -sf directml.lib "$UM_LIB/DirectML.lib"
+        ln -sf pathcch.lib "$UM_LIB/PathCch.lib"
+        CARGO_TARGET_DIR="/src/target/docker-windows" CL="-D_WIN32_WINNT=0x0A00" cargo xwin build --release --target x86_64-pc-windows-msvc
+    '
+    local bin="$ROOT/target/docker-windows/x86_64-pc-windows-msvc/release"
     local dir="$OUT/windows"
     rm -rf "$dir" && mkdir -p "$dir"
     cp "$bin/waxlab-dj.exe" "$dir/WaxLabDJ.exe"
     cp "$bin/waxlab-dj-cli.exe" "$dir/waxlab-dj-cli.exe"
-    # The GUI loads WebView2Loader.dll (not part of Windows), ship the one from webview2-com-sys
-    docker_run sh -c 'cp "$(find /usr/local/cargo/registry/src -path "*/webview2-com-sys-*/x64/WebView2Loader.dll" | sort -V | tail -1)" /src/build/windows/'
-    (cd "$dir" && zip -qr "WaxLabDJ-$VERSION-windows-x86_64.zip" WaxLabDJ.exe waxlab-dj-cli.exe WebView2Loader.dll)
+    # Copy DirectML/ORT runtime DLLs (symlinks resolve inside the container) and WebView2Loader.dll
+    docker_run bash -c '
+        shopt -s nullglob
+        for dll in /src/target/docker-windows/x86_64-pc-windows-msvc/release/DirectML.dll /src/target/docker-windows/x86_64-pc-windows-msvc/release/onnxruntime*.dll; do
+            [ -e "$dll" ] && cp -L "$dll" /src/build/windows/
+        done
+        cp "$(find /usr/local/cargo/registry/src -path "*/webview2-com-sys-*/x64/WebView2Loader.dll" | sort -V | tail -1)" /src/build/windows/
+    '
+    (cd "$dir" && zip -qr "WaxLabDJ-$VERSION-windows-x86_64.zip" *.exe *.dll)
     echo "==> Building Windows installer (NSIS)"
     docker_run makensis -DVERSION="$VERSION" /src/scripts/windows/installer.nsi
 }
@@ -140,7 +162,19 @@ build_linux() {
     rm -rf "$dir" && mkdir -p "$dir"
     cp "$bin/waxlab-dj" "$dir/WaxLabDJ"
     cp "$bin/waxlab-dj-cli" "$dir/waxlab-dj-cli"
-    tar -czf "$dir/WaxLabDJ-$VERSION-linux-x86_64.tar.gz" -C "$dir" WaxLabDJ waxlab-dj-cli
+    # Copy libonnxruntime*.so* inside container where /root/.cache/ort.pyke.io symlinks resolve
+    docker_run bash -c '
+        shopt -s nullglob
+        for so in /src/target/docker-linux/release/libonnxruntime_providers_*.so* /src/target/docker-linux/release/libonnxruntime*.so*; do
+            [ -e "$so" ] && cp -L "$so" /src/build/linux/
+        done
+    '
+    (
+        cd "$dir"
+        shopt -s nullglob
+        local files=(WaxLabDJ waxlab-dj-cli libonnxruntime*.so*)
+        tar -czf "WaxLabDJ-$VERSION-linux-x86_64.tar.gz" "${files[@]}"
+    )
 }
 
 FAILED=()

@@ -5662,6 +5662,7 @@ dependencies = [
  "libc",
  "mio",
  "pin-project-lite",
+ "signal-hook-registry",
  "slab",
  "socket2 0.6.0",
  "tokio-macros",
@@ -6208,13 +6209,16 @@ dependencies = [
 
 [[package]]
 name = "waxlab-dj"
-version = "0.0.1"
+version = "0.0.0"
 dependencies = [
  "anyhow",
+ "block2 0.6.1",
  "clap",
  "log",
  "muda",
  "native-dialog",
+ "objc2-app-kit",
+ "objc2-foundation 0.3.1",
  "serde",
  "tao",
  "urlencoding",
@@ -6226,6 +6230,7 @@ dependencies = [
  "waxlab-shared",
  "waxlab-tag",
  "waxlab-tagger",
+ "waxlab-transfer",
  "waxlab-ui",
  "winres",
  "wry",
@@ -6233,7 +6238,7 @@ dependencies = [
 
 [[package]]
 name = "waxlab-dj-cli"
-version = "0.0.1"
+version = "0.0.0"
 dependencies = [
  "anyhow",
  "clap",
@@ -6335,7 +6340,7 @@ dependencies = [
 
 [[package]]
 name = "waxlab-shared"
-version = "0.0.1"
+version = "0.0.0"
 dependencies = [
  "anyhow",
  "backtrace",
@@ -6404,6 +6409,28 @@ dependencies = [
 ]
 
 [[package]]
+name = "waxlab-transfer"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "chrono",
+ "dunce",
+ "fern",
+ "libc",
+ "log",
+ "rusqlite",
+ "serde",
+ "serde_json",
+ "sha2",
+ "tokio",
+ "trash",
+ "uuid",
+ "walkdir",
+ "waxlab-shared",
+ "windows-sys 0.59.0",
+]
+
+[[package]]
 name = "waxlab-ui"
 version = "0.1.0"
 dependencies = [
@@ -6443,6 +6470,7 @@ dependencies = [
  "waxlab-stream",
  "waxlab-tag",
  "waxlab-tagger",
+ "waxlab-transfer",
  "webbrowser",
 ]
 

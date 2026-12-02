@@ -26,6 +26,7 @@
                     <q-toggle left-label class='justify-between' style='width: 320px;' :label='t("analyzer.analyzeKey")' v-model='config.analyzeKey' :disable='running' />
                     <q-toggle left-label class='justify-between' style='width: 320px;' :label='t("analyzer.analyzeSimilarity")' v-model='config.analyzeSimilarity' :disable='running' />
                     <q-toggle left-label class='justify-between' style='width: 320px;' :label='t("analyzer.useDiscogsEffnet")' v-model='config.useDiscogsEffnet' :disable='running || !config.analyzeSimilarity' />
+                    <q-toggle left-label class='justify-between' style='width: 320px;' :label='t("analyzer.saveGenreFromModel")' v-model='config.saveGenreFromModel' :disable='running || !config.analyzeSimilarity || !config.useDiscogsEffnet || config.dryRun' />
                 </div>
 
                 <!-- Similarity index card -->
@@ -70,6 +71,7 @@
                     <q-toggle left-label class='justify-between' style='width: 340px;' :label='t("analyzer.roundBpm")' v-model='config.roundBpm' :disable='running || !config.analyzeBpm' />
                     <q-toggle left-label class='justify-between' style='width: 340px;' :label='t("analyzer.overwriteBpm")' v-model='config.overwriteBpm' :disable='running || !config.analyzeBpm || config.dryRun' />
                     <q-toggle left-label class='justify-between' style='width: 340px;' :label='t("analyzer.overwriteKey")' v-model='config.overwriteKey' :disable='running || !config.analyzeKey || config.dryRun' />
+                    <q-toggle left-label class='justify-between' style='width: 340px;' :label='t("analyzer.overwriteGenre")' v-model='config.overwriteGenre' :disable='running || !config.saveGenreFromModel || config.dryRun' />
                     <q-toggle left-label class='justify-between' style='width: 340px;' :label='t("analyzer.dryRun")' v-model='config.dryRun' :disable='running' />
                     <q-toggle left-label class='justify-between' style='width: 340px;' :label='t("analyzer.forceReanalyzeSimilarity")' v-model='config.forceReanalyzeSimilarity' :disable='running || !config.analyzeSimilarity' />
                 </div>
@@ -214,6 +216,7 @@
                     <div class='an-cell'>BPM</div>
                     <div class='an-cell'>KEY</div>
                     <div class='an-cell'>{{ t('analyzer.confidence') }}</div>
+                    <div class='an-cell'>GENRE</div>
                     <div class='an-cell'>SIM</div>
                     <div class='an-state'></div>
                 </div>
@@ -225,6 +228,7 @@
                     <div class='an-cell monospace text-amber-4'>{{ item.bpm != null ? formatBpm(item.bpm) : '-' }}</div>
                     <div class='an-cell monospace text-primary text-bold'>{{ item.key || '-' }}</div>
                     <div class='an-cell monospace text-grey-5'>{{ item.confidence != null ? `${item.confidence}%` : '-' }}</div>
+                    <div class='an-cell ellipsis text-cyan-4' style='width: 110px;'>{{ item.detectedGenre || '-' }}</div>
                     <div class='an-cell monospace text-caption' :class='item.similarityStatus === "computed" ? "text-primary" : item.similarityStatus === "reused" ? "text-cyan-4" : item.similarityStatus?.startsWith("failed") ? "text-red" : "text-grey-6"'>
                         {{ item.similarityStatus === 'computed' ? 'NEW' : item.similarityStatus === 'reused' ? 'REUSED' : item.similarityStatus?.startsWith('failed') ? 'ERR' : '-' }}
                         <q-tooltip v-if='item.similarityStatus?.startsWith("failed")'>{{ item.similarityStatus }}</q-tooltip>
@@ -275,17 +279,20 @@ function loadProfile(name: string) {
     if (!p) return;
     const prevPath = config.value.path;
     config.value = Object.assign({}, config.value, p.config, { path: prevPath });
+    Object.assign($1t.settings.value.analyzer, config.value);
     $1t.settings.value.analyzerProfile = name;
     $1t.saveSettings(false);
 }
 
 function saveProfile() {
     $1t.settings.value.saveAnalyzerProfile($1t.settings.value.analyzerProfile, config.value);
+    Object.assign($1t.settings.value.analyzer, config.value);
     $1t.saveSettings();
 }
 
 function saveProfileAs(name: string) {
     $1t.settings.value.saveAnalyzerProfile(name, config.value);
+    Object.assign($1t.settings.value.analyzer, config.value);
     $1t.settings.value.analyzerProfile = name;
     $1t.saveSettings();
 }
@@ -303,6 +310,8 @@ function newProfile(name: string) {
         analyzeSimilarity: true,
         forceReanalyzeSimilarity: false,
         useDiscogsEffnet: true,
+        saveGenreFromModel: false,
+        overwriteGenre: false,
     });
     loadProfile(name);
     $1t.saveSettings();
@@ -322,6 +331,7 @@ interface AnalyzerResult {
     bpm?: number;
     key?: string;
     confidence?: number;
+    detectedGenre?: string;
     similarityStatus?: string;
     trackId?: string;
     error?: string;
@@ -488,6 +498,13 @@ onMounted(() => {
             }
         }
     };
+    const activeProf = $1t.settings.value.analyzerProfiles.find(
+        p => p.name === $1t.settings.value.analyzerProfile,
+    );
+    if (activeProf) {
+        const prevPath = config.value.path;
+        config.value = Object.assign({}, config.value, activeProf.config, { path: prevPath });
+    }
     fetchSimilarityStats();
 });
 

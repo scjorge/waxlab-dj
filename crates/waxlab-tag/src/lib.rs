@@ -23,6 +23,8 @@ pub mod mp4;
 #[cfg(feature = "tag")]
 pub mod vorbis;
 #[cfg(feature = "tag")]
+pub mod serato;
+#[cfg(feature = "tag")]
 mod wav;
 
 // Supported extensions

@@ -43,6 +43,7 @@ waxlab-autotag = { path = "../waxlab-autotag" }
 waxlab-renamer = { path = "../waxlab-renamer" }
 waxlab-playlist = { path = "../waxlab-playlist" }
 waxlab-platforms = { path = "../waxlab-platforms" }
+waxlab-transfer = { path = "../waxlab-transfer" }
 
 # Windows specific 
 [target.'cfg(windows)'.dependencies]

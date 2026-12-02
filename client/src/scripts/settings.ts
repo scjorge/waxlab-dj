@@ -205,6 +205,8 @@ class AnalyzerSettings {
     analyzeSimilarity: boolean = true;
     forceReanalyzeSimilarity: boolean = false;
     useDiscogsEffnet: boolean = true;
+    saveGenreFromModel: boolean = false;
+    overwriteGenre: boolean = false;
 }
 
 class ConverterSettings {

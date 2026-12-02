@@ -37,6 +37,42 @@ where
 
 static CONVERTER_STOP: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 static ANALYZER_STOP: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+static TRACK_CUES_WRITE_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+static TRANSFER_BRIDGE: std::sync::OnceLock<Arc<waxlab_transfer::TransferBridge>> = std::sync::OnceLock::new();
+
+pub(crate) fn transfer_bridge() -> &'static Arc<waxlab_transfer::TransferBridge> {
+    TRANSFER_BRIDGE.get_or_init(|| {
+        waxlab_transfer::TransferBridge::new_default()
+            .expect("Failed initializing transfer bridge")
+    })
+}
+
+fn worker_event_to_ws_json(ev: waxlab_transfer::WorkerEvent) -> Option<Value> {
+    use waxlab_transfer::WorkerEvent;
+    match ev {
+        WorkerEvent::Snapshot { jobs } => Some(json!({
+            "action": "transferSnapshot",
+            "jobs": jobs,
+        })),
+        WorkerEvent::JobUpdated { job } => Some(json!({
+            "action": "transferJobUpdated",
+            "job": job,
+        })),
+        WorkerEvent::BatchSynced { batch } => Some(json!({
+            "action": "transferBatchSynced",
+            "batch": batch,
+        })),
+        WorkerEvent::JobRemoved { job_id } => Some(json!({
+            "action": "transferJobRemoved",
+            "jobId": job_id,
+        })),
+        WorkerEvent::Error { message } => Some(json!({
+            "action": "error",
+            "message": message,
+        })),
+        WorkerEvent::Ack { .. } => None,
+    }
+}
 
 fn is_m3u_file(path: &Path) -> bool {
     path.is_file()
@@ -223,9 +259,25 @@ enum Action {
     #[serde(rename_all = "camelCase")]
     ExplorerList { path: Option<String>, show_hidden: Option<bool>, pane_id: Option<String> },
     #[serde(rename_all = "camelCase")]
-    ExplorerCopy { sources: Vec<PathBuf>, dest_dir: PathBuf, overwrite: Option<bool>, pane_id: Option<String> },
+    ExplorerCopy {
+        sources: Vec<PathBuf>,
+        dest_dir: PathBuf,
+        overwrite: Option<bool>,
+        pane_id: Option<String>,
+        conflict_policy: Option<waxlab_transfer::ConflictPolicy>,
+        verify_checksum: Option<bool>,
+        sanitize_fat_names: Option<bool>,
+    },
     #[serde(rename_all = "camelCase")]
-    ExplorerMove { sources: Vec<PathBuf>, dest_dir: PathBuf, overwrite: Option<bool>, pane_id: Option<String> },
+    ExplorerMove {
+        sources: Vec<PathBuf>,
+        dest_dir: PathBuf,
+        overwrite: Option<bool>,
+        pane_id: Option<String>,
+        conflict_policy: Option<waxlab_transfer::ConflictPolicy>,
+        verify_checksum: Option<bool>,
+        sanitize_fat_names: Option<bool>,
+    },
     #[serde(rename_all = "camelCase")]
     ExplorerDelete { paths: Vec<PathBuf>, permanent: Option<bool>, pane_id: Option<String> },
     #[serde(rename_all = "camelCase")]
@@ -233,9 +285,32 @@ enum Action {
     #[serde(rename_all = "camelCase")]
     ExplorerMkdir { parent: PathBuf, name: String, pane_id: Option<String> },
     #[serde(rename_all = "camelCase")]
-    ExplorerDuplicate { sources: Vec<PathBuf>, pane_id: Option<String> },
+    ExplorerDuplicate {
+        sources: Vec<PathBuf>,
+        pane_id: Option<String>,
+        conflict_policy: Option<waxlab_transfer::ConflictPolicy>,
+        verify_checksum: Option<bool>,
+        sanitize_fat_names: Option<bool>,
+    },
     #[serde(rename_all = "camelCase")]
     ExplorerReveal { path: PathBuf },
+
+    TransferList,
+    #[serde(rename_all = "camelCase")]
+    TransferPause { job_id: String },
+    #[serde(rename_all = "camelCase")]
+    TransferResume { job_id: String },
+    #[serde(rename_all = "camelCase")]
+    TransferCancel { job_id: String, cleanup_partial: Option<bool> },
+    #[serde(rename_all = "camelCase")]
+    TransferRetryFailed { job_id: String },
+    #[serde(rename_all = "camelCase")]
+    TransferPrioritize { job_id: String },
+    #[serde(rename_all = "camelCase")]
+    TransferDismiss { job_id: String },
+    TransferClearFinished,
+    #[serde(rename_all = "camelCase")]
+    TransferMarkUiSynced { job_id: String },
 
     ManualTag { config: TaggerConfig, path: PathBuf },
     ManualTagApply { matches: Vec<TrackMatch>, path: PathBuf, config: TaggerConfig },
@@ -265,6 +340,11 @@ enum Action {
     StemsCancel { job_id: String },
 
     SimilarityFind { query: crate::similarity::search::SimilarityQuery },
+    #[serde(rename_all = "camelCase")]
+    SimilarityScoreTracks {
+        source_path: String,
+        target_track_ids: Vec<String>,
+    },
     SimilarityStats,
     SimilarityRebuildIndex,
     SimilarityPurgeMissing,
@@ -274,6 +354,12 @@ enum Action {
     SimilarityRootRelink { root_id: String, new_path: PathBuf },
     #[serde(rename_all = "camelCase")]
     SimilarityRelocateMissing { old_path: PathBuf, new_path: PathBuf },
+
+    DiscoveryBySeeds { query: crate::similarity::discovery::DiscoverySeedQuery },
+    DiscoveryJourney { query: crate::similarity::discovery::DiscoveryJourneyQuery },
+    DiscoveryGalaxyMap { query: crate::similarity::discovery::DiscoveryMapQuery },
+    #[serde(rename_all = "camelCase")]
+    DiscoveryTrackSearch { query: String, limit: Option<usize> },
 
     PlaylistListTree,
     #[serde(rename_all = "camelCase")]
@@ -346,6 +432,27 @@ enum Action {
     /// Download a stream track to disk
     #[serde(rename_all = "camelCase")]
     StreamDownload { track: StreamTrack, output_dir: String, template: String, tidal_quality: Option<String>, convert_format: Option<String> },
+
+    /// Read embedded Serato Hot Cues & Main CUE from audio file
+    #[serde(rename_all = "camelCase")]
+    TrackCuesLoad { path: PathBuf },
+    /// Write embedded Serato Hot Cues & Main CUE (plus optional Loops / Color / BeatGrid / Autotags) into audio file
+    #[serde(rename_all = "camelCase")]
+    TrackCuesSave {
+        path: PathBuf,
+        main_cue_ms: Option<u32>,
+        hot_cues: Vec<waxlab_tag::serato::HotCuePoint>,
+        #[serde(default)]
+        saved_loops: Option<Vec<waxlab_tag::serato::SavedLoopPoint>>,
+        #[serde(default)]
+        track_color: Option<String>,
+        #[serde(default)]
+        bpm_lock: Option<bool>,
+        #[serde(default)]
+        beatgrid: Option<waxlab_tag::serato::SeratoBeatGrid>,
+        #[serde(default)]
+        autotags: Option<waxlab_tag::serato::SeratoAutotags>,
+    },
 }
 
 
@@ -450,6 +557,7 @@ impl InitData {
 pub(crate) async fn handle_ws_connection(mut websocket: WebSocket, context: StartContext) -> Result<(), Error> {
     let (bg_tx, mut bg_rx) = tokio::sync::mpsc::unbounded_channel::<Value>();
     let mut context = SocketContext::new(context, bg_tx);
+    let mut transfer_rx = transfer_bridge().subscribe();
     
     loop {
         tokio::select! {
@@ -485,6 +593,27 @@ pub(crate) async fn handle_ws_connection(mut websocket: WebSocket, context: Star
             }
             Some(bg_val) = bg_rx.recv() => {
                 send_socket(&mut websocket, bg_val).await.ok();
+            }
+            ev_res = transfer_rx.recv() => {
+                match ev_res {
+                    Ok(ev) => {
+                        if matches!(ev, waxlab_transfer::WorkerEvent::BatchSynced { .. }) {
+                            crate::similarity::search::invalidate_vector_cache();
+                        }
+                        if let Some(payload) = worker_event_to_ws_json(ev) {
+                            send_socket(&mut websocket, payload).await.ok();
+                        }
+                    }
+                    Err(tokio::sync::broadcast::error::RecvError::Lagged(_)) => {
+                        if let Ok(jobs) = transfer_bridge().list_jobs() {
+                            send_socket(&mut websocket, json!({
+                                "action": "transferSnapshot",
+                                "jobs": jobs,
+                            })).await.ok();
+                        }
+                    }
+                    Err(tokio::sync::broadcast::error::RecvError::Closed) => {}
+                }
             }
         }
     }
@@ -528,8 +657,20 @@ async fn handle_message(text: &str, websocket: &mut WebSocket, context: &mut Soc
         // Get initial info
         Action::Init => {
             send_socket(websocket, InitData::new(context.start_context.clone())).await.ok();
+            let tx = context.bg_tx.clone();
+            tokio::spawn(async move {
+                if let Ok(jobs) = tokio::task::spawn_blocking(|| transfer_bridge().list_jobs()).await.unwrap_or(Err(anyhow!("Task join error"))) {
+                    let _ = tx.send(json!({
+                        "action": "transferSnapshot",
+                        "jobs": jobs,
+                    }));
+                }
+            });
         },
-        Action::Exit => std::process::exit(0),
+        Action::Exit => {
+            transfer_bridge().shutdown_worker_if_idle();
+            std::process::exit(0);
+        },
         Action::SaveSettings { settings } => Settings::from_ui(&settings).save()?,
         Action::LoadSettings => match Settings::load() {
             Ok(settings) => {
@@ -669,6 +810,8 @@ async fn handle_message(text: &str, websocket: &mut WebSocket, context: &mut Soc
                     analyze_similarity: false,
                     force_reanalyze_similarity: false,
                     use_discogs_effnet: false,
+                    save_genre_from_model: false,
+                    overwrite_genre: false,
                 };
                 crate::analyzer::analyze_file(&path, &cfg)
             }).await.unwrap_or_else(|e| crate::analyzer::AnalyzerFileResult {
@@ -680,6 +823,7 @@ async fn handle_message(text: &str, websocket: &mut WebSocket, context: &mut Soc
                 open_key: None,
                 standard_key: None,
                 confidence: None,
+                detected_genre: None,
                 similarity_status: None,
                 track_id: None,
                 error: Some(e.to_string()),
@@ -1583,6 +1727,15 @@ async fn handle_message(text: &str, websocket: &mut WebSocket, context: &mut Soc
                 }
             };
             let total = list.len();
+            info!(
+                "AnalyzerStart: files={}, analyze_sim={}, effnet={}, save_genre={}, overwrite_genre={}, dry_run={}",
+                total,
+                config.analyze_similarity,
+                config.use_discogs_effnet,
+                config.save_genre_from_model,
+                config.overwrite_genre,
+                config.dry_run
+            );
             let tx = context.bg_tx.clone();
             let _ = tx.send(json!({
                 "action": "analyzerStart",
@@ -1671,6 +1824,114 @@ async fn handle_message(text: &str, websocket: &mut WebSocket, context: &mut Soc
                 Err(e) => {
                     send_socket(websocket, json!({
                         "action": "similarityResults",
+                        "ok": false,
+                        "error": e.to_string()
+                    })).await.ok();
+                }
+            }
+        },
+        Action::SimilarityScoreTracks { source_path, target_track_ids } => {
+            let res = tokio::task::spawn_blocking(move || {
+                crate::similarity::search::score_tracks(crate::similarity::search::TrackScoreQuery {
+                    source_path,
+                    target_track_ids,
+                })
+            }).await?;
+            match res {
+                Ok(data) => {
+                    send_socket(websocket, json!({
+                        "action": "similarityTrackScores",
+                        "ok": true,
+                        "data": data
+                    })).await.ok();
+                },
+                Err(e) => {
+                    send_socket(websocket, json!({
+                        "action": "similarityTrackScores",
+                        "ok": false,
+                        "error": e.to_string()
+                    })).await.ok();
+                }
+            }
+        },
+        Action::DiscoveryBySeeds { query } => {
+            let res = tokio::task::spawn_blocking(move || {
+                crate::similarity::discovery::discover_by_seeds(query)
+            }).await?;
+            match res {
+                Ok(data) => {
+                    send_socket(websocket, json!({
+                        "action": "discoveryResults",
+                        "ok": true,
+                        "data": data
+                    })).await.ok();
+                },
+                Err(e) => {
+                    send_socket(websocket, json!({
+                        "action": "discoveryResults",
+                        "ok": false,
+                        "error": e.to_string()
+                    })).await.ok();
+                }
+            }
+        },
+        Action::DiscoveryJourney { query } => {
+            let res = tokio::task::spawn_blocking(move || {
+                crate::similarity::discovery::discover_journey(query)
+            }).await?;
+            match res {
+                Ok(data) => {
+                    send_socket(websocket, json!({
+                        "action": "discoveryJourneyResults",
+                        "ok": true,
+                        "data": data
+                    })).await.ok();
+                },
+                Err(e) => {
+                    send_socket(websocket, json!({
+                        "action": "discoveryJourneyResults",
+                        "ok": false,
+                        "error": e.to_string()
+                    })).await.ok();
+                }
+            }
+        },
+        Action::DiscoveryGalaxyMap { query } => {
+            let res = tokio::task::spawn_blocking(move || {
+                crate::similarity::discovery::discover_galaxy_map(query)
+            }).await?;
+            match res {
+                Ok(data) => {
+                    send_socket(websocket, json!({
+                        "action": "discoveryMapResults",
+                        "ok": true,
+                        "data": data
+                    })).await.ok();
+                },
+                Err(e) => {
+                    send_socket(websocket, json!({
+                        "action": "discoveryMapResults",
+                        "ok": false,
+                        "error": e.to_string()
+                    })).await.ok();
+                }
+            }
+        },
+        Action::DiscoveryTrackSearch { query, limit } => {
+            let res = tokio::task::spawn_blocking(move || {
+                crate::similarity::discovery::search_tracks_for_discovery(&query, limit.unwrap_or(25))
+            }).await?;
+            match res {
+                Ok(data) => {
+                    send_socket(websocket, json!({
+                        "action": "discoveryTrackSearchResults",
+                        "ok": true,
+                        "data": data
+                    })).await.ok();
+                },
+                Err(e) => {
+                    send_socket(websocket, json!({
+                        "action": "discoveryTrackSearchResults",
                         "ok": false,
                         "error": e.to_string()
                     })).await.ok();
@@ -2152,6 +2413,86 @@ async fn handle_message(text: &str, websocket: &mut WebSocket, context: &mut Soc
                 },
             }).await?;
         },
+        Action::TrackCuesLoad { path } => {
+            let tx = context.bg_tx.clone();
+            tokio::spawn(async move {
+                let p_clone = path.clone();
+                let res = tokio::task::spawn_blocking(move || waxlab_tag::serato::read_track_cues(&p_clone)).await;
+                match res {
+                    Ok(Ok(data)) => {
+                        let _ = tx.send(json!({
+                            "action": "trackCuesLoaded",
+                            "path": path,
+                            "ok": true,
+                            "data": data,
+                        }));
+                    }
+                    Ok(Err(e)) => {
+                        let _ = tx.send(json!({
+                            "action": "trackCuesLoaded",
+                            "path": path,
+                            "ok": false,
+                            "error": e.to_string(),
+                        }));
+                    }
+                    Err(e) => {
+                        let _ = tx.send(json!({
+                            "action": "trackCuesLoaded",
+                            "path": path,
+                            "ok": false,
+                            "error": e.to_string(),
+                        }));
+                    }
+                }
+            });
+        },
+        Action::TrackCuesSave { path, main_cue_ms, hot_cues, saved_loops, track_color, bpm_lock, beatgrid, autotags } => {
+            let tx = context.bg_tx.clone();
+            tokio::spawn(async move {
+                let p_clone = path.clone();
+                let data = waxlab_tag::serato::TrackCueData {
+                    main_cue_ms,
+                    hot_cues,
+                    has_embedded: true,
+                    has_cue_tags: true,
+                    saved_loops,
+                    track_color,
+                    bpm_lock,
+                    beatgrid,
+                    autotags,
+                };
+                let res = tokio::task::spawn_blocking(move || {
+                    let _guard = TRACK_CUES_WRITE_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+                    waxlab_tag::serato::write_track_cues(&p_clone, &data)
+                })
+                .await;
+                match res {
+                    Ok(Ok(())) => {
+                        let _ = tx.send(json!({
+                            "action": "trackCuesSaved",
+                            "path": path,
+                            "ok": true,
+                        }));
+                    }
+                    Ok(Err(e)) => {
+                        let _ = tx.send(json!({
+                            "action": "trackCuesSaved",
+                            "path": path,
+                            "ok": false,
+                            "error": e.to_string(),
+                        }));
+                    }
+                    Err(e) => {
+                        let _ = tx.send(json!({
+                            "action": "trackCuesSaved",
+                            "path": path,
+                            "ok": false,
+                            "error": e.to_string(),
+                        }));
+                    }
+                }
+            });
+        },
         Action::Waveform { path } => {
             let source = AudioSources::from_path(&path)?;
             let (waveform_rx, cancel_tx) = source.generate_waveform(180)?;
@@ -2270,10 +2611,39 @@ async fn handle_message(text: &str, websocket: &mut WebSocket, context: &mut Soc
                         .unwrap_or_default();
 
                         if is_limited && cached_rows.len() >= 300 {
-                            let files_out: Vec<QuickTagFile> = cached_rows
-                                .into_iter()
-                                .filter_map(|(_, j)| serde_json::from_str::<QuickTagFile>(&j).ok())
-                                .collect();
+                            let seps = separators.clone();
+                            let files_out = tokio::task::spawn_blocking(move || {
+                                let mut out: Vec<QuickTagFile> = Vec::with_capacity(cached_rows.len());
+                                let mut refreshed: Vec<(String, i64, u64, String)> = Vec::new();
+                                for (_, j) in cached_rows {
+                                    let Ok(qt) = serde_json::from_str::<QuickTagFile>(&j) else {
+                                        continue;
+                                    };
+                                    let p = qt.path.as_path();
+                                    let (disk_size, disk_mtime) = crate::similarity::identity::get_file_stat(p);
+                                    let stale = qt.file_size != Some(disk_size)
+                                        || qt.modified_at != Some(disk_mtime as u64);
+                                    if stale && disk_size > 0 {
+                                        if let Ok(fresh) = QuickTagFile::from_path(p, &seps) {
+                                            if let Ok(fj) = serde_json::to_string(&fresh) {
+                                                refreshed.push((qt.path.to_string_lossy().to_string(), disk_mtime, disk_size, fj));
+                                            }
+                                            out.push(fresh);
+                                            continue;
+                                        }
+                                    }
+                                    out.push(qt);
+                                }
+                                if !refreshed.is_empty() {
+                                    let _ = crate::similarity::db::with_db(|db| {
+                                        db.qt_cache_put_many(&refreshed);
+                                        Ok(())
+                                    });
+                                }
+                                out
+                            })
+                            .await
+                            .unwrap_or_default();
                             if let Ok(mut map) = qt_load_jobs().lock() { map.remove(&job_id); }
                             let _ = tx.send(json!({
                                 "action": "quickTagLoad",
@@ -2750,80 +3120,77 @@ async fn handle_message(text: &str, websocket: &mut WebSocket, context: &mut Soc
                 }
             }
         },
-        Action::ExplorerCopy { sources, dest_dir, overwrite, pane_id } => {
-            let ow = overwrite.unwrap_or(false);
-            let res = tokio::task::spawn_blocking(move || -> anyhow::Result<Vec<(String, String)>> {
-                let pairs = ExplorerOps::copy_entries(&sources, &dest_dir, ow)?;
-                let _ = crate::similarity::db::with_db(|db| {
-                    db.sync_paths_copied(&pairs);
-                    Ok(())
-                });
-                crate::similarity::search::invalidate_vector_cache();
-                Ok(pairs)
-            }).await?;
-            match res {
-                Ok(pairs) => {
-                    send_socket(websocket, json!({
-                        "action": "explorerOpDone",
-                        "op": "copy",
-                        "paneId": pane_id,
-                        "pairs": pairs,
-                    })).await.ok();
+        Action::ExplorerCopy { sources, dest_dir, overwrite, pane_id, conflict_policy, verify_checksum, sanitize_fat_names } => {
+            let policy = conflict_policy.unwrap_or_else(|| {
+                if overwrite.unwrap_or(false) {
+                    waxlab_transfer::ConflictPolicy::Overwrite
+                } else {
+                    waxlab_transfer::ConflictPolicy::Rename
                 }
-                Err(e) => {
-                    send_socket(websocket, json!({ "action": "error", "message": e.to_string() })).await.ok();
+            });
+            let req = waxlab_transfer::CreateJobRequest {
+                op: waxlab_transfer::TransferOp::Copy,
+                sources,
+                dest_dir: Some(dest_dir),
+                pane_id,
+                options: waxlab_transfer::TransferJobOptions {
+                    conflict_policy: policy,
+                    verify_checksum: verify_checksum.unwrap_or(false),
+                    sanitize_fat_names: sanitize_fat_names.unwrap_or(true),
+                },
+            };
+            let tx = context.bg_tx.clone();
+            tokio::spawn(async move {
+                if let Err(e) = transfer_bridge().submit_job(req).await {
+                    let _ = tx.send(json!({ "action": "error", "message": e.to_string() }));
                 }
-            }
+            });
         },
-        Action::ExplorerMove { sources, dest_dir, overwrite, pane_id } => {
-            let ow = overwrite.unwrap_or(false);
-            let res = tokio::task::spawn_blocking(move || -> anyhow::Result<Vec<(String, String)>> {
-                let pairs = ExplorerOps::move_entries(&sources, &dest_dir, ow)?;
-                let _ = crate::similarity::db::with_db(|db| {
-                    db.sync_paths_moved(&pairs);
-                    Ok(())
-                });
-                crate::similarity::search::invalidate_vector_cache();
-                Ok(pairs)
-            }).await?;
-            match res {
-                Ok(pairs) => {
-                    send_socket(websocket, json!({
-                        "action": "explorerOpDone",
-                        "op": "move",
-                        "paneId": pane_id,
-                        "pairs": pairs,
-                    })).await.ok();
+        Action::ExplorerMove { sources, dest_dir, overwrite, pane_id, conflict_policy, verify_checksum, sanitize_fat_names } => {
+            let policy = conflict_policy.unwrap_or_else(|| {
+                if overwrite.unwrap_or(false) {
+                    waxlab_transfer::ConflictPolicy::Overwrite
+                } else {
+                    waxlab_transfer::ConflictPolicy::Rename
                 }
-                Err(e) => {
-                    send_socket(websocket, json!({ "action": "error", "message": e.to_string() })).await.ok();
+            });
+            let req = waxlab_transfer::CreateJobRequest {
+                op: waxlab_transfer::TransferOp::Move,
+                sources,
+                dest_dir: Some(dest_dir),
+                pane_id,
+                options: waxlab_transfer::TransferJobOptions {
+                    conflict_policy: policy,
+                    verify_checksum: verify_checksum.unwrap_or(false),
+                    sanitize_fat_names: sanitize_fat_names.unwrap_or(true),
+                },
+            };
+            let tx = context.bg_tx.clone();
+            tokio::spawn(async move {
+                if let Err(e) = transfer_bridge().submit_job(req).await {
+                    let _ = tx.send(json!({ "action": "error", "message": e.to_string() }));
                 }
-            }
+            });
         },
         Action::ExplorerDelete { paths, permanent, pane_id } => {
-            let perm = permanent.unwrap_or(false);
-            let res = tokio::task::spawn_blocking(move || -> anyhow::Result<Vec<String>> {
-                let deleted = ExplorerOps::delete_entries(&paths, perm)?;
-                let _ = crate::similarity::db::with_db(|db| {
-                    db.sync_paths_deleted(&deleted);
-                    Ok(())
-                });
-                crate::similarity::search::invalidate_vector_cache();
-                Ok(deleted)
-            }).await?;
-            match res {
-                Ok(deleted) => {
-                    send_socket(websocket, json!({
-                        "action": "explorerOpDone",
-                        "op": "delete",
-                        "paneId": pane_id,
-                        "deleted": deleted,
-                    })).await.ok();
+            let op = if permanent.unwrap_or(false) {
+                waxlab_transfer::TransferOp::DeletePermanent
+            } else {
+                waxlab_transfer::TransferOp::Delete
+            };
+            let req = waxlab_transfer::CreateJobRequest {
+                op,
+                sources: paths,
+                dest_dir: None,
+                pane_id,
+                options: waxlab_transfer::TransferJobOptions::default(),
+            };
+            let tx = context.bg_tx.clone();
+            tokio::spawn(async move {
+                if let Err(e) = transfer_bridge().submit_job(req).await {
+                    let _ = tx.send(json!({ "action": "error", "message": e.to_string() }));
                 }
-                Err(e) => {
-                    send_socket(websocket, json!({ "action": "error", "message": e.to_string() })).await.ok();
-                }
-            }
+            });
         },
         Action::ExplorerRename { path, new_name, pane_id } => {
             let res = tokio::task::spawn_blocking(move || -> anyhow::Result<(String, String)> {
@@ -2866,29 +3233,24 @@ async fn handle_message(text: &str, websocket: &mut WebSocket, context: &mut Soc
                 }
             }
         },
-        Action::ExplorerDuplicate { sources, pane_id } => {
-            let res = tokio::task::spawn_blocking(move || -> anyhow::Result<Vec<(String, String)>> {
-                let pairs = ExplorerOps::duplicate_entries(&sources)?;
-                let _ = crate::similarity::db::with_db(|db| {
-                    db.sync_paths_copied(&pairs);
-                    Ok(())
-                });
-                crate::similarity::search::invalidate_vector_cache();
-                Ok(pairs)
-            }).await?;
-            match res {
-                Ok(pairs) => {
-                    send_socket(websocket, json!({
-                        "action": "explorerOpDone",
-                        "op": "duplicate",
-                        "paneId": pane_id,
-                        "pairs": pairs,
-                    })).await.ok();
+        Action::ExplorerDuplicate { sources, pane_id, conflict_policy, verify_checksum, sanitize_fat_names } => {
+            let req = waxlab_transfer::CreateJobRequest {
+                op: waxlab_transfer::TransferOp::Duplicate,
+                sources,
+                dest_dir: None,
+                pane_id,
+                options: waxlab_transfer::TransferJobOptions {
+                    conflict_policy: conflict_policy.unwrap_or(waxlab_transfer::ConflictPolicy::Rename),
+                    verify_checksum: verify_checksum.unwrap_or(false),
+                    sanitize_fat_names: sanitize_fat_names.unwrap_or(true),
+                },
+            };
+            let tx = context.bg_tx.clone();
+            tokio::spawn(async move {
+                if let Err(e) = transfer_bridge().submit_job(req).await {
+                    let _ = tx.send(json!({ "action": "error", "message": e.to_string() }));
                 }
-                Err(e) => {
-                    send_socket(websocket, json!({ "action": "error", "message": e.to_string() })).await.ok();
-                }
-            }
+            });
         },
         Action::ExplorerReveal { path } => {
             #[cfg(target_os = "macos")]
@@ -2904,6 +3266,84 @@ async fn handle_message(text: &str, websocket: &mut WebSocket, context: &mut Soc
                 let target = if path.is_dir() { path.as_path() } else { path.parent().unwrap_or(path.as_path()) };
                 let _ = opener::open(target);
             }
+        },
+        Action::TransferList => {
+            let tx = context.bg_tx.clone();
+            tokio::spawn(async move {
+                match tokio::task::spawn_blocking(|| transfer_bridge().list_jobs()).await.unwrap_or(Err(anyhow!("Task join error"))) {
+                    Ok(jobs) => {
+                        let _ = tx.send(json!({
+                            "action": "transferSnapshot",
+                            "jobs": jobs,
+                        }));
+                    }
+                    Err(e) => {
+                        let _ = tx.send(json!({ "action": "error", "message": e.to_string() }));
+                    }
+                }
+            });
+        },
+        Action::TransferPause { job_id } => {
+            let tx = context.bg_tx.clone();
+            tokio::spawn(async move {
+                if let Err(e) = transfer_bridge().pause_job(&job_id).await {
+                    let _ = tx.send(json!({ "action": "error", "message": e.to_string() }));
+                }
+            });
+        },
+        Action::TransferResume { job_id } => {
+            let tx = context.bg_tx.clone();
+            tokio::spawn(async move {
+                if let Err(e) = transfer_bridge().resume_job(&job_id).await {
+                    let _ = tx.send(json!({ "action": "error", "message": e.to_string() }));
+                }
+            });
+        },
+        Action::TransferPrioritize { job_id } => {
+            let tx = context.bg_tx.clone();
+            tokio::spawn(async move {
+                if let Err(e) = transfer_bridge().prioritize_job(&job_id).await {
+                    let _ = tx.send(json!({ "action": "error", "message": e.to_string() }));
+                }
+            });
+        },
+        Action::TransferCancel { job_id, cleanup_partial } => {
+            let clean = cleanup_partial.unwrap_or(false);
+            let tx = context.bg_tx.clone();
+            tokio::spawn(async move {
+                if let Err(e) = transfer_bridge().cancel_job(&job_id, clean).await {
+                    let _ = tx.send(json!({ "action": "error", "message": e.to_string() }));
+                }
+            });
+        },
+        Action::TransferRetryFailed { job_id } => {
+            let tx = context.bg_tx.clone();
+            tokio::spawn(async move {
+                if let Err(e) = transfer_bridge().retry_failed(&job_id).await {
+                    let _ = tx.send(json!({ "action": "error", "message": e.to_string() }));
+                }
+            });
+        },
+        Action::TransferDismiss { job_id } => {
+            let tx = context.bg_tx.clone();
+            tokio::spawn(async move {
+                if let Err(e) = transfer_bridge().dismiss_job(&job_id).await {
+                    let _ = tx.send(json!({ "action": "error", "message": e.to_string() }));
+                }
+            });
+        },
+        Action::TransferClearFinished => {
+            let tx = context.bg_tx.clone();
+            tokio::spawn(async move {
+                if let Err(e) = transfer_bridge().clear_finished().await {
+                    let _ = tx.send(json!({ "action": "error", "message": e.to_string() }));
+                }
+            });
+        },
+        Action::TransferMarkUiSynced { job_id } => {
+            tokio::spawn(async move {
+                let _ = transfer_bridge().mark_ui_synced(&job_id).await;
+            });
         },
 
         // Manually tag a file

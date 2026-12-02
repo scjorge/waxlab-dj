@@ -52,6 +52,10 @@ pub struct AnalyzerConfig {
     pub force_reanalyze_similarity: bool,
     #[serde(default = "default_true")]
     pub use_discogs_effnet: bool,
+    #[serde(default)]
+    pub save_genre_from_model: bool,
+    #[serde(default)]
+    pub overwrite_genre: bool,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -65,6 +69,7 @@ pub struct AnalyzerFileResult {
     pub open_key: Option<String>,
     pub standard_key: Option<String>,
     pub confidence: Option<f32>,
+    pub detected_genre: Option<String>,
     pub similarity_status: Option<String>,
     pub track_id: Option<String>,
     pub error: Option<String>,
@@ -501,6 +506,7 @@ pub fn analyze_file(path: &Path, config: &AnalyzerConfig) -> AnalyzerFileResult 
     //    Also skips when BPM/Key are enabled as long as overwrite is OFF and values already exist.
     if config.analyze_similarity
         && !config.force_reanalyze_similarity
+        && !config.save_genre_from_model
         && (!config.analyze_bpm || !config.overwrite_bpm)
         && (!config.analyze_key || !config.overwrite_key)
     {
@@ -519,6 +525,7 @@ pub fn analyze_file(path: &Path, config: &AnalyzerConfig) -> AnalyzerFileResult 
                     open_key: None,
                     standard_key: None,
                     confidence: None,
+                    detected_genre: None,
                     similarity_status: Some("reused".to_string()),
                     track_id: Some(tid),
                     error: None,
@@ -537,6 +544,7 @@ pub fn analyze_file(path: &Path, config: &AnalyzerConfig) -> AnalyzerFileResult 
     // 2. Fast pre-decode relink: try partial fast_hash first (192 KB) before full SHA-256
     if config.analyze_similarity
         && !config.force_reanalyze_similarity
+        && !config.save_genre_from_model
         && (!config.analyze_bpm || !config.overwrite_bpm)
         && (!config.analyze_key || !config.overwrite_key)
     {
@@ -565,6 +573,7 @@ pub fn analyze_file(path: &Path, config: &AnalyzerConfig) -> AnalyzerFileResult 
                     open_key: None,
                     standard_key: None,
                     confidence: None,
+                    detected_genre: None,
                     similarity_status: Some("reused".to_string()),
                     track_id: Some(tid),
                     error: None,
@@ -591,6 +600,7 @@ pub fn analyze_file(path: &Path, config: &AnalyzerConfig) -> AnalyzerFileResult 
                     open_key: None,
                     standard_key: None,
                     confidence: None,
+                    detected_genre: None,
                     similarity_status: Some("reused".to_string()),
                     track_id: Some(tid),
                     error: None,
@@ -612,6 +622,7 @@ pub fn analyze_file(path: &Path, config: &AnalyzerConfig) -> AnalyzerFileResult 
                 open_key: None,
                 standard_key: None,
                 confidence: None,
+                detected_genre: None,
                 similarity_status: None,
                 track_id: None,
                 error: Some(e.to_string()),
@@ -655,6 +666,7 @@ pub fn analyze_file(path: &Path, config: &AnalyzerConfig) -> AnalyzerFileResult 
                     open_key: None,
                     standard_key: None,
                     confidence: None,
+                    detected_genre: None,
                     similarity_status: None,
                     track_id: None,
                     error: Some(e.to_string()),
@@ -692,6 +704,7 @@ pub fn analyze_file(path: &Path, config: &AnalyzerConfig) -> AnalyzerFileResult 
                             open_key,
                             standard_key,
                             confidence,
+                            detected_genre: None,
                             similarity_status: None,
                             track_id: None,
                             error: Some(format!("Failed saving tags: {e}")),
@@ -709,6 +722,7 @@ pub fn analyze_file(path: &Path, config: &AnalyzerConfig) -> AnalyzerFileResult 
                     open_key,
                     standard_key,
                     confidence,
+                    detected_genre: None,
                     similarity_status: None,
                     track_id: None,
                     error: Some(format!("Failed opening tags: {e}")),
@@ -719,6 +733,7 @@ pub fn analyze_file(path: &Path, config: &AnalyzerConfig) -> AnalyzerFileResult 
 
     let mut similarity_status: Option<String> = None;
     let mut track_id: Option<String> = None;
+    let mut written_genre: Option<String> = None;
 
     if config.analyze_similarity {
         let (file_size, mtime_sec, fast_h, fhash) = if wrote_any {
@@ -760,32 +775,99 @@ pub fn analyze_file(path: &Path, config: &AnalyzerConfig) -> AnalyzerFileResult 
                 energy,
                 spec,
             )?;
-            let status = if !has_emb || force {
-                let emb = if spec.is_effnet {
-                    crate::similarity::effnet::extract_effnet_embedding(&samples, SAMPLE_RATE)?
-                } else {
-                    crate::similarity::embedding::extract_embedding(&samples, SAMPLE_RATE)
-                };
-                let emb_path = crate::similarity::embedding::save_embedding_atomic(
-                    &db.base_dir,
-                    spec.name,
-                    spec.version,
-                    &tid,
-                    &emb,
-                )?;
-                db.record_analysis(&tid, &decoded_hash, &emb_path, spec)?;
-                "computed".to_string()
+            let mut top_styles_for_genre: Vec<crate::similarity::effnet::EffnetStyleScore> = Vec::new();
+            let mut genre_written: Option<String> = None;
+            let need_styles_for_genre = config.save_genre_from_model && !config.dry_run && spec.is_effnet;
+            let cached_styles = if need_styles_for_genre && has_emb && !force {
+                db.get_effnet_styles(&tid)
+                    .and_then(|s| serde_json::from_str::<Vec<crate::similarity::effnet::EffnetStyleScore>>(&s).ok())
             } else {
+                None
+            };
+
+            let status = if !has_emb || force || (need_styles_for_genre && cached_styles.is_none()) {
+                let (emb, top_styles) = if spec.is_effnet {
+                    let out = crate::similarity::effnet::extract_effnet_full(&samples, SAMPLE_RATE)?;
+                    (out.embedding, out.top_styles)
+                } else {
+                    (crate::similarity::embedding::extract_embedding(&samples, SAMPLE_RATE), Vec::new())
+                };
+                if !top_styles.is_empty() {
+                    if let Ok(sj) = serde_json::to_string(&top_styles) {
+                        db.update_effnet_styles(&tid, &sj);
+                    }
+                    top_styles_for_genre = top_styles;
+                }
+                if !has_emb || force {
+                    let emb_path = crate::similarity::embedding::save_embedding_atomic(
+                        &db.base_dir,
+                        spec.name,
+                        spec.version,
+                        &tid,
+                        &emb,
+                    )?;
+                    db.record_analysis(&tid, &decoded_hash, &emb_path, spec)?;
+                    "computed".to_string()
+                } else {
+                    "reused".to_string()
+                }
+            } else {
+                if let Some(cs) = cached_styles {
+                    top_styles_for_genre = cs;
+                }
                 "reused".to_string()
             };
+
+            if need_styles_for_genre {
+                info!(
+                    "Analyzer genre check for {}: styles_count={}, overwrite_genre={}",
+                    path.display(),
+                    top_styles_for_genre.len(),
+                    config.overwrite_genre
+                );
+            }
+            if need_styles_for_genre && !top_styles_for_genre.is_empty() {
+                let raw_style = &top_styles_for_genre[0].style;
+                let detected_genre = raw_style
+                    .split("---")
+                    .last()
+                    .unwrap_or(raw_style)
+                    .trim()
+                    .to_string();
+                if !detected_genre.is_empty() {
+                    match Tag::load_file(path, true) {
+                        Ok(mut tag_file) => {
+                            tag_file.tag_mut().set_field(
+                                Field::Genre,
+                                vec![detected_genre.clone()],
+                                config.overwrite_genre,
+                            );
+                            if let Err(e) = tag_file.tag_mut().save_file(path) {
+                                warn!("Failed saving model genre for {}: {e}", path.display());
+                            } else {
+                                info!("Analyzer saved model genre '{}' to {}", detected_genre, path.display());
+                                db.on_track_tags_updated(path);
+                                genre_written = Some(detected_genre);
+                            }
+                        }
+                        Err(e) => {
+                            warn!("Failed loading tag for model genre {}: {e}", path.display());
+                        }
+                    }
+                }
+            }
             db.save_atomic()?;
-            Ok((tid, status))
+            Ok((tid, status, genre_written))
         });
 
         match sim_res {
-            Ok((tid, status)) => {
+            Ok((tid, status, gw)) => {
                 track_id = Some(tid);
                 similarity_status = Some(status);
+                if gw.is_some() {
+                    written_genre = gw;
+                    wrote_any = true;
+                }
             }
             Err(e) => {
                 error!("Similarity analysis failed for {}: {e}", path.display());
@@ -811,6 +893,7 @@ pub fn analyze_file(path: &Path, config: &AnalyzerConfig) -> AnalyzerFileResult 
         open_key,
         standard_key,
         confidence,
+        detected_genre: written_genre,
         similarity_status,
         track_id,
         error: None,

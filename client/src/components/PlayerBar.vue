@@ -39,6 +39,24 @@
                     @click='togglePlay'
                     ref='playButton'
                 />
+                <q-btn
+                    dense
+                    unelevated
+                    no-caps
+                    size='xs'
+                    :color='cuePointSec !== null ? "amber-8" : "grey-9"'
+                    :text-color='cuePointSec !== null ? "black" : "grey-4"'
+                    class='text-weight-bold q-px-xs'
+                    style='height: 24px; font-size: 11px; letter-spacing: 0.5px;'
+                    label='CUE'
+                    :disable='!hasTrack'
+                    @mousedown.left='onCueMouseDown($event)'
+                    @mouseup.left='onCueMouseUp'
+                    @mouseleave='onCueMouseUp'
+                    @contextmenu.prevent='clearMainCue'
+                >
+                    <q-tooltip>{{ cuePointSec !== null ? t('player.cueSetTip', { time: fmtTime(cuePointSec) }) : t('player.cueEmptyTip') }}</q-tooltip>
+                </q-btn>
             </div>
             <div class='dj-time-display row items-center no-wrap monospace' :class='{ "dj-time-hours": showHours }'>
                 <span class='dj-time-elapsed text-white text-weight-medium'>{{ fmtTime(currentSec, showHours) }}</span>
@@ -163,14 +181,14 @@
                 class='dj-pad monospace'
                 :class='{ "dj-pad-set": hotCues[idx] !== null }'
                 :style='{
-                    borderColor: hotCues[idx] !== null ? padColor : "rgba(255,255,255,0.16)",
-                    background: hotCues[idx] !== null ? padColor : "rgba(255,255,255,0.04)",
+                    borderColor: hotCues[idx] !== null ? (hotCueColors[idx] || padColor) : "rgba(255,255,255,0.16)",
+                    background: hotCues[idx] !== null ? (hotCueColors[idx] || padColor) : "rgba(255,255,255,0.04)",
                     color: hotCues[idx] !== null ? "#000" : "#9ca3af",
                 }'
                 :disabled='!hasTrack'
                 @click='onHotCueClick(idx, $event)'
                 @contextmenu.prevent='clearHotCue(idx)'
-                :title='hotCues[idx] !== null ? `Hot Cue ${idx + 1}: ${fmtTime(hotCues[idx]!)} (Right-click / Shift+Click to clear)` : `Set Hot Cue ${idx + 1}`'
+                :title='hotCues[idx] !== null ? `Hot Cue ${idx + 1}${hotCueNames[idx] ? ` (${hotCueNames[idx]})` : ""}: ${fmtTime(hotCues[idx]!)} (Right-click / Shift+Click to clear)` : `Set Hot Cue ${idx + 1}`'
             >
                 {{ idx + 1 }}
             </button>
@@ -351,9 +369,10 @@
 <script lang='ts' setup>
 import { playbackOpt } from '../scripts/playbackOptions';
 import { computed, onDeactivated, onMounted, onUnmounted, ref, watch } from 'vue';
+import { Notify } from 'quasar';
 import { get1t } from '../scripts/onetagger';
 import { httpUrl } from '../scripts/utils';
-import { ensureHealthyAudioContext, watchAudioClock } from '../scripts/audioRecovery';
+import { ensureHealthyAudioContext, watchAudioClock, markAudioStart, markAudioStop, registerAudioResetHandler, decodeAudioDataSafe } from '../scripts/audioRecovery';
 import { useI18n } from '../scripts/i18n';
 import { PLACEHOLDER_IMG, keyColor } from '../scripts/quicktag';
 import { formatCamelotWithNote, parseCamelot, semitonesBetweenCamelot, transposeCamelot } from '../scripts/camelot';
@@ -368,16 +387,16 @@ const infoWidth = ref<number>(loadInfoWidth());
 function loadInfoWidth() {
     try {
         const raw = Number(localStorage.getItem('waxlab_player_info_width'));
-        if (raw) return Math.max(256, Math.min(480, raw));
+        if (raw) return Math.max(280, Math.min(480, raw));
     } catch (_) {}
-    return 275;
+    return 290;
 }
 
 function startInfoResize(e: MouseEvent) {
     const startX = e.clientX;
     const startW = infoWidth.value;
     const onMove = (ev: MouseEvent) => {
-        infoWidth.value = Math.max(256, Math.min(480, startW + (ev.clientX - startX)));
+        infoWidth.value = Math.max(280, Math.min(480, startW + (ev.clientX - startX)));
         window.dispatchEvent(new Event('resize'));
     };
     const onUp = () => {
@@ -422,7 +441,10 @@ interface RgbWaveData {
 }
 
 interface DeckMeta {
+    cuePoint?: number | null;
     hotCues: (number | null)[];
+    hotCueColors?: (string | null)[];
+    hotCueNames?: (string | null)[];
     gridOffsetSec: number;
     customBpm?: number;
     customKey?: string;
@@ -446,7 +468,10 @@ const loopBarsIdx = ref(6); // 4 bars default
 const loopActive = ref(false);
 const loopStartSec = ref<number | null>(null);
 const loopEndSec = ref<number | null>(null);
+const cuePointSec = ref<number | null>(null);
 const hotCues = ref<(number | null)[]>(Array(8).fill(null));
+const hotCueColors = ref<(string | null)[]>(Array(8).fill(null));
+const hotCueNames = ref<(string | null)[]>(Array(8).fill(null));
 const gridOffsetSec = ref(0);
 const detectedBpm = ref(0);
 const customBpm = ref<number | undefined>(undefined);
@@ -553,7 +578,29 @@ let tapTimes: number[] = [];
 const bufferCache = new Map<string, { buf: AudioBuffer; wave: RgbWaveData; autoBpm: number }>();
 const stretchCache = new Map<string, AudioBuffer>();
 
+function teardownIdleAudioCtx() {
+    if ($1t.player.value.playing || isScrubbing) return;
+    stopSource();
+    stopScratchAudio(true);
+    activeReverseBuffer = null;
+    reverseBufferFor = null;
+    if (gainNode) {
+        try { gainNode.disconnect(); } catch {}
+        gainNode = null;
+    }
+    if (audioCtx) {
+        const old = audioCtx;
+        audioCtx = null;
+        if (old.state !== 'closed') {
+            try { old.close().catch(() => {}); } catch {}
+        }
+    }
+}
+
+const unregisterAudioReset = registerAudioResetHandler(teardownIdleAudioCtx);
+
 onUnmounted(() => {
+    unregisterAudioReset();
     cancelClockWatch?.();
     cancelClockWatch = null;
 });
@@ -671,7 +718,10 @@ function loadDeckMeta(path: string) {
         const map = raw ? JSON.parse(raw) : {};
         const m: DeckMeta | undefined = map[path];
         if (m) {
+            cuePointSec.value = typeof m.cuePoint === 'number' ? m.cuePoint : null;
             hotCues.value = Array.isArray(m.hotCues) && m.hotCues.length === 8 ? m.hotCues : Array(8).fill(null);
+            hotCueColors.value = Array.isArray(m.hotCueColors) && m.hotCueColors.length === 8 ? m.hotCueColors : Array(8).fill(null);
+            hotCueNames.value = Array.isArray(m.hotCueNames) && m.hotCueNames.length === 8 ? m.hotCueNames : Array(8).fill(null);
             hasSavedGridOffset = typeof m.gridOffsetSec === 'number';
             gridOffsetSec.value = hasSavedGridOffset ? m.gridOffsetSec : 0;
             customBpm.value = typeof m.customBpm === 'number' ? m.customBpm : undefined;
@@ -679,7 +729,10 @@ function loadDeckMeta(path: string) {
             return;
         }
     } catch {}
+    cuePointSec.value = null;
     hotCues.value = Array(8).fill(null);
+    hotCueColors.value = Array(8).fill(null);
+    hotCueNames.value = Array(8).fill(null);
     gridOffsetSec.value = 0;
     customBpm.value = undefined;
     customKey.value = undefined;
@@ -691,13 +744,90 @@ function saveDeckMeta() {
         const raw = localStorage.getItem(STORAGE_KEY);
         const map = raw ? JSON.parse(raw) : {};
         map[loadedPath] = {
+            cuePoint: cuePointSec.value,
             hotCues: hotCues.value,
+            hotCueColors: hotCueColors.value,
+            hotCueNames: hotCueNames.value,
             gridOffsetSec: gridOffsetSec.value,
             customBpm: customBpm.value,
             customKey: customKey.value,
         } as DeckMeta;
         localStorage.setItem(STORAGE_KEY, JSON.stringify(map));
     } catch {}
+}
+
+let cuePreviewing = false;
+let beatGridDirty = false;
+let pendingCueSaveTimer: number | undefined;
+let pendingCueSavePayload: {
+    path: string;
+    mainCueMs: number | null;
+    hotCues: { index: number; positionMs: number; color: string; name: string }[];
+    beatgrid?: { nonTerminal: { positionSec: number; beatsTillNext: number }[]; terminal: { positionSec: number; bpm: number } };
+} | null = null;
+
+function isLocalTrackPath(path: string): boolean {
+    return !!path && !path.startsWith('http://') && !path.startsWith('https://');
+}
+
+function buildCueSavePayload() {
+    const pts: { index: number; positionMs: number; color: string; name: string }[] = [];
+    for (let i = 0; i < 8; i++) {
+        const sec = hotCues.value[i];
+        if (typeof sec === 'number' && Number.isFinite(sec) && sec >= 0) {
+            pts.push({
+                index: i,
+                positionMs: Math.max(0, Math.round(sec * 1000)),
+                color: hotCueColors.value[i] || HOT_CUE_COLORS[i],
+                name: hotCueNames.value[i] || '',
+            });
+        }
+    }
+    const payload: {
+        path: string;
+        mainCueMs: number | null;
+        hotCues: { index: number; positionMs: number; color: string; name: string }[];
+        beatgrid?: { nonTerminal: { positionSec: number; beatsTillNext: number }[]; terminal: { positionSec: number; bpm: number } };
+    } = {
+        path: loadedPath,
+        mainCueMs: typeof cuePointSec.value === 'number' && Number.isFinite(cuePointSec.value)
+            ? Math.max(0, Math.round(cuePointSec.value * 1000))
+            : null,
+        hotCues: pts,
+    };
+    if (beatGridDirty && baseBpm.value > 0) {
+        payload.beatgrid = {
+            nonTerminal: [],
+            terminal: {
+                positionSec: Math.max(0, gridOffsetSec.value),
+                bpm: Math.round(baseBpm.value * 100) / 100,
+            },
+        };
+    }
+    return payload;
+}
+
+function flushPendingCueSave() {
+    if (pendingCueSaveTimer !== undefined) {
+        clearTimeout(pendingCueSaveTimer);
+        pendingCueSaveTimer = undefined;
+    }
+    if (pendingCueSavePayload && isLocalTrackPath(pendingCueSavePayload.path)) {
+        $1t.send('trackCuesSave', pendingCueSavePayload);
+    }
+    pendingCueSavePayload = null;
+    beatGridDirty = false;
+}
+
+function scheduleSaveCuesToFile() {
+    if (!isLocalTrackPath(loadedPath)) return;
+    pendingCueSavePayload = buildCueSavePayload();
+    if (pendingCueSaveTimer !== undefined) {
+        clearTimeout(pendingCueSaveTimer);
+    }
+    pendingCueSaveTimer = window.setTimeout(() => {
+        flushPendingCueSave();
+    }, 250);
 }
 
 function computeRgbWave(buf: AudioBuffer): RgbWaveData {
@@ -870,12 +1000,14 @@ function scheduleKeepPitchStretch() {
     stretchTimer = window.setTimeout(async () => {
         if (seq !== stretchSeq || path !== loadedPath || !keepPitch.value) return;
         try {
-            await ensureCtx();
             const resp = await fetch(`${httpUrl()}/audio_stretch?path=${encodeURIComponent(path)}&ratio=${rate.toFixed(5)}&semitones=0`);
-            if (!resp.ok || seq !== stretchSeq || path !== loadedPath || !audioCtx) return;
+            if (!resp.ok || seq !== stretchSeq || path !== loadedPath) return;
             const arr = await resp.arrayBuffer();
-            if (seq !== stretchSeq || path !== loadedPath || !audioCtx) return;
-            const buf = await audioCtx.decodeAudioData(arr);
+            if (seq !== stretchSeq || path !== loadedPath) return;
+            const buf = await decodeAudioDataSafe(arr, async () => {
+                await ensureCtx();
+                return audioCtx!;
+            });
             if (seq !== stretchSeq || path !== loadedPath || !keepPitch.value) return;
             stretchCache.set(cacheKey, buf);
             if (stretchCache.size > 8) {
@@ -895,6 +1027,7 @@ function scheduleKeepPitchStretch() {
 }
 
 function stopSource() {
+    markAudioStop();
     cancelClockWatch?.();
     cancelClockWatch = null;
     if (sourceNode) {
@@ -919,7 +1052,7 @@ function getLivePositionSec(): number {
     return Math.max(0, Math.min(durationSec.value, pos));
 }
 
-async function startSourceAt(offsetSec: number, forceRecreate = false, allowStallRetry = true) {
+async function startSourceAt(offsetSec: number, forceRecreate = false, stallRetries = 2) {
     if (!activeBuffer) return;
     const myStartSeq = ++playStartSeq;
     cancelClockWatch?.();
@@ -979,15 +1112,16 @@ async function startSourceAt(offsetSec: number, forceRecreate = false, allowStal
     currentSec.value = clamped;
     $1t.player.value.position = Math.round(clamped * 1000);
     src.start(0, clamped / bufRate);
+    markAudioStart();
     sourceNode = src;
     $1t.player.value.playing = true;
 
-    if (allowStallRetry) {
+    if (stallRetries > 0) {
         cancelClockWatch = watchAudioClock(
             ctx,
             () => myStartSeq === playStartSeq && sourceNode === src && $1t.player.value.playing,
             () => {
-                startSourceAt(getLivePositionSec(), true, false);
+                startSourceAt(getLivePositionSec(), true, stallRetries - 1);
             },
         );
     }
@@ -1005,6 +1139,7 @@ function enginePlay() {
 }
 
 function enginePause() {
+    cuePreviewing = false;
     pendingAutoPlay = false;
     if ($1t.player.value.playing) {
         currentSec.value = getLivePositionSec();
@@ -1031,6 +1166,9 @@ function engineSetVolume(vol: number) {
 }
 
 function engineStop() {
+    flushPendingCueSave();
+    beatGridDirty = false;
+    cuePreviewing = false;
     pendingAutoPlay = false;
     stopSource();
     $1t.player.value.playing = false;
@@ -1040,6 +1178,7 @@ function engineStop() {
     loadedPath = '';
     durationSec.value = 0;
     currentSec.value = 0;
+    cuePointSec.value = null;
     loopActive.value = false;
     loopStartSec.value = null;
     loopEndSec.value = null;
@@ -1049,6 +1188,9 @@ function engineStop() {
 let pendingAutoPlay = false;
 
 async function engineLoadTrack(path: string) {
+    flushPendingCueSave();
+    beatGridDirty = false;
+    cuePreviewing = false;
     const seq = ++loadSeq;
     const shouldAutoPlay = playbackOpt($1t.settings.value, 'continuePlayback') && (pendingAutoPlay || $1t.player.value.wasPlaying || $1t.player.value.playing);
     pendingAutoPlay = shouldAutoPlay;
@@ -1063,6 +1205,9 @@ async function engineLoadTrack(path: string) {
     loopEndSec.value = null;
     pitchPct.value = 0;
     loadDeckMeta(path);
+    if (isLocalTrackPath(path)) {
+        $1t.send('trackCuesLoad', { path });
+    }
 
     // Populate metadata from QuickTag track immediately
     const qt = $1t.quickTag.value.tracks.find(t => t.path === path);
@@ -1100,12 +1245,14 @@ async function engineLoadTrack(path: string) {
     drawAll();
 
     try {
-        await ensureCtx();
         const resp = await fetch(`${httpUrl()}/audio?path=${encodeURIComponent(path)}`);
         if (!resp.ok || seq !== loadSeq) return;
         const arr = await resp.arrayBuffer();
-        if (seq !== loadSeq || !audioCtx) return;
-        const buf = await audioCtx.decodeAudioData(arr);
+        if (seq !== loadSeq) return;
+        const buf = await decodeAudioDataSafe(arr, async () => {
+            await ensureCtx();
+            return audioCtx!;
+        });
         if (seq !== loadSeq) return;
         const wave = computeRgbWave(buf);
         const autoBpm = estimateBpm(buf);
@@ -1133,8 +1280,56 @@ async function engineLoadTrack(path: string) {
 }
 
 function togglePlay() {
+    if (cuePreviewing) {
+        cuePreviewing = false;
+        return;
+    }
     if ($1t.player.value.playing) $1t.player.value.pause();
     else $1t.player.value.play();
+}
+
+function onCueMouseDown(e: MouseEvent) {
+    if (!hasTrack.value) return;
+    if (e.shiftKey) {
+        clearMainCue();
+        return;
+    }
+    if ($1t.player.value.playing && !cuePreviewing) {
+        $1t.player.value.pause();
+        const target = cuePointSec.value ?? 0;
+        engineSeek(target * 1000, false);
+        return;
+    }
+    if (cuePointSec.value !== null && Math.abs(currentSec.value - cuePointSec.value) <= 0.05) {
+        cuePreviewing = true;
+        $1t.onLocalAudioPlay();
+        startSourceAt(cuePointSec.value);
+        return;
+    }
+    cuePointSec.value = getLivePositionSec();
+    saveDeckMeta();
+    scheduleSaveCuesToFile();
+    drawAll();
+}
+
+function onCueMouseUp() {
+    if (!cuePreviewing) return;
+    cuePreviewing = false;
+    stopSource();
+    $1t.player.value.playing = false;
+    const back = cuePointSec.value ?? 0;
+    currentSec.value = back;
+    $1t.player.value.position = Math.round(back * 1000);
+    drawAll();
+}
+
+function clearMainCue() {
+    if (!hasTrack.value || cuePointSec.value === null) return;
+    cuePreviewing = false;
+    cuePointSec.value = null;
+    saveDeckMeta();
+    scheduleSaveCuesToFile();
+    drawAll();
 }
 
 function onHotCueClick(idx: number, e: MouseEvent) {
@@ -1146,9 +1341,12 @@ function onHotCueClick(idx: number, e: MouseEvent) {
     const existing = hotCues.value[idx];
     if (existing === null) {
         hotCues.value[idx] = getLivePositionSec();
+        if (!hotCueColors.value[idx]) hotCueColors.value[idx] = HOT_CUE_COLORS[idx];
         saveDeckMeta();
+        scheduleSaveCuesToFile();
         drawAll();
     } else {
+        cuePreviewing = false;
         engineSeek(existing * 1000);
         if (!$1t.player.value.playing) enginePlay();
     }
@@ -1156,7 +1354,10 @@ function onHotCueClick(idx: number, e: MouseEvent) {
 
 function clearHotCue(idx: number) {
     hotCues.value[idx] = null;
+    hotCueColors.value[idx] = null;
+    hotCueNames.value[idx] = null;
     saveDeckMeta();
+    scheduleSaveCuesToFile();
     drawAll();
 }
 
@@ -1223,14 +1424,20 @@ function setLoopOut() {
 }
 
 function nudgeGrid(deltaSec: number) {
-    gridOffsetSec.value += deltaSec;
+    gridOffsetSec.value = Math.max(0, gridOffsetSec.value + deltaSec);
+    hasSavedGridOffset = true;
+    beatGridDirty = true;
     saveDeckMeta();
+    scheduleSaveCuesToFile();
     drawAll();
 }
 
 function setGridDownbeat() {
     gridOffsetSec.value = getLivePositionSec();
+    hasSavedGridOffset = true;
+    beatGridDirty = true;
     saveDeckMeta();
+    scheduleSaveCuesToFile();
     drawAll();
 }
 
@@ -1238,7 +1445,9 @@ function scaleBpm(mult: number) {
     const next = baseBpm.value * mult;
     if (next >= 40 && next <= 260) {
         customBpm.value = Math.round(next * 10) / 10;
+        beatGridDirty = true;
         saveDeckMeta();
+        scheduleSaveCuesToFile();
         drawAll();
     }
 }
@@ -1257,7 +1466,9 @@ function tapBpm() {
         const bpm = 60000 / avgMs;
         if (bpm >= 50 && bpm <= 220) {
             customBpm.value = Math.round(bpm * 10) / 10;
+            beatGridDirty = true;
             saveDeckMeta();
+            scheduleSaveCuesToFile();
             drawAll();
         }
     }
@@ -1563,7 +1774,7 @@ function drawScrollingWaveform() {
         const hc = hotCues.value[i];
         if (hc === null || hc < viewStart || hc > viewEnd) continue;
         const hx = (hc - viewStart) * pxPerSec;
-        const col = HOT_CUE_COLORS[i];
+        const col = hotCueColors.value[i] || HOT_CUE_COLORS[i];
         ctx.strokeStyle = col;
         ctx.lineWidth = 1.5;
         ctx.beginPath();
@@ -1575,6 +1786,22 @@ function drawScrollingWaveform() {
         ctx.fillStyle = '#000';
         ctx.font = 'bold 9px monospace';
         ctx.fillText(String(i + 1), hx + 4, 10);
+    }
+
+    // Main CUE marker (bottom badge)
+    if (cuePointSec.value !== null && cuePointSec.value >= viewStart && cuePointSec.value <= viewEnd) {
+        const cx = (cuePointSec.value - viewStart) * pxPerSec;
+        ctx.strokeStyle = '#f59e0b';
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.moveTo(cx, 0);
+        ctx.lineTo(cx, h);
+        ctx.stroke();
+        ctx.fillStyle = '#f59e0b';
+        ctx.fillRect(cx, h - 13, 24, 13);
+        ctx.fillStyle = '#000';
+        ctx.font = 'bold 9px monospace';
+        ctx.fillText('CUE', cx + 3, h - 3);
     }
 
     // Center Playhead
@@ -1638,8 +1865,15 @@ function drawOverviewWaveform() {
             const hc = hotCues.value[i];
             if (hc === null) continue;
             const hx = (hc / durationSec.value) * w;
-            ctx.fillStyle = HOT_CUE_COLORS[i];
+            ctx.fillStyle = hotCueColors.value[i] || HOT_CUE_COLORS[i];
             ctx.fillRect(hx - 1, 0, 2, h);
+        }
+
+        // Main CUE marker
+        if (cuePointSec.value !== null) {
+            const cx = (cuePointSec.value / durationSec.value) * w;
+            ctx.fillStyle = '#f59e0b';
+            ctx.fillRect(cx - 1, 0, 2, h);
         }
 
         // Playhead
@@ -1674,6 +1908,50 @@ onMounted(() => {
         playButton.value?.$el?.focus();
         playButton.value?.$el?.blur();
     };
+    $1t.onTrackCuesEvent = (json: any) => {
+        if (json.action === 'trackCuesLoaded') {
+            if (!json.ok || json.path !== loadedPath || !json.data) return;
+            if (!json.data.hasEmbedded) return;
+            if (json.data.hasCueTags) {
+                const nextCues: (number | null)[] = Array(8).fill(null);
+                const nextColors: (string | null)[] = Array(8).fill(null);
+                const nextNames: (string | null)[] = Array(8).fill(null);
+                for (const hc of (json.data.hotCues || [])) {
+                    if (typeof hc.index === 'number' && hc.index >= 0 && hc.index < 8 && typeof hc.positionMs === 'number') {
+                        nextCues[hc.index] = hc.positionMs / 1000;
+                        nextColors[hc.index] = typeof hc.color === 'string' && hc.color ? hc.color : HOT_CUE_COLORS[hc.index];
+                        nextNames[hc.index] = typeof hc.name === 'string' && hc.name ? hc.name : null;
+                    }
+                }
+                hotCues.value = nextCues;
+                hotCueColors.value = nextColors;
+                hotCueNames.value = nextNames;
+                cuePointSec.value = typeof json.data.mainCueMs === 'number' ? json.data.mainCueMs / 1000 : null;
+            }
+            const bg = json.data.beatgrid?.terminal;
+            if (bg && typeof bg.positionSec === 'number' && Number.isFinite(bg.positionSec)) {
+                gridOffsetSec.value = Math.max(0, bg.positionSec);
+                hasSavedGridOffset = true;
+                if (typeof bg.bpm === 'number' && Number.isFinite(bg.bpm) && bg.bpm >= 40 && bg.bpm <= 260) {
+                    customBpm.value = Math.round(bg.bpm * 100) / 100;
+                }
+            } else if (!customBpm.value && !activeQtTrack.value?.bpm && typeof json.data.autotags?.bpm === 'number' && json.data.autotags.bpm >= 40 && json.data.autotags.bpm <= 260) {
+                customBpm.value = Math.round(json.data.autotags.bpm * 100) / 100;
+            }
+            saveDeckMeta();
+            drawAll();
+            return;
+        }
+        if (json.action === 'trackCuesSaved' && !json.ok) {
+            Notify.create({
+                message: `${t('player.cueSaveError')}: ${json.error || ''}`,
+                color: 'warning',
+                textColor: 'black',
+                position: 'top-right',
+                timeout: 3000,
+            });
+        }
+    };
     $1t.player.value._djEngine = {
         loadTrack: engineLoadTrack,
         play: enginePlay,
@@ -1693,6 +1971,8 @@ onDeactivated(() => {
 });
 
 onUnmounted(() => {
+    flushPendingCueSave();
+    $1t.onTrackCuesEvent = () => {};
     if (rafId) cancelAnimationFrame(rafId);
     stopScratchAudio(true);
     stopSource();
@@ -1733,7 +2013,7 @@ onUnmounted(() => {
 }
 .dj-info-block {
     position: relative;
-    min-width: 256px;
+    min-width: 280px;
     flex-shrink: 0;
     padding-right: 12px;
     border-right: 1px solid rgba(255, 255, 255, 0.08);

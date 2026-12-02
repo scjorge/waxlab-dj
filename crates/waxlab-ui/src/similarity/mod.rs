@@ -1,4 +1,5 @@
 pub mod db;
+pub mod discovery;
 pub mod effnet;
 pub mod embedding;
 pub mod identity;

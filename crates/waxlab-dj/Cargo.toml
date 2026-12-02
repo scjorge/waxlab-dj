@@ -1,6 +1,6 @@
 [package]
 name = "waxlab-dj"
-version = "0.0.1"
+version = "0.0.0"
 edition = "2021"
 description = "Complete DJ preparation & audio tagging suite."
 keywords = ["gui", "audio", "dj"]
@@ -29,6 +29,7 @@ waxlab-autotag = { path = "../waxlab-autotag" }
 waxlab-renamer = { path = "../waxlab-renamer" }
 waxlab-playlist = { path = "../waxlab-playlist" }
 waxlab-platforms = { path = "../waxlab-platforms" }
+waxlab-transfer = { path = "../waxlab-transfer" }
 
 [target.'cfg(windows)'.build-dependencies]
 winres = "0.1"
@@ -37,6 +38,9 @@ winres = "0.1"
 [target.'cfg(target_os = "macos")'.dependencies]
 muda = "0.16"
 native-dialog = "0.9.0"
+block2 = "0.6.1"
+objc2-foundation = { version = "0.3.1", features = ["NSProcessInfo", "NSNotification", "NSDistributedNotificationCenter", "NSString", "NSObject", "block2"] }
+objc2-app-kit = { version = "0.3.1", features = ["NSWorkspace"] }
 
 
 [package.metadata.bundle]
@@ -44,7 +48,7 @@ name = "WaxLab DJ"
 identifier = "com.waxlabdj.app"
 icon = ["../../assets/32x32.png", "../../assets/128x128.png", "../../assets/128x128@2x.png", 
     "../../assets/icon.icns", "../../assets/icon.ico"]
-version = "0.0.1"
+version = "0.0.0"
 resources = []
 copyright = "Copyright (c) WaxLab DJ. All rights reserved."
 category = "Music"

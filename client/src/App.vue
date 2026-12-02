@@ -16,6 +16,7 @@
                             </q-tab>
                             <q-tab name="library" :disable="$1t.lock.value.locked" class="text-weight-bolder" @click="goTab('/library')">{{ t('nav.library') }}</q-tab>
                             <q-tab name="playlists" :disable="$1t.lock.value.locked" class="text-weight-bolder" @click="goTab('/playlists')">{{ t('nav.playlists') }}</q-tab>
+                            <q-tab name="discovery" :disable="$1t.lock.value.locked" class="text-weight-bolder" @click="goTab('/discovery')">{{ t('nav.discovery') }}</q-tab>
                             <q-tab name="explorer" :disable="$1t.lock.value.locked" class="text-weight-bolder" @click="goTab('/explorer')">{{ t('nav.explorer') }}</q-tab>
                             <q-tab name="edit" :disable="$1t.lock.value.locked" class="text-weight-bolder" @click="goTab('/edit')">{{ t('nav.edit') }}</q-tab>
                             <q-tab name="stream" :disable="$1t.lock.value.locked" class="text-weight-bolder" @click="goTab('/stream')">{{ t('nav.stream') }}</q-tab>
@@ -23,8 +24,36 @@
                         </q-tabs>
                     </div>
 
-                    <!-- Settings -->
-                    <div class="col-2 row justify-end items-center">
+                    <!-- Transfers & Settings -->
+                    <div class="col-2 row justify-end items-center q-gutter-x-xs">
+                        <q-btn
+                            v-if="$1t.info.value.ready"
+                            flat
+                            round
+                            dense
+                            :color="attentionJobs.length > 0 ? 'amber-5' : activeJobs.length > 0 ? 'primary' : 'grey-4'"
+                            @click="transferState.drawerOpen = !transferState.drawerOpen"
+                        >
+                            <q-circular-progress
+                                v-if="activeJobs.length > 0"
+                                :value="Math.round(aggregateProgress * 100)"
+                                size="22px"
+                                :thickness="0.22"
+                                color="primary"
+                                track-color="grey-8"
+                            />
+                            <q-icon v-else name="mdi-swap-vertical" />
+                            <q-badge
+                                v-if="activeJobs.length > 0 || attentionJobs.length > 0"
+                                floating
+                                :color="attentionJobs.length > 0 ? 'amber-8' : 'primary'"
+                                :text-color="attentionJobs.length > 0 ? 'white' : 'black'"
+                                style="font-size: 10px;"
+                            >
+                                {{ activeJobs.length || attentionJobs.length }}
+                            </q-badge>
+                            <q-tooltip>{{ t('transfer.title') }}</q-tooltip>
+                        </q-btn>
                         <q-btn flat round dense icon="mdi-cog" @click="settings = true" ></q-btn>
                     </div>
                 </q-toolbar>
@@ -78,20 +107,23 @@
 
 
             <!-- Footer -->
-            <q-footer reveal class="bg-darker text-white" v-if="$1t.info.value.ready" :model-value="(footer && isRoute('library')) || isRoute('explorer') || isRoute('playlists')">
+            <q-footer reveal class="bg-darker text-white" v-if="$1t.info.value.ready" :model-value="(footer && isRoute('library')) || isRoute('explorer') || isRoute('playlists') || isRoute('discovery')">
                 
                 <div v-if='isRoute("library")'>
                     <QuickTagMoods v-if="$1t.quickTag.value.track"></QuickTagMoods>
                     <QuickTagGenreBar v-if="$1t.quickTag.value.track"></QuickTagGenreBar>
                 </div>
 
-                <PlayerBar v-show='isRoute("library") || isRoute("explorer") || isRoute("playlists")'></PlayerBar>
+                <PlayerBar v-show='isRoute("library") || isRoute("explorer") || isRoute("playlists") || isRoute("discovery")'></PlayerBar>
                 
             </q-footer>
         </q-layout>
 
         <!-- Stream player, kept across tabs -->
         <StreamPlayerDock v-if='$1t.info.value.ready'></StreamPlayerDock>
+
+        <!-- Background File Transfers Dock -->
+        <TransferDock v-if='$1t.info.value.ready'></TransferDock>
 
         <!-- Settings -->
         <Settings v-model="settings" @close="settingsClosed"></Settings>
@@ -165,7 +197,9 @@ import PlayerBar from './components/PlayerBar.vue';
 import FolderBrowser from './components/FolderBrowser.vue';
 import LogoText from './components/LogoText.vue';
 import StreamPlayerDock from './components/StreamPlayerDock.vue';
+import TransferDock from './components/TransferDock.vue';
 import PanelResizer from './components/PanelResizer.vue';
+import { activeJobs, aggregateProgress, attentionJobs, transferState } from './scripts/transfers';
 
 const $1t = get1t();
 const { t } = useI18n();
@@ -202,6 +236,7 @@ const topTab = computed(() => {
     if (p.startsWith('/library')) return 'library';
     if (p.startsWith('/explorer')) return 'explorer';
     if (p.startsWith('/playlists')) return 'playlists';
+    if (p.startsWith('/discovery')) return 'discovery';
     if (p.startsWith('/edit')) return 'edit';
     if (p.startsWith('/stream')) return 'stream';
     if (p.startsWith('/autotagger') || p.startsWith('/renamer') || p.startsWith('/loudness') || p.startsWith('/converter') || p.startsWith('/analyzer') || p.startsWith('/tools')) return 'tools';

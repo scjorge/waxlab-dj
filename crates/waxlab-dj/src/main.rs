@@ -16,6 +16,33 @@ use waxlab_shared::{VERSION, COMMIT, PORT};
 use waxlab_ui::StartContext;
 
 fn main() {
+    // Detached background transfer worker mode: branch BEFORE GUI/logging/macOS AppKit init
+    // so no second Dock icon or console window appears while inheriting bundle permissions.
+    if std::env::args().any(|a| a == "--transfer-worker") {
+        let _ = waxlab_transfer::setup_worker_logging();
+        let sync_cb: waxlab_transfer::SyncCallback = std::sync::Arc::new(|batch| {
+            let _ = waxlab_ui::similarity::db::with_db(|db| {
+                match batch.op {
+                    waxlab_transfer::TransferOp::Copy | waxlab_transfer::TransferOp::Duplicate => {
+                        db.sync_paths_copied(&batch.pairs);
+                    }
+                    waxlab_transfer::TransferOp::Move => {
+                        db.sync_paths_moved(&batch.pairs);
+                    }
+                    waxlab_transfer::TransferOp::Delete | waxlab_transfer::TransferOp::DeletePermanent => {
+                        db.sync_paths_deleted(&batch.deleted);
+                    }
+                }
+                Ok(())
+            });
+        });
+        if let Err(e) = waxlab_transfer::run_worker(None, Some(sync_cb)) {
+            error!("Transfer worker exited with error: {e}");
+            std::process::exit(1);
+        }
+        return;
+    }
+
     // Setup 1T
     waxlab_shared::setup();
     let cli = Cli::parse();
@@ -46,6 +73,7 @@ fn main() {
         waxlab_ui::start_all(context).expect("Failed to start servers!");
     });
     start_webview().expect("Failed to start webview!");
+    waxlab_ui::shutdown_transfer_worker_if_idle();
     debug!("Exitting gracefully...");
 }
 
@@ -67,6 +95,10 @@ struct Cli {
     /// Open in browser
     #[clap(long)]
     browser: bool,
+
+    /// Internal detached transfer worker mode
+    #[clap(long, hide = true)]
+    transfer_worker: bool,
 }
 
 /// Show warning for old macOS
@@ -155,7 +187,9 @@ pub fn start_webview() -> Result<(), Error> {
     let mut webview = WebViewBuilder::new_with_web_context(&mut context)
         // localhost, YouTube blocks most music videos embedded on IP origins
         .with_url(&format!("http://localhost:{}/", *PORT))
+        .with_autoplay(true)
         .with_devtools(Settings::load().map(|s| s.devtools()).unwrap_or(false))
+        .with_initialization_script("window.addEventListener('contextmenu', function(e) { e.preventDefault(); });")
         .with_ipc_handler(move |message| {
             let proxy = &p;
             if message.body() == "devtools" {
@@ -233,8 +267,14 @@ pub fn start_webview() -> Result<(), Error> {
         webview.build_gtk(vbox).unwrap()
     };
 
+    #[cfg(target_os = "macos")]
+    let macos_guards = setup_macos_audio_guards(event_loop.create_proxy());
+
     // Event loop
     event_loop.run(move |event, _, control_flow| {
+        #[cfg(target_os = "macos")]
+        let _keep_macos_guards = &macos_guards;
+
         *control_flow = ControlFlow::Wait;
 
         match event {
@@ -259,6 +299,10 @@ pub fn start_webview() -> Result<(), Error> {
                     Err(e) => error!("Failed executing JS on webview: {e}"),
                 }
             },
+            // macOS sleep wake / screen unlock -> notify WebAudio recovery
+            Event::UserEvent(CustomWindowEvent::SystemWake) => {
+                let _ = webview.evaluate_script("window.dispatchEvent(new Event('waxlab-system-wake'))");
+            },
             // Open devtools
             Event::UserEvent(CustomWindowEvent::DevTools) => {
                 webview.open_devtools();
@@ -275,8 +319,65 @@ pub fn start_webview() -> Result<(), Error> {
 
 }
 
+#[cfg(target_os = "macos")]
+fn setup_macos_audio_guards(
+    proxy: tao::event_loop::EventLoopProxy<CustomWindowEvent>,
+) -> Box<dyn std::any::Any> {
+    use objc2_app_kit::{
+        NSWorkspace, NSWorkspaceDidWakeNotification, NSWorkspaceScreensDidWakeNotification,
+        NSWorkspaceSessionDidBecomeActiveNotification,
+    };
+    use objc2_foundation::{
+        ns_string, NSActivityOptions, NSDistributedNotificationCenter, NSNotification,
+        NSProcessInfo,
+    };
+
+    unsafe {
+        // Prevent macOS App Nap from suspending timers / WebAudio helper process
+        let activity = NSProcessInfo::processInfo().beginActivityWithOptions_reason(
+            NSActivityOptions::UserInitiatedAllowingIdleSystemSleep,
+            ns_string!("WaxLab DJ audio playback"),
+        );
+
+        let block = block2::RcBlock::new(move |_notif: std::ptr::NonNull<NSNotification>| {
+            let _ = proxy.send_event(CustomWindowEvent::SystemWake);
+        });
+
+        let ws_center = NSWorkspace::sharedWorkspace().notificationCenter();
+        let dist_center = NSDistributedNotificationCenter::defaultCenter();
+        let mut observers = Vec::with_capacity(4);
+        observers.push(ws_center.addObserverForName_object_queue_usingBlock(
+            Some(NSWorkspaceDidWakeNotification),
+            None,
+            None,
+            &block,
+        ));
+        observers.push(ws_center.addObserverForName_object_queue_usingBlock(
+            Some(NSWorkspaceScreensDidWakeNotification),
+            None,
+            None,
+            &block,
+        ));
+        observers.push(ws_center.addObserverForName_object_queue_usingBlock(
+            Some(NSWorkspaceSessionDidBecomeActiveNotification),
+            None,
+            None,
+            &block,
+        ));
+        observers.push(dist_center.addObserverForName_object_queue_usingBlock(
+            Some(ns_string!("com.apple.screenIsUnlocked")),
+            None,
+            None,
+            &block,
+        ));
+
+        Box::new((activity, observers, block))
+    }
+}
+
 enum CustomWindowEvent {
     DropFolder(PathBuf),
+    SystemWake,
     DevTools,
     Exit
 }

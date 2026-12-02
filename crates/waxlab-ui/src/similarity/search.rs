@@ -5,17 +5,17 @@ use std::sync::{Mutex, OnceLock};
 use anyhow::{anyhow, Error};
 use serde::{Deserialize, Serialize};
 
-use super::db::{with_db, SimilarityDb, TrackRecord};
+use super::db::{with_db, AudioAnalysisRecord, SimilarityDb, TrackRecord};
 use super::embedding::load_embedding;
 use super::{
     EFFNET_DIM, EFFNET_MODEL_NAME, EFFNET_MODEL_VERSION, EMBEDDING_DIM, SPECTRAL_MODEL_NAME,
     SPECTRAL_MODEL_VERSION,
 };
 
-type VectorMap = HashMap<String, Vec<f32>>;
+pub(crate) type VectorMap = HashMap<String, Vec<f32>>;
 static VECTOR_CACHE: OnceLock<Mutex<HashMap<(String, String), VectorMap>>> = OnceLock::new();
 
-fn vector_cache() -> &'static Mutex<HashMap<(String, String), VectorMap>> {
+pub(crate) fn vector_cache() -> &'static Mutex<HashMap<(String, String), VectorMap>> {
     VECTOR_CACHE.get_or_init(|| Mutex::new(HashMap::new()))
 }
 
@@ -26,7 +26,7 @@ pub fn invalidate_vector_cache() {
 }
 
 /// Load compact `.idx` snapshot into RAM in one sequential read when available.
-fn try_load_idx_into(model_name: &str, model_version: &str, expected_dim: usize, map: &mut VectorMap) {
+pub(crate) fn try_load_idx_into(model_name: &str, model_version: &str, expected_dim: usize, map: &mut VectorMap) {
     let Ok(base_dir) = SimilarityDb::base_dir() else {
         return;
     };
@@ -149,7 +149,7 @@ pub struct SimilarityStats {
 }
 
 #[inline]
-fn cosine_dot(a: &[f32], b: &[f32]) -> f32 {
+pub(crate) fn cosine_dot(a: &[f32], b: &[f32]) -> f32 {
     let mut sum = 0.0f32;
     for (x, y) in a.iter().zip(b.iter()) {
         sum += x * y;
@@ -158,7 +158,7 @@ fn cosine_dot(a: &[f32], b: &[f32]) -> f32 {
 }
 
 /// Parse Camelot key like "8A", "12B" -> (number 1..12, letter 'A' | 'B')
-fn parse_camelot(key: &str) -> Option<(i32, char)> {
+pub(crate) fn parse_camelot(key: &str) -> Option<(i32, char)> {
     let k = key.trim().to_uppercase();
     if k.len() < 2 || k.len() > 3 {
         return None;
@@ -174,7 +174,7 @@ fn parse_camelot(key: &str) -> Option<(i32, char)> {
     Some((num, letter))
 }
 
-fn camelot_compatibility(a: Option<&str>, b: Option<&str>) -> Option<f32> {
+pub(crate) fn camelot_compatibility(a: Option<&str>, b: Option<&str>) -> Option<f32> {
     let (na, la) = parse_camelot(a?)?;
     let (nb, lb) = parse_camelot(b?)?;
     if na == nb && la == lb {
@@ -193,7 +193,7 @@ fn camelot_compatibility(a: Option<&str>, b: Option<&str>) -> Option<f32> {
     Some(0.25)
 }
 
-fn bpm_proximity(a: Option<f32>, b: Option<f32>) -> Option<(f32, f32)> {
+pub(crate) fn bpm_proximity(a: Option<f32>, b: Option<f32>) -> Option<(f32, f32)> {
     let ba = a?;
     let bb = b?;
     if ba <= 0.0 || bb <= 0.0 {
@@ -207,7 +207,7 @@ fn bpm_proximity(a: Option<f32>, b: Option<f32>) -> Option<(f32, f32)> {
     Some((score, min_diff))
 }
 
-fn build_summary(tr: &TrackRecord, path: String, filename: String) -> TrackSummary {
+pub(crate) fn build_summary(tr: &TrackRecord, path: String, filename: String) -> TrackSummary {
     TrackSummary {
         track_id: tr.track_id.clone(),
         path,
@@ -220,6 +220,74 @@ fn build_summary(tr: &TrackRecord, path: String, filename: String) -> TrackSumma
         energy: tr.energy,
         duration_sec: tr.duration_sec,
     }
+}
+
+fn select_source_analysis(db: &SimilarityDb, source_tid: &str) -> Option<AudioAnalysisRecord> {
+    let analyses = db.list_analyses_for_track(source_tid);
+    analyses
+        .iter()
+        .find(|a| {
+            a.model_name == EFFNET_MODEL_NAME
+                && a.model_version == EFFNET_MODEL_VERSION
+                && Path::new(&a.embedding_path).exists()
+        })
+        .or_else(|| {
+            analyses.iter().find(|a| {
+                a.model_name == SPECTRAL_MODEL_NAME
+                    && a.model_version == SPECTRAL_MODEL_VERSION
+                    && Path::new(&a.embedding_path).exists()
+            })
+        })
+        .cloned()
+}
+
+fn compute_sonic_and_dj_pct(
+    raw_cos: f32,
+    bpm_info: Option<(f32, f32)>,
+    key_compat: Option<f32>,
+    source_energy: Option<f32>,
+    cand_energy: Option<f32>,
+) -> (f32, f32) {
+    // Map cosine [-1..1] -> [0..100] (real audio embeddings typically sit in 0.55..0.99)
+    let sonic_pct = (raw_cos.max(0.0) * 100.0).clamp(0.0, 100.0);
+    let bpm_score = bpm_info.map(|(s, _)| s).unwrap_or(0.5);
+    let key_score = key_compat.unwrap_or(0.5);
+    let energy_score = match (source_energy, cand_energy) {
+        (Some(ea), Some(eb)) => (1.0 - (ea - eb).abs() * 1.4).clamp(0.0, 1.0),
+        _ => 0.6,
+    };
+    let dj_pct = ((raw_cos.max(0.0) * 0.52)
+        + (bpm_score * 0.22)
+        + (key_score * 0.18)
+        + (energy_score * 0.08))
+        .clamp(0.0, 1.0)
+        * 100.0;
+    (sonic_pct, dj_pct)
+}
+
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TrackScoreQuery {
+    pub source_path: String,
+    pub target_track_ids: Vec<String>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TrackScoreEntry {
+    pub sonic: f32,
+    pub dj: f32,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TrackScoresResponse {
+    pub source_path: String,
+    pub source_track_id: Option<String>,
+    pub source_analyzed: bool,
+    pub model_name: String,
+    pub model_version: String,
+    pub scores: HashMap<String, TrackScoreEntry>,
 }
 
 pub fn find_similar(query: SimilarityQuery) -> Result<SimilarityResponse, Error> {
@@ -240,23 +308,7 @@ pub fn find_similar(query: SimilarityQuery) -> Result<SimilarityResponse, Error>
                 .primary_file_for_track(&source_tid)
                 .unwrap_or_else(|| (query.path.clone(), String::new()));
 
-            // Prefer Discogs-EffNet if the source track has it, otherwise fall back to spectral embed
-            let analyses = db.list_analyses_for_track(&source_tid);
-            let source_analysis = analyses
-                .iter()
-                .find(|a| {
-                    a.model_name == EFFNET_MODEL_NAME
-                        && a.model_version == EFFNET_MODEL_VERSION
-                        && Path::new(&a.embedding_path).exists()
-                })
-                .or_else(|| {
-                    analyses.iter().find(|a| {
-                        a.model_name == SPECTRAL_MODEL_NAME
-                            && a.model_version == SPECTRAL_MODEL_VERSION
-                            && Path::new(&a.embedding_path).exists()
-                    })
-                })
-                .cloned()
+            let source_analysis = select_source_analysis(db, &source_tid)
                 .ok_or_else(|| anyhow!("Embedding not found for this track. Analyze it first."))?;
 
             let cand_list = db.list_candidates(
@@ -329,28 +381,19 @@ pub fn find_similar(query: SimilarityQuery) -> Result<SimilarityResponse, Error>
             continue;
         };
 
-        // Map cosine [-1..1] -> [0..100] (real audio embeddings typically sit in 0.55..0.99)
         let raw_cos = cosine_dot(&source_vec, cand_vec);
-        let sonic_pct = (raw_cos.max(0.0) * 100.0).clamp(0.0, 100.0);
+        let bpm_info = bpm_proximity(source_summary.bpm, tr.bpm);
+        let (sonic_pct, dj_pct) = compute_sonic_and_dj_pct(
+            raw_cos,
+            bpm_info,
+            key_compat,
+            source_summary.energy,
+            tr.energy,
+        );
 
         if sonic_pct < min_sim {
             continue;
         }
-
-        let bpm_info = bpm_proximity(source_summary.bpm, tr.bpm);
-        let bpm_score = bpm_info.map(|(s, _)| s).unwrap_or(0.5);
-        let key_score = key_compat.unwrap_or(0.5);
-        let energy_score = match (source_summary.energy, tr.energy) {
-            (Some(ea), Some(eb)) => (1.0 - (ea - eb).abs() * 1.4).clamp(0.0, 1.0),
-            _ => 0.6,
-        };
-
-        let dj_pct = ((raw_cos.max(0.0) * 0.52)
-            + (bpm_score * 0.22)
-            + (key_score * 0.18)
-            + (energy_score * 0.08))
-            .clamp(0.0, 1.0)
-            * 100.0;
 
         let final_score = if is_dj_mode { dj_pct } else { sonic_pct };
 
@@ -408,6 +451,141 @@ pub fn find_similar(query: SimilarityQuery) -> Result<SimilarityResponse, Error>
         total_indexed,
         model_name: active_model,
         model_version: active_version,
+    })
+}
+
+/// Score a specific list of track IDs (e.g. a playlist) against the currently playing source track.
+pub fn score_tracks(query: TrackScoreQuery) -> Result<TrackScoresResponse, Error> {
+    let target_path = Path::new(&query.source_path);
+
+    enum LookupResult {
+        Unanalyzed(Option<String>),
+        Ready {
+            source_track: TrackRecord,
+            source_emb_path: String,
+            model_name: String,
+            model_version: String,
+            embedding_dim: usize,
+            candidates: Vec<(TrackRecord, String)>,
+        },
+    }
+
+    let lookup = with_db(|db| {
+        let Some(source_tid) = db.find_track_id_by_path(target_path) else {
+            return Ok(LookupResult::Unanalyzed(None));
+        };
+        let Some(source_track) = db.get_track(&source_tid) else {
+            return Ok(LookupResult::Unanalyzed(Some(source_tid)));
+        };
+        let Some(source_analysis) = select_source_analysis(db, &source_tid) else {
+            return Ok(LookupResult::Unanalyzed(Some(source_tid)));
+        };
+        let candidates = db.list_candidates_by_ids(
+            &query.target_track_ids,
+            &source_tid,
+            &source_analysis.model_name,
+            &source_analysis.model_version,
+            source_analysis.embedding_dim,
+        );
+        Ok(LookupResult::Ready {
+            source_track,
+            source_emb_path: source_analysis.embedding_path,
+            model_name: source_analysis.model_name,
+            model_version: source_analysis.model_version,
+            embedding_dim: source_analysis.embedding_dim,
+            candidates,
+        })
+    })?;
+
+    let (source_track, source_emb_path, active_model, active_version, active_dim, candidates) = match lookup {
+        LookupResult::Unanalyzed(source_track_id) => {
+            return Ok(TrackScoresResponse {
+                source_path: query.source_path,
+                source_track_id,
+                source_analyzed: false,
+                model_name: String::new(),
+                model_version: String::new(),
+                scores: HashMap::new(),
+            });
+        }
+        LookupResult::Ready {
+            source_track,
+            source_emb_path,
+            model_name,
+            model_version,
+            embedding_dim,
+            candidates,
+        } => (source_track, source_emb_path, model_name, model_version, embedding_dim, candidates),
+    };
+
+    if candidates.is_empty() {
+        return Ok(TrackScoresResponse {
+            source_path: query.source_path,
+            source_track_id: Some(source_track.track_id),
+            source_analyzed: true,
+            model_name: active_model,
+            model_version: active_version,
+            scores: HashMap::new(),
+        });
+    }
+
+    let mut cache_guard = vector_cache()
+        .lock()
+        .map_err(|_| anyhow!("Vector cache lock poisoned"))?;
+    let model_key = (active_model.clone(), active_version.clone());
+    let vec_map = cache_guard.entry(model_key).or_insert_with(|| {
+        let mut m = HashMap::new();
+        try_load_idx_into(&active_model, &active_version, active_dim, &mut m);
+        m
+    });
+
+    let source_vec = if let Some(v) = vec_map.get(&source_track.track_id) {
+        v.clone()
+    } else {
+        let v = load_embedding(Path::new(&source_emb_path), active_dim)?;
+        vec_map.insert(source_track.track_id.clone(), v.clone());
+        v
+    };
+
+    for (tr, emb_path) in &candidates {
+        if !vec_map.contains_key(&tr.track_id) {
+            if let Ok(v) = load_embedding(Path::new(emb_path), active_dim) {
+                vec_map.insert(tr.track_id.clone(), v);
+            }
+        }
+    }
+
+    let mut scores = HashMap::with_capacity(candidates.len());
+    for (tr, _) in candidates {
+        let Some(cand_vec) = vec_map.get(&tr.track_id) else {
+            continue;
+        };
+        let raw_cos = cosine_dot(&source_vec, cand_vec);
+        let bpm_info = bpm_proximity(source_track.bpm, tr.bpm);
+        let key_compat = camelot_compatibility(source_track.key.as_deref(), tr.key.as_deref());
+        let (sonic_pct, dj_pct) = compute_sonic_and_dj_pct(
+            raw_cos,
+            bpm_info,
+            key_compat,
+            source_track.energy,
+            tr.energy,
+        );
+        scores.insert(
+            tr.track_id,
+            TrackScoreEntry {
+                sonic: (sonic_pct * 10.0).round() / 10.0,
+                dj: (dj_pct * 10.0).round() / 10.0,
+            },
+        );
+    }
+
+    Ok(TrackScoresResponse {
+        source_path: query.source_path,
+        source_track_id: Some(source_track.track_id),
+        source_analyzed: true,
+        model_name: active_model,
+        model_version: active_version,
+        scores,
     })
 }
 

@@ -18,6 +18,12 @@ window.onWebviewEvent = (e) => {
     get1t().onOSMessage(e);
 }
 
+// Disable native browser/WebView right-click menu (Back / Reload) app-wide.
+// Bubble phase preserves all element-level custom context menus (<q-menu context-menu>, @contextmenu).
+window.addEventListener('contextmenu', (e) => {
+    e.preventDefault();
+});
+
 
 createApp(App)
     .use(router)

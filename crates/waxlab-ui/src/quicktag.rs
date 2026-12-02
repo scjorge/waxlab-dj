@@ -215,7 +215,7 @@ impl QuickTagFailed {
 #[derive(Serialize, Deserialize, Clone, Debug)]
 #[serde(rename_all = "camelCase")]
 pub struct QuickTagFile {
-    path: PathBuf,
+    pub path: PathBuf,
     format: AudioFileFormat,
     title: String,
     artists: Vec<String>,
@@ -230,8 +230,8 @@ pub struct QuickTagFile {
     sample_rate: Option<u32>,
     bit_depth: Option<u8>,
     channels: Option<u8>,
-    file_size: Option<u64>,
-    modified_at: Option<u64>,
+    pub file_size: Option<u64>,
+    pub modified_at: Option<u64>,
 }
 
 impl QuickTagFile {

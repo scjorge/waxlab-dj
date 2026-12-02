@@ -92,6 +92,111 @@
                         <q-tooltip>{{ t('playlists.harmonyTip') }}</q-tooltip>
                     </q-btn>
 
+                    <div class="row items-center no-wrap pl-sim-group">
+                        <q-btn
+                            flat dense no-caps size="sm"
+                            :color="highlightSimilarity ? 'purple-4' : 'grey-5'"
+                            icon="mdi-waveform"
+                            :label="t('playlists.similarity')"
+                            @click="toggleHighlightSimilarity"
+                        >
+                            <q-tooltip>{{ t('playlists.similarityTip') }}</q-tooltip>
+                        </q-btn>
+
+                        <template v-if="highlightSimilarity">
+                            <q-btn
+                                outline dense no-caps size="sm"
+                                color="purple-3"
+                                class="pl-sim-pct-btn monospace"
+                            >
+                                <span class="row items-center no-wrap" style="gap: 4px;">
+                                    <span>≥ {{ similarityMinPct }}%</span>
+                                    <q-spinner-dots v-if="simLoading" size="12px" color="purple-3" />
+                                    <q-icon
+                                        v-else-if="$1t.player.value.path && simSourceAnalyzed === false"
+                                        name="mdi-alert-circle-outline"
+                                        size="13px"
+                                        color="amber-5"
+                                    />
+                                </span>
+                                <q-tooltip v-if="$1t.player.value.path && simSourceAnalyzed === false">
+                                    {{ t('playlists.similarityNotAnalyzed') }}
+                                </q-tooltip>
+                                <q-menu dark class="bg-dark text-grey-2 pl-sim-menu">
+                                    <div class="q-pa-md" style="min-width: 260px;">
+                                        <div class="row items-center justify-between q-mb-xs">
+                                            <span class="text-caption text-grey-4">{{ t('playlists.similarityMin') }}</span>
+                                            <span class="text-subtitle2 text-bold text-purple-3 monospace">{{ similarityMinPct }}%</span>
+                                        </div>
+                                        <q-slider
+                                            v-model="similarityMinPct"
+                                            :min="50"
+                                            :max="98"
+                                            :step="1"
+                                            color="purple-4"
+                                            @update:model-value="saveSimilarityPrefs"
+                                        />
+                                        <div class="row items-center justify-between q-gutter-x-xs q-mt-xs q-mb-sm">
+                                            <q-btn
+                                                v-for="preset in [70, 75, 80, 85, 90]"
+                                                :key="preset"
+                                                dense no-caps size="xs"
+                                                :unelevated="similarityMinPct === preset"
+                                                :flat="similarityMinPct !== preset"
+                                                :color="similarityMinPct === preset ? 'purple-4' : 'grey-5'"
+                                                :text-color="similarityMinPct === preset ? 'black' : undefined"
+                                                class="monospace"
+                                                :label="`${preset}%`"
+                                                @click="setSimilarityPreset(preset)"
+                                            />
+                                        </div>
+                                        <q-separator color="grey-8" class="q-my-sm" />
+                                        <div class="row items-center justify-between q-mb-xs">
+                                            <span class="text-caption text-grey-4">{{ t('playlists.similarityMode') }}</span>
+                                            <q-btn-toggle
+                                                v-model="similarityMode"
+                                                dense no-caps unelevated size="xs"
+                                                toggle-color="purple-4"
+                                                toggle-text-color="black"
+                                                color="grey-9"
+                                                text-color="grey-4"
+                                                :options="[
+                                                    { label: t('playlists.similarityModeSonic'), value: 'sonic' },
+                                                    { label: t('playlists.similarityModeDj'), value: 'dj' },
+                                                ]"
+                                                @update:model-value="saveSimilarityPrefs"
+                                            />
+                                        </div>
+                                        <div class="text-caption text-grey-5" style="font-size: 11px;">
+                                            {{ similarityMode === 'dj' ? t('playlists.similarityModeDjHint') : t('playlists.similarityModeSonicHint') }}
+                                        </div>
+                                        <q-separator color="grey-8" class="q-my-sm" />
+                                        <div class="text-caption">
+                                            <span v-if="!$1t.player.value.path" class="text-grey-5">
+                                                {{ t('playlists.similarityNoTrack') }}
+                                            </span>
+                                            <span v-else-if="simSourceAnalyzed === false" class="text-amber-5">
+                                                {{ t('playlists.similarityNotAnalyzed') }}
+                                            </span>
+                                            <span v-else class="text-purple-3">
+                                                {{ t('playlists.similarityMatches', { count: similarityMatchCount }) }}
+                                            </span>
+                                        </div>
+                                    </div>
+                                </q-menu>
+                            </q-btn>
+
+                            <q-btn
+                                flat round dense size="sm"
+                                :icon="sortBy === 'similarity' && sortDir === 'asc' ? 'mdi-sort-ascending' : 'mdi-sort-descending'"
+                                :color="sortBy === 'similarity' ? 'purple-4' : 'grey-5'"
+                                @click="toggleSimilaritySort"
+                            >
+                                <q-tooltip>{{ t('playlists.similaritySortTip') }}</q-tooltip>
+                            </q-btn>
+                        </template>
+                    </div>
+
                     <q-btn
                         v-if="selectedNode.kind === 'smart'"
                         flat dense no-caps size="sm" icon="mdi-tune" color="amber-5"
@@ -321,6 +426,8 @@
                                 'track-playing': $1t.player.value.path === track.path,
                                 'track-match-perfect': harmonicMatchFor(track) === 'perfect',
                                 'track-match-key': harmonicMatchFor(track) === 'key',
+                                'track-match-sim': Boolean(similarityMatchFor(track)),
+                                'track-match-both': Boolean(harmonicMatchFor(track) && similarityMatchFor(track)),
                                 'track-dragging': trackDrag.active && trackDrag.draggedIds.includes(track.itemId),
                                 'drop-before': trackDrag.active && trackDrag.overIdx === idx && trackDrag.position === 'before',
                                 'drop-after': trackDrag.active && trackDrag.overIdx === idx && trackDrag.position === 'after',
@@ -357,7 +464,14 @@
                                 </div>
                             </td>
                             <td>
-                                <div class="row items-center no-wrap" style="gap: 6px; min-width: 0;">
+                                <div class="row items-center no-wrap" style="gap: 8px; min-width: 0;">
+                                    <img
+                                        class="pl-art"
+                                        loading="lazy"
+                                        draggable="false"
+                                        :src="artUrl(track.path)"
+                                        @error="onArtError"
+                                    />
                                     <div class="ellipsis" :class="$1t.player.value.path === track.path ? 'text-primary text-weight-medium' : 'text-grey-2'">
                                         {{ track.title || track.filename }}
                                     </div>
@@ -367,6 +481,14 @@
                                         :class="harmonicMatchFor(track) === 'perfect' ? 'bg-positive' : 'bg-primary'"
                                     >
                                         <q-tooltip>{{ harmonicMatchFor(track) === 'perfect' ? t('playlists.matchPerfect') : t('playlists.matchKey') }}</q-tooltip>
+                                    </span>
+                                    <span
+                                        v-if="similarityMatchFor(track)"
+                                        class="pl-sim-badge monospace"
+                                        :class="similarityMatchFor(track)!.tier === 'high' ? 'pl-sim-badge-high' : 'pl-sim-badge-mid'"
+                                    >
+                                        {{ Math.round(similarityMatchFor(track)!.score) }}%
+                                        <q-tooltip>{{ t('playlists.similarityBadgeTip', { sonic: Math.round(similarityMatchFor(track)!.sonic), dj: Math.round(similarityMatchFor(track)!.dj) }) }}</q-tooltip>
                                     </span>
                                 </div>
                                 <div v-if="!track.available" class="text-caption text-negative">
@@ -385,9 +507,6 @@
                                     color="amber-5"
                                     readonly
                                 />
-                                <span v-else-if="track.energy != null && track.energy > 0" class="text-grey-4 text-caption monospace">
-                                    {{ Math.round(track.energy * 100) }}%
-                                </span>
                                 <span v-else class="text-grey-6">—</span>
                             </td>
                             <td class="text-center">
@@ -519,7 +638,8 @@ import { useQuasar } from 'quasar';
 import { useRouter } from 'vue-router';
 import { get1t } from '../scripts/onetagger';
 import { useI18n } from '../scripts/i18n';
-import { keyColor } from '../scripts/quicktag';
+import { keyColor, PLACEHOLDER_IMG } from '../scripts/quicktag';
+import { httpUrl } from '../scripts/utils';
 import { parseCamelot } from '../scripts/camelot';
 import { PlaylistNode, PlaylistTrackItem, playlistState } from '../scripts/playlists';
 import PlaylistTreePanel from '../components/PlaylistTreePanel.vue';
@@ -602,8 +722,21 @@ function startColResize(col: ResizableCol, e: MouseEvent) {
     window.addEventListener('mouseup', onUp);
 }
 
-// Toggles (auto-play & harmony)
+// Toggles (harmony & similarity)
 const highlightHarmony = ref<boolean>(localStorage.getItem('waxlab_pl_harmony') !== 'false');
+const highlightSimilarity = ref<boolean>(localStorage.getItem('waxlab_pl_similarity') === 'true');
+const similarityMinPct = ref<number>((() => {
+    try {
+        const parsed = parseInt(localStorage.getItem('waxlab_pl_similarity_min') || '75', 10);
+        if (Number.isFinite(parsed)) return Math.max(50, Math.min(98, parsed));
+    } catch (_) {}
+    return 75;
+})());
+const similarityMode = ref<'sonic' | 'dj'>(localStorage.getItem('waxlab_pl_similarity_mode') === 'dj' ? 'dj' : 'sonic');
+const simScores = ref<Record<string, { sonic: number; dj: number }>>({});
+const simSourcePath = ref<string | null>(null);
+const simSourceAnalyzed = ref<boolean | null>(null);
+const simLoading = ref(false);
 
 // Explorer panel (drag files into the active playlist)
 const sidebarTab = ref<'playlists' | 'explorer'>(localStorage.getItem('waxlab_pl_sidebar_tab') === 'explorer' ? 'explorer' : 'playlists');
@@ -611,6 +744,15 @@ const explorerDropActive = computed(() =>
     !!explorerState.value.dragPayload && explorerState.value.dropTargetDir === PLAYLIST_DROP_TARGET
 );
 const AUDIO_EXT = /\.(mp3|flac|wav|aiff?|m4a|aac|ogg|opus|wma|alac|mp4)$/i;
+
+function artUrl(path: string) {
+    return `${httpUrl()}/thumb?path=${encodeURIComponent(path)}`;
+}
+
+function onArtError(e: Event) {
+    const el = e.target as HTMLImageElement;
+    if (el.src !== PLACEHOLDER_IMG) el.src = PLACEHOLDER_IMG;
+}
 
 function isSidebarTab(tab: string) {
     return sidebarTab.value === tab;
@@ -633,8 +775,41 @@ function toggleHighlightHarmony() {
     try { localStorage.setItem('waxlab_pl_harmony', String(highlightHarmony.value)); } catch (_) {}
 }
 
+function saveSimilarityPrefs() {
+    similarityMinPct.value = Math.max(50, Math.min(98, Math.round(similarityMinPct.value)));
+    try {
+        localStorage.setItem('waxlab_pl_similarity', String(highlightSimilarity.value));
+        localStorage.setItem('waxlab_pl_similarity_min', String(similarityMinPct.value));
+        localStorage.setItem('waxlab_pl_similarity_mode', similarityMode.value);
+    } catch (_) {}
+}
+
+function setSimilarityPreset(val: number) {
+    similarityMinPct.value = val;
+    saveSimilarityPrefs();
+}
+
+function clearSimilarityState() {
+    simScores.value = {};
+    simSourcePath.value = null;
+    simSourceAnalyzed.value = null;
+    simLoading.value = false;
+}
+
+function toggleHighlightSimilarity() {
+    highlightSimilarity.value = !highlightSimilarity.value;
+    saveSimilarityPrefs();
+    if (!highlightSimilarity.value) {
+        clearSimilarityState();
+        if (sortBy.value === 'similarity') {
+            sortBy.value = 'manual';
+            sortDir.value = 'asc';
+        }
+    }
+}
+
 // Sorting
-type SortCol = 'manual' | ResizableCol;
+type SortCol = 'manual' | 'similarity' | ResizableCol;
 const sortBy = ref<SortCol>('manual');
 const sortDir = ref<'asc' | 'desc'>('asc');
 
@@ -650,6 +825,22 @@ function toggleSort(col: ResizableCol) {
     }
 }
 
+function toggleSimilaritySort() {
+    if (!highlightSimilarity.value) {
+        highlightSimilarity.value = true;
+        saveSimilarityPrefs();
+    }
+    if (sortBy.value !== 'similarity') {
+        sortBy.value = 'similarity';
+        sortDir.value = 'desc';
+    } else if (sortDir.value === 'desc') {
+        sortDir.value = 'asc';
+    } else {
+        sortBy.value = 'manual';
+        sortDir.value = 'asc';
+    }
+}
+
 function getMoodStyle(name: string) {
     const found = $1t.settings.value.quickTag.moods.find(m => m.mood.toLowerCase() === name.toLowerCase());
     if (found) return { mood: found.mood, color: found.color, outline: false };
@@ -658,7 +849,6 @@ function getMoodStyle(name: string) {
 
 function energyScore(tr: PlaylistTrackItem): number | null {
     if (tr.rating && tr.rating > 0) return tr.rating;
-    if (tr.energy != null && tr.energy > 0) return tr.energy * 5;
     return null;
 }
 
@@ -730,6 +920,18 @@ const displayedTracks = computed(() => {
                 return (a.comments || '').localeCompare(b.comments || '', undefined, { sensitivity: 'base' }) * dir;
             case 'duration':
                 return ((a.durationSec || 0) - (b.durationSec || 0)) * dir;
+            case 'similarity': {
+                const playingPath = $1t.player.value.path;
+                const aPlaying = Boolean(playingPath && a.path === playingPath);
+                const bPlaying = Boolean(playingPath && b.path === playingPath);
+                if (aPlaying !== bPlaying) return aPlaying ? -1 : 1;
+                const as = similarityScoreFor(a);
+                const bs = similarityScoreFor(b);
+                if (!as && !bs) return 0;
+                if (!as) return 1;
+                if (!bs) return -1;
+                return (as.score - bs.score) * dir;
+            }
             default:
                 return 0;
         }
@@ -856,6 +1058,70 @@ function harmonicMatchFor(track: PlaylistTrackItem): 'perfect' | 'key' | null {
     }
     return 'key';
 }
+
+// Similarity highlight relative to playing track
+let simRequestTimer: ReturnType<typeof setTimeout> | null = null;
+
+function requestSimilarityScores() {
+    if (!highlightSimilarity.value) return;
+    const src = $1t.player.value.path;
+    if (!src || state.value.tracks.length === 0) {
+        clearSimilarityState();
+        return;
+    }
+    const targetTrackIds = Array.from(
+        new Set(state.value.tracks.map(tr => tr.trackId).filter(id => Boolean(id)))
+    );
+    if (targetTrackIds.length === 0) {
+        clearSimilarityState();
+        return;
+    }
+    simLoading.value = true;
+    $1t.send('similarityScoreTracks', {
+        sourcePath: src,
+        targetTrackIds,
+    });
+}
+
+function scheduleSimilarityScores() {
+    if (simRequestTimer !== null) clearTimeout(simRequestTimer);
+    simRequestTimer = setTimeout(() => {
+        simRequestTimer = null;
+        requestSimilarityScores();
+    }, 30);
+}
+
+watch(
+    [highlightSimilarity, () => $1t.player.value.path, () => state.value.tracks],
+    ([enabled]) => {
+        if (!enabled) {
+            clearSimilarityState();
+            return;
+        }
+        scheduleSimilarityScores();
+    },
+    { immediate: true }
+);
+
+function similarityScoreFor(track: PlaylistTrackItem): { score: number; sonic: number; dj: number } | null {
+    if (!highlightSimilarity.value || !$1t.player.value.path || track.path === $1t.player.value.path) return null;
+    if (simSourcePath.value !== $1t.player.value.path) return null;
+    const entry = simScores.value[track.trackId];
+    if (!entry) return null;
+    const score = similarityMode.value === 'dj' ? entry.dj : entry.sonic;
+    return { score, sonic: entry.sonic, dj: entry.dj };
+}
+
+function similarityMatchFor(track: PlaylistTrackItem): { score: number; sonic: number; dj: number; tier: 'high' | 'mid' } | null {
+    const s = similarityScoreFor(track);
+    if (!s || s.score < similarityMinPct.value) return null;
+    const tier: 'high' | 'mid' = s.score >= Math.max(similarityMinPct.value + 10, 88) ? 'high' : 'mid';
+    return { ...s, tier };
+}
+
+const similarityMatchCount = computed(() =>
+    filteredTracks.value.filter(tr => similarityMatchFor(tr) !== null).length
+);
 
 // Focus area ('tracks' | 'sidebar'), keyboard hover suppression & Reorder Mode (C key)
 const focusArea = ref<'tracks' | 'sidebar'>('tracks');
@@ -1480,6 +1746,18 @@ onMounted(() => {
     window.addEventListener('keydown', onKeyDown, true);
     window.addEventListener('mousemove', onWindowMouseMove);
 
+    $1t.onSimilarityScoresEvent = (json: any) => {
+        simLoading.value = false;
+        if (!json.ok || !json.data) return;
+        if (json.data.sourcePath !== $1t.player.value.path) return;
+        simSourcePath.value = json.data.sourcePath;
+        simSourceAnalyzed.value = Boolean(json.data.sourceAnalyzed);
+        simScores.value = json.data.scores || {};
+    };
+    if (highlightSimilarity.value) {
+        scheduleSimilarityScores();
+    }
+
     $1t.onPlayerTrackEnded = () => {
         if (!playbackOpt($1t.settings.value, 'autoPlayNext') || !selectedNode.value || selectedNode.value.kind === 'folder') return false;
         const list = displayedTracks.value;
@@ -1502,6 +1780,11 @@ onMounted(() => {
 });
 
 onUnmounted(() => {
+    if (simRequestTimer !== null) {
+        clearTimeout(simRequestTimer);
+        simRequestTimer = null;
+    }
+    $1t.onSimilarityScoresEvent = () => {};
     playbackScope.value = 'library';
     playlistDrop.handler = null;
     $1t.onPlayerTrackEnded = null;
@@ -1601,6 +1884,14 @@ onUnmounted(() => {
 .track-row {
     user-select: none;
 }
+.pl-art {
+    width: 28px;
+    height: 28px;
+    flex-shrink: 0;
+    object-fit: cover;
+    border-radius: 3px;
+    background: rgba(255, 255, 255, 0.06);
+}
 .playlists-page:not(.pl-kbd-nav) .track-row:hover {
     background: rgba(255, 255, 255, 0.05);
 }
@@ -1615,17 +1906,57 @@ onUnmounted(() => {
 .track-playing {
     background: rgba(0, 210, 191, 0.04);
 }
+.track-match-sim {
+    background: rgba(186, 104, 200, 0.08);
+    box-shadow: inset 3px 0 0 0 #ba68c8;
+}
 .track-match-perfect {
     box-shadow: inset 3px 0 0 0 #21ba45;
 }
 .track-match-key {
     box-shadow: inset 3px 0 0 0 var(--q-primary);
 }
+.track-match-both.track-match-perfect {
+    box-shadow: inset 3px 0 0 0 #21ba45, inset -3px 0 0 0 #ba68c8;
+}
+.track-match-both.track-match-key {
+    box-shadow: inset 3px 0 0 0 var(--q-primary), inset -3px 0 0 0 #ba68c8;
+}
 .pl-harmony-dot {
     width: 7px;
     height: 7px;
     border-radius: 50%;
     flex-shrink: 0;
+}
+.pl-sim-group {
+    gap: 3px;
+}
+.pl-sim-pct-btn {
+    padding: 0 6px;
+    min-height: 22px;
+    font-size: 11px;
+    border-radius: 4px;
+}
+.pl-sim-menu {
+    border: 1px solid rgba(186, 104, 200, 0.35);
+}
+.pl-sim-badge {
+    font-size: 10px;
+    line-height: 1;
+    padding: 2px 5px;
+    border-radius: 4px;
+    font-weight: 700;
+    flex-shrink: 0;
+}
+.pl-sim-badge-high {
+    background: rgba(186, 104, 200, 0.28);
+    color: #f3d6ff;
+    border: 1px solid rgba(186, 104, 200, 0.65);
+}
+.pl-sim-badge-mid {
+    background: rgba(186, 104, 200, 0.14);
+    color: #d7a6e3;
+    border: 1px solid rgba(186, 104, 200, 0.35);
 }
 .track-missing {
     opacity: 0.65;

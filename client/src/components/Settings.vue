@@ -7,6 +7,7 @@
             <div class='text-subtitle2 text-bold q-mb-sm text-center text-uppercase text-primary'>{{ t('settings.title') }}</div>
             <q-tabs v-model='tab'>
                 <q-tab :label='t("settings.tab.quicktag")' class='q-pa-lg' name='quicktag'></q-tab>
+                <q-tab :label='t("settings.tab.explorer")' name='explorer'></q-tab>
                 <q-tab :label='t("settings.tab.stream")' name='stream'></q-tab>
                 <q-tab :label='t("settings.tab.general")' name='advanced'></q-tab>
             </q-tabs>
@@ -491,6 +492,48 @@
                 </div>
             </div>
 
+            <!-- Explorer transfer settings -->
+            <div v-if='tab == "explorer"'>
+                <div class='text-uppercase text-primary text-subtitle1 text-bold q-mb-xs text-center'>{{ t('transfer.settings') }}</div>
+                <div class='text-caption text-grey-5 text-center q-mb-md'>{{ t('transfer.backgroundNote') }}</div>
+
+                <div class='text-uppercase text-primary text-subtitle2 text-bold q-mt-sm q-mb-xs'>{{ t('transfer.conflictPolicy') }}</div>
+                <q-option-group
+                    v-model='transferState.preferences.conflictPolicy'
+                    :options='conflictOptions'
+                    color='primary'
+                    dense
+                    class='q-mb-md text-body2'
+                    @update:model-value='persistTransferPrefs'
+                />
+
+                <q-separator class='q-my-md' color='darker' />
+
+                <div class='q-mb-md'>
+                    <q-toggle
+                        v-model='transferState.preferences.verifyChecksum'
+                        :label='t("transfer.verifyChecksum")'
+                        color='primary'
+                        @update:model-value='persistTransferPrefs'
+                    />
+                    <div class='text-caption text-grey-5 q-ml-xl'>
+                        {{ t('transfer.verifyChecksumTip') }}
+                    </div>
+                </div>
+
+                <div>
+                    <q-toggle
+                        v-model='transferState.preferences.sanitizeFatNames'
+                        :label='t("transfer.sanitizeFat")'
+                        color='primary'
+                        @update:model-value='persistTransferPrefs'
+                    />
+                    <div class='text-caption text-grey-5 q-ml-xl'>
+                        {{ t('transfer.sanitizeFatTip') }}
+                    </div>
+                </div>
+            </div>
+
             <!-- Stream settings -->
             <div v-if='tab == "stream"'>
                 <div class='text-uppercase text-primary text-subtitle1 text-bold q-mb-md text-center'>{{ t('settings.tab.downloads') }}</div>
@@ -586,6 +629,7 @@ import Separators from './Separators.vue';
 import TagFields from './TagFields.vue';
 import { setCssVar, useQuasar } from 'quasar';
 import { explorerState } from '../scripts/explorer';
+import { saveTransferPreferences, transferState } from '../scripts/transfers';
 
 const props = defineProps({
     modelValue: { type: Boolean, required: true }
@@ -593,6 +637,16 @@ const props = defineProps({
 const $1t = get1t();
 const $q = useQuasar();
 const { t } = useI18n();
+
+const conflictOptions = computed(() => [
+    { label: t('transfer.conflictRename'), value: 'rename' },
+    { label: t('transfer.conflictSkipIdentical'), value: 'skipIdentical' },
+    { label: t('transfer.conflictOverwrite'), value: 'overwrite' },
+]);
+
+function persistTransferPrefs() {
+    saveTransferPreferences(transferState.value.preferences);
+}
 
 function loadLibraryRoots() {
     $1t.send('similarityRootsList', {

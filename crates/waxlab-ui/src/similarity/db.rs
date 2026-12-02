@@ -264,6 +264,11 @@ impl SimilarityDb {
             ",
         )?;
 
+        let _ = conn.execute(
+            "ALTER TABLE tracks ADD COLUMN effnet_styles_json TEXT NOT NULL DEFAULT ''",
+            [],
+        );
+
         let detected_roots = super::roots::detect_known_roots(None);
         let mut root_mounts = HashMap::new();
         if let Ok(mut stmt) = conn.prepare("SELECT root_id, last_mount_path FROM library_roots") {
@@ -1000,6 +1005,119 @@ impl SimilarityDb {
         Ok(())
     }
 
+    /// List candidate tracks matching specific track_ids for a given model.
+    pub fn list_candidates_by_ids(
+        &self,
+        target_ids: &[String],
+        source_tid: &str,
+        model_name: &str,
+        model_version: &str,
+        embedding_dim: usize,
+    ) -> Vec<(TrackRecord, String)> {
+        if target_ids.is_empty() {
+            return Vec::new();
+        }
+        let target_set: std::collections::HashSet<&str> = target_ids.iter().map(|s| s.as_str()).collect();
+        self.list_candidates(source_tid, model_name, model_version, embedding_dim)
+            .into_iter()
+            .filter(|(tr, _, _, _)| target_set.contains(tr.track_id.as_str()))
+            .map(|(tr, _, _, emb_path)| (tr, emb_path))
+            .collect()
+    }
+
+    pub fn update_effnet_styles(&self, track_id: &str, styles_json: &str) {
+        let _ = self.conn.execute(
+            "UPDATE tracks SET effnet_styles_json = ?1 WHERE track_id = ?2",
+            params![styles_json, track_id],
+        );
+    }
+
+    pub fn get_effnet_styles(&self, track_id: &str) -> Option<String> {
+        self.conn
+            .query_row(
+                "SELECT effnet_styles_json FROM tracks WHERE track_id = ?1",
+                params![track_id],
+                |r| r.get::<_, String>(0),
+            )
+            .ok()
+            .filter(|s| !s.trim().is_empty())
+    }
+
+    pub fn list_effnet_styles_map(&self) -> HashMap<String, String> {
+        let mut map = HashMap::new();
+        let Ok(mut stmt) = self.conn.prepare(
+            "SELECT track_id, effnet_styles_json FROM tracks WHERE effnet_styles_json != ''",
+        ) else {
+            return map;
+        };
+        if let Ok(rows) = stmt.query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?))) {
+            for (tid, json_str) in rows.flatten() {
+                map.insert(tid, json_str);
+            }
+        }
+        map
+    }
+
+    /// Count how many distinct playlists each track_id belongs to.
+    pub fn count_playlist_memberships(&self) -> HashMap<String, usize> {
+        let mut counts = HashMap::new();
+        let Ok(mut stmt) = self.conn.prepare(
+            "SELECT track_id, COUNT(DISTINCT playlist_id) FROM playlist_items WHERE track_id IS NOT NULL AND track_id != '' GROUP BY track_id",
+        ) else {
+            return counts;
+        };
+        if let Ok(rows) = stmt.query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, i64>(1)?))) {
+            for row in rows.flatten() {
+                counts.insert(row.0, row.1.max(0) as usize);
+            }
+        }
+        counts
+    }
+
+    /// Search analyzed tracks by title, artist, genre, or filename.
+    pub fn search_analyzed_tracks(&self, query: &str, limit: usize) -> Vec<(TrackRecord, String, String)> {
+        let q = format!("%{}%", query.trim().to_lowercase());
+        let lim = limit.clamp(1, 100) as i64;
+        let Ok(mut stmt) = self.conn.prepare(
+            "SELECT t.track_id, t.artist, t.title, t.album, t.genre, t.year, t.duration_sec, t.bpm, t.key_str, t.energy, t.created_at, t.updated_at,
+                    af.root_id, af.rel_path, af.filename
+             FROM audio_analyses a
+             JOIN tracks t ON t.track_id = a.track_id
+             JOIN audio_files af ON af.track_id = t.track_id
+             WHERE a.status = 'completed'
+               AND (LOWER(t.title) LIKE ?1 OR LOWER(t.artist) LIKE ?1 OR LOWER(t.genre) LIKE ?1 OR LOWER(af.filename) LIKE ?1)
+             GROUP BY t.track_id
+             ORDER BY t.artist ASC, t.title ASC
+             LIMIT ?2",
+        ) else {
+            return Vec::new();
+        };
+        let Ok(rows) = stmt.query_map(params![q, lim], |r| {
+            let tr = TrackRecord {
+                track_id: r.get(0)?,
+                artist: r.get(1)?,
+                title: r.get(2)?,
+                album: r.get(3)?,
+                genre: r.get(4)?,
+                year: r.get(5)?,
+                duration_sec: r.get(6)?,
+                bpm: r.get(7)?,
+                key: r.get(8)?,
+                energy: r.get(9)?,
+                created_at: r.get::<_, i64>(10)? as u64,
+                updated_at: r.get::<_, i64>(11)? as u64,
+            };
+            let root_id: String = r.get(12)?;
+            let rel_path: String = r.get(13)?;
+            let filename: String = r.get(14)?;
+            let path = self.resolve_file_path_str(&root_id, &rel_path, &filename);
+            Ok((tr, path, filename))
+        }) else {
+            return Vec::new();
+        };
+        rows.flatten().collect()
+    }
+
     /// Sync Auto Rename / Converter moves or copies immediately without re-analyzing audio.
     pub fn on_file_moved_or_converted(&mut self, old_path: &Path, new_path: &Path, keep_old: bool) {
         let old_str = old_path.to_string_lossy().to_string();
@@ -1194,6 +1312,8 @@ impl SimilarityDb {
 
     /// Sync track metadata (BPM, Key, Genre, Artist, Title) when edited via Quick Tag or Auto Tag.
     pub fn on_track_tags_updated(&mut self, path: &Path) {
+        let p_str = path.to_string_lossy().to_string();
+        let _ = self.conn.execute("DELETE FROM qt_cache WHERE path = ?1", params![p_str]);
         let Some(tid) = self.find_track_id_by_path(path) else {
             return;
         };

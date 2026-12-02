@@ -1,0 +1,26 @@
+[package]
+name = "waxlab-transfer"
+version = "0.1.0"
+edition = "2021"
+
+[dependencies]
+anyhow = "1.0"
+log = "0.4"
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
+uuid = { version = "1.17", features = ["v4"] }
+rusqlite = { version = "0.32", features = ["bundled"] }
+walkdir = "2.5"
+trash = "5.2"
+dunce = "1.0"
+sha2 = "0.10"
+chrono = "0.4"
+fern = "0.7"
+tokio = { version = "1.45", features = ["rt-multi-thread", "net", "io-util", "sync", "time", "signal", "macros"] }
+waxlab-shared = { path = "../waxlab-shared" }
+
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.59", features = ["Win32_System_Power", "Win32_Storage_FileSystem", "Win32_Foundation"] }

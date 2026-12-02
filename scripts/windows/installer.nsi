@@ -41,6 +41,7 @@ Section "WaxLab DJ" SecMain
     File "/src/build/windows/${APP_EXE}"
     File "/src/build/windows/${CLI_EXE}"
     File "/src/build/windows/WebView2Loader.dll"
+    File "/src/build/windows/DirectML.dll"
 
     WriteUninstaller "$INSTDIR\Uninstall.exe"
 
@@ -72,6 +73,7 @@ Section "Uninstall"
     Delete "$INSTDIR\${APP_EXE}"
     Delete "$INSTDIR\${CLI_EXE}"
     Delete "$INSTDIR\WebView2Loader.dll"
+    Delete "$INSTDIR\DirectML.dll"
     Delete "$INSTDIR\Uninstall.exe"
     RMDir "$INSTDIR"
 

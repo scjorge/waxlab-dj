@@ -1349,7 +1349,7 @@ import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue';
 import { useQuasar } from 'quasar';
 import { get1t } from '../scripts/onetagger';
 import { httpUrl } from '../scripts/utils';
-import { ensureHealthyAudioContext, watchAudioClock } from '../scripts/audioRecovery';
+import { ensureHealthyAudioContext, watchAudioClock, markAudioStart, markAudioStop, registerAudioResetHandler, decodeAudioDataSafe } from '../scripts/audioRecovery';
 import { translateError, useI18n } from '../scripts/i18n';
 import { keyColor } from '../scripts/quicktag';
 import { semitonesBetweenCamelot, transposeCamelot } from '../scripts/camelot';
@@ -2287,14 +2287,26 @@ async function ensureEditCtx(forceRecreate = false): Promise<AudioContext> {
     return audioCtx;
 }
 
+const unregisterEditAudioReset = registerAudioResetHandler(() => {
+    if (playing.value) return;
+    if (audioCtx) {
+        const old = audioCtx;
+        audioCtx = undefined;
+        trackMixNodes.clear();
+        reverbIr = undefined;
+        if (old.state !== 'closed') {
+            try { old.close().catch(() => {}); } catch {}
+        }
+    }
+});
+
 async function decodePath(path: string): Promise<AudioBuffer> {
     const cached = bufferCache.get(path);
     if (cached) return cached;
-    const ctx = await ensureEditCtx();
     const res = await fetch(`${httpUrl()}/audio?path=${encodeURIComponent(path)}`);
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     const arr = await res.arrayBuffer();
-    const buf = await ctx.decodeAudioData(arr);
+    const buf = await decodeAudioDataSafe(arr, () => ensureEditCtx());
     bufferCache.set(path, buf);
     return buf;
 }
@@ -2961,7 +2973,7 @@ async function decodeStretchedPath(path: string, ratio: number, semitones = 0): 
     return p;
 }
 
-async function startPlayback(forceRecreate = false, allowStallRetry = true) {
+async function startPlayback(forceRecreate = false, stallRetries = 2) {
     if (clips.value.length === 0) return;
     await ensureEditCtx(forceRecreate);
     if ($1t.player.value.playing) $1t.player.value.pause();
@@ -3079,14 +3091,15 @@ async function startPlayback(forceRecreate = false, allowStallRetry = true) {
         }
     }
 
+    markAudioStart();
     tick();
 
-    if (allowStallRetry) {
+    if (stallRetries > 0) {
         cancelClockWatch = watchAudioClock(
             ctx,
             () => mySeq === playSessionSeq && playing.value,
             () => {
-                startPlayback(true, false);
+                startPlayback(true, stallRetries - 1);
             },
         );
     }
@@ -3147,6 +3160,7 @@ function scheduleMetronome(curSec: number) {
 }
 
 function stopSourcesOnly() {
+    markAudioStop();
     playSessionSeq++;
     cancelClockWatch?.();
     cancelClockWatch = null;
@@ -4718,6 +4732,7 @@ onMounted(() => {
 });
 
 onUnmounted(() => {
+    unregisterEditAudioReset();
     if (tapPulseTimer) {
         window.clearTimeout(tapPulseTimer);
         tapPulseTimer = undefined;

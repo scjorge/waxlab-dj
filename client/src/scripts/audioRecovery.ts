@@ -2,9 +2,76 @@ let sleepEpoch = 0;
 let initialized = false;
 let lastWallMs = Date.now();
 let hiddenAtMs = 0;
+/// Moment when audio output last stopped (0 = playing or never played)
+let idleSinceMs = 0;
+const IDLE_RECREATE_MS = 15_000;
+const IDLE_TEARDOWN_MS = 30_000;
+const SLEEP_GAP_MS = 15_000;
+const HIDDEN_RECREATE_MS = 5_000;
 
-function bumpSleepEpoch() {
+const resetHandlers = new Set<() => void>();
+let silentKickAudio: HTMLAudioElement | null = null;
+// Tiny 1-sample silent 44.1kHz PCM WAV used solely to wake WebKit's AVFoundation/CoreAudio hardware route
+const SILENT_WAV_DATA_URI = 'data:audio/wav;base64,UklGRigAAABXQVZFZm10IBIAAAABAAEARKwAAIhYAQACABAAAABkYXRhAgAAAAEA';
+
+export function markAudioStart() {
+    idleSinceMs = 0;
+}
+
+export function markAudioStop() {
+    idleSinceMs = Date.now();
+}
+
+export function registerAudioResetHandler(handler: () => void): () => void {
+    resetHandlers.add(handler);
+    return () => {
+        resetHandlers.delete(handler);
+    };
+}
+
+function triggerReset() {
     sleepEpoch += 1;
+    for (const handler of resetHandlers) {
+        try {
+            handler();
+        } catch {}
+    }
+}
+
+/// Synchronously kicks WebKit's native AVFoundation audio pipeline inside a user gesture or wake event
+export function kickWebKitAudioRoute() {
+    if (typeof Audio === 'undefined') return;
+    try {
+        if (!silentKickAudio) {
+            silentKickAudio = new Audio(SILENT_WAV_DATA_URI);
+            silentKickAudio.preload = 'auto';
+            silentKickAudio.volume = 0.01;
+        }
+        silentKickAudio.currentTime = 0;
+        const p = silentKickAudio.play();
+        if (p && typeof p.catch === 'function') {
+            p.catch(() => {});
+        }
+    } catch {}
+}
+
+function closeContextFireAndForget(ctx: AudioContext | null | undefined) {
+    if (!ctx || ctx.state === 'closed') return;
+    try {
+        ctx.close().catch(() => {});
+    } catch {}
+}
+
+function attachCtxListeners(ctx: AudioContext) {
+    let wasRunning = (ctx.state as string) === 'running';
+    ctx.addEventListener('statechange', () => {
+        const st = ctx.state as string;
+        if (st === 'running') {
+            wasRunning = true;
+        } else if (st === 'interrupted' || (wasRunning && st === 'suspended')) {
+            sleepEpoch += 1;
+        }
+    });
 }
 
 function initSleepTracker() {
@@ -14,8 +81,11 @@ function initSleepTracker() {
 
     window.setInterval(() => {
         const now = Date.now();
-        if (now - lastWallMs > 30_000) {
-            bumpSleepEpoch();
+        if (now - lastWallMs > SLEEP_GAP_MS) {
+            triggerReset();
+        } else if (idleSinceMs > 0 && now - idleSinceMs >= IDLE_TEARDOWN_MS) {
+            // Proactively drop idle AudioContext so macOS CoreAudio doesn't orphan it over long pauses
+            triggerReset();
         }
         lastWallMs = now;
     }, 5000);
@@ -25,17 +95,31 @@ function initSleepTracker() {
             if (document.visibilityState === 'hidden') {
                 hiddenAtMs = Date.now();
             } else if (document.visibilityState === 'visible') {
-                if (hiddenAtMs > 0 && Date.now() - hiddenAtMs >= 45_000) {
-                    bumpSleepEpoch();
-                }
+                const hiddenDuration = hiddenAtMs > 0 ? Date.now() - hiddenAtMs : 0;
+                const idleDuration = idleSinceMs > 0 ? Date.now() - idleSinceMs : 0;
                 hiddenAtMs = 0;
                 lastWallMs = Date.now();
+                if (hiddenDuration >= HIDDEN_RECREATE_MS || idleDuration >= IDLE_RECREATE_MS) {
+                    triggerReset();
+                }
             }
         });
     }
 
     navigator.mediaDevices?.addEventListener?.('devicechange', () => {
-        bumpSleepEpoch();
+        triggerReset();
+    });
+
+    // Native macOS NSWorkspace / screen unlock event dispatched by wry
+    window.addEventListener('waxlab-system-wake', () => {
+        lastWallMs = Date.now();
+        triggerReset();
+    });
+    window.addEventListener('pageshow', () => triggerReset());
+    window.addEventListener('focus', () => {
+        if (idleSinceMs > 0 && Date.now() - idleSinceMs >= IDLE_RECREATE_MS) {
+            triggerReset();
+        }
     });
 }
 
@@ -45,13 +129,18 @@ export function getAudioSleepEpoch(): number {
     return sleepEpoch;
 }
 
-export async function resumeWithTimeout(ctx: AudioContext, timeoutMs = 1500): Promise<boolean> {
+export async function resumeWithTimeout(
+    ctx: AudioContext,
+    timeoutMs = 1500,
+    existingPromise?: Promise<void> | null,
+): Promise<boolean> {
     if ((ctx.state as string) === 'running') return true;
     if (ctx.state === 'closed') return false;
     let timer: number | undefined;
     try {
+        const p = existingPromise ?? ctx.resume();
         await Promise.race([
-            ctx.resume(),
+            p,
             new Promise<void>((resolve) => {
                 timer = window.setTimeout(resolve, timeoutMs);
             }),
@@ -76,50 +165,69 @@ export async function ensureHealthyAudioContext(opts: {
     let ctx = opts.ctx ?? null;
     let recreated = false;
 
+    const stateStr = (ctx?.state as string | undefined) ?? 'closed';
     const shouldRecreate =
         !ctx ||
-        ctx.state === 'closed' ||
+        stateStr === 'closed' ||
+        stateStr === 'interrupted' ||
         !!opts.forceRecreate ||
-        (epoch > opts.lastEpoch && !opts.isPlaying);
+        (epoch > opts.lastEpoch && !opts.isPlaying) ||
+        (!opts.isPlaying && idleSinceMs > 0 && Date.now() - idleSinceMs >= IDLE_RECREATE_MS);
+
+    let pendingResume: Promise<void> | null = null;
 
     if (shouldRecreate) {
-        if (ctx && ctx.state !== 'closed') {
-            try {
-                await Promise.race([
-                    ctx.close(),
-                    new Promise<void>((resolve) => window.setTimeout(resolve, 250)),
-                ]);
-            } catch {}
-        }
+        // Close old context without awaiting so synchronous user gesture activation stays intact
+        closeContextFireAndForget(ctx);
+        kickWebKitAudioRoute();
         ctx = new AudioContext();
+        attachCtxListeners(ctx);
         recreated = true;
+        if ((ctx.state as string) !== 'running') {
+            pendingResume = ctx.resume().catch(() => {});
+        }
+    } else if (ctx && (ctx.state as string) !== 'running') {
+        kickWebKitAudioRoute();
+        pendingResume = ctx.resume().catch(() => {});
     }
 
     if (ctx && (ctx.state as string) !== 'running') {
-        const ok = await resumeWithTimeout(ctx);
+        const ok = await resumeWithTimeout(ctx, 1500, pendingResume);
         if (!ok) {
-            try {
-                if (ctx.state !== 'closed') {
-                    await Promise.race([
-                        ctx.close(),
-                        new Promise<void>((resolve) => window.setTimeout(resolve, 250)),
-                    ]);
-                }
-            } catch {}
+            closeContextFireAndForget(ctx);
+            kickWebKitAudioRoute();
             ctx = new AudioContext();
+            attachCtxListeners(ctx);
             recreated = true;
-            await resumeWithTimeout(ctx);
+            const retryResume = ctx.resume().catch(() => {});
+            await resumeWithTimeout(ctx, 1500, retryResume);
         }
     }
 
     return { ctx: ctx!, recreated, epoch: getAudioSleepEpoch() };
 }
 
+/// Decodes audio without touching or keeping alive a hardware CoreAudio stream unless fallback is required
+export async function decodeAudioDataSafe(
+    arr: ArrayBuffer,
+    fallbackCtx: () => Promise<AudioContext>,
+): Promise<AudioBuffer> {
+    const OfflineCtor = (window as any).OfflineAudioContext || (window as any).webkitOfflineAudioContext;
+    if (OfflineCtor) {
+        try {
+            const off = new OfflineCtor(1, 1, 44100);
+            return await off.decodeAudioData(arr.slice(0));
+        } catch {}
+    }
+    const ctx = await fallbackCtx();
+    return await ctx.decodeAudioData(arr);
+}
+
 export function watchAudioClock(
     ctx: AudioContext,
     isStillPlaying: () => boolean,
     onStalled: () => void,
-    delayMs = 400,
+    delayMs = 350,
 ): () => void {
     const t0 = ctx.currentTime;
     const timer = window.setTimeout(() => {

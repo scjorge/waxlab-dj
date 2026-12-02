@@ -296,28 +296,8 @@ impl ExplorerOps {
 
     pub fn unique_dest_path(dst_dir: &Path, name: &str) -> PathBuf {
         let candidate = dst_dir.join(name);
-        if !candidate.exists() {
-            return candidate;
-        }
-        let p = Path::new(name);
-        let stem = p.file_stem().and_then(|s| s.to_str()).unwrap_or(name);
-        let ext = p.extension().and_then(|s| s.to_str());
-        for idx in 1..1000 {
-            let suffix = if idx == 1 {
-                " (copy)".to_string()
-            } else {
-                format!(" (copy {idx})")
-            };
-            let new_name = match ext {
-                Some(e) if !p.is_dir() => format!("{stem}{suffix}.{e}"),
-                _ => format!("{name}{suffix}"),
-            };
-            let next = dst_dir.join(new_name);
-            if !next.exists() {
-                return next;
-            }
-        }
-        dst_dir.join(format!("{name}_{}", std::process::id()))
+        let is_dir = candidate.is_dir();
+        waxlab_transfer::fs_utils::unique_dest_path_typed(dst_dir, name, is_dir)
     }
 
     fn copy_recursive(src: &Path, dst: &Path) -> Result<(), Error> {

@@ -1,5 +1,6 @@
 import { ref } from 'vue';
 import { Notify } from 'quasar';
+import { transferState } from './transfers';
 
 export interface ExplorerEntry {
     path: string;
@@ -288,10 +289,13 @@ export function useExplorerActions(send: (action: string, params?: any) => void,
         const target = destDir || getActiveTab(paneId).path;
         if (!target) return;
         const action = clip.mode === 'cut' ? 'explorerMove' : 'explorerCopy';
+        const prefs = transferState.value.preferences;
         send(action, {
             sources: clip.paths,
             destDir: target,
-            overwrite: false,
+            conflictPolicy: prefs.conflictPolicy,
+            verifyChecksum: prefs.verifyChecksum,
+            sanitizeFatNames: prefs.sanitizeFatNames,
             paneId,
         });
         explorerState.value.clipboard = null;
@@ -299,10 +303,13 @@ export function useExplorerActions(send: (action: string, params?: any) => void,
 
     function moveOrCopyTo(mode: 'copy' | 'move', sources: string[], destDir: string, paneId?: 'left' | 'right') {
         if (!sources.length || !destDir) return;
+        const prefs = transferState.value.preferences;
         send(mode === 'move' ? 'explorerMove' : 'explorerCopy', {
             sources,
             destDir,
-            overwrite: false,
+            conflictPolicy: prefs.conflictPolicy,
+            verifyChecksum: prefs.verifyChecksum,
+            sanitizeFatNames: prefs.sanitizeFatNames,
             paneId: paneId || explorerState.value.activePaneId,
         });
     }
@@ -336,10 +343,31 @@ export function useExplorerActions(send: (action: string, params?: any) => void,
 
     function duplicatePaths(sources: string[], paneId?: 'left' | 'right') {
         if (!sources.length) return;
+        const prefs = transferState.value.preferences;
         send('explorerDuplicate', {
             sources,
+            conflictPolicy: prefs.conflictPolicy,
+            verifyChecksum: prefs.verifyChecksum,
+            sanitizeFatNames: prefs.sanitizeFatNames,
             paneId: paneId || explorerState.value.activePaneId,
         });
+    }
+
+    function refreshVisiblePanes() {
+        (['left', 'right'] as const).forEach((pid) => {
+            const pane = explorerState.value.panes[pid];
+            const isVisiblePane = pid === 'left' || explorerState.value.dualPane;
+            for (const tab of pane.tabs) {
+                if (!tab.path) continue;
+                if (isVisiblePane && tab.id === pane.activeTabId) {
+                    tab.dirty = false;
+                    refreshTab(pid, tab.id);
+                } else {
+                    tab.dirty = true;
+                }
+            }
+        });
+        send('externalStorages');
     }
 
     function revealInOS(path: string) {
@@ -403,23 +431,7 @@ export function useExplorerActions(send: (action: string, params?: any) => void,
             const deleted: string[] = Array.isArray(json.deleted) ? json.deleted : [];
             onSavedPathsSync?.(op, pairs, deleted);
 
-            // Refresh only visible active tabs immediately; mark background tabs dirty for lazy refresh
-            (['left', 'right'] as const).forEach((pid) => {
-                const pane = explorerState.value.panes[pid];
-                const isVisiblePane = pid === 'left' || explorerState.value.dualPane;
-                for (const tab of pane.tabs) {
-                    if (!tab.path) continue;
-                    if (isVisiblePane && tab.id === pane.activeTabId) {
-                        tab.dirty = false;
-                        refreshTab(pid, tab.id);
-                    } else {
-                        tab.dirty = true;
-                    }
-                }
-            });
-
-            // Refresh external drive free space
-            send('externalStorages');
+            refreshVisiblePanes();
 
             const count = pairs.length || deleted.length || (json.createdPath ? 1 : 0);
             if (count > 0) {
@@ -438,6 +450,7 @@ export function useExplorerActions(send: (action: string, params?: any) => void,
         navigateTab,
         openInActiveTab,
         refreshTab,
+        refreshVisiblePanes,
         goBack,
         goForward,
         goUp,

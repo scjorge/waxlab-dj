@@ -7,6 +7,7 @@ import { QTTrack, QuickTag, QuickTagFile } from './quicktag';
 import { Settings } from './settings';
 import { Keybind, Playlist, Spotify, wsUrl } from './utils';
 import { useExplorerActions, explorerState } from './explorer';
+import { useTransferActions, transferState } from './transfers';
 import { usePlaylistActions, playlistState } from './playlists';
 import { ManualTag } from './manualtag';
 import ExitDialog from '../components/ExitDialog.vue';
@@ -50,6 +51,14 @@ class OneTagger {
         (action, params) => this.send(action, params),
         (op, pairs, deleted) => this.syncSavedTracksWithExplorerOp(op, pairs, deleted)
     );
+    transferState = transferState;
+    transfers = useTransferActions(
+        (action, params) => this.send(action, params),
+        {
+            onSyncBatch: (op, pairs, deleted) => this.syncSavedTracksWithExplorerOp(op, pairs, deleted),
+            onRefreshExplorer: () => this.explorer.refreshVisiblePanes(),
+        }
+    );
     playlistState = playlistState;
     playlists = usePlaylistActions((action, params) => this.send(action, params));
     private pendingQuickTagPlaylistId: string | null = null;
@@ -80,6 +89,7 @@ class OneTagger {
             this.send('loadSettings');
             setTimeout(() => {
                 this.send('init');
+                this.transfers.requestList();
                 this.send('spotifyAuthorized');
                 // Load platforms
                 setTimeout(() => this.loadPlatforms(), 25);
@@ -125,6 +135,8 @@ class OneTagger {
     onConverterEvent(_: any) {}
     onAnalyzerEvent(_: any) {}
     onSimilarityEvent(_: any) {}
+    onDiscoveryEvent(_: any) {}
+    onSimilarityScoresEvent(_: any) {}
     onStreamEvent(_: any) {}
     onStemsEvent(_: any) {}
     onEditEvent(_: any) {}
@@ -132,6 +144,7 @@ class OneTagger {
     onAppUpdateEvent(_: any) {}
     onYtdlpVersionEvent(_: any) {}
     onYtdlpUpdateResult(_: any) {}
+    onTrackCuesEvent(_: any) {}
     /// Local player started, other audio must stop
     onLocalAudioPlay() {}
     onPlayerTrackEnded: (() => boolean) | null = null;
@@ -470,6 +483,12 @@ class OneTagger {
             case 'similarityMissingRelocated':
                 this.explorer.handleExplorerEvent(json);
                 break;
+            case 'transferSnapshot':
+            case 'transferJobUpdated':
+            case 'transferBatchSynced':
+            case 'transferJobRemoved':
+                this.transfers.handleTransferEvent(json);
+                break;
             case 'playlistTracks':
                 this.playlists.handlePlaylistEvent(json);
                 if (this.pendingQuickTagPlaylistId && json.nodeId === this.pendingQuickTagPlaylistId) {
@@ -512,6 +531,10 @@ class OneTagger {
             case 'playlistM3uExported':
             case 'playlistM3uImported':
                 this.playlists.handlePlaylistEvent(json);
+                break;
+            case 'trackCuesLoaded':
+            case 'trackCuesSaved':
+                this.onTrackCuesEvent(json);
                 break;
             // Spotify
             case 'spotifyAuthorized':
@@ -617,8 +640,17 @@ class OneTagger {
                     break;
                 }
                 // Similarity
+                if (json.action === 'similarityTrackScores') {
+                    this.onSimilarityScoresEvent(json);
+                    break;
+                }
                 if (json.action.startsWith('similarity')) {
                     this.onSimilarityEvent(json);
+                    break;
+                }
+                // Discovery
+                if (json.action.startsWith('discovery')) {
+                    this.onDiscoveryEvent(json);
                     break;
                 }
                 // Stream platforms
@@ -711,6 +743,19 @@ class OneTagger {
                         component: ExitDialog,
                         componentProps: {
                             isQt: false
+                        },
+                        persistent: true,
+                        ok: false,
+                        cancel: false,
+                    });
+                }
+                // Active detached transfers
+                else if (this.transfers.hasActiveJobs()) {
+                    Dialog.create({
+                        component: ExitDialog,
+                        componentProps: {
+                            isQt: false,
+                            activeTransfers: this.transfers.activeJobsCount(),
                         },
                         persistent: true,
                         ok: false,
@@ -1010,7 +1055,7 @@ class OneTagger {
                 }
                 return saved;
             });
-        } else if (op === 'delete' && deleted.length > 0) {
+        } else if ((op === 'delete' || op === 'deletePermanent') && deleted.length > 0) {
             const before = this.settings.value.savedTracks.length;
             this.settings.value.savedTracks = this.settings.value.savedTracks.filter((saved) => {
                 return !deleted.some((del) => {

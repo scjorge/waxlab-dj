@@ -786,6 +786,10 @@
                         <span class='text-grey-6 q-ml-md'>{{ t('analyzer.similarityShort') }}:</span>
                         <span class='text-primary q-ml-xs'>{{ analyzerConfig.analyzeSimilarity ? (analyzerConfig.useDiscogsEffnet ? 'Discogs-EffNet' : 'Spectral') : 'OFF' }}</span>
                     </div>
+                    <div class='text-grey-4 q-mt-xs'>
+                        <span class='text-grey-6'>Genre:</span>
+                        <span class='text-cyan-4 q-ml-xs'>{{ analyzerConfig.saveGenreFromModel ? (analyzerConfig.overwriteGenre ? 'Model (Overwrite)' : 'Model') : 'OFF' }}</span>
+                    </div>
                 </div>
                 <div v-if='analyzing || analyzerDoneCount > 0' class='q-pa-sm bg-darker rounded-borders'>
                     <div class='row items-center justify-between text-caption q-mb-xs'>
@@ -1648,6 +1652,8 @@ const analyzerConfig = ref({
     analyzeSimilarity: true,
     forceReanalyzeSimilarity: false,
     useDiscogsEffnet: true,
+    saveGenreFromModel: false,
+    overwriteGenre: false,
 });
 
 function applyAnalyzerProfileToModal(name: string) {
@@ -1665,6 +1671,8 @@ function applyAnalyzerProfileToModal(name: string) {
         analyzeSimilarity: saved.analyzeSimilarity !== false,
         forceReanalyzeSimilarity: !!saved.forceReanalyzeSimilarity,
         useDiscogsEffnet: saved.useDiscogsEffnet !== false,
+        saveGenreFromModel: !!saved.saveGenreFromModel,
+        overwriteGenre: !!saved.overwriteGenre,
     };
 }
 
@@ -1727,9 +1735,7 @@ function startAnalyzerFiltered() {
                 timeout: 3000,
             });
             if (!analyzerConfig.value.dryRun && analyzerDoneCount.value > 0) {
-                if (batchConvertDoneCount.value > 0) {
                 reloadQuickTagKeepingSelection(targetFiles);
-            }
             }
         }
     };
@@ -2294,7 +2300,28 @@ function updateQtRootHeight() {
     qtRootHeight.value = `calc(100vh - ${Math.ceil(used)}px)`;
 }
 
+let qtAutosaveTimer: number | undefined;
+watch(
+    () => $1t.quickTag.value.track.isChanged(),
+    (changed) => {
+        if (!changed || !$1t.settings.value.quickTag.autosave) return;
+        if (qtAutosaveTimer) window.clearTimeout(qtAutosaveTimer);
+        qtAutosaveTimer = window.setTimeout(async () => {
+            if ($1t.settings.value.quickTag.autosave && $1t.quickTag.value.track.isChanged()) {
+                await $1t.saveQTTrack();
+            }
+        }, 450);
+    },
+);
+
+function onBeforeUnloadSave() {
+    if ($1t.settings.value.quickTag.autosave && $1t.quickTag.value.track.isChanged()) {
+        $1t.saveQTTrack();
+    }
+}
+
 onMounted(() => {
+    window.addEventListener('beforeunload', onBeforeUnloadSave);
     updateQtRootHeight();
     layoutResizeObserver = new ResizeObserver(updateQtRootHeight);
     const header = document.querySelector('.q-header');
@@ -2470,6 +2497,14 @@ onMounted(() => {
 });
 
 onUnmounted(() => {
+    if (qtAutosaveTimer) {
+        window.clearTimeout(qtAutosaveTimer);
+        qtAutosaveTimer = undefined;
+    }
+    window.removeEventListener('beforeunload', onBeforeUnloadSave);
+    if ($1t.settings.value.quickTag.autosave && $1t.quickTag.value.track.isChanged()) {
+        $1t.saveQTTrack();
+    }
     if (tracklist.value) {
         $1t.quickTag.value.scrollTop = tracklist.value.scrollTop;
     }
