@@ -200,6 +200,10 @@ enum Action {
         clips: Vec<MixdownClip>,
         format: String,
         normalize: bool,
+        #[serde(default)]
+        output_dir: Option<String>,
+        #[serde(default)]
+        output_name: Option<String>,
     },
     EditListProjects,
     #[serde(rename_all = "camelCase")]
@@ -232,7 +236,8 @@ enum Action {
     PlayerStop,
 
     QuickTagLoad { path: Option<String>, playlist: Option<UIPlaylist>, recursive: Option<bool>, separators: TagSeparators, limit: Option<bool> },
-    QuickTagLoadFiles { paths: Vec<PathBuf>, separators: TagSeparators },
+    QuickTagLoadFiles { paths: Vec<PathBuf>, separators: TagSeparators, path: Option<String> },
+    QuickTagLoadTrack { path: PathBuf, separators: TagSeparators },
     #[serde(rename_all = "camelCase")]
     QuickTagLoadPause { job_id: String, paused: bool },
     #[serde(rename_all = "camelCase")]
@@ -357,9 +362,18 @@ enum Action {
 
     DiscoveryBySeeds { query: crate::similarity::discovery::DiscoverySeedQuery },
     DiscoveryJourney { query: crate::similarity::discovery::DiscoveryJourneyQuery },
+    DiscoveryJourneyAlternatives { query: crate::similarity::discovery::DiscoveryJourneyAlternativesQuery },
     DiscoveryGalaxyMap { query: crate::similarity::discovery::DiscoveryMapQuery },
+    DiscoveryClusters { query: crate::similarity::discovery::DiscoveryClustersQuery },
     #[serde(rename_all = "camelCase")]
     DiscoveryTrackSearch { query: String, limit: Option<usize> },
+    #[serde(rename_all = "camelCase")]
+    LibrarySyncConfig { roots: Vec<String>, excluded: Vec<String> },
+    #[serde(rename_all = "camelCase")]
+    LibraryGetTracks { query: Option<String>, only_unanalyzed: Option<bool>, limit: Option<usize> },
+    #[serde(rename_all = "camelCase")]
+    LibraryScanRoots { roots: Vec<String>, excluded: Vec<String> },
+    LibraryScanCancel,
 
     PlaylistListTree,
     #[serde(rename_all = "camelCase")]
@@ -509,6 +523,8 @@ struct SystemDirs {
     downloads: Option<PathBuf>,
     documents: Option<PathBuf>,
     desktop: Option<PathBuf>,
+    default_stream_dir: Option<PathBuf>,
+    default_edits_dir: Option<PathBuf>,
 }
 
 /// Reply to init call
@@ -532,11 +548,29 @@ impl InitData {
     /// Create new default instance
     pub fn new(start_context: StartContext) -> InitData {
         let user_dirs = directories::UserDirs::new();
+        let music_dir = user_dirs
+            .as_ref()
+            .and_then(|d| d.audio_dir().map(|p| p.to_path_buf()))
+            .or_else(|| {
+                std::env::var_os("HOME")
+                    .or_else(|| std::env::var_os("USERPROFILE"))
+                    .map(|h| PathBuf::from(h).join("Music"))
+            });
+        let default_stream_dir = music_dir.as_ref().map(|m| m.join("waxlab").join("stream_downloads"));
+        let default_edits_dir = music_dir.as_ref().map(|m| m.join("waxlab").join("edits"));
+        if let Some(ref d) = default_stream_dir {
+            let _ = std::fs::create_dir_all(d);
+        }
+        if let Some(ref d) = default_edits_dir {
+            let _ = std::fs::create_dir_all(d);
+        }
         let system_dirs = SystemDirs {
-            music: user_dirs.as_ref().and_then(|d| d.audio_dir().map(|p| p.to_path_buf())),
+            music: music_dir,
             downloads: user_dirs.as_ref().and_then(|d| d.download_dir().map(|p| p.to_path_buf())),
             documents: user_dirs.as_ref().and_then(|d| d.document_dir().map(|p| p.to_path_buf())),
             desktop: user_dirs.as_ref().and_then(|d| d.desktop_dir().map(|p| p.to_path_buf())),
+            default_stream_dir,
+            default_edits_dir,
         };
         InitData {
             action: "init",
@@ -671,9 +705,13 @@ async fn handle_message(text: &str, websocket: &mut WebSocket, context: &mut Soc
             transfer_bridge().shutdown_worker_if_idle();
             std::process::exit(0);
         },
-        Action::SaveSettings { settings } => Settings::from_ui(&settings).save()?,
+        Action::SaveSettings { settings } => {
+            sync_library_scope_from_ui(&settings);
+            Settings::from_ui(&settings).save()?;
+        },
         Action::LoadSettings => match Settings::load() {
             Ok(settings) => {
+                sync_library_scope_from_ui(&settings.ui);
                 send_socket(websocket, json!({
                     "action": "loadSettings",
                     "settings": settings.ui
@@ -953,7 +991,7 @@ async fn handle_message(text: &str, websocket: &mut WebSocket, context: &mut Soc
                 }
             }
         },
-        Action::EditMixdown { clips, format, normalize } => {
+        Action::EditMixdown { clips, format, normalize, output_dir, output_name } => {
             if clips.is_empty() {
                 send_socket(websocket, json!({
                     "action": "editMixdownDone",
@@ -973,28 +1011,44 @@ async fn handle_message(text: &str, websocket: &mut WebSocket, context: &mut Soc
                 _ => ("wav", vec!["-vn", "-c:a", "pcm_s16le"]),
             };
 
-            let default_dir = clips[0].path.parent().map(|p| p.to_string_lossy().to_string()).unwrap_or_default();
-            let default_name = format!("mixdown.{ext}");
-            let save_path = tokio::task::spawn_blocking(move || {
-                tinyfiledialogs::save_file_dialog_with_filter(
-                    "Export Mixdown",
-                    &PathBuf::from(default_dir).join(default_name).to_string_lossy(),
-                    &[ext],
-                    &format!("{} audio", ext.to_uppercase()),
-                )
-            }).await.unwrap_or(None);
+            let resolved_dir = output_dir
+                .as_deref()
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+                .map(PathBuf::from)
+                .or_else(|| {
+                    directories::UserDirs::new()
+                        .and_then(|d| d.audio_dir().map(|p| p.to_path_buf()))
+                        .or_else(|| {
+                            std::env::var_os("HOME")
+                                .or_else(|| std::env::var_os("USERPROFILE"))
+                                .map(|h| PathBuf::from(h).join("Music"))
+                        })
+                        .map(|m| m.join("waxlab").join("edits"))
+                })
+                .unwrap_or_else(|| clips[0].path.parent().map(|p| p.to_path_buf()).unwrap_or_default());
 
-            let Some(mut out_path_str) = save_path else {
+            if let Err(e) = std::fs::create_dir_all(&resolved_dir) {
                 send_socket(websocket, json!({
                     "action": "editMixdownDone",
-                    "status": "cancelled"
+                    "status": "error",
+                    "error": format!("Failed to create output directory: {}", e)
                 })).await.ok();
                 return Ok(());
-            };
-            if !out_path_str.to_lowercase().ends_with(&format!(".{ext}")) {
-                out_path_str.push_str(&format!(".{ext}"));
             }
-            let out_path = PathBuf::from(out_path_str);
+
+            let raw_name = output_name
+                .as_deref()
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+                .unwrap_or("mixdown");
+            let clean_name: String = raw_name
+                .chars()
+                .map(|c| if matches!(c, '/' | '\\' | ':' | '*' | '?' | '"' | '<' | '>' | '|') { '_' } else { c })
+                .collect();
+            let clean_name = clean_name.trim_end_matches(&format!(".{ext}")).trim();
+            let final_stem = if clean_name.is_empty() { "mixdown" } else { clean_name };
+            let out_path = resolved_dir.join(format!("{final_stem}.{ext}"));
 
             let result = tokio::task::spawn_blocking(move || -> Result<PathBuf, Error> {
                 let ffmpeg = crate::find_ffmpeg().ok_or_else(|| anyhow!("ffmpeg not found"))?;
@@ -1917,6 +1971,48 @@ async fn handle_message(text: &str, websocket: &mut WebSocket, context: &mut Soc
                 }
             }
         },
+        Action::DiscoveryJourneyAlternatives { query } => {
+            let res = tokio::task::spawn_blocking(move || {
+                crate::similarity::discovery::discover_journey_alternatives(query)
+            }).await?;
+            match res {
+                Ok(data) => {
+                    send_socket(websocket, json!({
+                        "action": "discoveryJourneyAlternativesResults",
+                        "ok": true,
+                        "data": data
+                    })).await.ok();
+                },
+                Err(e) => {
+                    send_socket(websocket, json!({
+                        "action": "discoveryJourneyAlternativesResults",
+                        "ok": false,
+                        "error": e.to_string()
+                    })).await.ok();
+                }
+            }
+        },
+        Action::DiscoveryClusters { query } => {
+            let res = tokio::task::spawn_blocking(move || {
+                crate::similarity::discovery::discover_clusters(query)
+            }).await?;
+            match res {
+                Ok(data) => {
+                    send_socket(websocket, json!({
+                        "action": "discoveryClustersResults",
+                        "ok": true,
+                        "data": data
+                    })).await.ok();
+                },
+                Err(e) => {
+                    send_socket(websocket, json!({
+                        "action": "discoveryClustersResults",
+                        "ok": false,
+                        "error": e.to_string()
+                    })).await.ok();
+                }
+            }
+        },
         Action::DiscoveryTrackSearch { query, limit } => {
             let res = tokio::task::spawn_blocking(move || {
                 crate::similarity::discovery::search_tracks_for_discovery(&query, limit.unwrap_or(25))
@@ -1937,6 +2033,250 @@ async fn handle_message(text: &str, websocket: &mut WebSocket, context: &mut Soc
                     })).await.ok();
                 }
             }
+        },
+        Action::LibrarySyncConfig { roots, excluded } => {
+            crate::similarity::set_library_scope(roots, excluded);
+            send_socket(websocket, json!({
+                "action": "libraryConfigSynced",
+                "ok": true
+            })).await.ok();
+        },
+        Action::LibraryGetTracks { query, only_unanalyzed, limit } => {
+            let res = tokio::task::spawn_blocking(move || {
+                crate::similarity::db::with_db(|db| {
+                    Ok(db.list_library_tracks(
+                        query.as_deref().unwrap_or(""),
+                        only_unanalyzed.unwrap_or(false),
+                        limit.unwrap_or(50000),
+                    ))
+                })
+            }).await?;
+            match res {
+                Ok(data) => {
+                    send_socket(websocket, json!({
+                        "action": "libraryTracksResults",
+                        "ok": true,
+                        "data": data
+                    })).await.ok();
+                },
+                Err(e) => {
+                    send_socket(websocket, json!({
+                        "action": "libraryTracksResults",
+                        "ok": false,
+                        "error": e.to_string()
+                    })).await.ok();
+                }
+            }
+        },
+        Action::LibraryScanCancel => {
+            LIBRARY_SCAN_CANCELLED.store(true, std::sync::atomic::Ordering::Relaxed);
+            library_scan_notify().notify_waiters();
+        },
+        Action::LibraryScanRoots { roots, excluded } => {
+            crate::similarity::set_library_scope(roots.clone(), excluded);
+            LIBRARY_SCAN_CANCELLED.store(false, std::sync::atomic::Ordering::Relaxed);
+            let tx = context.bg_tx.clone();
+            tokio::spawn(async move {
+                use waxlab_tag::{Field, Tag};
+
+                let existing_paths = crate::similarity::db::with_db(|db| Ok(db.list_all_indexed_paths())).unwrap_or_default();
+                let notify = library_scan_notify();
+
+                // Stage 1: Discover audio files without holding DB lock
+                let tx_disc = tx.clone();
+                let roots_clone = roots.clone();
+                let discover_fut = tokio::task::spawn_blocking(move || {
+                    let mut files: Vec<(usize, String, PathBuf)> = Vec::new();
+                    let mut dirs_scanned = 0usize;
+                    let mut last_emit = std::time::Instant::now() - std::time::Duration::from_millis(200);
+                    let valid_roots: Vec<String> = roots_clone.into_iter().filter(|r| Path::new(r).is_dir()).collect();
+                    let total_folders = valid_roots.len();
+
+                    for (fi, root_str) in valid_roots.iter().enumerate() {
+                        let mut stack: Vec<PathBuf> = vec![PathBuf::from(root_str)];
+                        while let Some(dir) = stack.pop() {
+                            if LIBRARY_SCAN_CANCELLED.load(std::sync::atomic::Ordering::Relaxed) {
+                                return (files, total_folders, dirs_scanned, true);
+                            }
+                            dirs_scanned += 1;
+                            let dir_str = dir.to_string_lossy().to_string();
+                            let now = std::time::Instant::now();
+                            if now.duration_since(last_emit).as_millis() >= 80 {
+                                last_emit = now;
+                                let _ = tx_disc.send(json!({
+                                    "action": "libraryScanProgress",
+                                    "stage": "scanning",
+                                    "folder": root_str,
+                                    "currentSubdir": dir_str,
+                                    "folderIndex": fi + 1,
+                                    "totalFolders": total_folders,
+                                    "dirsScanned": dirs_scanned,
+                                    "loaded": 0,
+                                    "total": files.len(),
+                                    "added": 0,
+                                }));
+                            }
+                            if !crate::similarity::is_path_in_library(&dir_str) {
+                                continue;
+                            }
+                            let Ok(entries) = std::fs::read_dir(&dir) else { continue };
+                            for entry in entries.flatten() {
+                                let p = entry.path();
+                                let name = entry.file_name().to_string_lossy().to_string();
+                                if name.starts_with('.') { continue; }
+                                if p.is_dir() {
+                                    let p_str = p.to_string_lossy().to_string();
+                                    if crate::similarity::is_path_in_library(&p_str) {
+                                        stack.push(p);
+                                    }
+                                    continue;
+                                }
+                                let ext = p.extension().and_then(|s| s.to_str()).unwrap_or("");
+                                if crate::similarity::db::is_library_audio_ext(ext) {
+                                    let p_str = p.to_string_lossy().to_string();
+                                    if !existing_paths.contains(&p_str) {
+                                        files.push((fi, root_str.clone(), p));
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    (files, total_folders, dirs_scanned, false)
+                });
+
+                let (files, total_folders, dirs_scanned, disc_cancelled) = tokio::select! {
+                    res = discover_fut => res.unwrap_or((Vec::new(), 0, 0, true)),
+                    _ = notify.notified() => (Vec::new(), 0, 0, true),
+                };
+
+                let total_files = files.len();
+                let mut total_added = 0usize;
+                let mut loaded = 0usize;
+                let mut cancelled = disc_cancelled || LIBRARY_SCAN_CANCELLED.load(std::sync::atomic::Ordering::Relaxed);
+
+                // Stage 2: Read tags in small chunks of 50 without holding DB lock, then commit batch
+                if !cancelled && total_files > 0 {
+                    for chunk in files.chunks(50) {
+                        if LIBRARY_SCAN_CANCELLED.load(std::sync::atomic::Ordering::Relaxed) {
+                            cancelled = true;
+                            break;
+                        }
+                        let chunk_vec = chunk.to_vec();
+                        let last_fi = chunk_vec.last().map(|x| x.0).unwrap_or(0);
+                        let last_root = chunk_vec.last().map(|x| x.1.clone()).unwrap_or_default();
+                        let last_subdir = chunk_vec
+                            .last()
+                            .and_then(|x| x.2.parent().map(|d| d.to_string_lossy().to_string()))
+                            .unwrap_or_else(|| last_root.clone());
+
+                        let parse_fut = tokio::task::spawn_blocking(move || {
+                            let mut parsed = Vec::with_capacity(chunk_vec.len());
+                            for (_, _, p) in chunk_vec {
+                                if LIBRARY_SCAN_CANCELLED.load(std::sync::atomic::Ordering::Relaxed) {
+                                    break;
+                                }
+                                let mut artist = String::new();
+                                let mut title = p.file_stem().and_then(|s| s.to_str()).unwrap_or("").to_string();
+                                let mut album = String::new();
+                                let mut genre = String::new();
+                                let mut bpm: Option<f32> = None;
+                                let mut key: Option<String> = None;
+
+                                if let Ok(tag_file) = Tag::load_file(&p, false) {
+                                    let t = tag_file.tag();
+                                    let first = |f: Field| -> Option<String> {
+                                        t.get_field(f)
+                                            .and_then(|v| v.into_iter().find(|s| !s.trim().is_empty()))
+                                            .map(|s| s.replace('\0', "").trim().to_string())
+                                    };
+                                    if let Some(a) = first(Field::Artist) { artist = a; }
+                                    if let Some(tt) = first(Field::Title) { title = tt; }
+                                    if let Some(al) = first(Field::Album) { album = al; }
+                                    if let Some(g) = first(Field::Genre) { genre = g; }
+                                    if let Some(b_str) = first(Field::BPM) {
+                                        if let Ok(b) = b_str.parse::<f32>() {
+                                            if b > 0.0 { bpm = Some(b); }
+                                        }
+                                    }
+                                    if let Some(ks) = first(Field::Key) { key = Some(ks); }
+                                }
+
+                                let (file_size, mtime_sec) = crate::similarity::identity::get_file_stat(&p);
+                                let fast_hash = crate::similarity::identity::compute_partial_fast_hash(&p, file_size).unwrap_or_default();
+                                parsed.push(crate::similarity::db::ScannedTrackInput {
+                                    path: p,
+                                    artist,
+                                    title,
+                                    album,
+                                    genre,
+                                    bpm,
+                                    key,
+                                    file_size,
+                                    mtime_sec,
+                                    fast_hash,
+                                });
+                            }
+                            parsed
+                        });
+
+                        let parsed_opt = tokio::select! {
+                            res = parse_fut => res.ok(),
+                            _ = notify.notified() => {
+                                cancelled = true;
+                                None
+                            },
+                            _ = tokio::time::sleep(std::time::Duration::from_secs(15)) => None,
+                        };
+
+                        if cancelled {
+                            break;
+                        }
+                        if let Some(parsed) = parsed_opt {
+                            loaded += parsed.len();
+                            if !parsed.is_empty() {
+                                let added_now = crate::similarity::db::with_db(|db| Ok(db.insert_library_batch(&parsed))).unwrap_or(0);
+                                total_added += added_now;
+                            }
+                        } else {
+                            // Chunk timed out on a bad file: skip chunk and keep going
+                            loaded += chunk.len();
+                        }
+
+                        let _ = tx.send(json!({
+                            "action": "libraryScanProgress",
+                            "stage": "indexing",
+                            "folder": last_root,
+                            "currentSubdir": last_subdir,
+                            "folderIndex": last_fi + 1,
+                            "totalFolders": total_folders,
+                            "dirsScanned": dirs_scanned,
+                            "loaded": loaded,
+                            "total": total_files,
+                            "added": total_added,
+                        }));
+                    }
+                }
+
+                let list_res = crate::similarity::db::with_db(|db| Ok(db.list_library_tracks("", false, 50000)));
+                match list_res {
+                    Ok(data) => {
+                        let _ = tx.send(json!({
+                            "action": "libraryScanDone",
+                            "ok": true,
+                            "cancelled": cancelled,
+                            "added": total_added,
+                            "data": data
+                        }));
+                    },
+                    Err(e) => {
+                        let _ = tx.send(json!({
+                            "action": "libraryScanDone",
+                            "ok": false,
+                            "error": e.to_string()
+                        }));
+                    }
+                }
+            });
         },
         Action::SimilarityStats => {
             let res = tokio::task::spawn_blocking(crate::similarity::search::get_stats).await?;
@@ -2845,31 +3185,208 @@ async fn handle_message(text: &str, websocket: &mut WebSocket, context: &mut Soc
                 }));
             });
         },
-        Action::QuickTagLoadFiles { paths, separators } => {
+        Action::QuickTagLoadFiles { paths, separators, path } => {
+            use std::sync::atomic::{AtomicBool, Ordering};
+            use std::sync::Arc;
+
+            let job_path = path.unwrap_or_else(|| "__saved__".to_string());
+            let job_id = uuid::Uuid::new_v4().to_string();
+            let paused_flag = Arc::new(AtomicBool::new(false));
+            let cancel_flag = Arc::new(AtomicBool::new(false));
+            if let Ok(mut map) = qt_load_jobs().lock() {
+                for existing in map.values() {
+                    if existing.path == job_path {
+                        existing.cancel.store(true, Ordering::SeqCst);
+                        existing.paused.store(false, Ordering::SeqCst);
+                    }
+                }
+                map.insert(job_id.clone(), QtLoadJobHandle {
+                    path: job_path.clone(),
+                    is_limited: false,
+                    recursive: false,
+                    paused: paused_flag.clone(),
+                    cancel: cancel_flag.clone(),
+                });
+            }
+
             let tx = context.bg_tx.clone();
             tokio::spawn(async move {
-                let existing: Vec<PathBuf> = paths.into_iter().filter(|p| p.exists()).collect();
-                if existing.is_empty() {
+                if paths.is_empty() {
+                    if let Ok(mut map) = qt_load_jobs().lock() { map.remove(&job_id); }
                     let _ = tx.send(json!({
                         "action": "quickTagLoad",
-                        "path": "__saved__",
+                        "path": job_path,
                         "data": { "files": [], "failed": [] }
                     }));
                     return;
                 }
-                match tokio::task::spawn_blocking(move || QuickTag::load_files(existing, &separators)).await {
-                    Ok(Ok(data)) => {
+                let total = paths.len();
+                if total <= 300 {
+                    if let Ok(mut map) = qt_load_jobs().lock() { map.remove(&job_id); }
+                    match tokio::task::spawn_blocking(move || {
+                        let existing: Vec<PathBuf> = paths.into_iter().filter(|p| p.exists()).collect();
+                        QuickTag::load_files_no_relink(existing, &separators)
+                    }).await {
+                        Ok(Ok(data)) => {
+                            let _ = tx.send(json!({
+                                "action": "quickTagLoad",
+                                "path": job_path,
+                                "data": data
+                            }));
+                        }
+                        Ok(Err(e)) => {
+                            let _ = tx.send(json!({ "action": "error", "message": e.to_string() }));
+                        }
+                        Err(e) => {
+                            let _ = tx.send(json!({ "action": "error", "message": e.to_string() }));
+                        }
+                    }
+                    return;
+                }
+
+                let _ = tx.send(json!({
+                    "action": "quickTagLoadStart",
+                    "jobId": job_id,
+                    "path": job_path,
+                    "total": total
+                }));
+
+                // Phase 1: Serve already-cached tracks from SQLite qt_cache immediately (< 50ms)
+                let paths_for_cache = paths.clone();
+                let (cached_files, remaining_paths) = tokio::task::spawn_blocking(move || {
+                    let wanted: std::collections::HashSet<String> = paths_for_cache
+                        .iter()
+                        .map(|p| p.to_string_lossy().to_string())
+                        .collect();
+                    let rows = crate::similarity::db::with_db(|db| Ok(db.qt_cache_list_by_paths(&wanted)))
+                        .unwrap_or_default();
+                    let mut cached_map: std::collections::HashMap<String, QuickTagFile> =
+                        std::collections::HashMap::with_capacity(rows.len());
+                    for (cp, cj) in rows {
+                        if let Ok(qt) = serde_json::from_str::<QuickTagFile>(&cj) {
+                            cached_map.insert(cp, qt);
+                        }
+                    }
+                    let mut hit_files = Vec::with_capacity(cached_map.len());
+                    let mut misses = Vec::new();
+                    for p in paths_for_cache {
+                        let p_str = p.to_string_lossy().to_string();
+                        if let Some(qt) = cached_map.remove(&p_str) {
+                            hit_files.push(qt);
+                        } else {
+                            misses.push(p);
+                        }
+                    }
+                    (hit_files, misses)
+                }).await.unwrap_or_else(|_| (Vec::new(), paths));
+
+                let mut loaded = 0usize;
+                let mut sent_initial = false;
+
+                if !cached_files.is_empty() {
+                    let first_len = 300.min(cached_files.len());
+                    let (first_cached, rest_cached) = cached_files.split_at(first_len);
+                    loaded += first_cached.len();
+                    sent_initial = true;
+                    let _ = tx.send(json!({
+                        "action": "quickTagLoad",
+                        "jobId": job_id,
+                        "path": job_path,
+                        "loaded": loaded,
+                        "total": total,
+                        "data": { "files": first_cached, "failed": [] }
+                    }));
+                    for chunk in rest_cached.chunks(500) {
+                        if cancel_flag.load(Ordering::SeqCst) {
+                            if let Ok(mut map) = qt_load_jobs().lock() { map.remove(&job_id); }
+                            let _ = tx.send(json!({
+                                "action": "quickTagLoadDone",
+                                "jobId": job_id,
+                                "path": job_path,
+                                "total": loaded,
+                                "cancelled": true
+                            }));
+                            return;
+                        }
+                        loaded += chunk.len();
                         let _ = tx.send(json!({
-                            "action": "quickTagLoad",
-                            "path": "__saved__",
-                            "data": data
+                            "action": "quickTagLoadChunk",
+                            "jobId": job_id,
+                            "path": job_path,
+                            "loaded": loaded,
+                            "total": total,
+                            "data": { "files": chunk, "failed": [] }
                         }));
                     }
-                    Ok(Err(e)) => {
-                        let _ = tx.send(json!({ "action": "error", "message": e.to_string() }));
+                }
+
+                // Phase 2: Parse only uncached files in chunks (skipping expensive relink table scans)
+                if !remaining_paths.is_empty() {
+                    let first_size = if sent_initial { 500.min(remaining_paths.len()) } else { 300.min(remaining_paths.len()) };
+                    let (first_rem, rest_rem) = remaining_paths.split_at(first_size);
+                    let mut chunks: Vec<Vec<PathBuf>> = vec![first_rem.to_vec()];
+                    for c in rest_rem.chunks(500) {
+                        chunks.push(c.to_vec());
                     }
-                    Err(e) => {
-                        let _ = tx.send(json!({ "action": "error", "message": e.to_string() }));
+                    for chunk_vec in chunks {
+                        while paused_flag.load(Ordering::SeqCst) && !cancel_flag.load(Ordering::SeqCst) {
+                            tokio::time::sleep(std::time::Duration::from_millis(80)).await;
+                        }
+                        if cancel_flag.load(Ordering::SeqCst) {
+                            if let Ok(mut map) = qt_load_jobs().lock() { map.remove(&job_id); }
+                            let _ = tx.send(json!({
+                                "action": "quickTagLoadDone",
+                                "jobId": job_id,
+                                "path": job_path,
+                                "total": loaded,
+                                "cancelled": true
+                            }));
+                            return;
+                        }
+                        let sep = separators.clone();
+                        let chunk_len = chunk_vec.len();
+                        if let Ok(Ok(data)) = tokio::task::spawn_blocking(move || {
+                            let existing: Vec<PathBuf> = chunk_vec.into_iter().filter(|p| p.exists()).collect();
+                            QuickTag::load_files_no_relink(existing, &sep)
+                        }).await {
+                            loaded += chunk_len;
+                            let action_name = if !sent_initial {
+                                sent_initial = true;
+                                "quickTagLoad"
+                            } else {
+                                "quickTagLoadChunk"
+                            };
+                            let _ = tx.send(json!({
+                                "action": action_name,
+                                "jobId": job_id,
+                                "path": job_path,
+                                "loaded": loaded,
+                                "total": total,
+                                "data": data
+                            }));
+                        }
+                    }
+                }
+
+                if let Ok(mut map) = qt_load_jobs().lock() { map.remove(&job_id); }
+                let _ = tx.send(json!({
+                    "action": "quickTagLoadDone",
+                    "jobId": job_id,
+                    "path": job_path,
+                    "total": total,
+                    "cancelled": false
+                }));
+            });
+        },
+        Action::QuickTagLoadTrack { path, separators } => {
+            let tx = context.bg_tx.clone();
+            tokio::spawn(async move {
+                if let Ok(Ok(data)) = tokio::task::spawn_blocking(move || QuickTag::load_files_no_relink(vec![path], &separators)).await {
+                    if let Some(file) = data.files.into_iter().next() {
+                        let _ = tx.send(json!({
+                            "action": "quickTagTrackLoaded",
+                            "file": file,
+                        }));
                     }
                 }
             });
@@ -3849,4 +4366,33 @@ fn df_space_bytes(path: &str) -> (u64, u64) {
         }
     }
     (0, 0)
+}
+
+static LIBRARY_SCAN_CANCELLED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+static LIBRARY_SCAN_NOTIFY: std::sync::OnceLock<tokio::sync::Notify> = std::sync::OnceLock::new();
+
+fn library_scan_notify() -> &'static tokio::sync::Notify {
+    LIBRARY_SCAN_NOTIFY.get_or_init(tokio::sync::Notify::new)
+}
+
+fn sync_library_scope_from_ui(ui: &Value) {
+    let has_roots_field = ui.get("libraryRoots").and_then(|v| v.as_array()).is_some();
+    let roots: Vec<String> = if has_roots_field {
+        ui["libraryRoots"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter_map(|v| v.as_str().map(|s| s.to_string()))
+            .collect()
+    } else if let Some(p) = ui.get("path").and_then(|v| v.as_str()).filter(|s| !s.trim().is_empty()) {
+        vec![p.to_string()]
+    } else {
+        Vec::new()
+    };
+    let excluded: Vec<String> = ui
+        .get("libraryExcluded")
+        .and_then(|v| v.as_array())
+        .map(|arr| arr.iter().filter_map(|v| v.as_str().map(|s| s.to_string())).collect())
+        .unwrap_or_default();
+    crate::similarity::set_library_scope(roots, excluded);
 }

@@ -130,6 +130,13 @@ pub struct DiscoveryResponse {
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+pub struct LockedJourneySlot {
+    pub index: usize,
+    pub path: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct DiscoveryJourneyQuery {
     pub start_path: String,
     pub end_path: Option<String>,
@@ -144,6 +151,79 @@ pub struct DiscoveryJourneyQuery {
     #[serde(default = "default_journey_mode")]
     pub match_mode: String, // "balanced" | "sonic"
     pub min_similarity: Option<f32>,
+    #[serde(default)]
+    pub locked_slots: Vec<LockedJourneySlot>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DiscoveryJourneyAlternativesQuery {
+    pub prev_path: Option<String>,
+    pub next_path: Option<String>,
+    #[serde(default)]
+    pub exclude_paths: Vec<String>,
+    #[serde(default = "default_max_bpm_step")]
+    pub max_bpm_step: f32,
+    #[serde(default = "default_true")]
+    pub prefer_compatible_key: bool,
+    #[serde(default = "default_journey_mode")]
+    pub match_mode: String,
+    pub min_similarity: Option<f32>,
+    #[serde(default = "default_alt_limit")]
+    pub limit: usize,
+}
+
+fn default_alt_limit() -> usize {
+    5
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct JourneyAlternative {
+    pub track: DiscoveryTrackResult,
+    pub prev_bpm_delta: Option<f32>,
+    pub prev_key_relation: String,
+    pub prev_sonic: f32,
+    pub next_bpm_delta: Option<f32>,
+    pub next_key_relation: String,
+    pub next_sonic: f32,
+    pub transition_score: f32,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DiscoveryJourneyAlternativesResponse {
+    pub alternatives: Vec<JourneyAlternative>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DiscoveryClustersQuery {
+    pub num_clusters: Option<usize>,
+    #[serde(default)]
+    pub genre_filter: String,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct VibeCluster {
+    pub cluster_id: usize,
+    pub label: String,
+    pub track_count: usize,
+    pub avg_bpm: Option<f32>,
+    pub avg_energy: Option<f32>,
+    pub top_genres: Vec<String>,
+    pub top_keys: Vec<String>,
+    pub tracks: Vec<DiscoveryTrackResult>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DiscoveryClustersResponse {
+    pub clusters: Vec<VibeCluster>,
+    pub total_indexed: usize,
+    pub model_name: String,
+    pub model_version: String,
 }
 
 fn default_journey_mode() -> String {
@@ -316,11 +396,26 @@ fn parse_top_style_names(raw_json: Option<&String>) -> Vec<String> {
         .collect()
 }
 
+fn list_library_candidates(
+    db: &SimilarityDb,
+    source_tid: &str,
+    model_name: &str,
+    model_version: &str,
+    embedding_dim: usize,
+) -> Vec<(TrackRecord, String, String, String)> {
+    db.list_candidates(source_tid, model_name, model_version, embedding_dim)
+        .into_iter()
+        .filter(|c| crate::similarity::is_path_in_library(&c.1))
+        .collect()
+}
+
 pub fn search_tracks_for_discovery(query: &str, limit: usize) -> Result<Vec<TrackSummary>, Error> {
     with_db(|db| {
-        let rows = db.search_analyzed_tracks(query, limit);
+        let rows = db.search_analyzed_tracks(query, limit.saturating_mul(4).max(40));
         Ok(rows
             .into_iter()
+            .filter(|(_, path, _)| crate::similarity::is_path_in_library(path))
+            .take(limit)
             .map(|(tr, path, filename)| build_summary(&tr, path, filename))
             .collect())
     })
@@ -338,7 +433,7 @@ pub fn discover_by_seeds(query: DiscoverySeedQuery) -> Result<DiscoveryResponse,
         styles_map,
     ) = with_db(|db| {
         let (m_name, m_ver, m_dim) = pick_active_model(db);
-        let all = db.list_candidates("", m_name, m_ver, m_dim);
+        let all = list_library_candidates(db, "", m_name, m_ver, m_dim);
         let counts = db.count_playlist_memberships();
         let styles = db.list_effnet_styles_map();
 
@@ -628,7 +723,7 @@ pub fn discover_journey(query: DiscoveryJourneyQuery) -> Result<DiscoveryJourney
                 .as_deref()
                 .filter(|s| !s.trim().is_empty())
                 .and_then(|p| db.find_track_id_by_path(Path::new(p)));
-            let all = db.list_candidates("", m_name, m_ver, m_dim);
+            let all = list_library_candidates(db, "", m_name, m_ver, m_dim);
             let counts = db.count_playlist_memberships();
             Ok((
                 m_name.to_string(),
@@ -653,8 +748,10 @@ pub fn discover_journey(query: DiscoveryJourneyQuery) -> Result<DiscoveryJourney
     );
 
     let mut by_tid: HashMap<&str, &(TrackRecord, String, String, String)> = HashMap::new();
+    let mut by_path: HashMap<&str, &(TrackRecord, String, String, String)> = HashMap::new();
     for item in &candidates {
         by_tid.insert(item.0.track_id.as_str(), item);
+        by_path.insert(item.1.as_str(), item);
     }
 
     let start_item = by_tid
@@ -672,30 +769,72 @@ pub fn discover_journey(query: DiscoveryJourneyQuery) -> Result<DiscoveryJourney
         used.insert(eid.clone());
     }
 
-    let mut path_items: Vec<&(TrackRecord, String, String, String)> = vec![start_item];
-    let mut current = *start_item;
-    let mut current_vec = start_vec;
-
-    let intermediate_count = if end_item.is_some() {
+    let max_intermediate = if end_item.is_some() {
         steps_target.saturating_sub(2)
     } else {
         steps_target.saturating_sub(1)
     };
 
-    for step in 1..=intermediate_count {
-        let t = step as f32 / (intermediate_count + 1) as f32;
+    let mut locked_map: HashMap<usize, &(TrackRecord, String, String, String)> = HashMap::new();
+    for slot in &query.locked_slots {
+        if slot.index >= 1 && slot.index <= max_intermediate {
+            if let Some(item) = by_path.get(slot.path.as_str()).copied() {
+                if !used.contains(&item.0.track_id) && vec_map.contains_key(&item.0.track_id) {
+                    used.insert(item.0.track_id.clone());
+                    locked_map.insert(slot.index, item);
+                }
+            }
+        }
+    }
+
+    let mut path_items: Vec<&(TrackRecord, String, String, String)> = vec![start_item];
+    let mut current = *start_item;
+    let mut current_vec = start_vec;
+
+    for step in 1..=max_intermediate {
+        if let Some(locked_item) = locked_map.get(&step).copied() {
+            path_items.push(locked_item);
+            current = locked_item;
+            if let Some(v) = vec_map.get(&locked_item.0.track_id) {
+                current_vec = v;
+            }
+            continue;
+        }
+
+        // Look ahead to next locked anchor or end_item
+        let mut next_anchor: Option<(usize, &Vec<f32>)> = None;
+        for ahead in (step + 1)..=max_intermediate {
+            if let Some(li) = locked_map.get(&ahead) {
+                if let Some(v) = vec_map.get(&li.0.track_id) {
+                    next_anchor = Some((ahead, v));
+                    break;
+                }
+            }
+        }
+        if next_anchor.is_none() {
+            if let Some(ev) = end_vec {
+                next_anchor = Some((max_intermediate + 1, ev));
+            }
+        }
+
+        let t_global = step as f32 / (max_intermediate + 1) as f32;
         let mut target_vec = vec![0.0f32; active_dim];
-        if let Some(ev) = end_vec {
-            for (acc, (&sv, &ev_val)) in target_vec.iter_mut().zip(start_vec.iter().zip(ev.iter())) {
-                *acc = sv * (1.0 - t) + ev_val * t;
+        let has_goal = if let Some((anchor_idx, anchor_vec)) = next_anchor {
+            let span = (anchor_idx - (step - 1)).max(1) as f32;
+            let t_local = 1.0 / span;
+            for (acc, (&cv, &av)) in target_vec.iter_mut().zip(current_vec.iter().zip(anchor_vec.iter())) {
+                *acc = cv * (1.0 - t_local) + av * t_local;
             }
             l2_normalize(&mut target_vec);
-        }
+            true
+        } else {
+            false
+        };
 
         let target_energy = match (current.0.energy, query.energy_arc.as_str()) {
             (Some(e), "build") => Some((e + 0.04).min(1.0)),
             (Some(e), "cooldown") => Some((e - 0.04).max(0.0)),
-            (Some(e), "wave") => Some((e + (t * std::f32::consts::PI * 2.0).sin() * 0.12).clamp(0.0, 1.0)),
+            (Some(e), "wave") => Some((e + (t_global * std::f32::consts::PI * 2.0).sin() * 0.12).clamp(0.0, 1.0)),
             (e, _) => e,
         };
 
@@ -712,7 +851,7 @@ pub fn discover_journey(query: DiscoveryJourneyQuery) -> Result<DiscoveryJourney
             };
 
             let cos_prev = cosine_dot(current_vec, cand_vec).max(0.0);
-            let cos_goal = if end_vec.is_some() {
+            let cos_goal = if has_goal {
                 cosine_dot(&target_vec, cand_vec).max(0.0)
             } else {
                 cos_prev
@@ -837,7 +976,7 @@ pub fn discover_journey(query: DiscoveryJourneyQuery) -> Result<DiscoveryJourney
 pub fn discover_galaxy_map(query: DiscoveryMapQuery) -> Result<DiscoveryMapResponse, Error> {
     let (active_model, active_version, active_dim, candidates, seed_ids) = with_db(|db| {
         let (m_name, m_ver, m_dim) = pick_active_model(db);
-        let all = db.list_candidates("", m_name, m_ver, m_dim);
+        let all = list_library_candidates(db, "", m_name, m_ver, m_dim);
         let mut sids = Vec::new();
         for p in &query.seed_paths {
             if let Some(tid) = db.find_track_id_by_path(Path::new(p)) {
@@ -1026,6 +1165,393 @@ pub fn discover_galaxy_map(query: DiscoveryMapQuery) -> Result<DiscoveryMapRespo
 
     Ok(DiscoveryMapResponse {
         points,
+        total_indexed,
+        model_name: active_model,
+        model_version: active_version,
+    })
+}
+
+fn score_pair_transition(
+    a: &(TrackRecord, String, String, String),
+    b: &(TrackRecord, String, String, String),
+    vec_map: &HashMap<String, Vec<f32>>,
+    max_bpm_step: f32,
+    prefer_compatible_key: bool,
+    is_sonic_mode: bool,
+) -> (Option<f32>, String, f32, f32) {
+    let b_delta = match (a.0.bpm, b.0.bpm) {
+        (Some(ab), Some(bb)) if ab > 0.0 && bb > 0.0 => Some(((bb - ab) * 10.0).round() / 10.0),
+        _ => None,
+    };
+    let k_rel = match (&a.0.key, &b.0.key) {
+        (Some(ka), Some(kb)) => format!("{} → {}", ka, kb),
+        _ => "—".to_string(),
+    };
+    let sonic = match (vec_map.get(&a.0.track_id), vec_map.get(&b.0.track_id)) {
+        (Some(va), Some(vb)) => (cosine_dot(va, vb).max(0.0) * 100.0).clamp(0.0, 100.0),
+        _ => 70.0,
+    };
+    let bpm_s = match (a.0.bpm, b.0.bpm) {
+        (Some(ab), Some(bb)) if ab > 0.0 && bb > 0.0 => {
+            let diff = (ab - bb).abs();
+            if diff > max_bpm_step * 2.0 {
+                10.0
+            } else if diff > max_bpm_step {
+                45.0
+            } else {
+                (1.0 - (diff / max_bpm_step.max(1.0)) * 0.35) * 100.0
+            }
+        }
+        _ => 60.0,
+    };
+    let kc = camelot_compatibility(a.0.key.as_deref(), b.0.key.as_deref()).unwrap_or(0.5) * 100.0;
+    let total = if is_sonic_mode {
+        sonic * 0.78 + bpm_s * 0.11 + kc * 0.11
+    } else {
+        let kw = if prefer_compatible_key { 0.25 } else { 0.12 };
+        let sw = 0.50;
+        let bw = 1.0 - sw - kw;
+        sonic * sw + bpm_s * bw + kc * kw
+    };
+    (b_delta, k_rel, (sonic * 10.0).round() / 10.0, (total * 10.0).round() / 10.0)
+}
+
+/// Find the top 3-5 alternative tracks for a single slot in Set Journey that bridge prev -> cand -> next.
+pub fn discover_journey_alternatives(
+    query: DiscoveryJourneyAlternativesQuery,
+) -> Result<DiscoveryJourneyAlternativesResponse, Error> {
+    let limit = query.limit.clamp(1, 15);
+    let (active_model, active_version, active_dim, candidates, playlist_counts) = with_db(|db| {
+        let (m_name, m_ver, m_dim) = pick_active_model(db);
+        let all = list_library_candidates(db, "", m_name, m_ver, m_dim);
+        let counts = db.count_playlist_memberships();
+        Ok((m_name.to_string(), m_ver.to_string(), m_dim, all, counts))
+    })?;
+
+    let mut cache_guard = vector_cache()
+        .lock()
+        .map_err(|_| anyhow!("Vector cache lock poisoned"))?;
+    let vec_map = ensure_vectors_loaded(
+        &mut cache_guard,
+        &active_model,
+        &active_version,
+        active_dim,
+        &candidates,
+    );
+
+    let mut by_path: HashMap<&str, &(TrackRecord, String, String, String)> = HashMap::new();
+    for item in &candidates {
+        by_path.insert(item.1.as_str(), item);
+    }
+
+    let prev_item = query.prev_path.as_deref().and_then(|p| by_path.get(p).copied());
+    let next_item = query.next_path.as_deref().and_then(|p| by_path.get(p).copied());
+    let excluded: HashSet<&str> = query.exclude_paths.iter().map(|s| s.as_str()).collect();
+    let is_sonic_mode = query.match_mode == "sonic";
+    let min_sim_thresh = query.min_similarity.unwrap_or(0.0);
+
+    let mut scored: Vec<JourneyAlternative> = Vec::new();
+    for cand in &candidates {
+        if excluded.contains(cand.1.as_str()) {
+            continue;
+        }
+        if !vec_map.contains_key(&cand.0.track_id) {
+            continue;
+        }
+
+        let (p_delta, p_key, p_sonic, p_score) = if let Some(pi) = prev_item {
+            score_pair_transition(pi, cand, &vec_map, query.max_bpm_step, query.prefer_compatible_key, is_sonic_mode)
+        } else {
+            (None, "Início".to_string(), 100.0, 100.0)
+        };
+
+        let (n_delta, n_key, n_sonic, n_score) = if let Some(ni) = next_item {
+            score_pair_transition(cand, ni, &vec_map, query.max_bpm_step, query.prefer_compatible_key, is_sonic_mode)
+        } else {
+            (None, "Fim".to_string(), 100.0, 100.0)
+        };
+
+        if prev_item.is_some() && p_sonic < min_sim_thresh {
+            continue;
+        }
+        if next_item.is_some() && n_sonic < min_sim_thresh {
+            continue;
+        }
+
+        let combined = match (prev_item.is_some(), next_item.is_some()) {
+            (true, true) => ((p_score + n_score) * 0.5 * 10.0).round() / 10.0,
+            (true, false) => p_score,
+            (false, true) => n_score,
+            (false, false) => 50.0,
+        };
+
+        let (tr, path, filename, _) = cand;
+        let pl_count = playlist_counts.get(&tr.track_id).copied().unwrap_or(0);
+        scored.push(JourneyAlternative {
+            track: DiscoveryTrackResult {
+                track_id: tr.track_id.clone(),
+                path: path.clone(),
+                filename: filename.clone(),
+                artist: tr.artist.clone(),
+                title: tr.title.clone(),
+                genre: tr.genre.clone(),
+                bpm: tr.bpm,
+                key: tr.key.clone(),
+                energy: tr.energy,
+                duration_sec: tr.duration_sec,
+                sonic_similarity: p_sonic,
+                bpm_score: 100.0,
+                key_score: 100.0,
+                energy_score: 100.0,
+                score: combined,
+                match_reasons: vec![p_key.clone()],
+                detected_styles: Vec::new(),
+                in_playlists_count: pl_count,
+                available: Path::new(path).exists(),
+            },
+            prev_bpm_delta: p_delta,
+            prev_key_relation: p_key,
+            prev_sonic: p_sonic,
+            next_bpm_delta: n_delta,
+            next_key_relation: n_key,
+            next_sonic: n_sonic,
+            transition_score: p_score,
+        });
+    }
+
+    scored.sort_by(|a, b| b.track.score.partial_cmp(&a.track.score).unwrap_or(std::cmp::Ordering::Equal));
+    scored.truncate(limit);
+
+    Ok(DiscoveryJourneyAlternativesResponse { alternatives: scored })
+}
+
+/// Spherical K-means clustering on L2-normalized embeddings to discover automatic "vibe islands".
+pub fn discover_clusters(query: DiscoveryClustersQuery) -> Result<DiscoveryClustersResponse, Error> {
+    let (active_model, active_version, active_dim, candidates, playlist_counts) = with_db(|db| {
+        let (m_name, m_ver, m_dim) = pick_active_model(db);
+        let all = list_library_candidates(db, &query.genre_filter, m_name, m_ver, m_dim);
+        let counts = db.count_playlist_memberships();
+        Ok((m_name.to_string(), m_ver.to_string(), m_dim, all, counts))
+    })?;
+
+    let mut cache_guard = vector_cache()
+        .lock()
+        .map_err(|_| anyhow!("Vector cache lock poisoned"))?;
+    let vec_map = ensure_vectors_loaded(
+        &mut cache_guard,
+        &active_model,
+        &active_version,
+        active_dim,
+        &candidates,
+    );
+
+    let items: Vec<(&(TrackRecord, String, String, String), &Vec<f32>)> = candidates
+        .iter()
+        .filter_map(|c| vec_map.get(&c.0.track_id).map(|v| (c, v)))
+        .collect();
+
+    let total_indexed = items.len();
+    if total_indexed == 0 {
+        return Ok(DiscoveryClustersResponse {
+            clusters: Vec::new(),
+            total_indexed: 0,
+            model_name: active_model,
+            model_version: active_version,
+        });
+    }
+
+    let k = match query.num_clusters {
+        Some(n) => n.clamp(2, 16).min(total_indexed),
+        None => ((total_indexed as f32 / 18.0).sqrt().round() as usize)
+            .clamp(4, 10)
+            .min(total_indexed),
+    };
+
+    // Deterministic K-means++ initialization using cosine distance (1 - dot)
+    let mut centroids: Vec<Vec<f32>> = Vec::with_capacity(k);
+    centroids.push(items[0].1.clone());
+    let mut min_dists = vec![f32::MAX; total_indexed];
+    while centroids.len() < k {
+        let last_c = centroids.last().unwrap();
+        let mut best_idx = 0usize;
+        let mut best_dist = -1.0f32;
+        for (i, (_, v)) in items.iter().enumerate() {
+            let d = (1.0 - cosine_dot(v, last_c)).max(0.0);
+            if d < min_dists[i] {
+                min_dists[i] = d;
+            }
+            if min_dists[i] > best_dist {
+                best_dist = min_dists[i];
+                best_idx = i;
+            }
+        }
+        centroids.push(items[best_idx].1.clone());
+    }
+
+    // 14 iterations of Spherical K-means
+    let mut assignments = vec![0usize; total_indexed];
+    for _ in 0..14 {
+        let mut changed = false;
+        for (i, (_, v)) in items.iter().enumerate() {
+            let mut best_c = 0usize;
+            let mut best_sim = f32::NEG_INFINITY;
+            for (ci, c) in centroids.iter().enumerate() {
+                let sim = cosine_dot(v, c);
+                if sim > best_sim {
+                    best_sim = sim;
+                    best_c = ci;
+                }
+            }
+            if assignments[i] != best_c {
+                assignments[i] = best_c;
+                changed = true;
+            }
+        }
+
+        let mut sums = vec![vec![0.0f32; active_dim]; k];
+        let mut counts = vec![0usize; k];
+        for (i, (_, v)) in items.iter().enumerate() {
+            let ci = assignments[i];
+            counts[ci] += 1;
+            for (acc, &val) in sums[ci].iter_mut().zip(v.iter()) {
+                *acc += val;
+            }
+        }
+        for ci in 0..k {
+            if counts[ci] > 0 && l2_normalize(&mut sums[ci]) {
+                centroids[ci] = sums[ci].clone();
+            }
+        }
+        if !changed {
+            break;
+        }
+    }
+
+    // Group items by cluster
+    let mut buckets: Vec<Vec<(usize, f32)>> = vec![Vec::new(); k];
+    for (i, (_, v)) in items.iter().enumerate() {
+        let ci = assignments[i];
+        let sim = (cosine_dot(v, &centroids[ci]).max(0.0) * 100.0).clamp(0.0, 100.0);
+        buckets[ci].push((i, sim));
+    }
+
+    let mut clusters: Vec<VibeCluster> = Vec::new();
+    for mut bucket in buckets {
+        if bucket.is_empty() {
+            continue;
+        }
+        bucket.sort_by(|a, b| b.1.partial_cmp(&a.1).unwrap_or(std::cmp::Ordering::Equal));
+
+        let mut bpm_sum = 0.0f32;
+        let mut bpm_cnt = 0usize;
+        let mut energy_sum = 0.0f32;
+        let mut energy_cnt = 0usize;
+        let mut genre_freq: HashMap<String, usize> = HashMap::new();
+        let mut key_freq: HashMap<String, usize> = HashMap::new();
+        let mut tracks_out: Vec<DiscoveryTrackResult> = Vec::with_capacity(bucket.len());
+
+        for (idx, sim) in bucket {
+            let (tr, path, filename, _) = items[idx].0;
+            if let Some(b) = tr.bpm.filter(|&x| x > 0.0) {
+                bpm_sum += b;
+                bpm_cnt += 1;
+            }
+            if let Some(e) = tr.energy {
+                energy_sum += e;
+                energy_cnt += 1;
+            }
+            if !tr.genre.trim().is_empty() {
+                for g in tr.genre.split(&[',', ';', '/'][..]) {
+                    let gs = g.trim();
+                    if !gs.is_empty() {
+                        *genre_freq.entry(gs.to_string()).or_insert(0) += 1;
+                    }
+                }
+            }
+            if let Some(ref ky) = tr.key {
+                if !ky.trim().is_empty() {
+                    *key_freq.entry(ky.trim().to_string()).or_insert(0) += 1;
+                }
+            }
+
+            let pl_count = playlist_counts.get(&tr.track_id).copied().unwrap_or(0);
+            let sim_rounded = (sim * 10.0).round() / 10.0;
+            tracks_out.push(DiscoveryTrackResult {
+                track_id: tr.track_id.clone(),
+                path: path.clone(),
+                filename: filename.clone(),
+                artist: tr.artist.clone(),
+                title: tr.title.clone(),
+                genre: tr.genre.clone(),
+                bpm: tr.bpm,
+                key: tr.key.clone(),
+                energy: tr.energy,
+                duration_sec: tr.duration_sec,
+                sonic_similarity: sim_rounded,
+                bpm_score: 100.0,
+                key_score: 100.0,
+                energy_score: 100.0,
+                score: sim_rounded,
+                match_reasons: Vec::new(),
+                detected_styles: Vec::new(),
+                in_playlists_count: pl_count,
+                available: Path::new(path).exists(),
+            });
+        }
+
+        let avg_bpm = if bpm_cnt > 0 {
+            Some(((bpm_sum / bpm_cnt as f32) * 10.0).round() / 10.0)
+        } else {
+            None
+        };
+        let avg_energy = if energy_cnt > 0 {
+            Some(((energy_sum / energy_cnt as f32) * 100.0).round() / 100.0)
+        } else {
+            None
+        };
+
+        let mut genres_vec: Vec<(String, usize)> = genre_freq.into_iter().collect();
+        genres_vec.sort_by(|a, b| b.1.cmp(&a.1));
+        let top_genres: Vec<String> = genres_vec.into_iter().take(2).map(|(g, _)| g).collect();
+
+        let mut keys_vec: Vec<(String, usize)> = key_freq.into_iter().collect();
+        keys_vec.sort_by(|a, b| b.1.cmp(&a.1));
+        let top_keys: Vec<String> = keys_vec.into_iter().take(2).map(|(ky, _)| ky).collect();
+
+        let mut label_parts: Vec<String> = Vec::new();
+        if let Some(ab) = avg_bpm {
+            label_parts.push(format!("{} BPM", ab.round() as i32));
+        }
+        if !top_genres.is_empty() {
+            label_parts.push(top_genres.join(" / "));
+        } else if !top_keys.is_empty() {
+            label_parts.push(top_keys.join(" · "));
+        }
+        let label = if label_parts.is_empty() {
+            format!("{} faixas", tracks_out.len())
+        } else {
+            label_parts.join(" · ")
+        };
+
+        clusters.push(VibeCluster {
+            cluster_id: 0,
+            label,
+            track_count: tracks_out.len(),
+            avg_bpm,
+            avg_energy,
+            top_genres,
+            top_keys,
+            tracks: tracks_out,
+        });
+    }
+
+    clusters.sort_by(|a, b| b.track_count.cmp(&a.track_count));
+    for (i, c) in clusters.iter_mut().enumerate() {
+        c.cluster_id = i + 1;
+    }
+
+    Ok(DiscoveryClustersResponse {
+        clusters,
         total_indexed,
         model_name: active_model,
         model_version: active_version,

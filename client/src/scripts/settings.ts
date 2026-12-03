@@ -13,11 +13,11 @@ class Settings {
     language: 'en' | 'pt-BR' = 'en';
     volume: number = 0.05;
     helpButton: boolean = true;
-    continuePlayback: boolean = false;
+    continuePlayback: boolean = true;
     clientSidePlayer: boolean = false;
     nonNativeBrowser: boolean = false;
-    playOnSeek: boolean = false;
-    autoPlayNext: boolean = false;
+    playOnSeek: boolean = true;
+    autoPlayNext: boolean = true;
     jkNavigation: boolean = false;
     robustExplorer: boolean = false;
     externalAudioPlayer: boolean = false;
@@ -31,6 +31,10 @@ class Settings {
     streamTidalQuality: 'LOSSLESS' | 'HIGH' = 'LOSSLESS';
     /// Stream downloads folder, filename template & auto-convert
     streamDownloadDir: string = '';
+    editsExportDir: string = '';
+    libraryRoots: string[] = [];
+    libraryExcluded: string[] = [];
+    libraryRootsInitialized: boolean = false;
     streamDownloadTemplate: string = '${artists} - ${title}';
     streamConvertOnDownload: boolean = false;
     streamConvertFormat: string = 'mp3_320';

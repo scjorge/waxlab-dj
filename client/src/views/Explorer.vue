@@ -24,11 +24,17 @@
                 <div class='col full-width overflow-auto column items-center no-wrap exp-collapsed-scroll'>
                     <!-- WaxLab DJ -->
                     <q-separator dark class='q-my-xs' style='width: 22px;' />
-                    <q-btn v-if='oneTaggerDownloadDir' flat dense round size='sm' icon='mdi-folder-download' color='grey-4' @click='openInFocusedPane(oneTaggerDownloadDir)'>
-                        <q-tooltip>{{ t('explorer.downloadStream') }}</q-tooltip>
+                    <q-btn flat dense round size='sm' icon='mdi-bookshelf' color='grey-4' @click='openLibraryInQuickTag()'>
+                        <q-tooltip>{{ t('nav.library') }}</q-tooltip>
                     </q-btn>
                     <q-btn flat dense round size='sm' icon='mdi-bookmark-music' color='grey-4' @click='openSavedTracksInQuickTag()'>
                         <q-tooltip>{{ t('explorer.savedTracks') }} ({{ $1t.settings.value.savedTracks.length }})</q-tooltip>
+                    </q-btn>
+                    <q-btn v-if='oneTaggerDownloadDir' flat dense round size='sm' icon='mdi-folder-download' color='grey-4' @click='openInFocusedPane(oneTaggerDownloadDir)'>
+                        <q-tooltip>{{ t('explorer.downloadStream') }}</q-tooltip>
+                    </q-btn>
+                    <q-btn v-if='editsExportDir' flat dense round size='sm' icon='mdi-content-cut' color='grey-4' @click='openInFocusedPane(editsExportDir)'>
+                        <q-tooltip>{{ t('explorer.edits') }}</q-tooltip>
                     </q-btn>
 
                     <!-- Quick Access -->
@@ -123,6 +129,20 @@
                 <div>
                     <div class='text-caption text-grey-6 text-uppercase q-mb-xs'>{{ t('explorer.oneTagger') }}</div>
                     <div
+                        class='exp-side-item row items-center no-wrap clickable q-px-xs q-py-xs rounded-borders'
+                        @click='openLibraryInQuickTag()'
+                    >
+                        <q-icon name='mdi-bookshelf' size='16px' color='primary' class='q-mr-sm' />
+                        <span class='text-caption text-grey-3 ellipsis'>{{ t('nav.library') }}</span>
+                    </div>
+                    <div
+                        class='exp-side-item row items-center no-wrap clickable q-px-xs q-py-xs rounded-borders'
+                        @click='openSavedTracksInQuickTag()'
+                    >
+                        <q-icon name='mdi-bookmark-music' size='16px' color='primary' class='q-mr-sm' />
+                        <span class='text-caption text-grey-3 ellipsis'>{{ t('explorer.savedTracks') }} ({{ $1t.settings.value.savedTracks.length }})</span>
+                    </div>
+                    <div
                         v-if='oneTaggerDownloadDir'
                         class='exp-side-item row items-center no-wrap clickable q-px-xs q-py-xs rounded-borders'
                         @click='openInFocusedPane(oneTaggerDownloadDir)'
@@ -132,11 +152,13 @@
                         <q-tooltip>{{ oneTaggerDownloadDir }}</q-tooltip>
                     </div>
                     <div
+                        v-if='editsExportDir'
                         class='exp-side-item row items-center no-wrap clickable q-px-xs q-py-xs rounded-borders'
-                        @click='openSavedTracksInQuickTag()'
+                        @click='openInFocusedPane(editsExportDir)'
                     >
-                        <q-icon name='mdi-bookmark-music' size='16px' color='primary' class='q-mr-sm' />
-                        <span class='text-caption text-grey-3 ellipsis'>{{ t('explorer.savedTracks') }} ({{ $1t.settings.value.savedTracks.length }})</span>
+                        <q-icon name='mdi-content-cut' size='16px' color='primary' class='q-mr-sm' />
+                        <span class='text-caption text-grey-3 ellipsis'>{{ t('explorer.edits') }}</span>
+                        <q-tooltip>{{ editsExportDir }}</q-tooltip>
                     </div>
                 </div>
 
@@ -290,7 +312,8 @@ const router = useRouter();
 const { t } = useI18n();
 
 const systemDirs = computed(() => $1t.info.value.systemDirs || {});
-const oneTaggerDownloadDir = computed(() => ($1t.settings.value.streamDownloadDir || '').trim() || systemDirs.value.downloads || '');
+const oneTaggerDownloadDir = computed(() => ($1t.settings.value.streamDownloadDir || '').trim() || systemDirs.value.defaultStreamDir || systemDirs.value.downloads || '');
+const editsExportDir = computed(() => ($1t.settings.value.editsExportDir || '').trim() || systemDirs.value.defaultEditsDir || '');
 const favorites = computed(() => {
     if (!Array.isArray($1t.settings.value.quickTag.favoriteFolders)) {
         $1t.settings.value.quickTag.favoriteFolders = [];
@@ -335,9 +358,14 @@ function toggleDualPane() {
     }
 }
 
+function openLibraryInQuickTag() {
+    $1t.loadLibraryTracksInQuickTag();
+    router.push('/tag');
+}
+
 function openSavedTracksInQuickTag() {
     $1t.loadSavedTracks();
-    router.push('/library');
+    router.push('/tag');
 }
 
 function onKeyDown(e: KeyboardEvent) {

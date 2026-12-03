@@ -1,5 +1,6 @@
 import { reactive } from 'vue';
 import { get1t } from './onetagger';
+import type { PlaylistNode } from './playlists';
 
 export interface DiscoveryTrackSummary {
     trackId: string;
@@ -44,6 +45,28 @@ export interface JourneyStep {
     transitionScore: number;
 }
 
+export interface JourneyAlternative {
+    track: DiscoveryTrackResult;
+    prevBpmDelta: number | null;
+    prevKeyRelation: string;
+    prevSonic: number;
+    nextBpmDelta: number | null;
+    nextKeyRelation: string;
+    nextSonic: number;
+    transitionScore: number;
+}
+
+export interface VibeCluster {
+    clusterId: number;
+    label: string;
+    trackCount: number;
+    avgBpm: number | null;
+    avgEnergy: number | null;
+    topGenres: string[];
+    topKeys: string[];
+    tracks: DiscoveryTrackResult[];
+}
+
 export interface GalaxyPoint {
     trackId: string;
     path: string;
@@ -59,7 +82,7 @@ export interface GalaxyPoint {
 }
 
 export const discoveryState = reactive({
-    mode: 'seeds' as 'seeds' | 'journey' | 'galaxy',
+    mode: 'seeds' as 'seeds' | 'journey' | 'galaxy' | 'clusters',
     loading: false,
     error: null as string | null,
 
@@ -100,6 +123,10 @@ export const discoveryState = reactive({
     journeyMatchMode: 'balanced' as 'balanced' | 'sonic',
     journeyMinSimilarity: 0,
     journeySteps: [] as JourneyStep[],
+    journeyLocked: {} as Record<number, string>,
+    journeyAlternatives: [] as JourneyAlternative[],
+    journeyAlternativesLoading: false,
+    journeyAlternativesSlot: null as number | null,
 
     // Galaxy Map
     mapPoints: [] as GalaxyPoint[],
@@ -108,9 +135,20 @@ export const discoveryState = reactive({
     mapMinSimilarity: 0,
     mapLoading: false,
     lassoPaths: [] as string[],
+
+    // Vibe / Auto-Clusters
+    clusters: [] as VibeCluster[],
+    clustersLoading: false,
+    clustersNum: 0,
+    selectedClusterId: null as number | null,
 });
 
 let registered = false;
+let pickerSearchHandler: ((tracks: DiscoveryTrackSummary[]) => void) | null = null;
+
+export function setDiscoveryPickerSearchHandler(fn: ((tracks: DiscoveryTrackSummary[]) => void) | null) {
+    pickerSearchHandler = fn;
+}
 
 export function registerDiscoveryEvents(onSearchResults?: (tracks: DiscoveryTrackSummary[]) => void) {
     const $1t = get1t();
@@ -137,6 +175,26 @@ export function registerDiscoveryEvents(onSearchResults?: (tracks: DiscoveryTrac
             } else {
                 discoveryState.error = String(json.error || 'Journey error');
             }
+        } else if (json.action === 'discoveryJourneyAlternativesResults') {
+            discoveryState.journeyAlternativesLoading = false;
+            if (json.ok && json.data) {
+                discoveryState.journeyAlternatives = json.data.alternatives || [];
+            } else {
+                discoveryState.error = String(json.error || 'Alternatives error');
+            }
+        } else if (json.action === 'discoveryClustersResults') {
+            discoveryState.clustersLoading = false;
+            if (json.ok && json.data) {
+                discoveryState.error = null;
+                discoveryState.clusters = json.data.clusters || [];
+                discoveryState.totalIndexed = json.data.totalIndexed || 0;
+                discoveryState.modelName = json.data.modelName || '';
+                if (discoveryState.clusters.length > 0 && !discoveryState.clusters.some(c => c.clusterId === discoveryState.selectedClusterId)) {
+                    discoveryState.selectedClusterId = discoveryState.clusters[0].clusterId;
+                }
+            } else {
+                discoveryState.error = String(json.error || 'Clusters error');
+            }
         } else if (json.action === 'discoveryMapResults') {
             discoveryState.mapLoading = false;
             if (json.ok && json.data) {
@@ -148,8 +206,9 @@ export function registerDiscoveryEvents(onSearchResults?: (tracks: DiscoveryTrac
                 discoveryState.error = String(json.error || 'Map error');
             }
         } else if (json.action === 'discoveryTrackSearchResults') {
-            if (json.ok && Array.isArray(json.data) && onSearchResults) {
-                onSearchResults(json.data);
+            if (json.ok && Array.isArray(json.data)) {
+                if (pickerSearchHandler) pickerSearchHandler(json.data);
+                else if (onSearchResults) onSearchResults(json.data);
             }
         }
     };
@@ -158,4 +217,47 @@ export function registerDiscoveryEvents(onSearchResults?: (tracks: DiscoveryTrac
 
 export function isDiscoveryRegistered() {
     return registered;
+}
+
+export function addTracksToDiscoverySeeds(tracks: DiscoveryTrackSummary[], kind: 'pos' | 'neg' = 'pos') {
+    const target = kind === 'pos' ? discoveryState.positiveSeeds : discoveryState.negativeSeeds;
+    const other = kind === 'pos' ? discoveryState.negativeSeeds : discoveryState.positiveSeeds;
+    let added = 0;
+    for (const tr of tracks) {
+        if (!tr.path) continue;
+        const otherIdx = other.findIndex(x => x.path === tr.path);
+        if (otherIdx >= 0) other.splice(otherIdx, 1);
+        if (!target.some(x => x.path === tr.path)) {
+            target.push(tr);
+            added++;
+        }
+    }
+    discoveryState.mode = 'seeds';
+    return added;
+}
+
+export function setDiscoveryJourneyTrack(track: DiscoveryTrackSummary, which: 'start' | 'end') {
+    if (which === 'start') discoveryState.startTrack = track;
+    else discoveryState.endTrack = track;
+    discoveryState.mode = 'journey';
+}
+
+export function setDiscoveryGalaxyRef(track: DiscoveryTrackSummary) {
+    discoveryState.mapRefTrack = track;
+    discoveryState.mapColorBy = 'similarity';
+    discoveryState.mode = 'galaxy';
+}
+
+export function getPlaylistBreadcrumb(nodeId: string | null, nodes: PlaylistNode[]): string {
+    if (!nodeId) return '';
+    const byId = new Map(nodes.map(n => [n.nodeId, n]));
+    const parts: string[] = [];
+    let cur = byId.get(nodeId);
+    let guard = 0;
+    while (cur && guard < 16) {
+        parts.unshift(cur.name);
+        cur = cur.parentId ? byId.get(cur.parentId) : undefined;
+        guard++;
+    }
+    return parts.join(' / ');
 }

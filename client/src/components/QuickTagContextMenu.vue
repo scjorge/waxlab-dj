@@ -104,6 +104,32 @@
                 </q-item-section>
             </q-item>
 
+            <!-- Send to Discovery -->
+            <q-item dense clickable v-close-popup @click='sendToDiscoverySeeds'>
+                <q-item-section avatar>
+                    <q-icon name='mdi-compass-outline' color='primary'></q-icon>
+                </q-item-section>
+                <q-item-section>
+                    {{ t('discovery.sendToDiscovery') }}<span v-if='isMulti'> ({{ targetPaths.length }})</span>
+                </q-item-section>
+            </q-item>
+            <q-item v-if='!isMulti' dense clickable v-close-popup @click='sendToDiscoveryJourney("start")'>
+                <q-item-section avatar>
+                    <q-icon name='mdi-map-marker-path' color='teal-3'></q-icon>
+                </q-item-section>
+                <q-item-section>
+                    {{ t('discovery.sendJourneyStart') }}
+                </q-item-section>
+            </q-item>
+            <q-item v-if='!isMulti' dense clickable v-close-popup @click='sendToDiscoveryJourney("end")'>
+                <q-item-section avatar>
+                    <q-icon name='mdi-flag-checkered' color='amber-5'></q-icon>
+                </q-item-section>
+                <q-item-section>
+                    {{ t('discovery.sendJourneyEnd') }}
+                </q-item-section>
+            </q-item>
+
             <!-- Open file location -->
             <q-item dense :clickable='!isMulti' :disable='isMulti' v-close-popup @click='!isMulti && openLocation()'>
                 <q-item-section avatar>
@@ -122,8 +148,11 @@
 <script lang='ts' setup>
 import { computed, toRefs } from 'vue';
 import { useRouter } from 'vue-router';
+import { useQuasar } from 'quasar';
 import { get1t } from '../scripts/onetagger';
 import { useI18n } from '../scripts/i18n';
+import { addTracksToDiscoverySeeds, DiscoveryTrackSummary, setDiscoveryJourneyTrack } from '../scripts/discovery';
+import { explorerState } from '../scripts/explorer';
 import PlaylistAddMenu from './PlaylistAddMenu.vue';
 
 const emit = defineEmits(['manual-tag', 'auto-rename', 'loudness', 'convert', 'analyzer', 'edit-tags', 'spectrogram', 'similar']);
@@ -132,6 +161,7 @@ const props = defineProps({
 });
 const { path } = toRefs(props);
 const $1t = get1t();
+const $q = useQuasar();
 const { t } = useI18n();
 const router = useRouter();
 
@@ -148,7 +178,38 @@ function openInEdit() {
 }
 
 function openLocation() {
-    $1t.send('revealFile', { path: path.value });
+    const paneId = explorerState.value.activePaneId || 'left';
+    $1t.explorer.revealFileInTab(paneId, path.value);
+    router.push('/explorer');
+}
+
+function buildQtSummary(p: string): DiscoveryTrackSummary {
+    const tr = $1t.quickTag.value.tracks.find(x => x.path === p);
+    const filename = p.split(/[\\/]/).pop() || p;
+    return {
+        trackId: p,
+        path: p,
+        filename,
+        artist: tr?.artists?.join(', ') || '',
+        title: tr?.title || filename,
+        genre: tr?.genres?.[0] || '',
+        bpm: tr?.bpm ?? null,
+        key: tr?.key ?? null,
+        energy: null,
+        durationSec: 0,
+    };
+}
+
+function sendToDiscoverySeeds() {
+    const list = targetPaths.value.map(buildQtSummary);
+    addTracksToDiscoverySeeds(list, 'pos');
+    $q.notify({ message: `${t('discovery.sendToDiscovery')} (${list.length})`, color: 'primary', textColor: 'black', timeout: 1800, position: 'top-right' });
+}
+
+function sendToDiscoveryJourney(which: 'start' | 'end') {
+    const tr = buildQtSummary(path.value);
+    setDiscoveryJourneyTrack(tr, which);
+    $q.notify({ message: which === 'start' ? t('discovery.sendJourneyStart') : t('discovery.sendJourneyEnd'), color: 'primary', textColor: 'black', timeout: 1800, position: 'top-right' });
 }
 
 </script>

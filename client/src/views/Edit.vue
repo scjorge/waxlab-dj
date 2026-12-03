@@ -427,7 +427,7 @@
                 :label='t("edit.export")'
                 :loading='exporting'
                 :disable='allClips.length === 0'
-                @click='exportDialog = true'
+                @click='openExportDialog'
             />
         </div>
     </div>
@@ -596,21 +596,21 @@
             <div v-else-if='leftPanelMode === "explorer"' class='col column no-wrap edit-side-browser' style='min-height: 0; overflow: hidden;'>
                 <!-- Nav bar -->
                 <div class='edit-side-nav row items-center no-wrap q-px-xs q-py-xs' style='gap: 2px; flex-shrink: 0;'>
-                    <q-btn flat dense round size='xs' icon='mdi-arrow-left' color='grey-4' :disable='!editExpShowSaved && editExpTab.historyIndex <= 0' @click='editExpGoBack'>
+                    <q-btn flat dense round size='xs' icon='mdi-arrow-left' color='grey-4' :disable='editExpSpecialView === "none" && editExpTab.historyIndex <= 0' @click='editExpGoBack'>
                         <q-tooltip>{{ t('exp.back') }}</q-tooltip>
                     </q-btn>
-                    <q-btn flat dense round size='xs' icon='mdi-arrow-up' color='grey-4' :disable='editExpShowSaved || !editExpTab.path || editExpTab.path === "/"' @click='$1t.explorer.goUp("left")'>
+                    <q-btn flat dense round size='xs' icon='mdi-arrow-up' color='grey-4' :disable='editExpSpecialView !== "none" || !editExpTab.path || editExpTab.path === "/"' @click='$1t.explorer.goUp("left")'>
                         <q-tooltip>{{ t('exp.up') }}</q-tooltip>
                     </q-btn>
-                    <q-btn flat dense round size='xs' icon='mdi-home-outline' :color='!editExpTab.path && !editExpShowSaved ? "primary" : "grey-4"' @click='editExpGoHome'>
+                    <q-btn flat dense round size='xs' icon='mdi-home-outline' :color='!editExpTab.path && editExpSpecialView === "none" ? "primary" : "grey-4"' @click='editExpGoHome'>
                         <q-tooltip>{{ t('exp.homePlaces') }}</q-tooltip>
                     </q-btn>
-                    <q-btn flat dense round size='xs' icon='mdi-refresh' color='grey-4' :loading='editExpTab.loading' @click='editExpRefresh'>
+                    <q-btn flat dense round size='xs' icon='mdi-refresh' color='grey-4' :loading='editExpTab.loading || (editExpSpecialView === "library" && libraryState.loading)' @click='editExpRefresh'>
                         <q-tooltip>{{ t('exp.refresh') }}</q-tooltip>
                     </q-btn>
                     <span class='col text-caption text-grey-3 ellipsis q-px-xs' style='min-width: 0; font-size: 11px;'>
                         {{ editExpHeaderLabel }}
-                        <q-tooltip v-if='editExpTab.path || editExpShowSaved'>{{ editExpShowSaved ? t('explorer.savedTracks') : editExpTab.path }}</q-tooltip>
+                        <q-tooltip v-if='editExpTab.path || editExpSpecialView !== "none"'>{{ editExpSpecialView !== "none" ? editExpHeaderLabel : editExpTab.path }}</q-tooltip>
                     </span>
                     <q-btn
                         flat
@@ -626,7 +626,7 @@
                 </div>
 
                 <!-- Filter input -->
-                <div v-if='editExpTab.path || editExpShowSaved' class='q-px-xs q-pb-xs' style='flex-shrink: 0;'>
+                <div v-if='editExpTab.path || editExpSpecialView !== "none"' class='q-px-xs q-pb-xs' style='flex-shrink: 0;'>
                     <q-input
                         v-model='editExpFilter'
                         dense
@@ -640,17 +640,25 @@
                 </div>
 
                 <!-- Home / Places -->
-                <div v-if='!editExpTab.path && !editExpShowSaved' class='col edit-tracks-scroll q-pa-xs'>
+                <div v-if='!editExpTab.path && editExpSpecialView === "none"' class='col edit-tracks-scroll q-pa-xs'>
                     <div class='column no-wrap' style='gap: 10px;'>
                         <div>
                             <div class='text-caption text-grey-6 text-uppercase q-px-xs q-mb-xs' style='font-size: 10px;'>{{ t('explorer.oneTagger') }}</div>
+                            <div class='edit-side-item row items-center no-wrap clickable q-px-xs q-py-xs rounded-borders' @click='editExpOpenLibrary'>
+                                <q-icon name='mdi-bookshelf' size='15px' color='primary' class='q-mr-xs' />
+                                <span class='col text-caption text-grey-3 ellipsis'>{{ t('nav.library') }}</span>
+                            </div>
+                            <div class='edit-side-item row items-center no-wrap clickable q-px-xs q-py-xs rounded-borders' @click='editExpSpecialView = "saved"; editExpFilter = ""'>
+                                <q-icon name='mdi-bookmark-music' size='15px' color='primary' class='q-mr-xs' />
+                                <span class='col text-caption text-grey-3 ellipsis'>{{ t('explorer.savedTracks') }} ({{ $1t.settings.value.savedTracks.length }})</span>
+                            </div>
                             <div v-if='editStreamDownloadDir' class='edit-side-item row items-center no-wrap clickable q-px-xs q-py-xs rounded-borders' @click='editExpOpenDir(editStreamDownloadDir)'>
                                 <q-icon name='mdi-folder-download' size='15px' color='primary' class='q-mr-xs' />
                                 <span class='col text-caption text-grey-3 ellipsis'>{{ t('explorer.downloadStream') }}</span>
                             </div>
-                            <div class='edit-side-item row items-center no-wrap clickable q-px-xs q-py-xs rounded-borders' @click='editExpShowSaved = true; editExpFilter = ""'>
-                                <q-icon name='mdi-bookmark-music' size='15px' color='primary' class='q-mr-xs' />
-                                <span class='col text-caption text-grey-3 ellipsis'>{{ t('explorer.savedTracks') }} ({{ $1t.settings.value.savedTracks.length }})</span>
+                            <div v-if='editEditsExportDir' class='edit-side-item row items-center no-wrap clickable q-px-xs q-py-xs rounded-borders' @click='editExpOpenDir(editEditsExportDir)'>
+                                <q-icon name='mdi-content-cut' size='15px' color='primary' class='q-mr-xs' />
+                                <span class='col text-caption text-grey-3 ellipsis'>{{ t('explorer.edits') }}</span>
                             </div>
                         </div>
 
@@ -696,37 +704,40 @@
                     </div>
                 </div>
 
-                <!-- Saved Tracks listing -->
-                <div v-else-if='editExpShowSaved' class='col relative-position overflow-hidden'>
-                    <div v-if='editExpFilteredSavedTracks.length === 0' class='q-pa-md text-center text-caption text-grey-6'>
+                <!-- Library / Saved Tracks listing -->
+                <div v-else-if='editExpSpecialView !== "none"' class='col relative-position overflow-hidden'>
+                    <div v-if='editExpSpecialView === "library" && libraryState.loading && editExpFilteredSpecialTracks.length === 0' class='row flex-center q-pa-lg'>
+                        <q-spinner color='primary' size='24px' />
+                    </div>
+                    <div v-else-if='editExpFilteredSpecialTracks.length === 0' class='q-pa-md text-center text-caption text-grey-6'>
                         {{ t('exp.empty') }}
                     </div>
                     <q-virtual-scroll
                         v-else
                         class='full-height edit-tracks-scroll'
-                        :items='editExpFilteredSavedTracks'
+                        :items='editExpFilteredSpecialTracks'
                         :virtual-scroll-item-size='32'
-                        v-slot='{ item: trackPath }'
+                        v-slot='{ item }'
                     >
                         <div
-                            :key='trackPath'
+                            :key='item.path'
                             class='edit-side-item edit-side-draggable row items-center no-wrap q-px-xs'
-                            @mousedown.left='startExternalTrackDrag(trackPath, filenameOf(trackPath), $event)'
-                            @dblclick='addClipFromPath(activeTrackId, trackPath)'
+                            @mousedown.left='startExternalTrackDrag(item.path, item.label, $event)'
+                            @dblclick='addClipFromPath(activeTrackId, item.path)'
                         >
                             <q-btn
                                 flat
                                 dense
                                 round
                                 size='xs'
-                                :icon='$1t.player.value.path === trackPath && $1t.player.value.playing ? "mdi-pause" : "mdi-play"'
-                                :color='$1t.player.value.path === trackPath ? "primary" : "grey-5"'
+                                :icon='$1t.player.value.path === item.path && $1t.player.value.playing ? "mdi-pause" : "mdi-play"'
+                                :color='$1t.player.value.path === item.path ? "primary" : "grey-5"'
                                 style='flex-shrink: 0;'
-                                @click.stop='togglePreviewTrack(trackPath)'
+                                @click.stop='togglePreviewTrack(item.path)'
                             />
                             <span class='col text-caption text-grey-3 ellipsis q-ml-xs' style='min-width: 0;'>
-                                {{ filenameOf(trackPath) }}
-                                <q-tooltip>{{ trackPath }} · {{ t('edit.dragToTimeline') }}</q-tooltip>
+                                {{ item.label }}
+                                <q-tooltip>{{ item.path }} · {{ t('edit.dragToTimeline') }}</q-tooltip>
                             </span>
                             <q-btn
                                 flat
@@ -736,7 +747,7 @@
                                 icon='mdi-plus'
                                 color='primary'
                                 class='edit-side-add-btn'
-                                @click.stop='addClipFromPath(activeTrackId, trackPath)'
+                                @click.stop='addClipFromPath(activeTrackId, item.path)'
                             >
                                 <q-tooltip>{{ t('edit.addToTrack') }}</q-tooltip>
                             </q-btn>
@@ -1290,6 +1301,13 @@
             </q-card-section>
             <q-separator dark />
             <q-card-section class='column q-gutter-md'>
+                <q-input
+                    v-model='exportFileName'
+                    dense
+                    filled
+                    autofocus
+                    :label='t("edit.exportName")'
+                />
                 <q-select
                     v-model='exportFormat'
                     dense
@@ -1305,6 +1323,9 @@
                     :label='t("edit.normalizeMaster")'
                     color='primary'
                 />
+                <div class='text-caption text-grey-5 ellipsis'>
+                    {{ t('edit.exportDest') }}: <span class='monospace text-primary'>{{ exportDestinationPreview }}</span>
+                </div>
                 <div class='text-caption text-grey-5'>
                     {{ t('edit.duration') }}: <span class='monospace text-white'>{{ fmtTime(arrangementEndSec) }}</span> ·
                     {{ t('edit.tracksLabel') }}: <span class='text-white'>{{ tracks.length }}</span> ·
@@ -1356,6 +1377,7 @@ import { semitonesBetweenCamelot, transposeCamelot } from '../scripts/camelot';
 import { detectBpmFromBuffer } from '../scripts/bpm';
 import CamelotWheelMenu from '../components/CamelotWheelMenu.vue';
 import { explorerState, getActiveTab, type ExplorerEntry } from '../scripts/explorer';
+import { libraryState, loadLibraryTracks, registerLibraryEvents } from '../scripts/library';
 import { playlistState, type PlaylistNode, type PlaylistTrackItem } from '../scripts/playlists';
 import {
     stemsState, stemMeta, fetchStemModels, startStemsSeparation, cancelStemsJob,
@@ -1582,6 +1604,7 @@ function tapBpm(e: PointerEvent) {
 const snapToGrid = ref(true);
 const gridDiv = ref(1);
 const exportFormat = ref('wav');
+const exportFileName = ref('');
 const normalize = ref(false);
 const exportDialog = ref(false);
 const showFx = ref(true);
@@ -1830,25 +1853,67 @@ function togglePreviewTrack(path: string) {
 // Embedded Explorer state
 const editExpTab = computed(() => getActiveTab('left'));
 const editSystemDirs = computed(() => $1t.info.value.systemDirs || {});
-const editStreamDownloadDir = computed(() => ($1t.settings.value.streamDownloadDir || '').trim() || editSystemDirs.value.downloads || '');
+const editStreamDownloadDir = computed(() => ($1t.settings.value.streamDownloadDir || '').trim() || editSystemDirs.value.defaultStreamDir || editSystemDirs.value.downloads || '');
+const editEditsExportDir = computed(() => ($1t.settings.value.editsExportDir || '').trim() || editSystemDirs.value.defaultEditsDir || '');
+const resolvedEditsExportDir = computed(() => ($1t.settings.value.editsExportDir || '').trim() || editSystemDirs.value.defaultEditsDir || '~/Music/waxlab/edits');
+const exportExt = computed(() => {
+    const f = exportFormat.value;
+    if (f.startsWith('mp3')) return 'mp3';
+    if (f.startsWith('m4a')) return 'm4a';
+    return f || 'wav';
+});
+const exportDestinationPreview = computed(() => {
+    const base = resolvedEditsExportDir.value.replace(/[/\\]+$/, '');
+    const name = (exportFileName.value || 'mixdown').trim() || 'mixdown';
+    return `${base}/${name}.${exportExt.value}`;
+});
+
+function openExportDialog() {
+    if (!exportFileName.value.trim()) {
+        const firstClip = allClips.value[0];
+        const clipStem = firstClip?.name
+            ? firstClip.name.replace(/\.[^.]+$/, '')
+            : '';
+        exportFileName.value = currentProjectName.value.trim() || clipStem || 'mixdown';
+    }
+    exportDialog.value = true;
+}
 const editExpFavorites = computed<string[]>(() =>
     Array.isArray($1t.settings.value.quickTag.favoriteFolders) ? $1t.settings.value.quickTag.favoriteFolders : []
 );
 const editExpAudioOnly = ref(true);
 const editExpFilter = ref('');
-const editExpShowSaved = ref(false);
+const editExpSpecialView = ref<'none' | 'saved' | 'library'>('none');
 
 const editExpHeaderLabel = computed(() => {
-    if (editExpShowSaved.value) return t('explorer.savedTracks');
+    if (editExpSpecialView.value === 'library') return t('nav.library');
+    if (editExpSpecialView.value === 'saved') return t('explorer.savedTracks');
     if (!editExpTab.value.path) return t('exp.homePlaces');
     return editExpTab.value.title || filenameOf(editExpTab.value.path);
 });
 
-const editExpFilteredSavedTracks = computed<string[]>(() => {
-    const list: string[] = Array.isArray($1t.settings.value.savedTracks) ? $1t.settings.value.savedTracks : [];
+const editExpFilteredSpecialTracks = computed<{ path: string; label: string }[]>(() => {
     const q = editExpFilter.value.trim().toLowerCase();
-    if (!q) return list;
-    return list.filter(p => filenameOf(p).toLowerCase().includes(q) || p.toLowerCase().includes(q));
+    if (editExpSpecialView.value === 'library') {
+        return libraryState.tracks
+            .filter(item => {
+                if (!item.available) return false;
+                if (!q) return true;
+                return (
+                    item.title.toLowerCase().includes(q) ||
+                    item.artist.toLowerCase().includes(q) ||
+                    item.filename.toLowerCase().includes(q) ||
+                    item.path.toLowerCase().includes(q)
+                );
+            })
+            .map(item => ({
+                path: item.path,
+                label: item.artist && item.title ? `${item.artist} - ${item.title}` : filenameOf(item.path),
+            }));
+    }
+    const list: string[] = Array.isArray($1t.settings.value.savedTracks) ? $1t.settings.value.savedTracks : [];
+    const filtered = q ? list.filter(p => filenameOf(p).toLowerCase().includes(q) || p.toLowerCase().includes(q)) : list;
+    return filtered.map(p => ({ path: p, label: filenameOf(p) }));
 });
 
 const editExpEntries = computed<ExplorerEntry[]>(() => {
@@ -1864,16 +1929,25 @@ const editExpEntries = computed<ExplorerEntry[]>(() => {
     });
 });
 
+function editExpOpenLibrary() {
+    editExpSpecialView.value = 'library';
+    editExpFilter.value = '';
+    if (libraryState.tracks.length === 0 && !libraryState.loading) {
+        registerLibraryEvents();
+        loadLibraryTracks();
+    }
+}
+
 function editExpOpenDir(path?: string) {
     if (!path) return;
-    editExpShowSaved.value = false;
+    editExpSpecialView.value = 'none';
     editExpFilter.value = '';
     $1t.explorer.openInActiveTab('left', path);
 }
 
 function editExpGoBack() {
-    if (editExpShowSaved.value) {
-        editExpShowSaved.value = false;
+    if (editExpSpecialView.value !== 'none') {
+        editExpSpecialView.value = 'none';
         editExpFilter.value = '';
         return;
     }
@@ -1881,7 +1955,7 @@ function editExpGoBack() {
 }
 
 function editExpGoHome() {
-    editExpShowSaved.value = false;
+    editExpSpecialView.value = 'none';
     editExpFilter.value = '';
     editExpTab.value.path = '';
     editExpTab.value.title = 'Explorer';
@@ -1890,7 +1964,12 @@ function editExpGoHome() {
 }
 
 function editExpRefresh() {
-    if (editExpShowSaved.value) return;
+    if (editExpSpecialView.value === 'library') {
+        registerLibraryEvents();
+        loadLibraryTracks();
+        return;
+    }
+    if (editExpSpecialView.value === 'saved') return;
     $1t.explorer.refreshTab('left');
 }
 
@@ -4192,6 +4271,8 @@ function exportMixdown() {
         clips: active,
         format: exportFormat.value,
         normalize: normalize.value,
+        outputDir: resolvedEditsExportDir.value,
+        outputName: exportFileName.value.trim() || 'mixdown',
     });
 }
 
@@ -4225,7 +4306,7 @@ function onKeyDown(e: KeyboardEvent) {
         draw();
     } else if (mod && e.shiftKey && (e.key === 'r' || e.key === 'R')) {
         e.preventDefault();
-        if (allClips.value.length > 0) exportDialog.value = true;
+        if (allClips.value.length > 0) openExportDialog();
     } else if (mod && (e.key === 't' || e.key === 'T')) {
         e.preventDefault();
         addTrack();

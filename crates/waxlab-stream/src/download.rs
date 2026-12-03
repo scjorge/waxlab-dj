@@ -195,10 +195,9 @@ pub fn render_template(template: &str, track: &StreamTrack) -> String {
 
 fn default_download_dir() -> Result<PathBuf, Error> {
     if let Some(home) = std::env::var_os("HOME").or_else(|| std::env::var_os("USERPROFILE")) {
-        let dl = PathBuf::from(home).join("Downloads");
-        if dl.exists() {
-            return Ok(dl);
-        }
+        let dl = PathBuf::from(home).join("Music").join("waxlab").join("stream_downloads");
+        let _ = std::fs::create_dir_all(&dl);
+        return Ok(dl);
     }
     waxlab_shared::Settings::get_folder()
 }

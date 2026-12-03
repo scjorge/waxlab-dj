@@ -238,7 +238,7 @@ function stop() {
 function goQT(successful: boolean) {
     if (successful) $1t.settings.value.path = $1t.taggerStatus.value.data.successFile;
     if (!successful) $1t.settings.value.path = $1t.taggerStatus.value.data.failedFile;
-    $router.push('/library');
+    $router.push('/tag');
 }
 
 const statuses = computed(() => {

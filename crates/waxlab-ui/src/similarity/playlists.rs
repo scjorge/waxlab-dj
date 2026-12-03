@@ -621,6 +621,7 @@ pub fn get_tracks_db(db: &SimilarityDb, node_id: &str) -> Result<Vec<PlaylistTra
     })?;
     let mut items: Vec<PlaylistTrackItem> = rows
         .flatten()
+        .filter(|item| crate::similarity::is_path_in_library(&item.path))
         .enumerate()
         .map(|(i, mut item)| {
             item.position = i as i64;

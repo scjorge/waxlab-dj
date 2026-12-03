@@ -50,15 +50,25 @@
             <div class='tool-exp-side column no-wrap q-pa-xs'>
                 <div class='col scroll q-gutter-y-sm'>
                     <!-- WaxLab DJ -->
-                    <div v-if='streamDownloadDir'>
+                    <div v-if='streamDownloadDir || editsExportDir'>
                         <div class='tool-exp-sec text-grey-6'>{{ t('explorer.oneTagger') }}</div>
                         <div
+                            v-if='streamDownloadDir'
                             class='tool-exp-place row items-center no-wrap clickable'
                             @click='openDir(streamDownloadDir)'
                         >
                             <q-icon name='mdi-folder-download' size='14px' color='primary' class='q-mr-xs' />
                             <span class='col text-caption text-grey-3 ellipsis'>{{ t('explorer.downloadStream') }}</span>
                             <q-tooltip>{{ streamDownloadDir }}</q-tooltip>
+                        </div>
+                        <div
+                            v-if='editsExportDir'
+                            class='tool-exp-place row items-center no-wrap clickable'
+                            @click='openDir(editsExportDir)'
+                        >
+                            <q-icon name='mdi-content-cut' size='14px' color='primary' class='q-mr-xs' />
+                            <span class='col text-caption text-grey-3 ellipsis'>{{ t('explorer.edits') }}</span>
+                            <q-tooltip>{{ editsExportDir }}</q-tooltip>
                         </div>
                     </div>
 
@@ -305,7 +315,8 @@ const filter = ref('');
 
 const pickerTab = computed(() => explorerState.value.picker);
 const systemDirs = computed(() => $1t.info.value.systemDirs || {});
-const streamDownloadDir = computed(() => ($1t.settings.value.streamDownloadDir || '').trim() || systemDirs.value.downloads || '');
+const streamDownloadDir = computed(() => ($1t.settings.value.streamDownloadDir || '').trim() || systemDirs.value.defaultStreamDir || systemDirs.value.downloads || '');
+const editsExportDir = computed(() => ($1t.settings.value.editsExportDir || '').trim() || systemDirs.value.defaultEditsDir || '');
 const favorites = computed<string[]>(() =>
     Array.isArray($1t.settings.value.quickTag.favoriteFolders) ? $1t.settings.value.quickTag.favoriteFolders : []
 );

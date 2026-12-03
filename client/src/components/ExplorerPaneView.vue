@@ -196,6 +196,38 @@
             </div>
         </div>
 
+        <!-- Active Scan Status Banner (Library or Tag) -->
+        <div
+            v-if='libState.scanning || $1t.quickTag.value.loadJobs.length > 0'
+            class='row items-center justify-between q-px-sm q-py-xs text-caption'
+            style='background: rgba(0, 210, 191, 0.08); border-bottom: 1px solid rgba(0, 210, 191, 0.25);'
+        >
+            <div class='row items-center no-wrap ellipsis' style='min-width: 0;'>
+                <q-spinner-dots size='14px' color='primary' class='q-mr-xs' />
+                <span v-if='libState.scanning' class='ellipsis text-grey-2'>
+                    <strong class='text-primary'>{{ t('nav.library') }}:</strong>
+                    {{ libState.scanProgress.stage === 'scanning' ? 'Etapa 1/2 · ' : `Etapa 2/2 (${libState.scanProgress.folderIndex}/${libState.scanProgress.totalFolders}) · ` }}
+                    {{ (libState.scanProgress.currentSubdir || libState.scanProgress.folder).split(/[\\/]/).filter(Boolean).pop() }}
+                    <span class='monospace text-primary q-ml-xs'>
+                        <template v-if='libState.scanProgress.stage === "scanning"'>({{ libState.scanProgress.dirsScanned }} pastas · {{ libState.scanProgress.total }})</template>
+                        <template v-else-if='libState.scanProgress.total > 0'>({{ libState.scanProgress.loaded }}/{{ libState.scanProgress.total }})</template>
+                    </span>
+                </span>
+                <span v-else-if='$1t.quickTag.value.loadJobs.length > 0' class='ellipsis text-grey-2'>
+                    <strong class='text-amber-4'>{{ t('nav.tag') }}:</strong>
+                    {{ $1t.quickTag.value.loadJobs[0].folderName }}
+                    <span v-if='$1t.quickTag.value.loadJobs[0].total > 0' class='monospace text-amber-4 q-ml-xs'>
+                        ({{ $1t.quickTag.value.loadJobs[0].loaded }}/{{ $1t.quickTag.value.loadJobs[0].total }})
+                    </span>
+                </span>
+            </div>
+            <q-btn
+                v-if='libState.scanning'
+                flat dense no-caps size='xs' color='red-4' icon='mdi-close' :label='t("common.cancel")'
+                @click='cancelLibraryScan()'
+            />
+        </div>
+
         <!-- Column Headers (hidden on New Tab / Places page) -->
         <div v-if='activeTab.path' class='exp-cols-header row items-center no-wrap q-px-sm text-caption text-grey-5'>
             <div class='col row items-center clickable' style='min-width: 80px;' @click='toggleSort("name")'>
@@ -225,13 +257,21 @@
             <!-- WaxLab DJ -->
             <div>
                 <div class='text-caption text-grey-6 text-uppercase q-mb-xs'>{{ t('explorer.oneTagger') }}</div>
-                <div v-if='oneTaggerDownloadDir' class='clickable exp-home-item row items-center no-wrap q-px-xs q-py-xs rounded-borders' @click='$1t.explorer.openInActiveTab(paneId, oneTaggerDownloadDir)'>
-                    <q-icon name='mdi-folder-download' size='16px' color='primary' class='q-mr-sm' />
-                    <span class='text-caption text-grey-3 ellipsis'>{{ t('explorer.downloadStream') }}</span>
+                <div class='clickable exp-home-item row items-center no-wrap q-px-xs q-py-xs rounded-borders' @click='openLibraryFromTab'>
+                    <q-icon name='mdi-bookshelf' size='16px' color='primary' class='q-mr-sm' />
+                    <span class='text-caption text-grey-3 ellipsis'>{{ t('nav.library') }}</span>
                 </div>
                 <div class='clickable exp-home-item row items-center no-wrap q-px-xs q-py-xs rounded-borders' @click='openSavedTracksFromTab'>
                     <q-icon name='mdi-bookmark-music' size='16px' color='primary' class='q-mr-sm' />
                     <span class='text-caption text-grey-3 ellipsis'>{{ t('explorer.savedTracks') }} ({{ $1t.settings.value.savedTracks.length }})</span>
+                </div>
+                <div v-if='oneTaggerDownloadDir' class='clickable exp-home-item row items-center no-wrap q-px-xs q-py-xs rounded-borders' @click='$1t.explorer.openInActiveTab(paneId, oneTaggerDownloadDir)'>
+                    <q-icon name='mdi-folder-download' size='16px' color='primary' class='q-mr-sm' />
+                    <span class='text-caption text-grey-3 ellipsis'>{{ t('explorer.downloadStream') }}</span>
+                </div>
+                <div v-if='editsExportDir' class='clickable exp-home-item row items-center no-wrap q-px-xs q-py-xs rounded-borders' @click='$1t.explorer.openInActiveTab(paneId, editsExportDir)'>
+                    <q-icon name='mdi-content-cut' size='16px' color='primary' class='q-mr-sm' />
+                    <span class='text-caption text-grey-3 ellipsis'>{{ t('explorer.edits') }}</span>
                 </div>
             </div>
 
@@ -310,6 +350,7 @@
 
         <div v-else class='col relative-position overflow-hidden' @click.self='activeTab.selected = []'>
             <q-virtual-scroll
+                ref='expScrollRef'
                 class='full-height exp-scroll'
                 :items='sortedEntries'
                 :virtual-scroll-item-size='30'
@@ -410,6 +451,18 @@
                         </q-item-section>
                         <q-item-section>{{ isFavorite(ctxMenuItem.path) ? t('explorer.removeFav') : t('explorer.addFav') }}</q-item-section>
                     </q-item>
+                    <q-item v-if='ctxMenuItem.dir' clickable v-close-popup @click='toggleLibraryRootFromExplorer(ctxMenuItem.path)'>
+                        <q-item-section avatar>
+                            <q-icon :name='isExactLibraryRoot(ctxMenuItem.path) ? "mdi-bookshelf" : "mdi-folder-plus-outline"' color='primary' size='xs' />
+                        </q-item-section>
+                        <q-item-section>{{ isExactLibraryRoot(ctxMenuItem.path) ? t('explorer.removeFromLibrary') : t('explorer.addToLibrary') }}</q-item-section>
+                    </q-item>
+                    <q-item v-if='ctxMenuItem.dir' clickable v-close-popup @click='toggleLibraryExcludeFromExplorer(ctxMenuItem.path)'>
+                        <q-item-section avatar>
+                            <q-icon name='mdi-folder-off-outline' color='amber-5' size='xs' />
+                        </q-item-section>
+                        <q-item-section>{{ isExactLibraryExclusion(ctxMenuItem.path) ? t('library.removeExcluded') : t('explorer.excludeFromLibrary') }}</q-item-section>
+                    </q-item>
                     <q-item v-if='ctxMenuItem.isAudio' clickable v-close-popup @click='playTrack(ctxMenuItem.path)'>
                         <q-item-section avatar><q-icon name='mdi-play' color='primary' size='xs' /></q-item-section>
                         <q-item-section>{{ t('exp.play') }}</q-item-section>
@@ -425,6 +478,18 @@
                         <q-item-section>{{ t('playlists.addToPlaylist') }}</q-item-section>
                         <q-item-section side><q-icon name='mdi-chevron-right' size='xs' /></q-item-section>
                         <PlaylistAddMenu @select='(pid) => ctxMenuItem && addSelectionToPlaylist(pid, ctxMenuItem.path)' />
+                    </q-item>
+                    <q-item v-if='ctxMenuItem.isAudio' clickable v-close-popup @click='ctxMenuItem && sendExplorerToDiscovery(ctxMenuItem.path)'>
+                        <q-item-section avatar><q-icon name='mdi-compass-outline' color='primary' size='xs' /></q-item-section>
+                        <q-item-section>{{ t('discovery.sendToDiscovery') }}</q-item-section>
+                    </q-item>
+                    <q-item v-if='ctxMenuItem.isAudio' clickable v-close-popup @click='ctxMenuItem && sendExplorerToJourney(ctxMenuItem.path, "start")'>
+                        <q-item-section avatar><q-icon name='mdi-flag-outline' color='primary' size='xs' /></q-item-section>
+                        <q-item-section>{{ t('discovery.sendJourneyStart') }}</q-item-section>
+                    </q-item>
+                    <q-item v-if='ctxMenuItem.isAudio' clickable v-close-popup @click='ctxMenuItem && sendExplorerToJourney(ctxMenuItem.path, "end")'>
+                        <q-item-section avatar><q-icon name='mdi-flag-checkered' color='amber-5' size='xs' /></q-item-section>
+                        <q-item-section>{{ t('discovery.sendJourneyEnd') }}</q-item-section>
                     </q-item>
                     <q-separator />
                     <q-item clickable v-close-popup @click='ensureSelected(ctxMenuItem.path); $1t.explorer.copySelected(paneId)'>
@@ -504,6 +569,17 @@ import {
     playlistDrop,
     PLAYLIST_DROP_TARGET,
 } from '../scripts/explorer';
+import { addTracksToDiscoverySeeds, setDiscoveryJourneyTrack } from '../scripts/discovery';
+import {
+    addLibraryExclusion,
+    addLibraryRoot,
+    cancelLibraryScan,
+    isExactLibraryExclusion,
+    isExactLibraryRoot,
+    libraryState as libState,
+    removeLibraryExclusion,
+    removeLibraryRoot,
+} from '../scripts/library';
 
 const props = defineProps<{
     paneId: 'left' | 'right';
@@ -520,7 +596,8 @@ const pane = computed(() => explorerState.value.panes[props.paneId]);
 const activeTab = computed(() => getActiveTab(props.paneId));
 const isActivePane = computed(() => explorerState.value.activePaneId === props.paneId);
 const systemDirs = computed(() => $1t.info.value.systemDirs || {});
-const oneTaggerDownloadDir = computed(() => ($1t.settings.value.streamDownloadDir || '').trim() || systemDirs.value.downloads || '');
+const oneTaggerDownloadDir = computed(() => ($1t.settings.value.streamDownloadDir || '').trim() || systemDirs.value.defaultStreamDir || systemDirs.value.downloads || '');
+const editsExportDir = computed(() => ($1t.settings.value.editsExportDir || '').trim() || systemDirs.value.defaultEditsDir || '');
 const favorites = computed(() => {
     if (!Array.isArray($1t.settings.value.quickTag.favoriteFolders)) {
         $1t.settings.value.quickTag.favoriteFolders = [];
@@ -533,6 +610,26 @@ function isFavorite(p?: string): boolean {
     if (!p) return false;
     const norm = normalizePath(p);
     return favorites.value.some((f: string) => normalizePath(f) === norm);
+}
+
+function toggleLibraryRootFromExplorer(path: string) {
+    if (isExactLibraryRoot(path)) {
+        removeLibraryRoot(path);
+        $q.notify({ message: t('explorer.removeFromLibrary'), color: 'grey-8', timeout: 1600, position: 'top-right' });
+    } else {
+        addLibraryRoot(path);
+        $q.notify({ message: t('explorer.addToLibrary'), color: 'primary', textColor: 'black', timeout: 1800, position: 'top-right' });
+    }
+}
+
+function toggleLibraryExcludeFromExplorer(path: string) {
+    if (isExactLibraryExclusion(path)) {
+        removeLibraryExclusion(path);
+        $q.notify({ message: t('library.removeExcluded'), color: 'primary', textColor: 'black', timeout: 1600, position: 'top-right' });
+    } else {
+        addLibraryExclusion(path);
+        $q.notify({ message: t('explorer.excludeFromLibrary'), color: 'amber-6', textColor: 'black', timeout: 1600, position: 'top-right' });
+    }
 }
 
 function toggleFavorite(p?: string) {
@@ -567,6 +664,44 @@ function addSelectionToPlaylist(playlistId: string, fallbackPath: string) {
     $1t.playlists.addTracks(playlistId, paths.length ? paths : [fallbackPath]);
 }
 
+function pathToDiscoverySummary(p: string) {
+    const filename = p.split(/[\\/]/).pop() || p;
+    return {
+        trackId: p,
+        path: p,
+        filename,
+        artist: '',
+        title: filename,
+        genre: '',
+        bpm: null,
+        key: null,
+        energy: null,
+        durationSec: 0,
+    };
+}
+
+function sendExplorerToDiscovery(fallbackPath: string) {
+    const selected = activeTab.value.selected.length > 0 && activeTab.value.selected.includes(fallbackPath)
+        ? activeTab.value.selected
+        : [fallbackPath];
+    const audioMap = new Set(activeTab.value.entries.filter(e => e.isAudio).map(e => e.path));
+    const paths = selected.filter(p => audioMap.has(p));
+    const finalPaths = paths.length ? paths : [fallbackPath];
+    addTracksToDiscoverySeeds(finalPaths.map(pathToDiscoverySummary), 'pos');
+    $q.notify({ message: `${t('discovery.sendToDiscovery')} (${finalPaths.length})`, color: 'primary', textColor: 'black', timeout: 1800, position: 'top-right' });
+}
+
+function sendExplorerToJourney(path: string, which: 'start' | 'end') {
+    setDiscoveryJourneyTrack(pathToDiscoverySummary(path), which);
+    $q.notify({
+        message: which === 'start' ? t('discovery.sendJourneyStart') : t('discovery.sendJourneyEnd'),
+        color: which === 'start' ? 'primary' : 'amber-5',
+        textColor: 'black',
+        timeout: 1800,
+        position: 'top-right',
+    });
+}
+
 function normalizePath(p?: string): string {
     return (p || '').replace(/[/\\]+$/, '');
 }
@@ -591,12 +726,29 @@ function goHomeTab() {
     tab.selected = [];
 }
 
+function openLibraryFromTab() {
+    $1t.loadLibraryTracksInQuickTag();
+    if (!props.compact) {
+        router.push('/tag');
+    }
+}
+
 function openSavedTracksFromTab() {
     $1t.loadSavedTracks();
     if (!props.compact) {
-        router.push('/library');
+        router.push('/tag');
     }
 }
+
+const expScrollRef = ref<any>(null);
+watch(() => explorerState.value.revealTick, () => {
+    const sel = activeTab.value.selected[0];
+    if (!sel) return;
+    nextTick(() => {
+        const idx = sortedEntries.value.findIndex(e => e.path === sel);
+        if (idx >= 0) expScrollRef.value?.scrollTo?.(idx, 'center');
+    });
+});
 
 const editingPath = ref(false);
 const colWidths = ref<{ ext: number; size: number; date: number }>(loadExpColWidths());
@@ -870,7 +1022,7 @@ function openInQuickTag(path: string, isDir = false) {
     }
     if (!props.compact) {
         try { localStorage.setItem('waxlab_qt_browser_mode', 'explorer'); } catch (_) {}
-        router.push('/library');
+        router.push('/tag');
     }
 }
 

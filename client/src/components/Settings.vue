@@ -9,6 +9,7 @@
                 <q-tab :label='t("settings.tab.quicktag")' class='q-pa-lg' name='quicktag'></q-tab>
                 <q-tab :label='t("settings.tab.explorer")' name='explorer'></q-tab>
                 <q-tab :label='t("settings.tab.stream")' name='stream'></q-tab>
+                <q-tab :label='t("settings.tab.edit")' name='edit'></q-tab>
                 <q-tab :label='t("settings.tab.general")' name='advanced'></q-tab>
             </q-tabs>
         </q-card-section>
@@ -211,7 +212,7 @@
                     <Separators v-model='$1t.settings.value.quickTag.separators'></Separators>
                 </div>                
 
-                <!-- Advanced -->
+            <!-- Advanced -->
                 <div class='text-uppercase text-primary text-subtitle2 text-bold q-mt-lg q-mb-sm text-center'>{{ t('at.adv.tagOptions') }}</div>
                 <div class='text-center' style='margin-bottom: 20px;'>
                     <q-input 
@@ -311,6 +312,27 @@
 
             </div>
 
+            <!-- Edit settings -->
+            <div v-if='tab == "edit"'>
+                <div class='text-uppercase text-primary text-subtitle1 text-bold q-mb-md text-center'>{{ t('settings.tab.edit') }}</div>
+                <div class='row items-center justify-between q-mt-sm q-mb-xs'>
+                    <div class='text-uppercase text-primary text-subtitle2 text-bold'>{{ t('settings.editsFolder') }}</div>
+                    <q-btn
+                        v-if='defaultEditsDir && $1t.settings.value.editsExportDir !== defaultEditsDir'
+                        flat dense no-caps size='xs' icon='mdi-restore' color='grey-4'
+                        :label='t("settings.resetDefault")'
+                        @click='$1t.settings.value.editsExportDir = defaultEditsDir; $1t.saveSettings(false)'
+                    />
+                </div>
+                <div class='text-caption text-grey-5 q-mb-sm'>{{ t('settings.editsFolderHint') }}</div>
+                <ToolInputExplorer
+                    v-model='$1t.settings.value.editsExportDir'
+                    :folders-only='true'
+                    :label='t("settings.editsFolder")'
+                    @update:model-value='$1t.saveSettings(false)'
+                />
+            </div>
+
             <!-- Advanced -->
             <div v-if='tab == "advanced"'>
                 
@@ -331,18 +353,26 @@
                     :label='t("settings.gen.showHelp")'
                     class='checkbox'
                 ></q-checkbox>     
-                
-                <div class='text-uppercase text-primary text-subtitle2 text-bold q-mt-lg q-mb-xs text-left'>{{ t('settings.gen.advanced') }}</div>
+
+                <div class='text-uppercase text-primary text-subtitle2 text-bold q-mt-lg q-mb-xs text-left'>Player</div>
                 <q-checkbox
-                    v-model='$1t.settings.value.clientSidePlayer'
-                    :label='t("settings.gen.clientPlayer")'
+                    v-model='$1t.settings.value.continuePlayback'
+                    :label='t("settings.gen.continuePlayback")'
                     class='checkbox'
+                    @update:model-value='$1t.saveSettings(false)'
                 ></q-checkbox><br>
                 <q-checkbox
-                    v-model='$1t.settings.value.nonNativeBrowser'
-                    :label='t("settings.gen.clientBrowser")'
+                    v-model='$1t.settings.value.playOnSeek'
+                    :label='t("settings.gen.playOnSeek")'
                     class='checkbox'
-                ></q-checkbox>    
+                    @update:model-value='$1t.saveSettings(false)'
+                ></q-checkbox><br>
+                <q-checkbox
+                    v-model='$1t.settings.value.autoPlayNext'
+                    :label='t("settings.gen.autoPlayNext")'
+                    class='checkbox'
+                    @update:model-value='$1t.saveSettings(false)'
+                ></q-checkbox>
                         
                 <!-- Color picker -->
                 <div class='text-uppercase text-primary text-subtitle2 text-bold q-mt-lg q-mb-sm text-left'>{{ t('settings.language') }}</div>
@@ -537,18 +567,21 @@
             <!-- Stream settings -->
             <div v-if='tab == "stream"'>
                 <div class='text-uppercase text-primary text-subtitle1 text-bold q-mb-md text-center'>{{ t('settings.tab.downloads') }}</div>
-                <div class='text-uppercase text-primary text-subtitle2 text-bold q-mt-sm q-mb-xs'>{{ t('settings.downloadsFolder') }}</div>
-                <q-input
-                    filled
-                    dense
+                <div class='row items-center justify-between q-mt-sm q-mb-xs'>
+                    <div class='text-uppercase text-primary text-subtitle2 text-bold'>{{ t('settings.downloadsFolder') }}</div>
+                    <q-btn
+                        v-if='defaultStreamDir && $1t.settings.value.streamDownloadDir !== defaultStreamDir'
+                        flat dense no-caps size='xs' icon='mdi-restore' color='grey-4'
+                        :label='t("settings.resetDefault")'
+                        @click='$1t.settings.value.streamDownloadDir = defaultStreamDir; $1t.saveSettings(false)'
+                    />
+                </div>
+                <ToolInputExplorer
                     v-model='$1t.settings.value.streamDownloadDir'
+                    :folders-only='true'
                     :label='t("settings.downloadsFolder")'
                     @update:model-value='$1t.saveSettings(false)'
-                >
-                    <template v-slot:append>
-                        <q-btn round dense flat icon='mdi-open-in-app' class='text-grey-4' @click='browseDownloads'></q-btn>
-                    </template>
-                </q-input>
+                />
 
                 <q-separator class='q-my-lg' color='darker' />
 
@@ -625,6 +658,7 @@ import { get1t } from '../scripts/onetagger';
 import { LOCALE_OPTIONS, useI18n } from '../scripts/i18n';
 import { FrameName, Keybind } from '../scripts/utils';
 import KeybindVue from './Keybind.vue';
+import ToolInputExplorer from './ToolInputExplorer.vue';
 import Separators from './Separators.vue';
 import TagFields from './TagFields.vue';
 import { setCssVar, useQuasar } from 'quasar';
@@ -927,9 +961,18 @@ const downloadPreview = computed(() => {
         .replace(/[/\\:*?"<>|]/g, '_') || 'Daft Punk - One More Time';
 });
 
-function browseDownloads() {
-    $1t.browse('dl', $1t.settings.value.streamDownloadDir || undefined);
-}
+const defaultStreamDir = computed(() => $1t.info.value.systemDirs?.defaultStreamDir || '');
+const defaultEditsDir = computed(() => $1t.info.value.systemDirs?.defaultEditsDir || '');
+
+watch(open, (isOpen) => {
+    if (!isOpen) return;
+    if (!$1t.settings.value.streamDownloadDir?.trim() && defaultStreamDir.value) {
+        $1t.settings.value.streamDownloadDir = defaultStreamDir.value;
+    }
+    if (!$1t.settings.value.editsExportDir?.trim() && defaultEditsDir.value) {
+        $1t.settings.value.editsExportDir = defaultEditsDir.value;
+    }
+}, { immediate: true });
 
 function insertDownloadToken(token: string) {
     const cur = $1t.settings.value.streamDownloadTemplate || '';

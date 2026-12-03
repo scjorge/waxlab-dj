@@ -10,6 +10,7 @@ import Stream from '../views/Stream.vue';
 // Required for hot reload, idk why it broke
 const AutotaggerStatus = () => import('../views/AutotaggerStatus.vue');
 const Autotagger = () => import('../views/Autotagger.vue');
+const Library = () => import('../views/Library.vue');
 const QuickTag = () => import('../views/QuickTag.vue');
 const Edit = () => import('../views/Edit.vue');
 const Explorer = () => import('../views/Explorer.vue');
@@ -37,6 +38,10 @@ const routes = [
     },
     {
         path: '/library',
+        component: Library
+    },
+    {
+        path: '/tag',
         component: QuickTag
     },
     {

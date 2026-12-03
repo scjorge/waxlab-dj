@@ -23,7 +23,7 @@ export function savePlaylistPlaybackOpts() {
     try { localStorage.setItem(STORE, JSON.stringify(playlistPlaybackOpts)); } catch (_) {}
 }
 
-/// Effective option value for the screen currently in use
+/// Effective option value (global Player settings in Settings > General > Player)
 export function playbackOpt(settings: any, key: PlaybackKey): boolean {
-    return playbackScope.value === 'playlist' ? playlistPlaybackOpts[key] : !!settings[key];
+    return !!settings?.[key];
 }

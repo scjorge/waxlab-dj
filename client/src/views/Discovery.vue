@@ -19,6 +19,7 @@
                     { label: t('discovery.modeSeeds'), value: 'seeds' },
                     { label: t('discovery.modeJourney'), value: 'journey' },
                     { label: t('discovery.modeGalaxy'), value: 'galaxy' },
+                    { label: t('discovery.modeClusters'), value: 'clusters' },
                 ]"
                 @update:model-value="onModeChange"
             />
@@ -30,19 +31,40 @@
             <template v-if="state.mode === 'seeds'">
                 <div class="text-caption text-weight-bold text-primary q-mb-xs">{{ t('discovery.seedsTitle') }}</div>
 
-                <!-- Seed from Playlist -->
-                <q-select
-                    v-model="state.seedPlaylistId"
-                    :options="playlistOptions"
-                    emit-value
-                    map-options
-                    dense
-                    outlined
-                    dark
-                    clearable
-                    :label="t('discovery.fromPlaylist')"
-                    class="q-mb-sm"
-                />
+                <!-- Seed from Playlist (Tree Picker) -->
+                <div
+                    class="row items-center no-wrap justify-between q-px-sm q-py-xs q-mb-sm rounded-borders cursor-pointer playlist-pick-box"
+                    @click="playlistTreeDialog = true"
+                >
+                    <div class="row items-center no-wrap col" style="min-width: 0;">
+                        <q-icon name="mdi-folder-music-outline" size="16px" color="primary" class="q-mr-xs" />
+                        <div class="col ellipsis text-caption" :class="seedPlaylistLabel ? 'text-grey-2' : 'text-grey-5'">
+                            {{ seedPlaylistLabel || t('discovery.fromPlaylist') }}
+                        </div>
+                    </div>
+                    <q-btn
+                        v-if="state.seedPlaylistId"
+                        flat round dense size="xs" icon="mdi-close" color="grey-5"
+                        @click.stop="state.seedPlaylistId = null"
+                    />
+                    <q-icon v-else name="mdi-chevron-down" size="16px" color="grey-5" />
+                </div>
+
+                <!-- Quick Track Picker & Use Playing Track -->
+                <div class="row q-gutter-xs q-mb-xs">
+                    <q-btn
+                        outline dense no-caps size="sm" color="primary" icon="mdi-music-box-multiple-outline"
+                        :label="t('discovery.selectTracksBtn')"
+                        class="col"
+                        @click="openTrackPicker('seeds')"
+                    />
+                    <q-btn
+                        v-if="$1t.player.value.path"
+                        outline dense no-caps size="sm" color="teal-3" icon="mdi-play-box-outline"
+                        :label="t('discovery.useCurrentPlayer')"
+                        @click="useCurrentPlayerTrack('seeds')"
+                    />
+                </div>
 
                 <!-- Search & add seed track -->
                 <q-input
@@ -54,6 +76,7 @@
                     :placeholder="t('discovery.searchTrack')"
                     @update:model-value="onSearchInput"
                     @keydown.esc.stop.prevent="clearSearch('seeds')"
+                    @blur="clearSuggestions('seeds')"
                 >
                     <template v-slot:prepend><q-icon name="mdi-magnify" size="xs" /></template>
                 </q-input>
@@ -237,7 +260,20 @@
 
             <!-- MODE 2: SET JOURNEY -->
             <template v-else-if="state.mode === 'journey'">
-                <div class="text-caption text-weight-bold text-primary q-mb-xs">{{ t('discovery.startTrack') }}</div>
+                <div class="row q-gutter-xs q-mb-xs">
+                    <q-btn
+                        outline dense no-caps size="sm" color="primary" icon="mdi-music-box-multiple-outline"
+                        :label="t('discovery.selectTracksBtn')"
+                        class="col"
+                        @click="openTrackPicker('journey')"
+                    />
+                    <q-btn
+                        v-if="$1t.player.value.path"
+                        outline dense no-caps size="sm" color="teal-3" icon="mdi-play-box-outline"
+                        :label="t('discovery.useCurrentPlayer')"
+                        @click="useCurrentPlayerTrack('journey')"
+                    />
+                </div>
                 <q-input
                     v-model="journeySearchQuery"
                     dense
@@ -247,6 +283,7 @@
                     :placeholder="t('discovery.searchTrack')"
                     @update:model-value="onJourneySearchInput"
                     @keydown.esc.stop.prevent="clearSearch('journey')"
+                    @blur="clearSuggestions('journey')"
                 >
                     <template v-slot:prepend><q-icon name="mdi-magnify" size="xs" /></template>
                 </q-input>
@@ -261,9 +298,9 @@
                         <div class="col ellipsis text-caption text-grey-2" style="min-width: 0;">
                             {{ tr.artist ? `${tr.artist} - ` : '' }}{{ tr.title || tr.filename }}
                         </div>
-                        <div class="row no-wrap q-gutter-xs q-ml-xs">
-                            <q-btn flat dense size="xs" color="primary" label="A" @mousedown.prevent.stop="setJourneyEndpoint(tr, 'start')" />
-                            <q-btn flat dense size="xs" color="amber-5" label="B" @mousedown.prevent.stop="setJourneyEndpoint(tr, 'end')" />
+                        <div class="row no-wrap q-gutter-sm q-ml-xs">
+                            <q-btn flat dense size="xs" color="primary" label="A" class="q-px-xs" @mousedown.prevent.stop="setJourneyEndpoint(tr, 'start')" />
+                            <q-btn flat dense size="xs" color="amber-5" label="B" class="q-px-xs" @mousedown.prevent.stop="setJourneyEndpoint(tr, 'end')" />
                         </div>
                     </div>
                 </div>
@@ -320,8 +357,8 @@
                     text-color="grey-4"
                     class="q-mb-xs"
                     :options="[
-                        { label: t('discovery.presetDj'), value: 'balanced' },
                         { label: t('discovery.presetSonic'), value: 'sonic' },
+                        { label: t('discovery.presetDj'), value: 'balanced' },
                     ]"
                 />
 
@@ -347,7 +384,7 @@
             </template>
 
             <!-- MODE 3: 2D GALAXY -->
-            <template v-else>
+            <template v-else-if="state.mode === 'galaxy'">
                 <div class="text-caption text-weight-bold text-primary q-mb-xs">{{ t('discovery.modeGalaxy') }}</div>
                 <div class="text-caption text-grey-5 q-mb-sm">{{ t('discovery.lassoHint') }}</div>
 
@@ -369,6 +406,20 @@
                     @update:model-value="onMapColorChange"
                 />
 
+                <div class="row q-gutter-xs q-mb-xs">
+                    <q-btn
+                        outline dense no-caps size="sm" color="primary" icon="mdi-music-box-multiple-outline"
+                        :label="t('discovery.selectTracksBtn')"
+                        class="col"
+                        @click="openTrackPicker('galaxy')"
+                    />
+                    <q-btn
+                        v-if="$1t.player.value.path"
+                        outline dense no-caps size="sm" color="teal-3" icon="mdi-play-box-outline"
+                        :label="t('discovery.useCurrentPlayer')"
+                        @click="useCurrentPlayerTrack('galaxy')"
+                    />
+                </div>
                 <q-input
                     v-model="galaxySearchQuery"
                     dense
@@ -379,6 +430,7 @@
                     class="q-mb-xs"
                     @update:model-value="onGalaxySearchInput"
                     @keydown.esc.stop.prevent="clearSearch('galaxy')"
+                    @blur="clearSuggestions('galaxy')"
                 >
                     <template v-slot:prepend><q-icon name="mdi-magnify" size="xs" /></template>
                 </q-input>
@@ -442,6 +494,31 @@
                         @click="clearLasso"
                     />
                 </template>
+            </template>
+
+            <!-- MODE 4: VIBE / AUTO-CLUSTERS -->
+            <template v-else>
+                <div class="text-caption text-weight-bold text-primary q-mb-xs">{{ t('discovery.clustersTitle') }}</div>
+                <div class="text-caption text-grey-5 q-mb-sm">{{ t('discovery.clustersHint') }}</div>
+
+                <div class="row justify-between text-caption text-grey-4 q-mb-xs">
+                    <span>{{ t('discovery.clustersCount') }}</span>
+                    <span class="monospace">{{ state.clustersNum === 0 ? 'Auto' : state.clustersNum }}</span>
+                </div>
+                <q-slider v-model="state.clustersNum" :min="0" :max="12" :step="1" dense color="primary" class="q-mb-sm" />
+
+                <q-input v-model="state.genreFilter" dense outlined dark clearable :placeholder="t('discovery.genreFilter')" class="q-mb-sm" />
+
+                <q-btn
+                    color="primary"
+                    text-color="black"
+                    icon="mdi-shape-outline"
+                    :label="t('discovery.runClusters')"
+                    class="full-width text-weight-bold"
+                    no-caps
+                    :loading="state.clustersLoading"
+                    @click="runClusters"
+                />
             </template>
             </div>
         </q-scroll-area>
@@ -594,7 +671,7 @@
                     </div>
 
                     <!-- Actions -->
-                    <div class="row no-wrap items-center q-gutter-xs">
+                    <div class="row no-wrap items-center q-gutter-xs" @click.stop>
                         <q-btn
                             v-if="state.positiveSeeds.length > 0 && item.available"
                             flat dense round size="sm" icon="mdi-swap-horizontal" color="amber-4"
@@ -602,8 +679,11 @@
                         >
                             <q-tooltip>{{ t('discovery.testMix') }}</q-tooltip>
                         </q-btn>
-                        <q-btn flat dense round size="sm" icon="mdi-plus-circle-outline" color="positive" @click="addResultAsSeed(item)">
-                            <q-tooltip>{{ t('discovery.addPos') }}</q-tooltip>
+                        <q-btn flat dense round size="sm" icon="mdi-plus-circle-outline" color="positive" @click="refineResultSeed(item, 'pos')">
+                            <q-tooltip>{{ t('discovery.moreLikeThis') }}</q-tooltip>
+                        </q-btn>
+                        <q-btn flat dense round size="sm" icon="mdi-minus-circle-outline" color="negative" @click="refineResultSeed(item, 'neg')">
+                            <q-tooltip>{{ t('discovery.lessLikeThis') }}</q-tooltip>
                         </q-btn>
                         <q-btn flat dense round size="sm" icon="mdi-playlist-plus" color="grey-4">
                             <q-tooltip>{{ t('playlists.addToPlaylist') }}</q-tooltip>
@@ -624,71 +704,169 @@
                 <div class="text-body1 text-center">{{ t('discovery.startTrack') }}</div>
             </div>
             <div v-else class="disc-results-list">
-                <!-- BPM Curve SVG -->
+                <!-- Energy & BPM Curve SVG -->
                 <div class="journey-chart q-pa-sm q-mb-sm rounded-borders bg-darker">
-                    <svg viewBox="0 0 600 70" class="full-width" style="height: 70px;">
+                    <div class="row items-center justify-between q-mb-xs">
+                        <span class="text-caption text-weight-bold text-grey-3">{{ t('discovery.curveTitle') }}</span>
+                        <div class="row items-center q-gutter-sm text-caption">
+                            <span class="text-amber-4">● BPM ({{ journeyBpmRange }})</span>
+                            <span class="text-primary">● Energia</span>
+                        </div>
+                    </div>
+                    <svg viewBox="0 0 600 84" class="full-width" style="height: 84px;">
                         <polyline
                             fill="none"
                             stroke="#00d2bf"
+                            stroke-width="2"
+                            stroke-dasharray="4 3"
+                            :points="journeyEnergySvgPoints"
+                        />
+                        <polyline
+                            fill="none"
+                            stroke="#ffb300"
                             stroke-width="2.5"
                             :points="journeySvgPoints"
                         />
+                        <circle
+                            v-for="(pt, pi) in journeyChartDots"
+                            :key="'dot-' + pi"
+                            :cx="pt.x"
+                            :cy="pt.bpmY"
+                            r="3.2"
+                            fill="#ffb300"
+                        >
+                            <title>#{{ pi + 1 }} {{ pt.label }}</title>
+                        </circle>
                     </svg>
                 </div>
 
                 <div class="q-gutter-y-xs">
-                    <div
-                        v-for="(step, idx) in state.journeySteps"
-                        :key="step.track.trackId"
-                        :data-disc-idx="idx"
-                        class="disc-row row items-center no-wrap q-px-sm q-py-xs rounded-borders cursor-pointer"
-                        :class="{
-                            'disc-row-playing': $1t.player.value.path === step.track.path,
-                            'disc-row-focused': focusedIndex === idx
-                        }"
-                        @click="focusedIndex = idx"
-                    >
-                        <q-badge color="primary" text-color="black" class="q-mr-sm text-weight-bold">{{ step.stepIndex }}</q-badge>
-                        <q-btn
-                            flat round dense size="sm"
-                            :icon="$1t.player.value.path === step.track.path && $1t.player.value.playing ? 'mdi-pause' : 'mdi-play'"
-                            :color="$1t.player.value.path === step.track.path ? 'primary' : 'grey-4'"
-                            @click="togglePlay(step.track.path)"
-                        />
-                        <div class="col q-mx-sm" style="min-width: 0;">
-                            <div class="text-body2 text-grey-2 ellipsis">{{ step.track.title || step.track.filename }}</div>
-                            <div class="text-caption text-grey-5 ellipsis">{{ step.track.artist || '—' }}</div>
+                    <template v-for="(step, idx) in state.journeySteps" :key="step.track.trackId + '-' + idx">
+                        <!-- Transition Pair Badge (A -> B) -->
+                        <div v-if="idx > 0" class="row items-center justify-center q-py-xs">
+                            <div class="transition-connector row items-center q-gutter-xs q-px-sm py-0 rounded-borders monospace text-caption">
+                                <q-icon name="mdi-arrow-down" size="13px" color="grey-5" />
+                                <span v-if="step.bpmDelta !== null" class="text-amber-4">
+                                    {{ step.bpmDelta >= 0 ? '+' : '' }}{{ Number(step.bpmDelta.toFixed(1)) }} BPM
+                                </span>
+                                <span class="text-grey-6">•</span>
+                                <span class="text-pink-4">{{ step.keyRelation }}</span>
+                                <span class="text-grey-6">•</span>
+                                <span class="text-cyan-4">{{ Math.round(step.track.sonicSimilarity) }}% som</span>
+                                <span class="text-grey-6">•</span>
+                                <span :class="step.transitionScore >= 75 ? 'text-positive' : step.transitionScore >= 55 ? 'text-amber-4' : 'text-negative'">
+                                    {{ Math.round(step.transitionScore) }}%
+                                </span>
+                            </div>
                         </div>
 
-                        <div class="text-right q-mr-md monospace">
-                            <span class="text-caption text-amber-4">{{ step.track.bpm ? Math.round(step.track.bpm) : '—' }} BPM</span>
-                            <span v-if="step.bpmDelta !== null" class="text-caption text-grey-5 q-ml-xs">({{ step.bpmDelta >= 0 ? '+' : '' }}{{ Number(step.bpmDelta.toFixed(1)) }})</span>
-                            <q-tooltip>BPM da faixa e diferença em relação à faixa anterior</q-tooltip>
-                        </div>
-
-                        <q-chip dense color="dark" text-color="pink-4" class="q-mr-sm monospace">
-                            {{ step.keyRelation }}
-                            <q-tooltip>Transição harmônica (Camelot da faixa anterior → atual)</q-tooltip>
-                        </q-chip>
-                        <q-chip dense color="dark" text-color="primary" class="q-mr-sm monospace">
-                            {{ Math.round(step.transitionScore) }}%
-                            <q-tooltip>Qualidade estimada da transição com a faixa anterior</q-tooltip>
-                        </q-chip>
-
-                        <q-btn
-                            v-if="idx > 0"
-                            flat dense round size="sm" icon="mdi-swap-horizontal" color="amber-4"
-                            @click="testMix(state.journeySteps[idx - 1].track.path, step.track.path)"
+                        <div
+                            :data-disc-idx="idx"
+                            class="disc-row row items-center no-wrap q-px-sm q-py-xs rounded-borders cursor-pointer"
+                            :class="{
+                                'disc-row-playing': $1t.player.value.path === step.track.path,
+                                'disc-row-focused': focusedIndex === idx,
+                                'disc-row-locked': !!state.journeyLocked[idx]
+                            }"
+                            @click="focusedIndex = idx"
                         >
-                            <q-tooltip>{{ t('discovery.testMix') }}</q-tooltip>
-                        </q-btn>
-                    </div>
+                            <q-badge color="primary" text-color="black" class="q-mr-sm text-weight-bold">{{ step.stepIndex }}</q-badge>
+                            <q-btn
+                                flat round dense size="sm"
+                                :icon="$1t.player.value.path === step.track.path && $1t.player.value.playing ? 'mdi-pause' : 'mdi-play'"
+                                :color="$1t.player.value.path === step.track.path ? 'primary' : 'grey-4'"
+                                @click.stop="togglePlay(step.track.path)"
+                            />
+                            <div class="col q-mx-sm" style="min-width: 0;">
+                                <div class="text-body2 text-grey-2 ellipsis">{{ step.track.title || step.track.filename }}</div>
+                                <div class="text-caption text-grey-5 ellipsis">
+                                    {{ step.track.artist || '—' }}
+                                    <span v-if="step.track.energy != null" class="text-purple-4 q-ml-xs">• E{{ Math.round(step.track.energy * 100) }}</span>
+                                </div>
+                            </div>
+
+                            <div class="text-right q-mr-sm monospace">
+                                <span class="text-caption text-amber-4">{{ step.track.bpm ? Math.round(step.track.bpm) : '—' }} BPM</span>
+                            </div>
+
+                            <q-chip dense color="dark" text-color="pink-4" class="q-mr-sm monospace">
+                                {{ step.track.key || '—' }}
+                            </q-chip>
+
+                            <!-- Lock & Alternatives & Test Mix -->
+                            <div class="row no-wrap items-center q-gutter-xs" @click.stop>
+                                <q-btn
+                                    v-if="idx > 0 && !(state.endTrack && idx === state.journeySteps.length - 1)"
+                                    flat dense round size="sm"
+                                    :icon="state.journeyLocked[idx] ? 'mdi-lock' : 'mdi-lock-open-outline'"
+                                    :color="state.journeyLocked[idx] ? 'amber-4' : 'grey-5'"
+                                    @click="toggleJourneyLock(idx, step.track.path)"
+                                >
+                                    <q-tooltip>{{ state.journeyLocked[idx] ? t('discovery.unlockTrack') : t('discovery.lockTrack') }}</q-tooltip>
+                                </q-btn>
+                                <q-btn
+                                    v-if="idx > 0 && !(state.endTrack && idx === state.journeySteps.length - 1)"
+                                    flat dense round size="sm"
+                                    icon="mdi-swap-vertical"
+                                    :color="state.journeyAlternativesSlot === idx ? 'primary' : 'grey-4'"
+                                    @click="openJourneyAlternatives(idx)"
+                                >
+                                    <q-tooltip>{{ t('discovery.alternatives') }}</q-tooltip>
+                                </q-btn>
+                                <q-btn
+                                    v-if="idx > 0"
+                                    flat dense round size="sm" icon="mdi-swap-horizontal" color="amber-4"
+                                    @click="testMix(state.journeySteps[idx - 1].track.path, step.track.path)"
+                                >
+                                    <q-tooltip>{{ t('discovery.testMix') }}</q-tooltip>
+                                </q-btn>
+                            </div>
+                        </div>
+
+                        <!-- Inline Alternatives Drawer for Slot -->
+                        <div v-if="state.journeyAlternativesSlot === idx" class="alt-drawer q-pa-sm q-ml-lg rounded-borders">
+                            <div class="row items-center justify-between q-mb-xs">
+                                <span class="text-caption text-weight-bold text-primary">{{ t('discovery.alternativesFor') }}{{ idx + 1 }}</span>
+                                <q-btn flat round dense size="xs" icon="mdi-close" color="grey-5" @click="state.journeyAlternativesSlot = null" />
+                            </div>
+                            <div v-if="state.journeyAlternativesLoading" class="row flex-center q-pa-sm">
+                                <q-circular-progress indeterminate color="primary" size="22px" />
+                            </div>
+                            <div v-else-if="state.journeyAlternatives.length === 0" class="text-caption text-grey-5">
+                                {{ t('discovery.noAlternatives') }}
+                            </div>
+                            <div v-else class="q-gutter-y-xs">
+                                <div
+                                    v-for="alt in state.journeyAlternatives"
+                                    :key="'alt-' + alt.track.trackId"
+                                    class="alt-row row items-center no-wrap q-px-xs q-py-xs rounded-borders cursor-pointer"
+                                    @click="applyJourneyAlternative(idx, alt)"
+                                >
+                                    <q-btn
+                                        flat round dense size="xs"
+                                        :icon="$1t.player.value.path === alt.track.path && $1t.player.value.playing ? 'mdi-pause' : 'mdi-play'"
+                                        color="grey-4"
+                                        @click.stop="playTrackNow(alt.track.path)"
+                                    />
+                                    <div class="col q-mx-xs" style="min-width: 0;">
+                                        <div class="text-caption text-grey-2 ellipsis">{{ alt.track.title || alt.track.filename }}</div>
+                                        <div class="text-caption text-grey-5 ellipsis">{{ alt.track.artist || '—' }}</div>
+                                    </div>
+                                    <div class="text-caption monospace text-amber-4 q-mr-sm">
+                                        {{ alt.track.bpm ? Math.round(alt.track.bpm) : '—' }} BPM
+                                    </div>
+                                    <div class="text-caption monospace text-pink-4 q-mr-sm">{{ alt.track.key || '—' }}</div>
+                                    <q-badge color="dark" text-color="primary" class="monospace q-mr-xs">{{ Math.round(alt.track.score) }}%</q-badge>
+                                </div>
+                            </div>
+                        </div>
+                    </template>
                 </div>
             </div>
         </q-scroll-area>
 
         <!-- BODY: 2D GALAXY MAP -->
-        <div v-else class="col relative-position galaxy-wrap">
+        <div v-else-if="state.mode === 'galaxy'" class="col relative-position galaxy-wrap">
             <canvas
                 ref="galaxyCanvas"
                 class="full-width full-height galaxy-canvas"
@@ -707,7 +885,116 @@
                 </div>
             </div>
         </div>
+
+        <!-- BODY: VIBE / AUTO-CLUSTERS -->
+        <q-scroll-area v-else class="col">
+            <div v-if="state.clustersLoading" class="row flex-center q-pa-xl">
+                <q-circular-progress indeterminate color="primary" size="42px" />
+            </div>
+            <div v-else-if="state.clusters.length === 0" class="column flex-center text-grey-6 q-pa-xl">
+                <q-icon name="mdi-shape-outline" size="56px" class="q-mb-sm text-grey-7" />
+                <div class="text-body1 text-center" style="max-width: 440px;">{{ t('discovery.clustersEmpty') }}</div>
+            </div>
+            <div v-else class="disc-results-list">
+                <!-- Cluster Island Cards -->
+                <div class="row q-gutter-sm q-mb-md">
+                    <div
+                        v-for="cl in state.clusters"
+                        :key="'cl-' + cl.clusterId"
+                        class="cluster-card q-pa-sm rounded-borders cursor-pointer"
+                        :class="{ 'cluster-card-active': state.selectedClusterId === cl.clusterId }"
+                        @click="state.selectedClusterId = cl.clusterId"
+                    >
+                        <div class="row items-center justify-between no-wrap q-mb-xs">
+                            <span class="text-caption text-weight-bold text-primary">Cluster {{ cl.clusterId }}</span>
+                            <q-badge color="dark" text-color="grey-3" class="monospace">{{ cl.trackCount }}</q-badge>
+                        </div>
+                        <div class="text-body2 text-grey-2 text-weight-medium ellipsis">{{ cl.label }}</div>
+                        <div class="row items-center justify-between q-mt-xs text-caption text-grey-5">
+                            <span>
+                                <span v-if="cl.avgEnergy != null">E{{ Math.round(cl.avgEnergy * 100) }}</span>
+                                <span v-if="cl.topKeys.length"> • {{ cl.topKeys.join(', ') }}</span>
+                            </span>
+                            <q-btn
+                                flat dense no-caps size="xs" color="primary" icon="mdi-playlist-plus"
+                                @click.stop="saveClusterAsPlaylist(cl)"
+                            >
+                                <q-tooltip>{{ t('discovery.saveClusterPlaylist') }}</q-tooltip>
+                            </q-btn>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Selected Cluster Tracks -->
+                <template v-if="selectedCluster">
+                    <div class="row items-center justify-between q-mb-xs">
+                        <div class="text-subtitle2 text-grey-2">
+                            Cluster {{ selectedCluster.clusterId }}: {{ selectedCluster.label }} ({{ selectedCluster.trackCount }})
+                        </div>
+                        <q-btn
+                            outline dense no-caps size="sm" color="primary" icon="mdi-playlist-plus"
+                            :label="t('discovery.saveClusterPlaylist')"
+                            @click="saveClusterAsPlaylist(selectedCluster)"
+                        />
+                    </div>
+                    <div class="q-gutter-y-xs">
+                        <div
+                            v-for="(item, idx) in selectedCluster.tracks"
+                            :key="'ct-' + item.trackId"
+                            :data-disc-idx="idx"
+                            class="disc-row row items-center no-wrap q-px-sm q-py-xs rounded-borders cursor-pointer"
+                            :class="{
+                                'disc-row-playing': $1t.player.value.path === item.path,
+                                'disc-row-focused': focusedIndex === idx
+                            }"
+                            @click="focusedIndex = idx"
+                        >
+                            <q-btn
+                                flat round dense size="sm"
+                                :icon="$1t.player.value.path === item.path && $1t.player.value.playing ? 'mdi-pause' : 'mdi-play'"
+                                :color="$1t.player.value.path === item.path ? 'primary' : 'grey-4'"
+                                @click.stop="togglePlay(item.path)"
+                            />
+                            <span class="text-caption text-grey-6 monospace q-mx-xs" style="width: 24px;">{{ idx + 1 }}</span>
+                            <div class="col q-mr-sm" style="min-width: 0;">
+                                <div class="text-body2 text-grey-2 ellipsis">{{ item.title || item.filename }}</div>
+                                <div class="text-caption text-grey-5 ellipsis">{{ item.artist || '—' }} <span v-if="item.genre">• {{ item.genre }}</span></div>
+                            </div>
+                            <div class="text-right q-mr-md monospace" style="width: 76px;">
+                                <div class="text-caption text-amber-4">{{ item.bpm ? Math.round(item.bpm) : '—' }} BPM</div>
+                                <div class="text-caption text-pink-4">{{ item.key || '—' }}</div>
+                            </div>
+                            <q-badge color="dark" text-color="primary" class="monospace q-mr-sm">{{ Math.round(item.sonicSimilarity) }}%</q-badge>
+                            <q-btn flat dense round size="sm" icon="mdi-plus-circle-outline" color="positive" @click.stop="addResultAsSeed(item)">
+                                <q-tooltip>{{ t('discovery.addPos') }}</q-tooltip>
+                            </q-btn>
+                            <q-btn flat dense round size="sm" icon="mdi-playlist-plus" color="grey-4" @click.stop>
+                                <PlaylistAddMenu anchor="bottom right" self="top right" @select="(pid) => $1t.playlists.addTracks(pid, [item.path])" />
+                            </q-btn>
+                        </div>
+                    </div>
+                </template>
+            </div>
+        </q-scroll-area>
     </div>
+
+    <!-- Playlist Tree Picker Dialog -->
+    <DiscoveryPlaylistTreeDialog
+        v-model="playlistTreeDialog"
+        :selected-id="state.seedPlaylistId"
+        @select="(id) => state.seedPlaylistId = id"
+    />
+
+    <!-- Wide Track Picker Dialog -->
+    <DiscoveryTrackPickerDialog
+        v-model="trackPickerDialog"
+        :mode="trackPickerMode"
+        @pick-seed="addSeed"
+        @pick-seeds-batch="(list) => addTracksToDiscoverySeeds(list, 'pos')"
+        @pick-journey="setJourneyEndpoint"
+        @pick-galaxy="setGalaxyRefTrack"
+        @use-player="useCurrentPlayerTrack(trackPickerMode)"
+    />
 </div>
 </template>
 
@@ -717,14 +1004,21 @@ import { useQuasar } from 'quasar';
 import { get1t } from '../scripts/onetagger';
 import { useI18n } from '../scripts/i18n';
 import { playlistState } from '../scripts/playlists';
+import { playbackOpt } from '../scripts/playbackOptions';
 import {
+    addTracksToDiscoverySeeds,
     discoveryState,
     DiscoveryTrackResult,
     DiscoveryTrackSummary,
     GalaxyPoint,
+    getPlaylistBreadcrumb,
+    JourneyAlternative,
     registerDiscoveryEvents,
+    VibeCluster,
 } from '../scripts/discovery';
 import PlaylistAddMenu from '../components/PlaylistAddMenu.vue';
+import DiscoveryPlaylistTreeDialog from '../components/DiscoveryPlaylistTreeDialog.vue';
+import DiscoveryTrackPickerDialog from '../components/DiscoveryTrackPickerDialog.vue';
 
 const $1t = get1t();
 const $q = useQuasar();
@@ -781,6 +1075,50 @@ const journeySuggestions = ref<DiscoveryTrackSummary[]>([]);
 const galaxySuggestions = ref<DiscoveryTrackSummary[]>([]);
 const selectedPaths = ref<string[]>([]);
 const focusedIndex = ref<number>(0);
+const playlistTreeDialog = ref(false);
+const trackPickerDialog = ref(false);
+const trackPickerMode = ref<'seeds' | 'journey' | 'galaxy'>('seeds');
+
+const seedPlaylistLabel = computed(() =>
+    getPlaylistBreadcrumb(state.seedPlaylistId, playlistState.value.nodes),
+);
+
+function openTrackPicker(m: 'seeds' | 'journey' | 'galaxy') {
+    trackPickerMode.value = m;
+    trackPickerDialog.value = true;
+}
+
+function getPlayerTrackSummary(): DiscoveryTrackSummary | null {
+    const p = $1t.player.value.path;
+    if (!p) return null;
+    const plTrack = playlistState.value.tracks.find(t => t.path === p);
+    const qtTrack = $1t.quickTag.value.tracks.find(t => t.path === p);
+    const filename = p.split(/[\\/]/).pop() || p;
+    return {
+        trackId: plTrack?.trackId || p,
+        path: p,
+        filename,
+        artist: plTrack?.artist || qtTrack?.artists?.join(', ') || $1t.player.value.artists?.join(', ') || '',
+        title: plTrack?.title || qtTrack?.title || $1t.player.value.title || filename,
+        genre: plTrack?.genre || qtTrack?.genres?.[0] || '',
+        bpm: plTrack?.bpm ?? qtTrack?.bpm ?? null,
+        key: plTrack?.key ?? qtTrack?.key ?? null,
+        energy: null,
+        durationSec: plTrack?.durationSec ?? 0,
+    };
+}
+
+function useCurrentPlayerTrack(m: 'seeds' | 'journey' | 'galaxy') {
+    const tr = getPlayerTrackSummary();
+    if (!tr) return;
+    if (m === 'seeds') {
+        addSeed(tr, 'pos');
+    } else if (m === 'journey') {
+        setJourneyEndpoint(tr, state.startTrack ? 'end' : 'start');
+    } else {
+        setGalaxyRefTrack(tr);
+    }
+}
 
 let searchMode: 'seeds' | 'journey' | 'galaxy' = 'seeds';
 let searchTimer: any = null;
@@ -831,17 +1169,21 @@ function onGalaxySearchInput(val: string | number | null) {
     }, 180);
 }
 
-function clearSearch(which: 'seeds' | 'journey' | 'galaxy') {
+function clearSuggestions(which: 'seeds' | 'journey' | 'galaxy') {
     clearTimeout(searchTimer);
+    if (which === 'seeds') searchSuggestions.value = [];
+    else if (which === 'journey') journeySuggestions.value = [];
+    else galaxySuggestions.value = [];
+}
+
+function clearSearch(which: 'seeds' | 'journey' | 'galaxy') {
+    clearSuggestions(which);
     if (which === 'seeds') {
         seedSearchQuery.value = '';
-        searchSuggestions.value = [];
     } else if (which === 'journey') {
         journeySearchQuery.value = '';
-        journeySuggestions.value = [];
     } else {
         galaxySearchQuery.value = '';
-        galaxySuggestions.value = [];
     }
 }
 
@@ -858,42 +1200,70 @@ function onDiscoveryKeyDown(ev: KeyboardEvent) {
     const tag = active?.tagName?.toUpperCase() || '';
     if (tag === 'INPUT' || tag === 'TEXTAREA' || active?.isContentEditable) return;
     if (document.querySelector('.q-dialog')) return;
-    if (state.mode !== 'seeds' && state.mode !== 'journey') return;
-
-    const list = state.mode === 'seeds'
-        ? state.results
-        : state.journeySteps.map(s => s.track);
-    if (list.length === 0) return;
 
     const code = ev.code;
     const key = ev.key;
 
-    if (key === 'ArrowDown' || code === 'KeyJ') {
+    if (state.mode === 'galaxy') {
+        if (code === 'Space' && $1t.player.value.path) {
+            ev.preventDefault();
+            ev.stopPropagation();
+            if ($1t.player.value.playing) $1t.player.value.pause();
+            else $1t.player.value.play();
+        }
+        return;
+    }
+
+    const list = state.mode === 'seeds'
+        ? state.results
+        : state.mode === 'journey'
+            ? state.journeySteps.map(s => s.track)
+            : (selectedCluster.value?.tracks || []);
+    if (list.length === 0) {
+        if (code === 'Space' && $1t.player.value.path) {
+            ev.preventDefault();
+            ev.stopPropagation();
+            if ($1t.player.value.playing) $1t.player.value.pause();
+            else $1t.player.value.play();
+        }
+        return;
+    }
+
+    const mod = ev.ctrlKey || ev.metaKey;
+    const plain = !mod && !ev.altKey;
+    const step = (ev.altKey || mod) ? 10 : 1;
+    const baseIdx = focusedIndex.value >= 0
+        ? focusedIndex.value
+        : list.findIndex(t => t.path === $1t.player.value.path);
+
+    const isJ = code === 'KeyJ' || key === 'j' || key === 'J' || key === '∆' || (ev as any).keyCode === 74;
+    const isK = code === 'KeyK' || key === 'k' || key === 'K' || key === '˚' || (ev as any).keyCode === 75;
+    if (key === 'ArrowDown' || code === 'ArrowDown' || isJ) {
         ev.preventDefault();
         ev.stopPropagation();
-        const next = Math.min(list.length - 1, Math.max(0, focusedIndex.value + 1));
+        const next = Math.min(list.length - 1, Math.max(0, baseIdx + step));
         focusedIndex.value = next;
         scrollFocusedIntoView(next);
         const tr = list[next];
         if (tr?.available) loadTrackWithAutoplayState(tr.path);
-    } else if (key === 'ArrowUp' || code === 'KeyK') {
+    } else if (key === 'ArrowUp' || code === 'ArrowUp' || isK) {
         ev.preventDefault();
         ev.stopPropagation();
-        const prev = Math.max(0, focusedIndex.value - 1);
+        const prev = Math.max(0, (baseIdx < 0 ? 0 : baseIdx) - step);
         focusedIndex.value = prev;
         scrollFocusedIntoView(prev);
         const tr = list[prev];
         if (tr?.available) loadTrackWithAutoplayState(tr.path);
-    } else if (key === 'ArrowLeft' || code === 'KeyH') {
+    } else if (key === 'ArrowLeft' || (code === 'KeyH' && plain)) {
         ev.preventDefault();
         ev.stopPropagation();
         const pos = Math.max(0, ($1t.player.value.position || 0) - 10000);
         $1t.player.value.seek(pos);
-    } else if (key === 'ArrowRight' || code === 'KeyL') {
+    } else if (key === 'ArrowRight' || (code === 'KeyL' && plain)) {
         ev.preventDefault();
         ev.stopPropagation();
         const dur = $1t.player.value.duration || 0;
-        const pos = Math.min(dur > 0 ? dur : Infinity, ($1t.player.value.position || 0) + 10000);
+        const pos = Math.min(dur > 0 ? dur : Infinity, ($1t.player.value.position || 0) + 30000);
         $1t.player.value.seek(pos);
     } else if (code === 'Space') {
         ev.preventDefault();
@@ -925,7 +1295,7 @@ function scrollFocusedIntoView(idx: number) {
 }
 
 function loadTrackWithAutoplayState(path: string) {
-    if ($1t.player.value.playing) {
+    if (playbackOpt($1t.settings.value, 'continuePlayback') && $1t.player.value.playing) {
         playTrackNow(path);
     } else {
         $1t.player.value.loadTrack(path);
@@ -933,6 +1303,7 @@ function loadTrackWithAutoplayState(path: string) {
 }
 
 function setGalaxyRefTrack(tr: DiscoveryTrackSummary) {
+    clearTimeout(searchTimer);
     state.mapRefTrack = tr;
     state.mapColorBy = 'similarity';
     galaxySuggestions.value = [];
@@ -946,6 +1317,7 @@ function clearGalaxyRefTrack() {
 }
 
 function addSeed(tr: DiscoveryTrackSummary, kind: 'pos' | 'neg') {
+    clearTimeout(searchTimer);
     const target = kind === 'pos' ? state.positiveSeeds : state.negativeSeeds;
     if (!target.some(x => x.trackId === tr.trackId)) {
         target.push(tr);
@@ -969,6 +1341,25 @@ function addResultAsSeed(item: DiscoveryTrackResult) {
     }, 'pos');
 }
 
+function refineResultSeed(item: DiscoveryTrackResult, kind: 'pos' | 'neg') {
+    const summary: DiscoveryTrackSummary = {
+        trackId: item.trackId,
+        path: item.path,
+        filename: item.filename,
+        artist: item.artist,
+        title: item.title,
+        genre: item.genre,
+        bpm: item.bpm,
+        key: item.key,
+        energy: item.energy,
+        durationSec: item.durationSec,
+    };
+    const other = kind === 'pos' ? 'neg' : 'pos';
+    removeSeed(item.trackId, other);
+    addSeed(summary, kind);
+    runDiscoverySeeds();
+}
+
 function removeSeed(trackId: string, kind: 'pos' | 'neg') {
     if (kind === 'pos') {
         state.positiveSeeds = state.positiveSeeds.filter(x => x.trackId !== trackId);
@@ -978,6 +1369,7 @@ function removeSeed(trackId: string, kind: 'pos' | 'neg') {
 }
 
 function setJourneyEndpoint(tr: DiscoveryTrackSummary, which: 'start' | 'end') {
+    clearTimeout(searchTimer);
     if (which === 'start') state.startTrack = tr;
     else state.endTrack = tr;
     journeySuggestions.value = [];
@@ -1029,6 +1421,10 @@ function runJourney() {
     if (!state.startTrack) return;
     state.loading = true;
     state.error = null;
+    state.journeyAlternativesSlot = null;
+    const lockedSlots = Object.entries(state.journeyLocked)
+        .map(([index, path]) => ({ index: Number(index), path }))
+        .filter(x => Number.isFinite(x.index) && x.index > 0 && x.index < state.journeyStepsCount && !!x.path);
     $1t.send('discoveryJourney', {
         query: {
             startPath: state.startTrack.path,
@@ -1039,8 +1435,93 @@ function runJourney() {
             energyArc: state.energyArc,
             matchMode: state.journeyMatchMode,
             minSimilarity: state.journeyMinSimilarity > 0 ? state.journeyMinSimilarity : null,
+            lockedSlots,
         },
     });
+}
+
+function toggleJourneyLock(idx: number, path: string) {
+    if (state.journeyLocked[idx]) {
+        delete state.journeyLocked[idx];
+    } else {
+        state.journeyLocked[idx] = path;
+    }
+}
+
+function openJourneyAlternatives(idx: number) {
+    if (state.journeyAlternativesSlot === idx) {
+        state.journeyAlternativesSlot = null;
+        return;
+    }
+    const prevStep = state.journeySteps[idx - 1];
+    const nextStep = state.journeySteps[idx + 1];
+    state.journeyAlternativesSlot = idx;
+    state.journeyAlternativesLoading = true;
+    state.journeyAlternatives = [];
+    $1t.send('discoveryJourneyAlternatives', {
+        query: {
+            prevPath: prevStep?.track.path || null,
+            nextPath: nextStep?.track.path || null,
+            excludePaths: state.journeySteps.map(s => s.track.path),
+            maxBpmStep: state.maxBpmStep,
+            preferCompatibleKey: state.preferCompatibleKey,
+            matchMode: state.journeyMatchMode,
+            minSimilarity: state.journeyMinSimilarity > 0 ? state.journeyMinSimilarity : null,
+            limit: 5,
+        },
+    });
+}
+
+function applyJourneyAlternative(idx: number, alt: JourneyAlternative) {
+    const cur = state.journeySteps[idx];
+    if (!cur) return;
+    state.journeySteps[idx] = {
+        ...cur,
+        track: alt.track,
+        bpmDelta: alt.prevBpmDelta,
+        keyRelation: alt.prevKeyRelation,
+        transitionScore: alt.transitionScore,
+    };
+    const next = state.journeySteps[idx + 1];
+    if (next) {
+        state.journeySteps[idx + 1] = {
+            ...next,
+            bpmDelta: alt.nextBpmDelta,
+            keyRelation: alt.nextKeyRelation,
+            track: {
+                ...next.track,
+                sonicSimilarity: alt.nextSonic,
+            },
+        };
+    }
+    if (state.journeyLocked[idx]) {
+        state.journeyLocked[idx] = alt.track.path;
+    }
+    state.journeyAlternativesSlot = null;
+}
+
+const selectedCluster = computed<VibeCluster | null>(() => {
+    if (state.clusters.length === 0) return null;
+    return state.clusters.find(c => c.clusterId === state.selectedClusterId) || state.clusters[0];
+});
+
+function runClusters() {
+    state.clustersLoading = true;
+    state.error = null;
+    $1t.send('discoveryClusters', {
+        query: {
+            numClusters: state.clustersNum > 0 ? state.clustersNum : null,
+            genreFilter: state.genreFilter,
+        },
+    });
+}
+
+function saveClusterAsPlaylist(cl: VibeCluster) {
+    const paths = cl.tracks.map(t => t.path);
+    if (!paths.length) return;
+    const defaultName = `Cluster ${cl.clusterId}: ${cl.label}`;
+    $1t.playlists.createPlaylistWithTracks({ name: defaultName }, paths);
+    $q.notify({ message: `${defaultName} (${paths.length})`, color: 'primary', textColor: 'black', timeout: 2200 });
 }
 
 function selectTop20() {
@@ -1118,21 +1599,36 @@ function testMix(fromPath: string, toPath: string) {
     }, 8000);
 }
 
-const journeySvgPoints = computed(() => {
+const journeyChartDots = computed(() => {
     const steps = state.journeySteps;
-    if (steps.length < 2) return '';
+    if (steps.length < 2) return [];
     const bpms = steps.map(s => s.track.bpm || 120);
     const minB = Math.min(...bpms) - 2;
     const maxB = Math.max(...bpms) + 2;
     const span = Math.max(1, maxB - minB);
-    return steps
-        .map((s, i) => {
-            const x = (i / (steps.length - 1)) * 580 + 10;
-            const b = s.track.bpm || 120;
-            const y = 60 - ((b - minB) / span) * 50;
-            return `${x.toFixed(1)},${y.toFixed(1)}`;
-        })
-        .join(' ');
+    return steps.map((s, i) => {
+        const x = Number(((i / (steps.length - 1)) * 580 + 10).toFixed(1));
+        const b = s.track.bpm || 120;
+        const bpmY = Number((74 - ((b - minB) / span) * 60).toFixed(1));
+        const e = s.track.energy ?? 0.5;
+        const energyY = Number((74 - Math.min(1, Math.max(0, e)) * 60).toFixed(1));
+        const label = `${s.track.title || s.track.filename} (${Math.round(b)} BPM · E${Math.round(e * 100)})`;
+        return { x, bpmY, energyY, label };
+    });
+});
+
+const journeySvgPoints = computed(() =>
+    journeyChartDots.value.map(d => `${d.x},${d.bpmY}`).join(' '),
+);
+
+const journeyEnergySvgPoints = computed(() =>
+    journeyChartDots.value.map(d => `${d.x},${d.energyY}`).join(' '),
+);
+
+const journeyBpmRange = computed(() => {
+    const bpms = state.journeySteps.map(s => s.track.bpm).filter((b): b is number => !!b && b > 0);
+    if (!bpms.length) return '—';
+    return `${Math.round(Math.min(...bpms))}–${Math.round(Math.max(...bpms))}`;
 });
 
 // ======================== 2D GALAXY MAP ========================
@@ -1184,6 +1680,8 @@ function onModeChange(m: string) {
             loadGalaxyMap();
         }
         nextTick(() => drawGalaxy());
+    } else if (m === 'clusters' && state.clusters.length === 0 && !state.clustersLoading) {
+        runClusters();
     }
 }
 
@@ -1412,9 +1910,31 @@ onMounted(() => {
         else if (searchMode === 'journey') journeySuggestions.value = tracks;
         else galaxySuggestions.value = tracks;
     });
+    $1t.onPlayerTrackEnded = () => {
+        if (!playbackOpt($1t.settings.value, 'autoPlayNext')) return false;
+        const list = state.mode === 'seeds'
+            ? state.results
+            : state.mode === 'journey'
+                ? state.journeySteps.map(s => s.track)
+                : (selectedCluster.value?.tracks || []);
+        if (list.length === 0) return false;
+        const curIdx = list.findIndex(tr => tr.path === $1t.player.value.path);
+        const start = curIdx >= 0 ? curIdx + 1 : 0;
+        for (let i = start; i < list.length; i++) {
+            const next = list[i];
+            if (next.available) {
+                focusedIndex.value = i;
+                scrollFocusedIntoView(i);
+                playTrackNow(next.path);
+                return true;
+            }
+        }
+        return false;
+    };
 });
 
 onUnmounted(() => {
+    $1t.onPlayerTrackEnded = null;
     clearTimeout(mixTimer);
     layoutResizeObserver?.disconnect();
     layoutResizeObserver = null;
@@ -1498,6 +2018,14 @@ onUnmounted(() => {
 .discovery-toolbar {
     border-bottom: 1px solid rgba(255, 255, 255, 0.08);
 }
+.playlist-pick-box {
+    background: rgba(255, 255, 255, 0.03);
+    border: 1px solid rgba(255, 255, 255, 0.22);
+    min-height: 36px;
+}
+.playlist-pick-box:hover {
+    border-color: var(--q-primary);
+}
 .seed-suggestions {
     background: #14171d;
     border: 1px solid rgba(255, 255, 255, 0.12);
@@ -1572,5 +2100,35 @@ onUnmounted(() => {
     border: 1px solid var(--q-primary);
     max-width: 260px;
     z-index: 20;
+}
+.transition-connector {
+    background: rgba(255, 255, 255, 0.03);
+    border: 1px solid rgba(255, 255, 255, 0.06);
+    font-size: 11px;
+}
+.disc-row-locked {
+    border-color: rgba(255, 193, 7, 0.45);
+}
+.alt-drawer {
+    background: rgba(0, 210, 191, 0.05);
+    border: 1px solid rgba(0, 210, 191, 0.25);
+}
+.alt-row {
+    background: rgba(255, 255, 255, 0.03);
+}
+.alt-row:hover {
+    background: rgba(255, 255, 255, 0.09);
+}
+.cluster-card {
+    width: 220px;
+    background: rgba(255, 255, 255, 0.03);
+    border: 1px solid rgba(255, 255, 255, 0.08);
+}
+.cluster-card:hover {
+    background: rgba(255, 255, 255, 0.06);
+}
+.cluster-card-active {
+    background: rgba(0, 210, 191, 0.11);
+    border-color: rgba(0, 210, 191, 0.55);
 }
 </style>

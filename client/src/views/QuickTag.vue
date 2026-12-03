@@ -29,7 +29,15 @@
             </q-btn>
         </div>
 
-        <PlaybackOptionsBlock autosave class='col-auto q-ml-xs' />
+        <q-btn
+            flat dense round size='sm'
+            icon='mdi-content-save-check-outline'
+            :color='$1t.settings.value.quickTag.autosave ? "primary" : "grey-6"'
+            class='col-auto q-ml-xs'
+            @click='$1t.settings.value.quickTag.autosave = !$1t.settings.value.quickTag.autosave; $1t.saveSettings(false)'
+        >
+            <q-tooltip>{{ t('settings.gen.autosave') }}</q-tooltip>
+        </q-btn>
 
         <q-separator vertical dark class='q-mx-sm' style='height: 22px; align-self: center;' />
 
@@ -162,7 +170,37 @@
     </div>
 
     <!-- Active folder streaming load progress bars -->
-    <div v-if='$1t.quickTag.value.loadJobs.length > 0' class='q-mx-md q-mb-xs qt-fixed-section q-gutter-y-xs'>
+    <div v-if='$1t.quickTag.value.loadJobs.length > 0 || libState.scanning' class='q-mx-md q-mb-xs qt-fixed-section q-gutter-y-xs'>
+        <div
+            v-if='libState.scanning'
+            class='row items-center justify-between q-gutter-x-sm q-px-sm q-py-xs rounded-borders'
+            style='background: rgba(0, 210, 191, 0.08); border: 1px solid rgba(0, 210, 191, 0.3);'
+        >
+            <div class='col' style='min-width: 0;'>
+                <div class='row items-center justify-between text-caption text-grey-3 q-mb-xs no-wrap'>
+                    <div class='row items-center no-wrap ellipsis' style='min-width: 0;'>
+                        <q-spinner-dots size='14px' color='primary' class='q-mr-xs' style='flex-shrink: 0;' />
+                        <span class='text-weight-bold text-primary q-mr-xs'>{{ t("nav.library") }}:</span>
+                        <span class='text-weight-medium text-grey-2 ellipsis'>{{ (libState.scanProgress.currentSubdir || libState.scanProgress.folder).split(/[\\/]/).filter(Boolean).pop() }}</span>
+                        <span class='q-ml-xs text-primary'>
+                            · {{ libState.scanProgress.stage === 'scanning' ? 'Etapa 1/2 · Descobrindo' : `Etapa 2/2 (${libState.scanProgress.folderIndex}/${libState.scanProgress.totalFolders})` }}
+                        </span>
+                    </div>
+                    <span class='monospace text-primary q-ml-sm' style='flex-shrink: 0;'>
+                        <template v-if='libState.scanProgress.stage === "scanning"'>{{ libState.scanProgress.dirsScanned }} pastas · {{ libState.scanProgress.total }}</template>
+                        <template v-else>{{ libState.scanProgress.loaded }} / {{ libState.scanProgress.total }}</template>
+                    </span>
+                </div>
+                <q-linear-progress
+                    :indeterminate='libState.scanProgress.stage === "scanning"'
+                    :value='libState.scanProgress.total > 0 ? libState.scanProgress.loaded / libState.scanProgress.total : 0'
+                    color='primary'
+                    size='4px'
+                    rounded
+                />
+            </div>
+            <q-btn dense flat no-caps size='sm' color='red' icon='mdi-close' :label='t("common.cancel")' @click='cancelLibraryScan()' />
+        </div>
         <div
             v-for='job in $1t.quickTag.value.loadJobs'
             :key='job.jobId'
@@ -178,7 +216,7 @@
                         <span v-if='job.scanning' class='q-ml-xs text-primary text-weight-medium'>
                             · {{ job.loaded > 0 ? t('qt.scanningNewFolders') : t('qt.scanningFolder') }}
                         </span>
-                        <span v-else-if='job.path !== $1t.settings.value.path' class='q-ml-xs text-grey-6'>({{ t('qt.background') }})</span>
+                        <span v-else-if='job.path !== $1t.settings.value.path && job.path !== $1t.quickTag.value.loadedPath' class='q-ml-xs text-grey-6'>({{ t('qt.background') }})</span>
                         <span v-if='job.paused' class='q-ml-xs text-amber-5'>· {{ t('qt.loadingPaused') }}</span>
                     </div>
                     <span class='monospace text-primary q-ml-sm' style='flex-shrink: 0;' v-if='!job.scanning || job.loaded > 0'>
@@ -935,6 +973,7 @@ import { scroll, useQuasar } from 'quasar';
 import { Ref, computed, onMounted, onUnmounted, ref, watch } from 'vue';
 import { useRouter } from 'vue-router';
 import { get1t } from '../scripts/onetagger.js';
+import { cancelLibraryScan, libraryState as libState } from '../scripts/library';
 import { useI18n } from '../scripts/i18n';
 import { CustomTagInfo, QTTrack } from '../scripts/quicktag.js';
 import { columnValue, columnVar, getColumnFilterValue, getFilterableColumns, getTagColumn } from '../scripts/qtcolumns';
@@ -947,7 +986,6 @@ import QuickTagListHeader from '../components/QuickTagListHeader.vue';
 import QuickTagContextMenu from '../components/QuickTagContextMenu.vue';
 import PlaylistAddMenu from '../components/PlaylistAddMenu.vue';
 import SimilarTracksDialog from '../components/SimilarTracksDialog.vue';
-import PlaybackOptionsBlock from '../components/PlaybackOptionsBlock.vue';
 
 const { setVerticalScrollPosition } = scroll;
 
@@ -958,7 +996,7 @@ const { t } = useI18n();
 const toolsBatch = ref(false);
 
 const isPlaylistLoaded = computed(() => ($1t.quickTag.value.loadedPath || '').startsWith('__playlist__:'));
-const isSpecialCollection = computed(() => isPlaylistLoaded.value || $1t.quickTag.value.loadedPath === '__saved__');
+const isSpecialCollection = computed(() => isPlaylistLoaded.value || $1t.quickTag.value.loadedPath === '__saved__' || $1t.quickTag.value.loadedPath === '__library__');
 const activePlaylistNode = computed(() => {
     const lp = $1t.quickTag.value.loadedPath || '';
     if (!lp.startsWith('__playlist__:')) return null;
@@ -1085,6 +1123,8 @@ function reloadQuickTagKeepingSelection(preferredPaths?: string[]) {
         $1t.loadPlaylistInQuickTag(lp.slice('__playlist__:'.length));
     } else if (lp === '__saved__') {
         $1t.loadSavedTracks();
+    } else if (lp === '__library__') {
+        $1t.loadLibraryTracksInQuickTag();
     } else {
         $1t.loadQuickTag();
     }
@@ -1110,7 +1150,9 @@ function openInEdit(path: string) {
 }
 
 function openLocation(path: string) {
-    $1t.send('revealFile', { path });
+    const paneId = $1t.explorerState.value.activePaneId || 'left';
+    $1t.explorer.revealFileInTab(paneId, path);
+    router.push('/explorer');
 }
 
 const similarDialog = ref(false);
@@ -1750,7 +1792,7 @@ function stopAutoTagFiltered() {
     $1t.send('stopTagging');
 }
 
-function startAutoTagFiltered() {
+async function startAutoTagFiltered() {
     const targetPaths = autoTagCustomPaths.value
         ? [...autoTagCustomPaths.value]
         : tracks.value.map(t => t.path);
@@ -1777,6 +1819,7 @@ function startAutoTagFiltered() {
         return;
     }
 
+    await releaseTrack();
     autoTagRunning.value = true;
     autoTagDone.value = false;
     $1t.saveSettings(false);
@@ -2197,9 +2240,8 @@ async function releaseTrack() {
 }
 
 // Open auto tag profile modal for one or more tracks
-async function onManualTag(target: string | string[]) {
+function onManualTag(target: string | string[]) {
     if ($1t.lock.value.locked) return;
-    await releaseTrack();
     autoTagCustomPaths.value = Array.isArray(target) ? [...target] : [target];
     autoTagRunning.value = false;
     autoTagDone.value = false;
@@ -2355,10 +2397,15 @@ onMounted(() => {
                 // Get largest index from selected tracks
                 var i = findIndex(offset > 0);
                 // Load next track (clamped to list bounds for multi-track jumps)
-                if (i != -1 && tracks.value.length > 0) {
-                    const targetIdx = Math.max(0, Math.min(tracks.value.length - 1, i + offset));
-                    if (targetIdx !== i) {
-                        $1t.loadQTTrack(tracks.value[targetIdx], data.force??false);
+                if (tracks.value.length > 0) {
+                    if (i === -1) {
+                        const initialIdx = offset > 0 ? Math.min(tracks.value.length - 1, offset - 1) : 0;
+                        $1t.loadQTTrack(tracks.value[initialIdx], data.force??false);
+                    } else {
+                        const targetIdx = Math.max(0, Math.min(tracks.value.length - 1, i + offset));
+                        if (targetIdx !== i) {
+                            $1t.loadQTTrack(tracks.value[targetIdx], data.force??false);
+                        }
                     }
                 }
                 break;

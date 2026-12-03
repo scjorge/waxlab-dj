@@ -108,6 +108,79 @@
                 >
                     <q-tooltip>{{ t('qt.ctx.showSimilar') }}</q-tooltip>
                 </q-btn>
+                <q-btn
+                    dense
+                    flat
+                    round
+                    size='sm'
+                    icon='mdi-chevron-left'
+                    color='grey-4'
+                    :disable='$1t.player.value.historyIndex <= 0'
+                    @click='$1t.player.value.goBack()'
+                >
+                    <q-tooltip>{{ t('player.historyBack') }}</q-tooltip>
+                </q-btn>
+                <q-btn
+                    dense
+                    flat
+                    round
+                    size='sm'
+                    icon='mdi-chevron-right'
+                    color='grey-4'
+                    :disable='$1t.player.value.historyIndex >= $1t.player.value.history.length - 1'
+                    @click='$1t.player.value.goForward()'
+                >
+                    <q-tooltip>{{ t('player.historyForward') }}</q-tooltip>
+                </q-btn>
+                <q-btn
+                    dense
+                    flat
+                    round
+                    size='sm'
+                    icon='mdi-history'
+                    :color='$1t.player.value.history.length > 0 ? "grey-3" : "grey-6"'
+                    :disable='$1t.player.value.history.length === 0'
+                >
+                    <q-tooltip>{{ t('player.historyTitle') }}</q-tooltip>
+                    <q-menu dark anchor='top left' self='bottom left'>
+                        <div class='bg-darker text-grey-2' style='width: 320px; max-height: 360px; border: 1px solid rgba(255,255,255,0.1);'>
+                            <div class='row items-center justify-between q-px-sm q-py-xs' style='border-bottom: 1px solid rgba(255,255,255,0.08);'>
+                                <span class='text-caption text-weight-bold text-primary'>{{ t('player.historyTitle') }} ({{ $1t.player.value.history.length }})</span>
+                                <q-btn
+                                    v-if='$1t.player.value.history.length > 1'
+                                    flat dense no-caps size='xs' color='grey-5'
+                                    :label='t("player.clearHistory")'
+                                    @click='$1t.player.value.clearHistory()'
+                                />
+                            </div>
+                            <q-list dense style='max-height: 310px; overflow-y: auto;'>
+                                <q-item
+                                    v-for='(item, idx) in [...$1t.player.value.history].reverse()'
+                                    :key='item.path + "-" + idx'
+                                    clickable
+                                    v-close-popup
+                                    :active='($1t.player.value.history.length - 1 - idx) === $1t.player.value.historyIndex'
+                                    active-class='text-primary bg-dark'
+                                    @click='$1t.player.value.jumpToHistory($1t.player.value.history.length - 1 - idx)'
+                                >
+                                    <q-item-section avatar style='min-width: 22px; padding-right: 6px;'>
+                                        <q-icon
+                                            :name='($1t.player.value.history.length - 1 - idx) === $1t.player.value.historyIndex ? "mdi-volume-high" : "mdi-music-note"'
+                                            size='15px'
+                                            :color='($1t.player.value.history.length - 1 - idx) === $1t.player.value.historyIndex ? "primary" : "grey-5"'
+                                        />
+                                    </q-item-section>
+                                    <q-item-section>
+                                        <q-item-label class='text-caption ellipsis'>{{ item.title || item.path.split(/[\\/]/).pop() }}</q-item-label>
+                                        <q-item-label v-if='item.artists?.length' caption class='ellipsis text-grey-5' style='font-size: 10px;'>
+                                            {{ item.artists.join(', ') }}
+                                        </q-item-label>
+                                    </q-item-section>
+                                </q-item>
+                            </q-list>
+                        </div>
+                    </q-menu>
+                </q-btn>
             </div>
 
             <!-- Waveform Color + Volume (Right) -->
@@ -1218,6 +1291,7 @@ async function engineLoadTrack(path: string) {
         $1t.player.value.title = path.split(/[\\/]/).pop();
         $1t.player.value.artists = [];
     }
+    $1t.player.value.updateCurrentHistoryMeta($1t.player.value.title, $1t.player.value.artists);
 
     const cached = bufferCache.get(path);
     stretchedBuffer = null;

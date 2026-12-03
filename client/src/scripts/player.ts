@@ -4,6 +4,13 @@ import { httpUrl, wsUrl } from "./utils";
 
 const WAVES = 180;
 
+export interface PlayerHistoryEntry {
+    path: string;
+    title?: string;
+    artists: string[];
+    playedAt: number;
+}
+
 class Player {
     waveform: number[] = [];
     playing: boolean = false;
@@ -15,6 +22,9 @@ class Player {
     artists: string[] = [];
     audio: HTMLAudioElement = new Audio();
     path?: string;
+    history: PlayerHistoryEntry[] = [];
+    historyIndex: number = -1;
+    _navigatingHistory: boolean = false;
 
     // Using _ instead of private because of reactivity proxy
     _waveformLock: boolean[] = [];
@@ -214,6 +224,7 @@ class Player {
     // Load track to play
     loadTrack(path: string) {
         const $1t = get1t();
+        this._recordHistory(path);
 
         if (this._djEngine) {
             this.path = path;
@@ -240,6 +251,92 @@ class Player {
         this.generateWaveform(path);
 
         this.path = path;
+    }
+
+    _recordHistory(path: string) {
+        if (this._navigatingHistory || !path) return;
+        const cur = this.historyIndex >= 0 ? this.history[this.historyIndex] : undefined;
+        if (cur && cur.path === path) {
+            cur.playedAt = Date.now();
+            return;
+        }
+        if (this.historyIndex < this.history.length - 1) {
+            this.history = this.history.slice(0, this.historyIndex + 1);
+        }
+        const fallbackTitle = path.split(/[\\/]/).pop() || path;
+        this.history.push({
+            path,
+            title: fallbackTitle,
+            artists: [],
+            playedAt: Date.now(),
+        });
+        if (this.history.length > 100) {
+            this.history.shift();
+        }
+        this.historyIndex = this.history.length - 1;
+    }
+
+    updateCurrentHistoryMeta(title?: string, artists?: string[]) {
+        if (this.historyIndex < 0 || this.historyIndex >= this.history.length) return;
+        const entry = this.history[this.historyIndex];
+        if (!entry || entry.path !== this.path) return;
+        if (title) entry.title = title;
+        if (artists) entry.artists = artists;
+    }
+
+    _loadHistoryIndex(idx: number) {
+        if (idx < 0 || idx >= this.history.length) return;
+        const wasPlaying = this.playing;
+        this.historyIndex = idx;
+        const target = this.history[idx];
+        this._navigatingHistory = true;
+        try {
+            this.loadTrack(target.path);
+        } finally {
+            this._navigatingHistory = false;
+        }
+        if (wasPlaying) {
+            setTimeout(() => {
+                if (this.path === target.path && !this.playing) this.play();
+            }, 120);
+        }
+    }
+
+    goBack() {
+        if (this.historyIndex > 0) {
+            this._loadHistoryIndex(this.historyIndex - 1);
+        }
+    }
+
+    goForward() {
+        if (this.historyIndex < this.history.length - 1) {
+            this._loadHistoryIndex(this.historyIndex + 1);
+        }
+    }
+
+    jumpToHistory(idx: number) {
+        if (idx < 0 || idx >= this.history.length) return;
+        this.historyIndex = idx;
+        const target = this.history[idx];
+        this._navigatingHistory = true;
+        try {
+            this.loadTrack(target.path);
+        } finally {
+            this._navigatingHistory = false;
+        }
+        setTimeout(() => {
+            if (this.path === target.path && !this.playing) this.play();
+        }, 120);
+    }
+
+    clearHistory() {
+        if (this.path && this.historyIndex >= 0 && this.history[this.historyIndex]) {
+            this.history = [this.history[this.historyIndex]];
+            this.historyIndex = 0;
+        } else {
+            this.history = [];
+            this.historyIndex = -1;
+        }
     }
 }
 

@@ -113,6 +113,8 @@ export const explorerState = ref({
     dropTargetPaneId: '' as 'left' | 'right' | '',
     externalStorages: [] as ExternalStorageInfo[],
     libraryRoots: [] as LibraryRootInfo[],
+    pendingReveal: null as { paneId: 'left' | 'right'; path: string } | null,
+    revealTick: 0,
     missingSamples: [] as string[],
 });
 
@@ -158,6 +160,14 @@ function parentDirPath(path: string): string | null {
 
 export function useExplorerActions(send: (action: string, params?: any) => void, onSavedPathsSync?: (op: string, pairs: [string, string][], deleted: string[]) => void) {
     function loadTabDir(tab: ExplorerTab, paneKey: string, path?: string, pushHistory = true) {
+        if (path === '__library__') {
+            tab.loading = false;
+            tab.path = '';
+            tab.title = '';
+            tab.entries = [];
+            tab.selected = [];
+            return;
+        }
         tab.loading = true;
         tab.selected = [];
         if (path && pushHistory) {
@@ -206,6 +216,14 @@ export function useExplorerActions(send: (action: string, params?: any) => void,
     function openInActiveTab(paneId: 'left' | 'right', path?: string) {
         const tab = getActiveTab(paneId);
         navigateTab(paneId, tab.id, path, true);
+    }
+
+    function revealFileInTab(paneId: 'left' | 'right', filePath: string) {
+        const parent = parentDirPath(filePath);
+        if (!parent) return;
+        explorerState.value.activePaneId = paneId;
+        explorerState.value.pendingReveal = { paneId, path: filePath };
+        openInActiveTab(paneId, parent);
     }
 
     function refreshTab(paneId: 'left' | 'right', tabId?: string) {
@@ -422,6 +440,16 @@ export function useExplorerActions(send: (action: string, params?: any) => void,
             } else if (tab.historyIndex >= 0 && tab.path && tab.history[tab.historyIndex] !== tab.path) {
                 tab.history[tab.historyIndex] = tab.path;
             }
+            const rev = explorerState.value.pendingReveal;
+            if (rev && !rawId.startsWith('picker:')) {
+                const [panePart] = rawId.split(':');
+                const paneId: 'left' | 'right' = panePart === 'right' ? 'right' : 'left';
+                if (rev.paneId === paneId && tab.entries.some(e => e.path === rev.path)) {
+                    tab.selected = [rev.path];
+                    explorerState.value.pendingReveal = null;
+                    explorerState.value.revealTick += 1;
+                }
+            }
             return;
         }
 
@@ -449,6 +477,7 @@ export function useExplorerActions(send: (action: string, params?: any) => void,
     return {
         navigateTab,
         openInActiveTab,
+        revealFileInTab,
         refreshTab,
         refreshVisiblePanes,
         goBack,

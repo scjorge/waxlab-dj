@@ -77,6 +77,15 @@ impl QuickTag {
 
     /// Check extension and load file (batch SQLite qt_cache lookup + bounded parallel tag parsing)
     pub fn load_files(files: Vec<PathBuf>, separators: &TagSeparators) -> Result<QuickTagData, Error> {
+        Self::load_files_inner(files, separators, true)
+    }
+
+    /// Same as `load_files`, but skips expensive `relink_moved_candidates` lookups (e.g. for Library / Saved tracks).
+    pub fn load_files_no_relink(files: Vec<PathBuf>, separators: &TagSeparators) -> Result<QuickTagData, Error> {
+        Self::load_files_inner(files, separators, false)
+    }
+
+    fn load_files_inner(files: Vec<PathBuf>, separators: &TagSeparators, run_relink: bool) -> Result<QuickTagData, Error> {
         let mut out: Vec<Option<QuickTagFile>> = Vec::with_capacity(files.len());
         let mut misses: Vec<(usize, PathBuf, String, i64, u64)> = Vec::new();
 
@@ -168,11 +177,15 @@ impl QuickTag {
             }
         }
 
-        if !to_cache.is_empty() || !misses.is_empty() {
-            let relink_candidates: Vec<(PathBuf, u64, i64)> = misses
-                .iter()
-                .map(|(_, p, _, mtime, size)| (p.clone(), *size, *mtime))
-                .collect();
+        if !to_cache.is_empty() || (run_relink && !misses.is_empty()) {
+            let relink_candidates: Vec<(PathBuf, u64, i64)> = if run_relink {
+                misses
+                    .iter()
+                    .map(|(_, p, _, mtime, size)| (p.clone(), *size, *mtime))
+                    .collect()
+            } else {
+                Vec::new()
+            };
             let _ = crate::similarity::db::with_db(|db| {
                 if !to_cache.is_empty() {
                     db.qt_cache_put_many(&to_cache);

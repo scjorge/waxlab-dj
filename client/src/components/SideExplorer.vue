@@ -2,21 +2,21 @@
     <div class='side-exp column no-wrap' style='min-height: 0; overflow: hidden;'>
         <!-- Nav bar -->
         <div class='side-exp-nav row items-center no-wrap q-px-xs q-py-xs' style='gap: 2px; flex-shrink: 0;'>
-            <q-btn flat dense round size='xs' icon='mdi-arrow-left' color='grey-4' :disable='!showSaved && tab.historyIndex <= 0' @click='goBack'>
+            <q-btn flat dense round size='xs' icon='mdi-arrow-left' color='grey-4' :disable='specialView === "none" && tab.historyIndex <= 0' @click='goBack'>
                 <q-tooltip>{{ t('exp.back') }}</q-tooltip>
             </q-btn>
-            <q-btn flat dense round size='xs' icon='mdi-arrow-up' color='grey-4' :disable='showSaved || !tab.path || tab.path === "/"' @click='$1t.explorer.goUp("left")'>
+            <q-btn flat dense round size='xs' icon='mdi-arrow-up' color='grey-4' :disable='specialView !== "none" || !tab.path || tab.path === "/"' @click='$1t.explorer.goUp("left")'>
                 <q-tooltip>{{ t('exp.up') }}</q-tooltip>
             </q-btn>
-            <q-btn flat dense round size='xs' icon='mdi-home-outline' :color='!tab.path && !showSaved ? "primary" : "grey-4"' @click='goHome'>
+            <q-btn flat dense round size='xs' icon='mdi-home-outline' :color='!tab.path && specialView === "none" ? "primary" : "grey-4"' @click='goHome'>
                 <q-tooltip>{{ t('exp.homePlaces') }}</q-tooltip>
             </q-btn>
-            <q-btn flat dense round size='xs' icon='mdi-refresh' color='grey-4' :loading='tab.loading' @click='refresh'>
+            <q-btn flat dense round size='xs' icon='mdi-refresh' color='grey-4' :loading='tab.loading || (specialView === "library" && libraryState.loading)' @click='refresh'>
                 <q-tooltip>{{ t('exp.refresh') }}</q-tooltip>
             </q-btn>
             <span class='col text-caption text-grey-3 ellipsis q-px-xs' style='min-width: 0; font-size: 11px;'>
                 {{ headerLabel }}
-                <q-tooltip v-if='tab.path || showSaved'>{{ showSaved ? t('explorer.savedTracks') : tab.path }}</q-tooltip>
+                <q-tooltip v-if='tab.path || specialView !== "none"'>{{ specialView !== "none" ? headerLabel : tab.path }}</q-tooltip>
             </span>
             <q-btn
                 flat dense round size='xs'
@@ -29,7 +29,7 @@
         </div>
 
         <!-- Filter input -->
-        <div v-if='tab.path || showSaved' class='q-px-xs q-pb-xs' style='flex-shrink: 0;'>
+        <div v-if='tab.path || specialView !== "none"' class='q-px-xs q-pb-xs' style='flex-shrink: 0;'>
             <q-input v-model='filter' dense filled clearable :placeholder='t("exp.filterPlaceholder")' class='side-exp-filter'
                 @update:model-value='(v: string | number | null) => filter = v == null ? "" : String(v)'>
                 <template #prepend><q-icon name='mdi-magnify' size='14px' color='grey-5' /></template>
@@ -37,17 +37,25 @@
         </div>
 
         <!-- Home / Places -->
-        <div v-if='!tab.path && !showSaved' class='col side-exp-scroll q-pa-xs'>
+        <div v-if='!tab.path && specialView === "none"' class='col side-exp-scroll q-pa-xs'>
             <div class='column no-wrap' style='gap: 10px;'>
                 <div>
                     <div class='text-caption text-grey-6 text-uppercase q-px-xs q-mb-xs' style='font-size: 10px;'>{{ t('explorer.oneTagger') }}</div>
+                    <div class='side-exp-item row items-center no-wrap clickable q-px-xs q-py-xs rounded-borders' @click='openLibrary'>
+                        <q-icon name='mdi-bookshelf' size='15px' color='primary' class='q-mr-xs' />
+                        <span class='col text-caption text-grey-3 ellipsis'>{{ t('nav.library') }}</span>
+                    </div>
+                    <div class='side-exp-item row items-center no-wrap clickable q-px-xs q-py-xs rounded-borders' @click='specialView = "saved"; filter = ""'>
+                        <q-icon name='mdi-bookmark-music' size='15px' color='primary' class='q-mr-xs' />
+                        <span class='col text-caption text-grey-3 ellipsis'>{{ t('explorer.savedTracks') }} ({{ $1t.settings.value.savedTracks.length }})</span>
+                    </div>
                     <div v-if='streamDownloadDir' class='side-exp-item row items-center no-wrap clickable q-px-xs q-py-xs rounded-borders' @click='openDir(streamDownloadDir)'>
                         <q-icon name='mdi-folder-download' size='15px' color='primary' class='q-mr-xs' />
                         <span class='col text-caption text-grey-3 ellipsis'>{{ t('explorer.downloadStream') }}</span>
                     </div>
-                    <div class='side-exp-item row items-center no-wrap clickable q-px-xs q-py-xs rounded-borders' @click='showSaved = true; filter = ""'>
-                        <q-icon name='mdi-bookmark-music' size='15px' color='primary' class='q-mr-xs' />
-                        <span class='col text-caption text-grey-3 ellipsis'>{{ t('explorer.savedTracks') }} ({{ $1t.settings.value.savedTracks.length }})</span>
+                    <div v-if='editsExportDir' class='side-exp-item row items-center no-wrap clickable q-px-xs q-py-xs rounded-borders' @click='openDir(editsExportDir)'>
+                        <q-icon name='mdi-content-cut' size='15px' color='primary' class='q-mr-xs' />
+                        <span class='col text-caption text-grey-3 ellipsis'>{{ t('explorer.edits') }}</span>
                     </div>
                 </div>
 
@@ -93,22 +101,25 @@
             </div>
         </div>
 
-        <!-- Saved Tracks listing -->
-        <div v-else-if='showSaved' class='col relative-position overflow-hidden'>
-            <div v-if='filteredSaved.length === 0' class='q-pa-md text-center text-caption text-grey-6'>{{ t('exp.empty') }}</div>
-            <q-virtual-scroll v-else class='full-height side-exp-scroll' :items='filteredSaved' :virtual-scroll-item-size='32' v-slot='{ item: trackPath }'>
-                <div :key='trackPath' class='side-exp-item side-exp-draggable row items-center no-wrap q-px-xs'
-                    @mousedown.left='startDrag(trackPath, filenameOf(trackPath), $event)'
-                    @dblclick='addToPlaylist([trackPath])'>
+        <!-- Library / Saved Tracks listing -->
+        <div v-else-if='specialView !== "none"' class='col relative-position overflow-hidden'>
+            <div v-if='specialView === "library" && libraryState.loading && filteredSpecial.length === 0' class='row flex-center q-pa-lg'>
+                <q-spinner color='primary' size='24px' />
+            </div>
+            <div v-else-if='filteredSpecial.length === 0' class='q-pa-md text-center text-caption text-grey-6'>{{ t('exp.empty') }}</div>
+            <q-virtual-scroll v-else class='full-height side-exp-scroll' :items='filteredSpecial' :virtual-scroll-item-size='32' v-slot='{ item }'>
+                <div :key='item.path' class='side-exp-item side-exp-draggable row items-center no-wrap q-px-xs'
+                    @mousedown.left='startDrag(item.path, item.label, $event)'
+                    @dblclick='addToPlaylist([item.path])'>
                     <q-btn flat dense round size='xs'
-                        :icon='$1t.player.value.path === trackPath && $1t.player.value.playing ? "mdi-pause" : "mdi-play"'
-                        :color='$1t.player.value.path === trackPath ? "primary" : "grey-5"'
-                        style='flex-shrink: 0;' @click.stop='togglePreview(trackPath)' />
+                        :icon='$1t.player.value.path === item.path && $1t.player.value.playing ? "mdi-pause" : "mdi-play"'
+                        :color='$1t.player.value.path === item.path ? "primary" : "grey-5"'
+                        style='flex-shrink: 0;' @click.stop='togglePreview(item.path)' />
                     <span class='col text-caption text-grey-3 ellipsis q-ml-xs' style='min-width: 0;'>
-                        {{ filenameOf(trackPath) }}
-                        <q-tooltip>{{ trackPath }}</q-tooltip>
+                        {{ item.label }}
+                        <q-tooltip>{{ item.path }}</q-tooltip>
                     </span>
-                    <q-btn flat dense round size='xs' icon='mdi-plus' color='primary' class='side-exp-add-btn' @click.stop='addToPlaylist([trackPath])'>
+                    <q-btn flat dense round size='xs' icon='mdi-plus' color='primary' class='side-exp-add-btn' @click.stop='addToPlaylist([item.path])'>
                         <q-tooltip>{{ t('playlists.addToPlaylist') }}</q-tooltip>
                     </q-btn>
                 </div>
@@ -160,35 +171,55 @@ import { computed, onMounted, onBeforeUnmount, reactive, ref } from 'vue';
 import { get1t } from '../scripts/onetagger';
 import { useI18n } from '../scripts/i18n';
 import { explorerState, getActiveTab, playlistDrop, PLAYLIST_DROP_TARGET, type ExplorerEntry } from '../scripts/explorer';
+import { libraryState, loadLibraryTracks, registerLibraryEvents } from '../scripts/library';
 
 const $1t = get1t();
 const { t } = useI18n();
 
 const tab = computed(() => getActiveTab('left'));
 const systemDirs = computed(() => $1t.info.value.systemDirs || {});
-const streamDownloadDir = computed(() => ($1t.settings.value.streamDownloadDir || '').trim() || systemDirs.value.downloads || '');
+const streamDownloadDir = computed(() => ($1t.settings.value.streamDownloadDir || '').trim() || systemDirs.value.defaultStreamDir || systemDirs.value.downloads || '');
+const editsExportDir = computed(() => ($1t.settings.value.editsExportDir || '').trim() || systemDirs.value.defaultEditsDir || '');
 const favorites = computed<string[]>(() =>
     Array.isArray($1t.settings.value.quickTag.favoriteFolders) ? $1t.settings.value.quickTag.favoriteFolders : []
 );
 const audioOnly = ref(true);
 const filter = ref('');
-const showSaved = ref(false);
+const specialView = ref<'none' | 'saved' | 'library'>('none');
 
 function filenameOf(p: string): string {
     return p.split(/[/\\]/).filter(Boolean).pop() || p;
 }
 
 const headerLabel = computed(() => {
-    if (showSaved.value) return t('explorer.savedTracks');
+    if (specialView.value === 'library') return t('nav.library');
+    if (specialView.value === 'saved') return t('explorer.savedTracks');
     if (!tab.value.path) return t('exp.homePlaces');
     return tab.value.title || filenameOf(tab.value.path);
 });
 
-const filteredSaved = computed<string[]>(() => {
-    const list: string[] = Array.isArray($1t.settings.value.savedTracks) ? $1t.settings.value.savedTracks : [];
+const filteredSpecial = computed<{ path: string; label: string }[]>(() => {
     const q = (filter.value || '').trim().toLowerCase();
-    if (!q) return list;
-    return list.filter(p => filenameOf(p).toLowerCase().includes(q) || p.toLowerCase().includes(q));
+    if (specialView.value === 'library') {
+        return libraryState.tracks
+            .filter(item => {
+                if (!item.available) return false;
+                if (!q) return true;
+                return (
+                    item.title.toLowerCase().includes(q) ||
+                    item.artist.toLowerCase().includes(q) ||
+                    item.filename.toLowerCase().includes(q) ||
+                    item.path.toLowerCase().includes(q)
+                );
+            })
+            .map(item => ({
+                path: item.path,
+                label: item.artist && item.title ? `${item.artist} - ${item.title}` : filenameOf(item.path),
+            }));
+    }
+    const list: string[] = Array.isArray($1t.settings.value.savedTracks) ? $1t.settings.value.savedTracks : [];
+    const filtered = q ? list.filter(p => filenameOf(p).toLowerCase().includes(q) || p.toLowerCase().includes(q)) : list;
+    return filtered.map(p => ({ path: p, label: filenameOf(p) }));
 });
 
 const entries = computed<ExplorerEntry[]>(() => {
@@ -204,16 +235,25 @@ const entries = computed<ExplorerEntry[]>(() => {
     });
 });
 
+function openLibrary() {
+    specialView.value = 'library';
+    filter.value = '';
+    if (libraryState.tracks.length === 0 && !libraryState.loading) {
+        registerLibraryEvents();
+        loadLibraryTracks();
+    }
+}
+
 function openDir(path?: string) {
     if (!path) return;
-    showSaved.value = false;
+    specialView.value = 'none';
     filter.value = '';
     $1t.explorer.openInActiveTab('left', path);
 }
 
 function goBack() {
-    if (showSaved.value) {
-        showSaved.value = false;
+    if (specialView.value !== 'none') {
+        specialView.value = 'none';
         filter.value = '';
         return;
     }
@@ -221,7 +261,7 @@ function goBack() {
 }
 
 function goHome() {
-    showSaved.value = false;
+    specialView.value = 'none';
     filter.value = '';
     tab.value.path = '';
     tab.value.title = 'Explorer';
@@ -230,7 +270,12 @@ function goHome() {
 }
 
 function refresh() {
-    if (showSaved.value) return;
+    if (specialView.value === 'library') {
+        registerLibraryEvents();
+        loadLibraryTracks();
+        return;
+    }
+    if (specialView.value === 'saved') return;
     $1t.explorer.refreshTab('left');
 }
 

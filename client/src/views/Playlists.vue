@@ -80,8 +80,6 @@
                         <template v-slot:prepend><q-icon name="mdi-magnify" size="xs" /></template>
                     </q-input>
 
-                    <PlaybackOptionsBlock scope='playlist' />
-
                     <q-btn
                         flat dense no-caps size="sm"
                         :color="highlightHarmony ? 'primary' : 'grey-5'"
@@ -600,6 +598,32 @@
                                         <q-item-section avatar style="min-width: 28px;"><q-icon name="mdi-radar" size="xs" /></q-item-section>
                                         <q-item-section>{{ t('similarity.findSimilar') }}</q-item-section>
                                     </q-item>
+                                    <q-item
+                                        clickable v-close-popup
+                                        :disable="!track.available"
+                                        @click="sendPlaylistTracksToDiscovery(track)"
+                                    >
+                                        <q-item-section avatar style="min-width: 28px;"><q-icon name="mdi-compass-outline" color="primary" size="xs" /></q-item-section>
+                                        <q-item-section>{{ t('discovery.sendToDiscovery') }}<span v-if="selectedItemIds.length > 1"> ({{ selectedItemIds.length }})</span></q-item-section>
+                                    </q-item>
+                                    <q-item
+                                        v-if="selectedItemIds.length <= 1"
+                                        clickable v-close-popup
+                                        :disable="!track.available"
+                                        @click="sendPlaylistTrackToJourney(track, 'start')"
+                                    >
+                                        <q-item-section avatar style="min-width: 28px;"><q-icon name="mdi-map-marker-path" color="teal-3" size="xs" /></q-item-section>
+                                        <q-item-section>{{ t('discovery.sendJourneyStart') }}</q-item-section>
+                                    </q-item>
+                                    <q-item
+                                        v-if="selectedItemIds.length <= 1"
+                                        clickable v-close-popup
+                                        :disable="!track.available"
+                                        @click="sendPlaylistTrackToJourney(track, 'end')"
+                                    >
+                                        <q-item-section avatar style="min-width: 28px;"><q-icon name="mdi-flag-checkered" color="amber-5" size="xs" /></q-item-section>
+                                        <q-item-section>{{ t('discovery.sendJourneyEnd') }}</q-item-section>
+                                    </q-item>
                                     <template v-if="selectedNode.kind === 'playlist'">
                                         <q-separator />
                                         <q-item clickable v-close-popup class="text-negative" @click="removeSelectedItems">
@@ -642,10 +666,10 @@ import { keyColor, PLACEHOLDER_IMG } from '../scripts/quicktag';
 import { httpUrl } from '../scripts/utils';
 import { parseCamelot } from '../scripts/camelot';
 import { PlaylistNode, PlaylistTrackItem, playlistState } from '../scripts/playlists';
+import { addTracksToDiscoverySeeds, DiscoveryTrackSummary, setDiscoveryJourneyTrack } from '../scripts/discovery';
 import PlaylistTreePanel from '../components/PlaylistTreePanel.vue';
 import PlaylistAddMenu from '../components/PlaylistAddMenu.vue';
 import SimilarTracksDialog from '../components/SimilarTracksDialog.vue';
-import PlaybackOptionsBlock from '../components/PlaybackOptionsBlock.vue';
 
 const $1t = get1t();
 const $q = useQuasar();
@@ -1343,7 +1367,7 @@ function duplicateSelectedItems() {
 function openPlaylistInLibrary() {
     if (!selectedNode.value || selectedNode.value.kind === 'folder') return;
     $1t.loadPlaylistInQuickTag(selectedNode.value.nodeId);
-    router.push('/library');
+    router.push('/tag');
 }
 
 function sendToEdit(track: PlaylistTrackItem) {
@@ -1354,13 +1378,8 @@ function sendToEdit(track: PlaylistTrackItem) {
 
 function revealTrackInExplorer(track: PlaylistTrackItem) {
     if (!track.available) return;
-    const norm = track.path.replace(/[\\/]+$/, '');
-    const sepIdx = Math.max(norm.lastIndexOf('/'), norm.lastIndexOf('\\'));
-    const parent = sepIdx > 0 ? norm.slice(0, sepIdx) : (norm.startsWith('/') ? '/' : '');
-    if (parent) {
-        $1t.explorer.openInActiveTab('left', parent);
-        router.push('/explorer');
-    }
+    $1t.explorer.revealFileInTab('left', track.path);
+    router.push('/explorer');
 }
 
 // Drag-and-drop: reorder in manual mode OR drop onto another playlist in tree sidebar
@@ -1506,6 +1525,35 @@ function openSimilar(path: string) {
     similarDialog.value = { open: true, path };
 }
 
+function toDiscoverySummary(tr: PlaylistTrackItem): DiscoveryTrackSummary {
+    return {
+        trackId: tr.trackId || tr.path,
+        path: tr.path,
+        filename: tr.filename,
+        artist: tr.artist,
+        title: tr.title,
+        genre: tr.genre,
+        bpm: tr.bpm ?? null,
+        key: tr.key ?? null,
+        energy: null,
+        durationSec: tr.durationSec,
+    };
+}
+
+function sendPlaylistTracksToDiscovery(fallback: PlaylistTrackItem) {
+    const items = selectedItemIds.value.length > 1
+        ? filteredTracks.value.filter(tr => selectedItemIds.value.includes(tr.itemId) && tr.available)
+        : [fallback];
+    if (items.length === 0) return;
+    addTracksToDiscoverySeeds(items.map(toDiscoverySummary), 'pos');
+    $q.notify({ message: `${t('discovery.sendToDiscovery')} (${items.length})`, color: 'primary', textColor: 'black', timeout: 1800, position: 'top-right' });
+}
+
+function sendPlaylistTrackToJourney(tr: PlaylistTrackItem, which: 'start' | 'end') {
+    setDiscoveryJourneyTrack(toDiscoverySummary(tr), which);
+    $q.notify({ message: which === 'start' ? t('discovery.sendJourneyStart') : t('discovery.sendJourneyEnd'), color: 'primary', textColor: 'black', timeout: 1800, position: 'top-right' });
+}
+
 function formatDuration(sec: number) {
     if (!sec || sec <= 0) return '0:00';
     const total = Math.round(sec);
@@ -1524,6 +1572,8 @@ function onKeyDown(e: KeyboardEvent) {
 
     const mod = e.metaKey || e.ctrlKey;
     const plain = !mod && !e.altKey;
+    const isJ = e.code === 'KeyJ' || e.key === 'j' || e.key === 'J' || e.key === '∆' || (e as any).keyCode === 74;
+    const isK = e.code === 'KeyK' || e.key === 'k' || e.key === 'K' || e.key === '˚' || (e as any).keyCode === 75;
 
     if (e.code === 'Space') {
         e.preventDefault();
@@ -1552,8 +1602,8 @@ function onKeyDown(e: KeyboardEvent) {
         return;
     }
 
-    // Sidebar playlist tree keyboard navigation
-    if (focusArea.value === 'sidebar') {
+    // Sidebar playlist tree keyboard navigation (skip when Alt/Ctrl/Cmd jump is used and tracks exist)
+    if (focusArea.value === 'sidebar' && !((e.altKey || mod) && (e.key === 'ArrowUp' || e.key === 'ArrowDown' || e.code === 'ArrowUp' || e.code === 'ArrowDown' || isJ || isK) && displayedTracks.value.length > 0)) {
         if (e.key === 'ArrowDown' || (e.code === 'KeyJ' && plain)) {
             e.preventDefault();
             keyboardNavActive.value = true;
@@ -1650,29 +1700,37 @@ function onKeyDown(e: KeyboardEvent) {
     }
 
     // Audio seek Left/Right and H/L (matches Library)
-    if (e.key === 'ArrowLeft' || (e.code === 'KeyH' && plain)) {
+    if (e.key === 'ArrowLeft' || e.code === 'ArrowLeft' || (e.code === 'KeyH' && plain)) {
         e.preventDefault();
+        e.stopPropagation();
         const pos = $1t.player.value.position - 10000;
         $1t.player.value.seek(pos < 0 ? 0 : pos);
         return;
     }
-    if (e.key === 'ArrowRight' || (e.code === 'KeyL' && plain)) {
+    if (e.key === 'ArrowRight' || e.code === 'ArrowRight' || (e.code === 'KeyL' && plain)) {
         e.preventDefault();
+        e.stopPropagation();
         const pos = $1t.player.value.position + 30000;
         $1t.player.value.seek(pos > $1t.player.value.duration ? $1t.player.value.duration : pos);
         return;
     }
 
-    // Track navigation Up/Down and K/J
-    if (e.key === 'ArrowDown' || e.key === 'ArrowUp' || (e.code === 'KeyJ' && !mod) || (e.code === 'KeyK' && !mod)) {
+    // Track navigation Up/Down and K/J (Alt/Option or Ctrl/Cmd jumps 10 tracks)
+    if (e.key === 'ArrowDown' || e.code === 'ArrowDown' || e.key === 'ArrowUp' || e.code === 'ArrowUp' || isJ || isK) {
         e.preventDefault();
+        e.stopPropagation();
         keyboardNavActive.value = true;
         const step = (e.altKey || mod) ? 10 : 1;
-        const delta = (e.key === 'ArrowDown' || e.code === 'KeyJ') ? step : -step;
+        const delta = (e.key === 'ArrowDown' || e.code === 'ArrowDown' || isJ) ? step : -step;
+        const baseIdx = lastSelectedIndex.value !== null
+            ? lastSelectedIndex.value
+            : displayedTracks.value.findIndex(t => t.path === $1t.player.value.path);
         let nextIdx = 0;
-        if (lastSelectedIndex.value !== null) {
-            nextIdx = Math.max(0, Math.min(displayedTracks.value.length - 1, lastSelectedIndex.value + delta));
-        } else if (delta < 0) {
+        if (baseIdx >= 0) {
+            nextIdx = Math.max(0, Math.min(displayedTracks.value.length - 1, baseIdx + delta));
+        } else if (delta > 0) {
+            nextIdx = Math.min(displayedTracks.value.length - 1, delta - 1);
+        } else {
             nextIdx = displayedTracks.value.length - 1;
         }
         const target = displayedTracks.value[nextIdx];

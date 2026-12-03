@@ -250,6 +250,7 @@
 
 <script lang='ts' setup>
 import { computed, onMounted, onUnmounted, ref } from 'vue';
+import { useRoute } from 'vue-router';
 import { useQuasar } from 'quasar';
 import { get1t } from '../scripts/onetagger';
 import { translateError, useI18n } from '../scripts/i18n';
@@ -266,8 +267,9 @@ const KEY_FORMATS = [
 const $1t = get1t();
 const { t } = useI18n();
 const $q = useQuasar();
+const route = useRoute();
 
-const activeTab = ref<'profiles' | 'run'>('profiles');
+const activeTab = ref<'profiles' | 'run'>(route.query.tab === 'run' ? 'run' : 'profiles');
 const config = ref(Object.assign({}, $1t.settings.value.analyzer));
 
 const profileNames = computed(() =>

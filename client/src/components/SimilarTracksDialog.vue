@@ -125,10 +125,13 @@
 
             <q-list v-else separator dark class='sim-list'>
                 <q-item
-                    v-for='item in results'
+                    v-for='(item, idx) in results'
                     :key='item.trackId'
-                    class='sim-row q-px-md q-py-sm'
-                    :class='{ "sim-row-playing": isPlaying(item.path) }'
+                    :data-sim-idx='idx'
+                    class='sim-row q-px-md q-py-sm clickable'
+                    :class='{ "sim-row-playing": isPlaying(item.path), "sim-row-focused": focusedIndex === idx }'
+                    @click='focusedIndex = idx'
+                    @dblclick='item.available && togglePlay(item.path)'
                 >
                     <q-item-section avatar style='min-width: 38px;'>
                         <q-btn
@@ -220,11 +223,12 @@
 </template>
 
 <script lang='ts' setup>
-import { computed, onUnmounted, ref, watch } from 'vue';
+import { computed, nextTick, onUnmounted, ref, watch } from 'vue';
 import { useRouter } from 'vue-router';
 import { get1t } from '../scripts/onetagger';
 import { useI18n } from '../scripts/i18n';
 import { formatBpm } from '../scripts/utils';
+import { playbackOpt } from '../scripts/playbackOptions';
 import PlaylistAddMenu from './PlaylistAddMenu.vue';
 
 const props = defineProps<{
@@ -264,6 +268,7 @@ const errorMsg = ref<string | null>(null);
 const sourceInfo = ref<any>(null);
 const results = ref<any[]>([]);
 const totalIndexed = ref(0);
+const focusedIndex = ref(-1);
 
 const sourceLabel = computed(() => {
     if (sourceInfo.value) {
@@ -356,21 +361,154 @@ function analyzeSourceNow() {
     });
 }
 
+function loadTrackWithAutoplayState(path: string) {
+    if (playbackOpt($1t.settings.value, 'continuePlayback') && $1t.player.value.playing) {
+        if ($1t.player.value.path !== path) {
+            $1t.player.value.loadTrack(path);
+        }
+        $1t.player.value.play();
+    } else {
+        $1t.player.value.loadTrack(path);
+    }
+}
+
+function scrollFocusedIntoView(idx: number) {
+    nextTick(() => {
+        const el = document.querySelector(`[data-sim-idx="${idx}"]`) as HTMLElement | null;
+        el?.scrollIntoView({ block: 'nearest' });
+    });
+}
+
+function onSimilarKeyDown(ev: KeyboardEvent) {
+    if (!open.value) return;
+    const active = document.activeElement as HTMLElement | null;
+    const tag = active?.tagName?.toUpperCase() || '';
+    if (tag === 'INPUT' || tag === 'TEXTAREA' || active?.isContentEditable) return;
+
+    const code = ev.code;
+    const key = ev.key;
+    const mod = ev.ctrlKey || ev.metaKey;
+    const plain = !mod && !ev.altKey;
+    const step = (ev.altKey || mod) ? 10 : 1;
+    const list = results.value;
+
+    if (key === 'ArrowLeft' || (code === 'KeyH' && plain)) {
+        ev.preventDefault();
+        ev.stopPropagation();
+        $1t.player.value.seek(Math.max(0, ($1t.player.value.position || 0) - 10000));
+        return;
+    }
+    if (key === 'ArrowRight' || (code === 'KeyL' && plain)) {
+        ev.preventDefault();
+        ev.stopPropagation();
+        const dur = $1t.player.value.duration || 0;
+        $1t.player.value.seek(Math.min(dur > 0 ? dur : Infinity, ($1t.player.value.position || 0) + 30000));
+        return;
+    }
+    if (code === 'Space') {
+        ev.preventDefault();
+        ev.stopPropagation();
+        const cur = list[focusedIndex.value];
+        if ($1t.player.value.path) {
+            if ($1t.player.value.playing) $1t.player.value.pause();
+            else $1t.player.value.play();
+        } else if (cur?.available) {
+            togglePlay(cur.path);
+        }
+        return;
+    }
+    if (list.length === 0) return;
+    const baseIdx = focusedIndex.value >= 0
+        ? focusedIndex.value
+        : list.findIndex(t => t.path === $1t.player.value.path);
+    const isJ = code === 'KeyJ' || key === 'j' || key === 'J' || key === '∆' || (ev as any).keyCode === 74;
+    const isK = code === 'KeyK' || key === 'k' || key === 'K' || key === '˚' || (ev as any).keyCode === 75;
+    if (key === 'ArrowDown' || code === 'ArrowDown' || isJ) {
+        ev.preventDefault();
+        ev.stopPropagation();
+        const next = Math.min(list.length - 1, Math.max(0, baseIdx + step));
+        focusedIndex.value = next;
+        scrollFocusedIntoView(next);
+        const tr = list[next];
+        if (tr?.available) loadTrackWithAutoplayState(tr.path);
+    } else if (key === 'ArrowUp' || code === 'ArrowUp' || isK) {
+        ev.preventDefault();
+        ev.stopPropagation();
+        const prev = Math.max(0, (baseIdx < 0 ? 0 : baseIdx) - step);
+        focusedIndex.value = prev;
+        scrollFocusedIntoView(prev);
+        const tr = list[prev];
+        if (tr?.available) loadTrackWithAutoplayState(tr.path);
+    } else if (key === 'Enter') {
+        const cur = list[focusedIndex.value];
+        if (cur?.available) {
+            ev.preventDefault();
+            ev.stopPropagation();
+            togglePlay(cur.path);
+        }
+    }
+}
+
+let prevTrackEnded: (() => boolean) | null = null;
+let modalActive = false;
+
+function attachModalHandlers() {
+    if (modalActive) return;
+    modalActive = true;
+    prevTrackEnded = $1t.onPlayerTrackEnded;
+    $1t.onPlayerTrackEnded = () => {
+        if (!open.value || !playbackOpt($1t.settings.value, 'autoPlayNext')) return false;
+        const list = results.value;
+        if (list.length === 0) return false;
+        const curIdx = list.findIndex(tr => tr.path === $1t.player.value.path);
+        const start = curIdx >= 0 ? curIdx + 1 : 0;
+        for (let i = start; i < list.length; i++) {
+            const next = list[i];
+            if (next.available) {
+                focusedIndex.value = i;
+                scrollFocusedIntoView(i);
+                $1t.player.value.loadTrack(next.path);
+                $1t.player.value.play();
+                return true;
+            }
+        }
+        return false;
+    };
+    window.addEventListener('keydown', onSimilarKeyDown, true);
+}
+
+function detachModalHandlers() {
+    if (!modalActive) return;
+    modalActive = false;
+    $1t.onPlayerTrackEnded = prevTrackEnded;
+    prevTrackEnded = null;
+    window.removeEventListener('keydown', onSimilarKeyDown, true);
+}
+
 function onHide() {
     $1t.onSimilarityEvent = () => {};
+    detachModalHandlers();
 }
 
 watch(
     () => [props.modelValue, props.trackPath],
     ([visible, path]) => {
-        if (visible && path) {
-            fetchSimilar();
+        if (visible) {
+            attachModalHandlers();
+            if (path) {
+                focusedIndex.value = -1;
+                fetchSimilar();
+            }
+        } else {
+            detachModalHandlers();
         }
-    }
+    },
+    { immediate: true }
 );
 
 onUnmounted(() => {
     $1t.onSimilarityEvent = () => {};
+    detachModalHandlers();
 });
 </script>
 
@@ -403,6 +541,10 @@ onUnmounted(() => {
 }
 .sim-row-playing {
     background: rgba(0, 210, 191, 0.08);
+}
+.sim-row-focused {
+    background: rgba(0, 210, 191, 0.14);
+    box-shadow: inset 2px 0 0 #00d2bf;
 }
 .sim-score-badge {
     min-width: 44px;

@@ -4,6 +4,7 @@ import { markRaw, ref, Ref } from 'vue';
 import { AutotaggerConfig, AutotaggerPlatform, ConfigCallbackResponse, TaggerStatus } from './autotagger';
 import { Player } from './player';
 import { QTTrack, QuickTag, QuickTagFile } from './quicktag';
+import { libraryState, loadLibraryTracks, pathsOverlap, registerLibraryEvents } from './library';
 import { Settings } from './settings';
 import { Keybind, Playlist, Spotify, wsUrl } from './utils';
 import { useExplorerActions, explorerState } from './explorer';
@@ -63,6 +64,7 @@ class OneTagger {
     playlists = usePlaylistActions((action, params) => this.send(action, params));
     private pendingQuickTagPlaylistId: string | null = null;
     private pendingSpecialLoadedPath: string | null = null;
+    private libraryStubPaths = new Set<string>();
 
     constructor() {
         // Singleton
@@ -102,8 +104,8 @@ class OneTagger {
             this.incomingEvent(json);
         });
 
-        // Keybinds (capture phase so Space never activates a focused button instead of play/pause)
-        document.addEventListener('keydown', (e) => {
+        // Keybinds (capture phase on window so Space/Alt+Arrows are caught before scrollable containers)
+        window.addEventListener('keydown', (e) => {
             // @ts-ignore
             if (e.target && (e.target.nodeName == "INPUT" || e.target.nodeName == "TEXTAREA" || e.target.nodeName == "SELECT" || e.target.isContentEditable)) return true;
 
@@ -136,6 +138,7 @@ class OneTagger {
     onAnalyzerEvent(_: any) {}
     onSimilarityEvent(_: any) {}
     onDiscoveryEvent(_: any) {}
+    onLibraryEvent(_: any) {}
     onSimilarityScoresEvent(_: any) {}
     onStreamEvent(_: any) {}
     onStemsEvent(_: any) {}
@@ -217,6 +220,12 @@ class OneTagger {
                     this.settings.value.path = json.startContext.startPath;
                     this.config.value.path = json.startContext.startPath;
                 }
+                if (!this.settings.value.streamDownloadDir?.trim() && json.systemDirs?.defaultStreamDir) {
+                    this.settings.value.streamDownloadDir = json.systemDirs.defaultStreamDir;
+                }
+                if (!this.settings.value.editsExportDir?.trim() && json.systemDirs?.defaultEditsDir) {
+                    this.settings.value.editsExportDir = json.systemDirs.defaultEditsDir;
+                }
 
                 this.info.value.ready = true;
                 break;
@@ -229,6 +238,28 @@ class OneTagger {
             // Settings loaded
             case 'loadSettings':
                 this.loadSettings(json.settings);
+                if (!Array.isArray(this.settings.value.libraryRoots)) {
+                    this.settings.value.libraryRoots = [];
+                }
+                if (!Array.isArray(this.settings.value.libraryExcluded)) {
+                    this.settings.value.libraryExcluded = [];
+                }
+                if (!this.settings.value.libraryRootsInitialized) {
+                    if (this.settings.value.libraryRoots.length === 0 && this.settings.value.path?.trim()) {
+                        this.settings.value.libraryRoots = [this.settings.value.path.trim()];
+                    }
+                    this.settings.value.libraryRootsInitialized = true;
+                }
+                this.send('librarySyncConfig', {
+                    roots: this.settings.value.libraryRoots,
+                    excluded: this.settings.value.libraryExcluded,
+                });
+                if (!this.settings.value.streamDownloadDir?.trim() && this.info.value.systemDirs?.defaultStreamDir) {
+                    this.settings.value.streamDownloadDir = this.info.value.systemDirs.defaultStreamDir;
+                }
+                if (!this.settings.value.editsExportDir?.trim() && this.info.value.systemDirs?.defaultEditsDir) {
+                    this.settings.value.editsExportDir = this.info.value.systemDirs.defaultEditsDir;
+                }
                 break;
             // Load custom platform settings
             case 'defaultCustomPlatformSettings':
@@ -299,6 +330,7 @@ class OneTagger {
                 this.player.value.playing = false;
                 this.player.value.title = json.title;
                 this.player.value.artists = json.artists;
+                this.player.value.updateCurrentHistoryMeta(json.title, json.artists);
                 // Resolve promise
                 if (this.player.value._playerLoadResolve) {
                     this.player.value._playerLoadResolve();
@@ -337,7 +369,11 @@ class OneTagger {
             }
             case 'quickTagLoadStart': {
                 const jobPath = json.path || '';
-                const folderName = jobPath.split(/[\\/]/).filter(Boolean).pop() || jobPath || 'Playlist';
+                const folderName = jobPath === '__library__'
+                    ? 'Biblioteca'
+                    : jobPath === '__saved__'
+                        ? 'Músicas Salvas'
+                        : (jobPath.split(/[\\/]/).filter(Boolean).pop() || jobPath || 'Playlist');
                 this.quickTag.value.loadJobs = this.quickTag.value.loadJobs.filter(
                     j => j.jobId !== json.jobId && !(j.scanning && j.path === jobPath)
                 );
@@ -350,7 +386,7 @@ class OneTagger {
                     total: json.total || 0,
                     scanning: false,
                 });
-                if (jobPath === this.settings.value.path) {
+                if (jobPath === this.settings.value.path || jobPath === '__library__' || jobPath === '__saved__') {
                     this.quickTag.value.loadedPath = jobPath;
                     this.quickTag.value.tracks = [];
                     this.quickTag.value.failed = [];
@@ -374,8 +410,8 @@ class OneTagger {
                     job.loaded = json.loaded ?? job.loaded;
                     job.total = json.total ?? job.total;
                 }
-                // Only inject tracks into the visible list if this job belongs to the currently open folder
-                if (json.path === this.settings.value.path) {
+                // Only inject tracks into the visible list if this job belongs to the currently open folder or collection
+                if (json.path === this.settings.value.path || json.path === this.quickTag.value.loadedPath) {
                     if (json.data?.files?.length) {
                         const existing = new Set(this.quickTag.value.tracks.map(t => t.path));
                         const mapped = json.data.files
@@ -431,8 +467,29 @@ class OneTagger {
                 });
                 break;
             }
+            case 'quickTagTrackLoaded': {
+                const file: QuickTagFile | undefined = json.file;
+                if (!file?.path) break;
+                this.libraryStubPaths.delete(file.path);
+                const full = markRaw(new QTTrack(file, this.settings.value.quickTag));
+                const idx = this.quickTag.value.tracks.findIndex(t => t.path === file.path);
+                if (idx !== -1) {
+                    this.quickTag.value.tracks[idx] = full;
+                }
+                const selIdx = this.quickTag.value.track.tracks.findIndex(t => t.path === file.path);
+                if (selIdx !== -1 && !this.quickTag.value.track.isChanged()) {
+                    const copy = new QTTrack(JSON.parse(JSON.stringify(full)), this.settings.value.quickTag);
+                    if (this.quickTag.value.track.tracks.length === 1) {
+                        this.quickTag.value.track.loadSingle(copy);
+                    } else {
+                        this.quickTag.value.track.tracks[selIdx] = copy;
+                    }
+                }
+                break;
+            }
             /*eslint-disable no-case-declarations*/
             case 'quickTagSaved':
+                this.libraryStubPaths.delete(json.path);
                 var i = this.quickTag.value.tracks.findIndex((t) => t.path == json.path);
                 if (i != -1) {
                     this.quickTag.value.tracks[i] = new QTTrack(json.file, this.settings.value.quickTag);
@@ -653,6 +710,11 @@ class OneTagger {
                     this.onDiscoveryEvent(json);
                     break;
                 }
+                // Library
+                if (json.action.startsWith('library')) {
+                    this.onLibraryEvent(json);
+                    break;
+                }
                 // Stream platforms
                 if (json.action.startsWith('stream')) {
                     this.onStreamEvent(json);
@@ -715,6 +777,10 @@ class OneTagger {
                         break;
                     case 'downloads':
                         this.settings.value.streamDownloadDir = json.path;
+                        this.saveSettings(false);
+                        break;
+                    case 'edits':
+                        this.settings.value.editsExportDir = json.path;
                         this.saveSettings(false);
                         break;
                     default:
@@ -824,6 +890,11 @@ class OneTagger {
             this.settings.value.streamDownloadDir = json.path;
             this.saveSettings(false);
         }
+        // Edits export folder
+        if (json.context == 'edits') {
+            this.settings.value.editsExportDir = json.path;
+            this.saveSettings(false);
+        }
     }
 
     // Save settings to file
@@ -895,6 +966,13 @@ class OneTagger {
                 this.player.value.wasPlaying = true;
 
             this.quickTag.value.track.loadSingle(new QTTrack(JSON.parse(JSON.stringify(track)), this.settings.value.quickTag));
+            if (track && this.libraryStubPaths.has(track.path)) {
+                this.libraryStubPaths.delete(track.path);
+                this.send('quickTagLoadTrack', {
+                    path: track.path,
+                    separators: this.settings.value.quickTag.separators,
+                });
+            }
             if (!samePlayerTrack) {
                 this.player.value.loadTrack(track!.path);
             }
@@ -922,6 +1000,13 @@ class OneTagger {
 
     addQTTrack(track: QTTrack) {
         this.quickTag.value.track.addTrack(new QTTrack(JSON.parse(JSON.stringify(track)), this.settings.value.quickTag));
+        if (this.libraryStubPaths.has(track.path)) {
+            this.libraryStubPaths.delete(track.path);
+            this.send('quickTagLoadTrack', {
+                path: track.path,
+                separators: this.settings.value.quickTag.separators,
+            });
+        }
     }
 
     /// Add or remove a track to the multitrack
@@ -949,6 +1034,16 @@ class OneTagger {
     // Quicktag
     loadQuickTag(playlist?: Playlist, limit?: boolean) { 
         const currentPath = this.settings.value.path;
+        if (!playlist && currentPath && libraryState.scanning && libraryState.scanningRoots.some(r => pathsOverlap(r, currentPath))) {
+            Notify.create({
+                message: 'A Biblioteca já está escaneando esta pasta',
+                color: 'warning',
+                textColor: 'black',
+                position: 'top-right',
+                timeout: 3200,
+            });
+            return;
+        }
         const effectiveLimit = limit !== undefined
             ? limit
             : (currentPath ? !this.quickTag.value.expandedPaths.has(currentPath) : true);
@@ -1026,8 +1121,66 @@ class OneTagger {
         this.quickTag.value.wasLimited = false;
         this.send('quickTagLoadFiles', {
             paths: this.settings.value.savedTracks,
-            separators: this.settings.value.quickTag.separators
+            separators: this.settings.value.quickTag.separators,
+            path: '__saved__'
         });
+    }
+
+    loadLibraryTracksInQuickTag() {
+        const buildFromLibrary = () => {
+            this.libraryStubPaths.clear();
+            const qtSettings = this.settings.value.quickTag;
+            const mapped: QTTrack[] = [];
+            for (const item of libraryState.tracks) {
+                if (!item.available) continue;
+                const ext = (item.path.split('.').pop() || 'mp3').toLowerCase();
+                const format = (
+                    ['flac', 'aiff', 'mp3', 'mp4', 'wav', 'ogg'].includes(ext)
+                        ? ext
+                        : ext === 'aif'
+                            ? 'aiff'
+                            : ext === 'm4a'
+                                ? 'mp4'
+                                : 'mp3'
+                ) as QuickTagFile['format'];
+                const genres = item.genre
+                    ? item.genre.split(',').map(g => g.trim()).filter(Boolean)
+                    : [];
+                const qtf: QuickTagFile = {
+                    path: item.path,
+                    format,
+                    title: item.title || item.filename.replace(/\.[^.]+$/, ''),
+                    artists: item.artist ? [item.artist] : [],
+                    genres,
+                    bpm: item.bpm ?? undefined,
+                    rating: 0,
+                    tags: {},
+                    key: item.key ?? undefined,
+                    duration: item.durationSec > 0 ? Math.round(item.durationSec * 1000) : undefined,
+                };
+                this.libraryStubPaths.add(item.path);
+                mapped.push(markRaw(new QTTrack(qtf, qtSettings)));
+            }
+            this.pendingSpecialLoadedPath = null;
+            this.lock.value.locked = false;
+            this.quickTag.value.loadedPath = '__library__';
+            this.quickTag.value.tracks = mapped;
+            this.quickTag.value.failed = [];
+            this.quickTag.value.wasLimited = false;
+            this.onQuickTagEvent('quickTagLoad');
+        };
+        if (libraryState.tracks.length > 0) {
+            buildFromLibrary();
+            return;
+        }
+        registerLibraryEvents();
+        loadLibraryTracks();
+        const timer = setInterval(() => {
+            if (!libraryState.loading) {
+                clearInterval(timer);
+                buildFromLibrary();
+            }
+        }, 80);
     }
 
     loadPlaylistInQuickTag(nodeId: string) {
@@ -1086,7 +1239,7 @@ class OneTagger {
     // Handle keydown event for keyboard bindings
     handleKeyDown(event: KeyboardEvent) {
         // Space is always Play/Pause on Quick Tag when a track is loaded
-        if (event.code == "Space" && router.currentRoute.value.path.startsWith('/library') && (this.player.value.path || this.quickTag.value.track.hasTracks())) {
+        if (event.code == "Space" && router.currentRoute.value.path.startsWith('/tag') && (this.player.value.path || this.quickTag.value.track.hasTracks())) {
             if (this.player.value.playing)
                 this.player.value.pause();
             else
@@ -1101,53 +1254,57 @@ class OneTagger {
         }
 
         // QT Keybinds (only active on Quick Tag route)
-        if (this.quickTag.value.track.hasTracks() && router.currentRoute.value.path.startsWith('/library')) {
+        if (router.currentRoute.value.path.startsWith('/tag') && (this.quickTag.value.track.hasTracks() || this.quickTag.value.tracks.length > 0)) {
             // Arrow keys
-            if (event.key.startsWith('Arrow')) {
-                // Seek audio
-                if (event.key == 'ArrowLeft') {
-                    let pos = this.player.value.position - 10000;
-                    if (pos < 0)
-                        this.player.value.seek(0);
-                    else
-                        this.player.value.seek(pos)
-                }
-                // Seek forward
-                if (event.key == 'ArrowRight') {
-                    let pos = this.player.value.position + 30000;
-                    if (pos > this.player.value.duration)
-                        this.player.value.seek(this.player.value.duration);
-                    else
-                        this.player.value.seek(pos);
+            if (event.key.startsWith('Arrow') || event.code.startsWith('Arrow')) {
+                if (this.quickTag.value.track.hasTracks()) {
+                    // Seek audio
+                    if (event.key == 'ArrowLeft' || event.code == 'ArrowLeft') {
+                        let pos = this.player.value.position - 10000;
+                        if (pos < 0)
+                            this.player.value.seek(0);
+                        else
+                            this.player.value.seek(pos)
+                    }
+                    // Seek forward
+                    if (event.key == 'ArrowRight' || event.code == 'ArrowRight') {
+                        let pos = this.player.value.position + 30000;
+                        if (pos > this.player.value.duration)
+                            this.player.value.seek(this.player.value.duration);
+                        else
+                            this.player.value.seek(pos);
+                    }
                 }
 
                 // Skip tracks using arrow keys (hold Alt/Option or Ctrl/Cmd to jump 10 tracks)
                 const step = (event.altKey || event.ctrlKey || event.metaKey) ? 10 : 1;
-                if (event.key == 'ArrowUp') {
-                    this.onQuickTagEvent(event.shiftKey ? 'addTrack' : 'changeTrack', { offset: -step });
+                if (event.key == 'ArrowUp' || event.code == 'ArrowUp') {
+                    this.onQuickTagEvent(event.shiftKey && this.quickTag.value.track.hasTracks() ? 'addTrack' : 'changeTrack', { offset: -step });
                 }
-                if (event.key == 'ArrowDown') {
-                    this.onQuickTagEvent(event.shiftKey ? 'addTrack' : 'changeTrack', { offset: step });
+                if (event.key == 'ArrowDown' || event.code == 'ArrowDown') {
+                    this.onQuickTagEvent(event.shiftKey && this.quickTag.value.track.hasTracks() ? 'addTrack' : 'changeTrack', { offset: step });
                 }
                 return true;
             }
 
             // Optional H/J/K/L Vim-style navigation (H = left, J = down, K = up, L = right)
             {
-                if (event.code == 'KeyH' && !event.altKey) {
+                if (event.code == 'KeyH' && !event.altKey && this.quickTag.value.track.hasTracks()) {
                     const pos = this.player.value.position - 10000;
                     this.player.value.seek(pos < 0 ? 0 : pos);
                     return true;
                 }
-                if (event.code == 'KeyL' && !event.altKey) {
+                if (event.code == 'KeyL' && !event.altKey && this.quickTag.value.track.hasTracks()) {
                     const pos = this.player.value.position + 30000;
                     this.player.value.seek(pos > this.player.value.duration ? this.player.value.duration : pos);
                     return true;
                 }
-                if (event.code == 'KeyJ' || event.code == 'KeyK') {
+                const isJ = event.code == 'KeyJ' || event.key == 'j' || event.key == 'J' || event.key == '∆' || (event as any).keyCode === 74;
+                const isK = event.code == 'KeyK' || event.key == 'k' || event.key == 'K' || event.key == '˚' || (event as any).keyCode === 75;
+                if (isJ || isK) {
                     const step = (event.altKey || event.ctrlKey || event.metaKey) ? 10 : 1;
-                    const offset = event.code == 'KeyK' ? -step : step;
-                    this.onQuickTagEvent(event.shiftKey ? 'addTrack' : 'changeTrack', { offset });
+                    const offset = isK ? -step : step;
+                    this.onQuickTagEvent(event.shiftKey && this.quickTag.value.track.hasTracks() ? 'addTrack' : 'changeTrack', { offset });
                     return true;
                 }
             }
@@ -1238,7 +1395,7 @@ interface AppInfo {
     commit: string,
     workDir: string,
     dataDir: string,
-    systemDirs?: { music?: string, downloads?: string, documents?: string, desktop?: string },
+    systemDirs?: { music?: string, downloads?: string, documents?: string, desktop?: string, defaultStreamDir?: string, defaultEditsDir?: string },
     startContext: { serverMode: boolean, expose: boolean, startPath?: string, browser: boolean },
     log?: string,
 }

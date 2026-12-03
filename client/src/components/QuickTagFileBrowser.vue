@@ -33,7 +33,6 @@ import { get1t } from '../scripts/onetagger.js';
 import { useI18n } from '../scripts/i18n';
 import ExplorerPaneView from './ExplorerPaneView.vue';
 import PlaylistTreePanel from './PlaylistTreePanel.vue';
-import { getActiveTab } from '../scripts/explorer';
 import { PlaylistNode } from '../scripts/playlists';
 
 const $1t = get1t();
@@ -54,9 +53,5 @@ function onSelectPlaylist(node: PlaylistNode) {
 
 onMounted(() => {
     $1t.send('externalStorages');
-    const tab = getActiveTab('left');
-    if (!tab.path && !tab.loading && tab.entries.length === 0) {
-        $1t.explorer.openInActiveTab('left', $1t.settings.value.path || undefined);
-    }
 });
 </script>

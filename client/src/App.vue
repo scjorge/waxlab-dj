@@ -15,6 +15,7 @@
                                 <q-icon name="mdi-home" size="sm"></q-icon>
                             </q-tab>
                             <q-tab name="library" :disable="$1t.lock.value.locked" class="text-weight-bolder" @click="goTab('/library')">{{ t('nav.library') }}</q-tab>
+                            <q-tab name="tag" :disable="$1t.lock.value.locked" class="text-weight-bolder" @click="goTab('/tag')">{{ t('nav.tag') }}</q-tab>
                             <q-tab name="playlists" :disable="$1t.lock.value.locked" class="text-weight-bolder" @click="goTab('/playlists')">{{ t('nav.playlists') }}</q-tab>
                             <q-tab name="discovery" :disable="$1t.lock.value.locked" class="text-weight-bolder" @click="goTab('/discovery')">{{ t('nav.discovery') }}</q-tab>
                             <q-tab name="explorer" :disable="$1t.lock.value.locked" class="text-weight-bolder" @click="goTab('/explorer')">{{ t('nav.explorer') }}</q-tab>
@@ -107,14 +108,14 @@
 
 
             <!-- Footer -->
-            <q-footer reveal class="bg-darker text-white" v-if="$1t.info.value.ready" :model-value="(footer && isRoute('library')) || isRoute('explorer') || isRoute('playlists') || isRoute('discovery')">
+            <q-footer reveal class="bg-darker text-white" v-if="$1t.info.value.ready" :model-value="isRoute('library') || isRoute('tag') || isRoute('explorer') || isRoute('playlists') || isRoute('discovery')">
                 
-                <div v-if='isRoute("library")'>
+                <div v-if='isRoute("tag")'>
                     <QuickTagMoods v-if="$1t.quickTag.value.track"></QuickTagMoods>
                     <QuickTagGenreBar v-if="$1t.quickTag.value.track"></QuickTagGenreBar>
                 </div>
 
-                <PlayerBar v-show='isRoute("library") || isRoute("explorer") || isRoute("playlists") || isRoute("discovery")'></PlayerBar>
+                <PlayerBar v-show='isRoute("library") || isRoute("tag") || isRoute("explorer") || isRoute("playlists") || isRoute("discovery")'></PlayerBar>
                 
             </q-footer>
         </q-layout>
@@ -234,6 +235,7 @@ const lastToolsRoute = ref('/autotagger');
 const topTab = computed(() => {
     const p = router.currentRoute.value.path;
     if (p.startsWith('/library')) return 'library';
+    if (p.startsWith('/tag')) return 'tag';
     if (p.startsWith('/explorer')) return 'explorer';
     if (p.startsWith('/playlists')) return 'playlists';
     if (p.startsWith('/discovery')) return 'discovery';
@@ -245,13 +247,13 @@ const topTab = computed(() => {
 
 function goTab(path: string) {
     if ($1t.lock.value.locked) return;
-    if (path.startsWith('/library')) showSide();
+    if (path.startsWith('/tag')) showSide();
     else hideSide();
     router.push(path);
 }
 
 watch(() => router.currentRoute.value.path, (path) => {
-    if (path.startsWith('/library')) showSide();
+    if (path.startsWith('/tag')) showSide();
     else hideSide();
     if (path === '/autotagger' || path === '/renamer' || path === '/loudness' || path === '/converter' || path === '/analyzer') {
         lastToolsRoute.value = path;
@@ -370,7 +372,7 @@ onMounted(() => {
     });
 
     // Show QT sidebar
-    if (isRoute('library')) {
+    if (isRoute('tag')) {
         showSide();
     }
 
@@ -383,7 +385,7 @@ const contentContainer = ref(null);
 watch(useRoute(), (r) => {
     // @ts-ignore
     contentContainer.value!.$el.style.overflowY = "hidden";
-    if (r.path == '/library') showSide();
+    if (r.path == '/tag') showSide();
 });
 
 // Show again scrollbar after transition
