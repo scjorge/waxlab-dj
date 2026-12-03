@@ -7,7 +7,7 @@
       "runtimeArgs": [
         "ONETAGGER_PORT=36914",
         "BROWSER=/usr/bin/true",
-        "target/release/onetagger",
+        "target/release/waxlab-dj",
         "--server"
       ],
       "port": 36914,

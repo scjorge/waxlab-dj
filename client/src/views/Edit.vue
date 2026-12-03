@@ -2220,9 +2220,14 @@ const vscrollThumbStyle = computed(() => {
 
 let ignoreNextTrackScroll = false;
 let altKeyDown = false;
+let metaKeyDown = false;
 
+// Alt + scroll (or Cmd + scroll, since PC-layout keyboards on macOS send the
+// "Alt" key as Meta) scrolls the tracks vertically. The keydown-tracked flags
+// cover webviews that drop modifiers from (smoothed) wheel events.
 function isAltScroll(e: WheelEvent): boolean {
-    return e.altKey || altKeyDown || (typeof e.getModifierState === 'function' && e.getModifierState('Alt'));
+    return e.altKey || e.metaKey || altKeyDown || metaKeyDown
+        || (typeof e.getModifierState === 'function' && (e.getModifierState('Alt') || e.getModifierState('Meta')));
 }
 
 function wheelDeltaPx(e: WheelEvent): number {
@@ -4400,15 +4405,18 @@ function stepGrid(delta: number) {
 }
 
 function onEditKeyUp(e: KeyboardEvent) {
-    altKeyDown = e.altKey;
+    altKeyDown = e.altKey && e.key !== 'Alt';
+    metaKeyDown = e.metaKey && e.key !== 'Meta';
 }
 
 function onEditWindowBlur() {
     altKeyDown = false;
+    metaKeyDown = false;
 }
 
 function onKeyDown(e: KeyboardEvent) {
     altKeyDown = e.altKey || e.key === 'Alt';
+    metaKeyDown = e.metaKey || e.key === 'Meta';
     if (e.target && ['INPUT', 'TEXTAREA'].includes((e.target as HTMLElement).tagName)) return;
     const mod = e.metaKey || e.ctrlKey;
     if (e.code === 'Space') {
