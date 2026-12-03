@@ -4,7 +4,8 @@ import { markRaw, ref, Ref } from 'vue';
 import { AutotaggerConfig, AutotaggerPlatform, ConfigCallbackResponse, TaggerStatus } from './autotagger';
 import { Player } from './player';
 import { QTTrack, QuickTag, QuickTagFile } from './quicktag';
-import { libraryState, loadLibraryTracks, pathsOverlap, registerLibraryEvents } from './library';
+import { libraryState, loadAnalyzedPaths, loadLibraryDashboard, loadLibraryTracks, markTrackAnalyzed, pathsOverlap, registerLibraryEvents } from './library';
+import { handleRepairSocketEvent } from './repair';
 import { Settings } from './settings';
 import { Keybind, Playlist, Spotify, wsUrl } from './utils';
 import { useExplorerActions, explorerState } from './explorer';
@@ -64,6 +65,7 @@ class OneTagger {
     playlists = usePlaylistActions((action, params) => this.send(action, params));
     private pendingQuickTagPlaylistId: string | null = null;
     private pendingSpecialLoadedPath: string | null = null;
+    pendingQuickTagTool: { tool: 'manual-tag' | 'auto-rename' | 'loudness' | 'convert' | 'analyzer' | 'repair'; paths: string[] } | null = null;
     private libraryStubPaths = new Set<string>();
 
     constructor() {
@@ -136,6 +138,7 @@ class OneTagger {
     onLoudnessEvent(_: any) {}
     onConverterEvent(_: any) {}
     onAnalyzerEvent(_: any) {}
+    onRepairEvent(_: any) {}
     onSimilarityEvent(_: any) {}
     onDiscoveryEvent(_: any) {}
     onLibraryEvent(_: any) {}
@@ -322,6 +325,15 @@ class OneTagger {
                 this.taggerStatus.value.progress = 1.0;
                 this.taggerStatus.value.data = json.data;
                 this.onTaggingDone(json.path);
+                if (libraryState.tracks.length > 0) {
+                    loadLibraryTracks();
+                }
+                if (libraryState.dashboard) {
+                    loadLibraryDashboard();
+                }
+                if (playlistState.value.selectedNodeId) {
+                    this.playlists.selectNode(playlistState.value.selectedNodeId);
+                }
                 break;
             // Player load track
             case 'playerLoad':
@@ -496,9 +508,39 @@ class OneTagger {
                 } else {
                     // this.onError('quickTagSaved: Invalid track');
                 }
+                if (json.file) {
+                    this.syncTrackMetadataInMemory(json.file);
+                }
                 this.quickTag.value.saving = Math.max(0, this.quickTag.value.saving - 1);
                 this.onQuickTagEvent('quickTagSaved');
 
+                break;
+            case 'trackMetadataUpdated':
+                if (json.file) {
+                    const qtIdx = this.quickTag.value.tracks.findIndex(t => t.path === json.file.path);
+                    if (qtIdx !== -1) {
+                        this.quickTag.value.tracks[qtIdx] = markRaw(new QTTrack(json.file, this.settings.value.quickTag));
+                    }
+                    this.syncTrackMetadataInMemory(json.file);
+                }
+                break;
+            case 'libraryDurationsUpdated':
+                if (Array.isArray(json.updates) && json.updates.length > 0) {
+                    const durMap = new Map<string, number>();
+                    for (const u of json.updates) {
+                        if (u?.path && u.durationSec > 0) durMap.set(u.path, u.durationSec);
+                    }
+                    if (durMap.size > 0) {
+                        for (const tr of libraryState.tracks) {
+                            const d = durMap.get(tr.path);
+                            if (d !== undefined) tr.durationSec = d;
+                        }
+                        for (const tr of playlistState.value.tracks) {
+                            const d = durMap.get(tr.path);
+                            if (d !== undefined) tr.durationSec = d;
+                        }
+                    }
+                }
                 break;
             case 'quickTagSaveError':
                 this.quickTag.value.saving = Math.max(0, this.quickTag.value.saving - 1);
@@ -693,7 +735,48 @@ class OneTagger {
                 }
                 // Analyzer
                 if (json.action.startsWith('analyzer')) {
+                    if (json.action === 'analyzerProgress' && json.status?.path) {
+                        const simStatus = json.status.similarityStatus;
+                        if (simStatus === 'computed' || simStatus === 'reused') {
+                            markTrackAnalyzed(json.status.path);
+                            for (const pt of playlistState.value.tracks) {
+                                if (pt.path === json.status.path && !pt.analyzed) {
+                                    pt.analyzed = true;
+                                }
+                            }
+                        }
+                    } else if (json.action === 'analyzerDone') {
+                        registerLibraryEvents();
+                        if (!json.stopped) {
+                            loadAnalyzedPaths();
+                            if (libraryState.tracks.length > 0) {
+                                loadLibraryTracks();
+                            }
+                        }
+                        if (libraryState.dashboard) {
+                            loadLibraryDashboard();
+                        }
+                        if (!json.stopped && playlistState.value.selectedNodeId) {
+                            this.playlists.selectNode(playlistState.value.selectedNodeId);
+                        }
+                    }
                     this.onAnalyzerEvent(json);
+                    break;
+                }
+                // Repair
+                if (json.action.startsWith('repair')) {
+                    handleRepairSocketEvent(json);
+                    if (json.action === 'repairDone' && !json.stopped && (json.fixedCount ?? 0) > 0) {
+                        registerLibraryEvents();
+                        loadLibraryTracks();
+                        if (libraryState.dashboard) {
+                            loadLibraryDashboard();
+                        }
+                        if (playlistState.value.selectedNodeId) {
+                            this.playlists.selectNode(playlistState.value.selectedNodeId);
+                        }
+                    }
+                    this.onRepairEvent(json);
                     break;
                 }
                 // Similarity
@@ -885,6 +968,10 @@ class OneTagger {
             this.onConverterEvent(json);
         if (json.context == 'an')
             this.onAnalyzerEvent(json);
+        if (json.context == 'rp') {
+            handleRepairSocketEvent(json);
+            this.onRepairEvent(json);
+        }
         // Stream downloads folder
         if (json.context == 'dl') {
             this.settings.value.streamDownloadDir = json.path;
@@ -1099,6 +1186,66 @@ class OneTagger {
     isTrackSaved(path?: string): boolean {
         if (!path) return false;
         return this.settings.value.savedTracks.includes(path);
+    }
+
+    /// Sync all edited track metadata in-memory across Library and Playlists immediately
+    syncTrackMetadataInMemory(file: QuickTagFile) {
+        if (!file?.path) return;
+        const artistStr = Array.isArray(file.artists) ? file.artists.join(', ') : '';
+        const genreStr = Array.isArray(file.genres) ? file.genres.join(', ') : '';
+        const durSec = file.duration && file.duration > 0 ? file.duration / 1000 : undefined;
+        const tags = (file.tags || {}) as Record<string, string[]>;
+        const firstRaw = (keys: string[]): string => {
+            for (const k of keys) {
+                const v = tags[k];
+                if (Array.isArray(v)) {
+                    const joined = v.map(s => String(s || '').trim()).filter(Boolean).join(', ');
+                    if (joined) return joined;
+                }
+            }
+            return '';
+        };
+        const mood = firstRaw(['1T_MOOD', 'MOOD', 'TMOO', '©moo']);
+        const comments = firstRaw(['COMM', 'COMMENT', '©cmt', 'COMMENTS']);
+        const album = firstRaw(['TALB', 'ALBUM', '©alb']);
+        const rating = typeof file.rating === 'number' && file.rating > 0 ? file.rating : null;
+
+        for (const tr of libraryState.tracks) {
+            if (tr.path === file.path) {
+                tr.title = file.title || tr.title;
+                tr.artist = artistStr;
+                tr.album = album;
+                tr.genre = genreStr;
+                tr.year = file.year ?? null;
+                tr.bpm = file.bpm ?? null;
+                tr.key = file.key ?? null;
+                tr.mood = mood;
+                tr.comments = comments;
+                tr.rating = rating;
+                if (durSec !== undefined) tr.durationSec = durSec;
+            }
+        }
+        for (const tr of playlistState.value.tracks) {
+            if (tr.path === file.path) {
+                tr.title = file.title || tr.title;
+                tr.artist = artistStr;
+                tr.album = album;
+                tr.genre = genreStr;
+                tr.bpm = file.bpm ?? null;
+                tr.key = file.key ?? null;
+                tr.mood = mood;
+                tr.comments = comments;
+                tr.rating = rating;
+                if (durSec !== undefined) tr.durationSec = durSec;
+            }
+        }
+        if (libraryState.dashboard) {
+            if (router.currentRoute.value.path.startsWith('/library')) {
+                loadLibraryDashboard();
+            } else {
+                libraryState.dashboard = null;
+            }
+        }
     }
 
     toggleSavedTrack(path?: string) {

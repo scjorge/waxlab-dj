@@ -207,17 +207,35 @@ export async function ensureHealthyAudioContext(opts: {
     return { ctx: ctx!, recreated, epoch: getAudioSleepEpoch() };
 }
 
+let sharedOfflineCtx: OfflineAudioContext | null = null;
+
+function getSharedOfflineCtx(): OfflineAudioContext | null {
+    if (sharedOfflineCtx) return sharedOfflineCtx;
+    const OfflineCtor = (window as any).OfflineAudioContext || (window as any).webkitOfflineAudioContext;
+    if (!OfflineCtor) return null;
+    try {
+        sharedOfflineCtx = new OfflineCtor(1, 1, 44100);
+    } catch {
+        sharedOfflineCtx = null;
+    }
+    return sharedOfflineCtx;
+}
+
 /// Decodes audio without touching or keeping alive a hardware CoreAudio stream unless fallback is required
 export async function decodeAudioDataSafe(
     arr: ArrayBuffer,
     fallbackCtx: () => Promise<AudioContext>,
 ): Promise<AudioBuffer> {
-    const OfflineCtor = (window as any).OfflineAudioContext || (window as any).webkitOfflineAudioContext;
-    if (OfflineCtor) {
+    const off = getSharedOfflineCtx();
+    if (off) {
         try {
-            const off = new OfflineCtor(1, 1, 44100);
-            return await off.decodeAudioData(arr.slice(0));
-        } catch {}
+            const copy = arr.byteLength <= 16 * 1024 * 1024 ? arr.slice(0) : arr;
+            return await off.decodeAudioData(copy);
+        } catch {
+            if (arr.byteLength > 16 * 1024 * 1024) {
+                throw new Error('Failed to decode large audio buffer');
+            }
+        }
     }
     const ctx = await fallbackCtx();
     return await ctx.decodeAudioData(arr);

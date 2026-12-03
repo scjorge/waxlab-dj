@@ -9,7 +9,7 @@ use waxlab_tag::{Field, Tag};
 const SKEY_MODEL_BYTES: &[u8] = include_bytes!("../assets/skey.onnx");
 const SAMPLE_RATE: usize = 22050;
 
-static SKEY_SESSION: OnceLock<Mutex<Session>> = OnceLock::new();
+static SKEY_SESSION: Mutex<Option<Session>> = Mutex::new(None);
 static ORT_ENV: OnceLock<ort::environment::Environment> = OnceLock::new();
 
 pub fn get_ort_env() -> Result<&'static ort::environment::Environment, Error> {
@@ -110,20 +110,30 @@ const KEY_MAP: [KeyMapping; 24] = [
     KeyMapping { standard: "Bbm", camelot: "3A",  open_key: "8m" },
 ];
 
-fn get_session() -> Result<&'static Mutex<Session>, Error> {
-    if let Some(s) = SKEY_SESSION.get() {
-        return Ok(s);
+fn with_skey_session<T>(f: impl FnOnce(&mut Session) -> Result<T, Error>) -> Result<T, Error> {
+    let mut guard = SKEY_SESSION.lock().map_err(|_| anyhow!("Session lock poisoned"))?;
+    if guard.is_none() {
+        let env = get_ort_env()?;
+        let session = Session::builder(env)
+            .map_err(|e| anyhow!("ORT builder failed: {e}"))?
+            .with_intra_threads(2)
+            .map_err(|e| anyhow!("ORT intra threads failed: {e}"))?
+            .commit_from_memory(SKEY_MODEL_BYTES)
+            .map_err(|e| anyhow!("Failed loading skey.onnx: {e}"))?;
+        *guard = Some(session);
     }
-    let env = get_ort_env()?;
-    let session = Session::builder(env)
-        .map_err(|e| anyhow!("ORT builder failed: {e}"))?
-        .commit_from_memory(SKEY_MODEL_BYTES)
-        .map_err(|e| anyhow!("Failed loading skey.onnx: {e}"))?;
-    let _ = SKEY_SESSION.set(Mutex::new(session));
-    Ok(SKEY_SESSION.get().unwrap())
+    f(guard.as_mut().unwrap())
+}
+
+pub fn release_skey_session() {
+    if let Ok(mut guard) = SKEY_SESSION.lock() {
+        *guard = None;
+    }
 }
 
 /// Decode any audio file to 22050 Hz mono f32 PCM via ffmpeg with a 35s timeout per file.
+pub static ANALYZER_STOP: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
 fn decode_mono_22k(path: &Path) -> Result<Vec<f32>, Error> {
     use std::io::Read;
     use std::process::Stdio;
@@ -157,6 +167,11 @@ fn decode_mono_22k(path: &Path) -> Result<Vec<f32>, Error> {
         match child.try_wait()? {
             Some(s) => break s,
             None => {
+                if ANALYZER_STOP.load(std::sync::atomic::Ordering::Relaxed) {
+                    let _ = child.kill();
+                    let _ = child.wait();
+                    return Err(anyhow!("Cancelled"));
+                }
                 if Instant::now() >= deadline {
                     let _ = child.kill();
                     let _ = child.wait();
@@ -204,50 +219,49 @@ fn run_skey_window(session: &mut Session, slice: &[f32]) -> Result<[f32; 24], Er
 /// Multi-window S-KEY inference: skips percussion-only intros/outros and weights
 /// each window by its top1-top2 margin so harmonic sections dominate (great for Hip Hop + EDM).
 fn detect_key_skey(samples: &[f32]) -> Result<(usize, f32), Error> {
-    let session_mutex = get_session()?;
-    let mut session = session_mutex.lock().map_err(|_| anyhow!("Session lock poisoned"))?;
-
-    let min_len = SAMPLE_RATE * 4;
-    if samples.len() < min_len {
-        let probs = run_skey_window(&mut session, samples)?;
-        return Ok(pick_best_key(&probs));
-    }
-
-    let win_len = SAMPLE_RATE * 25;
-    let windows: Vec<&[f32]> = if samples.len() <= SAMPLE_RATE * 55 {
-        vec![samples]
-    } else {
-        [0.20f32, 0.48, 0.72]
-            .iter()
-            .filter_map(|&frac| {
-                let start = ((samples.len().saturating_sub(win_len)) as f32 * frac) as usize;
-                let end = (start + win_len).min(samples.len());
-                (end > start + min_len).then(|| &samples[start..end])
-            })
-            .collect()
-    };
-
-    let mut weighted = [0.0f32; 24];
-    let mut weight_sum = 0.0f32;
-    for win in windows {
-        if let Ok(probs) = run_skey_window(&mut session, win) {
-            let mut sorted = probs;
-            sorted.sort_by(|a, b| b.partial_cmp(a).unwrap_or(std::cmp::Ordering::Equal));
-            let margin = (sorted[0] - sorted[1]).max(0.0005);
-            for i in 0..24 {
-                weighted[i] += probs[i] * margin;
-            }
-            weight_sum += margin;
+    with_skey_session(|session| {
+        let min_len = SAMPLE_RATE * 4;
+        if samples.len() < min_len {
+            let probs = run_skey_window(session, samples)?;
+            return Ok(pick_best_key(&probs));
         }
-    }
 
-    if weight_sum <= 0.0 {
-        return Err(anyhow!("Audio is silent"));
-    }
-    for v in &mut weighted {
-        *v /= weight_sum;
-    }
-    Ok(pick_best_key(&weighted))
+        let win_len = SAMPLE_RATE * 25;
+        let windows: Vec<&[f32]> = if samples.len() <= SAMPLE_RATE * 55 {
+            vec![samples]
+        } else {
+            [0.20f32, 0.48, 0.72]
+                .iter()
+                .filter_map(|&frac| {
+                    let start = ((samples.len().saturating_sub(win_len)) as f32 * frac) as usize;
+                    let end = (start + win_len).min(samples.len());
+                    (end > start + min_len).then(|| &samples[start..end])
+                })
+                .collect()
+        };
+
+        let mut weighted = [0.0f32; 24];
+        let mut weight_sum = 0.0f32;
+        for win in windows {
+            if let Ok(probs) = run_skey_window(session, win) {
+                let mut sorted = probs;
+                sorted.sort_by(|a, b| b.partial_cmp(a).unwrap_or(std::cmp::Ordering::Equal));
+                let margin = (sorted[0] - sorted[1]).max(0.0005);
+                for i in 0..24 {
+                    weighted[i] += probs[i] * margin;
+                }
+                weight_sum += margin;
+            }
+        }
+
+        if weight_sum <= 0.0 {
+            return Err(anyhow!("Audio is silent"));
+        }
+        for v in &mut weighted {
+            *v /= weight_sum;
+        }
+        Ok(pick_best_key(&weighted))
+    })
 }
 
 fn pick_best_key(probs: &[f32; 24]) -> (usize, f32) {
@@ -499,6 +513,22 @@ fn score_grid(onset: &[f32], frame_rate: f32, bpm: f32) -> f32 {
 }
 
 pub fn analyze_file(path: &Path, config: &AnalyzerConfig) -> AnalyzerFileResult {
+    if ANALYZER_STOP.load(std::sync::atomic::Ordering::Relaxed) {
+        return AnalyzerFileResult {
+            path: path.to_path_buf(),
+            state: "cancelled".to_string(),
+            bpm: None,
+            key: None,
+            camelot: None,
+            open_key: None,
+            standard_key: None,
+            confidence: None,
+            detected_genre: None,
+            similarity_status: None,
+            track_id: None,
+            error: Some("Cancelled".to_string()),
+        };
+    }
     let (file_size, mtime_sec) = crate::similarity::identity::get_file_stat(path);
     let spec = crate::similarity::model_spec(config.use_discogs_effnet);
 
@@ -629,6 +659,23 @@ pub fn analyze_file(path: &Path, config: &AnalyzerConfig) -> AnalyzerFileResult 
             };
         }
     };
+
+    if ANALYZER_STOP.load(std::sync::atomic::Ordering::Relaxed) {
+        return AnalyzerFileResult {
+            path: path.to_path_buf(),
+            state: "cancelled".to_string(),
+            bpm: None,
+            key: None,
+            camelot: None,
+            open_key: None,
+            standard_key: None,
+            confidence: None,
+            detected_genre: None,
+            similarity_status: None,
+            track_id: None,
+            error: Some("Cancelled".to_string()),
+        };
+    }
 
     let bpm = if config.analyze_bpm {
         detect_bpm(&samples, config.round_bpm)

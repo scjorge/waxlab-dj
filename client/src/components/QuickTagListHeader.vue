@@ -4,7 +4,10 @@
 
     <!-- Thin tracks, columns resizable by dragging the right edge (double click = reset), right click = choose columns -->
     <div v-if='thin' class='row items-center no-wrap qt-list-header-thin'>
-        <div v-if='showOrderCol' class='qt-thin-col qt-header-cell text-center' style='width: 46px; flex-shrink: 0;'>#</div>
+        <div class='qt-thin-col qt-header-cell text-center' style='width: 44px; flex-shrink: 0;'>#</div>
+        <div class='qt-thin-col qt-header-cell text-center' style='width: 28px; flex-shrink: 0;' title='Status'>
+            <q-icon name='mdi-sine-wave' size='14px' color='grey-6' />
+        </div>
         <template v-for='column in thinColumns' :key='column.id'>
             <div
                 v-if='column.id != "custom"'
@@ -98,7 +101,7 @@ import { BUILTIN_COLUMNS, TAG_COLUMNS, CUSTOM_TAG_PREFIX, getTagColumn, columnVa
 
 /// Padding classes of built-in columns, must match QuickTagTileThin
 const COLUMN_CLASS: Record<string, string> = {
-    title: 'q-px-sm', artist: 'q-px-sm', mood: 'q-px-sm text-center', energy: 'q-px-sm', year: 'q-pl-sm'
+    title: 'q-px-sm', artist: 'q-px-sm', mood: 'q-px-sm', energy: 'q-px-sm', year: 'q-pl-sm'
 };
 const MIN_WIDTH = 32;
 

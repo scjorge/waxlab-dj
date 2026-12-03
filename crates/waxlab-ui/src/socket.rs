@@ -36,7 +36,34 @@ where
 }
 
 static CONVERTER_STOP: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
-static ANALYZER_STOP: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+static ANALYZER_CANCEL_TX: std::sync::OnceLock<tokio::sync::watch::Sender<u64>> = std::sync::OnceLock::new();
+static REPAIR_STOP: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+static REPAIR_CANCEL_TX: std::sync::OnceLock<tokio::sync::watch::Sender<u64>> = std::sync::OnceLock::new();
+static LOUDNESS_CANCEL_TX: std::sync::OnceLock<tokio::sync::watch::Sender<u64>> = std::sync::OnceLock::new();
+
+fn analyzer_cancel_tx() -> &'static tokio::sync::watch::Sender<u64> {
+    ANALYZER_CANCEL_TX.get_or_init(|| tokio::sync::watch::channel(0u64).0)
+}
+
+fn repair_cancel_tx() -> &'static tokio::sync::watch::Sender<u64> {
+    REPAIR_CANCEL_TX.get_or_init(|| tokio::sync::watch::channel(0u64).0)
+}
+
+fn loudness_cancel_tx() -> &'static tokio::sync::watch::Sender<u64> {
+    LOUDNESS_CANCEL_TX.get_or_init(|| tokio::sync::watch::channel(0u64).0)
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RepairConfig {
+    pub path: Option<PathBuf>,
+    #[serde(default = "default_true_repair")]
+    pub subfolders: bool,
+    #[serde(default = "default_true_repair")]
+    pub dry_run: bool,
+}
+
+fn default_true_repair() -> bool { true }
 static TRACK_CUES_WRITE_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
 static TRANSFER_BRIDGE: std::sync::OnceLock<Arc<waxlab_transfer::TransferBridge>> = std::sync::OnceLock::new();
 
@@ -329,6 +356,9 @@ enum Action {
     AnalyzerStart { config: crate::analyzer::AnalyzerConfig, #[serde(default)] files: Option<Vec<PathBuf>> },
     AnalyzerStop,
 
+    RepairStart { config: RepairConfig, #[serde(default)] files: Option<Vec<PathBuf>> },
+    RepairStop,
+
     StemsListModels,
     #[serde(rename_all = "camelCase")]
     StemsCheckCache { path: PathBuf, model_id: String },
@@ -371,6 +401,8 @@ enum Action {
     LibrarySyncConfig { roots: Vec<String>, excluded: Vec<String> },
     #[serde(rename_all = "camelCase")]
     LibraryGetTracks { query: Option<String>, only_unanalyzed: Option<bool>, limit: Option<usize> },
+    LibraryGetAnalyzedPaths,
+    LibraryDashboard,
     #[serde(rename_all = "camelCase")]
     LibraryScanRoots { roots: Vec<String>, excluded: Vec<String> },
     LibraryScanCancel,
@@ -446,6 +478,7 @@ enum Action {
     /// Download a stream track to disk
     #[serde(rename_all = "camelCase")]
     StreamDownload { track: StreamTrack, output_dir: String, template: String, tidal_quality: Option<String>, convert_format: Option<String> },
+    StreamDownloadedKeys,
 
     /// Read embedded Serato Hot Cues & Main CUE from audio file
     #[serde(rename_all = "camelCase")]
@@ -595,6 +628,7 @@ pub(crate) async fn handle_ws_connection(mut websocket: WebSocket, context: Star
     
     loop {
         tokio::select! {
+            biased;
             maybe_msg = websocket.recv() => {
                 let Some(message) = maybe_msg else {
                     break;
@@ -1542,36 +1576,81 @@ async fn handle_message(text: &str, websocket: &mut WebSocket, context: &mut Soc
         Action::LoudnessStart { config, files } => {
             info!("Loudness config: {config:?}");
             let path = config.path.clone();
-            let (rx, total) = match files {
-                Some(list) => Loudness::start_files(config, list),
-                None => {
-                    if is_m3u_file(&config.path) {
-                        let list = resolve_m3u_audio_files(&config.path);
-                        Loudness::start_files(config, list)
-                    } else {
-                        Loudness::start(config)
-                    }
-                }
-            };
             let tx = context.bg_tx.clone();
-            let _ = tx.send(json!({
-                "action": "loudnessStart",
-                "files": total
-            }));
+            let mut cancel_rx = loudness_cancel_tx().subscribe();
+            waxlab_loudness::STOP_LOUDNESS.store(false, std::sync::atomic::Ordering::SeqCst);
+
             tokio::spawn(async move {
-                while let Ok(status) = tokio::task::block_in_place(|| rx.recv()) {
+                let (rx, total) = tokio::task::spawn_blocking(move || match files {
+                    Some(list) => Loudness::start_files(config, list),
+                    None => {
+                        if is_m3u_file(&config.path) {
+                            let list = resolve_m3u_audio_files(&config.path);
+                            Loudness::start_files(config, list)
+                        } else {
+                            Loudness::start(config)
+                        }
+                    }
+                })
+                .await
+                .unwrap_or_else(|_| {
+                    let (_, rx) = std::sync::mpsc::channel();
+                    (rx, 0)
+                });
+
+                if waxlab_loudness::STOP_LOUDNESS.load(std::sync::atomic::Ordering::SeqCst) {
+                    let _ = tx.send(json!({
+                        "action": "loudnessDone",
+                        "path": path
+                    }));
+                    return;
+                }
+
+                let _ = tx.send(json!({
+                    "action": "loudnessStart",
+                    "files": total
+                }));
+
+                let (async_tx, mut async_rx) = tokio::sync::mpsc::unbounded_channel();
+                std::thread::spawn(move || {
+                    while let Ok(status) = rx.recv() {
+                        if async_tx.send(status).is_err() {
+                            break;
+                        }
+                    }
+                });
+
+                loop {
+                    if waxlab_loudness::STOP_LOUDNESS.load(std::sync::atomic::Ordering::SeqCst) {
+                        break;
+                    }
+                    let status = tokio::select! {
+                        biased;
+                        _ = cancel_rx.changed() => break,
+                        s = async_rx.recv() => match s {
+                            Some(v) => v,
+                            None => break,
+                        }
+                    };
                     let _ = tx.send(json!({
                         "action": "loudnessProgress",
                         "status": status
                     }));
                 }
+
                 let _ = tx.send(json!({
                     "action": "loudnessDone",
                     "path": path
                 }));
             });
         },
-        Action::LoudnessStop => Loudness::stop(),
+        Action::LoudnessStop => {
+            info!("LoudnessStop requested");
+            Loudness::stop();
+            let tx = loudness_cancel_tx();
+            let next = tx.borrow().wrapping_add(1);
+            let _ = tx.send(next);
+        },
 
         Action::ConverterStart { config, files } => {
             use std::sync::atomic::Ordering;
@@ -1728,6 +1807,7 @@ async fn handle_message(text: &str, websocket: &mut WebSocket, context: &mut Soc
                 }
 
                 crate::stems::finish_job_cancel(&job_id);
+                crate::stems::release_cached_session();
                 let cancelled = cancel.load(std::sync::atomic::Ordering::SeqCst);
                 match result {
                     Ok(Ok(stems)) => {
@@ -1770,33 +1850,65 @@ async fn handle_message(text: &str, websocket: &mut WebSocket, context: &mut Soc
 
         Action::AnalyzerStart { config, files } => {
             use std::sync::atomic::Ordering;
+            use crate::analyzer::ANALYZER_STOP;
             ANALYZER_STOP.store(false, Ordering::SeqCst);
 
-            let list = match files {
-                Some(f) => f,
-                None => match config.path.as_ref() {
-                    Some(p) if is_m3u_file(p) => resolve_m3u_audio_files(p),
-                    Some(p) => crate::collect_converter_files(p, config.subfolders),
-                    None => Vec::new(),
-                }
-            };
-            let total = list.len();
-            info!(
-                "AnalyzerStart: files={}, analyze_sim={}, effnet={}, save_genre={}, overwrite_genre={}, dry_run={}",
-                total,
-                config.analyze_similarity,
-                config.use_discogs_effnet,
-                config.save_genre_from_model,
-                config.overwrite_genre,
-                config.dry_run
-            );
             let tx = context.bg_tx.clone();
-            let _ = tx.send(json!({
-                "action": "analyzerStart",
-                "files": total
-            }));
-
             tokio::spawn(async move {
+                let list = match files {
+                    Some(f) => f,
+                    None => {
+                        let cfg_clone = config.clone();
+                        let tx_scan = tx.clone();
+                        if let Some(ref p) = cfg_clone.path {
+                            let _ = tx_scan.send(json!({
+                                "action": "analyzerScanning",
+                                "filesFound": 0,
+                                "currentDir": p.file_name().and_then(|s| s.to_str()).unwrap_or("")
+                            }));
+                        }
+                        tokio::task::spawn_blocking(move || match cfg_clone.path.as_ref() {
+                            Some(p) if is_m3u_file(p) => resolve_m3u_audio_files(p),
+                            Some(p) => crate::collect_converter_files_with_progress(
+                                p,
+                                cfg_clone.subfolders,
+                                &crate::analyzer::ANALYZER_STOP,
+                                |count, dir| {
+                                    let _ = tx_scan.send(json!({
+                                        "action": "analyzerScanning",
+                                        "filesFound": count,
+                                        "currentDir": dir.file_name().and_then(|s| s.to_str()).unwrap_or("")
+                                    }));
+                                },
+                            ),
+                            None => Vec::new(),
+                        })
+                        .await
+                        .unwrap_or_default()
+                    }
+                };
+                if ANALYZER_STOP.load(Ordering::SeqCst) {
+                    let _ = tx.send(json!({
+                        "action": "analyzerDone",
+                        "stopped": true,
+                        "disconnected": false,
+                    }));
+                    return;
+                }
+                let total = list.len();
+                info!(
+                    "AnalyzerStart: files={}, analyze_sim={}, effnet={}, save_genre={}, overwrite_genre={}, dry_run={}",
+                    total,
+                    config.analyze_similarity,
+                    config.use_discogs_effnet,
+                    config.save_genre_from_model,
+                    config.overwrite_genre,
+                    config.dry_run
+                );
+                let _ = tx.send(json!({
+                    "action": "analyzerStart",
+                    "files": total
+                }));
                 // Prevent macOS idle sleep during long batch analysis (400GB+ HDDs)
                 #[cfg(target_os = "macos")]
                 let mut sleep_guard = std::process::Command::new("caffeinate")
@@ -1804,9 +1916,7 @@ async fn handle_message(text: &str, websocket: &mut WebSocket, context: &mut Soc
                     .spawn()
                     .ok();
 
-                let workers = std::thread::available_parallelism()
-                    .map(|n| n.get().clamp(2, 4))
-                    .unwrap_or(4);
+                let workers = 2usize;
                 let mut iter = list.into_iter();
                 let mut set = tokio::task::JoinSet::new();
 
@@ -1821,7 +1931,25 @@ async fn handle_message(text: &str, websocket: &mut WebSocket, context: &mut Soc
                 }
 
                 let mut disconnected = false;
-                while let Some(res) = set.join_next().await {
+                let mut cancel_rx = analyzer_cancel_tx().subscribe();
+                loop {
+                    if ANALYZER_STOP.load(Ordering::SeqCst) {
+                        set.abort_all();
+                        break;
+                    }
+                    let res = tokio::select! {
+                        biased;
+                        _ = cancel_rx.changed() => {
+                            set.abort_all();
+                            break;
+                        }
+                        r = set.join_next() => {
+                            match r {
+                                Some(res) => res,
+                                None => break,
+                            }
+                        }
+                    };
                     if let Ok(status) = res {
                         let _ = tx.send(json!({
                             "action": "analyzerProgress",
@@ -1834,15 +1962,18 @@ async fn handle_message(text: &str, websocket: &mut WebSocket, context: &mut Soc
                             ANALYZER_STOP.store(true, Ordering::SeqCst);
                         }
                     }
-                    if !ANALYZER_STOP.load(Ordering::SeqCst) {
-                        if let Some(file) = iter.next() {
-                            let cfg = config.clone();
-                            set.spawn_blocking(move || crate::analyzer::analyze_file(&file, &cfg));
-                        }
+                    if ANALYZER_STOP.load(Ordering::SeqCst) {
+                        set.abort_all();
+                        break;
+                    }
+                    if let Some(file) = iter.next() {
+                        let cfg = config.clone();
+                        set.spawn_blocking(move || crate::analyzer::analyze_file(&file, &cfg));
                     }
                 }
 
-                if config.analyze_similarity {
+                let was_stopped = ANALYZER_STOP.load(Ordering::SeqCst);
+                if config.analyze_similarity && !was_stopped {
                     let _ = tokio::task::spawn_blocking(crate::similarity::search::rebuild_index).await;
                 }
 
@@ -1852,15 +1983,190 @@ async fn handle_message(text: &str, websocket: &mut WebSocket, context: &mut Soc
                     let _ = child.wait();
                 }
 
+                crate::analyzer::release_skey_session();
+                crate::similarity::effnet::release_effnet_session();
+
                 let _ = tx.send(json!({
                     "action": "analyzerDone",
-                    "stopped": ANALYZER_STOP.load(Ordering::SeqCst),
+                    "stopped": was_stopped,
                     "disconnected": disconnected,
                 }));
             });
         },
         Action::AnalyzerStop => {
-            ANALYZER_STOP.store(true, std::sync::atomic::Ordering::SeqCst);
+            info!("AnalyzerStop requested");
+            crate::analyzer::ANALYZER_STOP.store(true, std::sync::atomic::Ordering::SeqCst);
+            let tx = analyzer_cancel_tx();
+            let next = tx.borrow().wrapping_add(1);
+            let _ = tx.send(next);
+        },
+
+        Action::RepairStart { config, files } => {
+            use std::sync::atomic::Ordering;
+            REPAIR_STOP.store(false, Ordering::SeqCst);
+
+            let fix = !config.dry_run;
+            let ffmpeg = crate::find_ffmpeg();
+            let tx = context.bg_tx.clone();
+
+            tokio::spawn(async move {
+                let list = match files {
+                    Some(f) => f,
+                    None => {
+                        let cfg_clone = config.clone();
+                        let tx_scan = tx.clone();
+                        if let Some(ref p) = cfg_clone.path {
+                            let _ = tx_scan.send(json!({
+                                "action": "repairScanning",
+                                "filesFound": 0,
+                                "currentDir": p.file_name().and_then(|s| s.to_str()).unwrap_or("")
+                            }));
+                        }
+                        tokio::task::spawn_blocking(move || match cfg_clone.path.as_ref() {
+                            Some(p) if is_m3u_file(p) => resolve_m3u_audio_files(p),
+                            Some(p) => crate::collect_converter_files_with_progress(
+                                p,
+                                cfg_clone.subfolders,
+                                &REPAIR_STOP,
+                                |count, dir| {
+                                    let _ = tx_scan.send(json!({
+                                        "action": "repairScanning",
+                                        "filesFound": count,
+                                        "currentDir": dir.file_name().and_then(|s| s.to_str()).unwrap_or("")
+                                    }));
+                                },
+                            ),
+                            None => Vec::new(),
+                        })
+                        .await
+                        .unwrap_or_default()
+                    }
+                };
+                if REPAIR_STOP.load(Ordering::SeqCst) {
+                    let _ = tx.send(json!({
+                        "action": "repairDone",
+                        "stopped": true,
+                        "fixedCount": 0,
+                    }));
+                    return;
+                }
+                let total = list.len();
+                let _ = tx.send(json!({
+                    "action": "repairStart",
+                    "files": total,
+                    "dryRun": config.dry_run,
+                }));
+
+                let workers = 2usize;
+                let mut iter = list.into_iter();
+                let mut set = tokio::task::JoinSet::new();
+
+                for _ in 0..workers {
+                    if REPAIR_STOP.load(Ordering::SeqCst) {
+                        break;
+                    }
+                    if let Some(file) = iter.next() {
+                        let ff = ffmpeg.clone();
+                        set.spawn_blocking(move || {
+                            waxlab_tag::repair::probe_and_repair_file(&file, fix, ff.as_deref().map(Path::new))
+                        });
+                    }
+                }
+
+                let mut fixed_paths: Vec<PathBuf> = Vec::new();
+                let mut cancel_rx = repair_cancel_tx().subscribe();
+                let mut pending_items: Vec<waxlab_tag::repair::RepairFileResult> = Vec::new();
+                let mut pending_ok: usize = 0;
+                let mut sent_ok_samples: usize = 0;
+                let mut last_flush = std::time::Instant::now();
+
+                loop {
+                    if REPAIR_STOP.load(Ordering::SeqCst) {
+                        set.abort_all();
+                        break;
+                    }
+                    let res = tokio::select! {
+                        biased;
+                        _ = cancel_rx.changed() => {
+                            set.abort_all();
+                            break;
+                        }
+                        r = set.join_next() => {
+                            match r {
+                                Some(res) => res,
+                                None => break,
+                            }
+                        }
+                    };
+                    if let Ok(status) = res {
+                        if status.state == "fixed" {
+                            fixed_paths.push(status.path.clone());
+                        }
+                        if status.state == "ok" {
+                            pending_ok += 1;
+                            if sent_ok_samples < 100 {
+                                sent_ok_samples += 1;
+                                pending_items.push(status);
+                            }
+                        } else {
+                            pending_items.push(status);
+                        }
+                    }
+                    if last_flush.elapsed() >= std::time::Duration::from_millis(120) || pending_items.len() >= 40 {
+                        let _ = tx.send(json!({
+                            "action": "repairProgressBatch",
+                            "okDelta": pending_ok,
+                            "items": std::mem::take(&mut pending_items),
+                        }));
+                        pending_ok = 0;
+                        last_flush = std::time::Instant::now();
+                    }
+                    if REPAIR_STOP.load(Ordering::SeqCst) {
+                        set.abort_all();
+                        break;
+                    }
+                    if let Some(file) = iter.next() {
+                        let ff = ffmpeg.clone();
+                        set.spawn_blocking(move || {
+                            waxlab_tag::repair::probe_and_repair_file(&file, fix, ff.as_deref().map(Path::new))
+                        });
+                    }
+                }
+
+                if pending_ok > 0 || !pending_items.is_empty() {
+                    let _ = tx.send(json!({
+                        "action": "repairProgressBatch",
+                        "okDelta": pending_ok,
+                        "items": pending_items,
+                    }));
+                }
+
+                let fixed_count = fixed_paths.len();
+                if !fixed_paths.is_empty() {
+                    let _ = tokio::task::spawn_blocking(move || {
+                        let _ = crate::similarity::db::with_db(|db| {
+                            for p in &fixed_paths {
+                                db.on_track_tags_updated(p);
+                            }
+                            let _ = db.save_atomic();
+                            Ok(())
+                        });
+                    }).await;
+                }
+
+                let _ = tx.send(json!({
+                    "action": "repairDone",
+                    "stopped": REPAIR_STOP.load(Ordering::SeqCst),
+                    "fixedCount": fixed_count,
+                }));
+            });
+        },
+        Action::RepairStop => {
+            info!("RepairStop requested");
+            REPAIR_STOP.store(true, std::sync::atomic::Ordering::SeqCst);
+            let tx = repair_cancel_tx();
+            let next = tx.borrow().wrapping_add(1);
+            let _ = tx.send(next);
         },
 
         Action::SimilarityFind { query } => {
@@ -2041,6 +2347,27 @@ async fn handle_message(text: &str, websocket: &mut WebSocket, context: &mut Soc
                 "ok": true
             })).await.ok();
         },
+        Action::LibraryGetAnalyzedPaths => {
+            let res = tokio::task::spawn_blocking(move || {
+                crate::similarity::db::with_db(|db| Ok(db.list_analyzed_paths()))
+            }).await?;
+            match res {
+                Ok(paths) => {
+                    send_socket(websocket, json!({
+                        "action": "libraryAnalyzedPaths",
+                        "ok": true,
+                        "paths": paths
+                    })).await.ok();
+                }
+                Err(e) => {
+                    send_socket(websocket, json!({
+                        "action": "libraryAnalyzedPaths",
+                        "ok": false,
+                        "error": e.to_string()
+                    })).await.ok();
+                }
+            }
+        },
         Action::LibraryGetTracks { query, only_unanalyzed, limit } => {
             let res = tokio::task::spawn_blocking(move || {
                 crate::similarity::db::with_db(|db| {
@@ -2053,15 +2380,101 @@ async fn handle_message(text: &str, websocket: &mut WebSocket, context: &mut Soc
             }).await?;
             match res {
                 Ok(data) => {
+                    let has_missing_dur = data.tracks.iter().any(|t| t.available && t.duration_sec <= 0.0);
                     send_socket(websocket, json!({
                         "action": "libraryTracksResults",
                         "ok": true,
                         "data": data
                     })).await.ok();
+
+                    static DURATION_BACKFILL_STARTED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+                    if has_missing_dur
+                        && DURATION_BACKFILL_STARTED
+                            .compare_exchange(false, true, std::sync::atomic::Ordering::SeqCst, std::sync::atomic::Ordering::SeqCst)
+                            .is_ok()
+                    {
+                        let tx = context.bg_tx.clone();
+                        tokio::spawn(async move {
+                            let missing = tokio::task::spawn_blocking(|| {
+                                crate::similarity::db::with_db(|db| Ok(db.list_tracks_missing_duration())).unwrap_or_default()
+                            })
+                            .await
+                            .unwrap_or_default();
+
+                            for chunk in missing.chunks(200) {
+                                let chunk_vec = chunk.to_vec();
+                                let resolved = tokio::task::spawn_blocking(move || {
+                                    let workers = std::thread::available_parallelism()
+                                        .map(|n| n.get().clamp(2, 4))
+                                        .unwrap_or(4)
+                                        .min(chunk_vec.len());
+                                    let next_i = std::sync::atomic::AtomicUsize::new(0);
+                                    let out = std::sync::Mutex::new(Vec::<(String, String, String, f32)>::new());
+                                    std::thread::scope(|s| {
+                                        for _ in 0..workers {
+                                            s.spawn(|| loop {
+                                                let i = next_i.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                                                if i >= chunk_vec.len() { break; }
+                                                let (ref fid, ref tid, ref p) = chunk_vec[i];
+                                                if let Some(ms) = waxlab_tag::read_audio_properties(p).duration_ms {
+                                                    let dur = (ms as f32) / 1000.0;
+                                                    if dur > 0.0 {
+                                                        if let Ok(mut g) = out.lock() {
+                                                            g.push((fid.clone(), tid.clone(), p.to_string_lossy().to_string(), dur));
+                                                        }
+                                                    }
+                                                }
+                                            });
+                                        }
+                                    });
+                                    let rows = out.into_inner().unwrap_or_default();
+                                    let db_rows: Vec<(String, String, f32)> = rows.iter().map(|(f, t, _, d)| (f.clone(), t.clone(), *d)).collect();
+                                    let ui_rows: Vec<serde_json::Value> = rows.into_iter().map(|(_, _, p, d)| json!({ "path": p, "durationSec": d })).collect();
+                                    if !db_rows.is_empty() {
+                                        let _ = crate::similarity::db::with_db(|db| {
+                                            db.update_track_durations_batch(&db_rows);
+                                            Ok(())
+                                        });
+                                    }
+                                    ui_rows
+                                })
+                                .await
+                                .unwrap_or_default();
+
+                                if !resolved.is_empty() {
+                                    let _ = tx.send(json!({
+                                        "action": "libraryDurationsUpdated",
+                                        "updates": resolved,
+                                    }));
+                                }
+                            }
+                        });
+                    }
                 },
                 Err(e) => {
                     send_socket(websocket, json!({
                         "action": "libraryTracksResults",
+                        "ok": false,
+                        "error": e.to_string()
+                    })).await.ok();
+                }
+            }
+        },
+        Action::LibraryDashboard => {
+            let res = tokio::task::spawn_blocking(move || {
+                crate::similarity::db::with_db(|db| Ok(db.library_dashboard_stats()))
+            }).await?;
+            match res {
+                Ok(data) => {
+                    send_socket(websocket, json!({
+                        "action": "libraryDashboard",
+                        "ok": true,
+                        "data": data
+                    })).await.ok();
+                }
+                Err(e) => {
+                    send_socket(websocket, json!({
+                        "action": "libraryDashboard",
                         "ok": false,
                         "error": e.to_string()
                     })).await.ok();
@@ -2739,19 +3152,41 @@ async fn handle_message(text: &str, websocket: &mut WebSocket, context: &mut Soc
                 Ok(path)
             });
             send_socket(websocket, match result {
-                Ok(path) => json!({
-                    "action": "streamDownload",
-                    "platform": platform,
-                    "trackId": track_id,
-                    "path": path.to_string_lossy(),
-                    "dir": path.parent().map(|p| p.to_string_lossy().to_string()).unwrap_or_default(),
-                }),
+                Ok(path) => {
+                    let path_str = path.to_string_lossy().to_string();
+                    let plat_str = format!("{platform:?}").to_lowercase();
+                    let tid = track_id.clone();
+                    let p_clone = path_str.clone();
+                    let _ = tokio::task::spawn_blocking(move || {
+                        let _ = crate::similarity::db::with_db(|db| {
+                            db.record_stream_download(&plat_str, &tid, &p_clone);
+                            Ok(())
+                        });
+                    }).await;
+                    json!({
+                        "action": "streamDownload",
+                        "platform": platform,
+                        "trackId": track_id,
+                        "path": path_str,
+                        "dir": path.parent().map(|p| p.to_string_lossy().to_string()).unwrap_or_default(),
+                    })
+                }
                 Err(e) => {
                     let mut err = stream_error(platform, "download", e);
                     err["trackId"] = json!(track_id);
                     err
                 },
             }).await?;
+        },
+        Action::StreamDownloadedKeys => {
+            let keys = tokio::task::spawn_blocking(|| {
+                crate::similarity::db::with_db(|db| Ok(db.list_stream_downloaded_keys()))
+                    .unwrap_or_default()
+            }).await.unwrap_or_default();
+            send_socket(websocket, json!({
+                "action": "streamDownloadedKeys",
+                "keys": keys,
+            })).await?;
         },
         Action::TrackCuesLoad { path } => {
             let tx = context.bg_tx.clone();
@@ -3493,7 +3928,23 @@ async fn handle_message(text: &str, websocket: &mut WebSocket, context: &mut Soc
         },
         // Save changes
         Action::TagEditorSave { changes } => {
-            let _tag = changes.commit()?;
+            let path = changes.path.clone();
+            let tag = changes.commit()?;
+            let qt_file = QuickTagFile::from_tag(&path, &tag).ok();
+            let p_sync = path.clone();
+            let _ = tokio::task::spawn_blocking(move || {
+                let _ = crate::similarity::db::with_db(|db| {
+                    db.on_track_tags_updated(&p_sync);
+                    Ok(())
+                });
+            }).await;
+            if let Some(file) = qt_file {
+                send_socket(websocket, json!({
+                    "action": "trackMetadataUpdated",
+                    "path": &path,
+                    "file": file
+                })).await.ok();
+            }
             send_socket(websocket, json!({
                 "action": "tagEditorSave"
             })).await.ok();

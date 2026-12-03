@@ -140,6 +140,9 @@ impl SimilarityDb {
                 bpm REAL,
                 key_str TEXT,
                 energy REAL,
+                mood TEXT NOT NULL DEFAULT '',
+                comments TEXT NOT NULL DEFAULT '',
+                rating INTEGER NOT NULL DEFAULT 0,
                 created_at INTEGER NOT NULL,
                 updated_at INTEGER NOT NULL
             );
@@ -256,6 +259,14 @@ impl SimilarityDb {
                 FOREIGN KEY(playlist_id) REFERENCES playlist_nodes(node_id) ON DELETE CASCADE
             );
 
+            CREATE TABLE IF NOT EXISTS stream_downloads (
+                stream_key TEXT PRIMARY KEY,
+                platform TEXT NOT NULL,
+                track_id TEXT NOT NULL,
+                file_path TEXT NOT NULL DEFAULT '',
+                downloaded_at INTEGER NOT NULL
+            );
+
             CREATE INDEX IF NOT EXISTS idx_playlist_nodes_parent ON playlist_nodes(parent_id, sort_order);
             CREATE INDEX IF NOT EXISTS idx_playlist_items_pl ON playlist_items(playlist_id, position);
             CREATE INDEX IF NOT EXISTS idx_playlist_items_path ON playlist_items(root_id, rel_path);
@@ -268,6 +279,9 @@ impl SimilarityDb {
             "ALTER TABLE tracks ADD COLUMN effnet_styles_json TEXT NOT NULL DEFAULT ''",
             [],
         );
+        let _ = conn.execute("ALTER TABLE tracks ADD COLUMN mood TEXT NOT NULL DEFAULT ''", []);
+        let _ = conn.execute("ALTER TABLE tracks ADD COLUMN comments TEXT NOT NULL DEFAULT ''", []);
+        let _ = conn.execute("ALTER TABLE tracks ADD COLUMN rating INTEGER NOT NULL DEFAULT 0", []);
 
         let detected_roots = super::roots::detect_known_roots(None);
         let mut root_mounts = HashMap::new();
@@ -1310,7 +1324,8 @@ impl SimilarityDb {
         }
     }
 
-    /// Sync track metadata (BPM, Key, Genre, Artist, Title) when edited via Quick Tag or Auto Tag.
+    /// Sync all track metadata (Artist, Title, Album, Genre, Year, BPM, Key, Mood, Comments, Rating, Duration)
+    /// when edited via Quick Tag, Tag Editor, or Auto Tag.
     pub fn on_track_tags_updated(&mut self, path: &Path) {
         let p_str = path.to_string_lossy().to_string();
         let _ = self.conn.execute("DELETE FROM qt_cache WHERE path = ?1", params![p_str]);
@@ -1318,13 +1333,125 @@ impl SimilarityDb {
             return;
         };
         let (size, mtime) = super::identity::get_file_stat(path);
-        let meta = super::identity::read_track_metadata(path, 0.0);
-        self.update_track_metadata(&tid, &meta, None);
+        let duration_sec = waxlab_tag::read_audio_properties(path)
+            .duration_ms
+            .map(|ms| (ms as f32) / 1000.0)
+            .unwrap_or(0.0);
+        let meta = super::identity::read_track_metadata(path, duration_sec);
+
+        let mut rating_i64: i64 = 0;
+        let mut mood = String::new();
+        let mut comments = String::new();
+        if let Ok(tag_file) = waxlab_tag::Tag::load_file(path, true) {
+            let t = tag_file.tag();
+            rating_i64 = t.get_rating().unwrap_or(0) as i64;
+            mood = t
+                .get_field(waxlab_tag::Field::Mood)
+                .and_then(|v| v.into_iter().find(|s| !s.trim().is_empty()))
+                .map(|s| s.replace('\0', "").trim().to_string())
+                .unwrap_or_default();
+            for key in ["COMM", "COMMENT", "©cmt", "COMMENTS"] {
+                if let Some(vals) = t.get_raw(key) {
+                    let cleaned: Vec<String> = vals
+                        .into_iter()
+                        .map(|s| s.replace('\0', "").trim().to_string())
+                        .filter(|s| !s.is_empty())
+                        .collect();
+                    if !cleaned.is_empty() {
+                        comments = cleaned.join(", ");
+                        break;
+                    }
+                }
+            }
+        }
+
+        let _ = self.conn.execute(
+            "UPDATE tracks SET
+                artist = ?1,
+                title = CASE WHEN ?2 != '' THEN ?2 ELSE title END,
+                album = ?3,
+                genre = ?4,
+                year = ?5,
+                bpm = ?6,
+                key_str = ?7,
+                duration_sec = CASE WHEN ?8 > 0 THEN ?8 ELSE duration_sec END,
+                mood = ?9,
+                comments = ?10,
+                rating = ?11,
+                updated_at = ?12
+             WHERE track_id = ?13",
+            params![
+                &meta.artist,
+                &meta.title,
+                &meta.album,
+                &meta.genre,
+                meta.year,
+                meta.bpm,
+                &meta.key,
+                duration_sec,
+                &mood,
+                &comments,
+                rating_i64,
+                now_ts(),
+                &tid,
+            ],
+        );
+
         let (root_id, rel_path) = self.decompose_readonly(path);
         let _ = self.conn.execute(
-            "UPDATE audio_files SET file_size = ?1, mtime_sec = ?2, last_verified_at = ?3 WHERE root_id = ?4 AND rel_path = ?5",
-            params![size as i64, mtime, now_ts(), root_id, rel_path],
+            "UPDATE audio_files
+             SET file_size = ?1, mtime_sec = ?2, last_verified_at = ?3,
+                 duration_sec = CASE WHEN ?4 > 0 THEN ?4 ELSE duration_sec END
+             WHERE root_id = ?5 AND rel_path = ?6",
+            params![size as i64, mtime, now_ts(), duration_sec, root_id, rel_path],
         );
+    }
+
+    pub fn list_tracks_missing_duration(&self) -> Vec<(String, String, PathBuf)> {
+        let mut out = Vec::new();
+        if let Ok(mut stmt) = self.conn.prepare(
+            "SELECT af.file_id, af.track_id, af.root_id, af.rel_path, af.filename
+             FROM audio_files af
+             JOIN tracks t ON t.track_id = af.track_id
+             WHERE af.availability_status = 'available' AND (af.duration_sec <= 0 OR t.duration_sec <= 0)",
+        ) {
+            if let Ok(rows) = stmt.query_map([], |r| {
+                Ok((
+                    r.get::<_, String>(0)?,
+                    r.get::<_, String>(1)?,
+                    r.get::<_, String>(2)?,
+                    r.get::<_, String>(3)?,
+                    r.get::<_, String>(4)?,
+                ))
+            }) {
+                for (fid, tid, root_id, rel_path, filename) in rows.flatten() {
+                    let p_str = self.resolve_file_path_str(&root_id, &rel_path, &filename);
+                    out.push((fid, tid, PathBuf::from(p_str)));
+                }
+            }
+        }
+        out
+    }
+
+    pub fn update_track_durations_batch(&mut self, updates: &[(String, String, f32)]) {
+        if updates.is_empty() {
+            return;
+        }
+        let in_tx = self.conn.execute_batch("BEGIN IMMEDIATE").is_ok();
+        for (fid, tid, dur) in updates {
+            if *dur <= 0.0 {
+                continue;
+            }
+            if let Ok(mut stmt) = self.conn.prepare_cached("UPDATE audio_files SET duration_sec = ?1 WHERE file_id = ?2") {
+                let _ = stmt.execute(params![*dur, fid]);
+            }
+            if let Ok(mut stmt) = self.conn.prepare_cached("UPDATE tracks SET duration_sec = ?1 WHERE track_id = ?2") {
+                let _ = stmt.execute(params![*dur, tid]);
+            }
+        }
+        if in_tx {
+            let _ = self.conn.execute_batch("COMMIT");
+        }
     }
 
     pub fn count_missing_files(&self) -> usize {
@@ -2026,10 +2153,16 @@ pub struct LibraryTrackItem {
     pub filename: String,
     pub artist: String,
     pub title: String,
+    pub album: String,
     pub genre: String,
+    pub year: Option<i32>,
     pub bpm: Option<f32>,
     pub key: Option<String>,
     pub energy: Option<f32>,
+    pub mood: String,
+    pub comments: String,
+    pub rating: Option<u8>,
+    pub file_size: u64,
     pub duration_sec: f32,
     pub analyzed: bool,
     pub available: bool,
@@ -2041,6 +2174,37 @@ pub struct LibraryTracksResponse {
     pub tracks: Vec<LibraryTrackItem>,
     pub total_count: usize,
     pub analyzed_count: usize,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LibraryStatBucket {
+    pub label: String,
+    pub count: usize,
+    pub percent: f32,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LibraryDashboardStats {
+    pub total_tracks: usize,
+    pub available_count: usize,
+    pub missing_count: usize,
+    pub analyzed_count: usize,
+    pub total_size_bytes: u64,
+    pub total_duration_sec: f64,
+    pub missing_genre_count: usize,
+    pub missing_bpm_count: usize,
+    pub missing_key_count: usize,
+    pub duplicate_hash_count: usize,
+    pub lossless_count: usize,
+    pub mp3_count: usize,
+    pub aac_count: usize,
+    pub other_format_count: usize,
+    pub formats: Vec<LibraryStatBucket>,
+    pub genres: Vec<LibraryStatBucket>,
+    pub bpm_buckets: Vec<LibraryStatBucket>,
+    pub top_keys: Vec<LibraryStatBucket>,
 }
 
 fn is_audio_ext(ext: &str) -> bool {
@@ -2084,6 +2248,185 @@ impl SimilarityDb {
             }
         }
         existing
+    }
+
+    pub fn library_dashboard_stats(&self) -> LibraryDashboardStats {
+        let mut total_tracks = 0usize;
+        let mut available_count = 0usize;
+        let mut missing_count = 0usize;
+        let mut analyzed_count = 0usize;
+        let mut total_size_bytes = 0u64;
+        let mut total_duration_sec = 0f64;
+        let mut missing_genre_count = 0usize;
+        let mut missing_bpm_count = 0usize;
+        let mut missing_key_count = 0usize;
+        let mut lossless_count = 0usize;
+        let mut mp3_count = 0usize;
+        let mut aac_count = 0usize;
+        let mut other_format_count = 0usize;
+
+        let mut ext_counts: HashMap<String, usize> = HashMap::new();
+        let mut genre_counts: HashMap<String, usize> = HashMap::new();
+        let mut key_counts: HashMap<String, usize> = HashMap::new();
+        let mut hash_counts: HashMap<String, usize> = HashMap::new();
+        let mut bpm_lt100 = 0usize;
+        let mut bpm_100_118 = 0usize;
+        let mut bpm_118_126 = 0usize;
+        let mut bpm_126_135 = 0usize;
+        let mut bpm_gt135 = 0usize;
+        let mut bpm_none = 0usize;
+
+        if let Ok(mut stmt) = self.conn.prepare_cached(
+            "SELECT t.genre, t.bpm, t.key_str, af.extension, af.file_size, af.duration_sec, t.duration_sec, af.fast_hash, af.availability_status,
+                    CASE WHEN EXISTS(SELECT 1 FROM audio_analyses aa WHERE aa.track_id = t.track_id AND aa.status = 'completed') THEN 1 ELSE 0 END AS analyzed
+             FROM audio_files af
+             JOIN tracks t ON t.track_id = af.track_id"
+        ) {
+            if let Ok(rows) = stmt.query_map([], |r| {
+                Ok((
+                    r.get::<_, String>(0).unwrap_or_default(),
+                    r.get::<_, Option<f32>>(1).ok().flatten(),
+                    r.get::<_, Option<String>>(2).ok().flatten(),
+                    r.get::<_, String>(3).unwrap_or_default(),
+                    r.get::<_, i64>(4).unwrap_or(0).max(0) as u64,
+                    r.get::<_, f64>(5).unwrap_or(0.0),
+                    r.get::<_, f64>(6).unwrap_or(0.0),
+                    r.get::<_, String>(7).unwrap_or_default(),
+                    r.get::<_, String>(8).unwrap_or_default(),
+                    r.get::<_, i64>(9).unwrap_or(0) > 0,
+                ))
+            }) {
+                for (genre, bpm, key_str, ext, fsize, af_dur, t_dur, fhash, status, analyzed) in rows.flatten() {
+                    total_tracks += 1;
+                    if status == "available" {
+                        available_count += 1;
+                    } else {
+                        missing_count += 1;
+                    }
+                    if analyzed {
+                        analyzed_count += 1;
+                    }
+                    total_size_bytes = total_size_bytes.saturating_add(fsize);
+                    let dur = if af_dur > 0.0 { af_dur } else { t_dur.max(0.0) };
+                    total_duration_sec += dur;
+
+                    if !fhash.is_empty() {
+                        *hash_counts.entry(fhash).or_insert(0) += 1;
+                    }
+
+                    let ext_lc = ext.trim().to_ascii_lowercase();
+                    if !ext_lc.is_empty() {
+                        *ext_counts.entry(ext_lc.to_uppercase()).or_insert(0) += 1;
+                    }
+                    match ext_lc.as_str() {
+                        "flac" | "wav" | "aiff" | "aif" | "alac" => lossless_count += 1,
+                        "mp3" => mp3_count += 1,
+                        "m4a" | "aac" | "mp4" => aac_count += 1,
+                        _ => other_format_count += 1,
+                    }
+
+                    let g_trimmed = genre.trim();
+                    if g_trimmed.is_empty() {
+                        missing_genre_count += 1;
+                    } else {
+                        for part in g_trimmed.split(',').map(|s| s.trim()).filter(|s| !s.is_empty()) {
+                            *genre_counts.entry(part.to_string()).or_insert(0) += 1;
+                        }
+                    }
+
+                    match bpm {
+                        Some(b) if b > 0.0 => {
+                            if b < 100.0 { bpm_lt100 += 1; }
+                            else if b < 118.0 { bpm_100_118 += 1; }
+                            else if b < 126.0 { bpm_118_126 += 1; }
+                            else if b <= 135.0 { bpm_126_135 += 1; }
+                            else { bpm_gt135 += 1; }
+                        }
+                        _ => {
+                            missing_bpm_count += 1;
+                            bpm_none += 1;
+                        }
+                    }
+
+                    match key_str {
+                        Some(ref k) if !k.trim().is_empty() => {
+                            *key_counts.entry(k.trim().to_string()).or_insert(0) += 1;
+                        }
+                        _ => {
+                            missing_key_count += 1;
+                        }
+                    }
+                }
+            }
+        }
+
+        let duplicate_hash_count = hash_counts.values().filter(|&&c| c > 1).map(|&c| c - 1).sum();
+        let pct = |c: usize, denom: usize| -> f32 {
+            if denom == 0 { 0.0 } else { ((c as f32) * 1000.0 / (denom as f32)).round() / 10.0 }
+        };
+
+        let mut ext_vec: Vec<(String, usize)> = ext_counts.into_iter().collect();
+        ext_vec.sort_by(|a, b| b.1.cmp(&a.1).then_with(|| a.0.cmp(&b.0)));
+        let formats = ext_vec.into_iter().take(6).map(|(label, count)| LibraryStatBucket {
+            label,
+            count,
+            percent: pct(count, total_tracks),
+        }).collect();
+
+        let genre_total: usize = genre_counts.values().sum();
+        let mut genre_vec: Vec<(String, usize)> = genre_counts.into_iter().collect();
+        genre_vec.sort_by(|a, b| b.1.cmp(&a.1).then_with(|| a.0.cmp(&b.0)));
+        let mut genres: Vec<LibraryStatBucket> = genre_vec.iter().take(7).map(|(label, count)| LibraryStatBucket {
+            label: label.clone(),
+            count: *count,
+            percent: pct(*count, genre_total.max(1)),
+        }).collect();
+        if genre_vec.len() > 7 {
+            let other_count: usize = genre_vec.iter().skip(7).map(|(_, c)| *c).sum();
+            genres.push(LibraryStatBucket {
+                label: "Outros".to_string(),
+                count: other_count,
+                percent: pct(other_count, genre_total.max(1)),
+            });
+        }
+
+        let bpm_buckets = vec![
+            LibraryStatBucket { label: "< 100".to_string(), count: bpm_lt100, percent: pct(bpm_lt100, total_tracks) },
+            LibraryStatBucket { label: "100–117".to_string(), count: bpm_100_118, percent: pct(bpm_100_118, total_tracks) },
+            LibraryStatBucket { label: "118–125".to_string(), count: bpm_118_126, percent: pct(bpm_118_126, total_tracks) },
+            LibraryStatBucket { label: "126–135".to_string(), count: bpm_126_135, percent: pct(bpm_126_135, total_tracks) },
+            LibraryStatBucket { label: "> 135".to_string(), count: bpm_gt135, percent: pct(bpm_gt135, total_tracks) },
+            LibraryStatBucket { label: "Sem BPM".to_string(), count: bpm_none, percent: pct(bpm_none, total_tracks) },
+        ];
+
+        let mut key_vec: Vec<(String, usize)> = key_counts.into_iter().collect();
+        key_vec.sort_by(|a, b| b.1.cmp(&a.1).then_with(|| a.0.cmp(&b.0)));
+        let top_keys = key_vec.into_iter().take(6).map(|(label, count)| LibraryStatBucket {
+            label,
+            count,
+            percent: pct(count, total_tracks),
+        }).collect();
+
+        LibraryDashboardStats {
+            total_tracks,
+            available_count,
+            missing_count,
+            analyzed_count,
+            total_size_bytes,
+            total_duration_sec,
+            missing_genre_count,
+            missing_bpm_count,
+            missing_key_count,
+            duplicate_hash_count,
+            lossless_count,
+            mp3_count,
+            aac_count,
+            other_format_count,
+            formats,
+            genres,
+            bpm_buckets,
+            top_keys,
+        }
     }
 
     pub fn insert_library_batch(&mut self, items: &[ScannedTrackInput]) -> usize {
@@ -2130,7 +2473,8 @@ impl SimilarityDb {
         let q_lower = query.trim().to_lowercase();
         let Ok(mut stmt) = self.conn.prepare(
             "SELECT t.track_id, af.root_id, af.rel_path, af.filename,
-                    t.artist, t.title, t.genre, t.bpm, t.key_str, t.energy, t.duration_sec,
+                    t.artist, t.title, t.album, t.genre, t.year, t.bpm, t.key_str, t.energy,
+                    t.mood, t.comments, t.rating, af.file_size, t.duration_sec,
                     EXISTS(SELECT 1 FROM audio_analyses aa WHERE aa.track_id = t.track_id AND aa.status = 'completed') AS is_analyzed
              FROM tracks t
              JOIN audio_files af ON af.track_id = t.track_id
@@ -2150,18 +2494,25 @@ impl SimilarityDb {
             let path = resolved_opt
                 .map(|p| p.to_string_lossy().to_string())
                 .unwrap_or_else(|| self.resolve_file_path_str(&root_id, &rel_path, &filename));
+            let rating_raw: i64 = r.get(14).unwrap_or(0);
             Ok(LibraryTrackItem {
                 track_id: tid,
                 path,
                 filename,
                 artist: r.get(4)?,
                 title: r.get(5)?,
-                genre: r.get(6)?,
-                bpm: r.get(7)?,
-                key: r.get(8)?,
-                energy: r.get(9)?,
-                duration_sec: r.get(10)?,
-                analyzed: r.get::<_, i64>(11).unwrap_or(0) > 0,
+                album: r.get(6).unwrap_or_default(),
+                genre: r.get(7)?,
+                year: r.get(8).ok().flatten(),
+                bpm: r.get(9)?,
+                key: r.get(10)?,
+                energy: r.get(11)?,
+                mood: r.get(12).unwrap_or_default(),
+                comments: r.get(13).unwrap_or_default(),
+                rating: if rating_raw > 0 { Some(rating_raw as u8) } else { None },
+                file_size: r.get::<_, i64>(15).unwrap_or(0).max(0) as u64,
+                duration_sec: r.get(16)?,
+                analyzed: r.get::<_, i64>(17).unwrap_or(0) > 0,
                 available,
             })
         }) else {
@@ -2203,6 +2554,47 @@ impl SimilarityDb {
             total_count,
             analyzed_count,
         }
+    }
+
+    pub fn list_analyzed_paths(&self) -> Vec<String> {
+        let Ok(mut stmt) = self.conn.prepare(
+            "SELECT af.real_path
+             FROM audio_files af
+             WHERE af.file_status = 'available'
+               AND EXISTS(SELECT 1 FROM audio_analyses aa WHERE aa.track_id = af.track_id AND aa.status = 'completed')"
+        ) else {
+            return Vec::new();
+        };
+        let Ok(rows) = stmt.query_map([], |r| r.get::<_, String>(0)) else {
+            return Vec::new();
+        };
+        rows.flatten().collect()
+    }
+
+    pub fn record_stream_download(&self, platform: &str, track_id: &str, file_path: &str) {
+        let key = format!("{platform}:{track_id}");
+        let now = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_secs() as i64)
+            .unwrap_or(0);
+        let _ = self.conn.execute(
+            "INSERT INTO stream_downloads (stream_key, platform, track_id, file_path, downloaded_at)
+             VALUES (?1, ?2, ?3, ?4, ?5)
+             ON CONFLICT(stream_key) DO UPDATE SET
+                file_path = excluded.file_path,
+                downloaded_at = excluded.downloaded_at",
+            rusqlite::params![key, platform, track_id, file_path, now],
+        );
+    }
+
+    pub fn list_stream_downloaded_keys(&self) -> Vec<String> {
+        let Ok(mut stmt) = self.conn.prepare("SELECT stream_key FROM stream_downloads") else {
+            return Vec::new();
+        };
+        let Ok(rows) = stmt.query_map([], |r| r.get::<_, String>(0)) else {
+            return Vec::new();
+        };
+        rows.flatten().collect()
     }
 
     pub fn scan_library_roots(&mut self, roots: &[String]) -> usize {
@@ -2303,10 +2695,15 @@ impl SimilarityDb {
             title: String,
             album: String,
             genre: String,
+            year: Option<i32>,
             bpm: Option<f32>,
             key: Option<String>,
+            mood: String,
+            comments: String,
+            rating: i64,
             file_size: u64,
             mtime_sec: i64,
+            duration_sec: f32,
             fast_hash: String,
             filename: String,
         }
@@ -2345,8 +2742,12 @@ impl SimilarityDb {
                             let mut title = p.file_stem().and_then(|s| s.to_str()).unwrap_or("").to_string();
                             let mut album = String::new();
                             let mut genre = String::new();
+                            let mut year: Option<i32> = None;
                             let mut bpm: Option<f32> = None;
                             let mut key: Option<String> = None;
+                            let mut mood = String::new();
+                            let mut comments = String::new();
+                            let mut rating: i64 = 0;
 
                             if let Ok(tag_file) = Tag::load_file(p, true) {
                                 let t = tag_file.tag();
@@ -2367,6 +2768,11 @@ impl SimilarityDb {
                                 if let Some(g) = first(Field::Genre) {
                                     genre = g;
                                 }
+                                if let Some(d) = t.get_date() {
+                                    if d.year > 0 {
+                                        year = Some(d.year);
+                                    }
+                                }
                                 if let Some(b_str) = first(Field::BPM) {
                                     if let Ok(b) = b_str.parse::<f32>() {
                                         if b > 0.0 {
@@ -2377,9 +2783,30 @@ impl SimilarityDb {
                                 if let Some(ks) = first(Field::Key) {
                                     key = Some(ks);
                                 }
+                                if let Some(m) = first(Field::Mood) {
+                                    mood = m;
+                                }
+                                rating = t.get_rating().unwrap_or(0) as i64;
+                                for ckey in ["COMM", "COMMENT", "©cmt", "COMMENTS"] {
+                                    if let Some(vals) = t.get_raw(ckey) {
+                                        let cleaned: Vec<String> = vals
+                                            .into_iter()
+                                            .map(|s| s.replace('\0', "").trim().to_string())
+                                            .filter(|s| !s.is_empty())
+                                            .collect();
+                                        if !cleaned.is_empty() {
+                                            comments = cleaned.join(", ");
+                                            break;
+                                        }
+                                    }
+                                }
                             }
 
                             let (file_size, mtime_sec) = super::identity::get_file_stat(p);
+                            let duration_sec = waxlab_tag::read_audio_properties(p)
+                                .duration_ms
+                                .map(|ms| (ms as f32) / 1000.0)
+                                .unwrap_or(0.0);
                             let fast_hash = super::identity::compute_partial_fast_hash(p, file_size).unwrap_or_default();
                             let filename = p.file_name().and_then(|s| s.to_str()).unwrap_or("").to_string();
 
@@ -2394,10 +2821,15 @@ impl SimilarityDb {
                                     title,
                                     album,
                                     genre,
+                                    year,
                                     bpm,
                                     key,
+                                    mood,
+                                    comments,
+                                    rating,
                                     file_size,
                                     mtime_sec,
+                                    duration_sec,
                                     fast_hash,
                                     filename,
                                 });
@@ -2414,7 +2846,6 @@ impl SimilarityDb {
 
             let in_tx = self.conn.execute_batch("BEGIN IMMEDIATE").is_ok();
             let now = now_ts();
-            let duration_sec = 0.0f32;
             let mut last_meta: Option<(usize, String, String)> = None;
 
             for row in rows {
@@ -2426,16 +2857,16 @@ impl SimilarityDb {
                 let file_id = Uuid::new_v4().to_string();
 
                 if let Ok(mut stmt) = self.conn.prepare_cached(
-                    "INSERT INTO tracks (track_id, artist, title, album, genre, duration_sec, bpm, key_str, created_at, updated_at)
-                     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?9)",
+                    "INSERT INTO tracks (track_id, artist, title, album, genre, year, duration_sec, bpm, key_str, mood, comments, rating, created_at, updated_at)
+                     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?13)",
                 ) {
-                    let _ = stmt.execute(params![track_id, row.artist, row.title, row.album, row.genre, duration_sec, row.bpm, row.key, now]);
+                    let _ = stmt.execute(params![track_id, row.artist, row.title, row.album, row.genre, row.year, row.duration_sec, row.bpm, row.key, row.mood, row.comments, row.rating, now]);
                 }
                 if let Ok(mut stmt) = self.conn.prepare_cached(
                     "INSERT INTO audio_files (file_id, track_id, root_id, rel_path, filename, extension, file_size, mtime_sec, duration_sec, fast_hash, availability_status, last_verified_at)
                      VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, 'available', ?11)",
                 ) {
-                    let _ = stmt.execute(params![file_id, track_id, root_id, rel_path, row.filename, row.ext, row.file_size as i64, row.mtime_sec, duration_sec, row.fast_hash, now]);
+                    let _ = stmt.execute(params![file_id, track_id, root_id, rel_path, row.filename, row.ext, row.file_size as i64, row.mtime_sec, row.duration_sec, row.fast_hash, now]);
                 }
                 added += 1;
                 let cur_dir = row.p.parent().map(|d| d.to_string_lossy().to_string()).unwrap_or_else(|| row.root_str.clone());
@@ -2485,6 +2916,9 @@ mod tests {
                 bpm REAL,
                 key_str TEXT,
                 energy REAL,
+                mood TEXT NOT NULL DEFAULT '',
+                comments TEXT NOT NULL DEFAULT '',
+                rating INTEGER NOT NULL DEFAULT 0,
                 created_at INTEGER NOT NULL,
                 updated_at INTEGER NOT NULL
             );
@@ -2587,6 +3021,14 @@ mod tests {
                 position INTEGER NOT NULL,
                 PRIMARY KEY (playlist_id, track_id),
                 FOREIGN KEY(playlist_id) REFERENCES playlist_nodes(node_id) ON DELETE CASCADE
+            );
+
+            CREATE TABLE IF NOT EXISTS stream_downloads (
+                stream_key TEXT PRIMARY KEY,
+                platform TEXT NOT NULL,
+                track_id TEXT NOT NULL,
+                file_path TEXT NOT NULL DEFAULT '',
+                downloaded_at INTEGER NOT NULL
             );
 
             CREATE INDEX IF NOT EXISTS idx_playlist_nodes_parent ON playlist_nodes(parent_id, sort_order);

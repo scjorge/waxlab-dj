@@ -23,6 +23,8 @@ pub mod mp4;
 #[cfg(feature = "tag")]
 pub mod vorbis;
 #[cfg(feature = "tag")]
+pub mod repair;
+#[cfg(feature = "tag")]
 pub mod serato;
 #[cfg(feature = "tag")]
 mod wav;
@@ -596,9 +598,12 @@ pub fn read_audio_properties(path: impl AsRef<Path>) -> AudioProperties {
         .and_then(|m| m.modified().ok())
         .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
         .map(|d| d.as_secs());
+    let opts = lofty::config::ParseOptions::new()
+        .read_tags(false)
+        .parsing_mode(lofty::config::ParsingMode::Relaxed);
     let tagged = lofty::probe::Probe::open(path.as_ref())
         .ok()
-        .and_then(|p| p.read().ok());
+        .and_then(|p| p.options(opts).read().ok());
     let Some(tagged) = tagged else {
         return AudioProperties { file_size, modified_at, ..Default::default() };
     };

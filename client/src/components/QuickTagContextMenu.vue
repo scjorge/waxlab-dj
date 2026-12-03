@@ -2,6 +2,26 @@
     <q-menu touch-position context-menu class='no-menu-shadow'>
         <q-list>
 
+            <!-- Play / Pause -->
+            <q-item dense :clickable='!isMulti' :disable='isMulti' v-close-popup @click='!isMulti && togglePlay()'>
+                <q-item-section avatar>
+                    <q-icon :name='isPlaying ? "mdi-pause" : "mdi-play"'></q-icon>
+                </q-item-section>
+                <q-item-section>
+                    {{ isPlaying ? t('player.pause') : t('player.play') }}
+                </q-item-section>
+            </q-item>
+
+            <!-- Edit tags -->
+            <q-item dense :clickable='!isMulti' :disable='isMulti' v-close-popup @click='!isMulti && emit("edit-tags")'>
+                <q-item-section avatar>
+                    <q-icon name='mdi-pencil'></q-icon>
+                </q-item-section>
+                <q-item-section>
+                    {{ t('qt.ctx.editTags') }}
+                </q-item-section>
+            </q-item>
+
             <!-- Tools submenu -->
             <q-item dense clickable>
                 <q-item-section avatar>
@@ -46,19 +66,37 @@
                             </q-item-section>
                             <q-item-section>{{ t('nav.analyzer') }}</q-item-section>
                         </q-item>
+                        <q-item dense clickable v-close-popup='2' @click='emit("repair")'>
+                            <q-item-section avatar>
+                                <q-icon name='mdi-wrench-check'></q-icon>
+                            </q-item-section>
+                            <q-item-section>{{ t('nav.repair') }}</q-item-section>
+                        </q-item>
                     </q-list>
                 </q-menu>
             </q-item>
 
-            <!-- Edit tags -->
-            <q-item dense :clickable='!isMulti' :disable='isMulti' v-close-popup @click='!isMulti && emit("edit-tags")'>
+            <!-- View spectrogram -->
+            <q-item dense :clickable='!isMulti' :disable='isMulti' v-close-popup @click='!isMulti && emit("spectrogram")'>
                 <q-item-section avatar>
-                    <q-icon name='mdi-pencil'></q-icon>
+                    <q-icon name='mdi-waveform'></q-icon>
                 </q-item-section>
                 <q-item-section>
-                    {{ t('qt.ctx.editTags') }}
+                    {{ t('qt.ctx.spectrogram') }}
                 </q-item-section>
             </q-item>
+
+            <!-- Open in Edit -->
+            <q-item dense :clickable='!isMulti && !!$1t.editProjectId.value' :disable='isMulti || !$1t.editProjectId.value' v-close-popup @click='!isMulti && $1t.editProjectId.value && openInEdit()'>
+                <q-item-section avatar>
+                    <q-icon name='mdi-content-cut'></q-icon>
+                </q-item-section>
+                <q-item-section>
+                    {{ t('qt.ctx.openEdit') }}
+                </q-item-section>
+            </q-item>
+
+            <q-separator />
 
             <!-- Add to Playlist submenu -->
             <q-item dense clickable>
@@ -74,25 +112,7 @@
                 <PlaylistAddMenu menu-class="no-menu-shadow" @select="(pid) => $1t.playlists.addTracks(pid, targetPaths)" />
             </q-item>
 
-            <!-- Open in Edit -->
-            <q-item dense :clickable='!isMulti && !!$1t.editProjectId.value' :disable='isMulti || !$1t.editProjectId.value' v-close-popup @click='!isMulti && $1t.editProjectId.value && openInEdit()'>
-                <q-item-section avatar>
-                    <q-icon name='mdi-content-cut'></q-icon>
-                </q-item-section>
-                <q-item-section>
-                    {{ t('qt.ctx.openEdit') }}
-                </q-item-section>
-            </q-item>
-
-            <!-- View spectrogram -->
-            <q-item dense :clickable='!isMulti' :disable='isMulti' v-close-popup @click='!isMulti && emit("spectrogram")'>
-                <q-item-section avatar>
-                    <q-icon name='mdi-waveform'></q-icon>
-                </q-item-section>
-                <q-item-section>
-                    {{ t('qt.ctx.spectrogram') }}
-                </q-item-section>
-            </q-item>
+            <q-separator />
 
             <!-- Show similar tracks -->
             <q-item dense :clickable='!isMulti' :disable='isMulti' v-close-popup @click='!isMulti && emit("similar")'>
@@ -130,6 +150,8 @@
                 </q-item-section>
             </q-item>
 
+            <q-separator />
+
             <!-- Open file location -->
             <q-item dense :clickable='!isMulti' :disable='isMulti' v-close-popup @click='!isMulti && openLocation()'>
                 <q-item-section avatar>
@@ -139,7 +161,6 @@
                     {{ t('qt.ctx.reveal') }}
                 </q-item-section>
             </q-item>
-
 
         </q-list>
     </q-menu>
@@ -155,7 +176,7 @@ import { addTracksToDiscoverySeeds, DiscoveryTrackSummary, setDiscoveryJourneyTr
 import { explorerState } from '../scripts/explorer';
 import PlaylistAddMenu from './PlaylistAddMenu.vue';
 
-const emit = defineEmits(['manual-tag', 'auto-rename', 'loudness', 'convert', 'analyzer', 'edit-tags', 'spectrogram', 'similar']);
+const emit = defineEmits(['manual-tag', 'auto-rename', 'loudness', 'convert', 'analyzer', 'repair', 'edit-tags', 'spectrogram', 'similar']);
 const props = defineProps({
     path: { type: String, required: true }
 });
@@ -171,6 +192,22 @@ const targetPaths = computed(() => {
     return [path.value];
 });
 const isMulti = computed(() => targetPaths.value.length > 1);
+const isPlaying = computed(() => $1t.player.value.playing && $1t.player.value.path === path.value);
+
+function togglePlay() {
+    const tr = $1t.quickTag.value.tracks.find(x => x.path === path.value);
+    if (tr && ($1t.quickTag.value.track.tracks.length !== 1 || $1t.quickTag.value.track.tracks[0].path !== path.value)) {
+        $1t.loadQTTrack(tr);
+    }
+    if (isPlaying.value) {
+        $1t.player.value.pause();
+    } else {
+        if ($1t.player.value.path !== path.value) {
+            $1t.player.value.loadTrack(path.value);
+        }
+        $1t.player.value.play();
+    }
+}
 
 function openInEdit() {
     $1t.editPath.value = path.value;

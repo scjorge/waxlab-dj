@@ -174,6 +174,7 @@
                     color='red'
                     class='q-px-lg text-weight-bold'
                     icon='mdi-stop'
+                    :loading='stopping'
                     :label='t("common.stop")'
                     @click='stop'
                 />
@@ -183,10 +184,18 @@
             <div v-if='started' class='q-mt-md text-left'>
                 <div class='bg-darker q-pa-md q-mb-md rounded-borders'>
                     <div class='row items-center justify-between text-caption q-mb-xs'>
-                        <span class='text-subtitle2 text-bold text-primary'>{{ running ? t('analyzer.analyzing') : t('analyzer.done') }}</span>
-                        <span class='monospace text-grey-4'>{{ processed }} / {{ total }} · {{ Math.round(progress * 100) }}%</span>
+                        <span class='text-subtitle2 text-bold text-primary'>
+                            <template v-if='running && scanningDirs'>
+                                {{ t('repair.scanningDirs') }}<span v-if='scanCurrentDir' class='text-grey-4 text-weight-regular'> · {{ scanCurrentDir }}</span>
+                            </template>
+                            <template v-else>
+                                {{ running ? t('analyzer.analyzing') : t('analyzer.done') }}
+                            </template>
+                        </span>
+                        <span v-if='running && scanningDirs' class='monospace text-grey-4'>{{ scanFilesFound }} {{ t('repair.filesFound') }}</span>
+                        <span v-else class='monospace text-grey-4'>{{ processed }} / {{ total }} · {{ Math.round(progress * 100) }}%</span>
                     </div>
-                    <q-linear-progress :value='progress' color='primary' size='10px' rounded :stripe='running' class='q-my-sm' />
+                    <q-linear-progress :indeterminate='running && scanningDirs' :value='progress' color='primary' size='10px' rounded :stripe='running' class='q-my-sm' />
                     <div class='row items-center justify-between text-caption text-grey-5'>
                         <div>
                             {{ t('loudness.analyzed') }}: <span class='monospace text-bold text-primary'>{{ counts.ok }}</span>
@@ -378,6 +387,10 @@ function confirmPurgeMissing() {
 
 const MAX_VISIBLE_RESULTS = 200;
 const running = ref(false);
+const stopping = ref(false);
+const scanningDirs = ref(false);
+const scanFilesFound = ref(0);
+const scanCurrentDir = ref('');
 const started = ref(false);
 const total = ref(0);
 const okCount = ref(0);
@@ -407,12 +420,17 @@ function start() {
     okCount.value = 0;
     failedCount.value = 0;
     total.value = 0;
+    scanningDirs.value = false;
+    scanFilesFound.value = 0;
+    scanCurrentDir.value = '';
     started.value = true;
     running.value = true;
     $1t.send('analyzerStart', { config: { ...config.value } });
 }
 
 function stop() {
+    stopping.value = true;
+    running.value = false;
     $1t.send('analyzerStop');
 }
 
@@ -420,11 +438,21 @@ onMounted(() => {
     $1t.onAnalyzerEvent = (json: any) => {
         if (json.action === 'browse') {
             config.value.path = json.path;
+        } else if (json.action === 'analyzerScanning') {
+            if (stopping.value) return;
+            running.value = true;
+            started.value = true;
+            scanningDirs.value = true;
+            scanFilesFound.value = json.filesFound ?? 0;
+            scanCurrentDir.value = json.currentDir || '';
         } else if (json.action === 'analyzerStart') {
             running.value = true;
+            stopping.value = false;
+            scanningDirs.value = false;
             started.value = true;
             total.value = json.files ?? 0;
         } else if (json.action === 'analyzerProgress' && json.status) {
+            if (stopping.value) return;
             const item: AnalyzerResult = json.status;
             const isFail = item.state === 'failed' || !!item.similarityStatus?.startsWith('failed');
             if (isFail) {
@@ -442,6 +470,8 @@ onMounted(() => {
             }
         } else if (json.action === 'analyzerDone') {
             running.value = false;
+            stopping.value = false;
+            scanningDirs.value = false;
             fetchSimilarityStats();
             $q.notify({
                 message: json.disconnected

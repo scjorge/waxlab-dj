@@ -163,168 +163,29 @@
                         <div class="text-caption text-grey-5">
                             <span class="text-primary text-weight-bold">{{ state.totalCount }}</span> {{ t('library.tracksCount') }}
                             • <span class="text-teal-3">{{ state.analyzedCount }}</span> {{ t('library.analyzedCount') }}
-                            <span v-if="filteredTracks.length !== state.totalCount" class="text-grey-4">
-                                • <span class="text-white">{{ filteredTracks.length }}</span> {{ t('library.showingCount') }}
-                            </span>
                         </div>
                     </div>
                 </div>
 
-                <div v-if="selectedRootFilter" class="row items-center q-gutter-xs">
+                <div class="row items-center q-gutter-xs">
                     <q-btn
+                        v-if="selectedRootFilter"
                         outline dense no-caps size="sm" color="primary" icon="mdi-tag-multiple"
                         :label="t('library.openInTag')"
                         @click="openFolderInTag(selectedRootFilter)"
                     />
-                </div>
-            </div>
-
-            <!-- Row 2 (Left-aligned): Filter, Grouped Filter (same as Tag), Columns config, Unanalyzed only, Refresh -->
-            <div class="row items-center q-gutter-xs">
-                <q-input
-                    v-model="state.searchQuery"
-                    dense
-                    outlined
-                    dark
-                    clearable
-                    :placeholder="t('library.searchPlaceholder')"
-                    style="width: 270px;"
-                    @keydown.esc.stop.prevent="clearLibSearch"
-                >
-                    <template #prepend><q-icon name="mdi-magnify" size="xs" /></template>
-                </q-input>
-
-                <!-- Grouped filter icon (exact same as Tag) -->
-                <q-btn
-                    dense
-                    flat
-                    round
-                    icon="mdi-filter-variant"
-                    :color="showFilterBuilder || activeRuleCount > 0 ? 'primary' : 'grey-4'"
-                    @click="showFilterBuilder = !showFilterBuilder"
-                >
-                    <q-badge v-if="activeRuleCount > 0" color="primary" text-color="black" floating>{{ activeRuleCount }}</q-badge>
-                    <q-tooltip>Column & grouped filters</q-tooltip>
-                </q-btn>
-
-                <!-- Columns picker / reorder -->
-                <q-btn dense flat round icon="mdi-view-column-outline" color="grey-4">
-                    <q-tooltip>Colunas (mostrar, ocultar e reordenar)</q-tooltip>
-                    <q-menu dark anchor="bottom left" self="top left">
-                        <div class="bg-darker text-grey-2 q-pa-sm" style="width: 260px; border: 1px solid rgba(255,255,255,0.1);">
-                            <div class="row items-center justify-between q-mb-xs">
-                                <span class="text-caption text-weight-bold text-primary text-uppercase">Colunas</span>
-                                <q-btn flat dense no-caps size="xs" color="grey-4" label="Restaurar" @click="resetColumns" />
-                            </div>
-                            <q-list dense>
-                                <q-item v-for="(col, ci) in columns" :key="col.id" dense class="q-px-xs">
-                                    <q-item-section side style="padding-right: 4px;">
-                                        <q-checkbox v-model="col.visible" dense dark color="primary" @update:model-value="saveColumns" />
-                                    </q-item-section>
-                                    <q-item-section class="text-caption">{{ col.label }}</q-item-section>
-                                    <q-item-section side>
-                                        <div class="row no-wrap">
-                                            <q-btn flat round dense size="xs" icon="mdi-arrow-up" color="grey-4" :disable="ci === 0" @click="moveColumn(ci, -1)" />
-                                            <q-btn flat round dense size="xs" icon="mdi-arrow-down" color="grey-4" :disable="ci === columns.length - 1" @click="moveColumn(ci, 1)" />
-                                        </div>
-                                    </q-item-section>
-                                </q-item>
-                            </q-list>
-                        </div>
-                    </q-menu>
-                </q-btn>
-
-                <q-toggle
-                    v-model="state.onlyUnanalyzed"
-                    dense
-                    color="amber-5"
-                    :label="t('library.onlyUnanalyzed')"
-                    class="text-caption q-ml-xs"
-                />
-
-                <q-btn flat round dense icon="mdi-refresh" color="grey-4" :loading="state.loading" @click="loadLibraryTracks()">
-                    <q-tooltip>{{ t('exp.refresh') }}</q-tooltip>
-                </q-btn>
-            </div>
-
-            <!-- Grouped column filters (EXACT same builder as QuickTag.vue) -->
-            <div v-if="showFilterBuilder" class="q-mt-xs q-pa-sm bg-dark rounded-borders" style="border: 1px solid rgba(255,255,255,0.12);">
-                <div class="row items-center justify-between q-mb-xs">
-                    <div class="row items-center q-gutter-xs">
-                        <span class="text-caption text-bold text-primary">GROUPED FILTERS</span>
-                        <q-btn-toggle
-                            v-if="filterGroups.length > 1"
-                            v-model="groupCombinator"
-                            dense
-                            no-caps
-                            unelevated
-                            size="xs"
-                            toggle-color="primary"
-                            toggle-text-color="black"
-                            color="grey-9"
-                            text-color="grey-4"
-                            :options="[{ label: 'Match ANY group (OR)', value: 'or' }, { label: 'Match ALL groups (AND)', value: 'and' }]"
-                        />
-                    </div>
-                    <div class="row items-center q-gutter-xs">
-                        <q-btn dense flat size="xs" color="primary" icon="mdi-plus" label="Add Group" @click="addFilterGroup()" />
-                        <q-btn v-if="filterGroups.length > 0" dense flat size="xs" color="grey-5" icon="mdi-close" label="Clear" @click="clearFilterGroups()" />
-                    </div>
-                </div>
-
-                <div v-for="(group, gi) in filterGroups" :key="gi" class="q-pa-xs q-mb-xs bg-darker rounded-borders" style="border: 1px solid rgba(255,255,255,0.08);">
-                    <div class="row items-center justify-between q-mb-xs q-px-xs">
-                        <div class="row items-center q-gutter-xs">
-                            <span class="text-caption text-grey-5">Group {{ gi + 1 }}</span>
-                            <q-btn-toggle
-                                v-if="group.rules.length > 1"
-                                v-model="group.match"
-                                dense
-                                no-caps
-                                unelevated
-                                size="xs"
-                                toggle-color="primary"
-                                toggle-text-color="black"
-                                color="grey-9"
-                                text-color="grey-4"
-                                :options="[{ label: 'ALL (AND)', value: 'and' }, { label: 'ANY (OR)', value: 'or' }]"
-                            />
-                        </div>
-                        <div class="row items-center q-gutter-xs">
-                            <q-btn dense flat size="xs" color="primary" icon="mdi-plus" label="Rule" @click="addFilterRule(gi)" />
-                            <q-btn dense flat round size="xs" color="red-4" icon="mdi-delete-outline" @click="removeFilterGroup(gi)" />
-                        </div>
-                    </div>
-
-                    <div v-for="(rule, ri) in group.rules" :key="ri" class="row items-center q-gutter-xs q-mb-xs q-px-xs no-wrap">
-                        <q-select
-                            dense
-                            filled
-                            emit-value
-                            map-options
-                            v-model="rule.column"
-                            :options="filterColumnOptions"
-                            style="min-width: 150px;"
-                        />
-                        <q-select
-                            dense
-                            filled
-                            emit-value
-                            map-options
-                            v-model="rule.op"
-                            :options="FILTER_OPERATORS"
-                            style="min-width: 135px;"
-                        />
-                        <q-input
-                            v-if="rule.op !== 'empty' && rule.op !== 'not_empty'"
-                            dense
-                            filled
-                            v-model="rule.value"
-                            :placeholder="rule.op === 'between' ? 'min - max (e.g. 120 - 130)' : 'Value...'"
-                            class="col"
-                        />
-                        <q-btn dense flat round size="xs" color="grey-5" icon="mdi-close" @click="removeFilterRule(gi, ri)" />
-                    </div>
+                    <q-btn
+                        outline dense no-caps size="sm" color="primary" icon="mdi-tag-multiple"
+                        label="Abrir Biblioteca no Tag"
+                        @click="$1t.loadLibraryTracksInQuickTag(); router.push('/tag')"
+                    />
+                    <q-btn
+                        flat round dense icon="mdi-refresh" color="grey-4"
+                        :loading="state.loading || state.dashboardLoading"
+                        @click="loadLibraryDashboard()"
+                    >
+                        <q-tooltip>{{ t('exp.refresh') }}</q-tooltip>
+                    </q-btn>
                 </div>
             </div>
         </div>
@@ -387,7 +248,7 @@
             {{ state.error }}
         </q-banner>
 
-        <div v-if="state.loading" class="col row flex-center">
+        <div v-if="state.loading && state.tracks.length === 0" class="col row flex-center">
             <q-circular-progress indeterminate color="primary" size="40px" />
         </div>
         <div v-else-if="libraryRoots.length === 0" class="col column flex-center text-grey-5 q-pa-xl">
@@ -399,169 +260,131 @@
                 @click="openFolderPicker('root')"
             />
         </div>
-        <div v-else-if="filteredTracks.length === 0" class="col column flex-center text-grey-5 q-pa-xl">
-            <q-icon name="mdi-music-off" size="52px" class="q-mb-sm text-grey-7" />
-            <div class="text-body1 text-center q-mb-sm">{{ t('library.emptyTracks') }}</div>
-            <q-btn
-                outline color="primary" no-caps icon="mdi-sync"
-                :label="t('library.scan')"
-                @click="syncLibrarySettingsAndScan(true)"
-            />
-        </div>
 
-        <!-- Track Table (Playlists layout + customizable/resizable/reorderable columns) -->
-        <q-virtual-scroll
-            v-else
-            ref="libScrollRef"
-            type="table"
-            dense
-            flat
-            dark
-            class="col bg-transparent lib-table"
-            :items="filteredTracks"
-            :virtual-scroll-item-size="36"
-            :virtual-scroll-sticky-size-start="32"
-        >
-            <template v-slot:before>
-                <thead class="text-left">
-                    <tr class="text-grey-5">
-                        <th class="text-left" style="width: 36px;"></th>
-                        <th class="text-left" style="width: 44px;">#</th>
-                        <th class="text-center lib-th-sortable" style="width: 82px;" @click="toggleSort('status')">
-                            <span>Status</span>
-                            <q-icon v-if="sortBy === 'status'" :name="sortDir === 'asc' ? 'mdi-arrow-up' : 'mdi-arrow-down'" size="12px" color="primary" class="q-ml-xs" />
-                        </th>
-                        <th
-                            v-for="col in visibleColumns"
-                            :key="col.id"
-                            class="lib-th-resizable lib-th-sortable"
-                            :class="col.align === 'right' ? 'text-right' : col.align === 'center' ? 'text-center' : 'text-left'"
-                            :style="{ width: col.width + 'px' }"
-                            @click="toggleSort(col.id)"
-                        >
-                            <span class="ellipsis">{{ col.label }}</span>
-                            <q-icon v-if="sortBy === col.id" :name="sortDir === 'asc' ? 'mdi-arrow-up' : 'mdi-arrow-down'" size="12px" color="primary" class="q-ml-xs" />
-                            <div class="lib-col-resizer" @click.stop @mousedown.stop.prevent="startColResize(col.id, $event)"></div>
-                        </th>
-                        <th class="text-right" style="width: 84px;"></th>
-                    </tr>
-                </thead>
-            </template>
-            <template v-slot="{ item, index }">
-                <tr
-                    :key="item.trackId"
-                    :data-lib-idx="index"
-                    class="lib-track-row"
-                    :class="{
-                        'track-missing': !item.available,
-                        'track-playing': $1t.player.value.path === item.path,
-                        'track-focused': focusedIndex === index,
-                    }"
-                    @click="focusedIndex = index"
-                    @dblclick="item.available && playTrackNow(item.path)"
-                >
-                    <td>
-                        <q-btn
-                            flat round dense size="xs"
-                            :icon="$1t.player.value.path === item.path && $1t.player.value.playing ? 'mdi-pause' : 'mdi-play'"
-                            :color="$1t.player.value.path === item.path ? 'primary' : 'grey-4'"
-                            :disable="!item.available"
-                            @click.stop="togglePlay(item.path)"
-                        />
-                    </td>
-                    <td class="text-grey-5 text-caption monospace">{{ index + 1 }}</td>
-                    <td class="text-center">
-                        <q-badge
-                            :color="item.analyzed ? 'teal-9' : 'grey-9'"
-                            :text-color="item.analyzed ? 'teal-2' : 'grey-4'"
-                            style="font-size: 10px;"
-                        >
-                            {{ item.analyzed ? t('library.analyzedBadge') : t('library.unanalyzedBadge') }}
-                        </q-badge>
-                    </td>
-
-                    <td
-                        v-for="col in visibleColumns"
-                        :key="col.id"
-                        :class="col.align === 'right' ? 'text-right' : col.align === 'center' ? 'text-center' : 'text-left'"
-                    >
-                        <template v-if="col.id === 'title'">
-                            <div class="row items-center no-wrap" style="gap: 8px; min-width: 0;">
-                                <img
-                                    class="lib-art"
-                                    loading="lazy"
-                                    draggable="false"
-                                    :src="artUrl(item.path)"
-                                    @error="onArtError"
-                                />
-                                <div class="ellipsis" :class="$1t.player.value.path === item.path ? 'text-primary text-weight-medium' : 'text-grey-2'">
-                                    {{ item.title || item.filename }}
-                                </div>
-                            </div>
-                        </template>
-                        <template v-else-if="col.id === 'artist'">
-                            <div class="text-grey-4 ellipsis">{{ item.artist || '—' }}</div>
-                        </template>
-                        <template v-else-if="col.id === 'genre'">
-                            <div class="text-grey-5 ellipsis">{{ item.genre || '—' }}</div>
-                        </template>
-                        <template v-else-if="col.id === 'bpm'">
-                            <span class="text-amber-4 monospace text-caption">{{ item.bpm ? Math.round(item.bpm) : '—' }}</span>
-                        </template>
-                        <template v-else-if="col.id === 'key'">
-                            <span class="text-pink-4 monospace text-caption">{{ item.key || '—' }}</span>
-                        </template>
-                        <template v-else-if="col.id === 'energy'">
-                            <span class="text-purple-4 monospace text-caption">{{ item.energy != null ? `E${Math.round(item.energy * 100)}` : '—' }}</span>
-                        </template>
-                        <template v-else-if="col.id === 'duration'">
-                            <span class="text-grey-4 monospace text-caption">{{ fmtDuration(item.durationSec) }}</span>
-                        </template>
-                        <template v-else-if="col.id === 'filename'">
-                            <div class="text-grey-4 ellipsis text-caption">{{ item.filename }}</div>
-                        </template>
-                        <template v-else-if="col.id === 'format'">
-                            <span class="text-grey-4 monospace text-caption">{{ (item.path.split('.').pop() || '').toUpperCase() || '—' }}</span>
-                        </template>
-                        <template v-else-if="col.id === 'path'">
-                            <div class="text-grey-5 ellipsis text-caption monospace">{{ item.path }}<q-tooltip>{{ item.path }}</q-tooltip></div>
-                        </template>
-                        <template v-else>
-                            <span class="text-grey-6 text-caption">—</span>
-                        </template>
-                    </td>
-
-                    <td class="text-right" @click.stop>
-                        <div class="row no-wrap items-center justify-end q-gutter-xs">
-                            <q-btn flat dense round size="xs" icon="mdi-tag-outline" color="grey-4" @click="openInTag(item.path)">
-                                <q-tooltip>{{ t('library.openInTag') }}</q-tooltip>
-                            </q-btn>
-                            <q-btn flat dense round size="xs" icon="mdi-playlist-plus" color="grey-4">
-                                <q-tooltip>{{ t('playlists.addToPlaylist') }}</q-tooltip>
-                                <PlaylistAddMenu anchor="bottom right" self="top right" @select="(pid) => $1t.playlists.addTracks(pid, [item.path])" />
-                            </q-btn>
+        <!-- Dashboard-focused Library Overview -->
+        <div v-else class="col scroll q-pa-md">
+            <div v-if="state.dashboardLoading && !state.dashboard" class="row items-center q-gutter-sm q-pa-md text-caption text-grey-5">
+                <q-spinner-dots color="primary" size="20px" />
+                <span>Calculando estatísticas...</span>
+            </div>
+            <div v-else-if="!state.dashboard || state.dashboard.totalTracks === 0" class="column flex-center text-grey-5 q-pa-xl">
+                <q-icon name="mdi-music-off" size="52px" class="q-mb-sm text-grey-7" />
+                <div class="text-body1 text-center q-mb-sm">{{ t('library.emptyTracks') }}</div>
+                <q-btn
+                    outline color="primary" no-caps icon="mdi-sync"
+                    :label="t('library.scan')"
+                    @click="syncLibrarySettingsAndScan(true)"
+                />
+            </div>
+            <div v-else class="lib-dashboard column" style="gap: 10px;">
+                <!-- Row 1: Acervo & Analisadas on the same line -->
+                <div class="lib-dash-grid-2">
+                    <div class="lib-dash-card">
+                        <div class="lib-dash-label">Acervo</div>
+                        <div class="lib-dash-value monospace ellipsis">{{ state.dashboard.totalTracks }} <span class="lib-dash-unit">faixas</span></div>
+                        <div class="lib-dash-sub monospace ellipsis">
+                            {{ fmtHours(state.dashboard.totalDurationSec) }} · {{ fmtBytes(state.dashboard.totalSizeBytes) }}
                         </div>
-                    </td>
+                    </div>
 
-                    <QuickTagContextMenu
-                        :path="item.path"
-                        @manual-tag="onCtxManualTag(item.path)"
-                        @auto-rename="onCtxTool('/renamer', 'renamer', item.path)"
-                        @loudness="onCtxTool('/loudness', 'loudness', item.path)"
-                        @convert="onCtxTool('/converter', 'converter', item.path)"
-                        @analyzer="onCtxTool('/analyzer', 'analyzer', item.path, { tab: 'run' })"
-                        @edit-tags="openTagEditor(item.path)"
-                        @spectrogram="openInTag(item.path)"
-                        @similar="openSimilarDialog(item.path)"
-                    />
-                </tr>
-            </template>
-        </q-virtual-scroll>
+                    <div class="lib-dash-card column justify-center">
+                        <div class="row items-center justify-between no-wrap">
+                            <span class="lib-dash-label">Analisadas</span>
+                            <span class="text-caption text-primary text-bold monospace">{{ fmtPct(dashAnalyzedPct) }}</span>
+                        </div>
+                        <div class="lib-dash-value monospace ellipsis">
+                            {{ state.dashboard.analyzedCount }} <span class="lib-dash-unit">/ {{ state.dashboard.totalTracks }}</span>
+                        </div>
+                        <div class="lib-dash-track q-mt-xs">
+                            <div class="lib-dash-fill-teal" :style="{ width: Math.min(100, dashAnalyzedPct) + '%' }"></div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Row 2: Pendências -->
+                <div class="lib-dash-card">
+                    <div class="lib-dash-label q-mb-xs">Pendências</div>
+                    <div class="row wrap" style="gap: 6px;">
+                        <span v-if="state.dashboard.missingGenreCount > 0" class="lib-dash-pill">
+                            Sem gênero <b>{{ state.dashboard.missingGenreCount }}</b>
+                        </span>
+                        <span v-if="state.dashboard.missingBpmCount > 0" class="lib-dash-pill">
+                            Sem BPM <b>{{ state.dashboard.missingBpmCount }}</b>
+                        </span>
+                        <span v-if="state.dashboard.missingKeyCount > 0" class="lib-dash-pill">
+                            Sem Key <b>{{ state.dashboard.missingKeyCount }}</b>
+                        </span>
+                        <span v-if="state.dashboard.missingCount > 0" class="lib-dash-pill lib-dash-pill-danger">
+                            Ausentes <b>{{ state.dashboard.missingCount }}</b>
+                        </span>
+                        <span v-if="state.dashboard.duplicateHashCount > 0" class="lib-dash-pill lib-dash-pill-warn">
+                            Duplicadas <b>{{ state.dashboard.duplicateHashCount }}</b>
+                        </span>
+                        <span
+                            v-if="!state.dashboard.missingGenreCount && !state.dashboard.missingBpmCount && !state.dashboard.missingKeyCount && !state.dashboard.missingCount && !state.dashboard.duplicateHashCount"
+                            class="text-caption text-teal-4"
+                        >
+                            Tudo preenchido
+                        </span>
+                    </div>
+                </div>
+
+                <!-- Row 3: Qualidade / Formatos (barras separadas) -->
+                <div class="lib-dash-card">
+                    <div class="row items-center justify-between no-wrap q-mb-sm">
+                        <span class="lib-dash-label">Qualidade / Formatos</span>
+                        <span class="text-caption text-blue-3 text-bold monospace">{{ fmtPct(dashLosslessPct) }} Lossless</span>
+                    </div>
+                    <div v-if="state.dashboard.formats.length === 0" class="text-caption text-grey-6">Nenhum formato registrado</div>
+                    <div v-else class="column" style="gap: 6px;">
+                        <div v-for="f in state.dashboard.formats" :key="f.label" class="row items-center no-wrap q-gutter-x-sm lib-dash-bar-row">
+                            <span class="text-caption text-grey-3 monospace ellipsis lib-dash-row-name">{{ f.label }}</span>
+                            <div class="col lib-dash-track">
+                                <div class="lib-dash-fill-blue" :style="{ width: Math.min(100, f.percent) + '%' }"></div>
+                            </div>
+                            <span class="text-caption text-grey-4 monospace lib-dash-row-val">{{ fmtPct(f.percent) }} · {{ f.count }}</span>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Row 4: Top Gêneros -->
+                <div class="lib-dash-card">
+                    <div class="lib-dash-label q-mb-sm">Top Gêneros</div>
+                    <div v-if="state.dashboard.genres.length === 0" class="text-caption text-grey-6">Nenhum gênero registrado</div>
+                    <div v-else class="column" style="gap: 6px;">
+                        <div v-for="g in state.dashboard.genres" :key="g.label" class="row items-center no-wrap q-gutter-x-sm lib-dash-bar-row">
+                            <span class="text-caption text-grey-3 ellipsis lib-dash-row-name">{{ g.label }}</span>
+                            <div class="col lib-dash-track">
+                                <div class="lib-dash-fill-teal" :style="{ width: Math.min(100, g.percent) + '%' }"></div>
+                            </div>
+                            <span class="text-caption text-grey-4 monospace lib-dash-row-val">{{ fmtPct(g.percent) }} · {{ g.count }}</span>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Row 5: BPM & Tonalidades -->
+                <div class="lib-dash-card">
+                    <div class="lib-dash-label q-mb-sm">BPM &amp; Tonalidades</div>
+                    <div class="column q-mb-sm" style="gap: 6px;">
+                        <div v-for="b in state.dashboard.bpmBuckets" :key="b.label" class="row items-center no-wrap q-gutter-x-sm lib-dash-bar-row">
+                            <span class="text-caption text-grey-3 monospace ellipsis lib-dash-row-name">{{ b.label }}</span>
+                            <div class="col lib-dash-track">
+                                <div class="lib-dash-fill-amber" :style="{ width: Math.min(100, b.percent) + '%' }"></div>
+                            </div>
+                            <span class="text-caption text-grey-4 monospace lib-dash-row-val">{{ fmtPct(b.percent) }} · {{ b.count }}</span>
+                        </div>
+                    </div>
+                    <div v-if="state.dashboard.topKeys.length > 0" class="row items-center wrap q-mt-xs" style="gap: 6px;">
+                        <span class="text-caption text-grey-5" style="font-size: 11px;">Top Keys:</span>
+                        <span v-for="k in state.dashboard.topKeys" :key="k.label" class="lib-dash-pill monospace">
+                            <span class="text-weight-bold" :style="keyColor(k.label)">{{ k.label }}</span>
+                            <b class="text-grey-4">{{ k.count }}</b>
+                        </span>
+                    </div>
+                </div>
+            </div>
+        </div>
     </div>
-
-    <!-- Tag Editor & Similar Tracks Dialogs -->
-    <TagEditorDialog :path="editTagsPath" @exit="editTagsPath = undefined" />
-    <SimilarTracksDialog v-model="similarDialog" :track-path="similarTrackPath" />
 
     <!-- Folder Picker Modal (uses our own Explorer) -->
     <q-dialog v-model="folderPickerOpen">
@@ -601,7 +424,7 @@ import { get1t } from '../scripts/onetagger';
 import { useI18n } from '../scripts/i18n';
 import { explorerState } from '../scripts/explorer';
 import { httpUrl } from '../scripts/utils';
-import { PLACEHOLDER_IMG } from '../scripts/quicktag';
+import { PLACEHOLDER_IMG, keyColor } from '../scripts/quicktag';
 import {
     addLibraryExclusion,
     addLibraryRoot,
@@ -613,6 +436,7 @@ import {
     removeLibraryExclusion,
     removeLibraryRoot,
     syncLibrarySettingsAndScan,
+    loadLibraryDashboard,
 } from '../scripts/library';
 import PlaylistAddMenu from '../components/PlaylistAddMenu.vue';
 import ToolInputExplorer from '../components/ToolInputExplorer.vue';
@@ -631,6 +455,71 @@ const libRootHeight = ref('calc(100vh - 150px)');
 const libScrollRef = ref<InstanceType<typeof QVirtualScroll> | null>(null);
 const selectedRootFilter = ref<string | null>(null);
 const showFilterBuilder = ref(false);
+const showDashboard = ref(localStorage.getItem('waxlab_lib_dashboard') === '1');
+type DashFilter = {
+    kind: 'genre' | 'bpm' | 'key' | 'missingGenre' | 'missingBpm' | 'missingKey' | 'missingFile';
+    value?: string;
+    label: string;
+};
+const dashFilter = ref<DashFilter | null>(null);
+
+function toggleDashboard() {
+    showDashboard.value = !showDashboard.value;
+    try { localStorage.setItem('waxlab_lib_dashboard', showDashboard.value ? '1' : '0'); } catch (_) {}
+    if (showDashboard.value) {
+        loadLibraryDashboard();
+    }
+}
+
+function toggleDashFilter(f: DashFilter) {
+    if (dashFilter.value && dashFilter.value.kind === f.kind && dashFilter.value.value === f.value) {
+        dashFilter.value = null;
+    } else {
+        dashFilter.value = f;
+    }
+}
+
+const dashAnalyzedPct = computed(() => {
+    const d = state.dashboard;
+    if (!d || d.totalTracks === 0) return 0;
+    return Math.round((d.analyzedCount / d.totalTracks) * 100);
+});
+const dashLosslessPct = computed(() => {
+    const d = state.dashboard;
+    if (!d || d.totalTracks === 0) return 0;
+    return Math.round((d.losslessCount / d.totalTracks) * 1000) / 10;
+});
+const dashMp3Pct = computed(() => {
+    const d = state.dashboard;
+    if (!d || d.totalTracks === 0) return 0;
+    return Math.round((d.mp3Count / d.totalTracks) * 1000) / 10;
+});
+const dashOtherPct = computed(() => {
+    const d = state.dashboard;
+    if (!d || d.totalTracks === 0) return 0;
+    return Math.max(0, Math.round((100 - dashLosslessPct.value - dashMp3Pct.value) * 10) / 10);
+});
+
+function fmtPct(val: number): string {
+    if (!val || isNaN(val)) return '0%';
+    const r = Math.round(val * 10) / 10;
+    return Number.isInteger(r) ? `${r}%` : `${r.toFixed(1)}%`;
+}
+
+function fmtHours(sec: number): string {
+    if (!sec || sec <= 0) return '0h';
+    const totalMin = Math.round(sec / 60);
+    const h = Math.floor(totalMin / 60);
+    const m = totalMin % 60;
+    return h > 0 ? `${h}h ${m}m` : `${m}m`;
+}
+
+function fmtBytes(bytes: number): string {
+    if (!bytes || bytes <= 0) return '0 MB';
+    const gb = bytes / (1024 * 1024 * 1024);
+    if (gb >= 1) return `${gb.toFixed(1)} GB`;
+    return `${Math.round(bytes / (1024 * 1024))} MB`;
+}
 
 // Customizable columns (same options as Tag, add/remove, reorder, resize)
 type LibColId =
@@ -929,12 +818,39 @@ const rootStatsMap = computed<Record<string, { total: number; analyzed: number }
 });
 
 const filteredTracks = computed<LibraryTrackItem[]>(() => {
-    const q = state.searchQuery.trim().toLowerCase();
+    const q = (state.searchQuery || '').trim().toLowerCase();
     const rootF = selectedRootFilter.value;
+    const df = dashFilter.value;
 
     const list = state.tracks.filter(item => {
         if (rootF && !isUnderDir(item.path, rootF)) return false;
         if (state.onlyUnanalyzed && item.analyzed) return false;
+        if (df) {
+            const genreStr = item.genre || '';
+            if (df.kind === 'missingGenre' && genreStr.trim() !== '') return false;
+            if (df.kind === 'missingBpm' && item.bpm != null && item.bpm > 0) return false;
+            if (df.kind === 'missingKey' && item.key && item.key.trim() !== '') return false;
+            if (df.kind === 'missingFile' && item.available) return false;
+            if (df.kind === 'genre') {
+                const target = (df.value || '').toLowerCase();
+                const parts = genreStr.split(',').map(s => s.trim().toLowerCase());
+                if (!parts.includes(target)) return false;
+            }
+            if (df.kind === 'key' && (item.key || '').trim() !== df.value) return false;
+            if (df.kind === 'bpm') {
+                const b = item.bpm;
+                if (df.value === 'Sem BPM') {
+                    if (b != null && b > 0) return false;
+                } else {
+                    if (b == null || b <= 0) return false;
+                    if (df.value === '< 100' && b >= 100) return false;
+                    if (df.value === '100–117' && (b < 100 || b >= 118)) return false;
+                    if (df.value === '118–125' && (b < 118 || b >= 126)) return false;
+                    if (df.value === '126–135' && (b < 126 || b > 135)) return false;
+                    if (df.value === '> 135' && b <= 135) return false;
+                }
+            }
+        }
         if (!matchGroups(item)) return false;
         if (q) {
             const hay = `${item.artist} ${item.title} ${item.genre} ${item.key || ''} ${item.filename}`.toLowerCase();
@@ -949,9 +865,14 @@ const filteredTracks = computed<LibraryTrackItem[]>(() => {
         if (sb === 'bpm') return ((a.bpm ?? -1) - (b.bpm ?? -1)) * dirMul;
         if (sb === 'energy') return ((a.energy ?? -1) - (b.energy ?? -1)) * dirMul;
         if (sb === 'duration') return ((a.durationSec ?? 0) - (b.durationSec ?? 0)) * dirMul;
+        if (sb === 'year') return ((a.year ?? 0) - (b.year ?? 0)) * dirMul;
+        if (sb === 'fileSize') return ((a.fileSize ?? 0) - (b.fileSize ?? 0)) * dirMul;
         if (sb === 'status') return (Number(a.analyzed) - Number(b.analyzed)) * dirMul;
         if (sb === 'key') return (a.key || '').localeCompare(b.key || '') * dirMul;
         if (sb === 'genre') return (a.genre || '').localeCompare(b.genre || '') * dirMul;
+        if (sb === 'album') return (a.album || '').localeCompare(b.album || '') * dirMul;
+        if (sb === 'mood') return (a.mood || '').localeCompare(b.mood || '') * dirMul;
+        if (sb === 'comment') return (a.comments || '').localeCompare(b.comments || '') * dirMul;
         if (sb === 'path') return a.path.localeCompare(b.path) * dirMul;
         if (sb === 'title') return (a.title || a.filename).localeCompare(b.title || b.filename) * dirMul;
         return (a.artist || '').localeCompare(b.artist || '') * dirMul;
@@ -1155,7 +1076,7 @@ onMounted(() => {
     updateLibHeight();
     window.addEventListener('resize', updateLibHeight);
     window.addEventListener('keydown', onLibraryKeyDown, true);
-    loadLibraryTracks();
+    loadLibraryDashboard();
     $1t.onPlayerTrackEnded = () => {
         if (!playbackOpt($1t.settings.value, 'autoPlayNext')) return false;
         const list = filteredTracks.value;
@@ -1277,5 +1198,139 @@ onUnmounted(() => {
     object-fit: cover;
     flex-shrink: 0;
     background: rgba(255, 255, 255, 0.06);
+}
+.lib-dashboard {
+    max-width: 680px;
+    width: 100%;
+    background: rgba(18, 20, 26, 0.9);
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    border-radius: 8px;
+    padding: 12px 14px;
+}
+.lib-dash-row-name {
+    width: 128px;
+    flex-shrink: 0;
+    white-space: nowrap;
+}
+.lib-dash-row-val {
+    min-width: 96px;
+    flex-shrink: 0;
+    text-align: right;
+    white-space: nowrap;
+}
+.lib-dash-grid-4 {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 8px;
+}
+.lib-dash-grid-2 {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+}
+@media (max-width: 960px) {
+    .lib-dash-grid-4 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .lib-dash-grid-2 { grid-template-columns: 1fr; }
+}
+.lib-dash-card {
+    background: rgba(255, 255, 255, 0.03);
+    border: 1px solid rgba(255, 255, 255, 0.07);
+    border-radius: 6px;
+    padding: 8px 10px;
+}
+.lib-dash-label {
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.03em;
+    text-transform: uppercase;
+    color: #8f96a3;
+}
+.lib-dash-value {
+    font-size: 16px;
+    font-weight: 700;
+    color: #f3f5f8;
+    line-height: 1.25;
+    margin-top: 2px;
+}
+.lib-dash-unit {
+    font-size: 11px;
+    font-weight: 500;
+    color: #8f96a3;
+}
+.lib-dash-sub {
+    font-size: 11px;
+    color: #8f96a3;
+    margin-top: 2px;
+}
+.lib-dash-track {
+    height: 6px;
+    background: rgba(255, 255, 255, 0.08);
+    border-radius: 999px;
+    overflow: hidden;
+}
+.lib-dash-segbar {
+    display: flex;
+    height: 6px;
+    border-radius: 999px;
+    overflow: hidden;
+    background: rgba(255, 255, 255, 0.08);
+}
+.lib-dash-fill-teal {
+    height: 100%;
+    border-radius: 999px;
+    background: linear-gradient(90deg, #00d2bf, #00a896);
+}
+.lib-dash-fill-amber {
+    height: 100%;
+    border-radius: 999px;
+    background: linear-gradient(90deg, #ffb300, #ff8f00);
+}
+.lib-dash-fill-blue {
+    height: 100%;
+    border-radius: 999px;
+    background: linear-gradient(90deg, #42a5f5, #1e88e5);
+}
+.lib-dash-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 2px 7px;
+    font-size: 11px;
+    line-height: 1.4;
+    border-radius: 4px;
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    background: rgba(255, 255, 255, 0.04);
+    color: #cfd5df;
+    cursor: pointer;
+    transition: background 0.12s ease, border-color 0.12s ease;
+}
+.lib-dash-pill:hover {
+    background: rgba(255, 255, 255, 0.09);
+    border-color: rgba(255, 255, 255, 0.22);
+}
+.lib-dash-pill-active {
+    background: rgba(0, 210, 191, 0.2) !important;
+    border-color: #00d2bf !important;
+    color: #00d2bf !important;
+}
+.lib-dash-pill-danger {
+    border-color: rgba(244, 67, 54, 0.35);
+    color: #ff8a80;
+}
+.lib-dash-pill-warn {
+    border-color: rgba(255, 179, 0, 0.35);
+    color: #ffd54f;
+    cursor: default;
+}
+.lib-dash-bar-row {
+    padding: 2px 6px;
+    border-radius: 4px;
+    transition: background 0.12s ease;
+}
+.lib-dash-bar-row:hover {
+    background: rgba(255, 255, 255, 0.05);
+}
+.lib-dash-bar-active {
+    background: rgba(0, 210, 191, 0.14) !important;
 }
 </style>

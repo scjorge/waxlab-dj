@@ -27,6 +27,7 @@ import { PLATFORMS, streamState, isUsable, streamSend, registerStreamEvents } fr
 registerStreamEvents();
 onMounted(() => {
     streamSend('streamStatus');
+    streamSend('streamDownloadedKeys');
 });
 </script>
 

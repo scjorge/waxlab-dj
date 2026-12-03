@@ -449,7 +449,7 @@
     </div>
 
     <!-- Main Arrangement View (Tracks / Explorer / Playlists + Resizable Left Panel + Multi-Track Timeline) -->
-    <div class='edit-arrangement col row no-wrap'>
+    <div class='edit-arrangement col row no-wrap' @wheel='onArrangementWheel'>
         <!-- Left Sidebar Column (Tracks | Explorer | Playlists) -->
         <div
             class='edit-track-headers column no-wrap'
@@ -992,7 +992,7 @@
                         class='edit-canvas'
                         @mousedown='onCanvasMouseDown'
                         @contextmenu.prevent
-                        @wheel.prevent='onCanvasWheel'
+                        @wheel.prevent.stop='onCanvasWheel'
                     ></canvas>
                 </div>
                 <div class='edit-vscroll column items-center q-py-xs'>
@@ -2218,19 +2218,48 @@ const vscrollThumbStyle = computed(() => {
     };
 });
 
+let ignoreNextTrackScroll = false;
+let altKeyDown = false;
+
+function isAltScroll(e: WheelEvent): boolean {
+    return e.altKey || altKeyDown || (typeof e.getModifierState === 'function' && e.getModifierState('Alt'));
+}
+
+function wheelDeltaPx(e: WheelEvent): number {
+    const scale = e.deltaMode === 1 ? 40 : e.deltaMode === 2 ? 400 : 1;
+    const dy = e.deltaY * scale;
+    const dx = e.deltaX * scale;
+    return dy !== 0 ? dy : dx;
+}
+
+function onArrangementWheel(e: WheelEvent) {
+    if (!isAltScroll(e)) return;
+    e.preventDefault();
+    e.stopPropagation();
+    setScrollY(scrollY.value + wheelDeltaPx(e));
+}
+
 function setScrollY(next: number) {
     const viewH = Math.max(1, (canvasWrap.value?.clientHeight ?? 400) - RULER_H);
-    const maxY = Math.max(0, totalTracksPx.value - viewH);
+    const panelMaxY = trackScrollRef.value
+        ? Math.max(0, trackScrollRef.value.scrollHeight - trackScrollRef.value.clientHeight)
+        : 0;
+    const maxY = Math.max(0, totalTracksPx.value - viewH, panelMaxY);
     const clamped = Math.max(0, Math.min(maxY, next));
     scrollY.value = clamped;
-    if (trackScrollRef.value && Math.abs(trackScrollRef.value.scrollTop - clamped) > 1) {
-        trackScrollRef.value.scrollTop = clamped;
+    if (trackScrollRef.value) {
+        const targetTop = Math.round(clamped);
+        if (trackScrollRef.value.scrollTop !== targetTop) {
+            ignoreNextTrackScroll = true;
+            trackScrollRef.value.scrollTop = targetTop;
+            requestAnimationFrame(() => { ignoreNextTrackScroll = false; });
+        }
     }
     draw();
 }
 
 function onTrackScroll() {
-    if (!trackScrollRef.value) return;
+    if (!trackScrollRef.value || ignoreNextTrackScroll) return;
     scrollY.value = trackScrollRef.value.scrollTop;
     draw();
 }
@@ -2379,14 +2408,70 @@ const unregisterEditAudioReset = registerAudioResetHandler(() => {
     }
 });
 
+const MAX_BUFFER_CACHE_BYTES = 550 * 1024 * 1024;
+const MAX_STRETCH_CACHE_BYTES = 250 * 1024 * 1024;
+const PEAK_BINS = 4096;
+const peaksCache = new Map<string, { peaks: Float32Array; bins: number; duration: number }>();
+
+function buildPeaks(buf: AudioBuffer): { peaks: Float32Array; bins: number; duration: number } {
+    const data = buf.getChannelData(0);
+    const len = data.length;
+    const bins = Math.min(PEAK_BINS, Math.max(1, len));
+    const peaks = new Float32Array(bins * 2);
+    const samplesPerBin = len / bins;
+    for (let b = 0; b < bins; b++) {
+        const s0 = Math.floor(b * samplesPerBin);
+        const s1 = Math.min(len, Math.max(s0 + 1, Math.floor((b + 1) * samplesPerBin)));
+        let min = 1;
+        let max = -1;
+        const step = Math.max(1, Math.floor((s1 - s0) / 16));
+        for (let i = s0; i < s1; i += step) {
+            const v = data[i];
+            if (v < min) min = v;
+            if (v > max) max = v;
+        }
+        if (min > max) { min = 0; max = 0; }
+        peaks[b * 2] = min;
+        peaks[b * 2 + 1] = max;
+    }
+    return { peaks, bins, duration: buf.duration };
+}
+
+function audioBufferBytes(buf: AudioBuffer): number {
+    return buf.length * Math.max(1, buf.numberOfChannels) * 4;
+}
+
+function cachePutBounded(cache: Map<string, AudioBuffer>, key: string, buf: AudioBuffer, maxBytes: number) {
+    if (cache.has(key)) cache.delete(key);
+    cache.set(key, buf);
+    let total = 0;
+    for (const b of cache.values()) total += audioBufferBytes(b);
+    while (total > maxBytes && cache.size > 2) {
+        const oldest = cache.entries().next().value as [string, AudioBuffer] | undefined;
+        if (!oldest) break;
+        total -= audioBufferBytes(oldest[1]);
+        cache.delete(oldest[0]);
+    }
+}
+
 async function decodePath(path: string): Promise<AudioBuffer> {
     const cached = bufferCache.get(path);
-    if (cached) return cached;
+    if (cached) {
+        bufferCache.delete(path);
+        bufferCache.set(path, cached);
+        if (!peaksCache.has(path)) {
+            peaksCache.set(path, buildPeaks(cached));
+        }
+        return cached;
+    }
     const res = await fetch(`${httpUrl()}/audio?path=${encodeURIComponent(path)}`);
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     const arr = await res.arrayBuffer();
     const buf = await decodeAudioDataSafe(arr, () => ensureEditCtx());
-    bufferCache.set(path, buf);
+    if (!peaksCache.has(path)) {
+        peaksCache.set(path, buildPeaks(buf));
+    }
+    cachePutBounded(bufferCache, path, buf, MAX_BUFFER_CACHE_BYTES);
     return buf;
 }
 
@@ -3037,11 +3122,7 @@ async function decodeStretchedPath(path: string, ratio: number, semitones = 0): 
             if (!res.ok) throw new Error(`HTTP ${res.status}`);
             const arr = await res.arrayBuffer();
             const buf = await ctx.decodeAudioData(arr);
-            if (stretchCache.size > 16) {
-                const firstKey = stretchCache.keys().next().value;
-                if (firstKey) stretchCache.delete(firstKey);
-            }
-            stretchCache.set(key, buf);
+            cachePutBounded(stretchCache, key, buf, MAX_STRETCH_CACHE_BYTES);
             return buf;
         } finally {
             decodingCount.value = Math.max(0, decodingCount.value - 1);
@@ -3326,20 +3407,23 @@ function zoomFit() {
 
 function onCanvasWheel(e: WheelEvent) {
     if (!canvasRef.value) return;
-    if (e.altKey) {
-        setScrollY(scrollY.value + e.deltaY);
+    if (isAltScroll(e)) {
+        setScrollY(scrollY.value + wheelDeltaPx(e));
         return;
     }
+    const scale = e.deltaMode === 1 ? 40 : e.deltaMode === 2 ? 400 : 1;
+    const dx = e.deltaX * scale;
+    const dy = e.deltaY * scale;
     const rect = canvasRef.value.getBoundingClientRect();
     const span = viewEnd.value - viewStart.value;
-    if (e.shiftKey || Math.abs(e.deltaX) > Math.abs(e.deltaY)) {
-        const delta = ((e.deltaX || e.deltaY) / rect.width) * span * 0.5;
+    if (e.shiftKey || Math.abs(dx) > Math.abs(dy)) {
+        const delta = ((dx || dy) / rect.width) * span * 0.5;
         viewStart.value = Math.max(0, viewStart.value + delta);
         viewEnd.value = viewStart.value + span;
     } else {
         const ratio = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
         const anchor = viewStart.value + ratio * span;
-        const factor = e.deltaY > 0 ? 1.2 : 0.8;
+        const factor = dy > 0 ? 1.2 : 0.8;
         const maxSpan = Math.max(300, arrangementEndSec.value * 2.5);
         const nextSpan = Math.max(0.25, Math.min(maxSpan, span * factor));
         viewStart.value = Math.max(0, anchor - ratio * nextSpan);
@@ -4036,35 +4120,60 @@ function draw() {
             ctx.restore();
         }
 
-        // Waveform inside clip
-        const buf = bufferCache.get(c.path);
-        if (buf && cw > 2) {
-            const data = buf.getChannelData(0);
-            const sr = buf.sampleRate;
+        // Waveform inside clip (uses lightweight peaksCache so graphics never disappear on AudioBuffer eviction)
+        const pk = peaksCache.get(c.path);
+        const buf = pk ? undefined : bufferCache.get(c.path);
+        if ((pk || buf) && cw > 2) {
             const gainScale = Math.min(2.2, Math.pow(10, (c.gainDb + tr.volumeDb) / 20));
             const midY = cy + headH + waveH / 2;
             const drawStart = Math.max(0, Math.floor(cx));
             const drawEnd = Math.min(w, Math.ceil(cx + cw));
             ctx.fillStyle = tr.muted ? '#777' : clipColor;
-
             const srcLen = Math.max(0.05, c.trimEnd - c.trimStart);
-            for (let px = drawStart; px < drawEnd; px++) {
-                const frac = (px - cx) / Math.max(1, cw);
-                const fileSec = c.trimStart + frac * srcLen;
-                const s0 = Math.max(0, Math.floor(fileSec * sr));
-                const s1 = Math.min(data.length, s0 + Math.max(1, Math.floor((srcLen / Math.max(1, cw)) * sr)));
-                let min = 1;
-                let max = -1;
-                const step = Math.max(1, Math.floor((s1 - s0) / 10));
-                for (let i = s0; i < s1; i += step) {
-                    const v = data[i];
-                    if (v < min) min = v;
-                    if (v > max) max = v;
+
+            if (pk && pk.duration > 0) {
+                const { peaks, bins, duration } = pk;
+                for (let px = drawStart; px < drawEnd; px++) {
+                    const frac0 = (px - cx) / Math.max(1, cw);
+                    const frac1 = (px + 1 - cx) / Math.max(1, cw);
+                    const t0 = c.trimStart + frac0 * srcLen;
+                    const t1 = c.trimStart + frac1 * srcLen;
+                    const b0 = Math.max(0, Math.min(bins - 1, Math.floor((t0 / duration) * bins)));
+                    const b1 = Math.max(b0 + 1, Math.min(bins, Math.ceil((t1 / duration) * bins)));
+                    let min = 1;
+                    let max = -1;
+                    for (let b = b0; b < b1; b++) {
+                        const lo = peaks[b * 2];
+                        const hi = peaks[b * 2 + 1];
+                        if (lo < min) min = lo;
+                        if (hi > max) max = hi;
+                    }
+                    if (min > max) { min = 0; max = 0; }
+                    const yt = midY - Math.min(1, max * gainScale) * (waveH * 0.44);
+                    const yb = midY - Math.max(-1, min * gainScale) * (waveH * 0.44);
+                    ctx.fillRect(px, yt, 1, Math.max(1, yb - yt));
                 }
-                if (min > max) { min = 0; max = 0; }
-                const yt = midY - Math.min(1, max * gainScale) * (waveH * 0.44);
-                const yb = midY - Math.max(-1, min * gainScale) * (waveH * 0.44);
-                ctx.fillRect(px, yt, 1, Math.max(1, yb - yt));
+            } else if (buf) {
+                const data = buf.getChannelData(0);
+                const sr = buf.sampleRate;
+                for (let px = drawStart; px < drawEnd; px++) {
+                    const frac = (px - cx) / Math.max(1, cw);
+                    const fileSec = c.trimStart + frac * srcLen;
+                    const s0 = Math.max(0, Math.floor(fileSec * sr));
+                    const s1 = Math.min(data.length, s0 + Math.max(1, Math.floor((srcLen / Math.max(1, cw)) * sr)));
+                    let min = 1;
+                    let max = -1;
+                    const step = Math.max(1, Math.floor((s1 - s0) / 10));
+                    for (let i = s0; i < s1; i += step) {
+                        const v = data[i];
+                        if (v < min) min = v;
+                        if (v > max) max = v;
+                    }
+                    if (min > max) { min = 0; max = 0; }
+                    const yt = midY - Math.min(1, max * gainScale) * (waveH * 0.44);
+                    const yb = midY - Math.max(-1, min * gainScale) * (waveH * 0.44);
+                    ctx.fillRect(px, yt, 1, Math.max(1, yb - yt));
+                }
             }
         }
 
@@ -4290,7 +4399,16 @@ function stepGrid(delta: number) {
     draw();
 }
 
+function onEditKeyUp(e: KeyboardEvent) {
+    altKeyDown = e.altKey;
+}
+
+function onEditWindowBlur() {
+    altKeyDown = false;
+}
+
 function onKeyDown(e: KeyboardEvent) {
+    altKeyDown = e.altKey || e.key === 'Alt';
     if (e.target && ['INPUT', 'TEXTAREA'].includes((e.target as HTMLElement).tagName)) return;
     const mod = e.metaKey || e.ctrlKey;
     if (e.code === 'Space') {
@@ -4479,11 +4597,19 @@ function moveProjectToFolder(projectId: string, folderId: string) {
     saveProjectFolders();
 }
 
+function clearEditAudioCaches() {
+    bufferCache.clear();
+    stretchCache.clear();
+    stretchPromises.clear();
+    peaksCache.clear();
+}
+
 function closeProjectToHub() {
     if (currentProjectId.value) {
         saveCurrentProject();
     }
     stopPlayback();
+    clearEditAudioCaches();
     $1t.editProjectId.value = undefined;
     currentProjectId.value = undefined;
     currentProjectName.value = '';
@@ -4641,6 +4767,10 @@ async function applyLoadedProject(proj: any) {
         })
         : [];
 
+    const switchingProject = currentProjectId.value && currentProjectId.value !== proj.id;
+    if (switchingProject) {
+        clearEditAudioCaches();
+    }
     const saved = $1t.editViewStates[proj.id];
     if (saved) {
         activeTrackId.value = tracks.value.some(t => t.id === saved.activeTrackId)
@@ -4783,6 +4913,8 @@ onMounted(() => {
     };
 
     window.addEventListener('keydown', onKeyDown, true);
+    window.addEventListener('keyup', onEditKeyUp, true);
+    window.addEventListener('blur', onEditWindowBlur);
     window.addEventListener('resize', draw);
 
     loadProjectFolders();
@@ -4836,7 +4968,15 @@ onUnmounted(() => {
         saveCurrentProject();
     }
     stopPlayback();
+    clearEditAudioCaches();
+    reverbIr = undefined;
+    if (audioCtx) {
+        audioCtx.close().catch(() => {});
+        audioCtx = undefined;
+    }
     window.removeEventListener('keydown', onKeyDown, true);
+    window.removeEventListener('keyup', onEditKeyUp, true);
+    window.removeEventListener('blur', onEditWindowBlur);
     window.removeEventListener('resize', draw);
 });
 </script>

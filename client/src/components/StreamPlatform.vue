@@ -204,7 +204,7 @@
                     </div>
                     <div class='stream-col-actions row no-wrap justify-end'>
                         <q-btn flat round dense size='sm' icon='mdi-magnify-scan' color='grey-4' @click='openMatches(track)'><q-tooltip>{{ t('stream.findOtherPlatforms') }}</q-tooltip></q-btn>
-                        <q-btn flat round dense size='sm' icon='mdi-download' color='grey-4' :loading='!!streamState.downloading[matchKey(track)]' @click.stop='downloadTrack(track)'><q-tooltip>{{ t('stream.downloadAudio') }}</q-tooltip></q-btn>
+                        <q-btn flat round dense size='sm' :icon='streamState.downloaded[matchKey(track)] ? "mdi-download-circle" : "mdi-download"' :color='streamState.downloaded[matchKey(track)] ? "positive" : "grey-4"' :loading='!!streamState.downloading[matchKey(track)]' @click.stop='downloadTrack(track)'><q-tooltip>{{ t('stream.downloadAudio') }}</q-tooltip></q-btn>
                         <q-btn flat round dense size='sm' icon='mdi-content-copy' color='grey-5' @click.stop='copyUrl(track.url)'><q-tooltip>{{ t('stream.copyUrl') }}</q-tooltip></q-btn>
                         <q-btn flat round dense size='sm' icon='mdi-open-in-new' color='grey-5' @click='$1t.url(track.url)'><q-tooltip>{{ t('stream.openIn', { name: info.name }) }}</q-tooltip></q-btn>
                     </div>
@@ -279,7 +279,7 @@
                         {{m.reason == 'isrc' ? 'ISRC' : t('stream.namePct', { pct: Math.round(m.score * 100) })}}
                     </q-badge>
                     <q-btn flat round dense size='sm' icon='mdi-play' color='grey-4' @click.stop='playStream(m.track)'><q-tooltip>{{ t('stream.playHere') }}</q-tooltip></q-btn>
-                    <q-btn flat round dense size='sm' icon='mdi-download' color='grey-4' :loading='!!streamState.downloading[matchKey(m.track)]' @click.stop='downloadTrack(m.track)'><q-tooltip>{{ t('stream.downloadAudio') }}</q-tooltip></q-btn>
+                    <q-btn flat round dense size='sm' :icon='streamState.downloaded[matchKey(m.track)] ? "mdi-download-circle" : "mdi-download"' :color='streamState.downloaded[matchKey(m.track)] ? "positive" : "grey-4"' :loading='!!streamState.downloading[matchKey(m.track)]' @click.stop='downloadTrack(m.track)'><q-tooltip>{{ t('stream.downloadAudio') }}</q-tooltip></q-btn>
                     <q-btn flat round dense size='sm' icon='mdi-content-copy' color='grey-4' @click.stop='copyUrl(m.track.url)'><q-tooltip>{{ t('stream.copyUrl') }}</q-tooltip></q-btn>
                     <q-btn flat round dense size='sm' icon='mdi-open-in-new' color='grey-4' @click.stop='$1t.url(m.track.url)'><q-tooltip>{{ t('stream.openIn', { name: tp.name }) }}</q-tooltip></q-btn>
                 </div>

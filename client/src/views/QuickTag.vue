@@ -39,6 +39,15 @@
             <q-tooltip>{{ t('settings.gen.autosave') }}</q-tooltip>
         </q-btn>
 
+        <q-toggle
+            v-model='onlyUnanalyzed'
+            dense
+            color='amber-5'
+            :label='t("library.onlyUnanalyzed")'
+            class='col-auto text-caption q-ml-sm'
+            @update:model-value='filterTracks()'
+        />
+
         <q-separator vertical dark class='q-mx-sm' style='height: 22px; align-self: center;' />
 
         <!-- Loaded / Filtered / Status info -->
@@ -368,6 +377,21 @@
                 outline
                 no-caps
                 size='sm'
+                color='grey-4'
+                icon='mdi-wrench-check'
+                class='q-px-xs text-weight-bold'
+                style='font-size: 11px;'
+                :label='t("nav.repair")'
+                :disable='toolsTargetPaths.length === 0 || $1t.lock.value.locked'
+                @click='openRepairDialog(toolsTargetPaths)'
+            >
+                <q-tooltip>{{ t('qt.rpModal.desc', { count: toolsTargetPaths.length }) }}</q-tooltip>
+            </q-btn>
+            <q-btn
+                dense
+                outline
+                no-caps
+                size='sm'
                 color='primary'
                 icon='mdi-playlist-plus'
                 class='q-px-xs text-weight-bold'
@@ -426,7 +450,9 @@
                 :odd='i % 2 == 1'
                 :no-art-cache='noArtCacheList.includes(item.path)'
                 :order-index='isPlaylistLoaded ? i : undefined'
+                :row-index='i'
                 :can-reorder='canReorderPlaylist'
+                :analyzed='analyzedPathSet.has(item.path)'
             ></QuickTagTileThin>
             <QuickTagContextMenu 
                 @manual-tag="onManualTag(contextTargetPaths(item.path))"
@@ -435,6 +461,7 @@
                 @edit-tags="onEditTags(item.path)"
                 @convert="onConvertOrBatch(contextTargetPaths(item.path))"
                 @analyzer="openAnalyzerDialog(contextTargetPaths(item.path))"
+                @repair="openRepairDialog(contextTargetPaths(item.path))"
                 @spectrogram="onSpectrogram(item.path)"
                 @similar="openSimilarDialog(item.path)"
                 :path="item.path"
@@ -838,7 +865,7 @@
                 </div>
             </q-card-section>
             <q-card-actions align='right'>
-                <q-btn v-if='analyzing' flat color='red' :label="t('common.stop')" @click='stopAnalyzerFiltered' />
+                <q-btn v-if='analyzing' flat color='red' :loading='analyzerStopping' :label="t('common.stop')" @click='stopAnalyzerFiltered' />
                 <q-btn v-else flat color='grey-5' :label="t('common.close')" v-close-popup />
                 <q-btn
                     v-if='!analyzing'
@@ -849,6 +876,41 @@
                     :disable='!analyzerConfig.analyzeBpm && !analyzerConfig.analyzeKey && !analyzerConfig.analyzeSimilarity'
                     @click='startAnalyzerFiltered'
                 />
+            </q-card-actions>
+        </q-card>
+    </q-dialog>
+
+    <!-- Batch Repair modal -->
+    <q-dialog v-model='repairDialog' :persistent='repairState.running'>
+        <q-card style='min-width: 460px; max-width: 90vw;'>
+            <q-card-section class='q-pb-sm'>
+                <div class='text-subtitle2 text-bold text-primary'>{{ t('repair.title').toUpperCase() }}</div>
+                <div class='text-caption text-grey-5'>
+                    {{ repairCustomPaths?.length === 1 ? repairCustomPaths[0].split(/[\\/]/).pop() : t('qt.rpModal.desc', { count: repairCustomPaths ? repairCustomPaths.length : tracks.length }) }}
+                </div>
+            </q-card-section>
+            <q-card-section class='q-gutter-sm'>
+                <div v-if='repairState.started' class='q-pa-sm bg-darker rounded-borders'>
+                    <div class='row items-center justify-between text-caption q-mb-xs'>
+                        <span class='text-grey-4'>{{ repairState.running ? (repairState.lastDryRun ? t('repair.scanning') : t('repair.fixing')) : t('repair.done') }}</span>
+                        <span class='monospace text-primary'>{{ repairProcessed }} / {{ repairState.total }}</span>
+                    </div>
+                    <q-linear-progress :value='repairState.total > 0 ? repairProcessed / repairState.total : 0' color='primary' />
+                    <div class='row items-center q-gutter-x-md text-caption text-grey-5 q-mt-xs'>
+                        <span>OK: <b class='monospace text-grey-3'>{{ repairState.okCount }}</b></span>
+                        <span>{{ t('repair.issuesLabel') }}: <b class='monospace text-amber-4'>{{ repairState.needsFixCount }}</b></span>
+                        <span>{{ t('repair.fixedLabel') }}: <b class='monospace text-positive'>{{ repairState.fixedCount }}</b></span>
+                        <span>{{ t('loudness.failed') }}: <b class='monospace text-red'>{{ repairState.failedCount }}</b></span>
+                    </div>
+                </div>
+            </q-card-section>
+            <q-card-actions align='right'>
+                <q-btn v-if='repairState.running' flat color='red' :label="t('common.stop')" @click='stopRepairFiltered' />
+                <template v-else>
+                    <q-btn flat color='grey-5' :label="t('common.close')" v-close-popup />
+                    <q-btn flat color='grey-3' icon='mdi-magnify-scan' :label="t('repair.scan')" @click='startRepairFiltered(true)' />
+                    <q-btn flat color='primary' icon='mdi-wrench-check' :label="t('repair.scanAndFix')" @click='startRepairFiltered(false)' />
+                </template>
             </q-card-actions>
         </q-card>
     </q-dialog>
@@ -983,6 +1045,8 @@ import ManualTag from '../components/ManualTag.vue';
 import TagEditorDialog from '../components/TagEditorDialog.vue';
 import QuickTagTileThin from '../components/QuickTagTileThin.vue';
 import QuickTagListHeader from '../components/QuickTagListHeader.vue';
+import { analyzedPaths, libraryState, loadAnalyzedPaths, recentlyAnalyzedPaths, registerLibraryEvents } from '../scripts/library';
+import { repairState, resetRepairRun } from '../scripts/repair';
 import QuickTagContextMenu from '../components/QuickTagContextMenu.vue';
 import PlaylistAddMenu from '../components/PlaylistAddMenu.vue';
 import SimilarTracksDialog from '../components/SimilarTracksDialog.vue';
@@ -994,6 +1058,26 @@ const $q = useQuasar();
 const router = useRouter();
 const { t } = useI18n();
 const toolsBatch = ref(false);
+const onlyUnanalyzed = ref(false);
+const analyzedPathSet = computed(() => {
+    const s = new Set<string>();
+    for (const p of analyzedPaths) {
+        s.add(p);
+    }
+    for (const tr of libraryState.tracks) {
+        if (tr.analyzed) s.add(tr.path);
+    }
+    for (const p of recentlyAnalyzedPaths) {
+        s.add(p);
+    }
+    return s;
+});
+
+watch(analyzedPathSet, () => {
+    if (onlyUnanalyzed.value) {
+        filterTracks(true);
+    }
+});
 
 const isPlaylistLoaded = computed(() => ($1t.quickTag.value.loadedPath || '').startsWith('__playlist__:'));
 const isSpecialCollection = computed(() => isPlaylistLoaded.value || $1t.quickTag.value.loadedPath === '__saved__' || $1t.quickTag.value.loadedPath === '__library__');
@@ -1498,6 +1582,7 @@ function openLoudnessDialog(target?: string | string[]) {
 }
 
 function stopLoudnessFiltered() {
+    loudnessRunning.value = false;
     $1t.stopLoudness();
 }
 
@@ -1676,6 +1761,7 @@ function startBatchConvert() {
 const analyzerDialog = ref(false);
 const analyzerCustomPaths = ref<string[] | undefined>(undefined);
 const analyzing = ref(false);
+const analyzerStopping = ref(false);
 const analyzerTotal = ref(0);
 const analyzerDoneCount = ref(0);
 const selectedAnalyzerProfile = ref($1t.settings.value.analyzerProfile || 'Default');
@@ -1738,7 +1824,57 @@ function openAnalyzerDialog(target?: string | string[]) {
 }
 
 function stopAnalyzerFiltered() {
+    analyzerStopping.value = true;
+    analyzing.value = false;
     $1t.send('analyzerStop');
+}
+
+const repairDialog = ref(false);
+const repairCustomPaths = ref<string[] | undefined>(undefined);
+const repairProcessed = computed(() => repairState.okCount + repairState.needsFixCount + repairState.fixedCount + repairState.failedCount);
+
+function openRepairDialog(target?: string | string[]) {
+    const custom = Array.isArray(target) ? [...target] : (target ? [target] : undefined);
+    const targetCount = custom ? custom.length : tracks.value.length;
+    if (targetCount == 0 || $1t.lock.value.locked) return;
+    repairCustomPaths.value = custom;
+    repairDialog.value = true;
+}
+
+function stopRepairFiltered() {
+    repairState.stopping = true;
+    repairState.running = false;
+    $1t.send('repairStop');
+}
+
+function startRepairFiltered(dryRun: boolean) {
+    const targetFiles = repairCustomPaths.value
+        ? [...repairCustomPaths.value]
+        : tracks.value.map(t => t.path);
+    if (targetFiles.length == 0 || repairState.running) return;
+    resetRepairRun(dryRun);
+    $1t.onRepairEvent = (json: any) => {
+        if (json.action === 'repairDone') {
+            $q.notify({
+                message: json.stopped ? `${t('repair.done')} (Stopped)` : t('repair.done'),
+                color: json.stopped || repairState.failedCount > 0 ? 'warning' : 'positive',
+                textColor: 'black',
+                position: 'top-right',
+                timeout: 3000,
+            });
+            if (!dryRun && repairState.fixedCount > 0) {
+                reloadQuickTagKeepingSelection(targetFiles);
+            }
+        }
+    };
+    $1t.send('repairStart', {
+        config: {
+            path: $1t.settings.value.path || targetFiles[0],
+            subfolders: false,
+            dryRun,
+        },
+        files: targetFiles,
+    });
 }
 
 function startAnalyzerFiltered() {
@@ -1750,6 +1886,7 @@ function startAnalyzerFiltered() {
     $1t.saveSettings(false);
 
     analyzing.value = true;
+    analyzerStopping.value = false;
     analyzerTotal.value = targetFiles.length;
     analyzerDoneCount.value = 0;
     let analyzerFailed = 0;
@@ -1758,12 +1895,14 @@ function startAnalyzerFiltered() {
         if (json.action === 'analyzerStart') {
             analyzerTotal.value = json.files ?? targetFiles.length;
         } else if (json.action === 'analyzerProgress') {
+            if (analyzerStopping.value) return;
             analyzerDoneCount.value += 1;
             if (json.status?.state === 'failed' || json.status?.similarityStatus?.startsWith('failed')) {
                 analyzerFailed += 1;
             }
         } else if (json.action === 'analyzerDone') {
             analyzing.value = false;
+            analyzerStopping.value = false;
             const stopped = !!json.stopped;
             $q.notify({
                 message: stopped
@@ -1789,6 +1928,7 @@ function startAnalyzerFiltered() {
 }
 
 function stopAutoTagFiltered() {
+    autoTagRunning.value = false;
     $1t.send('stopTagging');
 }
 
@@ -2080,6 +2220,11 @@ function matchRule(track: QTTrack, rule: FilterRule): boolean {
 function filterTracks(keepSelection = false) {
     let t = (() => {
         let tracks = $1t.quickTag.value.tracks;
+
+        if (onlyUnanalyzed.value) {
+            const analyzedSet = analyzedPathSet.value;
+            tracks = tracks.filter(t => !analyzedSet.has(t.path));
+        }
 
         if (filter.value) {
             let newFilter = filter.value.toLowerCase();
@@ -2447,6 +2592,18 @@ onMounted(() => {
                     sortOption.value = '';
                     sortDescending.value = false;
                 }
+                if ($1t.pendingQuickTagTool && $1t.quickTag.value.tracks.length > 0 && !$1t.lock.value.locked) {
+                    const pending = $1t.pendingQuickTagTool;
+                    $1t.pendingQuickTagTool = null;
+                    setTimeout(() => {
+                        if (pending.tool === 'manual-tag') onManualTag(pending.paths);
+                        else if (pending.tool === 'auto-rename') openAutoRenameDialog(pending.paths);
+                        else if (pending.tool === 'loudness') openLoudnessDialog(pending.paths);
+                        else if (pending.tool === 'convert') onConvertOrBatch(pending.paths);
+                        else if (pending.tool === 'analyzer') openAnalyzerDialog(pending.paths);
+                        else if (pending.tool === 'repair') openRepairDialog(pending.paths);
+                    }, 60);
+                }
                 if (pendingRestorePaths.length > 0 && $1t.quickTag.value.tracks.length > 0 && !$1t.lock.value.locked) {
                     const restoreSet = new Set(pendingRestorePaths);
                     pendingRestorePaths = [];
@@ -2515,6 +2672,10 @@ onMounted(() => {
     }
 
     // Restore sort state (keep unsorted order when a playlist is active)
+    if (libraryState.tracks.length === 0 && !libraryState.loading) {
+        registerLibraryEvents();
+        loadAnalyzedPaths();
+    }
     if (isPlaylistLoaded.value) {
         sortOption.value = '';
         sortDescending.value = false;

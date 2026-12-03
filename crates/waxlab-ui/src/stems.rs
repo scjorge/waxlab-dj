@@ -687,6 +687,18 @@ fn load_session(model_id: &str, model_path: &Path) -> Result<CachedSession, Erro
     })
 }
 
+fn release_cached_session_inner() {
+    if let Some(lock) = CACHED_SESSION.get() {
+        if let Ok(mut guard) = lock.lock() {
+            *guard = None;
+        }
+    }
+}
+
+pub fn release_cached_session() {
+    release_cached_session_inner();
+}
+
 fn with_model_session<T>(
     model_id: &str,
     model_path: &Path,

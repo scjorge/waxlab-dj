@@ -244,8 +244,8 @@ impl Loudness {
         };
 
         let threads = match config.threads {
-            0 => thread::available_parallelism().map(|n| n.get()).unwrap_or(4),
-            n => n
+            0 => thread::available_parallelism().map(|n| n.get().clamp(2, 4)).unwrap_or(4),
+            n => n.clamp(1, 8)
         };
 
         for (folder, files) in folders {
@@ -332,6 +332,9 @@ impl Loudness {
 
         // Write
         for (path, m) in results {
+            if STOP_LOUDNESS.load(Ordering::SeqCst) {
+                break;
+            }
             let mut track = TrackLoudness::new(&path, folder, TrackState::Analyzed);
             track.loudness = Some(m.loudness);
             track.range = m.range;

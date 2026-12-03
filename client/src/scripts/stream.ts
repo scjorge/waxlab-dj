@@ -133,6 +133,8 @@ const state = ref({
     matches: {} as Record<string, MatchEntry>,
     /// Tracks currently downloading (key: platform:id)
     downloading: {} as Record<string, boolean>,
+    /// Tracks already downloaded (key: platform:id), loaded from SQLite
+    downloaded: {} as Record<string, boolean>,
     /// Tracks waiting for matching (sent one by one)
     queue: [] as { track: StreamTrack, targets: Platform[] }[],
     queueRunning: false,
@@ -424,9 +426,22 @@ function onStreamEvent(json: any) {
         case 'streamAudioPlay':
             onStreamAudioEvent(json);
             break;
+        case 'streamDownloadedKeys': {
+            const next: Record<string, boolean> = {};
+            if (Array.isArray(json.keys)) {
+                for (const k of json.keys) {
+                    next[String(k)] = true;
+                }
+            }
+            state.value.downloaded = next;
+            break;
+        }
         case 'streamDownload': {
             const key = `${json.platform}:${json.trackId}`;
             delete state.value.downloading[key];
+            if (json.platform && json.trackId) {
+                state.value.downloaded[key] = true;
+            }
             if (!get1t().settings.value.streamDownloadDir && json.dir) {
                 get1t().settings.value.streamDownloadDir = json.dir;
                 get1t().saveSettings(false);

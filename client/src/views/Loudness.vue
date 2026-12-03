@@ -424,6 +424,10 @@ function start() {
 /// Stop the analysis
 function stop() {
     stopping.value = true;
+    running.value = false;
+    wasStopped.value = true;
+    $1t.lock.value.locked = false;
+    clearInterval(timer);
     $1t.stopLoudness();
 }
 

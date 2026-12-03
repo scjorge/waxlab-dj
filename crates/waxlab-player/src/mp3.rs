@@ -12,8 +12,13 @@ pub struct MP3Source {
 }
 impl MP3Source {
     pub fn new(path: impl AsRef<Path>) -> Result<MP3Source, Error> {
-        // Get duration
-        let file = lofty::read_from_path(&path)?;
+        // Get duration (skip tag parsing so malformed ID3 frames like invalid TDRC timestamps don't block playback)
+        let opts = lofty::config::ParseOptions::new()
+            .read_tags(false)
+            .parsing_mode(lofty::config::ParsingMode::Relaxed);
+        let file = lofty::probe::Probe::open(&path)?
+            .options(opts)
+            .read()?;
         let duration = file.properties().duration();
 
         Ok(MP3Source {

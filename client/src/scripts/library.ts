@@ -8,13 +8,46 @@ export interface LibraryTrackItem {
     filename: string;
     artist: string;
     title: string;
+    album?: string;
     genre: string;
+    year?: number | null;
     bpm: number | null;
     key: string | null;
     energy: number | null;
+    mood?: string;
+    comments?: string;
+    rating?: number | null;
+    fileSize?: number;
     durationSec: number;
     analyzed: boolean;
     available: boolean;
+}
+
+export interface LibraryStatBucket {
+    label: string;
+    count: number;
+    percent: number;
+}
+
+export interface LibraryDashboardStats {
+    totalTracks: number;
+    availableCount: number;
+    missingCount: number;
+    analyzedCount: number;
+    totalSizeBytes: number;
+    totalDurationSec: number;
+    missingGenreCount: number;
+    missingBpmCount: number;
+    missingKeyCount: number;
+    duplicateHashCount: number;
+    losslessCount: number;
+    mp3Count: number;
+    aacCount: number;
+    otherFormatCount: number;
+    formats: LibraryStatBucket[];
+    genres: LibraryStatBucket[];
+    bpmBuckets: LibraryStatBucket[];
+    topKeys: LibraryStatBucket[];
 }
 
 export const libraryState = reactive({
@@ -23,6 +56,8 @@ export const libraryState = reactive({
     analyzedCount: 0,
     loading: false,
     scanning: false,
+    dashboard: null as LibraryDashboardStats | null,
+    dashboardLoading: false,
     scanningRoots: [] as string[],
     scanProgress: {
         stage: 'scanning' as 'scanning' | 'indexing',
@@ -42,6 +77,29 @@ export const libraryState = reactive({
 
 function normPath(p: string): string {
     return p.trim().replace(/\\/g, '/').replace(/\/+$/, '');
+}
+
+export const recentlyAnalyzedPaths = reactive(new Set<string>());
+export const analyzedPaths = reactive(new Set<string>());
+
+export function markTrackAnalyzed(filePath: string) {
+    const np = normPath(filePath);
+    if (!np) return;
+    recentlyAnalyzedPaths.add(filePath);
+    recentlyAnalyzedPaths.add(np);
+    analyzedPaths.add(filePath);
+    analyzedPaths.add(np);
+    for (const tr of libraryState.tracks) {
+        if (normPath(tr.path) === np && !tr.analyzed) {
+            tr.analyzed = true;
+            libraryState.analyzedCount += 1;
+        }
+    }
+}
+
+export function loadAnalyzedPaths() {
+    const $1t = get1t();
+    $1t.send('libraryGetAnalyzedPaths');
 }
 
 export function pathsOverlap(a: string, b: string): boolean {
@@ -190,6 +248,12 @@ export function loadLibraryTracks() {
     });
 }
 
+export function loadLibraryDashboard() {
+    const $1t = get1t();
+    libraryState.dashboardLoading = true;
+    $1t.send('libraryDashboard');
+}
+
 let libRegistered = false;
 export function registerLibraryEvents() {
     if (libRegistered) return;
@@ -208,6 +272,16 @@ export function registerLibraryEvents() {
                 total: json.total || 0,
                 added: json.added || 0,
             };
+        } else if (json.action === 'libraryAnalyzedPaths') {
+            if (json.ok && Array.isArray(json.paths)) {
+                analyzedPaths.clear();
+                for (const p of json.paths) {
+                    analyzedPaths.add(p);
+                }
+                for (const p of recentlyAnalyzedPaths) {
+                    analyzedPaths.add(p);
+                }
+            }
         } else if (json.action === 'libraryTracksResults' || json.action === 'libraryScanDone') {
             libraryState.loading = false;
             libraryState.scanning = false;
@@ -216,8 +290,19 @@ export function registerLibraryEvents() {
                 libraryState.tracks = json.data.tracks || [];
                 libraryState.totalCount = json.data.totalCount || 0;
                 libraryState.analyzedCount = json.data.analyzedCount || 0;
+                for (const tr of libraryState.tracks) {
+                    if (tr.analyzed) analyzedPaths.add(tr.path);
+                }
             } else {
                 libraryState.error = String(json.error || 'Library error');
+            }
+            if (json.action === 'libraryScanDone' && libraryState.dashboard) {
+                loadLibraryDashboard();
+            }
+        } else if (json.action === 'libraryDashboard') {
+            libraryState.dashboardLoading = false;
+            if (json.ok && json.data) {
+                libraryState.dashboard = json.data;
             }
         }
     };

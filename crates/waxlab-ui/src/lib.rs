@@ -262,6 +262,20 @@ pub(crate) fn is_hidden_or_system_entry(entry: &walkdir::DirEntry) -> bool {
 }
 
 pub(crate) fn collect_converter_files(path: &std::path::Path, subfolders: bool) -> Vec<std::path::PathBuf> {
+    let never_stop = std::sync::atomic::AtomicBool::new(false);
+    collect_converter_files_with_progress(path, subfolders, &never_stop, |_, _| {})
+}
+
+pub(crate) fn collect_converter_files_with_progress<F>(
+    path: &std::path::Path,
+    subfolders: bool,
+    stop: &std::sync::atomic::AtomicBool,
+    mut on_progress: F,
+) -> Vec<std::path::PathBuf>
+where
+    F: FnMut(usize, &std::path::Path),
+{
+    use std::sync::atomic::Ordering;
     const EXTS: &[&str] = &["mp3", "flac", "wav", "aiff", "aif", "m4a", "ogg", "opus", "aac", "wma"];
     let mut files = Vec::new();
     let walker = if subfolders {
@@ -269,15 +283,29 @@ pub(crate) fn collect_converter_files(path: &std::path::Path, subfolders: bool) 
     } else {
         walkdir::WalkDir::new(path).max_depth(1)
     };
+    let mut last_emit = std::time::Instant::now();
     for entry in walker
         .into_iter()
         .filter_entry(|e| !is_hidden_or_system_entry(e))
         .filter_map(|e| e.ok())
     {
-        if entry.file_type().is_file() {
+        if stop.load(Ordering::Relaxed) {
+            break;
+        }
+        if entry.file_type().is_dir() {
+            if last_emit.elapsed() >= std::time::Duration::from_millis(200) {
+                on_progress(files.len(), entry.path());
+                last_emit = std::time::Instant::now();
+            }
+        } else if entry.file_type().is_file() {
             if let Some(ext) = entry.path().extension().and_then(|e| e.to_str()) {
                 if EXTS.iter().any(|x| x.eq_ignore_ascii_case(ext)) {
                     files.push(entry.path().to_path_buf());
+                    if last_emit.elapsed() >= std::time::Duration::from_millis(200) {
+                        let parent = entry.path().parent().unwrap_or(path);
+                        on_progress(files.len(), parent);
+                        last_emit = std::time::Instant::now();
+                    }
                 }
             }
         }

@@ -5,6 +5,7 @@ import Renamer from '../views/Renamer.vue';
 import Loudness from '../views/Loudness.vue';
 import Converter from '../views/Converter.vue';
 import Analyzer from '../views/Analyzer.vue';
+import Repair from '../views/Repair.vue';
 import Stream from '../views/Stream.vue';
 
 // Required for hot reload, idk why it broke
@@ -75,6 +76,10 @@ const routes = [
     {
         path: '/analyzer',
         component: Analyzer
+    },
+    {
+        path: '/repair',
+        component: Repair
     },
     {
         path: '/stream',

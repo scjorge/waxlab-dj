@@ -73,6 +73,7 @@
                     <q-route-tab :disable="$1t.lock.value.locked" to="/loudness" :label="t('nav.loudness')" class="text-weight-bold" />
                     <q-route-tab :disable="$1t.lock.value.locked" to="/converter" :label="t('nav.converter')" class="text-weight-bold" />
                     <q-route-tab :disable="$1t.lock.value.locked" to="/analyzer" :label="t('nav.analyzer')" class="text-weight-bold" />
+                    <q-route-tab :disable="$1t.lock.value.locked" to="/repair" :label="t('nav.repair')" class="text-weight-bold" />
                 </q-tabs>
             </q-header>
 
@@ -241,7 +242,7 @@ const topTab = computed(() => {
     if (p.startsWith('/discovery')) return 'discovery';
     if (p.startsWith('/edit')) return 'edit';
     if (p.startsWith('/stream')) return 'stream';
-    if (p.startsWith('/autotagger') || p.startsWith('/renamer') || p.startsWith('/loudness') || p.startsWith('/converter') || p.startsWith('/analyzer') || p.startsWith('/tools')) return 'tools';
+    if (p.startsWith('/autotagger') || p.startsWith('/renamer') || p.startsWith('/loudness') || p.startsWith('/converter') || p.startsWith('/analyzer') || p.startsWith('/repair') || p.startsWith('/tools')) return 'tools';
     return 'home';
 });
 
@@ -255,7 +256,7 @@ function goTab(path: string) {
 watch(() => router.currentRoute.value.path, (path) => {
     if (path.startsWith('/tag')) showSide();
     else hideSide();
-    if (path === '/autotagger' || path === '/renamer' || path === '/loudness' || path === '/converter' || path === '/analyzer') {
+    if (path === '/autotagger' || path === '/renamer' || path === '/loudness' || path === '/converter' || path === '/analyzer' || path === '/repair') {
         lastToolsRoute.value = path;
     }
 });

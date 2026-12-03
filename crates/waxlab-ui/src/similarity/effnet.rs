@@ -36,20 +36,30 @@ const N_MELS: usize = 96;
 const PATCH_FRAMES: usize = 128;
 const MAX_PATCHES: usize = 24;
 
-static EFFNET_SESSION: OnceLock<Mutex<Session>> = OnceLock::new();
+static EFFNET_SESSION: Mutex<Option<Session>> = Mutex::new(None);
 static MEL_BANK: OnceLock<Vec<Vec<(usize, f32)>>> = OnceLock::new();
 
-fn get_effnet_session() -> Result<&'static Mutex<Session>, Error> {
-    if let Some(s) = EFFNET_SESSION.get() {
-        return Ok(s);
+fn lock_effnet_session() -> Result<std::sync::MutexGuard<'static, Option<Session>>, Error> {
+    let mut guard = EFFNET_SESSION
+        .lock()
+        .map_err(|_| anyhow!("EffNet session lock poisoned"))?;
+    if guard.is_none() {
+        let env = crate::analyzer::get_ort_env()?;
+        let session = Session::builder(env)
+            .map_err(|e| anyhow!("ORT builder failed: {e}"))?
+            .with_intra_threads(2)
+            .map_err(|e| anyhow!("ORT intra threads failed: {e}"))?
+            .commit_from_memory(EFFNET_MODEL_BYTES)
+            .map_err(|e| anyhow!("Failed loading discogs-effnet ONNX: {e}"))?;
+        *guard = Some(session);
     }
-    let env = crate::analyzer::get_ort_env()?;
-    let session = Session::builder(env)
-        .map_err(|e| anyhow!("ORT builder failed: {e}"))?
-        .commit_from_memory(EFFNET_MODEL_BYTES)
-        .map_err(|e| anyhow!("Failed loading discogs-effnet ONNX: {e}"))?;
-    let _ = EFFNET_SESSION.set(Mutex::new(session));
-    Ok(EFFNET_SESSION.get().unwrap())
+    Ok(guard)
+}
+
+pub fn release_effnet_session() {
+    if let Ok(mut guard) = EFFNET_SESSION.lock() {
+        *guard = None;
+    }
 }
 
 #[inline]
@@ -233,10 +243,8 @@ pub fn extract_effnet_full(samples: &[f32], sample_rate: usize) -> Result<Effnet
     let tensor = Tensor::from_array(([batch_size, PATCH_FRAMES, N_MELS], batch_data))
         .map_err(|e| anyhow!("EffNet tensor error: {e}"))?;
 
-    let session_mutex = get_effnet_session()?;
-    let mut session = session_mutex
-        .lock()
-        .map_err(|_| anyhow!("EffNet session lock poisoned"))?;
+    let mut session_guard = lock_effnet_session()?;
+    let session = session_guard.as_mut().unwrap();
 
     let input_name = session
         .inputs()

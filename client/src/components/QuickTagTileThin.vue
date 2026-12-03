@@ -3,13 +3,21 @@
 
     <q-card class='qt-tile-thin row no-wrap items-center' :class='{"qt-tile-thin-selected": selected, "qt-tile-thin-odd": odd}'>
         <div
-            v-if='orderIndex !== undefined'
             class='qt-thin-col row items-center no-wrap q-px-xs text-caption text-grey-5'
-            style='width: 46px; flex-shrink: 0;'
+            style='width: 44px; flex-shrink: 0;'
             :class='{ "cursor-grab": canReorder }'
         >
             <q-icon v-if='canReorder' name='mdi-drag-vertical' size='13px' class='text-grey-6' />
-            <span class='col text-center monospace' style='font-size: 11px;'>{{ orderIndex + 1 }}</span>
+            <span class='col text-center monospace' style='font-size: 11px;'>{{ (orderIndex ?? rowIndex ?? 0) + 1 }}</span>
+        </div>
+        <div class='qt-thin-col row items-center justify-center' style='width: 28px; flex-shrink: 0;'>
+            <q-icon
+                :name='analyzed ? "mdi-check-circle" : "mdi-circle-outline"'
+                size='15px'
+                :color='analyzed ? "primary" : "grey-7"'
+            >
+                <q-tooltip>{{ analyzed ? "Analisada" : "Não analisada" }}</q-tooltip>
+            </q-icon>
         </div>
         <template v-for='colId in visibleColumnIds' :key='colId'>
             <!-- Album art, sized to the row -->
@@ -25,7 +33,7 @@
             <div v-else-if='colId == "artist"' class='text-caption title-span text-grey-6 text-weight-medium q-px-sm text-no-wrap ellipsis qt-thin-col qt-thin-artist'>{{ track.artists.join(", ") }}</div>
 
             <!-- Mood -->
-            <div v-else-if='colId == "mood"' class='q-px-sm text-center text-weight-medium qt-thin-col qt-thin-mood'>
+            <div v-else-if='colId == "mood"' class='q-px-sm text-left text-weight-medium qt-thin-col qt-thin-mood'>
                 <q-chip 
                     dense 
                     v-if='getMood(track.mood)' 
@@ -109,7 +117,9 @@ const props = defineProps({
     noArtCache: { default: false, type: Boolean },
     odd: { required: false, type: Boolean, default: false },
     orderIndex: { required: false, type: Number, default: undefined },
-    canReorder: { default: false, type: Boolean }
+    rowIndex: { required: false, type: Number, default: undefined },
+    canReorder: { default: false, type: Boolean },
+    analyzed: { default: false, type: Boolean }
 });
 const visibleColumnIds = computed(() => orderedThinColumnIds($1t.settings.value.quickTag));
 const inputTrack = toRef(props, 'track');
@@ -165,6 +175,9 @@ const isTrackPlaying = computed(() => $1t.player.value.playing && $1t.player.val
 
 function toggleTrackPlay() {
     const path = track.value.path;
+    if (!selected.value || $1t.quickTag.value.track.tracks.length !== 1) {
+        $1t.loadQTTrack(track.value);
+    }
     if (isTrackPlaying.value) {
         $1t.player.value.pause();
     } else {
