@@ -270,7 +270,8 @@ function home() {
 
 /// Check if is on route
 function isRoute(route: string) {
-    return router.currentRoute.value.path.includes(route);
+    const p = router.currentRoute.value.path;
+    return p === `/${route}` || p.startsWith(`/${route}/`);
 }
 
 /// Check for updates from GitHub Releases
