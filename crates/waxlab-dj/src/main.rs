@@ -6,7 +6,7 @@ use anyhow::Error;
 use clap::Parser;
 use std::path::PathBuf;
 use waxlab_shared::Settings;
-use wry::{DragDropEvent, WebContext, WebViewBuilder};
+use wry::{WebContext, WebViewBuilder};
 use tao::dpi::{LogicalSize, Size};
 use tao::event::{StartCause, Event, WindowEvent};
 use tao::event_loop::{EventLoopBuilder, ControlFlow};
@@ -220,30 +220,8 @@ pub fn start_webview() -> Result<(), Error> {
         webview = webview.with_new_window_req_handler(handle_url);
     }
 
-    // Handle dropped folders (for all other than Windows)
-    if cfg!(not(target_os = "windows")) {
-        webview = webview.with_drag_drop_handler(move |event| {
-            match event {
-                DragDropEvent::Drop { mut paths, .. } => {
-                    if paths.len() > 1 || paths.is_empty() {
-                        warn!("Drop only 1 path!");
-                        return true;
-                    }
-                    let path = paths.remove(0);
-                    if path.is_dir() {
-                        proxy.send_event(CustomWindowEvent::DropFolder(path)).ok();
-                        return true;
-                    }
-                    if path.is_file() {
-                        return false;
-                    }
-                },
-                _ => {}
-            }
-
-            true
-        });
-    }
+    // Block any external file/folder drag-and-drop into the app
+    webview = webview.with_drag_drop_handler(|_| true);
 
     // Non-linux Webview
     #[cfg(any(

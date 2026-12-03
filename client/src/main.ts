@@ -24,6 +24,21 @@ window.addEventListener('contextmenu', (e) => {
     e.preventDefault();
 });
 
+// Block external file drag-and-drop into the app window
+window.addEventListener('dragover', (e) => {
+    if (e.dataTransfer?.types?.includes('Files')) {
+        e.dataTransfer.dropEffect = 'none';
+        e.preventDefault();
+        e.stopPropagation();
+    }
+}, true);
+window.addEventListener('drop', (e) => {
+    if (e.dataTransfer?.types?.includes('Files')) {
+        e.preventDefault();
+        e.stopPropagation();
+    }
+}, true);
+
 
 createApp(App)
     .use(router)
