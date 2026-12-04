@@ -4,7 +4,6 @@
 use anyhow::Error;
 use std::io::Write;
 use std::path::{Path, PathBuf};
-use std::process::Command;
 use std::sync::Mutex;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use waxlab_shared::Settings;
@@ -108,7 +107,7 @@ pub fn ensure_and_update() -> Result<(), Error> {
         return Ok(());
     }
 
-    let output = Command::new(&path).arg("-U").output()?;
+    let output = waxlab_shared::sys::command(&path).arg("-U").output()?;
     if output.status.success() {
         let stdout = String::from_utf8_lossy(&output.stdout);
         debug!("yt-dlp update check: {}", stdout.trim());
@@ -126,7 +125,7 @@ pub fn ytdlp_version() -> Result<Option<String>, Error> {
     if !path.exists() {
         return Ok(None);
     }
-    let output = Command::new(&path).arg("--version").output()?;
+    let output = waxlab_shared::sys::command(&path).arg("--version").output()?;
     if !output.status.success() {
         return Ok(None);
     }
@@ -144,14 +143,14 @@ pub fn update_now() -> Result<Option<String>, Error> {
     if !path.exists() {
         download_latest_binary(&path)?;
     } else {
-        let output = Command::new(&path).arg("-U").output()?;
+        let output = waxlab_shared::sys::command(&path).arg("-U").output()?;
         if !output.status.success() {
             let stderr = String::from_utf8_lossy(&output.stderr);
             return Err(anyhow!("yt-dlp update failed ({}): {}", output.status, stderr.trim()));
         }
     }
     let _ = std::fs::write(&stamp, now_secs().to_string());
-    let ver_out = Command::new(&path).arg("--version").output()?;
+    let ver_out = waxlab_shared::sys::command(&path).arg("--version").output()?;
     let v = String::from_utf8_lossy(&ver_out.stdout).trim().to_string();
     Ok(if v.is_empty() { None } else { Some(v) })
 }

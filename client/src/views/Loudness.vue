@@ -219,19 +219,23 @@
             </div>
         </div>
 
-        <div v-for='folder in folders' :key='folder.path' class='ln-folder q-mb-md'>
-            <!-- Folder (album) header -->
-            <div class='row items-center no-wrap q-px-md q-py-sm bg-darker text-left'>
+        <!-- Virtual list: folder header, column header and track rows flattened (100k files stay smooth) -->
+        <q-virtual-scroll
+            v-if='rows.length'
+            :items='rows'
+            :virtual-scroll-item-size='32'
+            class='ln-folder ln-list'
+            v-slot='{ item }'
+        >
+            <div v-if='item.kind === "folder"' :key='"f:" + item.path' class='row items-center no-wrap q-px-md q-py-sm bg-darker text-left ln-folder-head'>
                 <q-icon name='mdi-folder-music' color='primary' size='sm' class='q-mr-sm'></q-icon>
-                <div class='col text-subtitle2 text-grey-4 ellipsis'>{{folder.path}}</div>
-                <div v-if='folder.albumLoudness != null' class='text-caption text-grey-5 q-ml-md text-no-wrap'>
-                    {{ t('loudness.colAlbum') }} <span class='monospace text-bold'>{{fmt(folder.albumLoudness)}} LUFS</span>
-                    <span class='q-ml-md'>{{ t('loudness.colGain') }}</span> <span class='monospace text-bold' :class='gainColor(folder.albumGain)'>{{fmtGain(folder.albumGain)}} dB</span>
+                <div class='col text-subtitle2 text-grey-4 ellipsis'>{{item.path}}</div>
+                <div v-if='item.albumLoudness != null' class='text-caption text-grey-5 q-ml-md text-no-wrap'>
+                    {{ t('loudness.colAlbum') }} <span class='monospace text-bold'>{{fmt(item.albumLoudness)}} LUFS</span>
+                    <span class='q-ml-md'>{{ t('loudness.colGain') }}</span> <span class='monospace text-bold' :class='gainColor(item.albumGain)'>{{fmtGain(item.albumGain)}} dB</span>
                 </div>
             </div>
-
-            <!-- Tracks -->
-            <div class='row no-wrap text-caption text-weight-medium text-grey-6 text-uppercase q-px-md q-pt-sm ln-row'>
+            <div v-else-if='item.kind === "cols"' :key='"c:" + item.path' class='row no-wrap items-center text-caption text-weight-medium text-grey-6 text-uppercase q-px-md ln-row'>
                 <div class='col text-left'>{{ t('loudness.colFile') }}</div>
                 <div class='ln-cell'>{{ t('loudness.colLoudness') }}</div>
                 <div class='ln-cell'>{{ t('loudness.colRange') }}</div>
@@ -241,24 +245,24 @@
                 <div v-if='lastApply' class='ln-cell'>{{ t('loudness.colApplied') }}</div>
                 <div class='ln-state'></div>
             </div>
-            <div v-for='track in folder.tracks' :key='track.path' class='row no-wrap items-center q-px-md ln-row ln-track'>
+            <div v-else :key='item.track.path' class='row no-wrap items-center q-px-md ln-row ln-track' :class='{ "ln-odd": item.odd }'>
                 <div class='col text-left ellipsis text-grey-4'>
-                    {{fileName(track.path)}}
-                    <div v-if='track.error' class='text-caption text-red ellipsis'>{{track.error}}</div>
+                    {{fileName(item.track.path)}}
+                    <div v-if='item.track.error' class='text-caption text-red ellipsis'>{{item.track.error}}</div>
                 </div>
-                <div class='ln-cell monospace'>{{fmt(track.loudness)}}<span v-if='track.loudness != null' class='text-grey-6'> LUFS</span></div>
-                <div class='ln-cell monospace text-grey-5'>{{fmt(track.range, 1)}}<span v-if='track.range != null' class='text-grey-6'> LU</span></div>
-                <div class='ln-cell monospace' :class='{"text-red": (track.truePeak ?? -100) > 0}'>{{fmt(track.truePeak)}}<span v-if='track.truePeak != null' class='text-grey-6'> dBTP</span></div>
-                <div class='ln-cell monospace' :class='gainColor(track.trackGain)'>{{fmtGain(track.trackGain)}}<span v-if='track.trackGain != null' class='text-grey-6'> dB</span></div>
-                <div class='ln-cell monospace' :class='gainColor(track.albumGain)'>{{fmtGain(track.albumGain)}}<span v-if='track.albumGain != null' class='text-grey-6'> dB</span></div>
-                <div v-if='lastApply' class='ln-cell monospace text-bold' :class='gainColor(track.appliedGain)'>{{fmtGain(track.appliedGain)}}<span v-if='track.appliedGain != null' class='text-grey-6'> dB</span></div>
+                <div class='ln-cell monospace'>{{fmt(item.track.loudness)}}<span v-if='item.track.loudness != null' class='text-grey-6'> LUFS</span></div>
+                <div class='ln-cell monospace text-grey-5'>{{fmt(item.track.range, 1)}}<span v-if='item.track.range != null' class='text-grey-6'> LU</span></div>
+                <div class='ln-cell monospace' :class='{"text-red": (item.track.truePeak ?? -100) > 0}'>{{fmt(item.track.truePeak)}}<span v-if='item.track.truePeak != null' class='text-grey-6'> dBTP</span></div>
+                <div class='ln-cell monospace' :class='gainColor(item.track.trackGain)'>{{fmtGain(item.track.trackGain)}}<span v-if='item.track.trackGain != null' class='text-grey-6'> dB</span></div>
+                <div class='ln-cell monospace' :class='gainColor(item.track.albumGain)'>{{fmtGain(item.track.albumGain)}}<span v-if='item.track.albumGain != null' class='text-grey-6'> dB</span></div>
+                <div v-if='lastApply' class='ln-cell monospace text-bold' :class='gainColor(item.track.appliedGain)'>{{fmtGain(item.track.appliedGain)}}<span v-if='item.track.appliedGain != null' class='text-grey-6'> dB</span></div>
                 <div class='ln-state'>
-                    <q-icon :name='STATE_ICONS[track.state].icon' :color='STATE_ICONS[track.state].color' size='xs'>
-                        <q-tooltip>{{STATE_ICONS[track.state].label}}</q-tooltip>
+                    <q-icon :name='STATE_ICONS[item.track.state as TrackState].icon' :color='STATE_ICONS[item.track.state as TrackState].color' size='xs'>
+                        <q-tooltip>{{STATE_ICONS[item.track.state as TrackState].label}}</q-tooltip>
                     </q-icon>
                 </div>
             </div>
-        </div>
+        </q-virtual-scroll>
     </div>
 
 
@@ -268,7 +272,7 @@
 </template>
 
 <script lang='ts' setup>
-import { computed, nextTick, onMounted, onUnmounted, ref } from 'vue';
+import { computed, nextTick, onMounted, onUnmounted, reactive, ref, shallowRef } from 'vue';
 import { useQuasar } from 'quasar';
 import { get1t } from '../scripts/onetagger';
 import { useI18n } from '../scripts/i18n';
@@ -366,7 +370,16 @@ function removeProfile() {
     loadProfile($1t.settings.value.loudnessProfiles[0].name);
     $1t.saveSettings();
 }
-const tracks = ref<Record<string, TrackLoudness>>({});
+// Plain (non reactive) store + counters updated per event; the flattened view is rebuilt at most
+// a few times per second, so huge runs don't re-group/sort everything on every event.
+let tracks = new Map<string, TrackLoudness>();
+const counts = reactive({ analyzed: 0, written: 0, skipped: 0, failed: 0 });
+const processed = ref(0);
+type Row = { kind: 'folder', path: string, albumLoudness?: number, albumGain?: number }
+    | { kind: 'cols', path: string }
+    | { kind: 'track', track: TrackLoudness, odd: boolean };
+const rows = shallowRef<Row[]>([]);
+let rebuildTimer: ReturnType<typeof setTimeout> | undefined;
 const total = ref(0);
 const progress = ref(0);
 const running = ref(false);
@@ -404,7 +417,7 @@ function confirmStart() {
 function start() {
     $1t.settings.value.loudness = JSON.parse(JSON.stringify(config.value));
     $1t.saveSettings(true);
-    tracks.value = {};
+    resetTracks();
     progress.value = 0;
     total.value = 0;
     lastFile.value = undefined;
@@ -423,11 +436,10 @@ function start() {
 
 /// Stop the analysis
 function stop() {
+    // Stays "running" (shown as stopping) until the backend confirms: files in flight finish first
     stopping.value = true;
-    running.value = false;
     wasStopped.value = true;
     $1t.lock.value.locked = false;
-    clearInterval(timer);
     $1t.stopLoudness();
 }
 
@@ -437,17 +449,74 @@ const eta = computed(() => {
     if (progress.value < 0.02 || elapsed.value < 2) return undefined;
     return elapsed.value / progress.value * (1 - progress.value);
 });
-/// Files in final state
-const processed = computed(() => Object.values(tracks.value).filter(t => t.state != 'analyzed' || lastDryRun.value).length);
+function isFinal(t: TrackLoudness) {
+    return t.state != 'analyzed' || lastDryRun.value;
+}
+
+function resetTracks() {
+    tracks = new Map();
+    counts.analyzed = 0; counts.written = 0; counts.skipped = 0; counts.failed = 0;
+    processed.value = 0;
+    clearTimeout(rebuildTimer);
+    rebuildTimer = undefined;
+    rows.value = [];
+}
+
+function countTrack(t: TrackLoudness, sign: 1 | -1) {
+    counts[t.state] += sign;
+    if (t.state == 'written') counts.analyzed += sign;
+    if (isFinal(t)) processed.value += sign;
+}
+
+/// Same track is sent after analysis and again after writing
+function updateTrack(t: TrackLoudness) {
+    const old = tracks.get(t.path);
+    if (old) countTrack(old, -1);
+    tracks.set(t.path, t);
+    countTrack(t, 1);
+    scheduleRebuild();
+}
+
+function scheduleRebuild(now = false) {
+    if (now) {
+        clearTimeout(rebuildTimer);
+        rebuildTimer = undefined;
+        rebuildRows();
+        return;
+    }
+    if (rebuildTimer) return;
+    // Rebuilding is O(n log n): space it out more as the list grows
+    const delay = tracks.size > 20000 ? 1500 : tracks.size > 2000 ? 500 : 120;
+    rebuildTimer = setTimeout(() => { rebuildTimer = undefined; rebuildRows(); }, delay);
+}
+
+/// Tracks grouped by folder (album), flattened for the virtual list
+function rebuildRows() {
+    const byFolder = new Map<string, TrackLoudness[]>();
+    for (const t of tracks.values()) {
+        let list = byFolder.get(t.folder);
+        if (!list) { list = []; byFolder.set(t.folder, list); }
+        list.push(t);
+    }
+    const out: Row[] = [];
+    for (const folder of [...byFolder.keys()].sort((a, b) => a.localeCompare(b))) {
+        const list = byFolder.get(folder)!.sort((a, b) => a.path.localeCompare(b.path));
+        const album = list.find(t => t.albumLoudness != null);
+        out.push({ kind: 'folder', path: folder, albumLoudness: album?.albumLoudness, albumGain: album?.albumGain });
+        out.push({ kind: 'cols', path: folder });
+        list.forEach((track, i) => out.push({ kind: 'track', track, odd: i % 2 == 0 }));
+    }
+    rows.value = out;
+}
 
 const status = computed(() => {
     if (running.value && stopping.value) return { label: t('loudness.statusStopping'), icon: 'mdi-loading', color: 'grey-5' };
     if (running.value) {
-        if (!lastDryRun.value && counts.value.written > 0) return { label: lastApply.value ? t('loudness.statusChanging') : t('loudness.statusWriting'), icon: 'mdi-loading', color: 'primary' };
+        if (!lastDryRun.value && counts.written > 0) return { label: lastApply.value ? t('loudness.statusChanging') : t('loudness.statusWriting'), icon: 'mdi-loading', color: 'primary' };
         return { label: t('loudness.statusAnalyzing'), icon: 'mdi-loading', color: 'primary' };
     }
     if (wasStopped.value) return { label: t('loudness.statusStopped'), icon: 'mdi-stop-circle', color: 'grey-5' };
-    if (counts.value.failed > 0) return { label: t('loudness.statusDoneErrors'), icon: 'mdi-alert-circle', color: 'amber-5' };
+    if (counts.failed > 0) return { label: t('loudness.statusDoneErrors'), icon: 'mdi-alert-circle', color: 'amber-5' };
     return { label: t('qt.lnModal.done'), icon: 'mdi-check-circle', color: 'primary' };
 });
 
@@ -455,31 +524,6 @@ function fmtTime(seconds: number) {
     const s = Math.max(0, Math.round(seconds));
     return `${Math.floor(s / 60)}:${(s % 60).toString().padStart(2, '0')}`;
 }
-
-/// Tracks grouped by folder (album)
-const folders = computed(() => {
-    let out: Record<string, { path: string, tracks: TrackLoudness[], albumLoudness?: number, albumGain?: number }> = {};
-    for (let track of Object.values(tracks.value)) {
-        if (!out[track.folder]) out[track.folder] = { path: track.folder, tracks: [] };
-        out[track.folder].tracks.push(track);
-        if (track.albumLoudness != null) {
-            out[track.folder].albumLoudness = track.albumLoudness;
-            out[track.folder].albumGain = track.albumGain;
-        }
-    }
-    let list = Object.values(out).sort((a, b) => a.path.localeCompare(b.path));
-    list.forEach(f => f.tracks.sort((a, b) => a.path.localeCompare(b.path)));
-    return list;
-});
-
-const counts = computed(() => {
-    let c = { analyzed: 0, written: 0, skipped: 0, failed: 0 };
-    for (let t of Object.values(tracks.value)) {
-        c[t.state] += 1;
-        if (t.state == 'written') c.analyzed += 1;
-    }
-    return c;
-});
 
 function fileName(path: string) {
     return path.split(/[\\/]/).pop();
@@ -517,8 +561,7 @@ onMounted(() => {
                 nextTick(() => progressPanel.value?.scrollIntoView({ behavior: 'smooth', block: 'start' }));
                 break;
             case 'loudnessProgress':
-                // Same track is sent after analysis and again after writing
-                tracks.value[json.status.track.path] = json.status.track;
+                updateTrack(json.status.track);
                 progress.value = json.status.progress;
                 lastFile.value = json.status.track.path;
                 break;
@@ -530,6 +573,7 @@ onMounted(() => {
                 if (!wasStopped.value) progress.value = 1.0;
                 now.value = Date.now();
                 clearInterval(timer);
+                scheduleRebuild(true);
                 break;
         }
     };
@@ -538,6 +582,7 @@ onMounted(() => {
 onUnmounted(() => {
     $1t.onLoudnessEvent = () => {};
     clearInterval(timer);
+    clearTimeout(rebuildTimer);
 });
 </script>
 
@@ -615,7 +660,15 @@ onUnmounted(() => {
     min-height: 32px;
 }
 
-.ln-track:nth-child(odd) {
+.ln-list {
+    max-height: 70vh;
+}
+
+.ln-folder-head {
+    margin-top: 12px;
+}
+
+.ln-track.ln-odd {
     background: #99999908;
 }
 

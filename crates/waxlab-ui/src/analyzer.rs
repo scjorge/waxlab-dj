@@ -132,15 +132,15 @@ pub fn release_skey_session() {
 }
 
 /// Decode any audio file to 22050 Hz mono f32 PCM via ffmpeg with a 35s timeout per file.
-pub static ANALYZER_STOP: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+pub static ANALYZER_STOP: waxlab_tag::StopSignal = waxlab_tag::StopSignal::new();
 
-fn decode_mono_22k(path: &Path) -> Result<Vec<f32>, Error> {
+fn decode_mono_22k(path: &Path, stop: &waxlab_tag::StopToken) -> Result<Vec<f32>, Error> {
     use std::io::Read;
     use std::process::Stdio;
     use std::time::{Duration, Instant};
 
     let ffmpeg = crate::find_ffmpeg().ok_or_else(|| anyhow!("ffmpeg not found"))?;
-    let mut child = std::process::Command::new(ffmpeg)
+    let mut child = waxlab_shared::sys::command(ffmpeg)
         .args(["-v", "error", "-i"])
         .arg(path)
         .args(["-vn", "-ac", "1", "-ar", "22050", "-f", "f32le", "pipe:1"])
@@ -167,7 +167,7 @@ fn decode_mono_22k(path: &Path) -> Result<Vec<f32>, Error> {
         match child.try_wait()? {
             Some(s) => break s,
             None => {
-                if ANALYZER_STOP.load(std::sync::atomic::Ordering::Relaxed) {
+                if stop.is_stopped() {
                     let _ = child.kill();
                     let _ = child.wait();
                     return Err(anyhow!("Cancelled"));
@@ -512,8 +512,13 @@ fn score_grid(onset: &[f32], frame_rate: f32, bpm: f32) -> f32 {
     best
 }
 
+/// Analyze one file outside of a batch run (never cancelled)
 pub fn analyze_file(path: &Path, config: &AnalyzerConfig) -> AnalyzerFileResult {
-    if ANALYZER_STOP.load(std::sync::atomic::Ordering::Relaxed) {
+    analyze_file_stop(path, config, &waxlab_tag::StopToken::never())
+}
+
+pub fn analyze_file_stop(path: &Path, config: &AnalyzerConfig, stop: &waxlab_tag::StopToken) -> AnalyzerFileResult {
+    if stop.is_stopped() {
         return AnalyzerFileResult {
             path: path.to_path_buf(),
             state: "cancelled".to_string(),
@@ -592,7 +597,7 @@ pub fn analyze_file(path: &Path, config: &AnalyzerConfig) -> AnalyzerFileResult 
                     mtime_sec,
                     &meta,
                     spec,
-                ))
+                ).filter(|tid| db.track_has_energy(tid)))
             }) {
                 return AnalyzerFileResult {
                     path: path.to_path_buf(),
@@ -619,7 +624,7 @@ pub fn analyze_file(path: &Path, config: &AnalyzerConfig) -> AnalyzerFileResult 
                     mtime_sec,
                     &meta,
                     spec,
-                ))
+                ).filter(|tid| db.track_has_energy(tid)))
             }) {
                 return AnalyzerFileResult {
                     path: path.to_path_buf(),
@@ -640,7 +645,7 @@ pub fn analyze_file(path: &Path, config: &AnalyzerConfig) -> AnalyzerFileResult 
         }
     }
 
-    let samples = match decode_mono_22k(path) {
+    let samples = match decode_mono_22k(path, stop) {
         Ok(s) => s,
         Err(e) => {
             return AnalyzerFileResult {
@@ -660,7 +665,7 @@ pub fn analyze_file(path: &Path, config: &AnalyzerConfig) -> AnalyzerFileResult 
         }
     };
 
-    if ANALYZER_STOP.load(std::sync::atomic::Ordering::Relaxed) {
+    if stop.is_stopped() {
         return AnalyzerFileResult {
             path: path.to_path_buf(),
             state: "cancelled".to_string(),
@@ -950,5 +955,29 @@ pub fn analyze_file(path: &Path, config: &AnalyzerConfig) -> AnalyzerFileResult 
         similarity_status,
         track_id,
         error: None,
+    }
+}
+
+/// Calibration helper (read-only): `WL_ENERGY_LIST=<file with "path|genre|old_energy" lines>
+/// cargo test -p waxlab-ui energy_calibration -- --ignored --nocapture`
+#[cfg(test)]
+mod energy_calibration {
+    #[test]
+    #[ignore]
+    fn energy_calibration() {
+        let Ok(list) = std::env::var("WL_ENERGY_LIST") else { return };
+        let text = std::fs::read_to_string(list).unwrap();
+        let never = waxlab_tag::StopToken::never();
+        for line in text.lines() {
+            let mut it = line.split('|');
+            let (Some(path), genre, old) = (it.next(), it.next().unwrap_or(""), it.next().unwrap_or("")) else { continue };
+            match super::decode_mono_22k(std::path::Path::new(path), &never) {
+                Ok(samples) => {
+                    let (db, punch, score) = crate::similarity::embedding::energy_components(&samples);
+                    println!("E|{score:.3}|{db:.2}|{punch:.3}|{old}|{genre}|{}", path.rsplit('/').next().unwrap_or(path));
+                }
+                Err(e) => println!("ERR|{path}|{e}"),
+            }
+        }
     }
 }

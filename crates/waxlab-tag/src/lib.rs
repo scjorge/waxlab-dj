@@ -163,7 +163,7 @@ where
     let result = (|| -> Result<(), Error> {
         copy_for_rewrite(&target, &tmp)?;
         write(&tmp)?;
-        std::fs::File::open(&tmp)?.sync_all()?;
+        waxlab_shared::sys::sync_file(&tmp)?;
         std::fs::rename(&tmp, &target)?;
         Ok(())
     })();
@@ -172,11 +172,8 @@ where
         return Err(e);
     }
     // Persist the rename itself
-    #[cfg(unix)]
     if let Some(dir) = target.parent() {
-        if let Ok(d) = std::fs::File::open(dir) {
-            let _ = d.sync_all();
-        }
+        waxlab_shared::sys::sync_dir(dir);
     }
     Ok(())
 }
@@ -211,9 +208,66 @@ fn copy_for_rewrite(src: &Path, tmp: &Path) -> std::io::Result<()> {
     }
 }
 
-/// True for leftover temp files created by [`safe_rewrite`] (to be ignored by scanners)
+/// Stop switch for a long running job. Every run gets its own [`StopToken`] from [`StopSignal::begin`],
+/// which also stops whatever run was still going: a Stop followed quickly by a new Start can never
+/// revive the old run (a single shared flag reset on Start would).
+pub struct StopSignal(std::sync::Mutex<Option<StopToken>>);
+
+impl StopSignal {
+    pub const fn new() -> Self {
+        Self(std::sync::Mutex::new(None))
+    }
+
+    /// Start a new run: stops the previous one (if still running) and returns the new run's token
+    pub fn begin(&self) -> StopToken {
+        let mut cur = self.0.lock().unwrap_or_else(|e| e.into_inner());
+        if let Some(old) = cur.take() {
+            old.stop();
+        }
+        let token = StopToken::default();
+        *cur = Some(token.clone());
+        token
+    }
+
+    /// Stop the current run
+    pub fn stop(&self) {
+        if let Some(t) = self.0.lock().unwrap_or_else(|e| e.into_inner()).as_ref() {
+            t.stop();
+        }
+    }
+}
+
+/// Per run stop flag, see [`StopSignal`]
+#[derive(Debug, Clone, Default)]
+pub struct StopToken(std::sync::Arc<std::sync::atomic::AtomicBool>);
+
+impl StopToken {
+    /// Token that is never stopped by anyone else
+    pub fn never() -> Self {
+        Self::default()
+    }
+    pub fn stop(&self) {
+        self.0.store(true, std::sync::atomic::Ordering::SeqCst);
+    }
+    pub fn is_stopped(&self) -> bool {
+        self.0.load(std::sync::atomic::Ordering::SeqCst)
+    }
+    /// Raw flag, for helpers that poll an `AtomicBool`
+    pub fn flag(&self) -> &std::sync::atomic::AtomicBool {
+        &self.0
+    }
+}
+
+/// True for leftover temp files written by WaxLab next to a file that stays intact until
+/// the temp is renamed over it (tag writes, loudness, repair remux, converter output).
+/// Safe to ignore in scanners and to delete once stale.
 pub fn is_safe_rewrite_temp(name: &str) -> bool {
-    name.starts_with('.') && name.contains(".wltmp")
+    name.starts_with('.') && (
+        name.contains(".wltmp")
+        || name.contains(".wlconv.")
+        || name.contains(".waxlab_repair.")
+        || name.ends_with(".onetagger-tmp")
+    )
 }
 
 #[cfg(feature = "tag")]
@@ -738,3 +792,31 @@ pub fn read_audio_properties(path: impl AsRef<Path>) -> AudioProperties {
     }
 }
 
+
+#[cfg(test)]
+mod stop_signal_tests {
+    use super::StopSignal;
+
+    #[test]
+    fn new_run_does_not_revive_stopped_one() {
+        let sig = StopSignal::new();
+        let first = sig.begin();
+        sig.stop();
+        assert!(first.is_stopped());
+        // Start again quickly: the old run must stay stopped, the new one runs
+        let second = sig.begin();
+        assert!(first.is_stopped());
+        assert!(!second.is_stopped());
+    }
+
+    #[test]
+    fn begin_stops_previous_run() {
+        let sig = StopSignal::new();
+        let first = sig.begin();
+        let second = sig.begin();
+        assert!(first.is_stopped());
+        assert!(!second.is_stopped());
+        sig.stop();
+        assert!(second.is_stopped());
+    }
+}

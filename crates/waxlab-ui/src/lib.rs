@@ -114,13 +114,18 @@ struct GetSpectrogramQuery {
     scale: Option<String>,
 }
 
+/// Windows Explorer with the file selected. Explorer parses its own command line: the path must
+/// be quoted on its own (`/select,"C:\a b\c.mp3"`), which std's argument quoting can't produce.
+#[cfg(windows)]
+pub(crate) fn reveal_in_explorer(path: &std::path::Path) {
+    use std::os::windows::process::CommandExt;
+    let _ = std::process::Command::new("explorer")
+        .raw_arg(format!("/select,\"{}\"", path.display()))
+        .spawn();
+}
+
 pub(crate) fn find_ffmpeg() -> Option<String> {
-    for candidate in ["ffmpeg", "/opt/homebrew/bin/ffmpeg", "/usr/local/bin/ffmpeg"] {
-        if std::process::Command::new(candidate).arg("-version").output().is_ok() {
-            return Some(candidate.to_string());
-        }
-    }
-    None
+    waxlab_shared::sys::ffmpeg().map(String::from)
 }
 
 pub(crate) fn copy_tags_and_art(src_path: &std::path::Path, dst_path: &std::path::Path) -> Result<(), Error> {
@@ -320,10 +325,23 @@ where
 }
 
 /// Convert an audio file according to `ConverterConfig`. Returns `(output_path, skipped)`.
+/// Output paths currently being written by a converter worker
+static CONVERT_OUTPUTS: std::sync::Mutex<std::collections::BTreeSet<std::path::PathBuf>> = std::sync::Mutex::new(std::collections::BTreeSet::new());
+static CONVERT_TMP_SEQ: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+
+/// Releases a claimed converter output path when the conversion ends (success or not)
+struct OutputClaim(std::path::PathBuf);
+impl Drop for OutputClaim {
+    fn drop(&mut self) {
+        CONVERT_OUTPUTS.lock().unwrap_or_else(|e| e.into_inner()).remove(&self.0);
+    }
+}
+
 pub(crate) fn convert_audio_with_config(
     path: &std::path::Path,
     config: &ConverterConfig,
     base_dir: Option<&std::path::Path>,
+    stop: Option<&waxlab_tag::StopToken>,
 ) -> Result<(std::path::PathBuf, bool), Error> {
     let ffmpeg = find_ffmpeg().ok_or_else(|| anyhow!("ffmpeg not found"))?;
     let (ext, args) = format_ffmpeg_args(&config.format)?;
@@ -357,31 +375,46 @@ pub(crate) fn convert_audio_with_config(
     std::fs::create_dir_all(&dest_dir)?;
 
     let desired_output = dest_dir.join(format!("{stem}.{ext}"));
-    let replacing_self = desired_output == path;
-    let (input_path, temp_input, output) = if replacing_self && (config.overwrite || config.original_action == "delete" || config.original_action == "trash") {
-        let tmp = orig_parent.join(format!(".{stem}.onetagger-tmp.{ext}"));
-        std::fs::rename(path, &tmp)?;
-        (tmp.clone(), Some(tmp), desired_output)
-    } else if !desired_output.exists() || config.overwrite {
-        (path.to_path_buf(), None, desired_output)
+    // Same file under another spelling counts too ("Track.MP3" -> "Track.mp3" on macOS/Windows)
+    let replacing_self = waxlab_shared::sys::same_file(&desired_output, path);
+    // Converter workers run in parallel: an output name claimed by another worker counts as taken,
+    // so two inputs with the same stem (a.flac + a.wav) can never write the same file.
+    let mut reserved = CONVERT_OUTPUTS.lock().unwrap_or_else(|e| e.into_inner());
+    let taken = |p: &std::path::Path| reserved.contains(p) || p.exists();
+    let output = if reserved.contains(&desired_output) {
+        None
+    } else if replacing_self && (config.overwrite || config.original_action == "delete" || config.original_action == "trash") {
+        Some(desired_output.clone())
+    } else if !desired_output.exists() || (config.overwrite && !replacing_self) {
+        Some(desired_output.clone())
     } else {
-        let mut output = desired_output;
-        for i in 1..1000 {
-            let candidate = if i == 1 {
+        None
+    };
+    let output = match output {
+        Some(o) => o,
+        None => (1..1000)
+            .map(|i| if i == 1 {
                 dest_dir.join(format!("{stem} (converted).{ext}"))
             } else {
                 dest_dir.join(format!("{stem} (converted {i}).{ext}"))
-            };
-            if !candidate.exists() {
-                output = candidate;
-                break;
-            }
-        }
-        (path.to_path_buf(), None, output)
+            })
+            .find(|c| !taken(c))
+            .ok_or_else(|| anyhow!("No free output name for {:?}", desired_output))?,
     };
+    reserved.insert(output.clone());
+    drop(reserved);
+    let _claim = OutputClaim(output.clone());
 
-    let mut cmd = std::process::Command::new(ffmpeg);
-    cmd.arg("-y").arg("-v").arg("error").arg("-i").arg(&input_path);
+    // ffmpeg writes into a hidden temp next to the output; it is only renamed over the final
+    // name once complete. A crash/power loss mid-conversion leaves the original untouched and
+    // never a half-written file under the real name (stale temps are reclaimed by the library scan).
+    let out_stem = output.file_stem().and_then(|s| s.to_str()).unwrap_or(stem);
+    let tmp_seq = CONVERT_TMP_SEQ.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    let tmp_output = dest_dir.join(format!(".{out_stem}.wlconv.{}-{tmp_seq}.{ext}", std::process::id()));
+    let _ = std::fs::remove_file(&tmp_output);
+
+    let mut cmd = waxlab_shared::sys::command(ffmpeg);
+    cmd.arg("-y").arg("-v").arg("error").arg("-nostdin").arg("-i").arg(path);
     if config.copy_tags {
         cmd.arg("-map_metadata").arg("0");
     }
@@ -394,35 +427,61 @@ pub(crate) fn convert_audio_with_config(
     if let Some(ch) = config.channels {
         cmd.arg("-ac").arg(ch.to_string());
     }
-    cmd.arg(&output);
+    cmd.arg(&tmp_output);
 
-    let out = cmd.output();
-    match out {
-        Ok(o) if o.status.success() => {},
-        Ok(o) => {
-            if let Some(tmp) = temp_input {
-                let _ = std::fs::rename(&tmp, path);
-            }
-            let err = String::from_utf8_lossy(&o.stderr).trim().to_string();
-            return Err(anyhow!(if err.is_empty() { "ffmpeg conversion failed".to_string() } else { err }));
-        },
-        Err(e) => {
-            if let Some(tmp) = temp_input {
-                let _ = std::fs::rename(&tmp, path);
-            }
-            return Err(e.into());
+    // Run ffmpeg as a child so Stop can kill it mid-file instead of waiting for it to finish
+    cmd.stdin(std::process::Stdio::null()).stdout(std::process::Stdio::null()).stderr(std::process::Stdio::piped());
+    let mut child = match cmd.spawn() {
+        Ok(c) => c,
+        Err(e) => return Err(e.into()),
+    };
+    let stderr_reader = child.stderr.take().map(|mut err| std::thread::spawn(move || {
+        let mut buf = String::new();
+        let _ = std::io::Read::read_to_string(&mut err, &mut buf);
+        buf
+    }));
+    let status = loop {
+        if stop.map_or(false, |s| s.is_stopped()) {
+            let _ = child.kill();
+            let _ = child.wait();
+            let _ = std::fs::remove_file(&tmp_output);
+            return Err(anyhow!("Stopped"));
         }
+        match child.try_wait() {
+            Ok(Some(status)) => break status,
+            Ok(None) => std::thread::sleep(std::time::Duration::from_millis(100)),
+            Err(e) => {
+                let _ = child.kill();
+                let _ = std::fs::remove_file(&tmp_output);
+                return Err(e.into());
+            }
+        }
+    };
+    let stderr = stderr_reader.and_then(|h| h.join().ok()).unwrap_or_default();
+    if !status.success() {
+        let _ = std::fs::remove_file(&tmp_output);
+        let err = stderr.trim().to_string();
+        return Err(anyhow!(if err.is_empty() { "ffmpeg conversion failed".to_string() } else { err }));
     }
 
     if config.copy_tags {
-        if let Err(e) = copy_tags_and_art(&input_path, &output) {
-            warn!("Failed copying tags/artwork during conversion {:?} -> {:?}: {e}", input_path, output);
+        if let Err(e) = copy_tags_and_art(path, &tmp_output) {
+            warn!("Failed copying tags/artwork during conversion {:?} -> {:?}: {e}", path, output);
         }
     }
 
-    if let Some(tmp) = temp_input {
-        let _ = std::fs::remove_file(&tmp);
-    } else if output != path {
+    // Make the data durable before it replaces anything
+    if let Err(e) = waxlab_shared::sys::sync_file(&tmp_output) {
+        let _ = std::fs::remove_file(&tmp_output);
+        return Err(e.into());
+    }
+    if let Err(e) = std::fs::rename(&tmp_output, &output) {
+        let _ = std::fs::remove_file(&tmp_output);
+        return Err(e.into());
+    }
+    waxlab_shared::sys::sync_dir(&dest_dir);
+
+    if !waxlab_shared::sys::same_file(&output, path) {
         match config.original_action.as_str() {
             "trash" => { trash::delete(path)?; },
             "delete" => { std::fs::remove_file(path)?; },
@@ -453,7 +512,7 @@ pub(crate) fn convert_audio_file(path: &std::path::Path, format: &str, delete_or
         copy_tags: true,
         original_action,
     };
-    let (out, _) = convert_audio_with_config(path, &cfg, None)?;
+    let (out, _) = convert_audio_with_config(path, &cfg, None, None)?;
     Ok(out)
 }
 
@@ -467,7 +526,7 @@ async fn get_spectrogram(Query(GetSpectrogramQuery { path, scale }): Query<GetSp
     let result = tokio::task::spawn_blocking(move || -> Result<Vec<u8>, String> {
         let ffmpeg = find_ffmpeg().ok_or_else(|| "ffmpeg not found".to_string())?;
         let filter = format!("showspectrumpic=s=1200x560:mode=combined:color=intensity:legend=1:scale={scale}");
-        let out = std::process::Command::new(ffmpeg)
+        let out = waxlab_shared::sys::command(ffmpeg)
             .args(["-v", "error", "-i", &path, "-lavfi", &filter, "-f", "image2pipe", "-vcodec", "png", "-"])
             .output()
             .map_err(|e| format!("Failed running ffmpeg: {e}"))?;
@@ -551,7 +610,7 @@ async fn get_audio_stretch(Query(GetAudioStretchQuery { path, ratio, semitones }
             append_atempo_chain(&mut chain, r);
         }
 
-        match std::process::Command::new(ffmpeg)
+        match waxlab_shared::sys::command(ffmpeg)
             .arg("-y")
             .arg("-v").arg("error")
             .arg("-i").arg(&path)
@@ -633,3 +692,116 @@ pub fn shutdown_transfer_worker_if_idle() {
     socket::transfer_bridge().shutdown_worker_if_idle();
 }
 
+
+#[cfg(test)]
+mod converter_tests {
+    use super::*;
+
+    fn cfg(format: &str, overwrite: bool, action: &str) -> ConverterConfig {
+        ConverterConfig {
+            path: None, out_dir: None, subfolders: false, keep_subfolders: false,
+            format: format.to_string(), sample_rate: None, channels: None,
+            skip_same_format: false, overwrite, copy_tags: false, original_action: action.to_string(),
+        }
+    }
+
+    fn sine(dir: &std::path::Path, name: &str, secs: u32) -> std::path::PathBuf {
+        let p = dir.join(name);
+        let ok = std::process::Command::new(find_ffmpeg().expect("ffmpeg"))
+            .args(["-v", "error", "-y", "-f", "lavfi", "-i", &format!("sine=frequency=440:duration={secs}")])
+            .arg(&p).status().unwrap().success();
+        assert!(ok);
+        p
+    }
+
+    fn hidden(dir: &std::path::Path) -> usize {
+        std::fs::read_dir(dir).unwrap().flatten().filter(|e| e.file_name().to_string_lossy().starts_with('.')).count()
+    }
+
+    #[test]
+    fn parallel_workers_never_share_an_output() {
+        if find_ffmpeg().is_none() { return; }
+        let d = std::env::temp_dir().join(format!("wl_conv_par_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(&d).unwrap();
+        // Same stem, different formats: both map to x.mp3
+        let a = sine(&d, "x.wav", 3);
+        let b = sine(&d, "x.flac", 3);
+        let ha = std::thread::spawn(move || convert_audio_with_config(&a, &cfg("mp3_320", false, "keep"), None, None).unwrap().0);
+        let hb = std::thread::spawn(move || convert_audio_with_config(&b, &cfg("mp3_320", false, "keep"), None, None).unwrap().0);
+        let (oa, ob) = (ha.join().unwrap(), hb.join().unwrap());
+        assert_ne!(oa, ob);
+        assert!(oa.exists() && ob.exists());
+        assert_eq!(hidden(&d), 0);
+        { let claims = CONVERT_OUTPUTS.lock().unwrap(); assert!(!claims.contains(&oa) && !claims.contains(&ob)); }
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn uppercase_extension_with_delete_keeps_the_output() {
+        if find_ffmpeg().is_none() { return; }
+        let d = std::env::temp_dir().join(format!("wl_conv_case_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(&d).unwrap();
+        let src = sine(&d, "t.mp3", 1);
+        let upper = d.join("T.MP3");
+        std::fs::rename(&src, &upper).unwrap();
+        // Re-encode mp3 -> mp3 and delete the original: on case-insensitive disks the output
+        // "T.mp3" IS the original, it must survive
+        let (out, skipped) = convert_audio_with_config(&upper, &cfg("mp3_192", false, "delete"), None, None).unwrap();
+        assert!(!skipped);
+        assert!(out.exists(), "converted output was deleted: {out:?}");
+        let files: Vec<_> = std::fs::read_dir(&d).unwrap().flatten().collect();
+        assert_eq!(files.len(), 1, "{files:?}");
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn temp_names_are_recognised_as_safe_temps() {
+        // The library scan reclaims stale converter temps only if the name matches
+        assert!(waxlab_tag::is_safe_rewrite_temp(".song.wlconv.123-4.mp3"));
+        assert!(waxlab_tag::is_safe_rewrite_temp(".song.mp3.wltmp-bak99"));
+    }
+
+    #[test]
+    fn converts_via_temp_and_replaces_in_place() {
+        if find_ffmpeg().is_none() { return; }
+        let d = std::env::temp_dir().join(format!("wl_conv_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(&d).unwrap();
+
+        // New file next to the original
+        let wav = sine(&d, "a.wav", 1);
+        let (out, skipped) = convert_audio_with_config(&wav, &cfg("mp3_320", false, "keep"), None, None).unwrap();
+        assert!(!skipped);
+        assert_eq!(out, d.join("a.mp3"));
+        assert!(wav.exists() && out.exists());
+        assert_eq!(hidden(&d), 0);
+
+        // Same format in place: original replaced atomically, nothing hidden left behind
+        let before = std::fs::metadata(&out).unwrap().len();
+        let (out2, _) = convert_audio_with_config(&out, &cfg("mp3_192", true, "keep"), None, None).unwrap();
+        assert_eq!(out2, out);
+        assert!(out2.exists() && std::fs::metadata(&out2).unwrap().len() > 0);
+        let _ = before;
+        assert_eq!(hidden(&d), 0);
+
+        // Stop kills ffmpeg: no output, no temp, original untouched
+        let long = sine(&d, "long.wav", 30);
+        let stop = waxlab_tag::StopToken::default();
+        stop.stop();
+        let res = convert_audio_with_config(&long, &cfg("flac", false, "delete"), None, Some(&stop));
+        assert!(res.is_err());
+        assert!(long.exists());
+        assert!(!d.join("long.flac").exists());
+        assert_eq!(hidden(&d), 0);
+
+        // Failure (bad input) leaves original in place
+        let bad = d.join("bad.mp3");
+        std::fs::write(&bad, b"not audio").unwrap();
+        assert!(convert_audio_with_config(&bad, &cfg("mp3_320", true, "delete"), None, None).is_err());
+        assert_eq!(std::fs::read(&bad).unwrap(), b"not audio");
+        assert_eq!(hidden(&d), 0);
+        let _ = std::fs::remove_dir_all(&d);
+    }
+}

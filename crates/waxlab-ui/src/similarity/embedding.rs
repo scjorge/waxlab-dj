@@ -286,21 +286,94 @@ pub fn l2_normalize(vec: &mut [f32]) {
     }
 }
 
-/// Compute perceptual energy score [0.0, 1.0] from decoded mono PCM.
+/// Perceptual energy score [0.0, 1.0] from decoded mono PCM (22.05 kHz).
+///
+/// v2: gated loudness in dB (silence and breakdown gaps ignored, like EBU R128 gating) mapped over
+/// -21..-6 dBFS, blended with "punch" (mean rise between ~46 ms frames: drums give strong regular
+/// rises, pads/ambient barely any). The old linear-RMS map saturated at 1.0 for most modern masters.
 pub fn compute_energy_score(samples: &[f32]) -> f32 {
-    if samples.is_empty() {
-        return 0.0;
+    energy_components(samples).2
+}
+
+/// (gated loudness dBFS, punch dB/frame, score) — split out for calibration checks
+pub fn energy_components(samples: &[f32]) -> (f32, f32, f32) {
+    const FRAME: usize = 1024;
+    if samples.len() < FRAME * 4 {
+        return (-100.0, 0.0, 0.0);
     }
-    let step = (samples.len() / 50000).max(1);
-    let mut sq = 0.0f32;
-    let mut cnt = 0usize;
-    for &s in samples.iter().step_by(step) {
-        sq += s * s;
-        cnt += 1;
+    let frames: Vec<f32> = samples
+        .chunks_exact(FRAME)
+        .map(|c| {
+            let ms = c.iter().map(|s| s * s).sum::<f32>() / FRAME as f32;
+            10.0 * ms.max(1e-10).log10()
+        })
+        .collect();
+    let mean_db = |v: &[f32]| -> f32 {
+        let p = v.iter().map(|d| 10f32.powf(d / 10.0)).sum::<f32>() / v.len().max(1) as f32;
+        10.0 * p.max(1e-10).log10()
+    };
+    let audible: Vec<f32> = frames.iter().copied().filter(|d| *d > -60.0).collect();
+    if audible.is_empty() {
+        return (-100.0, 0.0, 0.0);
     }
-    let rms = (sq / cnt.max(1) as f32).sqrt();
-    // Map typical mastered track RMS (0.03 .. 0.32) to 0.0 .. 1.0
-    ((rms - 0.03) / 0.29).clamp(0.0, 1.0)
+    let rel_gate = mean_db(&audible) - 20.0;
+    let gated: Vec<f32> = audible.into_iter().filter(|d| *d > rel_gate).collect();
+    let loud_db = mean_db(&gated);
+
+    let (mut rise, mut n) = (0.0f32, 0usize);
+    for w in frames.windows(2) {
+        // Both frames audible (a jump out of digital silence isn't a hit), single rise capped
+        if w[1] > rel_gate && w[0] > -60.0 {
+            rise += (w[1] - w[0]).clamp(0.0, 24.0);
+            n += 1;
+        }
+    }
+    let punch = if n > 0 { rise / n as f32 } else { 0.0 };
+
+    // Ranges fitted on a real library sample (184 tracks: gated loudness p5..p95 = -22..-6 dBFS,
+    // punch p25..p95 = 1.1..3.0): median ~0.6, top ~0.9, nothing pinned at 1.0
+    let loud_n = ((loud_db + 21.0) / 15.0).clamp(0.0, 1.0);
+    let punch_n = ((punch - 0.5) / 2.5).clamp(0.0, 1.0);
+    (loud_db, punch, (0.6 * loud_n + 0.4 * punch_n).clamp(0.0, 1.0))
+}
+
+#[cfg(test)]
+mod energy_tests {
+    use super::compute_energy_score;
+    const SR: usize = 22050;
+
+    fn pad(amp: f32, secs: usize) -> Vec<f32> {
+        (0..SR * secs).map(|i| amp * (i as f32 * 220.0 * std::f32::consts::TAU / SR as f32).sin()).collect()
+    }
+    /// 128 BPM kick (decaying 55 Hz burst) over a quieter bed
+    fn kicks(amp: f32, bed: f32, secs: usize) -> Vec<f32> {
+        let beat = SR * 60 / 128;
+        (0..SR * secs).map(|i| {
+            let t = (i % beat) as f32 / SR as f32;
+            let k = amp * (-t * 18.0).exp() * (t * 55.0 * std::f32::consts::TAU).sin();
+            let b = bed * (i as f32 * 330.0 * std::f32::consts::TAU / SR as f32).sin();
+            k + b
+        }).collect()
+    }
+
+    #[test]
+    fn ordering_and_no_saturation() {
+        let quiet_pad = compute_energy_score(&pad(0.05, 20));
+        // Same RMS as the kick track (~-14.5 dBFS): at equal loudness, drums must read as more energy
+        let loud_pad = compute_energy_score(&pad(0.26, 20));
+        let loud_kicks = compute_energy_score(&kicks(0.9, 0.15, 20));
+        let silence = compute_energy_score(&vec![0.0; SR * 5]);
+        assert_eq!(silence, 0.0);
+        assert!(quiet_pad < loud_pad, "{quiet_pad} {loud_pad}");
+        assert!(loud_pad < loud_kicks, "{loud_pad} {loud_kicks}");
+        // A loud master must not pin at the ceiling any more
+        assert!(loud_kicks < 0.98, "{loud_kicks}");
+        // Silence gaps (intro / breakdown) don't drag the score down
+        let mut with_gap = vec![0.0; SR * 10];
+        with_gap.extend(kicks(0.9, 0.15, 20));
+        let gap_score = compute_energy_score(&with_gap);
+        assert!((gap_score - loud_kicks).abs() < 0.05, "{gap_score} {loud_kicks}");
+    }
 }
 
 /// Atomically persist float32 embedding vector as raw little-endian binary.

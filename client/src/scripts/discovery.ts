@@ -123,6 +123,8 @@ export const discoveryState = reactive({
     journeyMatchMode: 'balanced' as 'balanced' | 'sonic',
     journeyMinSimilarity: 0,
     journeySteps: [] as JourneyStep[],
+    /// Locked slots the backend couldn't honour
+    journeyWarnings: [] as { index: number, path: string, reason: string }[],
     journeyLocked: {} as Record<number, string>,
     journeyAlternatives: [] as JourneyAlternative[],
     journeyAlternativesLoading: false,
@@ -171,6 +173,7 @@ export function registerDiscoveryEvents(onSearchResults?: (tracks: DiscoveryTrac
             if (json.ok && json.data) {
                 discoveryState.error = null;
                 discoveryState.journeySteps = json.data.steps || [];
+                discoveryState.journeyWarnings = json.data.warnings || [];
                 discoveryState.modelName = json.data.modelName || '';
             } else {
                 discoveryState.error = String(json.error || 'Journey error');

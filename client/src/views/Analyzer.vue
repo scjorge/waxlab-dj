@@ -429,8 +429,8 @@ function start() {
 }
 
 function stop() {
+    // Stays running (button shows a spinner) until the backend confirms: files in flight finish first
     stopping.value = true;
-    running.value = false;
     $1t.send('analyzerStop');
 }
 
@@ -452,7 +452,7 @@ onMounted(() => {
             started.value = true;
             total.value = json.files ?? 0;
         } else if (json.action === 'analyzerProgress' && json.status) {
-            if (stopping.value) return;
+            // Results after Stop are files that were in flight and did finish
             const item: AnalyzerResult = json.status;
             const isFail = item.state === 'failed' || !!item.similarityStatus?.startsWith('failed');
             if (isFail) {

@@ -645,7 +645,7 @@ impl Tidal {
                 if is_flac {
                     if let Some(ffmpeg) = crate::download::find_bin("ffmpeg") {
                         let dest = crate::download::unique_path(dest_dir, stem, "flac");
-                        let out = std::process::Command::new(ffmpeg)
+                        let out = waxlab_shared::sys::command(ffmpeg)
                             .args(["-y", "-i"])
                             .arg(&tmp_mp4)
                             .args(["-vn", "-c:a", "flac"])

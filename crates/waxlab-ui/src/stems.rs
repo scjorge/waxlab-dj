@@ -3,7 +3,7 @@ use std::f32::consts::PI;
 use std::fs::{File, OpenOptions};
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
+use std::process::Stdio;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::{Duration, Instant, UNIX_EPOCH};
@@ -439,7 +439,7 @@ pub fn ensure_model_downloaded(
 
 fn decode_stereo_44k1(path: &Path) -> Result<[Vec<f32>; 2], Error> {
     let ffmpeg = crate::find_ffmpeg().ok_or_else(|| anyhow!("ffmpeg not found in PATH"))?;
-    let mut child = Command::new(ffmpeg)
+    let mut child = waxlab_shared::sys::command(ffmpeg)
         .args(["-v", "error", "-i"])
         .arg(path)
         .args(["-vn", "-ac", "2", "-ar", "44100", "-f", "f32le", "pipe:1"])

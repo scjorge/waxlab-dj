@@ -255,11 +255,29 @@
         </div>
     </div>
 
-    <!-- Loading -->
-    <div v-if='$1t.lock.value.locked'>
-        <div style='margin-top: 45vh;'>
-            <q-circular-progress indeterminate size='64px' color='primary'></q-circular-progress>
+    <!-- Running: progress + stop -->
+    <div v-if='$1t.lock.value.locked' class='column items-center' style='margin-top: 38vh;'>
+        <q-circular-progress
+            :indeterminate='runTotal === 0'
+            :value='runTotal ? Math.round(runDone / runTotal * 100) : 0'
+            show-value
+            size='72px'
+            color='primary'
+            track-color='grey-9'
+        >{{ runTotal ? Math.round(runDone / runTotal * 100) + '%' : '' }}</q-circular-progress>
+        <div class='text-caption text-grey-5 q-mt-md monospace'>
+            <span v-if='runTotal'>{{ runDone }} / {{ runTotal }}</span>
+            <span v-else-if='runLoaded'>{{ t('renamer.readingTags', { n: runLoaded }) }}</span>
         </div>
+        <q-btn
+            unelevated
+            color='red'
+            icon='mdi-stop'
+            class='q-mt-md q-px-lg'
+            :label='t("common.stop")'
+            :loading='runStopping'
+            @click='stopRun'
+        />
     </div>
 
     <!-- For cursor calculations -->
@@ -593,8 +611,27 @@ function start(force = false) {
     if (!payload.outDir?.trim()) payload.outDir = undefined;
     $1t.settings.value.renamer = payload;
     $1t.saveSettings(true);
+    runTotal.value = 0;
+    runDone.value = 0;
+    runLoaded.value = 0;
+    runStopping.value = false;
     $1t.lock.value.locked = true;
     $1t.send('renamerStart', { config: payload });
+}
+
+const runTotal = ref(0);
+const runDone = ref(0);
+const runLoaded = ref(0);
+const runStopping = ref(false);
+
+/// Files already renamed stay renamed; the rest is left untouched
+function stopRun() {
+    runStopping.value = true;
+    $1t.send('renamerStop');
+}
+
+function escapeHtml(s: string) {
+    return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 }
 
 /// Move suggestions box
@@ -610,12 +647,30 @@ onMounted(() => {
             case 'renamerSyntaxHighlight':
                 highlighted.value = json.html;
                 break;
+            case 'renamerLoading':
+                runLoaded.value = json.loaded ?? 0;
+                break;
+            case 'renamerStart':
+                runTotal.value = json.files ?? 0;
+                break;
+            case 'renamerProgress':
+                runDone.value = json.done ?? runDone.value;
+                if (json.total) runTotal.value = json.total;
+                break;
             // Finished
-            case 'renamerDone':
+            case 'renamerDone': {
                 $1t.lock.value.locked = false;
+                runStopping.value = false;
+                const results: { from: string, state: string, error?: string }[] = json.results ?? [];
+                const count = (s: string) => results.filter(r => r.state === s).length;
+                const failedList = results.filter(r => r.state === 'failed').slice(0, 20)
+                    .map(r => `<div class="text-caption"><b>${escapeHtml(r.from.split(/[\\/]/).pop() ?? '')}</b>: ${escapeHtml(r.error ?? '')}</div>`).join('');
+                const summary = t('renamer.summary', { done: count('done'), skipped: count('skipped'), failed: count('failed') });
                 $q.dialog({
-                    title: t('common.done'),
-                    message: t('renamer.doneMsg'),
+                    title: json.error ? t('common.error') : (json.stopped ? `${t('common.done')} ${t('qt.tool.stopped')}` : t('common.done')),
+                    message: json.error
+                        ? escapeHtml(json.error)
+                        : `${t('renamer.doneMsg')}<br><span class="text-grey-5">${summary}</span>${failedList ? `<div class="q-mt-sm">${failedList}</div>` : ''}`,
                     html: true,
                     ok: {
                         color: 'primary',
@@ -630,6 +685,7 @@ onMounted(() => {
                     $1t.send('openFolder', { path: config.value.outDir??config.value.path });
                 });
                 break;
+            }
             // Suggestions
             case 'renamerAutocomplete':
                 suggestions.value = json.suggestions;

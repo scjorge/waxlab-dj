@@ -17,6 +17,9 @@ pub mod ogg;
 pub mod alac;
 pub mod flac;
 pub mod aiff;
+pub mod ffmpeg;
+
+pub use ffmpeg::find_ffmpeg;
 
 /// Re-Export to prevent dependency issues
 pub use rodio;
@@ -72,15 +75,7 @@ impl AudioPlayer {
             }
 
             fn append_source_at(sink: &Sink, src: &dyn AudioSource, pos_ms: u64) {
-                if let Ok(mut s) = src.get_source() {
-                    if pos_ms > 0 {
-                        let n_skip = s.sample_rate() as f32 * s.channels() as f32 * pos_ms as f32 / 1000.0;
-                        for _ in 0..n_skip as u64 {
-                            if s.next().is_none() {
-                                break;
-                            }
-                        }
-                    }
+                if let Ok(s) = src.get_source_from(pos_ms) {
                     sink.append(s);
                 }
             }
@@ -283,7 +278,30 @@ enum PlayerAction {
 pub struct AudioSources {}
 impl AudioSources {
     pub fn from_path(path: impl AsRef<Path>) -> Result<Box<dyn AudioSource + Send + 'static>, Error> {
-        let p = path.as_ref().extension().ok_or(anyhow!("Missing extension"))?.to_ascii_lowercase();
+        let path = path.as_ref();
+        let p = path.extension().ok_or(anyhow!("Missing extension"))?.to_ascii_lowercase();
+        // Opus / Speex: the native OGG decoder is Vorbis only
+        if p == "opus" || p == "spx" {
+            return Ok(Box::new(ffmpeg::FfmpegSource::new(path)?));
+        }
+        match Self::native(path, &p) {
+            // Container parsed, but make sure the codec really decodes (".ogg" holding Opus,
+            // M4A variants...); otherwise fall back to ffmpeg
+            Ok(src) => match src.get_source() {
+                Ok(_) => Ok(src),
+                Err(e) => ffmpeg::FfmpegSource::new(path)
+                    .map(|f| Box::new(f) as Box<dyn AudioSource + Send + 'static>)
+                    .map_err(|fe| anyhow!("{e} (ffmpeg fallback: {fe})")),
+            },
+            Err(e) if p != "mp3" && p != "flac" && p != "wav" && p != "aif" && p != "aiff"
+                && p != "m4a" && p != "mp4" && p != "ogg" && p != "oga" => Err(e),
+            Err(e) => ffmpeg::FfmpegSource::new(path)
+                .map(|f| Box::new(f) as Box<dyn AudioSource + Send + 'static>)
+                .map_err(|fe| anyhow!("{e} (ffmpeg fallback: {fe})")),
+        }
+    }
+
+    fn native(path: &Path, p: &std::ffi::OsStr) -> Result<Box<dyn AudioSource + Send + 'static>, Error> {
         // MP3
         if p == "mp3" {
             return Ok(Box::new(mp3::MP3Source::new(path)?));
@@ -304,12 +322,11 @@ impl AudioSources {
         if p == "wav" {
             return Ok(Box::new(wav::WAVSource::new(path)?));
         }
-        // OGG
-        if p == "ogg" || p == "opus" || p == "oga" || p == "spx" {
+        // OGG (Vorbis)
+        if p == "ogg" || p == "oga" {
             return Ok(Box::new(ogg::OGGSource::new(path)?));
         }
-
-        Err(anyhow!("Unsupported format!").into())
+        Err(anyhow!("Unsupported format!"))
     }
 }
 
@@ -318,6 +335,20 @@ pub trait AudioSource {
     fn duration(&self) -> u128;
     /// Rodio Source
     fn get_source(&self) -> Result<Box<dyn Source<Item = i16> + Send>, Error>;
+
+    /// Source starting at `pos_ms` (default: decode and drop everything before it)
+    fn get_source_from(&self, pos_ms: u64) -> Result<Box<dyn Source<Item = i16> + Send>, Error> {
+        let mut s = self.get_source()?;
+        if pos_ms > 0 {
+            let n_skip = s.sample_rate() as f32 * s.channels() as f32 * pos_ms as f32 / 1000.0;
+            for _ in 0..n_skip as u64 {
+                if s.next().is_none() {
+                    break;
+                }
+            }
+        }
+        Ok(s)
+    }
 
     /// Stream generate 2D waveform, in thread, stream
     fn generate_waveform(&self, bars: i16) -> Result<(Receiver<f32>, Sender<bool>), Error> {

@@ -258,6 +258,20 @@ export function removeLibraryExclusion(folderPath: string) {
     syncLibrarySettingsAndScan(true);
 }
 
+/** Dashboard "To do" filters that open the matching tracks in the Tag tab. */
+export type LibraryQuickFilter = 'noGenre' | 'noBpm' | 'noKey' | 'notAnalyzed' | 'duplicates';
+
+/** Same rules as the backend dashboard counts (duplicates are resolved by the backend). */
+export function matchesLibraryQuickFilter(item: LibraryTrackItem, f: LibraryQuickFilter): boolean {
+    switch (f) {
+        case 'noGenre': return !(item.genre || '').trim();
+        case 'noBpm': return !(item.bpm != null && item.bpm > 0);
+        case 'noKey': return !(item.key || '').trim();
+        case 'notAnalyzed': return !item.analyzed;
+        default: return true;
+    }
+}
+
 export function loadLibraryTracks() {
     const $1t = get1t();
     libraryState.loading = true;

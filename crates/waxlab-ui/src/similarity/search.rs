@@ -149,6 +149,55 @@ pub struct SimilarityStats {
 }
 
 #[inline]
+/// Low anchor of the cosine distribution between random pairs of the library's vectors. Audio embeddings are never centered:
+/// unrelated tracks commonly sit at 0.6..0.8, so raw cosine shown as "Sound %" reads far too high.
+/// Cached per vector map (address + size); deterministic pair sampling.
+pub(crate) fn sonic_baseline(map: &VectorMap) -> f32 {
+    static CACHE: Mutex<Option<HashMap<(usize, usize), f32>>> = Mutex::new(None);
+    let key = (map as *const VectorMap as usize, map.len());
+    if let Some(b) = CACHE.lock().ok().and_then(|c| c.as_ref().and_then(|m| m.get(&key).copied())) {
+        return b;
+    }
+    // Too few tracks to estimate: fall back to raw cosine
+    if map.len() < 20 {
+        return 0.0;
+    }
+    let mut ids: Vec<&String> = map.keys().collect();
+    ids.sort();
+    let n = ids.len();
+    let mut sample: Vec<f32> = Vec::with_capacity(4000);
+    for i in 0..4000usize {
+        let a = (i.wrapping_mul(7919)) % n;
+        let b = (a + 1 + (i.wrapping_mul(104_729)) % (n - 1)) % n;
+        if let (Some(va), Some(vb)) = (map.get(ids[a]), map.get(ids[b])) {
+            sample.push(cosine_dot(va, vb));
+        }
+    }
+    // 0% anchor = 5th percentile of random pairs: only the least related ~5% clamp to 0, so the
+    // ranking stays readable across the whole range while unrelated tracks no longer read as ~75%
+    sample.sort_by(|x, y| x.total_cmp(y));
+    let base = sample.get(sample.len() / 20).copied().unwrap_or(0.0);
+    let base = base.clamp(0.0, 0.9);
+    if let Ok(mut c) = CACHE.lock() {
+        let m = c.get_or_insert_with(HashMap::new);
+        if m.len() > 16 {
+            m.clear();
+        }
+        m.insert(key, base);
+    }
+    base
+}
+
+/// Cosine rescaled against the library baseline: least related random pairs = 0, identical = 1
+pub(crate) fn calibrated_sim(raw_cos: f32, baseline: f32) -> f32 {
+    ((raw_cos - baseline) / (1.0 - baseline).max(1e-3)).clamp(0.0, 1.0)
+}
+
+/// "Sound %" (0..100) between two vectors of `map`'s library
+pub(crate) fn sonic_pct(raw_cos: f32, baseline: f32) -> f32 {
+    calibrated_sim(raw_cos, baseline) * 100.0
+}
+
 pub(crate) fn cosine_dot(a: &[f32], b: &[f32]) -> f32 {
     let mut sum = 0.0f32;
     for (x, y) in a.iter().zip(b.iter()) {
@@ -157,21 +206,83 @@ pub(crate) fn cosine_dot(a: &[f32], b: &[f32]) -> f32 {
     sum.clamp(-1.0, 1.0)
 }
 
-/// Parse Camelot key like "8A", "12B" -> (number 1..12, letter 'A' | 'B')
+/// Parse a musical key in any common notation into Camelot `(number 1..12, 'A' minor | 'B' major)`.
+/// Accepts Camelot ("8A", "08a"), Open Key ("1m", "12d") and standard notation
+/// ("Am", "A minor", "Amin", "G#m", "Bbm", "C", "Cmaj", "F# major", "E♭m").
 pub(crate) fn parse_camelot(key: &str) -> Option<(i32, char)> {
-    let k = key.trim().to_uppercase();
-    if k.len() < 2 || k.len() > 3 {
+    let k: String = key.trim().chars().filter(|c| !c.is_whitespace()).collect();
+    if k.is_empty() {
         return None;
     }
-    let letter = k.chars().last()?;
-    if letter != 'A' && letter != 'B' {
-        return None;
+    let first = k.chars().next()?;
+
+    // Camelot / Open Key: number + letter
+    if first.is_ascii_digit() {
+        let digits: String = k.chars().take_while(|c| c.is_ascii_digit()).collect();
+        let rest = k[digits.len()..].to_lowercase();
+        let num: i32 = digits.parse().ok()?;
+        if !(1..=12).contains(&num) {
+            return None;
+        }
+        return match rest.as_str() {
+            "a" => Some((num, 'A')),
+            "b" => Some((num, 'B')),
+            // Open Key 1m = Am = 8A, 1d = C = 8B
+            "m" => Some(((num + 6) % 12 + 1, 'A')),
+            "d" => Some(((num + 6) % 12 + 1, 'B')),
+            _ => None,
+        };
     }
-    let num: i32 = k[..k.len() - 1].parse().ok()?;
-    if !(1..=12).contains(&num) {
-        return None;
+
+    // Standard notation: note letter, optional accidental, optional mode
+    let mut chars = k.chars().peekable();
+    let note = chars.next()?.to_ascii_uppercase();
+    let mut pc: i32 = match note {
+        'C' => 0, 'D' => 2, 'E' => 4, 'F' => 5, 'G' => 7, 'A' => 9, 'B' => 11,
+        _ => return None,
+    };
+    match chars.peek() {
+        Some('#') | Some('♯') => { pc += 1; chars.next(); },
+        Some('b') | Some('♭') => { pc -= 1; chars.next(); },
+        _ => {}
     }
-    Some((num, letter))
+    let pc = pc.rem_euclid(12) as usize;
+    let mode: String = chars.collect::<String>().to_lowercase();
+    let minor = match mode.as_str() {
+        "" | "maj" | "major" | "ma" | "dur" => false,
+        "m" | "min" | "minor" | "mi" | "moll" => true,
+        _ => return None,
+    };
+    // Camelot number by pitch class (C, C#, D, ... B)
+    const MINOR: [i32; 12] = [5, 12, 7, 2, 9, 4, 11, 6, 1, 8, 3, 10];
+    const MAJOR: [i32; 12] = [8, 3, 10, 5, 12, 7, 2, 9, 4, 11, 6, 1];
+    Some(if minor { (MINOR[pc], 'A') } else { (MAJOR[pc], 'B') })
+}
+
+/// Normalize any supported key notation to Camelot text ("8A")
+pub(crate) fn normalize_key(key: &str) -> Option<String> {
+    parse_camelot(key).map(|(n, l)| format!("{n}{l}"))
+}
+
+#[cfg(test)]
+mod key_tests {
+    use super::parse_camelot;
+
+    #[test]
+    fn notations() {
+        for (k, exp) in [
+            ("8A", (8, 'A')), ("08a", (8, 'A')), ("12B", (12, 'B')),
+            ("1m", (8, 'A')), ("1d", (8, 'B')), ("6m", (1, 'A')), ("12m", (7, 'A')), ("2d", (9, 'B')),
+            ("Am", (8, 'A')), ("A minor", (8, 'A')), ("Amin", (8, 'A')), ("G#m", (1, 'A')), ("Abm", (1, 'A')),
+            ("Bbm", (3, 'A')), ("E♭m", (2, 'A')), ("C", (8, 'B')), ("Cmaj", (8, 'B')), ("F# major", (2, 'B')),
+            ("B", (1, 'B')), ("Em", (9, 'A')), ("Cm", (5, 'A')), ("Db", (3, 'B')),
+        ] {
+            assert_eq!(parse_camelot(k), Some(exp), "{k}");
+        }
+        for k in ["", "13A", "0B", "H", "Xm", "8C", "Am7"] {
+            assert_eq!(parse_camelot(k), None, "{k}");
+        }
+    }
 }
 
 pub(crate) fn camelot_compatibility(a: Option<&str>, b: Option<&str>) -> Option<f32> {
@@ -243,20 +354,21 @@ fn select_source_analysis(db: &SimilarityDb, source_tid: &str) -> Option<AudioAn
 
 fn compute_sonic_and_dj_pct(
     raw_cos: f32,
+    baseline: f32,
     bpm_info: Option<(f32, f32)>,
     key_compat: Option<f32>,
     source_energy: Option<f32>,
     cand_energy: Option<f32>,
 ) -> (f32, f32) {
-    // Map cosine [-1..1] -> [0..100] (real audio embeddings typically sit in 0.55..0.99)
-    let sonic_pct = (raw_cos.max(0.0) * 100.0).clamp(0.0, 100.0);
+    let sim = calibrated_sim(raw_cos, baseline);
+    let sonic_pct = sim * 100.0;
     let bpm_score = bpm_info.map(|(s, _)| s).unwrap_or(0.5);
     let key_score = key_compat.unwrap_or(0.5);
     let energy_score = match (source_energy, cand_energy) {
         (Some(ea), Some(eb)) => (1.0 - (ea - eb).abs() * 1.4).clamp(0.0, 1.0),
         _ => 0.6,
     };
-    let dj_pct = ((raw_cos.max(0.0) * 0.52)
+    let dj_pct = ((sim * 0.52)
         + (bpm_score * 0.22)
         + (key_score * 0.18)
         + (energy_score * 0.08))
@@ -352,6 +464,7 @@ pub fn find_similar(query: SimilarityQuery) -> Result<SimilarityResponse, Error>
         }
     }
 
+    let baseline = sonic_baseline(vec_map);
     let mut scored: Vec<SimilarTrackResult> = Vec::with_capacity(candidates.len());
 
     for (tr, path, filename, _) in candidates {
@@ -385,6 +498,7 @@ pub fn find_similar(query: SimilarityQuery) -> Result<SimilarityResponse, Error>
         let bpm_info = bpm_proximity(source_summary.bpm, tr.bpm);
         let (sonic_pct, dj_pct) = compute_sonic_and_dj_pct(
             raw_cos,
+            baseline,
             bpm_info,
             key_compat,
             source_summary.energy,
@@ -398,7 +512,7 @@ pub fn find_similar(query: SimilarityQuery) -> Result<SimilarityResponse, Error>
         let final_score = if is_dj_mode { dj_pct } else { sonic_pct };
 
         let mut reasons = Vec::new();
-        reasons.push(format!("Som {:.0}%", sonic_pct));
+        reasons.push(format!("Sound {:.0}%", sonic_pct));
         if let Some((_, diff)) = bpm_info {
             if diff <= 3.0 {
                 reasons.push(format!("BPM ±{:.1}", diff));
@@ -555,6 +669,7 @@ pub fn score_tracks(query: TrackScoreQuery) -> Result<TrackScoresResponse, Error
         }
     }
 
+    let baseline = sonic_baseline(vec_map);
     let mut scores = HashMap::with_capacity(candidates.len());
     for (tr, _) in candidates {
         let Some(cand_vec) = vec_map.get(&tr.track_id) else {
@@ -565,6 +680,7 @@ pub fn score_tracks(query: TrackScoreQuery) -> Result<TrackScoresResponse, Error
         let key_compat = camelot_compatibility(source_track.key.as_deref(), tr.key.as_deref());
         let (sonic_pct, dj_pct) = compute_sonic_and_dj_pct(
             raw_cos,
+            baseline,
             bpm_info,
             key_compat,
             source_track.energy,

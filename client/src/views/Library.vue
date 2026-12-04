@@ -305,23 +305,24 @@
                 <div class="lib-dash-card">
                     <div class="lib-dash-label q-mb-xs">{{ t('library.dash.pending') }}</div>
                     <div class="row wrap" style="gap: var(--space-3);">
-                        <span v-if="state.dashboard.missingGenreCount > 0" class="lib-dash-pill">
-                            {{ t('library.dash.noGenre') }} <b>{{ state.dashboard.missingGenreCount }}</b>
-                        </span>
-                        <span v-if="state.dashboard.missingBpmCount > 0" class="lib-dash-pill">
-                            {{ t('library.dash.noBpm') }} <b>{{ state.dashboard.missingBpmCount }}</b>
-                        </span>
-                        <span v-if="state.dashboard.missingKeyCount > 0" class="lib-dash-pill">
-                            {{ t('library.dash.noKey') }} <b>{{ state.dashboard.missingKeyCount }}</b>
-                        </span>
-                        <span v-if="state.dashboard.missingCount > 0" class="lib-dash-pill lib-dash-pill-danger">
+                        <button
+                            v-for="p in pendingPills"
+                            :key="p.filter"
+                            type="button"
+                            class="lib-dash-pill"
+                            :class="p.cls"
+                            @click="openPendingInTag(p.filter)"
+                        >
+                            {{ t(p.label) }} <b>{{ p.count }}</b>
+                            <q-icon name="mdi-arrow-right" size="12px" class="lib-dash-pill-go" />
+                            <q-tooltip>{{ t('library.dash.openFiltered') }}</q-tooltip>
+                        </button>
+                        <span v-if="state.dashboard.missingCount > 0" class="lib-dash-pill lib-dash-pill-danger lib-dash-pill-static">
                             {{ t('library.dash.missing') }} <b>{{ state.dashboard.missingCount }}</b>
-                        </span>
-                        <span v-if="state.dashboard.duplicateHashCount > 0" class="lib-dash-pill lib-dash-pill-warn">
-                            {{ t('library.dash.duplicates') }} <b>{{ state.dashboard.duplicateHashCount }}</b>
+                            <q-tooltip>{{ t('library.dash.missingTip') }}</q-tooltip>
                         </span>
                         <span
-                            v-if="!state.dashboard.missingGenreCount && !state.dashboard.missingBpmCount && !state.dashboard.missingKeyCount && !state.dashboard.missingCount && !state.dashboard.duplicateHashCount"
+                            v-if="pendingPills.length === 0 && !state.dashboard.missingCount"
                             class="text-caption text-teal-4"
                         >
                             {{ t('library.dash.allFilled') }}
@@ -437,6 +438,7 @@ import {
     removeLibraryRoot,
     syncLibrarySettingsAndScan,
     loadLibraryDashboard,
+    type LibraryQuickFilter,
 } from '../scripts/library';
 import PlaylistAddMenu from '../components/PlaylistAddMenu.vue';
 import ToolInputExplorer from '../components/ToolInputExplorer.vue';
@@ -477,6 +479,24 @@ function toggleDashFilter(f: DashFilter) {
     } else {
         dashFilter.value = f;
     }
+}
+
+const pendingPills = computed(() => {
+    const d = state.dashboard;
+    if (!d) return [];
+    const pills: { filter: LibraryQuickFilter; label: string; count: number; cls?: string }[] = [
+        { filter: 'notAnalyzed', label: 'library.dash.notAnalyzed', count: Math.max(0, d.totalTracks - d.analyzedCount) },
+        { filter: 'noGenre', label: 'library.dash.noGenre', count: d.missingGenreCount },
+        { filter: 'noBpm', label: 'library.dash.noBpm', count: d.missingBpmCount },
+        { filter: 'noKey', label: 'library.dash.noKey', count: d.missingKeyCount },
+        { filter: 'duplicates', label: 'library.dash.duplicates', count: d.duplicateHashCount, cls: 'lib-dash-pill-warn' },
+    ];
+    return pills.filter(p => p.count > 0);
+});
+
+function openPendingInTag(filter: LibraryQuickFilter) {
+    $1t.loadLibraryTracksInQuickTag(filter);
+    router.push('/tag');
 }
 
 const dashAnalyzedPct = computed(() => {
@@ -1324,7 +1344,28 @@ onUnmounted(() => {
 .lib-dash-pill-warn {
     border-color: rgba(255, 179, 0, 0.35);
     color: #ffd54f;
+}
+button.lib-dash-pill {
+    font-family: inherit;
+    outline: none;
+}
+button.lib-dash-pill:focus-visible {
+    border-color: #00d2bf;
+}
+.lib-dash-pill-go {
+    opacity: 0.45;
+    transition: opacity 0.12s ease, transform 0.12s ease;
+}
+.lib-dash-pill:hover .lib-dash-pill-go {
+    opacity: 1;
+    transform: translateX(1px);
+}
+.lib-dash-pill-static {
     cursor: default;
+}
+.lib-dash-pill-static:hover {
+    background: rgba(255, 255, 255, 0.04);
+    border-color: rgba(244, 67, 54, 0.35);
 }
 .lib-dash-bar-row {
     padding: 2px 6px;

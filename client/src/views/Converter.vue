@@ -245,7 +245,13 @@
                     </div>
                 </div>
 
-                <div v-for='item in results' :key='item.path' class='row items-center no-wrap q-px-md q-py-xs cv-row'>
+                <q-virtual-scroll
+                    :items='results'
+                    :virtual-scroll-item-size='34'
+                    class='cv-list'
+                    v-slot='{ item }'
+                >
+                <div :key='item.path' class='row items-center no-wrap q-px-md q-py-xs cv-row'>
                     <div class='col ellipsis text-caption text-grey-4'>
                         {{ fileName(item.path) }}
                         <span v-if='item.outputPath && item.state === "done"' class='text-grey-6'> → {{ fileName(item.outputPath) }}</span>
@@ -257,6 +263,7 @@
                         size='xs'
                     />
                 </div>
+                </q-virtual-scroll>
             </div>
         </div>
     </div>
@@ -265,7 +272,7 @@
 </template>
 
 <script lang='ts' setup>
-import { computed, onMounted, onUnmounted, ref } from 'vue';
+import { computed, onMounted, onUnmounted, reactive, ref, shallowRef } from 'vue';
 import { useQuasar } from 'quasar';
 import { get1t } from '../scripts/onetagger';
 import { useI18n } from '../scripts/i18n';
@@ -389,15 +396,28 @@ interface ConvertResult {
 const running = ref(false);
 const started = ref(false);
 const total = ref(0);
-const results = ref<ConvertResult[]>([]);
-
-const processed = computed(() => results.value.length);
-const progress = computed(() => total.value > 0 ? processed.value / total.value : 0);
-const counts = computed(() => {
-    const c = { done: 0, skipped: 0, failed: 0 };
-    for (const r of results.value) c[r.state]++;
-    return c;
-});
+// Plain buffer + batched publish: huge runs (100k files) must not deep-proxy the list or re-render
+// per event. q-virtual-scroll only notices a new array reference, so each flush publishes a copy.
+let buffer: ConvertResult[] = [];
+const results = shallowRef<ConvertResult[]>([]);
+const counts = reactive({ done: 0, skipped: 0, failed: 0 });
+const processed = ref(0);
+let flushQueued = false;
+function flushResults() {
+    flushQueued = false;
+    results.value = buffer.slice();
+}
+function pushResult(r: ConvertResult) {
+    buffer.push(r);
+    counts[r.state] = (counts[r.state] ?? 0) + 1;
+    processed.value++;
+    if (!flushQueued) {
+        flushQueued = true;
+        // Copy cost grows with the list: publish less often on very large runs
+        setTimeout(flushResults, buffer.length > 20000 ? 500 : 100);
+    }
+}
+const progress = computed(() => total.value > 0 ? Math.min(1, processed.value / total.value) : 0);
 
 function fileName(p: string) {
     return p.split(/[\\/]/).pop() || p;
@@ -407,7 +427,10 @@ function start() {
     if (!config.value.path || running.value) return;
     $1t.settings.value.converter = JSON.parse(JSON.stringify(config.value));
     $1t.saveSettings(false);
+    buffer = [];
     results.value = [];
+    counts.done = 0; counts.skipped = 0; counts.failed = 0;
+    processed.value = 0;
     total.value = 0;
     started.value = true;
     running.value = true;
@@ -430,11 +453,12 @@ onMounted(() => {
             started.value = true;
             total.value = json.files ?? 0;
         } else if (json.action === 'converterProgress' && json.status) {
-            results.value.push(json.status);
+            pushResult(json.status);
         } else if (json.action === 'converterDone') {
             running.value = false;
+            flushResults();
             $q.notify({
-                message: t('converter.done'),
+                message: json.stopped ? `${t('converter.done')} ${t('qt.tool.stopped')}` : t('converter.done'),
                 color: 'positive',
                 textColor: 'black',
                 position: 'top-right',
@@ -484,6 +508,9 @@ onUnmounted(() => {
     width: 100%;
     height: 64px;
     background-color: var(--q-accent);
+}
+.cv-list {
+    max-height: 55vh;
 }
 .cv-row {
     border-bottom: 1px solid rgba(255, 255, 255, 0.05);

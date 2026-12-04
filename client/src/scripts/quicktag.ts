@@ -19,6 +19,9 @@ class QuickTag {
     failed: QuickTagFailed[] = [];
     wasLimited = false;
     loadedPath?: string;
+    /** "To do" filter (LibraryQuickFilter). Field filters apply to any loaded list;
+     *  'duplicates' is a library load and only counts while `loadedPath === '__library__'`. */
+    pendingFilter: string | null = null;
     expandedPaths: Set<string> = new Set();
     scrollTop = 0;
     scrollIndex = 0;

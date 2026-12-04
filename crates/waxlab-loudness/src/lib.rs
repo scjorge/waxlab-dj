@@ -9,7 +9,7 @@ use serde::{Serialize, Deserialize};
 use std::collections::{BTreeMap, VecDeque};
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
-use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::mpsc::{channel, Receiver, Sender};
 use std::thread;
 use walkdir::WalkDir;
@@ -32,10 +32,8 @@ const ALBUM_PEAK: &str = "REPLAYGAIN_ALBUM_PEAK";
 const R128_TRACK_GAIN: &str = "R128_TRACK_GAIN";
 const R128_ALBUM_GAIN: &str = "R128_ALBUM_GAIN";
 
-lazy_static::lazy_static! {
-    /// Set to true to stop the running analysis
-    pub static ref STOP_LOUDNESS: AtomicBool = AtomicBool::new(false);
-}
+/// Stop switch of the running analysis
+pub static STOP_LOUDNESS: waxlab_tag::StopSignal = waxlab_tag::StopSignal::new();
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
@@ -169,6 +167,11 @@ impl TrackLoudness {
     }
 }
 
+/// ffmpeg binary, if installed (used to decode formats the native decoders can't read)
+fn find_ffmpeg() -> Option<&'static str> {
+    waxlab_shared::sys::ffmpeg()
+}
+
 /// Status sent for every processed track
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -192,16 +195,21 @@ pub struct Loudness;
 impl Loudness {
     /// Start analysis (and tagging) in a separate thread
     pub fn start(config: LoudnessConfig) -> (Receiver<LoudnessStatus>, usize) {
+        let stop = STOP_LOUDNESS.begin();
         let files = Self::get_file_list(&config.path, config.subfolders);
-        Self::start_files(config, files)
+        Self::start_files_with_stop(config, files, stop)
     }
 
     pub fn start_files(config: LoudnessConfig, files: Vec<PathBuf>) -> (Receiver<LoudnessStatus>, usize) {
-        STOP_LOUDNESS.store(false, Ordering::SeqCst);
+        Self::start_files_with_stop(config, files, STOP_LOUDNESS.begin())
+    }
+
+    /// Start with a token from `STOP_LOUDNESS.begin()` taken by the caller (before collecting files)
+    pub fn start_files_with_stop(config: LoudnessConfig, files: Vec<PathBuf>, stop: waxlab_tag::StopToken) -> (Receiver<LoudnessStatus>, usize) {
         let total = files.len();
         let (tx, rx) = channel();
         thread::spawn(move || {
-            Self::run(&config, files, tx);
+            Self::run(&config, files, tx, &stop);
         });
         (rx, total)
     }
@@ -223,7 +231,7 @@ impl Loudness {
     }
 
     /// Process all the files, folder by folder (every folder = album)
-    fn run(config: &LoudnessConfig, files: Vec<PathBuf>, tx: Sender<LoudnessStatus>) {
+    fn run(config: &LoudnessConfig, files: Vec<PathBuf>, tx: Sender<LoudnessStatus>, stop: &waxlab_tag::StopToken) {
         // Group by folder
         let mut folders: BTreeMap<PathBuf, Vec<PathBuf>> = BTreeMap::new();
         for file in files {
@@ -245,8 +253,36 @@ impl Loudness {
             n => n.clamp(1, 8)
         };
 
-        for (folder, files) in folders {
-            if STOP_LOUDNESS.load(Ordering::SeqCst) {
+        // Album values need every track of a folder together; otherwise folders don't matter and
+        // files are processed as one pool (a library of single-track folders still uses every thread)
+        let needs_album = config.mode.album() || config.apply == ApplyMode::Album;
+        if !needs_album {
+            let mut pool = Vec::new();
+            for (folder, files) in folders {
+                if config.skip_tagged && !config.dry_run {
+                    for f in files {
+                        if Self::has_tags(&f, config.mode) {
+                            send(TrackLoudness::new(&f, &folder, TrackState::Skipped), 2);
+                        } else {
+                            pool.push(f);
+                        }
+                    }
+                } else {
+                    pool.extend(files);
+                }
+            }
+            // Batches keep writes flowing during long runs (a Stop or crash loses at most one batch of analysis)
+            for batch in pool.chunks((threads * 16).max(32)) {
+                if stop.is_stopped() {
+                    break;
+                }
+                Self::process_folder(config, batch.to_vec(), threads, &send, stop);
+            }
+            return;
+        }
+
+        for (_folder, files) in folders {
+            if stop.is_stopped() {
                 break;
             }
 
@@ -255,24 +291,22 @@ impl Loudness {
             if config.skip_tagged && !config.dry_run {
                 let (tagged, untagged): (Vec<_>, Vec<_>) = files.into_iter().partition(|f| Self::has_tags(f, config.mode));
                 // Album gain is calculated from all tracks in folder, so in album mode folder is skipped only as a whole
-                if untagged.is_empty() || !config.mode.album() {
+                if untagged.is_empty() {
                     for f in tagged {
-                        send(TrackLoudness::new(&f, &folder, TrackState::Skipped), 2);
-                    }
-                    if !untagged.is_empty() {
-                        Self::process_folder(config, &folder, untagged, threads, &send);
+                        send(TrackLoudness::new(&f, &_folder, TrackState::Skipped), 2);
                     }
                     continue;
                 }
                 files = tagged.into_iter().chain(untagged).collect();
             }
 
-            Self::process_folder(config, &folder, files, threads, &send);
+            Self::process_folder(config, files, threads, &send, stop);
         }
     }
 
-    /// Analyze all files of single folder in parallel, then calculate album gain & write tags
-    fn process_folder(config: &LoudnessConfig, folder: &Path, files: Vec<PathBuf>, threads: usize, send: &(dyn Fn(TrackLoudness, usize) + Sync)) {
+    /// Analyze a group of files in parallel, then calculate album gain (group = one folder in album mode) & write tags
+    fn process_folder(config: &LoudnessConfig, files: Vec<PathBuf>, threads: usize, send: &(dyn Fn(TrackLoudness, usize) + Sync), stop: &waxlab_tag::StopToken) {
+        let folder_of = |p: &Path| p.parent().map(|d| d.to_path_buf()).unwrap_or_default();
         let queue = Mutex::new(files.iter().cloned().collect::<VecDeque<_>>());
         let results: Mutex<Vec<(PathBuf, Measurement)>> = Mutex::new(vec![]);
         let write_step = if config.dry_run { 0 } else { 1 };
@@ -283,10 +317,12 @@ impl Loudness {
                 s.spawn(|| {
                     loop {
                         let Some(path) = queue.lock().unwrap().pop_front() else { break };
-                        if STOP_LOUDNESS.load(Ordering::SeqCst) {
+                        if stop.is_stopped() {
                             break;
                         }
-                        match Self::analyze_file(&path) {
+                        let folder = folder_of(&path);
+                        let folder = folder.as_path();
+                        match Self::analyze_file_stop(&path, stop) {
                             Ok(m) => {
                                 let mut track = TrackLoudness::new(&path, folder, TrackState::Analyzed);
                                 track.loudness = Some(m.loudness);
@@ -298,7 +334,7 @@ impl Loudness {
                                 results.lock().unwrap().push((path, m));
                             },
                             // Interrupted by stop, not a failure
-                            Err(_) if STOP_LOUDNESS.load(Ordering::SeqCst) => break,
+                            Err(_) if stop.is_stopped() => break,
                             Err(e) => {
                                 warn!("Failed analyzing loudness of {path:?}: {e}");
                                 send(TrackLoudness::failed(&path, folder, e), 1 + write_step);
@@ -308,7 +344,7 @@ impl Loudness {
                 });
             }
         });
-        if STOP_LOUDNESS.load(Ordering::SeqCst) {
+        if stop.is_stopped() {
             return;
         }
 
@@ -327,12 +363,10 @@ impl Loudness {
             false => None
         };
 
-        // Write
-        for (path, m) in results {
-            if STOP_LOUDNESS.load(Ordering::SeqCst) {
-                break;
-            }
-            let mut track = TrackLoudness::new(&path, folder, TrackState::Analyzed);
+        // Write (in parallel too: applying gain re-encodes the audio)
+        let write_one = |path: PathBuf, m: Measurement| {
+            let folder = folder_of(&path);
+            let mut track = TrackLoudness::new(&path, &folder, TrackState::Analyzed);
             track.loudness = Some(m.loudness);
             track.range = m.range;
             track.peak = Some(m.peak);
@@ -348,7 +382,7 @@ impl Loudness {
                 if album.is_some() {
                     send(track, 0);
                 }
-                continue;
+                return;
             }
 
             // Change the audio volume
@@ -369,7 +403,7 @@ impl Loudness {
                                 track.state = TrackState::Failed;
                                 track.error = Some(format!("Failed changing volume: {e}"));
                                 send(track, 1);
-                                continue;
+                                return;
                             }
                         }
                     }
@@ -392,12 +426,39 @@ impl Loudness {
                 }
             }
             send(track, 1);
-        }
+        };
+        let queue = Mutex::new(results.into_iter().collect::<VecDeque<_>>());
+        let workers = if config.dry_run { 1 } else { threads };
+        thread::scope(|s| {
+            for _ in 0..workers {
+                s.spawn(|| loop {
+                    if stop.is_stopped() {
+                        break;
+                    }
+                    let Some((path, m)) = queue.lock().unwrap().pop_front() else { break };
+                    write_one(path, m);
+                });
+            }
+        });
     }
 
     /// Measure loudness of a file
+    #[allow(dead_code)]
     fn analyze_file(path: &Path) -> Result<Measurement, Error> {
-        let source = AudioSources::from_path(path)?.get_source()?;
+        Self::analyze_file_stop(path, &waxlab_tag::StopToken::never())
+    }
+
+    fn analyze_file_stop(path: &Path, stop: &waxlab_tag::StopToken) -> Result<Measurement, Error> {
+        // The native decoders don't cover every format (Opus, some M4A/AAC): fall back to ffmpeg
+        let native = AudioSources::from_path(path).and_then(|s| s.get_source());
+        let source = match native {
+            Ok(s) => s,
+            Err(native_err) => return match Self::analyze_with_ffmpeg(path, stop) {
+                Ok(m) => Ok(m),
+                Err(e) if stop.is_stopped() => Err(e),
+                Err(e) => Err(anyhow!("{native_err} (ffmpeg fallback: {e})")),
+            },
+        };
         let channels = source.channels() as u32;
         let mut ebu = EbuR128::new(channels, source.sample_rate(), Mode::I | Mode::LRA | Mode::TRUE_PEAK | Mode::HISTOGRAM)?;
 
@@ -409,14 +470,98 @@ impl Loudness {
             if buffer.len() == chunk {
                 ebu.add_frames_i16(&buffer)?;
                 buffer.clear();
-                if STOP_LOUDNESS.load(Ordering::Relaxed) {
+                if stop.is_stopped() {
                     return Err(anyhow!("Stopped"));
                 }
             }
         }
         let rest = buffer.len() - buffer.len() % channels as usize;
         ebu.add_frames_i16(&buffer[..rest])?;
+        Self::finish_measurement(ebu, channels)
+    }
 
+    /// Decode with ffmpeg into 16-bit WAV on a pipe, keeping the file's own channel count and rate
+    /// (so the measurement matches the native path) and feed EBU R128 while reading
+    fn analyze_with_ffmpeg(path: &Path, stop: &waxlab_tag::StopToken) -> Result<Measurement, Error> {
+        use std::io::Read;
+        let ffmpeg = find_ffmpeg().ok_or_else(|| anyhow!("ffmpeg not found"))?;
+        let mut child = waxlab_shared::sys::command(ffmpeg)
+            .args(["-v", "error", "-nostdin", "-i"])
+            .arg(path)
+            .args(["-vn", "-map_metadata", "-1", "-fflags", "+bitexact", "-f", "wav", "-acodec", "pcm_s16le", "-"])
+            .stdin(std::process::Stdio::null())
+            .stdout(std::process::Stdio::piped())
+            .stderr(std::process::Stdio::piped())
+            .spawn()?;
+        let stderr = child.stderr.take();
+        let err_reader = std::thread::spawn(move || {
+            let mut buf = String::new();
+            if let Some(mut e) = stderr { let _ = e.read_to_string(&mut buf); }
+            buf
+        });
+        let mut out = std::io::BufReader::with_capacity(1 << 16, child.stdout.take().ok_or_else(|| anyhow!("No ffmpeg stdout"))?);
+        let result = (|| -> Result<Measurement, Error> {
+            let mut riff = [0u8; 12];
+            out.read_exact(&mut riff)?;
+            if &riff[0..4] != b"RIFF" || &riff[8..12] != b"WAVE" {
+                return Err(anyhow!("ffmpeg produced no audio"));
+            }
+            // Walk chunks until "data"; take channels/rate from "fmt "
+            let (mut channels, mut rate) = (0u32, 0u32);
+            loop {
+                let mut hdr = [0u8; 8];
+                out.read_exact(&mut hdr)?;
+                let size = u32::from_le_bytes([hdr[4], hdr[5], hdr[6], hdr[7]]) as usize;
+                if &hdr[0..4] == b"data" {
+                    break;
+                }
+                let mut body = vec![0u8; size + (size & 1)];
+                out.read_exact(&mut body)?;
+                if &hdr[0..4] == b"fmt " && size >= 8 {
+                    channels = u16::from_le_bytes([body[2], body[3]]) as u32;
+                    rate = u32::from_le_bytes([body[4], body[5], body[6], body[7]]);
+                }
+            }
+            if channels == 0 || rate == 0 {
+                return Err(anyhow!("Invalid audio stream"));
+            }
+            let mut ebu = EbuR128::new(channels, rate, Mode::I | Mode::LRA | Mode::TRUE_PEAK | Mode::HISTOGRAM)?;
+            let frame_bytes = channels as usize * 2;
+            let mut bytes = vec![0u8; frame_bytes * 4096];
+            let mut pending = 0usize;
+            let mut samples: Vec<i16> = Vec::with_capacity(channels as usize * 4096);
+            loop {
+                if stop.is_stopped() {
+                    return Err(anyhow!("Stopped"));
+                }
+                let n = out.read(&mut bytes[pending..])?;
+                if n == 0 {
+                    break;
+                }
+                pending += n;
+                let whole = pending - pending % frame_bytes;
+                samples.clear();
+                samples.extend(bytes[..whole].chunks_exact(2).map(|b| i16::from_le_bytes([b[0], b[1]])));
+                ebu.add_frames_i16(&samples)?;
+                bytes.copy_within(whole..pending, 0);
+                pending -= whole;
+            }
+            Self::finish_measurement(ebu, channels)
+        })();
+        if result.is_err() {
+            let _ = child.kill();
+        }
+        let status = child.wait()?;
+        let err = err_reader.join().unwrap_or_default();
+        match result {
+            Ok(m) if status.success() => Ok(m),
+            Ok(_) => Err(anyhow!("ffmpeg failed: {}", err.trim())),
+            Err(e) if !err.trim().is_empty() && !stop.is_stopped() => Err(anyhow!("{e}: {}", err.trim())),
+            Err(e) => Err(e),
+        }
+    }
+
+    fn finish_measurement(ebu: EbuR128, channels: u32) -> Result<Measurement, Error> {
         let loudness = ebu.loudness_global()?;
         if !loudness.is_finite() {
             return Err(anyhow!("Track is silent or too short"));
@@ -473,8 +618,19 @@ impl Loudness {
         let relative = path.strip_prefix(root).unwrap_or(Path::new(path.file_name().unwrap_or_default()));
         let target = root.join(BACKUP_FOLDER).join(relative);
         if !target.exists() {
-            std::fs::create_dir_all(target.parent().unwrap_or(root))?;
-            std::fs::copy(path, &target)?;
+            let dir = target.parent().unwrap_or(root);
+            std::fs::create_dir_all(dir)?;
+            // Copy to a temp and rename: a crash mid-copy must never leave a truncated file that
+            // a later run would take as a valid backup
+            let name = target.file_name().and_then(|n| n.to_str()).unwrap_or("backup");
+            let tmp = dir.join(format!(".{name}.wltmp-bak{}", std::process::id()));
+            let res = std::fs::copy(path, &tmp)
+                .and_then(|_| waxlab_shared::sys::sync_file(&tmp))
+                .and_then(|_| std::fs::rename(&tmp, &target));
+            if let Err(e) = res {
+                let _ = std::fs::remove_file(&tmp);
+                return Err(e.into());
+            }
         }
         Ok(())
     }
@@ -523,7 +679,7 @@ impl Loudness {
 
     /// Stop the running analysis
     pub fn stop() {
-        STOP_LOUDNESS.store(true, Ordering::SeqCst);
+        STOP_LOUDNESS.stop();
     }
 }
 
@@ -532,6 +688,21 @@ mod tests {
     use super::*;
 
     /// Write stereo 1 kHz sine at given dBFS into a temp WAV
+    #[test]
+    fn opus_measured_via_ffmpeg_matches_wav() {
+        let Some(ff) = find_ffmpeg() else { return };
+        let wav = sine_wav("opus_src.wav", -20.0, 4);
+        let opus = wav.with_file_name("opus_src.opus");
+        assert!(std::process::Command::new(ff).args(["-v", "error", "-y", "-i"]).arg(&wav)
+            .args(["-c:a", "libopus", "-b:a", "160k"]).arg(&opus).status().unwrap().success());
+        let a = Loudness::analyze_file(&wav).unwrap();
+        let b = Loudness::analyze_file(&opus).unwrap();
+        assert!((a.loudness - b.loudness).abs() < 0.5, "{} vs {}", a.loudness, b.loudness);
+        // Tags can be written to the Opus file too
+        Loudness::write_tags(&opus, Some((-1.0, 0.1, -17.0)), None, false).unwrap();
+        assert!(Loudness::has_tags(&opus, GainMode::Track));
+    }
+
     fn sine_wav(name: &str, dbfs: f64, seconds: u32) -> PathBuf {
         let dir = std::env::temp_dir().join("onetagger-loudness-tests");
         std::fs::create_dir_all(&dir).unwrap();
@@ -602,7 +773,9 @@ mod tests {
         let config = LoudnessConfig { path: dir, skip_tagged: true, ..Default::default() };
         let (rx, total) = Loudness::start(config);
         assert_eq!(total, 2);
-        let written: Vec<_> = rx.iter().filter(|s| s.track.state == TrackState::Written).map(|s| s.track.path).collect();
+        let mut written: Vec<_> = rx.iter().filter(|s| s.track.state == TrackState::Written).map(|s| s.track.path).collect();
+        // Writes run in parallel: order isn't fixed
+        written.sort();
         assert_eq!(written, vec![a, b]);
     }
 }

@@ -704,6 +704,13 @@
                 <div class="text-body1 text-center">{{ t('discovery.startTrack') }}</div>
             </div>
             <div v-else class="disc-results-list">
+                <!-- Locked slots that were ignored -->
+                <q-banner v-if="state.journeyWarnings.length" dense rounded class="bg-darker text-amber-4 q-mb-sm text-caption">
+                    <template #avatar><q-icon name="mdi-lock-alert" color="amber-4" /></template>
+                    <div v-for="w in state.journeyWarnings" :key="w.index + w.path">
+                        {{ t('disc.lockWarn.' + w.reason, { n: w.index + 1, file: w.path.split(/[\\/]/).pop() ?? '' }) }}
+                    </div>
+                </q-banner>
                 <!-- Energy & BPM Curve SVG -->
                 <div class="journey-chart q-pa-sm q-mb-sm rounded-borders bg-darker">
                     <div class="row items-center justify-between q-mb-xs">

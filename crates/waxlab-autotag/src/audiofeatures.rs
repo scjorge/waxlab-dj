@@ -1,6 +1,6 @@
 use anyhow::Error;
 use std::path::{PathBuf, Path};
-use std::sync::atomic::Ordering;
+
 use std::thread;
 use chrono::Local;
 use crossbeam_channel::{unbounded, Receiver};
@@ -167,14 +167,14 @@ pub struct AudioFeatures {}
 impl AudioFeatures {
     // Returtns progress receiver, and file count
     pub fn start_tagging(config: AudioFeaturesConfig, spotify: Spotify, files: Vec<PathBuf>) -> Receiver<TaggingStatusWrap> {
-        STOP_TAGGING.store(false, Ordering::SeqCst);
+        let stop = STOP_TAGGING.begin();
         let file_count = files.len();
         // Start
         let (tx, rx) = unbounded();
         thread::spawn(move || {
             for (i, file) in files.iter().enumerate() {
                 // Stop tagging midway
-                if STOP_TAGGING.load(Ordering::SeqCst) {
+                if stop.is_stopped() {
                     break;
                 }
 

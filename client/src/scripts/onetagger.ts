@@ -4,7 +4,7 @@ import { markRaw, ref, Ref } from 'vue';
 import { AutotaggerConfig, AutotaggerPlatform, ConfigCallbackResponse, TaggerStatus } from './autotagger';
 import { Player } from './player';
 import { QTTrack, QuickTag, QuickTagFile } from './quicktag';
-import { libraryState, loadAnalyzedPaths, loadLibraryDashboard, loadLibraryTracks, markTrackAnalyzed, patchLibraryTracks, pathsOverlap, registerLibraryEvents } from './library';
+import { libraryState, loadAnalyzedPaths, loadLibraryDashboard, loadLibraryTracks, markTrackAnalyzed, patchLibraryTracks, pathsOverlap, registerLibraryEvents, type LibraryQuickFilter, type LibraryTrackItem } from './library';
 import { handleRepairSocketEvent } from './repair';
 import { Settings } from './settings';
 import { Keybind, Playlist, Spotify, wsUrl } from './utils';
@@ -382,9 +382,9 @@ class OneTagger {
             case 'quickTagLoadStart': {
                 const jobPath = json.path || '';
                 const folderName = jobPath === '__library__'
-                    ? 'Biblioteca'
+                    ? t('nav.library')
                     : jobPath === '__saved__'
-                        ? 'Músicas Salvas'
+                        ? t('explorer.savedTracks')
                         : (jobPath.split(/[\\/]/).filter(Boolean).pop() || jobPath || 'Playlist');
                 this.quickTag.value.loadJobs = this.quickTag.value.loadJobs.filter(
                     j => j.jobId !== json.jobId && !(j.scanning && j.path === jobPath)
@@ -594,6 +594,21 @@ class OneTagger {
             case 'transferJobRemoved':
                 this.transfers.handleTransferEvent(json);
                 break;
+            case 'libraryDuplicatePaths': {
+                // A newer load replaced the duplicates request
+                if (this.quickTag.value.pendingFilter !== 'duplicates') break;
+                const items: { path: string; trackId: string }[] = json.items || [];
+                this.withLibraryTracks(() => {
+                    const byId = new Map(libraryState.tracks.map(tr => [tr.trackId, tr]));
+                    const entries: [LibraryTrackItem, string][] = [];
+                    for (const it of items) {
+                        const tr = byId.get(it.trackId);
+                        if (tr) entries.push([tr, it.path]);
+                    }
+                    this.showLibraryStubs(entries);
+                });
+                break;
+            }
             case 'playlistTracks':
                 this.playlists.handlePlaylistEvent(json);
                 if (this.pendingQuickTagPlaylistId && json.nodeId === this.pendingQuickTagPlaylistId) {
@@ -1291,51 +1306,33 @@ class OneTagger {
         });
     }
 
-    loadLibraryTracksInQuickTag() {
-        const buildFromLibrary = () => {
-            this.libraryStubPaths.clear();
-            const qtSettings = this.settings.value.quickTag;
-            const mapped: QTTrack[] = [];
+    loadLibraryTracksInQuickTag(filter: LibraryQuickFilter | null = null) {
+        // Field filters ("no genre", …) are applied by the Tag view on top of the whole library
+        this.quickTag.value.pendingFilter = filter;
+        if (filter === 'duplicates') {
+            // Copies share one track row, so the backend resolves every duplicate file path.
+            // Mark the library as loaded now so opening Tag doesn't load the default folder meanwhile.
+            this.quickTag.value.loadedPath = '__library__';
+            this.quickTag.value.tracks = [];
+            this.quickTag.value.failed = [];
+            this.lock.value.locked = true;
+            this.send('libraryDuplicatePaths');
+            return;
+        }
+        this.withLibraryTracks(() => {
+            const entries: [LibraryTrackItem, string][] = [];
             for (const item of libraryState.tracks) {
                 if (!item.available) continue;
-                const ext = (item.path.split('.').pop() || 'mp3').toLowerCase();
-                const format = (
-                    ['flac', 'aiff', 'mp3', 'mp4', 'wav', 'ogg'].includes(ext)
-                        ? ext
-                        : ext === 'aif'
-                            ? 'aiff'
-                            : ext === 'm4a'
-                                ? 'mp4'
-                                : 'mp3'
-                ) as QuickTagFile['format'];
-                const genres = item.genre
-                    ? item.genre.split(',').map(g => g.trim()).filter(Boolean)
-                    : [];
-                const qtf: QuickTagFile = {
-                    path: item.path,
-                    format,
-                    title: item.title || item.filename.replace(/\.[^.]+$/, ''),
-                    artists: item.artist ? [item.artist] : [],
-                    genres,
-                    bpm: item.bpm ?? undefined,
-                    rating: 0,
-                    tags: {},
-                    key: item.key ?? undefined,
-                    duration: item.durationSec > 0 ? Math.round(item.durationSec * 1000) : undefined,
-                };
-                this.libraryStubPaths.add(item.path);
-                mapped.push(markRaw(new QTTrack(qtf, qtSettings)));
+                entries.push([item, item.path]);
             }
-            this.pendingSpecialLoadedPath = null;
-            this.lock.value.locked = false;
-            this.quickTag.value.loadedPath = '__library__';
-            this.quickTag.value.tracks = mapped;
-            this.quickTag.value.failed = [];
-            this.quickTag.value.wasLimited = false;
-            this.onQuickTagEvent('quickTagLoad');
-        };
+            this.showLibraryStubs(entries);
+        });
+    }
+
+    /** Runs `fn` once the library track list is in memory, loading it first if needed. */
+    private withLibraryTracks(fn: () => void) {
         if (libraryState.tracks.length > 0) {
-            buildFromLibrary();
+            fn();
             return;
         }
         registerLibraryEvents();
@@ -1343,9 +1340,53 @@ class OneTagger {
         const timer = setInterval(() => {
             if (!libraryState.loading) {
                 clearInterval(timer);
-                buildFromLibrary();
+                fn();
             }
         }, 80);
+    }
+
+    /** Fills Tag with library metadata (no tag reads), one row per `[track, file path]`. */
+    private showLibraryStubs(entries: [LibraryTrackItem, string][]) {
+        this.libraryStubPaths.clear();
+        const qtSettings = this.settings.value.quickTag;
+        const mapped: QTTrack[] = [];
+        for (const [item, path] of entries) {
+            const ext = (path.split('.').pop() || 'mp3').toLowerCase();
+            const format = (
+                ['flac', 'aiff', 'mp3', 'mp4', 'wav', 'ogg'].includes(ext)
+                    ? ext
+                    : ext === 'aif'
+                        ? 'aiff'
+                        : ext === 'm4a'
+                            ? 'mp4'
+                            : 'mp3'
+            ) as QuickTagFile['format'];
+            const genres = item.genre
+                ? item.genre.split(',').map(g => g.trim()).filter(Boolean)
+                : [];
+            const filename = path.split(/[\\/]/).pop() || item.filename;
+            const qtf: QuickTagFile = {
+                path,
+                format,
+                title: item.title || filename.replace(/\.[^.]+$/, ''),
+                artists: item.artist ? [item.artist] : [],
+                genres,
+                bpm: item.bpm ?? undefined,
+                rating: 0,
+                tags: {},
+                key: item.key ?? undefined,
+                duration: item.durationSec > 0 ? Math.round(item.durationSec * 1000) : undefined,
+            };
+            this.libraryStubPaths.add(path);
+            mapped.push(markRaw(new QTTrack(qtf, qtSettings)));
+        }
+        this.pendingSpecialLoadedPath = null;
+        this.lock.value.locked = false;
+        this.quickTag.value.loadedPath = '__library__';
+        this.quickTag.value.tracks = mapped;
+        this.quickTag.value.failed = [];
+        this.quickTag.value.wasLimited = false;
+        this.onQuickTagEvent('quickTagLoad');
     }
 
     loadPlaylistInQuickTag(nodeId: string) {

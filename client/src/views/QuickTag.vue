@@ -29,24 +29,37 @@
             </q-btn>
         </div>
 
-        <q-btn
-            flat dense round size='sm'
-            icon='mdi-content-save-check-outline'
-            :color='$1t.settings.value.quickTag.autosave ? "primary" : "grey-6"'
-            class='col-auto q-ml-xs'
-            @click='$1t.settings.value.quickTag.autosave = !$1t.settings.value.quickTag.autosave; $1t.saveSettings(false)'
-        >
-            <q-tooltip>{{ t('settings.gen.autosave') }}</q-tooltip>
-        </q-btn>
 
-        <q-toggle
-            v-model='onlyUnanalyzed'
-            dense
-            color='amber-5'
-            :label='t("library.onlyUnanalyzed")'
-            class='col-auto text-caption q-ml-sm'
-            @update:model-value='filterTracks()'
-        />
+        <q-btn-dropdown
+            flat dense no-caps size='sm'
+            :color='pendingFilter ? "amber-5" : "grey-4"'
+            :icon='pendingFilter ? "mdi-filter-check" : "mdi-filter-check-outline"'
+            :label='pendingFilter ? t(`library.dash.${pendingFilter}`) : undefined'
+            class='col-auto q-ml-xs'
+            content-class='bg-darker'
+        >
+            <q-tooltip v-if='!pendingFilter'>{{ t('library.dash.pending') }}</q-tooltip>
+            <q-list dense style='min-width: 220px;'>
+                <q-item-label header class='text-uppercase text-grey-5 q-py-sm'>{{ t('library.dash.pending') }}</q-item-label>
+                <q-item clickable v-close-popup :active='!pendingFilter' active-class='text-primary' @click='setPendingFilter(null)'>
+                    <q-item-section>{{ t('qt.pending.all') }}</q-item-section>
+                    <q-item-section side class='monospace'>{{ $1t.quickTag.value.tracks.length }}</q-item-section>
+                </q-item>
+                <q-separator dark />
+                <q-item
+                    v-for='o in PENDING_OPTIONS'
+                    :key='o.value'
+                    clickable v-close-popup
+                    :active='pendingFilter === o.value'
+                    active-class='text-primary'
+                    @click='setPendingFilter(o.value)'
+                >
+                    <q-item-section avatar style='min-width: 28px;'><q-icon :name='o.icon' size='18px' /></q-item-section>
+                    <q-item-section>{{ t(o.label) }}</q-item-section>
+                    <q-item-section side class='monospace'>{{ pendingCounts[o.value] }}</q-item-section>
+                </q-item>
+            </q-list>
+        </q-btn-dropdown>
 
         <q-separator vertical dark class='q-mx-sm' style='height: 22px; align-self: center;' />
 
@@ -90,6 +103,17 @@
                 <q-tooltip>{{ t('qt.allLoaded') }}</q-tooltip>
             </q-icon>
         </div>
+
+        <q-separator vertical dark class='q-mr-sm' style='height: 22px; align-self: center;' />
+        <q-btn
+            flat dense round size='sm'
+            icon='mdi-content-save-check-outline'
+            :color='$1t.settings.value.quickTag.autosave ? "primary" : "grey-6"'
+            class='col-auto'
+            @click='$1t.settings.value.quickTag.autosave = !$1t.settings.value.quickTag.autosave; $1t.saveSettings(false)'
+        >
+            <q-tooltip>{{ t('settings.gen.autosave') }}</q-tooltip>
+        </q-btn>
     </div>
 
     <!-- Grouped column filters -->
@@ -617,7 +641,7 @@
                 </div>
             </q-card-section>
             <q-card-actions align='right'>
-                <q-btn v-if='autoTagRunning' flat color='red' :label="t('common.stop')" @click='stopAutoTagFiltered' />
+                <q-btn v-if='autoTagRunning' flat color='red' :loading='autoTagStopping' :label="t('common.stop')" @click='stopAutoTagFiltered' />
                 <q-btn v-else flat color='grey-5' :label="autoTagDone ? t('common.close') : t('common.cancel')" v-close-popup />
                 <q-btn
                     v-if='!autoTagRunning'
@@ -677,13 +701,22 @@
                 <div v-if='renaming || renameDone' class='q-pa-sm bg-darker rounded-borders'>
                     <div class='row items-center justify-between text-caption q-mb-xs'>
                         <span class='text-grey-4'>{{ renaming ? t('renamer.renaming') : t('renamer.done') }}</span>
-                        <span class='monospace text-primary'>{{ renameDone ? '100%' : '...' }}</span>
+                        <span class='monospace text-primary'>{{ renameTotal > 0 ? `${renameDoneCount} / ${renameTotal}` : '...' }}</span>
                     </div>
-                    <q-linear-progress :indeterminate='renaming' :value='renameDone ? 1 : 0' color='primary' />
+                    <q-linear-progress :indeterminate='renaming && renameTotal == 0' :value='renameDone ? 1 : (renameTotal > 0 ? renameDoneCount / renameTotal : 0)' color='primary' />
+                    <div v-if='renameDone && renameSkipped > 0' class='text-caption text-grey-5 q-mt-xs'>{{ t('qt.tool.skippedCount', { count: renameSkipped }) }}</div>
+                </div>
+                <div v-if='toolLog.length' class='qt-tool-log q-pa-sm bg-darker rounded-borders'>
+                    <div class='text-caption text-warning text-bold q-mb-xs'>{{ t('qt.toolLog.failed', { count: toolLog.length }) }}</div>
+                    <div v-for='(e, i) in toolLog.slice(0, 300)' :key='"tl" + i' class='text-caption ellipsis' :title='`${e.path}\n${e.error}`'>
+                        <span class='text-grey-3'>{{ e.path.split(/[\\/]/).pop() }}</span>
+                        <span class='text-red-4 q-ml-xs'>{{ e.error }}</span>
+                    </div>
                 </div>
             </q-card-section>
             <q-card-actions align='right'>
-                <q-btn flat color='grey-5' :label="renameDone ? t('common.close') : t('common.cancel')" :disable='renaming' v-close-popup />
+                <q-btn v-if='renaming' flat color='red' :label="t('common.stop')" @click='stopAutoRename' />
+                <q-btn v-else flat color='grey-5' :label="renameDone ? t('common.close') : t('common.cancel')" v-close-popup />
                 <q-btn
                     v-if='!renaming'
                     flat
@@ -738,9 +771,16 @@
                     </div>
                     <q-linear-progress :value='loudnessTotal > 0 ? loudnessDoneCount / loudnessTotal : 0' color='primary' />
                 </div>
+                <div v-if='toolLog.length' class='qt-tool-log q-pa-sm bg-darker rounded-borders'>
+                    <div class='text-caption text-warning text-bold q-mb-xs'>{{ t('qt.toolLog.failed', { count: toolLog.length }) }}</div>
+                    <div v-for='(e, i) in toolLog.slice(0, 300)' :key='"tl" + i' class='text-caption ellipsis' :title='`${e.path}\n${e.error}`'>
+                        <span class='text-grey-3'>{{ e.path.split(/[\\/]/).pop() }}</span>
+                        <span class='text-red-4 q-ml-xs'>{{ e.error }}</span>
+                    </div>
+                </div>
             </q-card-section>
             <q-card-actions align='right'>
-                <q-btn v-if='loudnessRunning' flat color='red' :label="t('common.stop')" @click='stopLoudnessFiltered' />
+                <q-btn v-if='loudnessRunning' flat color='red' :loading='loudnessStopping' :label="t('common.stop')" @click='stopLoudnessFiltered' />
                 <q-btn v-else flat color='grey-5' :label="t('common.close')" v-close-popup />
                 <q-btn
                     v-if='!loudnessRunning'
@@ -841,7 +881,7 @@
                 </div>
             </q-card-section>
             <q-card-actions align='right'>
-                <q-btn v-if='repairState.running' flat color='red' :label="t('common.stop')" @click='stopRepairFiltered' />
+                <q-btn v-if='repairState.running' flat color='red' :loading='repairState.stopping' :label="t('common.stop')" @click='stopRepairFiltered' />
                 <template v-else>
                     <q-btn flat color='grey-5' :label="t('common.close')" v-close-popup />
                     <q-btn flat color='grey-3' icon='mdi-magnify-scan' :label="t('repair.scan')" @click='startRepairFiltered(true)' />
@@ -895,6 +935,13 @@
                         <span class='monospace text-primary'>{{ batchConvertDoneCount }} / {{ batchConvertTotal }}</span>
                     </div>
                     <q-linear-progress :value='batchConvertTotal > 0 ? batchConvertDoneCount / batchConvertTotal : 0' color='primary' />
+                </div>
+                <div v-if='toolLog.length' class='qt-tool-log q-pa-sm bg-darker rounded-borders'>
+                    <div class='text-caption text-warning text-bold q-mb-xs'>{{ t('qt.toolLog.failed', { count: toolLog.length }) }}</div>
+                    <div v-for='(e, i) in toolLog.slice(0, 300)' :key='"tl" + i' class='text-caption ellipsis' :title='`${e.path}\n${e.error}`'>
+                        <span class='text-grey-3'>{{ e.path.split(/[\\/]/).pop() }}</span>
+                        <span class='text-red-4 q-ml-xs'>{{ e.error }}</span>
+                    </div>
                 </div>
             </q-card-section>
             <q-card-actions align='right'>
@@ -971,7 +1018,7 @@ import { scroll, useQuasar } from 'quasar';
 import { Ref, computed, onMounted, onUnmounted, ref, watch } from 'vue';
 import { useRouter } from 'vue-router';
 import { get1t } from '../scripts/onetagger.js';
-import { cancelLibraryScan, libraryState as libState } from '../scripts/library';
+import { cancelLibraryScan, libraryState as libState, type LibraryQuickFilter } from '../scripts/library';
 import { useI18n, fieldLabel, opLabel } from '../scripts/i18n';
 import { CustomTagInfo, QTTrack } from '../scripts/quicktag.js';
 import { columnValue, columnVar, getColumnFilterValue, getFilterableColumns, getTagColumn } from '../scripts/qtcolumns';
@@ -1006,7 +1053,6 @@ const batchTools = computed(() => {
         { label: t('nav.repair'), icon: 'mdi-auto-fix', desc: t('qt.rpModal.desc', { count: n }), run: () => openRepairDialog(toolsTargetPaths.value) },
     ];
 });
-const onlyUnanalyzed = ref(false);
 const analyzedPathSet = computed(() => {
     const s = new Set<string>();
     for (const p of analyzedPaths) {
@@ -1021,10 +1067,55 @@ const analyzedPathSet = computed(() => {
     return s;
 });
 
-watch(analyzedPathSet, () => {
-    if (onlyUnanalyzed.value) {
-        filterTracks(true);
+// "To do" filter, shared with the Library dashboard cards (duplicates is only opened from there)
+const PENDING_OPTIONS: { value: LibraryQuickFilter; label: string; icon: string }[] = [
+    { value: 'notAnalyzed', label: 'library.dash.notAnalyzed', icon: 'mdi-sine-wave' },
+    { value: 'noGenre', label: 'library.dash.noGenre', icon: 'mdi-tag-off-outline' },
+    { value: 'noBpm', label: 'library.dash.noBpm', icon: 'mdi-metronome' },
+    { value: 'noKey', label: 'library.dash.noKey', icon: 'mdi-music-clef-treble' },
+];
+const isLibraryLoaded = computed(() => $1t.quickTag.value.loadedPath === '__library__');
+const pendingFilter = computed<LibraryQuickFilter | null>(() => {
+    const f = $1t.quickTag.value.pendingFilter as LibraryQuickFilter | null;
+    // Duplicates is a library load: it no longer applies once another source is loaded
+    if (f === 'duplicates' && !isLibraryLoaded.value) return null;
+    return f;
+});
+
+function matchesPending(tr: QTTrack, f: LibraryQuickFilter, analyzed: Set<string>): boolean {
+    switch (f) {
+        case 'notAnalyzed': return !analyzed.has(tr.path);
+        case 'noGenre': return !(tr.genres ?? []).some(g => g.trim());
+        case 'noBpm': return !(tr.bpm != null && tr.bpm > 0);
+        case 'noKey': return !(tr.key ?? '').trim();
+        default: return true;
     }
+}
+
+// Only evaluated while the dropdown is open
+const pendingCounts = computed(() => {
+    const analyzed = analyzedPathSet.value;
+    const out: Record<string, number> = { notAnalyzed: 0, noGenre: 0, noBpm: 0, noKey: 0 };
+    for (const tr of $1t.quickTag.value.tracks) {
+        if (matchesPending(tr, 'notAnalyzed', analyzed)) out.notAnalyzed++;
+        if (matchesPending(tr, 'noGenre', analyzed)) out.noGenre++;
+        if (matchesPending(tr, 'noBpm', analyzed)) out.noBpm++;
+        if (matchesPending(tr, 'noKey', analyzed)) out.noKey++;
+    }
+    return out;
+});
+
+function setPendingFilter(f: LibraryQuickFilter | null) {
+    // The duplicates list (opened from the Library dashboard) is left by loading the whole library
+    const wasDuplicates = pendingFilter.value === 'duplicates';
+    $1t.quickTag.value.pendingFilter = f;
+    if (wasDuplicates) $1t.loadLibraryTracksInQuickTag(f);
+    else filterTracks();
+}
+
+watch(() => $1t.quickTag.value.pendingFilter, () => filterTracks(true));
+watch(analyzedPathSet, () => {
+    if (pendingFilter.value === 'notAnalyzed') filterTracks(true);
 });
 
 const isPlaylistLoaded = computed(() => ($1t.quickTag.value.loadedPath || '').startsWith('__playlist__:'));
@@ -1156,7 +1247,7 @@ function reloadQuickTagKeepingSelection(preferredPaths?: string[]) {
     } else if (lp === '__saved__') {
         $1t.loadSavedTracks();
     } else if (lp === '__library__') {
-        $1t.loadLibraryTracksInQuickTag();
+        $1t.loadLibraryTracksInQuickTag(pendingFilter.value);
     } else {
         $1t.loadQuickTag();
     }
@@ -1309,7 +1400,8 @@ function startConvert() {
                 position: 'top-right',
                 timeout: 3500,
             });
-            reloadQuickTagKeepingSelection([convertPath.value]);
+            // Original gone (trash/delete): keep the converted file selected instead
+            reloadQuickTagKeepingSelection([convertDeleteOriginal.value && json.outputPath ? json.outputPath : convertPath.value]);
         } else {
             $q.notify({
                 message: t('qt.convert.failed', { error: json.error }),
@@ -1329,6 +1421,7 @@ function startConvert() {
 const autoTagDialog = ref(false);
 const autoTagCustomPaths = ref<string[] | undefined>(undefined);
 const autoTagRunning = ref(false);
+const autoTagStopping = ref(false);
 const autoTagDone = ref(false);
 const selectedAutoTagProfile = ref($1t.settings.value.autoTaggerProfile || 'Default');
 const autoTagProfiles = computed(() =>
@@ -1355,6 +1448,23 @@ const autoRenameDialog = ref(false);
 const autoRenameCustomPaths = ref<string[] | undefined>(undefined);
 const renaming = ref(false);
 const renameDone = ref(false);
+const renameTotal = ref(0);
+const renameDoneCount = ref(0);
+const renameSkipped = ref(0);
+/// Per file errors of the running/last tool (rename, loudness, convert) shown in its dialog
+const toolLog = ref<{ path: string, error: string }[]>([]);
+function logToolError(path: unknown, error: unknown) {
+    toolLog.value.push({ path: String(path ?? ''), error: String(error ?? '') });
+}
+function stoppedSuffix(stopped: boolean, failed: number) {
+    const parts: string[] = [];
+    if (stopped) parts.push(t('qt.tool.stopped'));
+    if (failed > 0) parts.push(t('qt.tool.failedCount', { count: failed }));
+    return parts.length ? ` (${parts.join(', ')})` : '';
+}
+function stopAutoRename() {
+    $1t.send('renamerStop');
+}
 const renamePreview = ref<[string, string][]>([]);
 const selectedRenamerProfile = ref($1t.settings.value.renamerProfile || 'Default');
 const renamerProfileNames = computed(() =>
@@ -1435,6 +1545,10 @@ function startAutoRenameFiltered() {
     if (targetFiles.length == 0 || !renameConfig.value.template?.trim() || renaming.value) return;
     renaming.value = true;
     renameDone.value = false;
+    renameTotal.value = 0;
+    renameDoneCount.value = 0;
+    renameSkipped.value = 0;
+    toolLog.value = [];
 
     if (!renameConfig.value.copy && $1t.player.value.path && targetFiles.includes($1t.player.value.path)) {
         $1t.player.value.stop();
@@ -1448,18 +1562,32 @@ function startAutoRenameFiltered() {
     $1t.saveSettings(false);
 
     $1t.onRenamerEvent = (json: any) => {
-        if (json.action === 'renamerDone') {
+        if (json.action === 'renamerStart') {
+            renameTotal.value = json.files ?? targetFiles.length;
+        } else if (json.action === 'renamerProgress') {
+            renameDoneCount.value = json.done ?? renameDoneCount.value;
+            if (json.outcome?.state === 'failed') logToolError(json.outcome.from, json.outcome.error);
+        } else if (json.action === 'renamerDone') {
             renaming.value = false;
             renameDone.value = true;
+            const results: { from: string, to: string, state: string, error?: string }[] = json.results ?? [];
+            renameDoneCount.value = results.length;
+            renameSkipped.value = results.filter(r => r.state === 'skipped').length;
+            // Progress events are throttled: rebuild the failure log from the full result
+            toolLog.value = results.filter(r => r.state === 'failed').map(r => ({ path: r.from, error: r.error ?? '' }));
+            if (json.error) logToolError(targetFiles[0], json.error);
+            const failed = toolLog.value.length;
             $q.notify({
-                message: t('renamer.done'),
-                color: 'positive',
+                message: t('renamer.done') + stoppedSuffix(!!json.stopped, failed),
+                color: json.stopped || failed > 0 || json.error ? 'warning' : 'positive',
                 textColor: 'black',
                 position: 'top-right',
                 timeout: 3000,
             });
-            if (batchConvertDoneCount.value > 0) {
-                reloadQuickTagKeepingSelection(targetFiles);
+            // Files got new paths: reload the list pointing the selection to the renamed files
+            const moved = new Map(results.filter(r => r.state === 'done').map(r => [r.from, r.to]));
+            if (moved.size > 0) {
+                reloadQuickTagKeepingSelection(targetFiles.map(p => moved.get(p) ?? p));
             }
         }
     };
@@ -1476,6 +1604,7 @@ function startAutoRenameFiltered() {
 const loudnessDialog = ref(false);
 const loudnessCustomPaths = ref<string[] | undefined>(undefined);
 const loudnessRunning = ref(false);
+const loudnessStopping = ref(false);
 const loudnessTotal = ref(0);
 const loudnessDoneCount = ref(0);
 const selectedLoudnessProfile = ref($1t.settings.value.loudnessProfile || 'Default');
@@ -1530,7 +1659,8 @@ function openLoudnessDialog(target?: string | string[]) {
 }
 
 function stopLoudnessFiltered() {
-    loudnessRunning.value = false;
+    // Stays running until loudnessDone (files in flight finish first)
+    loudnessStopping.value = true;
     $1t.stopLoudness();
 }
 
@@ -1549,8 +1679,10 @@ function startLoudnessFiltered() {
     $1t.saveSettings(false);
 
     loudnessRunning.value = true;
+    loudnessStopping.value = false;
     loudnessTotal.value = targetFiles.length;
     loudnessDoneCount.value = 0;
+    toolLog.value = [];
     let loudnessFailed = 0;
     const seen = new Set<string>();
 
@@ -1558,26 +1690,32 @@ function startLoudnessFiltered() {
         if (json.action === 'loudnessStart') {
             loudnessTotal.value = json.files ?? targetFiles.length;
         } else if (json.action === 'loudnessProgress') {
-            const p = json.status?.path;
-            const state = json.status?.state;
+            // Status is { track: { path, state, error }, progress }
+            const tr = json.status?.track ?? json.status;
+            const p = tr?.path;
+            const state = tr?.state;
             if (p && (state === 'written' || state === 'skipped' || state === 'failed' || (loudnessConfig.value.dryRun && state === 'analyzed'))) {
-                if (state === 'failed' && !seen.has(p)) loudnessFailed += 1;
+                if (state === 'failed' && !seen.has(p)) {
+                    loudnessFailed += 1;
+                    logToolError(p, tr?.error);
+                }
                 seen.add(p);
                 loudnessDoneCount.value = seen.size;
             }
         } else if (json.action === 'loudnessDone') {
+            const stopped = loudnessStopping.value;
             loudnessRunning.value = false;
+            loudnessStopping.value = false;
             $q.notify({
-                message: loudnessFailed > 0 ? `Loudness finished (${loudnessFailed} failed)` : 'Loudness finished!',
+                message: t('qt.lnModal.finished') + stoppedSuffix(stopped, loudnessFailed),
                 color: loudnessFailed > 0 ? 'warning' : 'positive',
                 textColor: 'black',
                 position: 'top-right',
                 timeout: 3000,
             });
-            if (!loudnessConfig.value.dryRun) {
-                if (batchConvertDoneCount.value > 0) {
+            // Tags (and maybe audio) changed: refresh so the list shows the new values
+            if (!loudnessConfig.value.dryRun && loudnessDoneCount.value > loudnessFailed) {
                 reloadQuickTagKeepingSelection(targetFiles);
-            }
             }
         }
     };
@@ -1667,32 +1805,37 @@ function startBatchConvert() {
     $1t.saveSettings(false);
 
     batchConverting.value = true;
-    batchConvertTotal.value = tracks.value.length;
+    batchConvertTotal.value = targetFiles.length;
     batchConvertDoneCount.value = 0;
+    toolLog.value = [];
     let convertFailed = 0;
+    const convertedTo = new Map<string, string>();
 
     $1t.onConverterEvent = (json: any) => {
         if (json.action === 'converterStart') {
             batchConvertTotal.value = json.files ?? targetFiles.length;
         } else if (json.action === 'converterProgress') {
             batchConvertDoneCount.value += 1;
-            if (json.status?.state === 'failed') convertFailed += 1;
+            if (json.status?.state === 'failed') {
+                convertFailed += 1;
+                logToolError(json.status.path, json.status.error);
+            } else if (json.status?.state === 'done' && json.status.outputPath) {
+                convertedTo.set(json.status.path, json.status.outputPath);
+            }
         } else if (json.action === 'converterDone') {
             batchConverting.value = false;
             const stopped = !!json.stopped;
             $q.notify({
-                message: stopped
-                    ? `${t('converter.done')} (Stopped)`
-                    : convertFailed > 0
-                        ? `${t('converter.done')} (${convertFailed} failed)`
-                        : t('converter.done'),
+                message: t('converter.done') + stoppedSuffix(stopped, convertFailed),
                 color: stopped || convertFailed > 0 ? 'warning' : 'positive',
                 textColor: 'black',
                 position: 'top-right',
                 timeout: 3000,
             });
-            if (batchConvertDoneCount.value > 0) {
-                reloadQuickTagKeepingSelection(targetFiles);
+            if (convertedTo.size > 0) {
+                // Original may have been replaced/removed: select the converted files
+                const keepOriginal = batchConvertConfig.value.originalAction === 'keep';
+                reloadQuickTagKeepingSelection(keepOriginal ? targetFiles : targetFiles.map(p => convertedTo.get(p) ?? p));
             }
         }
     };
@@ -1773,7 +1916,6 @@ function openAnalyzerDialog(target?: string | string[]) {
 
 function stopAnalyzerFiltered() {
     analyzerStopping.value = true;
-    analyzing.value = false;
     $1t.send('analyzerStop');
 }
 
@@ -1791,7 +1933,6 @@ function openRepairDialog(target?: string | string[]) {
 
 function stopRepairFiltered() {
     repairState.stopping = true;
-    repairState.running = false;
     $1t.send('repairStop');
 }
 
@@ -1804,7 +1945,7 @@ function startRepairFiltered(dryRun: boolean) {
     $1t.onRepairEvent = (json: any) => {
         if (json.action === 'repairDone') {
             $q.notify({
-                message: json.stopped ? `${t('repair.done')} (Stopped)` : t('repair.done'),
+                message: t('repair.done') + stoppedSuffix(!!json.stopped, repairState.failedCount),
                 color: json.stopped || repairState.failedCount > 0 ? 'warning' : 'positive',
                 textColor: 'black',
                 position: 'top-right',
@@ -1844,7 +1985,7 @@ function startAnalyzerFiltered() {
         if (json.action === 'analyzerStart') {
             analyzerTotal.value = json.files ?? targetFiles.length;
         } else if (json.action === 'analyzerProgress') {
-            if (analyzerStopping.value) return;
+            // Results arriving after Stop are files that were in flight: they did finish, count them
             analyzerDoneCount.value += 1;
             if (json.status?.state === 'failed' || json.status?.similarityStatus?.startsWith('failed')) {
                 analyzerFailed += 1;
@@ -1859,11 +2000,7 @@ function startAnalyzerFiltered() {
             analyzerStopping.value = false;
             const stopped = !!json.stopped;
             $q.notify({
-                message: stopped
-                    ? `${t('analyzer.done')} (Stopped)`
-                    : analyzerFailed > 0
-                        ? `${t('analyzer.done')} (${analyzerFailed} failed)`
-                        : t('analyzer.done'),
+                message: t('analyzer.done') + stoppedSuffix(stopped, analyzerFailed),
                 caption: analyzerFailed > 0 ? firstAnalyzerError : undefined,
                 color: stopped || analyzerFailed > 0 ? 'warning' : 'positive',
                 textColor: 'black',
@@ -1883,7 +2020,8 @@ function startAnalyzerFiltered() {
 }
 
 function stopAutoTagFiltered() {
-    autoTagRunning.value = false;
+    // Stays running (spinner) until taggingDone: tracks being tagged right now still finish
+    autoTagStopping.value = true;
     $1t.send('stopTagging');
 }
 
@@ -1916,16 +2054,19 @@ async function startAutoTagFiltered() {
 
     await releaseTrack();
     autoTagRunning.value = true;
+    autoTagStopping.value = false;
     autoTagDone.value = false;
     $1t.saveSettings(false);
     $1t.config.value.type = 'autoTagger';
     const config = JSON.parse(JSON.stringify($1t.config.value));
 
     $1t.onTaggingDone = () => {
+        const stopped = autoTagStopping.value;
         autoTagRunning.value = false;
+        autoTagStopping.value = false;
         autoTagDone.value = true;
         $q.notify({
-            message: t('qt.atModal.done'),
+            message: t('qt.atModal.done') + stoppedSuffix(stopped, 0),
             color: 'positive',
             textColor: 'black',
             position: 'top-right',
@@ -2169,9 +2310,10 @@ function filterTracks(keepSelection = false) {
     let t = (() => {
         let tracks = $1t.quickTag.value.tracks;
 
-        if (onlyUnanalyzed.value) {
+        const pf = pendingFilter.value;
+        if (pf && pf !== 'duplicates') {
             const analyzedSet = analyzedPathSet.value;
-            tracks = tracks.filter(t => !analyzedSet.has(t.path));
+            tracks = tracks.filter(t => matchesPending(t, pf, analyzedSet));
         }
 
         if (filter.value) {
@@ -2692,6 +2834,10 @@ watch($1t.quickTag.value.track, () => {
 </script>
 
 <style lang='scss'>
+.qt-tool-log {
+    max-height: 160px;
+    overflow-y: auto;
+}
 .tracklist {
     overflow-y: auto !important;
     overflow-x: auto !important;

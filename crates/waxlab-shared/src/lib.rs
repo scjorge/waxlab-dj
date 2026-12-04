@@ -1,6 +1,8 @@
 #[macro_use] extern crate log;
 #[macro_use] extern crate anyhow;
 
+pub mod sys;
+
 use std::collections::HashMap;
 use std::io::{Write, BufReader};
 use std::sync::{Arc, Mutex};

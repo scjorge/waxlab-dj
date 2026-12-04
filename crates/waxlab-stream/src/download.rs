@@ -5,7 +5,6 @@ use chrono::{Datelike, NaiveDate};
 use waxlab_tag::{CoverType, Field, Tag, TagDate};
 use std::io::Write;
 use std::path::{Path, PathBuf};
-use std::process::Command;
 use std::time::Duration;
 
 use crate::{bandcamp, soundcloud, tidal, youtube, ytdlp, Platform, Session, StreamTrack};
@@ -274,14 +273,7 @@ pub(crate) fn download_http_segments(urls: &[String], dest: &Path) -> Result<(),
 }
 
 pub(crate) fn find_bin(name: &str) -> Option<String> {
-    for candidate in [name.to_string(), format!("/opt/homebrew/bin/{name}"), format!("/usr/local/bin/{name}")] {
-        if Command::new(&candidate).arg("-version").output().is_ok()
-            || Command::new(&candidate).arg("--version").output().is_ok()
-        {
-            return Some(candidate);
-        }
-    }
-    None
+    waxlab_shared::sys::find_bin(name)
 }
 
 fn next_unique_stem(dir: &Path, stem: &str) -> String {
@@ -302,7 +294,7 @@ fn download_with_ytdlp(target: &str, dir: &Path, stem: &str) -> Result<PathBuf, 
     let ytdlp_bin = ytdlp::ensure_ytdlp()?;
     let unique_stem = next_unique_stem(dir, stem);
     let out_tpl = dir.join(format!("{unique_stem}.%(ext)s"));
-    let out = Command::new(&ytdlp_bin)
+    let out = waxlab_shared::sys::command(&ytdlp_bin)
         .args([
             "--no-playlist",
             "--no-warnings",
@@ -388,7 +380,7 @@ pub fn download_track(
                     .ok_or_else(|| anyhow!("SoundCloud track only provides HLS stream and ffmpeg was not found"))?;
                 let ext = if url.contains("opus") { "opus" } else if url.contains("aac") { "m4a" } else { "mp3" };
                 let dest = unique_path(&dir, &stem, ext);
-                let out = Command::new(ffmpeg)
+                let out = waxlab_shared::sys::command(ffmpeg)
                     .args(["-y", "-i", &url, "-c", "copy"])
                     .arg(&dest)
                     .output()?;

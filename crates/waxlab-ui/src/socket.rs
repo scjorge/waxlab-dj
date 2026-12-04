@@ -1,7 +1,7 @@
 use std::collections::HashMap;
 use anyhow::Error;
 use axum::extract::ws::{WebSocket, Message};
-use std::sync::atomic::Ordering;
+
 use std::sync::{Arc, Mutex};
 use std::path::{Path, PathBuf};
 use waxlab_renamer::ac::Autocomplete;
@@ -35,9 +35,15 @@ where
     Ok(Some(Option::<T>::deserialize(deserializer)?))
 }
 
-static CONVERTER_STOP: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+static CONVERTER_STOP: waxlab_tag::StopSignal = waxlab_tag::StopSignal::new();
+static MANUAL_TAG_GEN: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+static RENAMER_STOP: waxlab_tag::StopSignal = waxlab_tag::StopSignal::new();
 static ANALYZER_CANCEL_TX: std::sync::OnceLock<tokio::sync::watch::Sender<u64>> = std::sync::OnceLock::new();
-static REPAIR_STOP: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+static REPAIR_STOP: waxlab_tag::StopSignal = waxlab_tag::StopSignal::new();
+static REPAIR_RUN: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+static LOUDNESS_RUN: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+static CONVERTER_RUN: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+static ANALYZER_RUN: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
 static REPAIR_CANCEL_TX: std::sync::OnceLock<tokio::sync::watch::Sender<u64>> = std::sync::OnceLock::new();
 static LOUDNESS_CANCEL_TX: std::sync::OnceLock<tokio::sync::watch::Sender<u64>> = std::sync::OnceLock::new();
 
@@ -349,6 +355,7 @@ enum Action {
 
     ConverterStart { config: crate::ConverterConfig, #[serde(default)] files: Option<Vec<PathBuf>> },
     ConverterStop,
+    RenamerStop,
 
     AnalyzerStart { config: crate::analyzer::AnalyzerConfig, #[serde(default)] files: Option<Vec<PathBuf>> },
     AnalyzerStop,
@@ -400,6 +407,7 @@ enum Action {
     LibraryGetTracks { query: Option<String>, only_unanalyzed: Option<bool>, limit: Option<usize> },
     LibraryGetAnalyzedPaths,
     LibraryDashboard,
+    LibraryDuplicatePaths,
     #[serde(rename_all = "camelCase")]
     LibraryScanRoots { roots: Vec<String>, excluded: Vec<String> },
     LibraryScanCancel,
@@ -796,7 +804,7 @@ async fn handle_message(text: &str, websocket: &mut WebSocket, context: &mut Soc
             }
             #[cfg(target_os = "windows")]
             {
-                std::process::Command::new("explorer").arg("/select,").arg(&path).spawn().ok();
+                crate::reveal_in_explorer(&path);
             }
             #[cfg(not(any(target_os = "macos", target_os = "windows")))]
             {
@@ -806,34 +814,31 @@ async fn handle_message(text: &str, websocket: &mut WebSocket, context: &mut Soc
             }
         },
         Action::ConvertAudio { path, format, delete_original } => {
-            let orig_path = path.clone();
-            let result = tokio::task::spawn_blocking(move || {
-                crate::convert_audio_file(&path, &format, if delete_original { Some(true) } else { None })
-            }).await.unwrap();
-
-            match result {
-                Ok(output_path) => {
-                    let out_clone = output_path.clone();
-                    let _ = tokio::task::spawn_blocking(move || {
-                        let _ = crate::similarity::db::with_db(|db| {
-                            db.on_file_moved_or_converted(&orig_path, &out_clone, !delete_original);
-                            Ok(())
-                        });
-                    }).await;
-                    send_socket(websocket, json!({
+            // Runs in the background: a long ffmpeg job must not freeze the socket loop
+            let tx = context.bg_tx.clone();
+            tokio::spawn(async move {
+                let orig_path = path.clone();
+                let result = tokio::task::spawn_blocking(move || {
+                    let out = crate::convert_audio_file(&path, &format, if delete_original { Some(true) } else { None })?;
+                    let _ = crate::similarity::db::with_db(|db| {
+                        db.on_file_moved_or_converted(&orig_path, &out, !delete_original);
+                        Ok(())
+                    });
+                    Ok::<_, Error>(out)
+                }).await.unwrap_or_else(|e| Err(anyhow!("{e}")));
+                let _ = tx.send(match result {
+                    Ok(output_path) => json!({
                         "action": "convertAudioDone",
                         "status": "ok",
                         "outputPath": output_path
-                    })).await.ok();
-                },
-                Err(e) => {
-                    send_socket(websocket, json!({
+                    }),
+                    Err(e) => json!({
                         "action": "convertAudioDone",
                         "status": "error",
                         "error": e.to_string()
-                    })).await.ok();
-                }
-            }
+                    }),
+                });
+            });
         },
         Action::EditPickFile => {
             use std::sync::atomic::{AtomicBool, Ordering};
@@ -991,7 +996,7 @@ async fn handle_message(text: &str, websocket: &mut WebSocket, context: &mut Soc
                     filters.push("loudnorm=I=-14:TP=-1.0:LRA=11".to_string());
                 }
 
-                let mut cmd = std::process::Command::new(ffmpeg);
+                let mut cmd = waxlab_shared::sys::command(ffmpeg);
                 cmd.arg("-y").arg("-v").arg("error")
                     .arg("-ss").arg(format!("{:.4}", start_sec.max(0.0)))
                     .arg("-to").arg(format!("{:.4}", end_sec.max(0.05)))
@@ -1101,7 +1106,7 @@ async fn handle_message(text: &str, websocket: &mut WebSocket, context: &mut Soc
 
             let result = tokio::task::spawn_blocking(move || -> Result<PathBuf, Error> {
                 let ffmpeg = crate::find_ffmpeg().ok_or_else(|| anyhow!("ffmpeg not found"))?;
-                let mut cmd = std::process::Command::new(ffmpeg);
+                let mut cmd = waxlab_shared::sys::command(ffmpeg);
                 cmd.arg("-y").arg("-v").arg("error");
 
                 let mut filter_parts = Vec::new();
@@ -1594,26 +1599,26 @@ async fn handle_message(text: &str, websocket: &mut WebSocket, context: &mut Soc
             });
         },
         Action::StopTagging => {
-            waxlab_autotag::STOP_TAGGING.store(true, Ordering::SeqCst);
+            waxlab_autotag::STOP_TAGGING.stop();
         },
         Action::LoudnessStart { config, files } => {
             info!("Loudness config: {config:?}");
             let path = config.path.clone();
             let tx = context.bg_tx.clone();
-            let mut cancel_rx = loudness_cancel_tx().subscribe();
-            waxlab_loudness::STOP_LOUDNESS.store(false, std::sync::atomic::Ordering::SeqCst);
+            // Own token per run, taken before collecting files so a Stop during the scan counts
+            let stop = waxlab_loudness::STOP_LOUDNESS.begin();
+            let run_stop = stop.clone();
 
             tokio::spawn(async move {
-                let (rx, total) = tokio::task::spawn_blocking(move || match files {
-                    Some(list) => Loudness::start_files(config, list),
-                    None => {
-                        if is_m3u_file(&config.path) {
-                            let list = resolve_m3u_audio_files(&config.path);
-                            Loudness::start_files(config, list)
-                        } else {
-                            Loudness::start(config)
-                        }
-                    }
+                // Previous run (stopped by begin) finishes its in-flight files first
+                let _run = LOUDNESS_RUN.lock().await;
+                let (rx, total) = tokio::task::spawn_blocking(move || {
+                    let list = match files {
+                        Some(list) => list,
+                        None if is_m3u_file(&config.path) => resolve_m3u_audio_files(&config.path),
+                        None => Loudness::get_file_list(&config.path, config.subfolders),
+                    };
+                    Loudness::start_files_with_stop(config, list, run_stop)
                 })
                 .await
                 .unwrap_or_else(|_| {
@@ -1621,7 +1626,7 @@ async fn handle_message(text: &str, websocket: &mut WebSocket, context: &mut Soc
                     (rx, 0)
                 });
 
-                if waxlab_loudness::STOP_LOUDNESS.load(std::sync::atomic::Ordering::SeqCst) {
+                if stop.is_stopped() {
                     let _ = tx.send(json!({
                         "action": "loudnessDone",
                         "path": path
@@ -1643,18 +1648,10 @@ async fn handle_message(text: &str, websocket: &mut WebSocket, context: &mut Soc
                     }
                 });
 
-                loop {
-                    if waxlab_loudness::STOP_LOUDNESS.load(std::sync::atomic::Ordering::SeqCst) {
-                        break;
-                    }
-                    let status = tokio::select! {
-                        biased;
-                        _ = cancel_rx.changed() => break,
-                        s = async_rx.recv() => match s {
-                            Some(v) => v,
-                            None => break,
-                        }
-                    };
+                // Forward until the worker ends. On Stop it ends right after the files in flight
+                // (a volume change can't be cut halfway), so "done" really means nothing is writing
+                // any more and those last results still reach the UI.
+                while let Some(status) = async_rx.recv().await {
                     let _ = tx.send(json!({
                         "action": "loudnessProgress",
                         "status": status
@@ -1676,82 +1673,97 @@ async fn handle_message(text: &str, websocket: &mut WebSocket, context: &mut Soc
         },
 
         Action::ConverterStart { config, files } => {
-            use std::sync::atomic::Ordering;
-            CONVERTER_STOP.store(false, Ordering::SeqCst);
-
-            let mut base_dir = config.path.clone();
-            let list = match files {
-                Some(f) => f,
-                None => match config.path.as_ref() {
-                    Some(p) if is_m3u_file(p) => {
-                        base_dir = p.parent().map(|d| d.to_path_buf());
-                        resolve_m3u_audio_files(p)
-                    }
-                    Some(p) => crate::collect_converter_files(p, config.subfolders),
-                    None => Vec::new(),
-                }
-            };
-            let total = list.len();
+            let stop = CONVERTER_STOP.begin();
             let tx = context.bg_tx.clone();
-            let _ = tx.send(json!({
-                "action": "converterStart",
-                "files": total
-            }));
 
             tokio::spawn(async move {
-                for file in list {
-                    if CONVERTER_STOP.load(Ordering::SeqCst) {
-                        break;
-                    }
+                // Previous run (stopped by begin) must finish cleaning up first
+                let _run = CONVERTER_RUN.lock().await;
+                // Folder walk can take long on big/external drives: keep it off the socket loop
+                let cfg_scan = config.clone();
+                let (list, base_dir) = tokio::task::spawn_blocking(move || {
+                    let mut base_dir = cfg_scan.path.clone();
+                    let list = match files {
+                        Some(f) => f,
+                        None => match cfg_scan.path.as_ref() {
+                            Some(p) if is_m3u_file(p) => {
+                                base_dir = p.parent().map(|d| d.to_path_buf());
+                                resolve_m3u_audio_files(p)
+                            }
+                            Some(p) => crate::collect_converter_files(p, cfg_scan.subfolders),
+                            None => Vec::new(),
+                        }
+                    };
+                    (list, base_dir)
+                }).await.unwrap_or_default();
+                let _ = tx.send(json!({
+                    "action": "converterStart",
+                    "files": list.len()
+                }));
+
+                // A few files at a time: ffmpeg encoders are mostly single threaded. Output names
+                // are claimed inside the converter so parallel workers never collide.
+                let workers = std::thread::available_parallelism().map(|n| n.get() / 2).unwrap_or(2).clamp(1, 4);
+                let mut iter = list.into_iter();
+                let mut set = tokio::task::JoinSet::new();
+                let spawn_next = |set: &mut tokio::task::JoinSet<(PathBuf, Result<(PathBuf, bool), Error>)>, file: PathBuf| {
                     let cfg = config.clone();
                     let base = base_dir.clone();
-                    let f = file.clone();
-                    let res = tokio::task::spawn_blocking(move || {
-                        crate::convert_audio_with_config(&f, &cfg, base.as_deref())
-                    }).await.unwrap_or_else(|e| Err(anyhow::anyhow!("{e}")));
-
-                    let status = match res {
-                        Ok((out, true)) => json!({
-                            "path": file,
-                            "outputPath": out,
-                            "state": "skipped"
-                        }),
-                        Ok((out, false)) => {
-                            let keep_old = config.original_action == "keep";
-                            let orig_f = file.clone();
-                            let out_f = out.clone();
-                            let _ = tokio::task::spawn_blocking(move || {
+                    let file_stop = stop.clone();
+                    set.spawn_blocking(move || {
+                        let res = crate::convert_audio_with_config(&file, &cfg, base.as_deref(), Some(&file_stop));
+                        let res = match res {
+                            Ok((out, false)) => {
+                                let keep_old = cfg.original_action == "keep";
                                 let _ = crate::similarity::db::with_db(|db| {
-                                    db.on_file_moved_or_converted(&orig_f, &out_f, keep_old);
+                                    db.on_file_moved_or_converted(&file, &out, keep_old);
                                     Ok(())
                                 });
-                            }).await;
-                            json!({
-                                "path": file,
-                                "outputPath": out,
-                                "state": "done"
-                            })
-                        },
-                        Err(e) => json!({
-                            "path": file,
-                            "state": "failed",
-                            "error": e.to_string()
-                        }),
+                                Ok((out, false))
+                            }
+                            other => other,
+                        };
+                        (file, res)
+                    });
+                };
+                for _ in 0..workers {
+                    match iter.next() {
+                        Some(file) => spawn_next(&mut set, file),
+                        None => break,
+                    }
+                }
+                while let Some(joined) = set.join_next().await {
+                    let (file, res) = match joined {
+                        Ok(v) => v,
+                        Err(e) => { error!("Converter worker failed: {e}"); continue; }
                     };
-                    let _ = tx.send(json!({
-                        "action": "converterProgress",
-                        "status": status
-                    }));
+                    // Killed by Stop: not a failure
+                    if !(res.is_err() && stop.is_stopped()) {
+                        let status = match res {
+                            Ok((out, true)) => json!({ "path": file, "outputPath": out, "state": "skipped" }),
+                            Ok((out, false)) => json!({ "path": file, "outputPath": out, "state": "done" }),
+                            Err(e) => json!({ "path": file, "state": "failed", "error": e.to_string() }),
+                        };
+                        let _ = tx.send(json!({
+                            "action": "converterProgress",
+                            "status": status
+                        }));
+                    }
+                    if !stop.is_stopped() {
+                        if let Some(file) = iter.next() {
+                            spawn_next(&mut set, file);
+                        }
+                    }
                 }
 
                 let _ = tx.send(json!({
                     "action": "converterDone",
-                    "stopped": CONVERTER_STOP.load(Ordering::SeqCst)
+                    "stopped": stop.is_stopped()
                 }));
             });
         },
         Action::ConverterStop => {
-            CONVERTER_STOP.store(true, std::sync::atomic::Ordering::SeqCst);
+            CONVERTER_STOP.stop();
         },
 
         Action::StemsListModels => {
@@ -1872,12 +1884,14 @@ async fn handle_message(text: &str, websocket: &mut WebSocket, context: &mut Soc
         },
 
         Action::AnalyzerStart { config, files } => {
-            use std::sync::atomic::Ordering;
-            use crate::analyzer::ANALYZER_STOP;
-            ANALYZER_STOP.store(false, Ordering::SeqCst);
-
+            // New token per run: also stops a previous run, which can never be revived
+            let stop = crate::analyzer::ANALYZER_STOP.begin();
             let tx = context.bg_tx.clone();
             tokio::spawn(async move {
+                // One run at a time: wait until the previous (already stopped) run has drained,
+                // so it can't release the model sessions while this one uses them
+                let _run = ANALYZER_RUN.lock().await;
+                let scan_stop = stop.clone();
                 let list = match files {
                     Some(f) => f,
                     None => {
@@ -1895,7 +1909,7 @@ async fn handle_message(text: &str, websocket: &mut WebSocket, context: &mut Soc
                             Some(p) => crate::collect_converter_files_with_progress(
                                 p,
                                 cfg_clone.subfolders,
-                                &crate::analyzer::ANALYZER_STOP,
+                                scan_stop.flag(),
                                 |count, dir| {
                                     let _ = tx_scan.send(json!({
                                         "action": "analyzerScanning",
@@ -1910,7 +1924,7 @@ async fn handle_message(text: &str, websocket: &mut WebSocket, context: &mut Soc
                         .unwrap_or_default()
                     }
                 };
-                if ANALYZER_STOP.load(Ordering::SeqCst) {
+                if stop.is_stopped() {
                     let _ = tx.send(json!({
                         "action": "analyzerDone",
                         "stopped": true,
@@ -1944,27 +1958,26 @@ async fn handle_message(text: &str, websocket: &mut WebSocket, context: &mut Soc
                 let mut set = tokio::task::JoinSet::new();
 
                 for _ in 0..workers {
-                    if ANALYZER_STOP.load(Ordering::SeqCst) {
+                    if stop.is_stopped() {
                         break;
                     }
                     if let Some(file) = iter.next() {
                         let cfg = config.clone();
-                        set.spawn_blocking(move || crate::analyzer::analyze_file(&file, &cfg));
+                        let st = stop.clone();
+                        set.spawn_blocking(move || crate::analyzer::analyze_file_stop(&file, &cfg, &st));
                     }
                 }
 
                 let mut disconnected = false;
                 let mut cancel_rx = analyzer_cancel_tx().subscribe();
                 loop {
-                    if ANALYZER_STOP.load(Ordering::SeqCst) {
-                        set.abort_all();
-                        break;
+                    if stop.is_stopped() {
+                                                break;
                     }
                     let res = tokio::select! {
                         biased;
                         _ = cancel_rx.changed() => {
-                            set.abort_all();
-                            break;
+                                                        break;
                         }
                         r = set.join_next() => {
                             match r {
@@ -1982,20 +1995,33 @@ async fn handle_message(text: &str, websocket: &mut WebSocket, context: &mut Soc
                     if let Some(ref root) = config.path {
                         if !root.exists() {
                             disconnected = true;
-                            ANALYZER_STOP.store(true, Ordering::SeqCst);
+                            stop.stop();
                         }
                     }
-                    if ANALYZER_STOP.load(Ordering::SeqCst) {
-                        set.abort_all();
-                        break;
+                    if stop.is_stopped() {
+                                                break;
                     }
                     if let Some(file) = iter.next() {
                         let cfg = config.clone();
-                        set.spawn_blocking(move || crate::analyzer::analyze_file(&file, &cfg));
+                        let st = stop.clone();
+                        set.spawn_blocking(move || crate::analyzer::analyze_file_stop(&file, &cfg, &st));
                     }
                 }
 
-                let was_stopped = ANALYZER_STOP.load(Ordering::SeqCst);
+                // Files still in flight see the stop flag at their next checkpoint (ffmpeg is killed);
+                // wait for them so nothing keeps writing after "done" and their results are counted
+                while let Some(res) = set.join_next().await {
+                    if let Ok(status) = res {
+                        if status.state != "cancelled" {
+                            let _ = tx.send(json!({
+                                "action": "analyzerProgress",
+                                "status": status
+                            }));
+                        }
+                    }
+                }
+
+                let was_stopped = stop.is_stopped();
                 if config.analyze_similarity && !was_stopped {
                     let _ = tokio::task::spawn_blocking(crate::similarity::search::rebuild_index).await;
                 }
@@ -2018,21 +2044,22 @@ async fn handle_message(text: &str, websocket: &mut WebSocket, context: &mut Soc
         },
         Action::AnalyzerStop => {
             info!("AnalyzerStop requested");
-            crate::analyzer::ANALYZER_STOP.store(true, std::sync::atomic::Ordering::SeqCst);
+            crate::analyzer::ANALYZER_STOP.stop();
             let tx = analyzer_cancel_tx();
             let next = tx.borrow().wrapping_add(1);
             let _ = tx.send(next);
         },
 
         Action::RepairStart { config, files } => {
-            use std::sync::atomic::Ordering;
-            REPAIR_STOP.store(false, Ordering::SeqCst);
+            let stop = REPAIR_STOP.begin();
 
             let fix = !config.dry_run;
             let ffmpeg = crate::find_ffmpeg();
             let tx = context.bg_tx.clone();
 
             tokio::spawn(async move {
+                let _run = REPAIR_RUN.lock().await;
+                let scan_stop = stop.clone();
                 let list = match files {
                     Some(f) => f,
                     None => {
@@ -2050,7 +2077,7 @@ async fn handle_message(text: &str, websocket: &mut WebSocket, context: &mut Soc
                             Some(p) => crate::collect_converter_files_with_progress(
                                 p,
                                 cfg_clone.subfolders,
-                                &REPAIR_STOP,
+                                scan_stop.flag(),
                                 |count, dir| {
                                     let _ = tx_scan.send(json!({
                                         "action": "repairScanning",
@@ -2065,7 +2092,7 @@ async fn handle_message(text: &str, websocket: &mut WebSocket, context: &mut Soc
                         .unwrap_or_default()
                     }
                 };
-                if REPAIR_STOP.load(Ordering::SeqCst) {
+                if stop.is_stopped() {
                     let _ = tx.send(json!({
                         "action": "repairDone",
                         "stopped": true,
@@ -2085,7 +2112,7 @@ async fn handle_message(text: &str, websocket: &mut WebSocket, context: &mut Soc
                 let mut set = tokio::task::JoinSet::new();
 
                 for _ in 0..workers {
-                    if REPAIR_STOP.load(Ordering::SeqCst) {
+                    if stop.is_stopped() {
                         break;
                     }
                     if let Some(file) = iter.next() {
@@ -2104,15 +2131,13 @@ async fn handle_message(text: &str, websocket: &mut WebSocket, context: &mut Soc
                 let mut last_flush = std::time::Instant::now();
 
                 loop {
-                    if REPAIR_STOP.load(Ordering::SeqCst) {
-                        set.abort_all();
-                        break;
+                    if stop.is_stopped() {
+                                                break;
                     }
                     let res = tokio::select! {
                         biased;
                         _ = cancel_rx.changed() => {
-                            set.abort_all();
-                            break;
+                                                        break;
                         }
                         r = set.join_next() => {
                             match r {
@@ -2144,15 +2169,29 @@ async fn handle_message(text: &str, websocket: &mut WebSocket, context: &mut Soc
                         pending_ok = 0;
                         last_flush = std::time::Instant::now();
                     }
-                    if REPAIR_STOP.load(Ordering::SeqCst) {
-                        set.abort_all();
-                        break;
+                    if stop.is_stopped() {
+                                                break;
                     }
                     if let Some(file) = iter.next() {
                         let ff = ffmpeg.clone();
                         set.spawn_blocking(move || {
                             waxlab_tag::repair::probe_and_repair_file(&file, fix, ff.as_deref().map(Path::new))
                         });
+                    }
+                }
+
+                // A repair in flight can't be interrupted halfway (it rewrites via a temp file):
+                // let it finish and record it, otherwise a fixed file would miss its DB update
+                while let Some(res) = set.join_next().await {
+                    if let Ok(status) = res {
+                        if status.state == "fixed" {
+                            fixed_paths.push(status.path.clone());
+                        }
+                        if status.state == "ok" {
+                            pending_ok += 1;
+                        } else {
+                            pending_items.push(status);
+                        }
                     }
                 }
 
@@ -2179,14 +2218,14 @@ async fn handle_message(text: &str, websocket: &mut WebSocket, context: &mut Soc
 
                 let _ = tx.send(json!({
                     "action": "repairDone",
-                    "stopped": REPAIR_STOP.load(Ordering::SeqCst),
+                    "stopped": stop.is_stopped(),
                     "fixedCount": fixed_count,
                 }));
             });
         },
         Action::RepairStop => {
             info!("RepairStop requested");
-            REPAIR_STOP.store(true, std::sync::atomic::Ordering::SeqCst);
+            REPAIR_STOP.stop();
             let tx = repair_cancel_tx();
             let next = tx.borrow().wrapping_add(1);
             let _ = tx.send(next);
@@ -2504,6 +2543,16 @@ async fn handle_message(text: &str, websocket: &mut WebSocket, context: &mut Soc
                 }
             }
         },
+        Action::LibraryDuplicatePaths => {
+            let paths = tokio::task::spawn_blocking(move || {
+                crate::similarity::db::with_db(|db| Ok(db.library_duplicate_paths()))
+            }).await?.unwrap_or_default();
+            let items: Vec<_> = paths.into_iter().map(|(path, track_id)| json!({ "path": path, "trackId": track_id })).collect();
+            send_socket(websocket, json!({
+                "action": "libraryDuplicatePaths",
+                "items": items
+            })).await.ok();
+        },
         Action::LibraryScanCancel => {
             LIBRARY_SCAN_CANCELLED.store(true, std::sync::atomic::Ordering::Relaxed);
             library_scan_notify().notify_waiters();
@@ -2561,8 +2610,8 @@ async fn handle_message(text: &str, websocket: &mut WebSocket, context: &mut Soc
                                 let p = entry.path();
                                 let name = entry.file_name().to_string_lossy().to_string();
                                 if name.starts_with('.') {
-                                    // Stale leftover of a tag write interrupted by crash/power loss
-                                    // (original file is intact): reclaim the space.
+                                    // Stale leftover of a write interrupted by crash/power loss
+                                    // (tags, loudness, repair, converter; original is intact): reclaim the space.
                                     if waxlab_tag::is_safe_rewrite_temp(&name) {
                                         let stale = entry.metadata().and_then(|m| m.modified()).ok()
                                             .and_then(|t| t.elapsed().ok())
@@ -4002,38 +4051,80 @@ async fn handle_message(text: &str, websocket: &mut WebSocket, context: &mut Soc
         },
         // Start renamer
         Action::RenamerStart { config, files } => {
-            let mut renamer = Renamer::new(TemplateParser::parse(&config.template));
-            let resolved_m3u = if files.is_none() && is_m3u_file(&config.path) {
-                Some(resolve_m3u_audio_files(&config.path))
-            } else {
-                None
-            };
-            let files = match files.or(resolved_m3u) {
-                Some(list) => {
-                    let iter = list.into_iter().map(|p| AudioFileInfo::load_file(&p, None, None));
-                    renamer.generate(iter, &config)?
-                },
-                None => {
-                    let iter = AudioFileInfo::load_files_iter(&config.path, config.subfolders, None, None);
-                    renamer.generate(iter, &config)?
+            // Reading tags + moving thousands of files takes long: run in the background so the
+            // socket stays responsive, report progress and allow Stop between files.
+            let stop = RENAMER_STOP.begin();
+            let tx = context.bg_tx.clone();
+            tokio::task::spawn_blocking(move || {
+                let mut renamer = Renamer::new(TemplateParser::parse(&config.template));
+                let mut last_emit = std::time::Instant::now();
+                let mut loaded = 0usize;
+                let mut on_loaded = |r: Result<AudioFileInfo, anyhow::Error>| {
+                    loaded += 1;
+                    if last_emit.elapsed() >= std::time::Duration::from_millis(200) {
+                        last_emit = std::time::Instant::now();
+                        let _ = tx.send(json!({ "action": "renamerLoading", "loaded": loaded }));
+                    }
+                    r
+                };
+                let stop_scan = stop.clone();
+                let generated = match files.or_else(|| is_m3u_file(&config.path).then(|| resolve_m3u_audio_files(&config.path))) {
+                    Some(list) => {
+                        let iter = list.into_iter()
+                            .take_while(|_| !stop_scan.is_stopped())
+                            .map(|p| AudioFileInfo::load_file(&p, None, None))
+                            .map(&mut on_loaded);
+                        renamer.generate(iter, &config)
+                    },
+                    None => {
+                        let iter = AudioFileInfo::load_files_iter(&config.path, config.subfolders, None, None)
+                            .take_while(|_| !stop_scan.is_stopped())
+                            .map(&mut on_loaded);
+                        renamer.generate(iter, &config)
+                    }
+                };
+                let pairs = match generated {
+                    Ok(p) => p,
+                    Err(e) => {
+                        let _ = tx.send(json!({ "action": "renamerDone", "error": e.to_string(), "results": [] }));
+                        return;
+                    }
+                };
+                if stop.is_stopped() {
+                    let _ = tx.send(json!({ "action": "renamerDone", "stopped": true, "results": [] }));
+                    return;
                 }
-            };
-            renamer.rename(&files, &config)?;
-            let copied = config.copy;
-            let moved_pairs = files;
-            let _ = tokio::task::spawn_blocking(move || {
+                let total = pairs.len();
+                let _ = tx.send(json!({ "action": "renamerStart", "files": total }));
+
+                let mut processed = 0usize;
+                let mut last_emit = std::time::Instant::now();
+                let results = renamer.rename_with(&pairs, &config, || stop.is_stopped(), |o| {
+                    processed += 1;
+                    if o.state == waxlab_renamer::RenameState::Failed || last_emit.elapsed() >= std::time::Duration::from_millis(150) {
+                        last_emit = std::time::Instant::now();
+                        let _ = tx.send(json!({ "action": "renamerProgress", "done": processed, "total": total, "outcome": o }));
+                    }
+                });
+
+                // Library DB follows only files that were really renamed/copied (not skipped ones)
+                let copied = config.copy;
                 let _ = crate::similarity::db::with_db(|db| {
-                    for (from, to) in &moved_pairs {
-                        if to.exists() {
-                            db.on_file_moved_or_converted(from, to, copied);
-                        }
+                    for o in results.iter().filter(|o| o.state == waxlab_renamer::RenameState::Done) {
+                        db.on_file_moved_or_converted(&o.from, &o.to, copied);
                     }
                     Ok(())
                 });
-            }).await;
-            send_socket(websocket, json!({
-                "action": "renamerDone",
-            })).await.ok();
+
+                let _ = tx.send(json!({
+                    "action": "renamerDone",
+                    "stopped": stop.is_stopped(),
+                    "results": results,
+                }));
+            });
+        },
+        Action::RenamerStop => {
+            RENAMER_STOP.stop();
         },
         // File browser list dir
         Action::FolderBrowser { path, child , base } => {
@@ -4248,7 +4339,7 @@ async fn handle_message(text: &str, websocket: &mut WebSocket, context: &mut Soc
             }
             #[cfg(target_os = "windows")]
             {
-                let _ = std::process::Command::new("explorer").arg(format!("/select,{}", path.display())).spawn();
+                crate::reveal_in_explorer(&path);
             }
             #[cfg(target_os = "linux")]
             {
@@ -4337,99 +4428,83 @@ async fn handle_message(text: &str, websocket: &mut WebSocket, context: &mut Soc
 
         // Manually tag a file
         Action::ManualTag { config, path } => {
-            // Log config
             info!("Manual tag starting for path: {path:?}");
             TaggerConfigs::AutoTagger(config.clone()).debug_print();
-
-            let shazam_enabled = config.enable_shazam;
-            let force_shazam = config.force_shazam;
-
-            let result = tokio::task::spawn_blocking(move || {
-                waxlab_autotag::manual_tagger(path, &config)
-            }).await.unwrap();
-
-            match result {
-                Ok(res) => {
-                    send_socket(websocket, json!({
-                        "action": "manualTagInfo",
-                        "usedShazam": res.used_shazam,
-                        "shazamEnabled": shazam_enabled,
-                        "forceShazam": force_shazam,
-                        "shazamError": res.shazam_error,
-                        "title": res.info.title,
-                        "artists": res.info.artists
-                    })).await.ok();
-
-                    if let Some(shazam_match) = res.shazam_match {
-                        send_socket(websocket, json!({
-                            "action": "manualTag",
-                            "platform": "shazam",
-                            "status": "ok",
-                            "matches": [shazam_match]
-                        })).await.ok();
-                    }
-
-                    for (platform, r) in res.receiver {
-                        match r {
-                            Ok(matches) => {
-                                send_socket(websocket, json!({
+            // Runs in the background (network lookups can take a long time); a newer
+            // request supersedes an older one so stale results never reach the UI.
+            let generation = MANUAL_TAG_GEN.fetch_add(1, std::sync::atomic::Ordering::SeqCst) + 1;
+            let tx = context.bg_tx.clone();
+            tokio::task::spawn_blocking(move || {
+                let current = || MANUAL_TAG_GEN.load(std::sync::atomic::Ordering::SeqCst) == generation;
+                let send = |v: Value| { if current() { let _ = tx.send(v); } };
+                let shazam_enabled = config.enable_shazam;
+                let force_shazam = config.force_shazam;
+                match waxlab_autotag::manual_tagger(path, &config) {
+                    Ok(res) => {
+                        send(json!({
+                            "action": "manualTagInfo",
+                            "usedShazam": res.used_shazam,
+                            "shazamEnabled": shazam_enabled,
+                            "forceShazam": force_shazam,
+                            "shazamError": res.shazam_error,
+                            "title": res.info.title,
+                            "artists": res.info.artists
+                        }));
+                        if let Some(shazam_match) = res.shazam_match {
+                            send(json!({
+                                "action": "manualTag",
+                                "platform": "shazam",
+                                "status": "ok",
+                                "matches": [shazam_match]
+                            }));
+                        }
+                        for (platform, r) in res.receiver {
+                            if !current() { break; }
+                            send(match r {
+                                Ok(matches) => json!({
                                     "action": "manualTag",
                                     "platform": platform,
                                     "status": "ok",
                                     "matches": matches
-                                })).await.ok();
-                            },
-                            Err(e) => {
-                                send_socket(websocket, json!({
+                                }),
+                                Err(e) => json!({
                                     "action": "manualTag",
                                     "platform": platform,
                                     "status": "error",
                                     "error": e.to_string()
-                                })).await.ok();
-                            },
+                                }),
+                            });
                         }
-                    }
-                },
-                Err(e) => {
-                    send_socket(websocket, json!({
+                    },
+                    Err(e) => send(json!({
                         "action": "manualTag",
                         "platform": if shazam_enabled { "shazam" } else { "file" },
                         "status": "error",
                         "error": e.to_string()
-                    })).await.ok();
+                    })),
                 }
-            }
-
-            // On done
-            send_socket(websocket, json!({
-                "action": "manualTagDone"
-            })).await.ok();
+                send(json!({ "action": "manualTagDone" }));
+            });
         },
-        // Apply the tags from manual tagger
+        // Apply the tags from manual tagger (writes files: keep it off the socket loop)
         Action::ManualTagApply { matches, path, config } => {
-            let sync_path = path.clone();
-            match waxlab_autotag::manual_tagger_apply(matches, path, &config) {
-                Ok(_) => {
-                    let _ = tokio::task::spawn_blocking(move || {
-                        crate::similarity::db::with_db(|db| {
+            let tx = context.bg_tx.clone();
+            tokio::task::spawn_blocking(move || {
+                let sync_path = path.clone();
+                let _ = tx.send(match waxlab_autotag::manual_tagger_apply(matches, path, &config) {
+                    Ok(_) => {
+                        let _ = crate::similarity::db::with_db(|db| {
                             db.on_track_tags_updated(&sync_path);
                             Ok(())
-                        })
-                    }).await;
-                    send_socket(websocket, json!({
-                        "action": "manualTagApplied",
-                        "status": "ok"
-                    })).await.ok();
-                },
-                Err(e) => {
-                    error!("Failed applying manual tag: {e}");
-                    send_socket(websocket, json!({
-                        "action": "manualTagApplied",
-                        "status": "error",
-                        "error": e.to_string()
-                    })).await.ok();
-                },
-            }
+                        });
+                        json!({ "action": "manualTagApplied", "status": "ok" })
+                    },
+                    Err(e) => {
+                        error!("Failed applying manual tag: {e}");
+                        json!({ "action": "manualTagApplied", "status": "error", "error": e.to_string() })
+                    },
+                });
+            });
         },
 
 
@@ -4671,7 +4746,7 @@ fn perform_self_update(url: &str) -> anyhow::Result<()> {
             src = new_exe.display(),
             dst = current_exe.display()
         );
-        std::process::Command::new("cmd")
+        waxlab_shared::sys::command("cmd")
             .args(["/C", &cmd])
             .spawn()?;
         return Ok(());

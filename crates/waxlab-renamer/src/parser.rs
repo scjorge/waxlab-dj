@@ -169,6 +169,8 @@ impl Data {
             for c in ILLEGAL_FILENAME.chars() {
                 s = s.replace(c, "");
             }
+            // Control characters (tabs/newlines from tags) are invalid in Windows names
+            s.retain(|c| !c.is_control());
             s
         };
 

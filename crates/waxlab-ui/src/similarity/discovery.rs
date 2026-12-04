@@ -7,8 +7,8 @@ use super::db::{with_db, SimilarityDb, TrackRecord};
 use super::embedding::load_embedding;
 use super::playlists::get_tracks_db;
 use super::search::{
-    bpm_proximity, build_summary, camelot_compatibility, cosine_dot, parse_camelot,
-    try_load_idx_into, vector_cache, TrackSummary, VectorMap,
+    bpm_proximity, build_summary, camelot_compatibility, cosine_dot, normalize_key, parse_camelot,
+    try_load_idx_into, vector_cache, TrackSummary, VectorMap, sonic_baseline, sonic_pct, calibrated_sim,
 };
 use super::{
     EFFNET_DIM, EFFNET_MODEL_NAME, EFFNET_MODEL_VERSION, EMBEDDING_DIM, SPECTRAL_MODEL_NAME,
@@ -252,8 +252,20 @@ pub struct JourneyStep {
 
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
+pub struct JourneyWarning {
+    /// Locked slot index (1-based position in the journey)
+    pub index: usize,
+    pub path: String,
+    /// "duplicate" | "noEmbedding" | "notFound" | "outOfRange"
+    pub reason: String,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct DiscoveryJourneyResponse {
     pub steps: Vec<JourneyStep>,
+    /// Locked slots that couldn't be honoured (shown to the user)
+    pub warnings: Vec<JourneyWarning>,
     pub model_name: String,
     pub model_version: String,
 }
@@ -361,6 +373,26 @@ fn matches_bpm_range(bpm: Option<f32>, min: Option<f32>, max: Option<f32>, allow
         return in_range(b * 2.0) || in_range(b * 0.5);
     }
     false
+}
+
+/// Average seed tempo with half/double time folded onto the median (85 + 170 -> 85, not 127.5)
+fn seed_tempo_center(bpms: &[f32]) -> Option<f32> {
+    if bpms.is_empty() {
+        return None;
+    }
+    let mut sorted = bpms.to_vec();
+    sorted.sort_by(|a, b| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal));
+    let median = sorted[sorted.len() / 2];
+    let folded: Vec<f32> = bpms.iter().map(|&b| fold_bpm(b, median)).collect();
+    Some(folded.iter().sum::<f32>() / folded.len() as f32)
+}
+
+/// Pick b, b*2 or b/2, whichever is closest to `target`
+fn fold_bpm(b: f32, target: f32) -> f32 {
+    [b, b * 2.0, b * 0.5]
+        .into_iter()
+        .min_by(|x, y| (x - target).abs().partial_cmp(&(y - target).abs()).unwrap_or(std::cmp::Ordering::Equal))
+        .unwrap_or(b)
 }
 
 fn matches_allowed_keys(cand_key: Option<&str>, allowed: &[String]) -> bool {
@@ -492,6 +524,7 @@ pub fn discover_by_seeds(query: DiscoverySeedQuery) -> Result<DiscoveryResponse,
         active_dim,
         &candidates,
     );
+    let baseline = sonic_baseline(vec_map);
 
     // Build positive/negative centroids and metadata profile from seeds
     let mut pos_centroid = vec![0.0f32; active_dim];
@@ -499,9 +532,11 @@ pub fn discover_by_seeds(query: DiscoverySeedQuery) -> Result<DiscoveryResponse,
     let mut seed_bpms: Vec<f32> = Vec::new();
     let mut seed_energies: Vec<f32> = Vec::new();
     let mut seed_key_counts: HashMap<String, usize> = HashMap::new();
+    let mut seed_found = 0usize;
 
     for (tr, _, _, _) in &candidates {
         if pos_ids.contains(&tr.track_id) {
+            seed_found += 1;
             if let Some(v) = vec_map.get(&tr.track_id) {
                 for (acc, &val) in pos_centroid.iter_mut().zip(v.iter()) {
                     *acc += val;
@@ -514,15 +549,16 @@ pub fn discover_by_seeds(query: DiscoverySeedQuery) -> Result<DiscoveryResponse,
             if let Some(e) = tr.energy {
                 seed_energies.push(e);
             }
-            if let Some(ref k) = tr.key {
-                if parse_camelot(k).is_some() {
-                    *seed_key_counts.entry(k.to_uppercase()).or_insert(0) += 1;
-                }
+            // Normalized so "Am", "1m" and "8A" count as the same key
+            if let Some(k) = tr.key.as_deref().and_then(normalize_key) {
+                *seed_key_counts.entry(k).or_insert(0) += 1;
             }
         }
     }
 
     let has_seeds = pos_vec_count > 0;
+    // Seeds chosen but none has a sound embedding yet: still rank by BPM/key/energy
+    let has_any_seed = has_seeds || seed_found > 0;
     if has_seeds {
         let mut neg_centroid = vec![0.0f32; active_dim];
         let mut neg_vec_count = 0usize;
@@ -544,25 +580,29 @@ pub fn discover_by_seeds(query: DiscoverySeedQuery) -> Result<DiscoveryResponse,
         l2_normalize(&mut pos_centroid);
     }
 
-    let avg_bpm = if !seed_bpms.is_empty() {
-        Some(seed_bpms.iter().sum::<f32>() / seed_bpms.len() as f32)
-    } else {
-        None
-    };
+    let avg_bpm = seed_tempo_center(&seed_bpms);
     let avg_energy = if !seed_energies.is_empty() {
         Some(seed_energies.iter().sum::<f32>() / seed_energies.len() as f32)
     } else {
         None
     };
 
+    // Deterministic order (count desc, then key) so equal queries give equal results
     let mut key_vec: Vec<(String, usize)> = seed_key_counts.into_iter().collect();
-    key_vec.sort_by(|a, b| b.1.cmp(&a.1));
-    let top_keys: Vec<String> = key_vec.into_iter().take(3).map(|(k, _)| k).collect();
-    let primary_key = top_keys.first().map(|s| s.as_str());
+    key_vec.sort_by(|a, b| b.1.cmp(&a.1).then_with(|| a.0.cmp(&b.0)));
+    let max_key_count = key_vec.first().map(|k| k.1).unwrap_or(0);
+    let seed_keys: Vec<(String, f32)> = key_vec.iter()
+        .take(4)
+        .map(|(k, c)| (k.clone(), 0.85 + 0.15 * (*c as f32 / max_key_count.max(1) as f32)))
+        .collect();
+    let primary_key = seed_keys.first().map(|s| s.0.as_str());
+    let top_keys: Vec<String> = seed_keys.iter().take(3).map(|k| k.0.clone()).collect();
 
-    let w_sum = (query.weights.sonic + query.weights.bpm + query.weights.key + query.weights.energy)
+    // Without seed embeddings the sound weight has nothing to measure: spread it over the rest
+    let sonic_weight = if has_seeds { query.weights.sonic } else { 0.0 };
+    let w_sum = (sonic_weight + query.weights.bpm + query.weights.key + query.weights.energy)
         .max(0.001);
-    let w_sonic = query.weights.sonic / w_sum;
+    let w_sonic = sonic_weight / w_sum;
     let w_bpm = query.weights.bpm / w_sum;
     let w_key = query.weights.key / w_sum;
     let w_energy = query.weights.energy / w_sum;
@@ -597,7 +637,7 @@ pub fn discover_by_seeds(query: DiscoverySeedQuery) -> Result<DiscoveryResponse,
             let Some(cand_vec) = vec_map.get(&tr.track_id) else {
                 continue;
             };
-            (cosine_dot(&pos_centroid, cand_vec).max(0.0) * 100.0).clamp(0.0, 100.0)
+            sonic_pct(cosine_dot(&pos_centroid, cand_vec), baseline)
         } else {
             0.0
         };
@@ -615,7 +655,10 @@ pub fn discover_by_seeds(query: DiscoverySeedQuery) -> Result<DiscoveryResponse,
         } else {
             bpm_info.map(|(s, _)| s * 100.0).unwrap_or(40.0)
         };
-        let key_compat = camelot_compatibility(primary_key, tr.key.as_deref());
+        // Best match against the seeds' keys (the most common one weighs fully)
+        let key_compat = seed_keys.iter()
+            .filter_map(|(k, w)| camelot_compatibility(Some(k), tr.key.as_deref()).map(|c| c * w))
+            .fold(None, |acc: Option<f32>, c| Some(acc.map_or(c, |a| a.max(c))));
         let key_pct = if primary_key.is_none() {
             0.0
         } else {
@@ -627,7 +670,7 @@ pub fn discover_by_seeds(query: DiscoverySeedQuery) -> Result<DiscoveryResponse,
             _ => 70.0,
         };
 
-        let total_score = if has_seeds {
+        let total_score = if has_any_seed {
             (sonic_pct * w_sonic) + (bpm_pct * w_bpm) + (key_pct * w_key) + (energy_pct * w_energy)
         } else {
             0.0
@@ -635,7 +678,7 @@ pub fn discover_by_seeds(query: DiscoverySeedQuery) -> Result<DiscoveryResponse,
 
         let mut reasons = Vec::new();
         if has_seeds {
-            reasons.push(format!("Som {:.0}%", sonic_pct));
+            reasons.push(format!("Sound {:.0}%", sonic_pct));
         }
         if let Some((_, diff)) = bpm_info {
             if diff <= 3.5 {
@@ -650,7 +693,7 @@ pub fn discover_by_seeds(query: DiscoverySeedQuery) -> Result<DiscoveryResponse,
             }
         }
         if pl_count == 0 {
-            reasons.push("Nova na lib".to_string());
+            reasons.push("New in library".to_string());
         }
 
         scored.push(DiscoveryTrackResult {
@@ -692,7 +735,7 @@ pub fn discover_by_seeds(query: DiscoverySeedQuery) -> Result<DiscoveryResponse,
             .score
             .partial_cmp(&a.score)
             .unwrap_or(std::cmp::Ordering::Equal),
-    });
+    }.then_with(|| a.track_id.cmp(&b.track_id)));
     scored.truncate(query.limit.clamp(1, 200));
     for item in &mut scored {
         item.available = Path::new(&item.path).exists();
@@ -746,6 +789,7 @@ pub fn discover_journey(query: DiscoveryJourneyQuery) -> Result<DiscoveryJourney
         active_dim,
         &candidates,
     );
+    let baseline = sonic_baseline(vec_map);
 
     let mut by_tid: HashMap<&str, &(TrackRecord, String, String, String)> = HashMap::new();
     let mut by_path: HashMap<&str, &(TrackRecord, String, String, String)> = HashMap::new();
@@ -762,6 +806,21 @@ pub fn discover_journey(query: DiscoveryJourneyQuery) -> Result<DiscoveryJourney
         .ok_or_else(|| anyhow!("Start embedding missing"))?;
     let end_item = end_tid.as_deref().and_then(|id| by_tid.get(id).copied());
     let end_vec = end_tid.as_deref().and_then(|id| vec_map.get(id));
+    // An end track that can't be used must not be dropped silently (the journey would end elsewhere)
+    let end_requested = query.end_path.as_deref().map_or(false, |p| !p.trim().is_empty());
+    if end_requested && end_tid.is_none() {
+        return Err(anyhow!("End track not found in library"));
+    }
+    if end_tid.is_some() && (end_item.is_none() || end_vec.is_none()) {
+        return Err(anyhow!("End track has no embedding for active model"));
+    }
+
+    // Planned arcs from the start (and end) track, not relative to whatever was picked last step
+    let start_energy = start_item.0.energy;
+    let end_energy = end_item.and_then(|e| e.0.energy);
+    let start_bpm = start_item.0.bpm.filter(|b| *b > 0.0);
+    let end_bpm = end_item.and_then(|e| e.0.bpm).filter(|b| *b > 0.0)
+        .map(|b| start_bpm.map_or(b, |s| fold_bpm(b, s)));
 
     let mut used: HashSet<String> = HashSet::new();
     used.insert(start_tid.clone());
@@ -776,14 +835,26 @@ pub fn discover_journey(query: DiscoveryJourneyQuery) -> Result<DiscoveryJourney
     };
 
     let mut locked_map: HashMap<usize, &(TrackRecord, String, String, String)> = HashMap::new();
+    let mut warnings: Vec<JourneyWarning> = Vec::new();
     for slot in &query.locked_slots {
-        if slot.index >= 1 && slot.index <= max_intermediate {
-            if let Some(item) = by_path.get(slot.path.as_str()).copied() {
-                if !used.contains(&item.0.track_id) && vec_map.contains_key(&item.0.track_id) {
-                    used.insert(item.0.track_id.clone());
-                    locked_map.insert(slot.index, item);
-                }
+        let reason = if slot.index < 1 || slot.index > max_intermediate {
+            Some("outOfRange")
+        } else if let Some(item) = by_path.get(slot.path.as_str()).copied() {
+            if used.contains(&item.0.track_id) {
+                Some("duplicate")
+            } else if !vec_map.contains_key(&item.0.track_id) {
+                Some("noEmbedding")
+            } else {
+                used.insert(item.0.track_id.clone());
+                locked_map.insert(slot.index, item);
+                None
             }
+        } else {
+            Some("notFound")
+        };
+        if let Some(reason) = reason {
+            warn!("Journey: locked slot {} ignored ({reason}): {}", slot.index, slot.path);
+            warnings.push(JourneyWarning { index: slot.index, path: slot.path.clone(), reason: reason.to_string() });
         }
     }
 
@@ -831,11 +902,26 @@ pub fn discover_journey(query: DiscoveryJourneyQuery) -> Result<DiscoveryJourney
             false
         };
 
-        let target_energy = match (current.0.energy, query.energy_arc.as_str()) {
-            (Some(e), "build") => Some((e + 0.04).min(1.0)),
-            (Some(e), "cooldown") => Some((e - 0.04).max(0.0)),
-            (Some(e), "wave") => Some((e + (t_global * std::f32::consts::PI * 2.0).sin() * 0.12).clamp(0.0, 1.0)),
-            (e, _) => e,
+        let wave = (t_global * std::f32::consts::PI * 2.0).sin() * 0.12;
+        let target_energy = match (start_energy, end_energy) {
+            // With an end track the arc goes from start to end energy (wave rides on top)
+            (Some(se), Some(ee)) => {
+                let base = se + (ee - se) * t_global;
+                Some(if query.energy_arc == "wave" { (base + wave).clamp(0.0, 1.0) } else { base })
+            },
+            (Some(se), None) => Some(match query.energy_arc.as_str() {
+                "build" => (se + 0.30 * t_global).min(1.0),
+                "cooldown" => (se - 0.30 * t_global).max(0.0),
+                "wave" => (se + wave).clamp(0.0, 1.0),
+                _ => se,
+            }),
+            _ => current.0.energy,
+        };
+        // BPM to aim for this step: glide towards the end track's tempo, else stay near the current one
+        let remaining = (max_intermediate + 1 - step + 1).max(1) as f32;
+        let ref_bpm = match (current.0.bpm.filter(|b| *b > 0.0), end_bpm) {
+            (Some(cb), Some(eb)) => Some(cb + (fold_bpm(eb, cb) - cb) / remaining),
+            (cb, _) => cb,
         };
 
         let is_sonic_mode = query.match_mode == "sonic";
@@ -850,16 +936,17 @@ pub fn discover_journey(query: DiscoveryJourneyQuery) -> Result<DiscoveryJourney
                 continue;
             };
 
-            let cos_prev = cosine_dot(current_vec, cand_vec).max(0.0);
+            let cos_prev = calibrated_sim(cosine_dot(current_vec, cand_vec), baseline);
             let cos_goal = if has_goal {
-                cosine_dot(&target_vec, cand_vec).max(0.0)
+                calibrated_sim(cosine_dot(&target_vec, cand_vec), baseline)
             } else {
                 cos_prev
             };
 
-            let bpm_score = match (current.0.bpm, cand.0.bpm) {
+            let bpm_score = match (ref_bpm, cand.0.bpm) {
                 (Some(cb), Some(nb)) if cb > 0.0 && nb > 0.0 => {
-                    let diff = (cb - nb).abs();
+                    // Half/double time mixes fine (same as the displayed transition score)
+                    let diff = (cb - fold_bpm(nb, cb)).abs();
                     if diff > query.max_bpm_step * 2.0 {
                         0.05
                     } else if diff > query.max_bpm_step {
@@ -915,7 +1002,7 @@ pub fn discover_journey(query: DiscoveryJourneyQuery) -> Result<DiscoveryJourney
         let (tr, path, filename, _) = item;
         let pl_count = playlist_counts.get(&tr.track_id).copied().unwrap_or(0);
         let (bpm_delta, key_relation, trans_score, sonic_pct) = if idx == 0 {
-            (None, "Início".to_string(), 100.0, 100.0)
+            (None, String::new(), 100.0, 100.0)
         } else {
             let prev = &path_items[idx - 1].0;
             let b_delta = match (prev.bpm, tr.bpm) {
@@ -927,13 +1014,27 @@ pub fn discover_journey(query: DiscoveryJourneyQuery) -> Result<DiscoveryJourney
                 _ => "—".to_string(),
             };
             let sonic = match (vec_map.get(&prev.track_id), vec_map.get(&tr.track_id)) {
-                (Some(va), Some(vb)) => (cosine_dot(va, vb).max(0.0) * 100.0).clamp(0.0, 100.0),
+                (Some(va), Some(vb)) => sonic_pct(cosine_dot(va, vb), baseline),
                 _ => 70.0,
             };
             let kc = camelot_compatibility(prev.key.as_deref(), tr.key.as_deref()).unwrap_or(0.5) * 100.0;
             let bp = bpm_proximity(prev.bpm, tr.bpm).map(|(s, _)| s * 100.0).unwrap_or(60.0);
             let ts = (sonic * 0.50 + bp * 0.25 + kc * 0.25).clamp(0.0, 100.0);
             (b_delta, k_rel, (ts * 10.0).round() / 10.0, (sonic * 10.0).round() / 10.0)
+        };
+        // Real per-transition scores (were fixed at 100)
+        let (bpm_sc, key_sc, energy_sc) = if idx == 0 {
+            (100.0, 100.0, 100.0)
+        } else {
+            let prev = &path_items[idx - 1].0;
+            let kc = camelot_compatibility(prev.key.as_deref(), tr.key.as_deref()).unwrap_or(0.5) * 100.0;
+            let bp = bpm_proximity(prev.bpm, tr.bpm).map(|(s, _)| s * 100.0).unwrap_or(60.0);
+            let en = match (prev.energy, tr.energy) {
+                (Some(a), Some(b)) => (1.0 - (a - b).abs() * 1.4).clamp(0.0, 1.0) * 100.0,
+                _ => 70.0,
+            };
+            let r = |v: f32| (v * 10.0).round() / 10.0;
+            (r(bp), r(kc), r(en))
         };
 
         steps_out.push(JourneyStep {
@@ -950,9 +1051,9 @@ pub fn discover_journey(query: DiscoveryJourneyQuery) -> Result<DiscoveryJourney
                 energy: tr.energy,
                 duration_sec: tr.duration_sec,
                 sonic_similarity: sonic_pct,
-                bpm_score: 100.0,
-                key_score: 100.0,
-                energy_score: 100.0,
+                bpm_score: bpm_sc,
+                key_score: key_sc,
+                energy_score: energy_sc,
                 score: trans_score,
                 match_reasons: vec![key_relation.clone()],
                 detected_styles: Vec::new(),
@@ -967,6 +1068,7 @@ pub fn discover_journey(query: DiscoveryJourneyQuery) -> Result<DiscoveryJourney
 
     Ok(DiscoveryJourneyResponse {
         steps: steps_out,
+        warnings,
         model_name: active_model,
         model_version: active_version,
     })
@@ -1016,6 +1118,7 @@ pub fn discover_galaxy_map(query: DiscoveryMapQuery) -> Result<DiscoveryMapRespo
         active_dim,
         &candidates,
     );
+    let baseline = sonic_baseline(vec_map);
 
     let mut ref_centroid = vec![0.0f32; active_dim];
     let mut ref_count = 0usize;
@@ -1036,7 +1139,7 @@ pub fn discover_galaxy_map(query: DiscoveryMapQuery) -> Result<DiscoveryMapRespo
         }
         if let Some(v) = vec_map.get(&item.0.track_id) {
             let sim_pct = if has_ref {
-                let s = (cosine_dot(&ref_centroid, v).max(0.0) * 100.0).clamp(0.0, 100.0);
+                let s = sonic_pct(cosine_dot(&ref_centroid, v), baseline);
                 if let Some(min_s) = query.min_similarity {
                     if s < min_s {
                         continue;
@@ -1047,9 +1150,22 @@ pub fn discover_galaxy_map(query: DiscoveryMapQuery) -> Result<DiscoveryMapRespo
                 None
             };
             selected.push((item, v.clone(), sim_pct));
-            if selected.len() >= max_pts {
-                break;
-            }
+        }
+    }
+    // Pick which points to draw: with a reference the most similar ones, otherwise an even
+    // sample over the whole (stably ordered) library instead of the first rows in DB order
+    if selected.len() > max_pts {
+        if has_ref {
+            selected.sort_by(|a, b| b.2.partial_cmp(&a.2).unwrap_or(std::cmp::Ordering::Equal)
+                .then_with(|| a.0.0.track_id.cmp(&b.0.0.track_id)));
+            selected.truncate(max_pts);
+        } else {
+            selected.sort_by(|a, b| a.0.0.track_id.cmp(&b.0.0.track_id));
+            let n = selected.len();
+            selected = selected.into_iter().enumerate()
+                .filter(|(i, _)| (i * max_pts) / n != ((i + 1) * max_pts) / n)
+                .map(|(_, x)| x)
+                .collect();
         }
     }
 
@@ -1080,6 +1196,10 @@ pub fn discover_galaxy_map(query: DiscoveryMapQuery) -> Result<DiscoveryMapRespo
         .map(|(_, v, _)| v.iter().zip(mean.iter()).map(|(a, b)| a - b).collect())
         .collect();
 
+    // Plain dot product: rows/iterates here aren't unit vectors (cosine_dot clamps to [-1, 1])
+    fn dot_raw(a: &[f32], b: &[f32]) -> f32 {
+        a.iter().zip(b.iter()).map(|(x, y)| x * y).sum()
+    }
     // Top-2 principal axes via power iteration: v_{k+1} = X^T (X v_k)
     let mut axis1 = vec![0.0f32; active_dim];
     for (i, v) in axis1.iter_mut().enumerate() {
@@ -1090,7 +1210,7 @@ pub fn discover_galaxy_map(query: DiscoveryMapQuery) -> Result<DiscoveryMapRespo
     for _ in 0..8 {
         let mut next = vec![0.0f32; active_dim];
         for row in &centered {
-            let dot = cosine_dot(row, &axis1);
+            let dot = dot_raw(row, &axis1);
             for (acc, &r) in next.iter_mut().zip(row.iter()) {
                 *acc += dot * r;
             }
@@ -1107,7 +1227,7 @@ pub fn discover_galaxy_map(query: DiscoveryMapQuery) -> Result<DiscoveryMapRespo
         *v = ((i * 53 + 29) % 89) as f32 - 44.0;
     }
     // Orthogonalize against axis1
-    let d12 = cosine_dot(&axis2, &axis1);
+    let d12 = dot_raw(&axis2, &axis1);
     for (a2, &a1) in axis2.iter_mut().zip(axis1.iter()) {
         *a2 -= d12 * a1;
     }
@@ -1116,14 +1236,14 @@ pub fn discover_galaxy_map(query: DiscoveryMapQuery) -> Result<DiscoveryMapRespo
     for _ in 0..8 {
         let mut next = vec![0.0f32; active_dim];
         for row in &centered {
-            let d1 = cosine_dot(row, &axis1);
-            let d2 = cosine_dot(row, &axis2);
+            let d1 = dot_raw(row, &axis1);
+            let d2 = dot_raw(row, &axis2);
             for (i, acc) in next.iter_mut().enumerate() {
                 let deflated = row[i] - d1 * axis1[i];
                 *acc += d2 * deflated;
             }
         }
-        let d_orth = cosine_dot(&next, &axis1);
+        let d_orth = dot_raw(&next, &axis1);
         for (a2, &a1) in next.iter_mut().zip(axis1.iter()) {
             *a2 -= d_orth * a1;
         }
@@ -1135,7 +1255,7 @@ pub fn discover_galaxy_map(query: DiscoveryMapQuery) -> Result<DiscoveryMapRespo
 
     let mut coords: Vec<(f32, f32)> = centered
         .iter()
-        .map(|row| (cosine_dot(row, &axis1), cosine_dot(row, &axis2)))
+        .map(|row| (dot_raw(row, &axis1), dot_raw(row, &axis2)))
         .collect();
 
     let max_abs_x = coords.iter().map(|(x, _)| x.abs()).fold(1e-6f32, f32::max);
@@ -1188,7 +1308,7 @@ fn score_pair_transition(
         _ => "—".to_string(),
     };
     let sonic = match (vec_map.get(&a.0.track_id), vec_map.get(&b.0.track_id)) {
-        (Some(va), Some(vb)) => (cosine_dot(va, vb).max(0.0) * 100.0).clamp(0.0, 100.0),
+        (Some(va), Some(vb)) => sonic_pct(cosine_dot(va, vb), sonic_baseline(vec_map)),
         _ => 70.0,
     };
     let bpm_s = match (a.0.bpm, b.0.bpm) {
@@ -1262,7 +1382,7 @@ pub fn discover_journey_alternatives(
         let (p_delta, p_key, p_sonic, p_score) = if let Some(pi) = prev_item {
             score_pair_transition(pi, cand, &vec_map, query.max_bpm_step, query.prefer_compatible_key, is_sonic_mode)
         } else {
-            (None, "Início".to_string(), 100.0, 100.0)
+            (None, String::new(), 100.0, 100.0)
         };
 
         let (n_delta, n_key, n_sonic, n_score) = if let Some(ni) = next_item {
@@ -1329,7 +1449,12 @@ pub fn discover_journey_alternatives(
 pub fn discover_clusters(query: DiscoveryClustersQuery) -> Result<DiscoveryClustersResponse, Error> {
     let (active_model, active_version, active_dim, candidates, playlist_counts) = with_db(|db| {
         let (m_name, m_ver, m_dim) = pick_active_model(db);
-        let all = list_library_candidates(db, &query.genre_filter, m_name, m_ver, m_dim);
+        // (genre filter used to be passed as the source track id, so it was ignored)
+        let mut all = list_library_candidates(db, "", m_name, m_ver, m_dim);
+        let genre_needle = query.genre_filter.trim().to_lowercase();
+        if !genre_needle.is_empty() {
+            all.retain(|c| c.0.genre.to_lowercase().contains(&genre_needle));
+        }
         let counts = db.count_playlist_memberships();
         Ok((m_name.to_string(), m_ver.to_string(), m_dim, all, counts))
     })?;
@@ -1344,6 +1469,7 @@ pub fn discover_clusters(query: DiscoveryClustersQuery) -> Result<DiscoveryClust
         active_dim,
         &candidates,
     );
+    let baseline = sonic_baseline(vec_map);
 
     let items: Vec<(&(TrackRecord, String, String, String), &Vec<f32>)> = candidates
         .iter()
@@ -1431,7 +1557,7 @@ pub fn discover_clusters(query: DiscoveryClustersQuery) -> Result<DiscoveryClust
     let mut buckets: Vec<Vec<(usize, f32)>> = vec![Vec::new(); k];
     for (i, (_, v)) in items.iter().enumerate() {
         let ci = assignments[i];
-        let sim = (cosine_dot(v, &centroids[ci]).max(0.0) * 100.0).clamp(0.0, 100.0);
+        let sim = sonic_pct(cosine_dot(v, &centroids[ci]), baseline);
         buckets[ci].push((i, sim));
     }
 
@@ -1442,8 +1568,7 @@ pub fn discover_clusters(query: DiscoveryClustersQuery) -> Result<DiscoveryClust
         }
         bucket.sort_by(|a, b| b.1.partial_cmp(&a.1).unwrap_or(std::cmp::Ordering::Equal));
 
-        let mut bpm_sum = 0.0f32;
-        let mut bpm_cnt = 0usize;
+        let mut cluster_bpms: Vec<f32> = Vec::new();
         let mut energy_sum = 0.0f32;
         let mut energy_cnt = 0usize;
         let mut genre_freq: HashMap<String, usize> = HashMap::new();
@@ -1453,8 +1578,7 @@ pub fn discover_clusters(query: DiscoveryClustersQuery) -> Result<DiscoveryClust
         for (idx, sim) in bucket {
             let (tr, path, filename, _) = items[idx].0;
             if let Some(b) = tr.bpm.filter(|&x| x > 0.0) {
-                bpm_sum += b;
-                bpm_cnt += 1;
+                cluster_bpms.push(b);
             }
             if let Some(e) = tr.energy {
                 energy_sum += e;
@@ -1470,7 +1594,9 @@ pub fn discover_clusters(query: DiscoveryClustersQuery) -> Result<DiscoveryClust
             }
             if let Some(ref ky) = tr.key {
                 if !ky.trim().is_empty() {
-                    *key_freq.entry(ky.trim().to_string()).or_insert(0) += 1;
+                    // "Am", "1m" and "8A" are the same key
+                    let k = normalize_key(ky).unwrap_or_else(|| ky.trim().to_string());
+                    *key_freq.entry(k).or_insert(0) += 1;
                 }
             }
 
@@ -1499,11 +1625,8 @@ pub fn discover_clusters(query: DiscoveryClustersQuery) -> Result<DiscoveryClust
             });
         }
 
-        let avg_bpm = if bpm_cnt > 0 {
-            Some(((bpm_sum / bpm_cnt as f32) * 10.0).round() / 10.0)
-        } else {
-            None
-        };
+        // Half/double time folded, like the seed tempo in discovery
+        let avg_bpm = seed_tempo_center(&cluster_bpms).map(|b| (b * 10.0).round() / 10.0);
         let avg_energy = if energy_cnt > 0 {
             Some(((energy_sum / energy_cnt as f32) * 100.0).round() / 100.0)
         } else {
@@ -1515,7 +1638,7 @@ pub fn discover_clusters(query: DiscoveryClustersQuery) -> Result<DiscoveryClust
         let top_genres: Vec<String> = genres_vec.into_iter().take(2).map(|(g, _)| g).collect();
 
         let mut keys_vec: Vec<(String, usize)> = key_freq.into_iter().collect();
-        keys_vec.sort_by(|a, b| b.1.cmp(&a.1));
+        keys_vec.sort_by(|a, b| b.1.cmp(&a.1).then_with(|| a.0.cmp(&b.0)));
         let top_keys: Vec<String> = keys_vec.into_iter().take(2).map(|(ky, _)| ky).collect();
 
         let mut label_parts: Vec<String> = Vec::new();

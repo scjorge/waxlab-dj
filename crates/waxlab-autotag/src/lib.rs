@@ -6,7 +6,7 @@ use std::collections::HashMap;
 use anyhow::Error;
 use waxlab_renamer::{Renamer, RenamerConfig, TemplateParser};
 use rand::seq::SliceRandom;
-use std::sync::atomic::{AtomicBool, Ordering};
+
 use std::sync::{Arc, Mutex};
 use std::path::{Path, PathBuf};
 use std::fs::File;
@@ -38,10 +38,8 @@ pub mod audiofeatures;
 pub use platforms::{AUTOTAGGER_PLATFORMS, AutotaggerPlatforms};
 
 
-lazy_static::lazy_static! {
-    /// Stop tagging global variable
-    pub static ref STOP_TAGGING: AtomicBool = AtomicBool::new(false);
-}
+/// Stop switch of the running tagging job
+pub static STOP_TAGGING: waxlab_tag::StopSignal = waxlab_tag::StopSignal::new();
 
 pub trait TaggerConfigExt {
     /// Add custom platform configs to the default config
@@ -701,7 +699,7 @@ impl Tagger {
 
     // Returtns progress receiver, and file count
     pub fn tag_files(cfg: &TaggerConfig, mut files: Vec<PathBuf>, finished: Arc<Mutex<Option<TaggerFinishedData>>>) -> Receiver<TaggingStatusWrap> {
-        STOP_TAGGING.store(false, Ordering::SeqCst);
+        let stop = STOP_TAGGING.begin();
 
         // Shuffle so album tag is more "efficient"
         if cfg.album_tagging {
@@ -731,7 +729,7 @@ impl Tagger {
                 }
 
                 // Stop
-                if STOP_TAGGING.load(Ordering::SeqCst) {
+                if stop.is_stopped() {
                     break;
                 }
 
@@ -749,7 +747,7 @@ impl Tagger {
                 if platform_info.max_threads > 0 && platform_info.max_threads < config.threads {
                     threads = platform_info.max_threads;
                 }
-                let rx = match Tagger::tag_batch(&files, tagger, &config, threads) {
+                let rx = match Tagger::tag_batch(&files, tagger, &config, threads, &stop) {
                     Some(t) => t,
                     None => {
                         error!("Failed creating platform: {platform:?}, skipping...");
@@ -759,7 +757,7 @@ impl Tagger {
                 // Start tagging
                 info!("Starting {platform}");
                 loop {
-                    if STOP_TAGGING.load(Ordering::SeqCst) {
+                    if stop.is_stopped() {
                         info!("Tagging stopped by user.");
                         break;
                     }
@@ -1105,7 +1103,7 @@ impl Tagger {
     }
 
     // Tag all files with threads specified in config
-    pub fn tag_batch(files: &Vec<PathBuf>, tagger: &mut Box<dyn AutotaggerSourceBuilder + Send + Sync>, config: &TaggerConfig, threads: u16) -> Option<Receiver<TaggingStatus>> {
+    pub fn tag_batch(files: &Vec<PathBuf>, tagger: &mut Box<dyn AutotaggerSourceBuilder + Send + Sync>, config: &TaggerConfig, threads: u16, stop: &waxlab_tag::StopToken) -> Option<Receiver<TaggingStatus>> {
         info!("Starting tagging: {} files, {} threads!", files.len(), threads);
         let (tx, rx) = unbounded();
         let (file_tx, file_rx): (Sender<PathBuf>, Receiver<PathBuf>) = unbounded();
@@ -1125,6 +1123,7 @@ impl Tagger {
             let config = config.clone();
             let finished_tx = finished_tx.clone();
             let album_tagging = album_tagging.clone();
+            let stop = stop.clone();
             let mut source = match tagger.get_source(&config) {
                 Ok(s) => s,
                 Err(e) => {
@@ -1136,7 +1135,7 @@ impl Tagger {
             std::thread::spawn(move || {
                 while let Ok(f) = file_rx.recv() {
                     // Stop tagging
-                    if STOP_TAGGING.load(Ordering::SeqCst) {
+                    if stop.is_stopped() {
                         break;
                     }
 

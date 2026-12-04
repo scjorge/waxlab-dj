@@ -576,7 +576,8 @@ pub fn get_tracks_db(db: &SimilarityDb, node_id: &str) -> Result<Vec<PlaylistTra
         "SELECT t.track_id, af.root_id, af.rel_path, af.filename,
                 t.artist, t.title, t.album, t.genre, t.bpm, t.key_str, t.energy, t.duration_sec, t.created_at,
                 EXISTS(SELECT 1 FROM audio_analyses aa WHERE aa.track_id = t.track_id AND aa.status = 'completed') AS is_analyzed,
-                t.rating, t.mood, t.comments
+                t.rating, t.mood, t.comments,
+                MAX((af.availability_status = 'available') * 10000000000 + af.last_verified_at) AS pick
          FROM tracks t
          JOIN audio_files af ON af.track_id = t.track_id
          WHERE {where_sql}

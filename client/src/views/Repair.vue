@@ -49,6 +49,7 @@
                     class='q-px-lg text-weight-bold'
                     icon='mdi-stop'
                     :label='t("common.stop")'
+                    :loading='repairState.stopping'
                     @click='stop'
                 />
             </div>
@@ -249,8 +250,8 @@ function fixSingle(filePath: string) {
 }
 
 function stop() {
+    // Stays running until repairDone: a repair in flight is finished, never cut halfway
     repairState.stopping = true;
-    repairState.running = false;
     $1t.send('repairStop');
 }
 

@@ -6,6 +6,7 @@ edition = "2021"
 # See more keys and their definitions at https://doc.rust-lang.org/cargo/reference/manifest.html
 
 [dependencies]
+waxlab-shared = { path = "../waxlab-shared" }
 chrono = "0.4"
 anyhow = "1.0"
 

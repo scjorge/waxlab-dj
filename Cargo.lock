@@ -6272,6 +6272,7 @@ dependencies = [
  "serde",
  "walkdir",
  "waxlab-player",
+ "waxlab-shared",
  "waxlab-tag",
 ]
 
@@ -6308,6 +6309,7 @@ dependencies = [
  "mp4parse 0.17.0",
  "pacmog",
  "rodio",
+ "waxlab-shared",
 ]
 
 [[package]]
@@ -6335,6 +6337,7 @@ dependencies = [
  "regex",
  "serde",
  "titlecase",
+ "waxlab-shared",
  "waxlab-tag",
  "waxlab-tagger",
 ]
@@ -6353,6 +6356,7 @@ dependencies = [
  "log",
  "serde",
  "serde_json",
+ "windows-sys 0.59.0",
 ]
 
 [[package]]
@@ -6392,6 +6396,7 @@ dependencies = [
  "once_cell",
  "riff",
  "serde",
+ "waxlab-shared",
 ]
 
 [[package]]

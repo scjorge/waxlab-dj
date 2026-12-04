@@ -311,6 +311,13 @@ impl SimilarityDb {
             }
             let _ = conn.execute_batch("PRAGMA user_version = 2");
         }
+        // v3: energy formula v2 (gated loudness + punch; v1 saturated at 1.0 for most masters).
+        // Old values are on another scale, so they're cleared; the analyzer refills them
+        // (decode only, embeddings are kept) for every track whose energy is missing.
+        if user_version < 3 {
+            let _ = conn.execute("UPDATE tracks SET energy = NULL", []);
+            let _ = conn.execute_batch("PRAGMA user_version = 3");
+        }
 
         let detected_roots = super::roots::detect_known_roots(None);
         let mut root_mounts = HashMap::new();
@@ -498,11 +505,17 @@ impl SimilarityDb {
         if !self.has_completed_embedding(&tid, spec) {
             return None;
         }
-        let (bpm, key) = self
-            .get_track(&tid)
-            .map(|t| (t.bpm, t.key))
-            .unwrap_or((None, None));
-        Some((tid, bpm, key))
+        let track = self.get_track(&tid)?;
+        // Energy missing (cleared by a formula upgrade): decode once more to refill it
+        track.energy?;
+        Some((tid, track.bpm, track.key))
+    }
+
+    /// False when the track's energy still has to be (re)computed
+    pub fn track_has_energy(&self, track_id: &str) -> bool {
+        self.conn
+            .query_row("SELECT energy IS NOT NULL FROM tracks WHERE track_id = ?1", params![track_id], |r| r.get::<_, bool>(0))
+            .unwrap_or(false)
     }
 
     /// Fast pre-decode relink: match moved/renamed files by `(fast_hash, file_size)` or `file_hash`.
@@ -937,7 +950,10 @@ impl SimilarityDb {
     ) -> Vec<(TrackRecord, String, String, String)> {
         let Ok(mut stmt) = self.conn.prepare(
             "SELECT t.track_id, t.artist, t.title, t.album, t.genre, t.year, t.duration_sec, t.bpm, t.key_str, t.energy, t.created_at, t.updated_at,
-                    a.embedding_path, af.root_id, af.rel_path, af.filename
+                    a.embedding_path, af.root_id, af.rel_path, af.filename,
+                    -- SQLite takes the bare columns from the row of the single MAX(): when a track
+                    -- has several copies, prefer one that's available, then the most recently seen
+                    MAX((af.availability_status = 'available') * 10000000000 + af.last_verified_at) AS pick
              FROM audio_analyses a
              JOIN tracks t ON t.track_id = a.track_id
              JOIN audio_files af ON af.track_id = t.track_id
@@ -1123,7 +1139,8 @@ impl SimilarityDb {
         let lim = limit.clamp(1, 100) as i64;
         let Ok(mut stmt) = self.conn.prepare(
             "SELECT t.track_id, t.artist, t.title, t.album, t.genre, t.year, t.duration_sec, t.bpm, t.key_str, t.energy, t.created_at, t.updated_at,
-                    af.root_id, af.rel_path, af.filename
+                    af.root_id, af.rel_path, af.filename,
+                    MAX((af.availability_status = 'available') * 10000000000 + af.last_verified_at) AS pick
              FROM audio_analyses a
              JOIN tracks t ON t.track_id = a.track_id
              JOIN audio_files af ON af.track_id = t.track_id
@@ -2409,6 +2426,52 @@ impl SimilarityDb {
         updated
     }
 
+    /// Paths of every library file whose content hash is shared with another library file
+    /// (the "Duplicates" dashboard count), grouped so copies sit next to each other.
+    /// Only files that exist on disk are returned, since they are opened in the tag editor.
+    /// Each entry is `(path, track_id)`: copies share a track row, so the UI reuses its metadata.
+    pub fn library_duplicate_paths(&self) -> Vec<(String, String)> {
+        let Ok(mut stmt) = self.conn.prepare(
+            "SELECT af.fast_hash, af.root_id, af.rel_path, af.filename, af.track_id
+             FROM audio_files af
+             WHERE af.fast_hash != ''
+             ORDER BY af.fast_hash, af.rel_path",
+        ) else {
+            return Vec::new();
+        };
+        let Ok(rows) = stmt.query_map([], |r| {
+            Ok((
+                r.get::<_, String>(0)?,
+                r.get::<_, String>(1)?,
+                r.get::<_, String>(2)?,
+                r.get::<_, String>(3)?,
+                r.get::<_, String>(4)?,
+            ))
+        }) else {
+            return Vec::new();
+        };
+        let mut groups: Vec<(String, Vec<(String, String, bool)>)> = Vec::new();
+        for (hash, root_id, rel_path, filename, track_id) in rows.flatten() {
+            let resolved = self.resolve_file_path(&root_id, &rel_path);
+            let exists = matches!(resolved, Some(ref p) if p.exists());
+            let path = resolved
+                .map(|p| p.to_string_lossy().to_string())
+                .unwrap_or_else(|| self.resolve_file_path_str(&root_id, &rel_path, &filename));
+            if !crate::similarity::is_path_in_library(&path) {
+                continue;
+            }
+            match groups.last_mut() {
+                Some((h, files)) if *h == hash => files.push((path, track_id, exists)),
+                _ => groups.push((hash, vec![(path, track_id, exists)])),
+            }
+        }
+        groups
+            .into_iter()
+            .filter(|(_, files)| files.len() > 1)
+            .flat_map(|(_, files)| files.into_iter().filter(|(_, _, e)| *e).map(|(p, t, _)| (p, t)))
+            .collect()
+    }
+
     pub fn library_dashboard_stats(&self) -> LibraryDashboardStats {
         let mut total_tracks = 0usize;
         let mut available_count = 0usize;
@@ -2661,7 +2724,8 @@ impl SimilarityDb {
             "SELECT t.track_id, af.root_id, af.rel_path, af.filename,
                     t.artist, t.title, t.album, t.genre, t.year, t.bpm, t.key_str, t.energy,
                     t.mood, t.comments, t.rating, af.file_size, t.duration_sec,
-                    EXISTS(SELECT 1 FROM audio_analyses aa WHERE aa.track_id = t.track_id AND aa.status = 'completed') AS is_analyzed
+                    EXISTS(SELECT 1 FROM audio_analyses aa WHERE aa.track_id = t.track_id AND aa.status = 'completed') AS is_analyzed,
+                    MAX((af.availability_status = 'available') * 10000000000 + af.last_verified_at) AS pick
              FROM tracks t
              JOIN audio_files af ON af.track_id = t.track_id
              GROUP BY t.track_id

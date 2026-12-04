@@ -132,7 +132,7 @@ fn remux_with_ffmpeg(path: &Path, ffmpeg: &Path) -> Result<(), String> {
     let tmp_name = format!(".{stem}.waxlab_repair.{ext}");
     let tmp_path = parent.join(tmp_name);
 
-    let mut cmd = std::process::Command::new(ffmpeg);
+    let mut cmd = waxlab_shared::sys::command(ffmpeg);
     cmd.args(["-y", "-v", "error", "-i"])
         .arg(path)
         .args(["-c", "copy", "-map_metadata", "0"]);
@@ -156,9 +156,7 @@ fn remux_with_ffmpeg(path: &Path, ffmpeg: &Path) -> Result<(), String> {
         let _ = std::fs::remove_file(&tmp_path);
         return Err("ffmpeg output unexpectedly small".to_string());
     }
-    if let Ok(f) = std::fs::File::open(&tmp_path) {
-        let _ = f.sync_all();
-    }
+    let _ = waxlab_shared::sys::sync_file(&tmp_path);
     std::fs::rename(&tmp_path, path).map_err(|e| {
         let _ = std::fs::remove_file(&tmp_path);
         format!("replace failed: {e}")
