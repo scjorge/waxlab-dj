@@ -1,0 +1,4 @@
+# Clippy configuration. Rules tighten phase by phase (docs/refactor/README.md):
+# phase 1 adds disallowed-methods for disk-mutating std::fs calls outside waxlab-fs,
+# phase 2 adds std::process::Command::new outside waxlab-media.
+too-many-lines-threshold = 80

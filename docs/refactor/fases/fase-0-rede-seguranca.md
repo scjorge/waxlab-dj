@@ -27,7 +27,7 @@ sistemas. Sem isso, refatorar é andar no escuro.
   - cache de `~/.cargo` e `target/`.
 - [x] **0.3 Testes ignorados/condicionais visíveis.** Testes que pulam sem ffmpeg passam a imprimir
       `SKIP: ffmpeg ausente`; no CI, uma variável `WL_REQUIRE_FFMPEG=1` transforma o pulo em falha.
-- [ ] **0.4 Ferramentas de qualidade.**
+- [x] **0.4 Ferramentas de qualidade.**
   - `rustfmt.toml` (padrão do projeto) e um commit só de `cargo fmt --all` (isolado, para não
     poluir revisões).
   - `clippy.toml` + job `cargo clippy --workspace --all-targets` como **aviso** (não bloqueia
@@ -69,6 +69,23 @@ sistemas. Sem isso, refatorar é andar no escuro.
 - 2026-12-04 — 0.1 concluída: o trabalho pendente foi commitado pelo usuário em `39385c3` ("verify things", 43 arquivos) na branch `refact`; tag `refactor-baseline` aponta para ele. A divisão em commits temáticos não foi feita (o commit já existia).
 - 2026-12-04 — 0.2 concluída: `.github/workflows/ci.yml` com 3 jobs: testes Rust em ubuntu-24.04/macos-14/windows-2022 (ffmpeg via apt/brew/choco, client buildado antes), checagens do client (vue-tsc, lint, vitest) e qualidade Rust (fmt bloqueante, clippy como relatório). Os 7 testes de `waxlab-platforms` acessavam sites ao vivo (Beatsource/Beatport/Bandcamp/iTunes/MusicBrainz; 166 s, instáveis) e passaram a `#[ignore = "live network"]` (rodar com `--ignored`). `cargo test --workspace` verde no macOS. **Ainda não executado no GitHub** (depende de push).
 - 2026-12-04 — 0.3 concluída: `waxlab_shared::sys::ffmpeg_for_test(nome)` imprime `SKIP` quando falta ffmpeg e entra em pânico com `WL_REQUIRE_FFMPEG=1` (definido no CI). Aplicado em loudness, player, converter e `waxlab-tag/tests/safe_rewrite.rs` (que antes só procurava caminhos Unix e pularia em silêncio no Windows).
+- 2026-12-04 — 0.4 concluída:
+  - `rustfmt` e `clippy` instalados no toolchain local (`rustup component add`). `rustfmt.toml` com
+    `max_width = 120` (menor churn: 1.765 trechos contra 2.112 no padrão de 100). Formatação aplicada
+    em commit isolado (`4d4688b`, 85 arquivos, sem mudança de código), listado em
+    `.git-blame-ignore-revs` (`git config blame.ignoreRevsFile .git-blame-ignore-revs`).
+  - **Linha de base do clippy: 376 avisos** (`--cap-lints warn`). Por crate: platforms 118, ui 81,
+    autotag 49, tag 45, tagger 27, transfer 15, renamer 11, dj-cli 8, loudness 7, stream 6, shared 3,
+    player 3, playlist 2, dj 1. Inclui **6 de nível deny** em `waxlab-tagger/src/custom.rs:14–22`
+    (funções públicas que derreferenciam ponteiro bruto sem `unsafe`; FFI de plataformas
+    customizadas) — corrigir na Fase 5. No CI o clippy roda como relatório.
+  - Client: ESLint 9 (flat config, `typescript-eslint`, `eslint-plugin-vue`), Vitest 3 + happy-dom;
+    scripts `lint`, `test`, `typecheck`. **Linha de base do ESLint: 293 problemas (216 erros, 77
+    avisos)** — principais: `no-unused-vars` 76, `no-empty` 62, `prefer-const` 59,
+    `no-irregular-whitespace` 55, `ban-ts-comment` 13, `vue/require-v-for-key` 6. No CI, lint só avisa.
+  - Primeiro teste de frontend: `src/scripts/camelot.spec.ts` (6 testes). Ele revelou que
+    `semitonesBetweenCamelot` documentava o intervalo como -6..+5, mas retorna -5..+6 (trítono = +6);
+    comentário corrigido.
 - 2026-12-04 — 0.9 concluída: `CLAUDE.md` criado na raiz junto com este guia.
 
 Comandos Docker validados em 2026-12-04 (Linux tests + Windows build/tests sob Wine):

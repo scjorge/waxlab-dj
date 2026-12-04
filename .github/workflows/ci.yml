@@ -119,4 +119,4 @@ jobs:
       run: cargo fmt --all --check
     # Report only for now: the baseline count lives in docs/refactor/fases/fase-0-rede-seguranca.md
     - name: clippy
-      run: cargo clippy --workspace --all-targets || echo "::warning::clippy reported problems"
+      run: cargo clippy --workspace --all-targets -- --cap-lints warn

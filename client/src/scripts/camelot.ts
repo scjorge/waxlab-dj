@@ -45,7 +45,7 @@ export function transposeCamelot(k: string, semitones: number): string {
     return `${shifted}${parsed.letter}`;
 }
 
-/** Shortest semitone shift (-6..+5) from `fromKey` to `toKey` on the Camelot wheel. */
+/** Shortest semitone shift (-5..+6; the tritone is +6) from `fromKey` to `toKey` on the Camelot wheel. */
 export function semitonesBetweenCamelot(fromKey: string, toKey: string): number {
     const a = parseCamelot(fromKey);
     const b = parseCamelot(toKey);
