@@ -23,19 +23,13 @@ impl LrcLib {
 
     /// Fetch exact match from `/api/get`
     fn fetch_exact(&self, title: &str, artist: &str, duration_secs: Option<u64>) -> Result<Option<LrcLibTrack>, Error> {
-        let mut query = vec![
-            ("track_name", title.to_string()),
-            ("artist_name", artist.to_string()),
-        ];
+        let mut query = vec![("track_name", title.to_string()), ("artist_name", artist.to_string())];
         if let Some(d) = duration_secs {
             if d > 0 {
                 query.push(("duration", d.to_string()));
             }
         }
-        let resp = self.client
-            .get("https://lrclib.net/api/get")
-            .query(&query)
-            .send()?;
+        let resp = self.client.get("https://lrclib.net/api/get").query(&query).send()?;
         if resp.status().as_u16() == 404 {
             return Ok(None);
         }
@@ -45,7 +39,8 @@ impl LrcLib {
 
     /// Fallback search via `/api/search`
     fn search_tracks(&self, title: &str, artist: &str) -> Result<Vec<LrcLibTrack>, Error> {
-        let resp = self.client
+        let resp = self
+            .client
             .get("https://lrclib.net/api/search")
             .query(&[("track_name", title), ("artist_name", artist)])
             .send()?
@@ -63,7 +58,9 @@ impl LrcLib {
             }
             let Some(end_bracket) = trimmed.find(']') else { continue };
             let ts_str = &trimmed[1..end_bracket];
-            let Ok(ts) = Lyrics::parse_lrc_timestamp(ts_str) else { continue };
+            let Ok(ts) = Lyrics::parse_lrc_timestamp(ts_str) else {
+                continue;
+            };
             let text = trimmed[end_bracket + 1..].trim().to_string();
             out.push(LyricsLine {
                 text,

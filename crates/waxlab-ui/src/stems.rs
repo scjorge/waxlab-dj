@@ -226,7 +226,9 @@ pub fn stems_cache_dir() -> Result<PathBuf, Error> {
 fn is_model_present(spec: &StemModelSpec) -> bool {
     let Ok(dir) = models_dir() else { return false };
     let path = dir.join(spec.filename);
-    let Ok(meta) = std::fs::metadata(path) else { return false };
+    let Ok(meta) = std::fs::metadata(path) else {
+        return false;
+    };
     meta.is_file() && meta.len() == spec.bytes
 }
 
@@ -333,11 +335,7 @@ fn download_with_verify(
     let _ = std::fs::remove_file(&tmp);
 
     let dl_res = (|| -> Result<(), Error> {
-        let mut out = OpenOptions::new()
-            .write(true)
-            .create(true)
-            .truncate(true)
-            .open(&tmp)?;
+        let mut out = OpenOptions::new().write(true).create(true).truncate(true).open(&tmp)?;
         let mut hasher = Sha256::new();
         let mut buf = vec![0u8; 64 * 1024];
         let mut downloaded: u64 = 0;
@@ -421,18 +419,27 @@ pub fn ensure_model_downloaded(
         total_bytes: spec.bytes,
     });
 
-    info!("Downloading stem model {} from primary URL: {}", spec.filename, spec.primary_url);
+    info!(
+        "Downloading stem model {} from primary URL: {}",
+        spec.filename, spec.primary_url
+    );
     match download_with_verify(spec.primary_url, &dest, spec.sha256, spec.bytes, cancel, on_progress) {
         Ok(()) => return Ok(dest),
         Err(e) => {
             if cancel.load(Ordering::SeqCst) {
                 return Err(e);
             }
-            warn!("Primary download failed for {}: {}. Trying fallback URL...", spec.filename, e);
+            warn!(
+                "Primary download failed for {}: {}. Trying fallback URL...",
+                spec.filename, e
+            );
         }
     }
 
-    info!("Downloading stem model {} from fallback URL: {}", spec.filename, spec.fallback_url);
+    info!(
+        "Downloading stem model {} from fallback URL: {}",
+        spec.filename, spec.fallback_url
+    );
     download_with_verify(spec.fallback_url, &dest, spec.sha256, spec.bytes, cancel, on_progress)?;
     Ok(dest)
 }
@@ -541,11 +548,7 @@ fn write_stereo_wav_atomic(path: &Path, left: &[f32], right: &[f32]) -> Result<(
     Ok(())
 }
 
-fn build_cpu_session(
-    env: &ort::environment::Environment,
-    model_path: &Path,
-    threads: usize,
-) -> Result<Session, Error> {
+fn build_cpu_session(env: &ort::environment::Environment, model_path: &Path, threads: usize) -> Result<Session, Error> {
     Session::builder(env)
         .map_err(|e| anyhow!("ORT session builder failed: {e}"))?
         .with_intra_threads(threads)
@@ -601,10 +604,7 @@ fn build_gpu_session(
             }
         }
         let session = builder
-            .with_execution_providers([
-                coreml.build().error_on_failure(),
-                ort::ep::CPU::default().build(),
-            ])
+            .with_execution_providers([coreml.build().error_on_failure(), ort::ep::CPU::default().build()])
             .map_err(|e| anyhow!("ORT CoreML provider failed: {e}"))?
             .commit_from_file(model_path)
             .map_err(|e| anyhow!("Failed loading stem model {} on CoreML: {e}", model_path.display()))?;
@@ -725,9 +725,7 @@ fn with_model_session<T>(
     match first_attempt {
         (Ok(val), _) => Ok(val),
         (Err(run_err), true) if !cancel.load(Ordering::SeqCst) => {
-            warn!(
-                "GPU inference failed for stem model {model_id}: {run_err}. Falling back to CPU and retrying..."
-            );
+            warn!("GPU inference failed for stem model {model_id}: {run_err}. Falling back to CPU and retrying...");
             mark_forced_cpu(model_id);
             *guard = None;
             let env = crate::analyzer::get_ort_env()?;
@@ -775,9 +773,7 @@ fn separate_htdemucs(
     let n_chunks = ((total + stride - 1) / stride).max(1);
     let base_window = make_htdemucs_window(n_samples, overlap);
 
-    let mut stems_out: Vec<[Vec<f32>; 2]> = (0..4)
-        .map(|_| [vec![0.0f32; total], vec![0.0f32; total]])
-        .collect();
+    let mut stems_out: Vec<[Vec<f32>; 2]> = (0..4).map(|_| [vec![0.0f32; total], vec![0.0f32; total]]).collect();
     let mut weight = vec![0.0f32; total];
 
     let input_name = session
@@ -1048,8 +1044,8 @@ fn separate_mdx_net(
         let padded_r = reflect_pad_1d(&chunk_r, pad);
         let stft_in = mdx_stft_chunk(&padded_l, &padded_r, n_fft, hop, dim_f, dim_t, &hann, fft_fwd.as_ref());
 
-        let tensor = Tensor::from_array(([1usize, 4, dim_f, dim_t], stft_in))
-            .map_err(|e| anyhow!("MDX tensor error: {e}"))?;
+        let tensor =
+            Tensor::from_array(([1usize, 4, dim_f, dim_t], stft_in)).map_err(|e| anyhow!("MDX tensor error: {e}"))?;
         let outputs = session
             .run(ort::inputs![input_name.as_str() => tensor])
             .map_err(|e| anyhow!("MDX inference error: {e}"))?;
@@ -1106,10 +1102,7 @@ fn separate_mdx_net(
         secondary_out[1][pos] = mix[1][pos] - primary_out[1][pos];
     }
 
-    Ok(vec![
-        (primary_stem, primary_out),
-        (secondary_stem, secondary_out),
-    ])
+    Ok(vec![(primary_stem, primary_out), (secondary_stem, secondary_out)])
 }
 
 pub fn separate_track(
@@ -1234,7 +1227,17 @@ mod tests {
         let padded_l = reflect_pad_1d(&chunk_l, pad);
         let padded_r = reflect_pad_1d(&chunk_r, pad);
         let spec = mdx_stft_chunk(&padded_l, &padded_r, n_fft, hop, dim_f, dim_t, &hann, fft_fwd.as_ref());
-        let [rec_l, rec_r] = mdx_istft_chunk(&spec, padded_len, pad, n_fft, hop, dim_f, dim_t, &hann, fft_inv.as_ref());
+        let [rec_l, rec_r] = mdx_istft_chunk(
+            &spec,
+            padded_len,
+            pad,
+            n_fft,
+            hop,
+            dim_f,
+            dim_t,
+            &hann,
+            fft_inv.as_ref(),
+        );
 
         assert_eq!(rec_l.len(), chunk_size);
         let max_err_l = chunk_l
@@ -1345,8 +1348,16 @@ mod tests {
             for (name, [l, r]) in &stems {
                 assert_eq!(l.len(), sr, "stem {name} L len mismatch for {}", spec.id);
                 assert_eq!(r.len(), sr, "stem {name} R len mismatch for {}", spec.id);
-                assert!(l.iter().all(|v| v.is_finite()), "stem {name} L non-finite for {}", spec.id);
-                assert!(r.iter().all(|v| v.is_finite()), "stem {name} R non-finite for {}", spec.id);
+                assert!(
+                    l.iter().all(|v| v.is_finite()),
+                    "stem {name} L non-finite for {}",
+                    spec.id
+                );
+                assert!(
+                    r.iter().all(|v| v.is_finite()),
+                    "stem {name} R non-finite for {}",
+                    spec.id
+                );
                 let peak_l = l.iter().map(|v| v.abs()).fold(0.0f32, f32::max);
                 let peak_r = r.iter().map(|v| v.abs()).fold(0.0f32, f32::max);
                 global_peak = global_peak.max(peak_l).max(peak_r);

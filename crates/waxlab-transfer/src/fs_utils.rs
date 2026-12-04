@@ -1,3 +1,4 @@
+use anyhow::{anyhow, Error};
 use std::collections::HashSet;
 use std::fs::{self, File, OpenOptions};
 use std::path::{Path, PathBuf};
@@ -5,7 +6,6 @@ use std::path::{Path, PathBuf};
 use std::process::Child;
 use std::process::{Command, Stdio};
 use std::time::{SystemTime, UNIX_EPOCH};
-use anyhow::{anyhow, Error};
 use walkdir::WalkDir;
 
 #[derive(Debug, Clone, Default)]
@@ -88,10 +88,7 @@ pub fn short_job_tag(job_id: &str) -> &str {
 }
 
 pub fn part_path_for(dst: &Path, job_id: &str) -> PathBuf {
-    let name = dst
-        .file_name()
-        .and_then(|s| s.to_str())
-        .unwrap_or("file");
+    let name = dst.file_name().and_then(|s| s.to_str()).unwrap_or("file");
     let tag = short_job_tag(job_id);
     dst.with_file_name(format!(".{name}.waxlab.{tag}.part"))
 }
@@ -261,7 +258,11 @@ fn statvfs_space(path: &Path) -> (Option<u64>, Option<u64>, Option<bool>) {
         if libc::statvfs(cpath.as_ptr(), &mut st) != 0 {
             return (None, None, None);
         }
-        let frsize = if st.f_frsize > 0 { st.f_frsize as u64 } else { st.f_bsize as u64 };
+        let frsize = if st.f_frsize > 0 {
+            st.f_frsize as u64
+        } else {
+            st.f_bsize as u64
+        };
         let total = (st.f_blocks as u64).saturating_mul(frsize);
         let free = (st.f_bavail as u64).saturating_mul(frsize);
         let ro = ((st.f_flag as u64) & (libc::ST_RDONLY as u64)) != 0;
@@ -350,9 +351,7 @@ fn inspect_volume_linux(target: &Path) -> VolumeInfo {
             let cols: Vec<&str> = line.split_whitespace().collect();
             if cols.len() >= 4 {
                 let mpath = cols[1].replace("\\040", " ");
-                let matches = canon_str == mpath
-                    || mpath == "/"
-                    || canon_str.starts_with(&format!("{mpath}/"));
+                let matches = canon_str == mpath || mpath == "/" || canon_str.starts_with(&format!("{mpath}/"));
                 if matches && mpath.len() >= best_mount.len() {
                     best_mount = mpath;
                     best_fs = cols[2].to_uppercase();
@@ -467,11 +466,7 @@ pub fn try_clonefile(src: &Path, dst: &Path) -> bool {
     use std::os::unix::ffi::OsStrExt;
 
     extern "C" {
-        fn clonefile(
-            src: *const libc::c_char,
-            dst: *const libc::c_char,
-            flags: u32,
-        ) -> libc::c_int;
+        fn clonefile(src: *const libc::c_char, dst: *const libc::c_char, flags: u32) -> libc::c_int;
     }
 
     let Ok(c_src) = CString::new(src.as_os_str().as_bytes()) else {
@@ -747,10 +742,7 @@ pub fn human_bytes(bytes: u64) -> String {
 }
 
 pub fn dir_has_any_entry(dir: &Path) -> bool {
-    fs::read_dir(dir)
-        .ok()
-        .and_then(|mut it| it.next())
-        .is_some()
+    fs::read_dir(dir).ok().and_then(|mut it| it.next()).is_some()
 }
 
 pub fn timestamp_now() -> i64 {

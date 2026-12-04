@@ -1,10 +1,10 @@
+use anyhow::{anyhow, Error};
+use log::{info, warn};
+use sha2::{Digest, Sha256};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
 use std::time::Duration;
-use anyhow::{anyhow, Error};
-use log::{info, warn};
-use sha2::{Digest, Sha256};
 use tokio::io::{AsyncBufReadExt, AsyncRead, AsyncWrite, AsyncWriteExt, BufReader};
 use tokio::sync::{broadcast, mpsc, Notify};
 
@@ -41,9 +41,7 @@ async fn connect_ipc(app_data_dir: &Path) -> Result<tokio::net::UnixStream, Erro
 }
 
 #[cfg(windows)]
-async fn connect_ipc(
-    app_data_dir: &Path,
-) -> Result<tokio::net::windows::named_pipe::NamedPipeClient, Error> {
+async fn connect_ipc(app_data_dir: &Path) -> Result<tokio::net::windows::named_pipe::NamedPipeClient, Error> {
     use tokio::net::windows::named_pipe::ClientOptions;
     let name = pipe_name(app_data_dir);
     for attempt in 0..20 {
@@ -150,23 +148,15 @@ async fn handle_ipc_connection<S>(
     }
 }
 
-fn process_request(
-    req: IpcRequest,
-    engine: &Arc<TransferEngine>,
-    shutdown_notify: &Arc<Notify>,
-) -> WorkerEvent {
+fn process_request(req: IpcRequest, engine: &Arc<TransferEngine>, shutdown_notify: &Arc<Notify>) -> WorkerEvent {
     match req {
         IpcRequest::SubmitJob { request } => match engine.submit_job(request) {
             Ok(job) => WorkerEvent::JobUpdated { job },
-            Err(e) => WorkerEvent::Error {
-                message: e.to_string(),
-            },
+            Err(e) => WorkerEvent::Error { message: e.to_string() },
         },
         IpcRequest::ListJobs => match engine.list_jobs() {
             Ok(jobs) => WorkerEvent::Snapshot { jobs },
-            Err(e) => WorkerEvent::Error {
-                message: e.to_string(),
-            },
+            Err(e) => WorkerEvent::Error { message: e.to_string() },
         },
         IpcRequest::PauseJob { job_id } => match engine.pause_job(&job_id) {
             Ok(_) => WorkerEvent::Ack {
@@ -174,9 +164,7 @@ fn process_request(
                 ok: true,
                 message: None,
             },
-            Err(e) => WorkerEvent::Error {
-                message: e.to_string(),
-            },
+            Err(e) => WorkerEvent::Error { message: e.to_string() },
         },
         IpcRequest::ResumeJob { job_id } => match engine.resume_job(&job_id) {
             Ok(_) => WorkerEvent::Ack {
@@ -184,9 +172,7 @@ fn process_request(
                 ok: true,
                 message: None,
             },
-            Err(e) => WorkerEvent::Error {
-                message: e.to_string(),
-            },
+            Err(e) => WorkerEvent::Error { message: e.to_string() },
         },
         IpcRequest::CancelJob {
             job_id,
@@ -197,9 +183,7 @@ fn process_request(
                 ok: true,
                 message: None,
             },
-            Err(e) => WorkerEvent::Error {
-                message: e.to_string(),
-            },
+            Err(e) => WorkerEvent::Error { message: e.to_string() },
         },
         IpcRequest::RetryFailed { job_id } => match engine.retry_failed(&job_id) {
             Ok(_) => WorkerEvent::Ack {
@@ -207,9 +191,7 @@ fn process_request(
                 ok: true,
                 message: None,
             },
-            Err(e) => WorkerEvent::Error {
-                message: e.to_string(),
-            },
+            Err(e) => WorkerEvent::Error { message: e.to_string() },
         },
         IpcRequest::PrioritizeJob { job_id } => match engine.prioritize_job(&job_id) {
             Ok(_) => WorkerEvent::Ack {
@@ -217,9 +199,7 @@ fn process_request(
                 ok: true,
                 message: None,
             },
-            Err(e) => WorkerEvent::Error {
-                message: e.to_string(),
-            },
+            Err(e) => WorkerEvent::Error { message: e.to_string() },
         },
         IpcRequest::DismissJob { job_id } => match engine.dismiss_job(&job_id) {
             Ok(_) => WorkerEvent::Ack {
@@ -227,9 +207,7 @@ fn process_request(
                 ok: true,
                 message: None,
             },
-            Err(e) => WorkerEvent::Error {
-                message: e.to_string(),
-            },
+            Err(e) => WorkerEvent::Error { message: e.to_string() },
         },
         IpcRequest::ClearFinished => match engine.clear_finished() {
             Ok(_) => WorkerEvent::Ack {
@@ -237,9 +215,7 @@ fn process_request(
                 ok: true,
                 message: None,
             },
-            Err(e) => WorkerEvent::Error {
-                message: e.to_string(),
-            },
+            Err(e) => WorkerEvent::Error { message: e.to_string() },
         },
         IpcRequest::MarkUiSynced { job_id } => match engine.mark_ui_synced(&job_id) {
             Ok(_) => WorkerEvent::Ack {
@@ -247,9 +223,7 @@ fn process_request(
                 ok: true,
                 message: None,
             },
-            Err(e) => WorkerEvent::Error {
-                message: e.to_string(),
-            },
+            Err(e) => WorkerEvent::Error { message: e.to_string() },
         },
         IpcRequest::Ping => WorkerEvent::Ack {
             job_id: None,
@@ -305,9 +279,7 @@ pub fn run_worker(app_data_dir: Option<PathBuf>, sync_cb: Option<SyncCallback>) 
     let _ = db.prune_old_finished_jobs(waxlab_shared::LOG_RETENTION_DAYS, 50);
     db.reclaim_space();
 
-    let rt = tokio::runtime::Builder::new_multi_thread()
-        .enable_all()
-        .build()?;
+    let rt = tokio::runtime::Builder::new_multi_thread().enable_all().build()?;
 
     rt.block_on(async move {
         let (engine, _rx) = TransferEngine::new(db, sync_cb);
@@ -377,9 +349,7 @@ pub fn run_worker(app_data_dir: Option<PathBuf>, sync_cb: Option<SyncCallback>) 
             use tokio::net::windows::named_pipe::ServerOptions;
             let name = pipe_name(&base_dir);
             info!("Transfer worker listening on {}", name);
-            let mut server = ServerOptions::new()
-                .first_pipe_instance(true)
-                .create(&name)?;
+            let mut server = ServerOptions::new().first_pipe_instance(true).create(&name)?;
 
             loop {
                 tokio::select! {
@@ -487,9 +457,8 @@ impl TransferBridge {
                     return;
                 }
                 let expected_pong = format!("pong:{}", waxlab_shared::COMMIT);
-                if let Ok(WorkerEvent::Ack {
-                    message: Some(msg), ..
-                }) = Self::send_ipc_once(&pre_dir, IpcRequest::Ping).await
+                if let Ok(WorkerEvent::Ack { message: Some(msg), .. }) =
+                    Self::send_ipc_once(&pre_dir, IpcRequest::Ping).await
                 {
                     if msg != expected_pong {
                         if let Ok(WorkerEvent::Ack { ok: true, .. }) =
@@ -515,11 +484,7 @@ impl TransferBridge {
                     fast_retries = 0;
                     let (read_half, mut write_half) = tokio::io::split(stream);
                     if let Ok(sub_json) = serde_json::to_string(&IpcRequest::Subscribe) {
-                        if write_half
-                            .write_all(format!("{sub_json}\n").as_bytes())
-                            .await
-                            .is_ok()
-                        {
+                        if write_half.write_all(format!("{sub_json}\n").as_bytes()).await.is_ok() {
                             let mut reader = BufReader::new(read_half);
                             let mut line = String::new();
                             loop {
@@ -527,9 +492,7 @@ impl TransferBridge {
                                 match reader.read_line(&mut line).await {
                                     Ok(0) | Err(_) => break,
                                     Ok(_) => {
-                                        if let Ok(ev) =
-                                            serde_json::from_str::<WorkerEvent>(line.trim())
-                                        {
+                                        if let Ok(ev) = serde_json::from_str::<WorkerEvent>(line.trim()) {
                                             if !matches!(
                                                 ev,
                                                 WorkerEvent::Ack {
@@ -715,10 +678,7 @@ impl TransferBridge {
         let dir = self.app_data_dir.clone();
         // Run on a dedicated OS thread so calling from inside an existing Tokio runtime never panics
         let _ = std::thread::spawn(move || {
-            if let Ok(rt) = tokio::runtime::Builder::new_current_thread()
-                .enable_all()
-                .build()
-            {
+            if let Ok(rt) = tokio::runtime::Builder::new_current_thread().enable_all().build() {
                 rt.block_on(async move {
                     let _ = tokio::time::timeout(
                         Duration::from_millis(350),

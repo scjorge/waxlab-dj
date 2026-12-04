@@ -71,7 +71,11 @@ fn parse_range(header: &str, len: u64) -> Option<(u64, u64)> {
         return Some((len.saturating_sub(n), len - 1));
     }
     let start: u64 = a.parse().ok()?;
-    let end: u64 = if b.is_empty() { len - 1 } else { b.parse::<u64>().ok()?.min(len - 1) };
+    let end: u64 = if b.is_empty() {
+        len - 1
+    } else {
+        b.parse::<u64>().ok()?.min(len - 1)
+    };
     if start > end || start >= len {
         return None;
     }
@@ -94,7 +98,10 @@ pub async fn get_audio_file(Query(PathQuery { path }): Query<PathQuery>, headers
         Err(_) => return (StatusCode::NOT_FOUND, "not found").into_response(),
     };
 
-    let range = headers.get(RANGE).and_then(|v| v.to_str().ok()).map(|r| parse_range(r, len));
+    let range = headers
+        .get(RANGE)
+        .and_then(|v| v.to_str().ok())
+        .map(|r| parse_range(r, len));
     let (status, start, end) = match range {
         Some(Some((s, e))) => (StatusCode::PARTIAL_CONTENT, s, e),
         Some(None) => {
@@ -124,7 +131,10 @@ pub async fn get_audio_file(Query(PathQuery { path }): Query<PathQuery>, headers
         match res {
             Ok((file, mut buf, Ok(n))) if n > 0 => {
                 buf.truncate(n);
-                Some((Ok::<Bytes, std::io::Error>(Bytes::from(buf)), (file, pos + n as u64, remaining - n as u64)))
+                Some((
+                    Ok::<Bytes, std::io::Error>(Bytes::from(buf)),
+                    (file, pos + n as u64, remaining - n as u64),
+                ))
             }
             Ok((file, _, Err(e))) => Some((Err(e), (file, pos, 0))),
             _ => None,

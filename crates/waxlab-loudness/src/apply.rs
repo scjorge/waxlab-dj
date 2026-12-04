@@ -15,7 +15,10 @@ pub const MP3_STEP_DB: f64 = 1.5051499783199058;
 
 /// Whether the volume of this file can be changed
 pub fn is_supported(path: &Path) -> bool {
-    matches!(extension(path).as_str(), "mp3" | "wav" | "aif" | "aiff" | "flac" | "opus")
+    matches!(
+        extension(path).as_str(),
+        "mp3" | "wav" | "aif" | "aiff" | "flac" | "opus"
+    )
 }
 
 /// Change volume of the file by `gain` dB, returns the gain actually applied
@@ -37,42 +40,47 @@ pub fn apply_gain(path: &Path, gain: f64, no_clip_peak: Option<f64>) -> Result<f
             let steps = mp3::apply(&mut data, steps)?;
             write_atomic(path, &data)?;
             Ok(steps as f64 * MP3_STEP_DB)
-        },
+        }
         "wav" => {
             let mut data = std::fs::read(path)?;
             pcm::apply_wav(&mut data, gain)?;
             write_atomic(path, &data)?;
             Ok(gain)
-        },
+        }
         "aif" | "aiff" => {
             let mut data = std::fs::read(path)?;
             pcm::apply_aiff(&mut data, gain)?;
             write_atomic(path, &data)?;
             Ok(gain)
-        },
+        }
         "flac" => {
             let data = flac::apply(path, gain)?;
             write_atomic(path, &data)?;
             Ok(gain)
-        },
+        }
         "opus" => {
             let mut data = std::fs::read(path)?;
             let applied = opus::apply(&mut data, gain)?;
             write_atomic(path, &data)?;
             Ok(applied)
-        },
-        ext => Err(anyhow!("Changing volume of {ext} files is not supported"))
+        }
+        ext => Err(anyhow!("Changing volume of {ext} files is not supported")),
     }
 }
 
 fn extension(path: &Path) -> String {
-    path.extension().map(|e| e.to_string_lossy().to_lowercase()).unwrap_or_default()
+    path.extension()
+        .map(|e| e.to_string_lossy().to_lowercase())
+        .unwrap_or_default()
 }
 
 /// Write into temp file next to the original, then rename, so the original is never half written
 fn write_atomic(path: &Path, data: &[u8]) -> Result<(), Error> {
     let mut tmp = PathBuf::from(path);
-    tmp.set_file_name(format!(".{}.onetagger-tmp", path.file_name().unwrap_or_default().to_string_lossy()));
+    tmp.set_file_name(format!(
+        ".{}.onetagger-tmp",
+        path.file_name().unwrap_or_default().to_string_lossy()
+    ));
     {
         let mut file = File::create(&tmp)?;
         file.write_all(data)?;
@@ -128,7 +136,12 @@ pub(crate) mod mp3 {
                 true => 144000 * BITRATES_V1[bitrate] as usize / sample_rate + padding,
                 false => 72000 * BITRATES_V2[bitrate] as usize / sample_rate + padding,
             };
-            Some(Header { mpeg1, crc: b[1] & 1 == 0, mono: b[3] >> 6 == 3, length })
+            Some(Header {
+                mpeg1,
+                crc: b[1] & 1 == 0,
+                mono: b[3] >> 6 == 3,
+                length,
+            })
         }
 
         fn side_info_len(&self) -> usize {
@@ -149,7 +162,9 @@ pub(crate) mod mp3 {
                 // main_data_begin(8) + private bits, 63 bits per granule
                 false => (if self.mono { 9 } else { 10 }, 1, 63),
             };
-            (0..granules * channels).map(|i| (base + i * size, base + i * size + 21)).collect()
+            (0..granules * channels)
+                .map(|i| (base + i * size, base + i * size + 21))
+                .collect()
         }
     }
 
@@ -203,7 +218,10 @@ pub(crate) mod mp3 {
         let next = pos + header.length;
         if next + 4 <= data.len() && Header::parse(&data[next..]).is_none() {
             // Last frame can be followed by tags
-            if !(data[next..].starts_with(b"TAG") || data[next..].starts_with(b"APETAGEX") || data[next..].starts_with(b"LYRICS")) {
+            if !(data[next..].starts_with(b"TAG")
+                || data[next..].starts_with(b"APETAGEX")
+                || data[next..].starts_with(b"LYRICS"))
+            {
                 return None;
             }
         }
@@ -225,7 +243,11 @@ pub(crate) mod mp3 {
                 continue;
             }
             // Trailing tags
-            if count > 0 && (data[pos..].starts_with(b"TAG") || data[pos..].starts_with(b"APETAGEX") || data[pos..].starts_with(b"LYRICS")) {
+            if count > 0
+                && (data[pos..].starts_with(b"TAG")
+                    || data[pos..].starts_with(b"APETAGEX")
+                    || data[pos..].starts_with(b"LYRICS"))
+            {
                 break;
             }
             // Junk, resync
@@ -253,7 +275,12 @@ pub(crate) mod mp3 {
         // A few near silent granules (eg. global gain 0 in the last frame) may saturate, at most 0.1%
         let total: usize = histogram.iter().sum();
         let saturating = |steps: i32| -> usize {
-            histogram.iter().enumerate().filter(|(g, _)| *g as i32 + steps < 0 || *g as i32 + steps > 255).map(|(_, c)| c).sum()
+            histogram
+                .iter()
+                .enumerate()
+                .filter(|(g, _)| *g as i32 + steps < 0 || *g as i32 + steps > 255)
+                .map(|(_, c)| c)
+                .sum()
         };
         let mut steps = steps;
         while steps != 0 && saturating(steps) * 1000 > total {
@@ -265,7 +292,9 @@ pub(crate) mod mp3 {
 
         // Positions first, the closure can't borrow data mutably
         let mut positions = vec![];
-        frames(data, |pos, header| positions.push((pos, header.crc, header.side_info_len(), header.granules())))?;
+        frames(data, |pos, header| {
+            positions.push((pos, header.crc, header.side_info_len(), header.granules()))
+        })?;
         for (pos, crc, side_len, granules) in positions {
             let side = pos + 4 + if crc { 2 } else { 0 };
             // Skip frames without audio (Xing / LAME Info frame has its own CRC over side info)
@@ -277,7 +306,12 @@ pub(crate) mod mp3 {
                 set_bits(&mut data[side..], gain, 8, (g + steps).clamp(0, 255) as u32);
             }
             if crc {
-                let crc = crc16(data[pos + 2..pos + 4].iter().chain(data[side..side + side_len].iter()).copied());
+                let crc = crc16(
+                    data[pos + 2..pos + 4]
+                        .iter()
+                        .chain(data[side..side + side_len].iter())
+                        .copied(),
+                );
                 data[pos + 4..pos + 6].copy_from_slice(&crc.to_be_bytes());
             }
         }
@@ -294,7 +328,8 @@ pub(crate) mod mp3 {
                     out.push(get_bits(&data[side..], gain, 8));
                 }
             }
-        }).unwrap();
+        })
+        .unwrap();
         out
     }
 }
@@ -317,16 +352,36 @@ pub(crate) mod pcm {
         let bytes = (format.bits as usize + 7) / 8;
         if format.float {
             match bytes {
-                4 => for c in data.chunks_exact_mut(4) {
-                    let v = if format.little_endian { f32::from_le_bytes(c.try_into()?) } else { f32::from_be_bytes(c.try_into()?) };
-                    let v = (v as f64 * f) as f32;
-                    c.copy_from_slice(&if format.little_endian { v.to_le_bytes() } else { v.to_be_bytes() });
-                },
-                8 => for c in data.chunks_exact_mut(8) {
-                    let v = if format.little_endian { f64::from_le_bytes(c.try_into()?) } else { f64::from_be_bytes(c.try_into()?) };
-                    let v = v * f;
-                    c.copy_from_slice(&if format.little_endian { v.to_le_bytes() } else { v.to_be_bytes() });
-                },
+                4 => {
+                    for c in data.chunks_exact_mut(4) {
+                        let v = if format.little_endian {
+                            f32::from_le_bytes(c.try_into()?)
+                        } else {
+                            f32::from_be_bytes(c.try_into()?)
+                        };
+                        let v = (v as f64 * f) as f32;
+                        c.copy_from_slice(&if format.little_endian {
+                            v.to_le_bytes()
+                        } else {
+                            v.to_be_bytes()
+                        });
+                    }
+                }
+                8 => {
+                    for c in data.chunks_exact_mut(8) {
+                        let v = if format.little_endian {
+                            f64::from_le_bytes(c.try_into()?)
+                        } else {
+                            f64::from_be_bytes(c.try_into()?)
+                        };
+                        let v = v * f;
+                        c.copy_from_slice(&if format.little_endian {
+                            v.to_le_bytes()
+                        } else {
+                            v.to_be_bytes()
+                        });
+                    }
+                }
                 _ => return Err(anyhow!("Unsupported float sample size: {} bits", format.bits)),
             }
             return Ok(());
@@ -355,7 +410,11 @@ pub(crate) mod pcm {
             }
             for i in 0..bytes {
                 let b = ((v >> (8 * i)) & 0xFF) as u8;
-                if format.little_endian { c[i] = b } else { c[bytes - 1 - i] = b }
+                if format.little_endian {
+                    c[i] = b
+                } else {
+                    c[bytes - 1 - i] = b
+                }
             }
         }
         Ok(())
@@ -368,7 +427,11 @@ pub(crate) mod pcm {
         while pos + 8 <= data.len() {
             let id: [u8; 4] = data[pos..pos + 4].try_into().unwrap();
             let size: [u8; 4] = data[pos + 4..pos + 8].try_into().unwrap();
-            let size = if big_endian { u32::from_be_bytes(size) } else { u32::from_le_bytes(size) } as usize;
+            let size = if big_endian {
+                u32::from_be_bytes(size)
+            } else {
+                u32::from_le_bytes(size)
+            } as usize;
             let len = size.min(data.len() - pos - 8);
             out.push((id, pos + 8, len));
             pos += 8 + size + (size & 1);
@@ -381,7 +444,11 @@ pub(crate) mod pcm {
             return Err(anyhow!("Not a WAV file"));
         }
         let chunks = chunks(data, 12, false);
-        let (_, fmt, fmt_len) = chunks.iter().find(|c| &c.0 == b"fmt ").copied().ok_or(anyhow!("Missing fmt chunk"))?;
+        let (_, fmt, fmt_len) = chunks
+            .iter()
+            .find(|c| &c.0 == b"fmt ")
+            .copied()
+            .ok_or(anyhow!("Missing fmt chunk"))?;
         if fmt_len < 16 {
             return Err(anyhow!("Invalid fmt chunk"));
         }
@@ -396,8 +463,21 @@ pub(crate) mod pcm {
             3 => true,
             t => return Err(anyhow!("Unsupported WAV format: {t}")),
         };
-        let (_, start, len) = chunks.iter().find(|c| &c.0 == b"data").copied().ok_or(anyhow!("Missing data chunk"))?;
-        scale(&mut data[start..start + len], &Format { bits, float, little_endian: true, unsigned8: true }, gain)
+        let (_, start, len) = chunks
+            .iter()
+            .find(|c| &c.0 == b"data")
+            .copied()
+            .ok_or(anyhow!("Missing data chunk"))?;
+        scale(
+            &mut data[start..start + len],
+            &Format {
+                bits,
+                float,
+                little_endian: true,
+                unsigned8: true,
+            },
+            gain,
+        )
     }
 
     pub fn apply_aiff(data: &mut [u8], gain: f64) -> Result<(), Error> {
@@ -406,7 +486,11 @@ pub(crate) mod pcm {
         }
         let aifc = &data[8..12] == b"AIFC";
         let chunks = chunks(data, 12, true);
-        let (_, comm, comm_len) = chunks.iter().find(|c| &c.0 == b"COMM").copied().ok_or(anyhow!("Missing COMM chunk"))?;
+        let (_, comm, comm_len) = chunks
+            .iter()
+            .find(|c| &c.0 == b"COMM")
+            .copied()
+            .ok_or(anyhow!("Missing COMM chunk"))?;
         if comm_len < 18 {
             return Err(anyhow!("Invalid COMM chunk"));
         }
@@ -420,14 +504,27 @@ pub(crate) mod pcm {
             },
             false => (false, false),
         };
-        let (_, ssnd, ssnd_len) = chunks.iter().find(|c| &c.0 == b"SSND").copied().ok_or(anyhow!("Missing SSND chunk"))?;
+        let (_, ssnd, ssnd_len) = chunks
+            .iter()
+            .find(|c| &c.0 == b"SSND")
+            .copied()
+            .ok_or(anyhow!("Missing SSND chunk"))?;
         let offset = u32::from_be_bytes(data[ssnd..ssnd + 4].try_into()?) as usize;
         let start = ssnd + 8 + offset;
         let end = ssnd + ssnd_len;
         if start > end {
             return Err(anyhow!("Invalid SSND chunk"));
         }
-        scale(&mut data[start..end], &Format { bits, float, little_endian, unsigned8: false }, gain)
+        scale(
+            &mut data[start..end],
+            &Format {
+                bits,
+                float,
+                little_endian,
+                unsigned8: false,
+            },
+            gain,
+        )
     }
 }
 
@@ -478,18 +575,36 @@ pub(crate) mod flac {
             samples.push(((s? as f64) * f).round().clamp(min as f64, max as f64) as i32);
         }
 
-        let config = flacenc::config::Encoder::default().into_verified().map_err(|e| anyhow!("FLAC encoder config: {:?}", e.1))?;
-        let source = flacenc::source::MemSource::from_samples(&samples, info.channels as usize, bits as usize, info.sample_rate as usize);
-        let stream = flacenc::encode_with_fixed_block_size(&config, source, config.block_size).map_err(|e| anyhow!("FLAC encoding failed: {e:?}"))?;
+        let config = flacenc::config::Encoder::default()
+            .into_verified()
+            .map_err(|e| anyhow!("FLAC encoder config: {:?}", e.1))?;
+        let source = flacenc::source::MemSource::from_samples(
+            &samples,
+            info.channels as usize,
+            bits as usize,
+            info.sample_rate as usize,
+        );
+        let stream = flacenc::encode_with_fixed_block_size(&config, source, config.block_size)
+            .map_err(|e| anyhow!("FLAC encoding failed: {e:?}"))?;
         let mut sink = flacenc::bitsink::ByteSink::new();
-        stream.write(&mut sink).map_err(|e| anyhow!("FLAC encoding failed: {e:?}"))?;
+        stream
+            .write(&mut sink)
+            .map_err(|e| anyhow!("FLAC encoding failed: {e:?}"))?;
         let encoded = sink.as_slice();
 
         // New STREAMINFO + frames, original metadata (tags, pictures...) except STREAMINFO and SEEKTABLE (offsets changed)
         let (new_blocks, frames_start) = metadata_blocks(encoded)?;
-        let streaminfo = new_blocks.iter().find(|b| b.0 == 0).ok_or(anyhow!("Encoder didn't write STREAMINFO"))?.1;
+        let streaminfo = new_blocks
+            .iter()
+            .find(|b| b.0 == 0)
+            .ok_or(anyhow!("Encoder didn't write STREAMINFO"))?
+            .1;
         let (old_blocks, _) = metadata_blocks(&original)?;
-        let keep: Vec<&[u8]> = old_blocks.iter().filter(|b| b.0 != 0 && b.0 != 3).map(|b| b.1).collect();
+        let keep: Vec<&[u8]> = old_blocks
+            .iter()
+            .filter(|b| b.0 != 0 && b.0 != 3)
+            .map(|b| b.1)
+            .collect();
 
         let mut out = Vec::with_capacity(original.len());
         out.extend_from_slice(b"fLaC");
@@ -516,7 +631,11 @@ pub(crate) mod opus {
         for byte in data {
             crc ^= (*byte as u32) << 24;
             for _ in 0..8 {
-                crc = if crc & 0x8000_0000 != 0 { (crc << 1) ^ 0x04C1_1DB7 } else { crc << 1 };
+                crc = if crc & 0x8000_0000 != 0 {
+                    (crc << 1) ^ 0x04C1_1DB7
+                } else {
+                    crc << 1
+                };
             }
         }
         crc
@@ -561,16 +680,23 @@ mod tests {
     /// 1 kHz stereo sine samples at dBFS
     fn sine(dbfs: f64, seconds: u32, bits: u32) -> Vec<i32> {
         let amp = 10f64.powf(dbfs / 20.0) * ((1i64 << (bits - 1)) - 1) as f64;
-        (0..48000 * seconds).flat_map(|n| {
-            let s = (amp * (2.0 * std::f64::consts::PI * 1000.0 * n as f64 / 48000.0).sin()).round() as i32;
-            [s, s]
-        }).collect()
+        (0..48000 * seconds)
+            .flat_map(|n| {
+                let s = (amp * (2.0 * std::f64::consts::PI * 1000.0 * n as f64 / 48000.0).sin()).round() as i32;
+                [s, s]
+            })
+            .collect()
     }
 
     #[test]
     fn wav_gain() {
         let path = temp("gain.wav");
-        let spec = hound::WavSpec { channels: 2, sample_rate: 48000, bits_per_sample: 24, sample_format: hound::SampleFormat::Int };
+        let spec = hound::WavSpec {
+            channels: 2,
+            sample_rate: 48000,
+            bits_per_sample: 24,
+            sample_format: hound::SampleFormat::Int,
+        };
         let mut writer = hound::WavWriter::create(&path, spec).unwrap();
         for s in sine(-20.0, 5, 24) {
             writer.write_sample(s).unwrap();
@@ -600,7 +726,8 @@ mod tests {
         assert_eq!(reader.streaminfo().samples, Some(48000 * 5));
         let decoded: Vec<i32> = reader.samples().map(|s| s.unwrap()).collect();
         assert_eq!(decoded.len(), samples.len());
-        let ratio = decoded.iter().map(|s| s.abs()).max().unwrap() as f64 / samples.iter().map(|s| s.abs()).max().unwrap() as f64;
+        let ratio = decoded.iter().map(|s| s.abs()).max().unwrap() as f64
+            / samples.iter().map(|s| s.abs()).max().unwrap() as f64;
         assert!((20.0 * ratio.log10() - 6.0).abs() < 0.01, "ratio {ratio}");
         let tag = waxlab_tag::Tag::load_file(&path, false).unwrap();
         assert_eq!(tag.tag().get_raw("REPLAYGAIN_TRACK_GAIN").unwrap(), vec!["+1.00 dB"]);
@@ -618,7 +745,32 @@ mod tests {
         let mut head = b"OpusHead".to_vec();
         head.extend_from_slice(&[1, 2, 0x38, 0x01, 0x80, 0xBB, 0, 0, 0x00, 0x01, 0]);
         let mut page = b"OggS".to_vec();
-        page.extend_from_slice(&[0, 2, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, head.len() as u8]);
+        page.extend_from_slice(&[
+            0,
+            2,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            1,
+            head.len() as u8,
+        ]);
         page.extend_from_slice(&head);
         // Existing gain +1 dB (0x0100), add -3.5 dB
         assert_eq!(opus::apply(&mut page, -3.5).unwrap(), -3.5);

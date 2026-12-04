@@ -1,10 +1,10 @@
-use std::time::Duration;
 use anyhow::Error;
 use lofty::file::AudioFile;
-use std::path::{PathBuf, Path};
-use std::io::BufReader;
+use rodio::{Decoder, Source};
 use std::fs::File;
-use rodio::{Source, Decoder};
+use std::io::BufReader;
+use std::path::{Path, PathBuf};
+use std::time::Duration;
 
 use crate::AudioSource;
 
@@ -19,14 +19,12 @@ impl OGGSource {
         let opts = lofty::config::ParseOptions::new()
             .read_tags(false)
             .parsing_mode(lofty::config::ParsingMode::Relaxed);
-        let file = lofty::probe::Probe::open(&path)?
-            .options(opts)
-            .read()?;
+        let file = lofty::probe::Probe::open(&path)?.options(opts).read()?;
         let duration = file.properties().duration();
 
         Ok(OGGSource {
             duration,
-            path: path.as_ref().into()
+            path: path.as_ref().into(),
         })
     }
 }
@@ -41,4 +39,3 @@ impl AudioSource for OGGSource {
         Ok(Box::new(Decoder::new_vorbis(BufReader::new(File::open(&self.path)?))?))
     }
 }
-

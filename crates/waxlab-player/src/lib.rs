@@ -1,23 +1,25 @@
-#[macro_use] extern crate log;
-#[macro_use] extern crate anyhow;
+#[macro_use]
+extern crate log;
+#[macro_use]
+extern crate anyhow;
 
 use anyhow::Error;
+use hound::{SampleFormat, WavSpec, WavWriter};
+use rodio::{Sink, Source};
 use std::io::Cursor;
 use std::path::Path;
-use std::sync::mpsc::{Sender, Receiver, channel, RecvTimeoutError};
+use std::sync::mpsc::{channel, Receiver, RecvTimeoutError, Sender};
 use std::thread;
 use std::time::{Duration, Instant, SystemTime};
-use hound::{WavSpec, SampleFormat, WavWriter};
-use rodio::{Sink, Source};
 
+pub mod aiff;
+pub mod alac;
+pub mod ffmpeg;
+pub mod flac;
 pub mod mp3;
 pub mod mp4;
-pub mod wav;
 pub mod ogg;
-pub mod alac;
-pub mod flac;
-pub mod aiff;
-pub mod ffmpeg;
+pub mod wav;
 
 pub use ffmpeg::find_ffmpeg;
 
@@ -128,7 +130,8 @@ impl AudioPlayer {
                             PlayerAction::Pause => {
                                 if is_playing {
                                     if let Some(started) = play_started_at.take() {
-                                        accumulated_ms = accumulated_ms.saturating_add(started.elapsed().as_millis() as u64);
+                                        accumulated_ms =
+                                            accumulated_ms.saturating_add(started.elapsed().as_millis() as u64);
                                     }
                                     is_playing = false;
                                 }
@@ -231,7 +234,7 @@ impl AudioPlayer {
 
         AudioPlayer {
             tx: tx_main,
-            rx: rx_main
+            rx: rx_main,
         }
     }
 
@@ -279,7 +282,10 @@ pub struct AudioSources {}
 impl AudioSources {
     pub fn from_path(path: impl AsRef<Path>) -> Result<Box<dyn AudioSource + Send + 'static>, Error> {
         let path = path.as_ref();
-        let p = path.extension().ok_or(anyhow!("Missing extension"))?.to_ascii_lowercase();
+        let p = path
+            .extension()
+            .ok_or(anyhow!("Missing extension"))?
+            .to_ascii_lowercase();
         // Opus / Speex: the native OGG decoder is Vorbis only
         if p == "opus" || p == "spx" {
             return Ok(Box::new(ffmpeg::FfmpegSource::new(path)?));
@@ -293,8 +299,19 @@ impl AudioSources {
                     .map(|f| Box::new(f) as Box<dyn AudioSource + Send + 'static>)
                     .map_err(|fe| anyhow!("{e} (ffmpeg fallback: {fe})")),
             },
-            Err(e) if p != "mp3" && p != "flac" && p != "wav" && p != "aif" && p != "aiff"
-                && p != "m4a" && p != "mp4" && p != "ogg" && p != "oga" => Err(e),
+            Err(e)
+                if p != "mp3"
+                    && p != "flac"
+                    && p != "wav"
+                    && p != "aif"
+                    && p != "aiff"
+                    && p != "m4a"
+                    && p != "mp4"
+                    && p != "ogg"
+                    && p != "oga" =>
+            {
+                Err(e)
+            }
             Err(e) => ffmpeg::FfmpegSource::new(path)
                 .map(|f| Box::new(f) as Box<dyn AudioSource + Send + 'static>)
                 .map_err(|fe| anyhow!("{e} (ffmpeg fallback: {fe})")),
@@ -394,7 +411,7 @@ pub trait AudioSource {
             channels: source.channels(),
             sample_rate: source.sample_rate(),
             bits_per_sample: 16,
-            sample_format: SampleFormat::Int
+            sample_format: SampleFormat::Int,
         };
         // Generate wav
         let mut buf = vec![];

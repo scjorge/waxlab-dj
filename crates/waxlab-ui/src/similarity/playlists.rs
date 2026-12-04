@@ -1,9 +1,9 @@
-use std::collections::{HashMap, HashSet};
-use std::fs;
-use std::path::{Path, PathBuf};
 use anyhow::{anyhow, Error};
 use rusqlite::{params, types::Value, OptionalExtension};
 use serde::{Deserialize, Serialize};
+use std::collections::{HashMap, HashSet};
+use std::fs;
+use std::path::{Path, PathBuf};
 use uuid::Uuid;
 use waxlab_tag::{Field, Tag};
 
@@ -146,11 +146,7 @@ pub fn list_nodes_db(db: &SimilarityDb) -> Result<Vec<PlaylistNode>, Error> {
             smart_rules_json: r.get(7)?,
             smart_limit: r.get(8)?,
             smart_sort: r.get(9)?,
-            item_count: if kind == "playlist" {
-                Some(cnt as usize)
-            } else {
-                None
-            },
+            item_count: if kind == "playlist" { Some(cnt as usize) } else { None },
             created_at: r.get(10)?,
             updated_at: r.get(11)?,
         })
@@ -180,11 +176,7 @@ pub fn get_node_db(db: &SimilarityDb, node_id: &str) -> Result<PlaylistNode, Err
                     smart_rules_json: r.get(7)?,
                     smart_limit: r.get(8)?,
                     smart_sort: r.get(9)?,
-                    item_count: if kind == "playlist" {
-                        Some(cnt as usize)
-                    } else {
-                        None
-                    },
+                    item_count: if kind == "playlist" { Some(cnt as usize) } else { None },
                     created_at: r.get(10)?,
                     updated_at: r.get(11)?,
                 })
@@ -351,10 +343,8 @@ pub fn update_node_db(
 }
 
 pub fn delete_node_db(db: &mut SimilarityDb, node_id: &str) -> Result<(), Error> {
-    db.conn.execute(
-        "DELETE FROM playlist_nodes WHERE node_id = ?1",
-        params![node_id],
-    )?;
+    db.conn
+        .execute("DELETE FROM playlist_nodes WHERE node_id = ?1", params![node_id])?;
     Ok(())
 }
 
@@ -435,7 +425,10 @@ fn build_smart_where(cfg: &SmartRulesConfig) -> (String, Vec<Value>) {
             match (op.as_str(), n1, n2) {
                 ("equals", Some(a), _) => {
                     params_vec.push(Value::Real(a));
-                    clauses.push(format!("({col} IS NOT NULL AND ABS({col} - ?{}) < 0.05)", params_vec.len()));
+                    clauses.push(format!(
+                        "({col} IS NOT NULL AND ABS({col} - ?{}) < 0.05)",
+                        params_vec.len()
+                    ));
                 }
                 ("gt", Some(a), _) => {
                     params_vec.push(Value::Real(a));
@@ -467,7 +460,8 @@ fn build_smart_where(cfg: &SmartRulesConfig) -> (String, Vec<Value>) {
         }
 
         if field == "analyzed" {
-            let exists_sql = "EXISTS (SELECT 1 FROM audio_analyses aa WHERE aa.track_id = t.track_id AND aa.status = 'completed')";
+            let exists_sql =
+                "EXISTS (SELECT 1 FROM audio_analyses aa WHERE aa.track_id = t.track_id AND aa.status = 'completed')";
             if op == "is_false" || val == "false" {
                 clauses.push(format!("NOT {exists_sql}"));
             } else {
@@ -479,11 +473,7 @@ fn build_smart_where(cfg: &SmartRulesConfig) -> (String, Vec<Value>) {
     if clauses.is_empty() {
         return ("1 = 1".to_string(), params_vec);
     }
-    let joiner = if cfg.match_mode == "any" {
-        " OR "
-    } else {
-        " AND "
-    };
+    let joiner = if cfg.match_mode == "any" { " OR " } else { " AND " };
     (format!("({})", clauses.join(joiner)), params_vec)
 }
 
@@ -538,7 +528,10 @@ pub fn get_tracks_db(db: &SimilarityDb, node_id: &str) -> Result<Vec<PlaylistTra
                 bpm: r.get(11)?,
                 key: r.get(12)?,
                 energy: r.get(13)?,
-                rating: r.get::<_, Option<i64>>(17)?.filter(|&v| v > 0).map(|v| v.min(255) as u8),
+                rating: r
+                    .get::<_, Option<i64>>(17)?
+                    .filter(|&v| v > 0)
+                    .map(|v| v.min(255) as u8),
                 mood: r.get(18)?,
                 comments: r.get(19)?,
                 duration_sec: r.get(14)?,
@@ -610,7 +603,10 @@ pub fn get_tracks_db(db: &SimilarityDb, node_id: &str) -> Result<Vec<PlaylistTra
             bpm: r.get(8)?,
             key: r.get(9)?,
             energy: r.get(10)?,
-            rating: r.get::<_, Option<i64>>(14)?.filter(|&v| v > 0).map(|v| v.min(255) as u8),
+            rating: r
+                .get::<_, Option<i64>>(14)?
+                .filter(|&v| v > 0)
+                .map(|v| v.min(255) as u8),
             mood: r.get(15)?,
             comments: r.get(16)?,
             duration_sec: r.get(11)?,
@@ -631,12 +627,13 @@ pub fn get_tracks_db(db: &SimilarityDb, node_id: &str) -> Result<Vec<PlaylistTra
         .collect();
 
     let mut custom_order: HashMap<String, i64> = HashMap::new();
-    if let Ok(mut ord_stmt) = db.conn.prepare(
-        "SELECT track_id, position FROM smart_playlist_order WHERE playlist_id = ?1",
-    ) {
-        if let Ok(ord_rows) = ord_stmt.query_map(params![node_id], |r| {
-            Ok((r.get::<_, String>(0)?, r.get::<_, i64>(1)?))
-        }) {
+    if let Ok(mut ord_stmt) = db
+        .conn
+        .prepare("SELECT track_id, position FROM smart_playlist_order WHERE playlist_id = ?1")
+    {
+        if let Ok(ord_rows) =
+            ord_stmt.query_map(params![node_id], |r| Ok((r.get::<_, String>(0)?, r.get::<_, i64>(1)?)))
+        {
             for (tid, pos) in ord_rows.flatten() {
                 custom_order.insert(tid, pos);
             }
@@ -653,11 +650,7 @@ pub fn get_tracks_db(db: &SimilarityDb, node_id: &str) -> Result<Vec<PlaylistTra
 }
 
 /// All-or-nothing: one transaction (fast for big drops, and a crash never leaves half a drop)
-pub fn add_tracks_db(
-    db: &mut SimilarityDb,
-    playlist_id: &str,
-    paths: &[PathBuf],
-) -> Result<usize, Error> {
+pub fn add_tracks_db(db: &mut SimilarityDb, playlist_id: &str, paths: &[PathBuf]) -> Result<usize, Error> {
     db.conn.execute_batch("BEGIN IMMEDIATE")?;
     match add_tracks_inner(db, playlist_id, paths) {
         Ok(n) => {
@@ -671,11 +664,7 @@ pub fn add_tracks_db(
     }
 }
 
-fn add_tracks_inner(
-    db: &mut SimilarityDb,
-    playlist_id: &str,
-    paths: &[PathBuf],
-) -> Result<usize, Error> {
+fn add_tracks_inner(db: &mut SimilarityDb, playlist_id: &str, paths: &[PathBuf]) -> Result<usize, Error> {
     let node = get_node_db(db, playlist_id)?;
     if node.kind != "playlist" {
         return Err(anyhow!("Tracks can only be added to manual playlists"));
@@ -720,11 +709,7 @@ fn add_tracks_inner(
             (String::new(), m.artist, m.title, m.bpm, m.key, m.duration_sec)
         };
 
-        let filename = path
-            .file_name()
-            .and_then(|s| s.to_str())
-            .unwrap_or("")
-            .to_string();
+        let filename = path.file_name().and_then(|s| s.to_str()).unwrap_or("").to_string();
         let item_id = Uuid::new_v4().to_string();
         db.conn.execute(
             "INSERT INTO playlist_items (item_id, playlist_id, position, track_id, root_id, rel_path, filename, artist, title, bpm, key_str, duration_sec, added_at, external_refs_json)
@@ -758,11 +743,7 @@ fn add_tracks_inner(
     Ok(added)
 }
 
-pub fn remove_items_db(
-    db: &mut SimilarityDb,
-    playlist_id: &str,
-    item_ids: &[String],
-) -> Result<usize, Error> {
+pub fn remove_items_db(db: &mut SimilarityDb, playlist_id: &str, item_ids: &[String]) -> Result<usize, Error> {
     if item_ids.is_empty() {
         return Ok(0);
     }
@@ -797,11 +778,7 @@ pub fn remove_items_db(
     Ok(removed)
 }
 
-pub fn reorder_items_db(
-    db: &mut SimilarityDb,
-    playlist_id: &str,
-    ordered_item_ids: &[String],
-) -> Result<(), Error> {
+pub fn reorder_items_db(db: &mut SimilarityDb, playlist_id: &str, ordered_item_ids: &[String]) -> Result<(), Error> {
     let node = get_node_db(db, playlist_id)?;
     let tx = db.conn.transaction()?;
     if node.kind == "smart" {
@@ -831,11 +808,7 @@ pub fn reorder_items_db(
     Ok(())
 }
 
-pub fn duplicate_items_db(
-    db: &mut SimilarityDb,
-    playlist_id: &str,
-    item_ids: &[String],
-) -> Result<Vec<String>, Error> {
+pub fn duplicate_items_db(db: &mut SimilarityDb, playlist_id: &str, item_ids: &[String]) -> Result<Vec<String>, Error> {
     let node = get_node_db(db, playlist_id)?;
     if node.kind != "playlist" {
         return Err(anyhow!("Tracks can only be duplicated inside manual playlists"));
@@ -985,7 +958,18 @@ pub fn create_node(
     smart_limit: Option<i64>,
     smart_sort: &str,
 ) -> Result<PlaylistNode, Error> {
-    with_db(|db| create_node_db(db, parent_id, kind, name, color, smart_rules_json, smart_limit, smart_sort))
+    with_db(|db| {
+        create_node_db(
+            db,
+            parent_id,
+            kind,
+            name,
+            color,
+            smart_rules_json,
+            smart_limit,
+            smart_sort,
+        )
+    })
 }
 
 pub fn update_node(
@@ -997,7 +981,18 @@ pub fn update_node(
     smart_limit: Option<Option<i64>>,
     smart_sort: Option<String>,
 ) -> Result<PlaylistNode, Error> {
-    with_db(|db| update_node_db(db, node_id, name, parent_id, color, smart_rules_json, smart_limit, smart_sort))
+    with_db(|db| {
+        update_node_db(
+            db,
+            node_id,
+            name,
+            parent_id,
+            color,
+            smart_rules_json,
+            smart_limit,
+            smart_sort,
+        )
+    })
 }
 
 pub fn delete_node(node_id: &str) -> Result<(), Error> {
@@ -1226,11 +1221,23 @@ mod tests {
             key: Some("7A".into()),
             duration_sec: 420.0,
         };
-        db.resolve_identity(&f1, 3, 1, "h1", "fh1", "dh1", "", &m1, 0.7, spec).unwrap();
-        db.resolve_identity(&f2, 3, 1, "h2", "fh2", "dh2", "", &m2, 0.8, spec).unwrap();
+        db.resolve_identity(&f1, 3, 1, "h1", "fh1", "dh1", "", &m1, 0.7, spec)
+            .unwrap();
+        db.resolve_identity(&f2, 3, 1, "h2", "fh2", "dh2", "", &m2, 0.8, spec)
+            .unwrap();
 
         let folder = create_node_db(&mut db, None, "folder", "Club Sets", "#00d2bf", "", None, "").unwrap();
-        let pl = create_node_db(&mut db, Some(folder.node_id.clone()), "playlist", "Warmup", "", "", None, "").unwrap();
+        let pl = create_node_db(
+            &mut db,
+            Some(folder.node_id.clone()),
+            "playlist",
+            "Warmup",
+            "",
+            "",
+            None,
+            "",
+        )
+        .unwrap();
         let added = add_tracks_db(&mut db, &pl.node_id, &[f1.clone(), f2.clone()]).unwrap();
         assert_eq!(added, 2);
 
@@ -1239,7 +1246,12 @@ mod tests {
         assert_eq!(items[0].artist, "Kaytranada");
 
         // Reorder
-        reorder_items_db(&mut db, &pl.node_id, &[items[1].item_id.clone(), items[0].item_id.clone()]).unwrap();
+        reorder_items_db(
+            &mut db,
+            &pl.node_id,
+            &[items[1].item_id.clone(), items[0].item_id.clone()],
+        )
+        .unwrap();
         let reordered = get_tracks_db(&db, &pl.node_id).unwrap();
         assert_eq!(reordered[0].artist, "Daft Punk");
 
@@ -1286,21 +1298,33 @@ mod tests {
             duration_sec: 200.0,
             ..Default::default()
         };
-        db.resolve_identity(&f1, 3, 1, "h1", "fh1", "dh1", "", &m1, 0.7, spec).unwrap();
+        db.resolve_identity(&f1, 3, 1, "h1", "fh1", "dh1", "", &m1, 0.7, spec)
+            .unwrap();
         let pl = create_node_db(&mut db, None, "playlist", "Set", "", "", None, "").unwrap();
         add_tracks_db(&mut db, &pl.node_id, &[f1.clone(), outside.clone()]).unwrap();
 
         // Library row is the source of truth for rating/mood (no file read under the DB lock)
         let tid = db.find_track_id_by_path(&f1).unwrap();
-        db.conn.execute("UPDATE tracks SET rating = 4, mood = 'Dark' WHERE track_id = ?1", params![tid]).unwrap();
+        db.conn
+            .execute(
+                "UPDATE tracks SET rating = 4, mood = 'Dark' WHERE track_id = ?1",
+                params![tid],
+            )
+            .unwrap();
         let items = get_tracks_db(&db, &pl.node_id).unwrap();
         assert_eq!(items[0].rating, Some(4));
         assert_eq!(items[0].mood, "Dark");
         assert!(!items[0].needs_file_tags);
-        assert!(items[1].needs_file_tags, "file outside the library must be read from disk");
+        assert!(
+            items[1].needs_file_tags,
+            "file outside the library must be read from disk"
+        );
 
         // External tag change picked up by the scanner refreshes library + playlist copy
-        let mut scanned = crate::similarity::db::ScannedTrackInput { path: f1.clone(), ..Default::default() };
+        let mut scanned = crate::similarity::db::ScannedTrackInput {
+            path: f1.clone(),
+            ..Default::default()
+        };
         scanned.artist = "New Artist".into();
         scanned.title = "Song".into();
         scanned.rating = 5;
@@ -1308,21 +1332,33 @@ mod tests {
         let items = get_tracks_db(&db, &pl.node_id).unwrap();
         assert_eq!(items[0].artist, "New Artist");
         assert_eq!(items[0].rating, Some(5));
-        let copy: String = db.conn.query_row(
-            "SELECT artist FROM playlist_items WHERE track_id = ?1", params![tid], |r| r.get(0)).unwrap();
+        let copy: String = db
+            .conn
+            .query_row(
+                "SELECT artist FROM playlist_items WHERE track_id = ?1",
+                params![tid],
+                |r| r.get(0),
+            )
+            .unwrap();
         assert_eq!(copy, "New Artist");
 
         // Rename a single file, then move the whole folder: playlist entries follow both
         let f1_renamed = dir.join("a (edit).mp3");
         fs::rename(&f1, &f1_renamed).unwrap();
-        db.sync_paths_moved(&[(f1.to_string_lossy().to_string(), f1_renamed.to_string_lossy().to_string())]);
+        db.sync_paths_moved(&[(
+            f1.to_string_lossy().to_string(),
+            f1_renamed.to_string_lossy().to_string(),
+        )]);
         let items = get_tracks_db(&db, &pl.node_id).unwrap();
         assert_eq!(items[0].path, f1_renamed.to_string_lossy());
         assert!(items[0].available);
 
         let moved_dir = tmp.join("Moved Crate");
         fs::rename(&dir, &moved_dir).unwrap();
-        db.sync_paths_moved(&[(dir.to_string_lossy().to_string(), moved_dir.to_string_lossy().to_string())]);
+        db.sync_paths_moved(&[(
+            dir.to_string_lossy().to_string(),
+            moved_dir.to_string_lossy().to_string(),
+        )]);
         let items = get_tracks_db(&db, &pl.node_id).unwrap();
         assert!(items.iter().all(|i| i.available), "{items:?}");
         assert_eq!(items[0].path, moved_dir.join("a (edit).mp3").to_string_lossy());

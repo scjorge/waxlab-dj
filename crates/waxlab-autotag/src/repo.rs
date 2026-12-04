@@ -1,11 +1,11 @@
+use anyhow::Error;
+use serde_json::Value;
+#[cfg(feature = "custom-platforms")]
+use std::fs::File;
 #[cfg(feature = "custom-platforms")]
 use std::io::BufWriter;
 #[cfg(feature = "custom-platforms")]
-use std::fs::File;
-use anyhow::Error;
-#[cfg(feature = "custom-platforms")]
 use waxlab_shared::Settings;
-use serde_json::Value;
 
 const MANIFEST_URL: &str = "https://raw.githubusercontent.com/Marekkon5/onetagger-platforms/master/platforms.json";
 #[cfg(feature = "custom-platforms")]
@@ -43,9 +43,9 @@ pub fn install_platform(id: &str, version: &str, is_native: bool) -> Result<(), 
                 "linux" => format!("{name}.so"),
                 "macos" => format!("{name}.dylib"),
                 // Fallback assume linux
-                _ => format!("{name}.so")
+                _ => format!("{name}.so"),
             }
-        },
+        }
         false => format!("{name}"),
     };
 
@@ -55,9 +55,12 @@ pub fn install_platform(id: &str, version: &str, is_native: bool) -> Result<(), 
 
     // Download native
     if is_native {
-        std::io::copy(&mut reqwest::blocking::get(format!("{DOWNLOAD_URL}/{name}"))?, &mut BufWriter::new(File::create(path)?))?;
-        return Ok(())
+        std::io::copy(
+            &mut reqwest::blocking::get(format!("{DOWNLOAD_URL}/{name}"))?,
+            &mut BufWriter::new(File::create(path)?),
+        )?;
+        return Ok(());
     }
-   
+
     Ok(())
 }

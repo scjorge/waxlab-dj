@@ -1,6 +1,6 @@
-use std::path::{Path, PathBuf};
-use serde::{Deserialize, Serialize};
 use id3::TagLike;
+use serde::{Deserialize, Serialize};
+use std::path::{Path, PathBuf};
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -80,13 +80,15 @@ fn salvage_iso8601_date(raw: &str) -> Option<String> {
     }
     // Check YYYY-MM-DD with single-digit month/day or trailing space
     let parts: Vec<&str> = trimmed.split('-').collect();
-    if parts.len() == 3
-        && parts[0].len() == 4
-        && parts[0].bytes().all(|b| b.is_ascii_digit())
-    {
+    if parts.len() == 3 && parts[0].len() == 4 && parts[0].bytes().all(|b| b.is_ascii_digit()) {
         let y: u32 = parts[0].parse().ok()?;
         let m: u32 = parts[1].parse().ok()?;
-        let d: u32 = parts[2].chars().take_while(|c| c.is_ascii_digit()).collect::<String>().parse().ok()?;
+        let d: u32 = parts[2]
+            .chars()
+            .take_while(|c| c.is_ascii_digit())
+            .collect::<String>()
+            .parse()
+            .ok()?;
         if y >= 1000 && (1..=12).contains(&m) && (1..=31).contains(&d) {
             return Some(format!("{y:04}-{m:02}-{d:02}"));
         }
@@ -164,11 +166,7 @@ fn remux_with_ffmpeg(path: &Path, ffmpeg: &Path) -> Result<(), String> {
     Ok(())
 }
 
-pub fn probe_and_repair_file(
-    path: &Path,
-    fix: bool,
-    ffmpeg_path: Option<&Path>,
-) -> RepairFileResult {
+pub fn probe_and_repair_file(path: &Path, fix: bool, ffmpeg_path: Option<&Path>) -> RepairFileResult {
     let mut issues: Vec<String> = Vec::new();
     let mut actions: Vec<String> = Vec::new();
 
@@ -269,7 +267,10 @@ pub fn probe_and_repair_file(
 
                 if modified {
                     let ver = tag.version();
-                    if let Err(e) = crate::safe_rewrite(path, |tmp| { tag.write_to_path(tmp, ver)?; Ok(()) }) {
+                    if let Err(e) = crate::safe_rewrite(path, |tmp| {
+                        tag.write_to_path(tmp, ver)?;
+                        Ok(())
+                    }) {
                         return RepairFileResult {
                             path: path.to_path_buf(),
                             state: "failed".to_string(),

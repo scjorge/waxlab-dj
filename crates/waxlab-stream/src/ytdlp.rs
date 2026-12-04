@@ -36,7 +36,10 @@ pub fn ytdlp_path() -> Result<PathBuf, Error> {
 }
 
 fn now_secs() -> u64 {
-    SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_secs()
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap_or_default()
+        .as_secs()
 }
 
 fn download_latest_binary(dest: &Path) -> Result<(), Error> {
@@ -48,7 +51,8 @@ fn download_latest_binary(dest: &Path) -> Result<(), Error> {
         .user_agent("OneTagger/1.7")
         .timeout(Duration::from_secs(180))
         .build()?;
-    let mut resp = client.get(&url)
+    let mut resp = client
+        .get(&url)
         .send()
         .map_err(|e| anyhow!("Can't download yt-dlp: {}", crate::network_error(&e)))?;
     if !resp.status().is_success() {

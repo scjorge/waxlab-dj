@@ -1,24 +1,35 @@
 use anyhow::Error;
-use std::path::{Path, PathBuf};
 use directories::UserDirs;
-use serde::{Serialize, Deserialize};
-use walkdir::WalkDir;
 use dunce::canonicalize;
+use serde::{Deserialize, Serialize};
+use std::path::{Path, PathBuf};
+use walkdir::WalkDir;
 
+use waxlab_playlist::{get_files_from_playlist_file, PLAYLIST_EXTENSIONS};
 use waxlab_tag::EXTENSIONS;
-use waxlab_playlist::{PLAYLIST_EXTENSIONS, get_files_from_playlist_file};
 
 pub struct FileBrowser {
     playlists: bool,
-    files: bool
+    files: bool,
 }
 
 impl FileBrowser {
     /// List files in dir with a join path or use default directory
     /// returns new path because it can change
-    pub fn list_dir_or_default(path: Option<PathBuf>, subdir: Option<String>, playlists: bool, files: bool, recursive: bool) -> Result<(PathBuf, Vec<FolderEntry>), Error> {
+    pub fn list_dir_or_default(
+        path: Option<PathBuf>,
+        subdir: Option<String>,
+        playlists: bool,
+        files: bool,
+        recursive: bool,
+    ) -> Result<(PathBuf, Vec<FolderEntry>), Error> {
         let user_dirs = UserDirs::new().ok_or(anyhow!("Invalid home dir!"))?;
-        let path = path.unwrap_or(user_dirs.audio_dir().map(|p| p.to_owned()).unwrap_or(user_dirs.home_dir().to_owned()));
+        let path = path.unwrap_or(
+            user_dirs
+                .audio_dir()
+                .map(|p| p.to_owned())
+                .unwrap_or(user_dirs.home_dir().to_owned()),
+        );
         let subdir = subdir.unwrap_or(String::new());
         // Override for playlists
         let path = if !path.is_dir() {
@@ -34,23 +45,29 @@ impl FileBrowser {
     }
 
     /// List files in dir
-    pub fn list_dir(path: impl AsRef<Path>, playlists: bool, files: bool, recursive: bool) -> Result<Vec<FolderEntry>, Error> {
-        let browser = FileBrowser {
-            playlists, files
-        };
+    pub fn list_dir(
+        path: impl AsRef<Path>,
+        playlists: bool,
+        files: bool,
+        recursive: bool,
+    ) -> Result<Vec<FolderEntry>, Error> {
+        let browser = FileBrowser { playlists, files };
         match recursive {
             true => browser.list_dir_recursive(path),
-            false => browser.list_dir_internal(path)
+            false => browser.list_dir_internal(path),
         }
     }
- 
+
     fn list_dir_internal(&self, path: impl AsRef<Path>) -> Result<Vec<FolderEntry>, Error> {
         // Load playlist tracks
         if !path.as_ref().is_dir() {
             let files = get_files_from_playlist_file(path)?;
-            return Ok(files.iter().filter_map(|e| self.validate_path(Path::new(e).to_owned())).collect());
+            return Ok(files
+                .iter()
+                .filter_map(|e| self.validate_path(Path::new(e).to_owned()))
+                .collect());
         }
-        
+
         // Load files from directory
         let mut out = vec![];
         for e in std::fs::read_dir(path)? {
@@ -60,7 +77,12 @@ impl FileBrowser {
                 }
             }
         }
-        out.sort_by(|a, b| a.path.to_string_lossy().to_lowercase().cmp(&b.path.to_string_lossy().to_lowercase()));
+        out.sort_by(|a, b| {
+            a.path
+                .to_string_lossy()
+                .to_lowercase()
+                .cmp(&b.path.to_string_lossy().to_lowercase())
+        });
         Ok(out)
     }
 
@@ -105,7 +127,7 @@ impl FileBrowser {
                 }
             }
         }
-        
+
         if filename.starts_with('.') {
             return None;
         }
@@ -113,10 +135,9 @@ impl FileBrowser {
             dir,
             playlist,
             path,
-            filename
+            filename,
         })
     }
-
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -124,7 +145,7 @@ pub struct FolderEntry {
     pub path: PathBuf,
     pub filename: String,
     pub dir: bool,
-    pub playlist: bool
+    pub playlist: bool,
 }
 
 pub struct FolderBrowser;
@@ -137,33 +158,52 @@ impl FolderBrowser {
         if path.as_ref().to_string_lossy() == "/" {
             use sysinfo::Disks;
             let disks = Disks::new_with_refreshed_list();
-            let disks = disks.list().iter().map(|d| DirectoryEntry { 
-                path: d.mount_point().to_string_lossy().replace(":\\", ":").into(), children: None 
-            }).collect::<Vec<_>>();
+            let disks = disks
+                .list()
+                .iter()
+                .map(|d| DirectoryEntry {
+                    path: d.mount_point().to_string_lossy().replace(":\\", ":").into(),
+                    children: None,
+                })
+                .collect::<Vec<_>>();
             return Ok(DirectoryEntry {
                 children: Some(disks),
-                path: PathBuf::from("/".to_string())
+                path: PathBuf::from("/".to_string()),
             });
         }
 
         // List dir
-        let mut folders = std::fs::read_dir(&path)?.into_iter().filter_map(|e| match e {
-            Ok(e) => {
-                let path = e.path();
-                if path.is_dir() && path.file_name().is_some() {
-                    Some(path)
-                } else {
-                    None
+        let mut folders = std::fs::read_dir(&path)?
+            .into_iter()
+            .filter_map(|e| match e {
+                Ok(e) => {
+                    let path = e.path();
+                    if path.is_dir() && path.file_name().is_some() {
+                        Some(path)
+                    } else {
+                        None
+                    }
                 }
-            },
-            Err(_) => None
-        }).collect::<Vec<_>>();
+                Err(_) => None,
+            })
+            .collect::<Vec<_>>();
         // Sort
-        folders.sort_by(|a, b| a.to_string_lossy().to_lowercase().cmp(&b.to_string_lossy().to_lowercase()));
-        let children = folders.into_iter().map(|f| DirectoryEntry { path: f, children: None }).collect();
+        folders.sort_by(|a, b| {
+            a.to_string_lossy()
+                .to_lowercase()
+                .cmp(&b.to_string_lossy().to_lowercase())
+        });
+        let children = folders
+            .into_iter()
+            .map(|f| DirectoryEntry {
+                path: f,
+                children: None,
+            })
+            .collect();
 
         Ok(DirectoryEntry {
-            children: Some(children), path: path.as_ref().into()
+            children: Some(children),
+            path: path.as_ref().into(),
         })
     }
 
@@ -177,7 +217,9 @@ impl FolderBrowser {
             // Merge children
             let entry = DirectoryEntry {
                 children: Some(
-                    children.children.unwrap()
+                    children
+                        .children
+                        .unwrap()
                         .into_iter()
                         .filter_map(|e| match last_entry.as_ref() {
                             Some(last) => {
@@ -186,11 +228,11 @@ impl FolderBrowser {
                                 } else {
                                     Some(e)
                                 }
-                            },
-                            None => Some(e)
+                            }
+                            None => Some(e),
                         })
-                        .collect()
-                    ),
+                        .collect(),
+                ),
                 path: path.to_owned(),
             };
 
@@ -198,10 +240,10 @@ impl FolderBrowser {
             last_entry = Some(entry);
             path = match path.parent() {
                 Some(parent) => parent.to_owned(),
-                None => break
+                None => break,
             }
         }
-        
+
         Ok(last_entry.unwrap())
     }
 }
@@ -264,10 +306,7 @@ impl ExplorerOps {
                     .map(|s| s.to_lowercase())
                     .unwrap_or_default()
             };
-            let playlist = !dir
-                && PLAYLIST_EXTENSIONS
-                    .iter()
-                    .any(|e| filename.to_lowercase().ends_with(e));
+            let playlist = !dir && PLAYLIST_EXTENSIONS.iter().any(|e| filename.to_lowercase().ends_with(e));
             let is_audio = !dir && !ext.is_empty() && EXTENSIONS.iter().any(|e| *e == ext);
             let mtime_sec = meta
                 .modified()
@@ -472,7 +511,9 @@ impl ExplorerOps {
                 continue;
             }
             let Some(parent) = src.parent() else { continue };
-            let Some(name) = src.file_name().and_then(|s| s.to_str()) else { continue };
+            let Some(name) = src.file_name().and_then(|s| s.to_str()) else {
+                continue;
+            };
             let dst = Self::unique_dest_path(parent, name);
             Self::copy_recursive(src, &dst)?;
             pairs.push((src.to_string_lossy().to_string(), dst.to_string_lossy().to_string()));
@@ -480,4 +521,3 @@ impl ExplorerOps {
         Ok(pairs)
     }
 }
-

@@ -1,9 +1,9 @@
-use std::f32::consts::PI;
-use std::sync::{Mutex, OnceLock};
 use anyhow::{anyhow, Error};
 use ort::session::Session;
 use ort::value::Tensor;
 use serde::{Deserialize, Serialize};
+use std::f32::consts::PI;
+use std::sync::{Mutex, OnceLock};
 
 use super::embedding::l2_normalize;
 use super::EFFNET_DIM;
@@ -349,12 +349,17 @@ mod tests {
         let emb = super::extract_effnet_embedding(&samples, sr).expect("effnet inference failed");
         assert_eq!(emb.len(), super::EFFNET_DIM);
         let norm: f32 = emb.iter().map(|v| v * v).sum::<f32>().sqrt();
-        assert!((norm - 1.0).abs() < 1e-3, "expected L2-normalized embedding, got {norm}");
+        assert!(
+            (norm - 1.0).abs() < 1e-3,
+            "expected L2-normalized embedding, got {norm}"
+        );
     }
 
     #[test]
     fn test_effnet_inference_smoke() {
-        let real_path = std::path::Path::new("/Users/jorge/Documents/teste_downlaods_onetagger/50 Cent - Candy Shop [TIDAL] (converted).mp3");
+        let real_path = std::path::Path::new(
+            "/Users/jorge/Documents/teste_downlaods_onetagger/50 Cent - Candy Shop [TIDAL] (converted).mp3",
+        );
         if real_path.exists() {
             let cfg = crate::analyzer::AnalyzerConfig {
                 path: None,

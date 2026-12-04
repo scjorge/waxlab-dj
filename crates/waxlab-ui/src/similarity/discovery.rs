@@ -1,18 +1,17 @@
-use std::collections::{HashMap, HashSet};
-use std::path::Path;
 use anyhow::{anyhow, Error};
 use serde::{Deserialize, Serialize};
+use std::collections::{HashMap, HashSet};
+use std::path::Path;
 
 use super::db::{with_db, SimilarityDb, TrackRecord};
 use super::embedding::load_embedding;
 use super::playlists::get_tracks_db;
 use super::search::{
-    bpm_proximity, build_summary, camelot_compatibility, cosine_dot, normalize_key, parse_camelot,
-    try_load_idx_into, vector_cache, TrackSummary, VectorMap, sonic_baseline, sonic_pct, calibrated_sim,
+    bpm_proximity, build_summary, calibrated_sim, camelot_compatibility, cosine_dot, normalize_key, parse_camelot,
+    sonic_baseline, sonic_pct, try_load_idx_into, vector_cache, TrackSummary, VectorMap,
 };
 use super::{
-    EFFNET_DIM, EFFNET_MODEL_NAME, EFFNET_MODEL_VERSION, EMBEDDING_DIM, SPECTRAL_MODEL_NAME,
-    SPECTRAL_MODEL_VERSION,
+    EFFNET_DIM, EFFNET_MODEL_NAME, EFFNET_MODEL_VERSION, EMBEDDING_DIM, SPECTRAL_MODEL_NAME, SPECTRAL_MODEL_VERSION,
 };
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -363,9 +362,8 @@ fn matches_bpm_range(bpm: Option<f32>, min: Option<f32>, max: Option<f32>, allow
     let Some(b) = bpm.filter(|v| *v > 0.0) else {
         return false;
     };
-    let in_range = |val: f32| -> bool {
-        min.map_or(true, |lo| val >= lo - 0.5) && max.map_or(true, |hi| val <= hi + 0.5)
-    };
+    let in_range =
+        |val: f32| -> bool { min.map_or(true, |lo| val >= lo - 0.5) && max.map_or(true, |hi| val <= hi + 0.5) };
     if in_range(b) {
         return true;
     }
@@ -391,7 +389,12 @@ fn seed_tempo_center(bpms: &[f32]) -> Option<f32> {
 fn fold_bpm(b: f32, target: f32) -> f32 {
     [b, b * 2.0, b * 0.5]
         .into_iter()
-        .min_by(|x, y| (x - target).abs().partial_cmp(&(y - target).abs()).unwrap_or(std::cmp::Ordering::Equal))
+        .min_by(|x, y| {
+            (x - target)
+                .abs()
+                .partial_cmp(&(y - target).abs())
+                .unwrap_or(std::cmp::Ordering::Equal)
+        })
         .unwrap_or(b)
 }
 
@@ -402,9 +405,9 @@ fn matches_allowed_keys(cand_key: Option<&str>, allowed: &[String]) -> bool {
     let Some((cn, cl)) = cand_key.and_then(parse_camelot) else {
         return false;
     };
-    allowed.iter().any(|ak| {
-        parse_camelot(ak).map_or(false, |(an, al)| an == cn && al == cl)
-    })
+    allowed
+        .iter()
+        .any(|ak| parse_camelot(ak).map_or(false, |(an, al)| an == cn && al == cl))
 }
 
 fn parse_top_style_names(raw_json: Option<&String>) -> Vec<String> {
@@ -417,14 +420,7 @@ fn parse_top_style_names(raw_json: Option<&String>) -> Vec<String> {
     items
         .into_iter()
         .take(3)
-        .map(|it| {
-            it.style
-                .split("---")
-                .last()
-                .unwrap_or(&it.style)
-                .trim()
-                .to_string()
-        })
+        .map(|it| it.style.split("---").last().unwrap_or(&it.style).trim().to_string())
         .collect()
 }
 
@@ -454,64 +450,56 @@ pub fn search_tracks_for_discovery(query: &str, limit: usize) -> Result<Vec<Trac
 }
 
 pub fn discover_by_seeds(query: DiscoverySeedQuery) -> Result<DiscoveryResponse, Error> {
-    let (
-        active_model,
-        active_version,
-        active_dim,
-        candidates,
-        pos_ids,
-        neg_ids,
-        playlist_counts,
-        styles_map,
-    ) = with_db(|db| {
-        let (m_name, m_ver, m_dim) = pick_active_model(db);
-        let all = list_library_candidates(db, "", m_name, m_ver, m_dim);
-        let counts = db.count_playlist_memberships();
-        let styles = db.list_effnet_styles_map();
+    let (active_model, active_version, active_dim, candidates, pos_ids, neg_ids, playlist_counts, styles_map) =
+        with_db(|db| {
+            let (m_name, m_ver, m_dim) = pick_active_model(db);
+            let all = list_library_candidates(db, "", m_name, m_ver, m_dim);
+            let counts = db.count_playlist_memberships();
+            let styles = db.list_effnet_styles_map();
 
-        let mut pos_set: HashSet<String> = HashSet::new();
-        for p in &query.positive_paths {
-            if let Some(tid) = db.find_track_id_by_path(Path::new(p)) {
-                pos_set.insert(tid);
+            let mut pos_set: HashSet<String> = HashSet::new();
+            for p in &query.positive_paths {
+                if let Some(tid) = db.find_track_id_by_path(Path::new(p)) {
+                    pos_set.insert(tid);
+                }
             }
-        }
-        if let Some(ref pid) = query.playlist_node_id {
-            if !pid.trim().is_empty() {
-                if let Ok(items) = get_tracks_db(db, pid) {
-                    for item in items {
-                        let tid_opt = if !item.track_id.is_empty() {
-                            Some(item.track_id)
-                        } else {
-                            db.find_track_id_by_path(Path::new(&item.path))
-                        };
-                        if let Some(tid) = tid_opt {
-                            pos_set.insert(tid);
+            if let Some(ref pid) = query.playlist_node_id {
+                if !pid.trim().is_empty() {
+                    if let Ok(items) = get_tracks_db(db, pid) {
+                        for item in items {
+                            let tid_opt = if !item.track_id.is_empty() {
+                                Some(item.track_id)
+                            } else {
+                                db.find_track_id_by_path(Path::new(&item.path))
+                            };
+                            if let Some(tid) = tid_opt {
+                                pos_set.insert(tid);
+                            }
                         }
                     }
                 }
             }
-        }
 
-        let mut neg_set: HashSet<String> = HashSet::new();
-        for p in &query.negative_paths {
-            if let Some(tid) = db.find_track_id_by_path(Path::new(p)) {
-                if !pos_set.contains(&tid) {
-                    neg_set.insert(tid);
+            let mut neg_set: HashSet<String> = HashSet::new();
+            for p in &query.negative_paths {
+                if let Some(tid) = db.find_track_id_by_path(Path::new(p)) {
+                    if !pos_set.contains(&tid) {
+                        neg_set.insert(tid);
+                    }
                 }
             }
-        }
 
-        Ok((
-            m_name.to_string(),
-            m_ver.to_string(),
-            m_dim,
-            all,
-            pos_set,
-            neg_set,
-            counts,
-            styles,
-        ))
-    })?;
+            Ok((
+                m_name.to_string(),
+                m_ver.to_string(),
+                m_dim,
+                all,
+                pos_set,
+                neg_set,
+                counts,
+                styles,
+            ))
+        })?;
 
     let total_indexed = candidates.len();
     let mut cache_guard = vector_cache()
@@ -591,7 +579,8 @@ pub fn discover_by_seeds(query: DiscoverySeedQuery) -> Result<DiscoveryResponse,
     let mut key_vec: Vec<(String, usize)> = seed_key_counts.into_iter().collect();
     key_vec.sort_by(|a, b| b.1.cmp(&a.1).then_with(|| a.0.cmp(&b.0)));
     let max_key_count = key_vec.first().map(|k| k.1).unwrap_or(0);
-    let seed_keys: Vec<(String, f32)> = key_vec.iter()
+    let seed_keys: Vec<(String, f32)> = key_vec
+        .iter()
         .take(4)
         .map(|(k, c)| (k.clone(), 0.85 + 0.15 * (*c as f32 / max_key_count.max(1) as f32)))
         .collect();
@@ -600,8 +589,7 @@ pub fn discover_by_seeds(query: DiscoverySeedQuery) -> Result<DiscoveryResponse,
 
     // Without seed embeddings the sound weight has nothing to measure: spread it over the rest
     let sonic_weight = if has_seeds { query.weights.sonic } else { 0.0 };
-    let w_sum = (sonic_weight + query.weights.bpm + query.weights.key + query.weights.energy)
-        .max(0.001);
+    let w_sum = (sonic_weight + query.weights.bpm + query.weights.key + query.weights.energy).max(0.001);
     let w_sonic = sonic_weight / w_sum;
     let w_bpm = query.weights.bpm / w_sum;
     let w_key = query.weights.key / w_sum;
@@ -656,7 +644,8 @@ pub fn discover_by_seeds(query: DiscoverySeedQuery) -> Result<DiscoveryResponse,
             bpm_info.map(|(s, _)| s * 100.0).unwrap_or(40.0)
         };
         // Best match against the seeds' keys (the most common one weighs fully)
-        let key_compat = seed_keys.iter()
+        let key_compat = seed_keys
+            .iter()
             .filter_map(|(k, w)| camelot_compatibility(Some(k), tr.key.as_deref()).map(|c| c * w))
             .fold(None, |acc: Option<f32>, c| Some(acc.map_or(c, |a| a.max(c))));
         let key_pct = if primary_key.is_none() {
@@ -721,21 +710,21 @@ pub fn discover_by_seeds(query: DiscoverySeedQuery) -> Result<DiscoveryResponse,
 
     drop(cache_guard);
 
-    scored.sort_by(|a, b| match query.sort_by.as_str() {
-        "sonic" => b
-            .sonic_similarity
-            .partial_cmp(&a.sonic_similarity)
-            .unwrap_or(std::cmp::Ordering::Equal),
-        "bpm" => a
-            .bpm
-            .unwrap_or(999.0)
-            .partial_cmp(&b.bpm.unwrap_or(999.0))
-            .unwrap_or(std::cmp::Ordering::Equal),
-        _ => b
-            .score
-            .partial_cmp(&a.score)
-            .unwrap_or(std::cmp::Ordering::Equal),
-    }.then_with(|| a.track_id.cmp(&b.track_id)));
+    scored.sort_by(|a, b| {
+        match query.sort_by.as_str() {
+            "sonic" => b
+                .sonic_similarity
+                .partial_cmp(&a.sonic_similarity)
+                .unwrap_or(std::cmp::Ordering::Equal),
+            "bpm" => a
+                .bpm
+                .unwrap_or(999.0)
+                .partial_cmp(&b.bpm.unwrap_or(999.0))
+                .unwrap_or(std::cmp::Ordering::Equal),
+            _ => b.score.partial_cmp(&a.score).unwrap_or(std::cmp::Ordering::Equal),
+        }
+        .then_with(|| a.track_id.cmp(&b.track_id))
+    });
     scored.truncate(query.limit.clamp(1, 200));
     for item in &mut scored {
         item.available = Path::new(&item.path).exists();
@@ -755,29 +744,28 @@ pub fn discover_by_seeds(query: DiscoverySeedQuery) -> Result<DiscoveryResponse,
 
 pub fn discover_journey(query: DiscoveryJourneyQuery) -> Result<DiscoveryJourneyResponse, Error> {
     let steps_target = query.steps.clamp(3, 50);
-    let (active_model, active_version, active_dim, start_tid, end_tid, candidates, playlist_counts) =
-        with_db(|db| {
-            let (m_name, m_ver, m_dim) = pick_active_model(db);
-            let start_id = db
-                .find_track_id_by_path(Path::new(&query.start_path))
-                .ok_or_else(|| anyhow!("Start track not found in similarity index"))?;
-            let end_id = query
-                .end_path
-                .as_deref()
-                .filter(|s| !s.trim().is_empty())
-                .and_then(|p| db.find_track_id_by_path(Path::new(p)));
-            let all = list_library_candidates(db, "", m_name, m_ver, m_dim);
-            let counts = db.count_playlist_memberships();
-            Ok((
-                m_name.to_string(),
-                m_ver.to_string(),
-                m_dim,
-                start_id,
-                end_id,
-                all,
-                counts,
-            ))
-        })?;
+    let (active_model, active_version, active_dim, start_tid, end_tid, candidates, playlist_counts) = with_db(|db| {
+        let (m_name, m_ver, m_dim) = pick_active_model(db);
+        let start_id = db
+            .find_track_id_by_path(Path::new(&query.start_path))
+            .ok_or_else(|| anyhow!("Start track not found in similarity index"))?;
+        let end_id = query
+            .end_path
+            .as_deref()
+            .filter(|s| !s.trim().is_empty())
+            .and_then(|p| db.find_track_id_by_path(Path::new(p)));
+        let all = list_library_candidates(db, "", m_name, m_ver, m_dim);
+        let counts = db.count_playlist_memberships();
+        Ok((
+            m_name.to_string(),
+            m_ver.to_string(),
+            m_dim,
+            start_id,
+            end_id,
+            all,
+            counts,
+        ))
+    })?;
 
     let mut cache_guard = vector_cache()
         .lock()
@@ -819,7 +807,9 @@ pub fn discover_journey(query: DiscoveryJourneyQuery) -> Result<DiscoveryJourney
     let start_energy = start_item.0.energy;
     let end_energy = end_item.and_then(|e| e.0.energy);
     let start_bpm = start_item.0.bpm.filter(|b| *b > 0.0);
-    let end_bpm = end_item.and_then(|e| e.0.bpm).filter(|b| *b > 0.0)
+    let end_bpm = end_item
+        .and_then(|e| e.0.bpm)
+        .filter(|b| *b > 0.0)
         .map(|b| start_bpm.map_or(b, |s| fold_bpm(b, s)));
 
     let mut used: HashSet<String> = HashSet::new();
@@ -854,7 +844,11 @@ pub fn discover_journey(query: DiscoveryJourneyQuery) -> Result<DiscoveryJourney
         };
         if let Some(reason) = reason {
             warn!("Journey: locked slot {} ignored ({reason}): {}", slot.index, slot.path);
-            warnings.push(JourneyWarning { index: slot.index, path: slot.path.clone(), reason: reason.to_string() });
+            warnings.push(JourneyWarning {
+                index: slot.index,
+                path: slot.path.clone(),
+                reason: reason.to_string(),
+            });
         }
     }
 
@@ -907,8 +901,12 @@ pub fn discover_journey(query: DiscoveryJourneyQuery) -> Result<DiscoveryJourney
             // With an end track the arc goes from start to end energy (wave rides on top)
             (Some(se), Some(ee)) => {
                 let base = se + (ee - se) * t_global;
-                Some(if query.energy_arc == "wave" { (base + wave).clamp(0.0, 1.0) } else { base })
-            },
+                Some(if query.energy_arc == "wave" {
+                    (base + wave).clamp(0.0, 1.0)
+                } else {
+                    base
+                })
+            }
             (Some(se), None) => Some(match query.energy_arc.as_str() {
                 "build" => (se + 0.30 * t_global).min(1.0),
                 "cooldown" => (se - 0.30 * t_global).max(0.0),
@@ -958,8 +956,7 @@ pub fn discover_journey(query: DiscoveryJourneyQuery) -> Result<DiscoveryJourney
                 _ => 0.5,
             };
 
-            let key_score = camelot_compatibility(current.0.key.as_deref(), cand.0.key.as_deref())
-                .unwrap_or(0.5);
+            let key_score = camelot_compatibility(current.0.key.as_deref(), cand.0.key.as_deref()).unwrap_or(0.5);
             let energy_score = match (target_energy, cand.0.energy) {
                 (Some(te), Some(ce)) => (1.0 - (te - ce).abs() * 1.5).clamp(0.0, 1.0),
                 _ => 0.65,
@@ -1020,7 +1017,12 @@ pub fn discover_journey(query: DiscoveryJourneyQuery) -> Result<DiscoveryJourney
             let kc = camelot_compatibility(prev.key.as_deref(), tr.key.as_deref()).unwrap_or(0.5) * 100.0;
             let bp = bpm_proximity(prev.bpm, tr.bpm).map(|(s, _)| s * 100.0).unwrap_or(60.0);
             let ts = (sonic * 0.50 + bp * 0.25 + kc * 0.25).clamp(0.0, 100.0);
-            (b_delta, k_rel, (ts * 10.0).round() / 10.0, (sonic * 10.0).round() / 10.0)
+            (
+                b_delta,
+                k_rel,
+                (ts * 10.0).round() / 10.0,
+                (sonic * 10.0).round() / 10.0,
+            )
         };
         // Real per-transition scores (were fixed at 100)
         let (bpm_sc, key_sc, energy_sc) = if idx == 0 {
@@ -1156,13 +1158,18 @@ pub fn discover_galaxy_map(query: DiscoveryMapQuery) -> Result<DiscoveryMapRespo
     // sample over the whole (stably ordered) library instead of the first rows in DB order
     if selected.len() > max_pts {
         if has_ref {
-            selected.sort_by(|a, b| b.2.partial_cmp(&a.2).unwrap_or(std::cmp::Ordering::Equal)
-                .then_with(|| a.0.0.track_id.cmp(&b.0.0.track_id)));
+            selected.sort_by(|a, b| {
+                b.2.partial_cmp(&a.2)
+                    .unwrap_or(std::cmp::Ordering::Equal)
+                    .then_with(|| a.0 .0.track_id.cmp(&b.0 .0.track_id))
+            });
             selected.truncate(max_pts);
         } else {
-            selected.sort_by(|a, b| a.0.0.track_id.cmp(&b.0.0.track_id));
+            selected.sort_by(|a, b| a.0 .0.track_id.cmp(&b.0 .0.track_id));
             let n = selected.len();
-            selected = selected.into_iter().enumerate()
+            selected = selected
+                .into_iter()
+                .enumerate()
                 .filter(|(i, _)| (i * max_pts) / n != ((i + 1) * max_pts) / n)
                 .map(|(_, x)| x)
                 .collect();
@@ -1333,7 +1340,12 @@ fn score_pair_transition(
         let bw = 1.0 - sw - kw;
         sonic * sw + bpm_s * bw + kc * kw
     };
-    (b_delta, k_rel, (sonic * 10.0).round() / 10.0, (total * 10.0).round() / 10.0)
+    (
+        b_delta,
+        k_rel,
+        (sonic * 10.0).round() / 10.0,
+        (total * 10.0).round() / 10.0,
+    )
 }
 
 /// Find the top 3-5 alternative tracks for a single slot in Set Journey that bridge prev -> cand -> next.
@@ -1380,13 +1392,27 @@ pub fn discover_journey_alternatives(
         }
 
         let (p_delta, p_key, p_sonic, p_score) = if let Some(pi) = prev_item {
-            score_pair_transition(pi, cand, &vec_map, query.max_bpm_step, query.prefer_compatible_key, is_sonic_mode)
+            score_pair_transition(
+                pi,
+                cand,
+                &vec_map,
+                query.max_bpm_step,
+                query.prefer_compatible_key,
+                is_sonic_mode,
+            )
         } else {
             (None, String::new(), 100.0, 100.0)
         };
 
         let (n_delta, n_key, n_sonic, n_score) = if let Some(ni) = next_item {
-            score_pair_transition(cand, ni, &vec_map, query.max_bpm_step, query.prefer_compatible_key, is_sonic_mode)
+            score_pair_transition(
+                cand,
+                ni,
+                &vec_map,
+                query.max_bpm_step,
+                query.prefer_compatible_key,
+                is_sonic_mode,
+            )
         } else {
             (None, "Fim".to_string(), 100.0, 100.0)
         };
@@ -1439,7 +1465,12 @@ pub fn discover_journey_alternatives(
         });
     }
 
-    scored.sort_by(|a, b| b.track.score.partial_cmp(&a.track.score).unwrap_or(std::cmp::Ordering::Equal));
+    scored.sort_by(|a, b| {
+        b.track
+            .score
+            .partial_cmp(&a.track.score)
+            .unwrap_or(std::cmp::Ordering::Equal)
+    });
     scored.truncate(limit);
 
     Ok(DiscoveryJourneyAlternativesResponse { alternatives: scored })

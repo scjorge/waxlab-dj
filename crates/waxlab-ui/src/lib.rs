@@ -1,34 +1,38 @@
-#[macro_use] extern crate log;
-#[macro_use] extern crate anyhow;
-#[macro_use] extern crate include_dir;
-#[macro_use] extern crate waxlab_shared;
+#[macro_use]
+extern crate log;
+#[macro_use]
+extern crate anyhow;
+#[macro_use]
+extern crate include_dir;
+#[macro_use]
+extern crate waxlab_shared;
 
-use std::net::SocketAddr;
-use std::time::Duration;
 use anyhow::Error;
 use axum::body::Body;
-use axum::extract::{Query, WebSocketUpgrade, State, Request};
-use axum::http::StatusCode;
+use axum::extract::{Query, Request, State, WebSocketUpgrade};
 use axum::http::header::CONTENT_TYPE;
+use axum::http::StatusCode;
 use axum::response::IntoResponse;
-use axum::Router;
 use axum::routing::get;
+use axum::Router;
 use include_dir::Dir;
-use waxlab_player::AudioSources;
-use serde::{Serialize, Deserialize};
 use quicktag::QuickTagFile;
-use tokio::runtime::Builder;
+use serde::{Deserialize, Serialize};
+use std::net::SocketAddr;
+use std::time::Duration;
 use tokio::net::TcpListener;
+use tokio::runtime::Builder;
+use waxlab_player::AudioSources;
 use waxlab_shared::{PORT, WEBSERVER_CALLBACKS};
 
-pub mod socket;
+pub mod analyzer;
 pub mod browser;
 pub mod quicktag;
-pub mod tageditor;
-pub mod analyzer;
 pub mod similarity;
+pub mod socket;
 pub mod stems;
 pub mod streaming;
+pub mod tageditor;
 
 static CLIENT_DIR: Dir<'_> = include_dir!("$CARGO_MANIFEST_DIR/../../client/dist");
 
@@ -66,7 +70,7 @@ fn start_async_runtime(context: StartContext) -> Result<(), Error> {
         // Start http server
         let host = match expose {
             true => format!("0.0.0.0:{}", *PORT),
-            false => format!("127.0.0.1:{}", *PORT)
+            false => format!("127.0.0.1:{}", *PORT),
         };
         info!("Starting web server on: http://{host}");
         let listener = TcpListener::bind(host).await?;
@@ -88,16 +92,26 @@ async fn get_static_file(request: Request<Body>) -> impl IntoResponse {
 
     // Static files
     if let Some(file) = CLIENT_DIR.get_file(&path) {
-        let mime = mime_guess::from_path(&path).first().unwrap_or(mime::APPLICATION_OCTET_STREAM);
-        return (StatusCode::OK, [(CONTENT_TYPE, mime.to_string())], file.contents().to_vec());
+        let mime = mime_guess::from_path(&path)
+            .first()
+            .unwrap_or(mime::APPLICATION_OCTET_STREAM);
+        return (
+            StatusCode::OK,
+            [(CONTENT_TYPE, mime.to_string())],
+            file.contents().to_vec(),
+        );
     }
 
-    (StatusCode::NOT_FOUND, [(CONTENT_TYPE, "text/plain".to_string())], "Not found".as_bytes().to_vec())
+    (
+        StatusCode::NOT_FOUND,
+        [(CONTENT_TYPE, "text/plain".to_string())],
+        "Not found".as_bytes().to_vec(),
+    )
 }
 
 #[derive(Debug, Clone, Deserialize)]
 struct GetQueryPath {
-    path: String
+    path: String,
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -195,7 +209,20 @@ pub(crate) fn copy_tags_and_art(src_path: &std::path::Path, dst_path: &std::path
     for (key, vals) in src.all_tags() {
         let upper = key.to_uppercase();
         if handled_keys.iter().any(|k| k.eq_ignore_ascii_case(&key))
-            || matches!(upper.as_str(), "APIC" | "COVR" | "METADATA_BLOCK_PICTURE" | "PRIV" | "TSSE" | "©TOO" | "TDRC" | "TYER" | "TDAT" | "DATE" | "©DAY")
+            || matches!(
+                upper.as_str(),
+                "APIC"
+                    | "COVR"
+                    | "METADATA_BLOCK_PICTURE"
+                    | "PRIV"
+                    | "TSSE"
+                    | "©TOO"
+                    | "TDRC"
+                    | "TYER"
+                    | "TDAT"
+                    | "DATE"
+                    | "©DAY"
+            )
         {
             continue;
         }
@@ -208,7 +235,11 @@ pub(crate) fn copy_tags_and_art(src_path: &std::path::Path, dst_path: &std::path
     // Copy all artwork
     for pic in src.get_art() {
         if !pic.data.is_empty() {
-            let desc = if pic.description.is_empty() { None } else { Some(pic.description.as_str()) };
+            let desc = if pic.description.is_empty() {
+                None
+            } else {
+                Some(pic.description.as_str())
+            };
             dst.set_art(pic.kind, &pic.mime, desc, pic.data);
         }
     }
@@ -217,8 +248,12 @@ pub(crate) fn copy_tags_and_art(src_path: &std::path::Path, dst_path: &std::path
     Ok(())
 }
 
-fn default_true() -> bool { true }
-fn default_keep() -> String { "keep".to_string() }
+fn default_true() -> bool {
+    true
+}
+fn default_keep() -> String {
+    "keep".to_string()
+}
 
 #[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -244,10 +279,22 @@ pub(crate) struct ConverterConfig {
 
 fn format_ffmpeg_args(format: &str) -> Result<(&'static str, Vec<&'static str>), Error> {
     match format {
-        "mp3_320" => Ok(("mp3", vec!["-vn", "-c:a", "libmp3lame", "-b:a", "320k", "-id3v2_version", "3"])),
-        "mp3_256" => Ok(("mp3", vec!["-vn", "-c:a", "libmp3lame", "-b:a", "256k", "-id3v2_version", "3"])),
-        "mp3_192" => Ok(("mp3", vec!["-vn", "-c:a", "libmp3lame", "-b:a", "192k", "-id3v2_version", "3"])),
-        "mp3_v0" => Ok(("mp3", vec!["-vn", "-c:a", "libmp3lame", "-q:a", "0", "-id3v2_version", "3"])),
+        "mp3_320" => Ok((
+            "mp3",
+            vec!["-vn", "-c:a", "libmp3lame", "-b:a", "320k", "-id3v2_version", "3"],
+        )),
+        "mp3_256" => Ok((
+            "mp3",
+            vec!["-vn", "-c:a", "libmp3lame", "-b:a", "256k", "-id3v2_version", "3"],
+        )),
+        "mp3_192" => Ok((
+            "mp3",
+            vec!["-vn", "-c:a", "libmp3lame", "-b:a", "192k", "-id3v2_version", "3"],
+        )),
+        "mp3_v0" => Ok((
+            "mp3",
+            vec!["-vn", "-c:a", "libmp3lame", "-q:a", "0", "-id3v2_version", "3"],
+        )),
         "flac" => Ok(("flac", vec!["-vn", "-c:a", "flac"])),
         "wav" => Ok(("wav", vec!["-vn", "-c:a", "pcm_s16le"])),
         "wav_24" => Ok(("wav", vec!["-vn", "-c:a", "pcm_s24le"])),
@@ -326,14 +373,18 @@ where
 
 /// Convert an audio file according to `ConverterConfig`. Returns `(output_path, skipped)`.
 /// Output paths currently being written by a converter worker
-static CONVERT_OUTPUTS: std::sync::Mutex<std::collections::BTreeSet<std::path::PathBuf>> = std::sync::Mutex::new(std::collections::BTreeSet::new());
+static CONVERT_OUTPUTS: std::sync::Mutex<std::collections::BTreeSet<std::path::PathBuf>> =
+    std::sync::Mutex::new(std::collections::BTreeSet::new());
 static CONVERT_TMP_SEQ: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
 
 /// Releases a claimed converter output path when the conversion ends (success or not)
 struct OutputClaim(std::path::PathBuf);
 impl Drop for OutputClaim {
     fn drop(&mut self) {
-        CONVERT_OUTPUTS.lock().unwrap_or_else(|e| e.into_inner()).remove(&self.0);
+        CONVERT_OUTPUTS
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .remove(&self.0);
     }
 }
 
@@ -346,13 +397,20 @@ pub(crate) fn convert_audio_with_config(
     let ffmpeg = find_ffmpeg().ok_or_else(|| anyhow!("ffmpeg not found"))?;
     let (ext, args) = format_ffmpeg_args(&config.format)?;
 
-    let same_ext = path.extension().and_then(|e| e.to_str()).map(|e| e.eq_ignore_ascii_case(ext)).unwrap_or(false);
+    let same_ext = path
+        .extension()
+        .and_then(|e| e.to_str())
+        .map(|e| e.eq_ignore_ascii_case(ext))
+        .unwrap_or(false);
     if config.skip_same_format && same_ext {
         return Ok((path.to_path_buf(), true));
     }
 
     let orig_parent = path.parent().ok_or_else(|| anyhow!("Invalid file path"))?;
-    let stem = path.file_stem().and_then(|s| s.to_str()).ok_or_else(|| anyhow!("Invalid file name"))?;
+    let stem = path
+        .file_stem()
+        .and_then(|s| s.to_str())
+        .ok_or_else(|| anyhow!("Invalid file name"))?;
 
     let dest_dir = match config.out_dir.as_ref().filter(|p| !p.as_os_str().is_empty()) {
         Some(out_root) => {
@@ -369,7 +427,7 @@ pub(crate) fn convert_audio_with_config(
             } else {
                 out_root.to_path_buf()
             }
-        },
+        }
         None => orig_parent.to_path_buf(),
     };
     std::fs::create_dir_all(&dest_dir)?;
@@ -383,7 +441,9 @@ pub(crate) fn convert_audio_with_config(
     let taken = |p: &std::path::Path| reserved.contains(p) || p.exists();
     let output = if reserved.contains(&desired_output) {
         None
-    } else if replacing_self && (config.overwrite || config.original_action == "delete" || config.original_action == "trash") {
+    } else if replacing_self
+        && (config.overwrite || config.original_action == "delete" || config.original_action == "trash")
+    {
         Some(desired_output.clone())
     } else if !desired_output.exists() || (config.overwrite && !replacing_self) {
         Some(desired_output.clone())
@@ -393,10 +453,12 @@ pub(crate) fn convert_audio_with_config(
     let output = match output {
         Some(o) => o,
         None => (1..1000)
-            .map(|i| if i == 1 {
-                dest_dir.join(format!("{stem} (converted).{ext}"))
-            } else {
-                dest_dir.join(format!("{stem} (converted {i}).{ext}"))
+            .map(|i| {
+                if i == 1 {
+                    dest_dir.join(format!("{stem} (converted).{ext}"))
+                } else {
+                    dest_dir.join(format!("{stem} (converted {i}).{ext}"))
+                }
             })
             .find(|c| !taken(c))
             .ok_or_else(|| anyhow!("No free output name for {:?}", desired_output))?,
@@ -430,16 +492,20 @@ pub(crate) fn convert_audio_with_config(
     cmd.arg(&tmp_output);
 
     // Run ffmpeg as a child so Stop can kill it mid-file instead of waiting for it to finish
-    cmd.stdin(std::process::Stdio::null()).stdout(std::process::Stdio::null()).stderr(std::process::Stdio::piped());
+    cmd.stdin(std::process::Stdio::null())
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::piped());
     let mut child = match cmd.spawn() {
         Ok(c) => c,
         Err(e) => return Err(e.into()),
     };
-    let stderr_reader = child.stderr.take().map(|mut err| std::thread::spawn(move || {
-        let mut buf = String::new();
-        let _ = std::io::Read::read_to_string(&mut err, &mut buf);
-        buf
-    }));
+    let stderr_reader = child.stderr.take().map(|mut err| {
+        std::thread::spawn(move || {
+            let mut buf = String::new();
+            let _ = std::io::Read::read_to_string(&mut err, &mut buf);
+            buf
+        })
+    });
     let status = loop {
         if stop.map_or(false, |s| s.is_stopped()) {
             let _ = child.kill();
@@ -461,12 +527,19 @@ pub(crate) fn convert_audio_with_config(
     if !status.success() {
         let _ = std::fs::remove_file(&tmp_output);
         let err = stderr.trim().to_string();
-        return Err(anyhow!(if err.is_empty() { "ffmpeg conversion failed".to_string() } else { err }));
+        return Err(anyhow!(if err.is_empty() {
+            "ffmpeg conversion failed".to_string()
+        } else {
+            err
+        }));
     }
 
     if config.copy_tags {
         if let Err(e) = copy_tags_and_art(path, &tmp_output) {
-            warn!("Failed copying tags/artwork during conversion {:?} -> {:?}: {e}", path, output);
+            warn!(
+                "Failed copying tags/artwork during conversion {:?} -> {:?}: {e}",
+                path, output
+            );
         }
     }
 
@@ -483,8 +556,12 @@ pub(crate) fn convert_audio_with_config(
 
     if !waxlab_shared::sys::same_file(&output, path) {
         match config.original_action.as_str() {
-            "trash" => { trash::delete(path)?; },
-            "delete" => { std::fs::remove_file(path)?; },
+            "trash" => {
+                trash::delete(path)?;
+            }
+            "delete" => {
+                std::fs::remove_file(path)?;
+            }
             _ => {}
         }
     }
@@ -493,12 +570,17 @@ pub(crate) fn convert_audio_with_config(
 
 /// Convert an audio file to `format` using ffmpeg, preserving all tags & artwork.
 /// `delete_original`: `None` = keep, `Some(true)` = move to trash, `Some(false)` = delete permanently (replacing in-place if same extension).
-pub(crate) fn convert_audio_file(path: &std::path::Path, format: &str, delete_original: Option<bool>) -> Result<std::path::PathBuf, Error> {
+pub(crate) fn convert_audio_file(
+    path: &std::path::Path,
+    format: &str,
+    delete_original: Option<bool>,
+) -> Result<std::path::PathBuf, Error> {
     let original_action = match delete_original {
         Some(true) => "trash",
         Some(false) => "delete",
         None => "keep",
-    }.to_string();
+    }
+    .to_string();
     let cfg = ConverterConfig {
         path: None,
         out_dir: None,
@@ -527,21 +609,43 @@ async fn get_spectrogram(Query(GetSpectrogramQuery { path, scale }): Query<GetSp
         let ffmpeg = find_ffmpeg().ok_or_else(|| "ffmpeg not found".to_string())?;
         let filter = format!("showspectrumpic=s=1200x560:mode=combined:color=intensity:legend=1:scale={scale}");
         let out = waxlab_shared::sys::command(ffmpeg)
-            .args(["-v", "error", "-i", &path, "-lavfi", &filter, "-f", "image2pipe", "-vcodec", "png", "-"])
+            .args([
+                "-v",
+                "error",
+                "-i",
+                &path,
+                "-lavfi",
+                &filter,
+                "-f",
+                "image2pipe",
+                "-vcodec",
+                "png",
+                "-",
+            ])
             .output()
             .map_err(|e| format!("Failed running ffmpeg: {e}"))?;
         if !out.status.success() || out.stdout.is_empty() {
             let err = String::from_utf8_lossy(&out.stderr).trim().to_string();
-            return Err(if err.is_empty() { "Failed generating spectrogram".to_string() } else { err });
+            return Err(if err.is_empty() {
+                "Failed generating spectrogram".to_string()
+            } else {
+                err
+            });
         }
         Ok(out.stdout)
-    }).await.unwrap_or_else(|e| Err(format!("Task failed: {e}")));
+    })
+    .await
+    .unwrap_or_else(|e| Err(format!("Task failed: {e}")));
 
     match result {
         Ok(png) => (StatusCode::OK, [(CONTENT_TYPE, "image/png".to_string())], png),
         Err(e) => {
             warn!("Spectrogram error: {e}");
-            (StatusCode::INTERNAL_SERVER_ERROR, [(CONTENT_TYPE, "text/plain".to_string())], e.into_bytes())
+            (
+                StatusCode::INTERNAL_SERVER_ERROR,
+                [(CONTENT_TYPE, "text/plain".to_string())],
+                e.into_bytes(),
+            )
         }
     }
 }
@@ -552,26 +656,30 @@ async fn get_thumb(Query(GetQueryPath { path }): Query<GetQueryPath>) -> impl In
         Ok(art) => (StatusCode::OK, [(CONTENT_TYPE, "image/jpeg".to_string())], art),
         Err(e) => {
             warn!("Error loading album art: {} File: {}", e, path);
-            (StatusCode::NOT_FOUND, [(CONTENT_TYPE, "text/plain".to_string())], format!("Error loading album art: {} File: {}", e, path).into_bytes())
+            (
+                StatusCode::NOT_FOUND,
+                [(CONTENT_TYPE, "text/plain".to_string())],
+                format!("Error loading album art: {} File: {}", e, path).into_bytes(),
+            )
         }
     }
 }
 
 /// Serve audio
 async fn get_audio(Query(GetQueryPath { path }): Query<GetQueryPath>) -> impl IntoResponse {
-    let data = tokio::task::spawn_blocking(move || {
-        match AudioSources::from_path(&path).map(|s| s.generate_wav()) {
-            Ok(Ok(wav)) => wav,
-            Ok(Err(e)) => {
-                warn!("Failed generating wav: {e}");
-                vec![]
-            },
-            Err(e) => {
-                warn!("Failed opening audio file {path}: {e}");
-                vec![]
-            }
+    let data = tokio::task::spawn_blocking(move || match AudioSources::from_path(&path).map(|s| s.generate_wav()) {
+        Ok(Ok(wav)) => wav,
+        Ok(Err(e)) => {
+            warn!("Failed generating wav: {e}");
+            vec![]
         }
-    }).await.unwrap_or(vec![]);
+        Err(e) => {
+            warn!("Failed opening audio file {path}: {e}");
+            vec![]
+        }
+    })
+    .await
+    .unwrap_or(vec![]);
 
     // Empty 404 on error
     if data.is_empty() {
@@ -583,22 +691,32 @@ async fn get_audio(Query(GetQueryPath { path }): Query<GetQueryPath>) -> impl In
 pub(crate) fn append_atempo_chain(chain: &mut String, tempo: f64) {
     let mut rem = tempo.clamp(0.125, 8.0);
     while rem > 2.0 {
-        if !chain.is_empty() { chain.push(','); }
+        if !chain.is_empty() {
+            chain.push(',');
+        }
         chain.push_str("atempo=2.0");
         rem /= 2.0;
     }
     while rem < 0.5 {
-        if !chain.is_empty() { chain.push(','); }
+        if !chain.is_empty() {
+            chain.push(',');
+        }
         chain.push_str("atempo=0.5");
         rem /= 0.5;
     }
-    if !chain.is_empty() { chain.push(','); }
+    if !chain.is_empty() {
+        chain.push(',');
+    }
     chain.push_str(&format!("atempo={rem:.5}"));
 }
 
-async fn get_audio_stretch(Query(GetAudioStretchQuery { path, ratio, semitones }): Query<GetAudioStretchQuery>) -> impl IntoResponse {
+async fn get_audio_stretch(
+    Query(GetAudioStretchQuery { path, ratio, semitones }): Query<GetAudioStretchQuery>,
+) -> impl IntoResponse {
     let data = tokio::task::spawn_blocking(move || -> Vec<u8> {
-        let Some(ffmpeg) = find_ffmpeg() else { return vec![]; };
+        let Some(ffmpeg) = find_ffmpeg() else {
+            return vec![];
+        };
         let r = ratio.clamp(0.25, 4.0);
         let st = semitones.clamp(-12, 12);
         let mut chain = String::new();
@@ -612,11 +730,16 @@ async fn get_audio_stretch(Query(GetAudioStretchQuery { path, ratio, semitones }
 
         match waxlab_shared::sys::command(ffmpeg)
             .arg("-y")
-            .arg("-v").arg("error")
-            .arg("-i").arg(&path)
-            .arg("-filter:a").arg(&chain)
-            .arg("-f").arg("wav")
-            .arg("-c:a").arg("pcm_s16le")
+            .arg("-v")
+            .arg("error")
+            .arg("-i")
+            .arg(&path)
+            .arg("-filter:a")
+            .arg(&chain)
+            .arg("-f")
+            .arg("wav")
+            .arg("-c:a")
+            .arg("pcm_s16le")
             .arg("pipe:1")
             .output()
         {
@@ -624,13 +747,15 @@ async fn get_audio_stretch(Query(GetAudioStretchQuery { path, ratio, semitones }
             Ok(out) => {
                 warn!("ffmpeg atempo failed: {}", String::from_utf8_lossy(&out.stderr));
                 vec![]
-            },
+            }
             Err(e) => {
                 warn!("Failed running ffmpeg atempo: {e}");
                 vec![]
             }
         }
-    }).await.unwrap_or_default();
+    })
+    .await
+    .unwrap_or_default();
 
     if data.is_empty() {
         return (StatusCode::NOT_FOUND, [(CONTENT_TYPE, "text/plain")], vec![]);
@@ -644,7 +769,7 @@ async fn get_ws(ws: WebSocketUpgrade, State(context): State<StartContext>) -> im
         debug!("WS Connected!");
         async move {
             match socket::handle_ws_connection(socket, context).await {
-                Ok(_) => {},
+                Ok(_) => {}
                 Err(e) => warn!("WS connection error: {e}"),
             }
             debug!("WS Disconnected!");
@@ -655,18 +780,39 @@ async fn get_ws(ws: WebSocketUpgrade, State(context): State<StartContext>) -> im
 /// Spotify token callback
 async fn get_spotify_callback(request: Request<Body>) -> impl IntoResponse {
     info!("Got Spotify token from callback");
-    WEBSERVER_CALLBACKS.lock().unwrap().insert("spotify".to_string(), request.uri().to_string());
-    (StatusCode::OK, [(CONTENT_TYPE, "text/html")], include_str!("../../../assets/spotify_callback.html"))
+    WEBSERVER_CALLBACKS
+        .lock()
+        .unwrap()
+        .insert("spotify".to_string(), request.uri().to_string());
+    (
+        StatusCode::OK,
+        [(CONTENT_TYPE, "text/html")],
+        include_str!("../../../assets/spotify_callback.html"),
+    )
 }
 
 /// OAuth redirect for Stream platforms (Spotify / TIDAL / YouTube)
-async fn get_oauth_callback(axum::extract::Path(platform): axum::extract::Path<String>, request: Request<Body>) -> impl IntoResponse {
+async fn get_oauth_callback(
+    axum::extract::Path(platform): axum::extract::Path<String>,
+    request: Request<Body>,
+) -> impl IntoResponse {
     let Some(platform) = waxlab_stream::Platform::from_id(&platform) else {
-        return (StatusCode::NOT_FOUND, [(CONTENT_TYPE, "text/plain")], "Unknown platform".to_string());
+        return (
+            StatusCode::NOT_FOUND,
+            [(CONTENT_TYPE, "text/plain")],
+            "Unknown platform".to_string(),
+        );
     };
     info!("Got OAuth callback for {}", platform.id());
-    WEBSERVER_CALLBACKS.lock().unwrap().insert(waxlab_stream::oauth::callback_key(platform), request.uri().to_string());
-    (StatusCode::OK, [(CONTENT_TYPE, "text/html")], include_str!("../../../assets/oauth_callback.html").to_string())
+    WEBSERVER_CALLBACKS
+        .lock()
+        .unwrap()
+        .insert(waxlab_stream::oauth::callback_key(platform), request.uri().to_string());
+    (
+        StatusCode::OK,
+        [(CONTENT_TYPE, "text/html")],
+        include_str!("../../../assets/oauth_callback.html").to_string(),
+    )
 }
 
 // Start everything
@@ -692,54 +838,91 @@ pub fn shutdown_transfer_worker_if_idle() {
     socket::transfer_bridge().shutdown_worker_if_idle();
 }
 
-
 #[cfg(test)]
 mod converter_tests {
     use super::*;
 
     fn cfg(format: &str, overwrite: bool, action: &str) -> ConverterConfig {
         ConverterConfig {
-            path: None, out_dir: None, subfolders: false, keep_subfolders: false,
-            format: format.to_string(), sample_rate: None, channels: None,
-            skip_same_format: false, overwrite, copy_tags: false, original_action: action.to_string(),
+            path: None,
+            out_dir: None,
+            subfolders: false,
+            keep_subfolders: false,
+            format: format.to_string(),
+            sample_rate: None,
+            channels: None,
+            skip_same_format: false,
+            overwrite,
+            copy_tags: false,
+            original_action: action.to_string(),
         }
     }
 
     fn sine(dir: &std::path::Path, name: &str, secs: u32) -> std::path::PathBuf {
         let p = dir.join(name);
         let ok = std::process::Command::new(find_ffmpeg().expect("ffmpeg"))
-            .args(["-v", "error", "-y", "-f", "lavfi", "-i", &format!("sine=frequency=440:duration={secs}")])
-            .arg(&p).status().unwrap().success();
+            .args([
+                "-v",
+                "error",
+                "-y",
+                "-f",
+                "lavfi",
+                "-i",
+                &format!("sine=frequency=440:duration={secs}"),
+            ])
+            .arg(&p)
+            .status()
+            .unwrap()
+            .success();
         assert!(ok);
         p
     }
 
     fn hidden(dir: &std::path::Path) -> usize {
-        std::fs::read_dir(dir).unwrap().flatten().filter(|e| e.file_name().to_string_lossy().starts_with('.')).count()
+        std::fs::read_dir(dir)
+            .unwrap()
+            .flatten()
+            .filter(|e| e.file_name().to_string_lossy().starts_with('.'))
+            .count()
     }
 
     #[test]
     fn parallel_workers_never_share_an_output() {
-        if waxlab_shared::sys::ffmpeg_for_test("parallel_workers_never_share_an_output").is_none() { return; }
+        if waxlab_shared::sys::ffmpeg_for_test("parallel_workers_never_share_an_output").is_none() {
+            return;
+        }
         let d = std::env::temp_dir().join(format!("wl_conv_par_{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&d);
         std::fs::create_dir_all(&d).unwrap();
         // Same stem, different formats: both map to x.mp3
         let a = sine(&d, "x.wav", 3);
         let b = sine(&d, "x.flac", 3);
-        let ha = std::thread::spawn(move || convert_audio_with_config(&a, &cfg("mp3_320", false, "keep"), None, None).unwrap().0);
-        let hb = std::thread::spawn(move || convert_audio_with_config(&b, &cfg("mp3_320", false, "keep"), None, None).unwrap().0);
+        let ha = std::thread::spawn(move || {
+            convert_audio_with_config(&a, &cfg("mp3_320", false, "keep"), None, None)
+                .unwrap()
+                .0
+        });
+        let hb = std::thread::spawn(move || {
+            convert_audio_with_config(&b, &cfg("mp3_320", false, "keep"), None, None)
+                .unwrap()
+                .0
+        });
         let (oa, ob) = (ha.join().unwrap(), hb.join().unwrap());
         assert_ne!(oa, ob);
         assert!(oa.exists() && ob.exists());
         assert_eq!(hidden(&d), 0);
-        { let claims = CONVERT_OUTPUTS.lock().unwrap(); assert!(!claims.contains(&oa) && !claims.contains(&ob)); }
+        {
+            let claims = CONVERT_OUTPUTS.lock().unwrap();
+            assert!(!claims.contains(&oa) && !claims.contains(&ob));
+        }
         let _ = std::fs::remove_dir_all(&d);
     }
 
     #[test]
     fn uppercase_extension_with_delete_keeps_the_output() {
-        if waxlab_shared::sys::ffmpeg_for_test("uppercase_extension_with_delete_keeps_the_output").is_none() { return; }
+        if waxlab_shared::sys::ffmpeg_for_test("uppercase_extension_with_delete_keeps_the_output").is_none() {
+            return;
+        }
         let d = std::env::temp_dir().join(format!("wl_conv_case_{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&d);
         std::fs::create_dir_all(&d).unwrap();
@@ -765,7 +948,9 @@ mod converter_tests {
 
     #[test]
     fn converts_via_temp_and_replaces_in_place() {
-        if waxlab_shared::sys::ffmpeg_for_test("converts_via_temp_and_replaces_in_place").is_none() { return; }
+        if waxlab_shared::sys::ffmpeg_for_test("converts_via_temp_and_replaces_in_place").is_none() {
+            return;
+        }
         let d = std::env::temp_dir().join(format!("wl_conv_{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&d);
         std::fs::create_dir_all(&d).unwrap();

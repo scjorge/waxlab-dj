@@ -1,9 +1,9 @@
 use std::cmp::Ordering;
 
-use pulldown_cmark::{Parser, Options};
-use serde::{Serialize, Deserialize};
+use pulldown_cmark::{Options, Parser};
+use serde::{Deserialize, Serialize};
 
-use crate::docs::{VARIABLES, FUNCTIONS, PROPERTIES};
+use crate::docs::{FUNCTIONS, PROPERTIES, VARIABLES};
 
 /// Separate parser for autocomplete
 pub struct Autocomplete {
@@ -31,7 +31,7 @@ impl Autocomplete {
                     suggest = command;
                     dot_count = 0;
                     output.clear();
-                },
+                }
                 // String escapes
                 '\\' if command => escape = !escape,
                 // String
@@ -39,7 +39,7 @@ impl Autocomplete {
                     string = !string;
                     dot_count = 0;
                     output.clear();
-                },
+                }
                 // Params & functions
                 '.' if command && !string => {
                     output.clear();
@@ -49,7 +49,7 @@ impl Autocomplete {
                 // Parameters
                 '(' if command && !string => {
                     suggest = false;
-                },
+                }
                 ')' if command && !string => {
                     output.clear();
                 }
@@ -62,16 +62,16 @@ impl Autocomplete {
 
         // Don't suggest
         if !command || string || !suggest {
-            return Autocomplete { 
+            return Autocomplete {
                 state: AutocompleteState::None,
-                buffer: String::new()
-            }
+                buffer: String::new(),
+            };
         }
         // Which part of command
         let state = match dot_count {
             0 => AutocompleteState::Variable,
             1 => AutocompleteState::Property,
-            _ => AutocompleteState::Function
+            _ => AutocompleteState::Function,
         };
         Autocomplete { state, buffer: output }
     }
@@ -84,12 +84,19 @@ impl Autocomplete {
 
         let text = self.buffer.to_lowercase();
         let mut matches = match self.state {
-            AutocompleteState::Variable => VARIABLES.iter().filter(|d| d.name.starts_with(&text)).collect::<Vec<&SymbolDoc>>(),
-            AutocompleteState::Property => PROPERTIES.iter()
+            AutocompleteState::Variable => VARIABLES
+                .iter()
+                .filter(|d| d.name.starts_with(&text))
+                .collect::<Vec<&SymbolDoc>>(),
+            AutocompleteState::Property => PROPERTIES
+                .iter()
                 .filter(|d| d.name.starts_with(&text))
                 .chain(FUNCTIONS.iter().filter(|d| d.name.starts_with(&text)))
                 .collect::<Vec<&SymbolDoc>>(),
-            AutocompleteState::Function => FUNCTIONS.iter().filter(|d| d.name.starts_with(&text)).collect::<Vec<&SymbolDoc>>(),
+            AutocompleteState::Function => FUNCTIONS
+                .iter()
+                .filter(|d| d.name.starts_with(&text))
+                .collect::<Vec<&SymbolDoc>>(),
             AutocompleteState::None => unreachable!(),
         };
         // Properties have bigger priority over functions, then sort by length or name
@@ -124,13 +131,12 @@ impl Autocomplete {
     }
 }
 
-
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum AutocompleteState {
     None,
-    Variable, 
-    Property, 
-    Function
+    Variable,
+    Property,
+    Function,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -139,7 +145,7 @@ pub struct SymbolDoc {
     /// In markdown format
     pub doc: String,
     pub kind: DocSymbolType,
-    pub parameters: Vec<DocParameter>
+    pub parameters: Vec<DocParameter>,
 }
 
 impl SymbolDoc {
@@ -151,7 +157,7 @@ impl SymbolDoc {
         self.doc = output;
     }
 
-    /// Short for creating new variable doc 
+    /// Short for creating new variable doc
     pub(crate) fn var(name: &str, doc: &str) -> SymbolDoc {
         SymbolDoc {
             name: name.to_string(),
@@ -187,25 +193,30 @@ impl SymbolDoc {
 pub enum DocSymbolType {
     Variable,
     Property,
-    Function
+    Function,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", tag = "type")]
 pub enum DocParameter {
     Number { name: String, required: bool },
-    String { name: String, required: bool }
+    String { name: String, required: bool },
 }
 
 impl DocParameter {
     /// Quick number creation
     pub(crate) fn n(name: &str, required: bool) -> DocParameter {
-        DocParameter::Number { name: name.to_string(), required }
+        DocParameter::Number {
+            name: name.to_string(),
+            required,
+        }
     }
 
     /// Quick string param creation
     pub(crate) fn s(name: &str, required: bool) -> DocParameter {
-        DocParameter::String { name: name.to_string(), required }
+        DocParameter::String {
+            name: name.to_string(),
+            required,
+        }
     }
 }
-

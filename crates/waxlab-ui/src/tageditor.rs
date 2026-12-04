@@ -1,27 +1,34 @@
 use anyhow::Error;
-use std::io::Cursor;
-use std::collections::HashMap;
-use std::path::{Path, PathBuf};
 use base64::Engine;
-use serde::{Serialize, Deserialize};
 use image::{GenericImageView, ImageReader};
+use serde::{Deserialize, Serialize};
+use std::collections::HashMap;
+use std::io::Cursor;
+use std::path::{Path, PathBuf};
 
-use waxlab_tag::{AudioFileFormat, CoverType, Picture, Tag};
 use waxlab_tag::id3::{ID3Comment, ID3Popularimeter};
+use waxlab_tag::{AudioFileFormat, CoverType, Picture, Tag};
 
 pub struct TagEditor {}
 
 impl TagEditor {
     // Load tags from file
     pub fn load_file(path: impl AsRef<Path>) -> Result<TagEditorFile, Error> {
-        let filename = path.as_ref().file_name().ok_or(anyhow!("Invalid filename"))?.to_str().ok_or(anyhow!("Invalid filename!"))?;
+        let filename = path
+            .as_ref()
+            .file_name()
+            .ok_or(anyhow!("Invalid filename"))?
+            .to_str()
+            .ok_or(anyhow!("Invalid filename!"))?;
         let tag_wrap = Tag::load_file(&path, true)?;
         let id3_binary = ID3Binary::from_tag(&tag_wrap);
         // Load tags
         let tag = tag_wrap.tag();
-        let tags = tag.all_tags().iter().map(|(k, v)| {
-            (k.to_owned(), v.join(",").replace('\0', ""))
-        }).collect();
+        let tags = tag
+            .all_tags()
+            .iter()
+            .map(|(k, v)| (k.to_owned(), v.join(",").replace('\0', "")))
+            .collect();
 
         // Load images
         let mut images = vec![];
@@ -37,16 +44,22 @@ impl TagEditor {
             format: tag_wrap.format(),
             path: path.as_ref().to_owned(),
             images,
-            id3: id3_binary
+            id3: id3_binary,
         })
     }
 
     // Load art and encode
     fn load_art(picture: Picture) -> Result<TagEditorImage, Error> {
-        let img = ImageReader::new(Cursor::new(&picture.data)).with_guessed_format()?.decode()?;
+        let img = ImageReader::new(Cursor::new(&picture.data))
+            .with_guessed_format()?
+            .decode()?;
         Ok(TagEditorImage {
             mime: picture.mime.to_string(),
-            data: format!("data:{};base64,{}", &picture.mime, base64::engine::general_purpose::STANDARD.encode(picture.data)),
+            data: format!(
+                "data:{};base64,{}",
+                &picture.mime,
+                base64::engine::general_purpose::STANDARD.encode(picture.data)
+            ),
             kind: picture.kind.to_owned(),
             description: picture.description.to_owned(),
             width: img.dimensions().0,
@@ -60,7 +73,7 @@ pub struct FolderEntry {
     pub path: PathBuf,
     pub filename: String,
     pub dir: bool,
-    pub playlist: bool
+    pub playlist: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -70,7 +83,7 @@ pub struct TagEditorFile {
     pub format: AudioFileFormat,
     pub path: PathBuf,
     pub images: Vec<TagEditorImage>,
-    pub id3: Option<ID3Binary>
+    pub id3: Option<ID3Binary>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -80,7 +93,7 @@ pub struct TagEditorImage {
     pub kind: CoverType,
     pub description: String,
     pub width: u32,
-    pub height: u32
+    pub height: u32,
 }
 
 // Binary ID3 tags
@@ -88,7 +101,7 @@ pub struct TagEditorImage {
 pub struct ID3Binary {
     pub comments: Vec<ID3Comment>,
     pub unsync_lyrics: Vec<ID3Comment>,
-    pub popularimeter: Option<ID3Popularimeter>
+    pub popularimeter: Option<ID3Popularimeter>,
 }
 
 impl ID3Binary {
@@ -97,9 +110,9 @@ impl ID3Binary {
             Tag::ID3(t) => Some(ID3Binary {
                 comments: t.get_comments(),
                 unsync_lyrics: t.get_unsync_lyrics(),
-                popularimeter: t.get_popularimeter()
+                popularimeter: t.get_popularimeter(),
             }),
-            _ => None
+            _ => None,
         }
     }
 }

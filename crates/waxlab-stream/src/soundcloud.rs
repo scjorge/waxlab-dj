@@ -37,7 +37,8 @@ fn http_client() -> Result<reqwest::blocking::Client, Error> {
 
 /// Extract `<script src="...">` URLs from SoundCloud HTML, normalized to absolute URLs
 fn extract_script_urls(html: &str) -> Vec<String> {
-    SCRIPT_RE.captures_iter(html)
+    SCRIPT_RE
+        .captures_iter(html)
         .filter_map(|c| c.get(1).map(|m| m.as_str().trim()))
         .filter_map(|src| {
             if src.starts_with("https://") || src.starts_with("http://") {
@@ -55,7 +56,8 @@ fn extract_script_urls(html: &str) -> Vec<String> {
 
 /// Extract a 32-char alphanumeric `client_id` from a JS asset body
 fn extract_client_id_from_js(js: &str) -> Option<String> {
-    CLIENT_ID_RE.captures(js)
+    CLIENT_ID_RE
+        .captures(js)
         .and_then(|c| c.get(1))
         .map(|m| m.as_str().to_string())
 }
@@ -63,7 +65,8 @@ fn extract_client_id_from_js(js: &str) -> Option<String> {
 /// Discover a valid `client_id` from SoundCloud's public web frontend (reverse script order, like yt-dlp)
 fn discover_client_id() -> Result<String, Error> {
     let client = http_client()?;
-    let html = client.get(config::SOUNDCLOUD_BASE_URL)
+    let html = client
+        .get(config::SOUNDCLOUD_BASE_URL)
         .send()
         .map_err(|e| anyhow!("Can't reach SoundCloud: {}", crate::network_error(&e)))?
         .text()
@@ -73,7 +76,9 @@ fn discover_client_id() -> Result<String, Error> {
     scripts.reverse();
 
     for script_url in scripts {
-        let Ok(resp) = client.get(&script_url).send() else { continue };
+        let Ok(resp) = client.get(&script_url).send() else {
+            continue;
+        };
         if !resp.status().is_success() {
             continue;
         }
@@ -108,7 +113,10 @@ pub fn invalidate_client_id() {
 /// Extract `secret_token` from a shared SoundCloud URL (query param or trailing `s-...` segment)
 pub fn extract_secret_token(input: &str) -> Option<String> {
     let url = reqwest::Url::parse(input).ok()?;
-    if let Some((_, v)) = url.query_pairs().find(|(k, _)| k == "secret_token" || k == "playlistSecretToken") {
+    if let Some((_, v)) = url
+        .query_pairs()
+        .find(|(k, _)| k == "secret_token" || k == "playlistSecretToken")
+    {
         let v = v.trim();
         if !v.is_empty() {
             return Some(v.to_string());
@@ -119,7 +127,7 @@ pub fn extract_secret_token(input: &str) -> Option<String> {
         [_, "sets", _, token, ..] if token.starts_with("s-") => Some(token.to_string()),
         [_, seg, token, ..] if *seg != "sets" && !USER_PAGES.contains(seg) && token.starts_with("s-") => {
             Some(token.to_string())
-        },
+        }
         _ => None,
     }
 }
@@ -156,11 +164,12 @@ impl SoundCloud {
 
         for attempt in 0..2 {
             let client_id = get_client_id()?;
-            let mut parsed = reqwest::Url::parse(&base_url)
-                .map_err(|e| anyhow!("Invalid SoundCloud URL {base_url}: {e}"))?;
+            let mut parsed =
+                reqwest::Url::parse(&base_url).map_err(|e| anyhow!("Invalid SoundCloud URL {base_url}: {e}"))?;
 
             // Rebuild query pairs without any stale client_id so renewal updates it cleanly
-            let mut pairs: Vec<(String, String)> = parsed.query_pairs()
+            let mut pairs: Vec<(String, String)> = parsed
+                .query_pairs()
                 .filter(|(k, _)| k != "client_id")
                 .map(|(k, v)| (k.into_owned(), v.into_owned()))
                 .collect();
@@ -178,7 +187,8 @@ impl SoundCloud {
                 }
             }
 
-            let resp = client.get(parsed)
+            let resp = client
+                .get(parsed)
                 .header("Accept", ACCEPT)
                 .send()
                 .map_err(|e| anyhow!("Can't reach SoundCloud: {}", crate::network_error(&e)))?;
@@ -186,17 +196,19 @@ impl SoundCloud {
             let status = resp.status().as_u16();
             match status {
                 200..=299 => {
-                    let text = resp.text().map_err(|e| anyhow!("Invalid response from SoundCloud: {e}"))?;
-                    return serde_json::from_str(&text)
-                        .map_err(|e| anyhow!("Invalid JSON from SoundCloud: {e}"));
-                },
+                    let text = resp
+                        .text()
+                        .map_err(|e| anyhow!("Invalid response from SoundCloud: {e}"))?;
+                    return serde_json::from_str(&text).map_err(|e| anyhow!("Invalid JSON from SoundCloud: {e}"));
+                }
                 401 | 403 if attempt == 0 => {
                     warn!("SoundCloud returned {status}, invalidating client_id and retrying once");
                     invalidate_client_id();
                     continue;
-                },
+                }
                 429 => {
-                    let delay = resp.headers()
+                    let delay = resp
+                        .headers()
                         .get("Retry-After")
                         .and_then(|v| v.to_str().ok()?.parse::<u64>().ok())
                         .unwrap_or(2);
@@ -205,10 +217,13 @@ impl SoundCloud {
                     }
                     std::thread::sleep(Duration::from_secs(delay));
                     continue;
-                },
+                }
                 _ => {
                     let body = resp.text().unwrap_or_default();
-                    return Err(anyhow!("SoundCloud error ({status}): {}", Session::error_message(&body)));
+                    return Err(anyhow!(
+                        "SoundCloud error ({status}): {}",
+                        Session::error_message(&body)
+                    ));
                 }
             }
         }
@@ -233,8 +248,7 @@ impl SoundCloud {
             return None;
         }
         let uploader = s(&v["user"]["username"]).unwrap_or_default();
-        let meta_artist = s(&v["publisher_metadata"]["artist"])
-            .or_else(|| s(&v["metadata_artist"]));
+        let meta_artist = s(&v["publisher_metadata"]["artist"]).or_else(|| s(&v["metadata_artist"]));
         let (artists, title) = match raw.split_once(" - ") {
             Some((artist, title)) => (vec![artist.trim().to_string()], title.trim().to_string()),
             None => (vec![meta_artist.unwrap_or(uploader)], raw),
@@ -265,14 +279,18 @@ impl SoundCloud {
                     || v["playlist_type"].as_str() == Some("album");
                 let secret = s(&v["secret_token"]);
                 (
-                    if is_album { CollectionKind::Album } else { CollectionKind::Playlist },
+                    if is_album {
+                        CollectionKind::Album
+                    } else {
+                        CollectionKind::Playlist
+                    },
                     s(&v["title"]),
                     s(&v["user"]["username"]),
                     Self::art(v),
                     v["track_count"].as_u64(),
                     encode_playlist_id(&id, secret.as_deref()),
                 )
-            },
+            }
             "user" => (
                 CollectionKind::Artist,
                 s(&v["username"]),
@@ -297,16 +315,25 @@ impl SoundCloud {
     }
 
     /// `collection` + `next_href` page, first request with the query, next ones with the cursor URL
-    fn page(&self, url: &str, query: &[(&str, String)], cursor: Option<&str>) -> Result<(Vec<Value>, Option<String>), Error> {
+    fn page(
+        &self,
+        url: &str,
+        query: &[(&str, String)],
+        cursor: Option<&str>,
+    ) -> Result<(Vec<Value>, Option<String>), Error> {
         let json = match cursor {
             Some(next) => self.get(next, &[])?,
             None => {
                 let mut query = query.to_vec();
                 query.push(("linked_partitioning", "1".to_string()));
                 self.get(url, &query)?
-            },
+            }
         };
-        let items = json["collection"].as_array().or_else(|| json.as_array()).cloned().unwrap_or_default();
+        let items = json["collection"]
+            .as_array()
+            .or_else(|| json.as_array())
+            .cloned()
+            .unwrap_or_default();
         Ok((items, s(&json["next_href"])))
     }
 
@@ -328,7 +355,12 @@ impl SoundCloud {
     }
 
     /// Hydrate stub track entries in a playlist using `/tracks?ids=...` (per yt-dlp spec section 17.1)
-    fn hydrate_tracks(&self, raw_tracks: &[Value], playlist_id: &str, secret_token: Option<&str>) -> Result<Vec<StreamTrack>, Error> {
+    fn hydrate_tracks(
+        &self,
+        raw_tracks: &[Value],
+        playlist_id: &str,
+        secret_token: Option<&str>,
+    ) -> Result<Vec<StreamTrack>, Error> {
         let mut by_id: HashMap<String, StreamTrack> = HashMap::new();
         let mut missing_ids: Vec<String> = Vec::new();
         let mut ordered_ids: Vec<String> = Vec::new();
@@ -346,10 +378,7 @@ impl SoundCloud {
         }
 
         for chunk in missing_ids.chunks(50) {
-            let mut query = vec![
-                ("ids", chunk.join(",")),
-                ("playlistId", playlist_id.to_string()),
-            ];
+            let mut query = vec![("ids", chunk.join(",")), ("playlistId", playlist_id.to_string())];
             if let Some(tok) = secret_token {
                 query.push(("playlistSecretToken", tok.to_string()));
             }
@@ -404,12 +433,22 @@ impl SoundCloud {
 
             // Higher score = better: non-preview > preview, progressive > hls, hq > standard, aac/mp3 > opus
             let mut score = 0;
-            if !is_preview { score += 100; }
-            if is_progressive { score += 20; }
-            if is_hq { score += 10; }
-            if preset.starts_with("aac") { score += 3; }
-            else if preset.starts_with("mp3") { score += 2; }
-            else if preset.starts_with("opus") { score += 1; }
+            if !is_preview {
+                score += 100;
+            }
+            if is_progressive {
+                score += 20;
+            }
+            if is_hq {
+                score += 10;
+            }
+            if preset.starts_with("aac") {
+                score += 3;
+            } else if preset.starts_with("mp3") {
+                score += 2;
+            } else if preset.starts_with("opus") {
+                score += 1;
+            }
 
             candidates.push((score, url, is_preview));
         }
@@ -437,7 +476,11 @@ impl SoundCloud {
         Ok((final_url, is_hls))
     }
 
-    pub(crate) fn resolve_track_stream_with_meta(&self, url: &str, id: &str) -> Result<(String, bool, crate::download::DownloadMetadata), Error> {
+    pub(crate) fn resolve_track_stream_with_meta(
+        &self,
+        url: &str,
+        id: &str,
+    ) -> Result<(String, bool, crate::download::DownloadMetadata), Error> {
         let json = if url.starts_with("http") {
             self.resolve(url)?
         } else {
@@ -497,9 +540,17 @@ impl Provider for SoundCloud {
             CollectionKind::Liked => Err(anyhow!("SoundCloud liked tracks require an authenticated session")),
             _ if id.starts_with(USER_TRACKS) => {
                 let user_id = &id[USER_TRACKS.len()..];
-                let (items, next) = self.page(&format!("/users/{user_id}/tracks"), &[("limit", PAGE.to_string())], cursor)?;
-                Ok(TrackPage { tracks: items.iter().filter_map(Self::parse_track).collect(), next, total: None })
-            },
+                let (items, next) = self.page(
+                    &format!("/users/{user_id}/tracks"),
+                    &[("limit", PAGE.to_string())],
+                    cursor,
+                )?;
+                Ok(TrackPage {
+                    tracks: items.iter().filter_map(Self::parse_track).collect(),
+                    next,
+                    total: None,
+                })
+            }
             CollectionKind::Playlist | CollectionKind::Album => {
                 let (playlist_id, secret_token) = decode_playlist_id(id);
                 let mut query = Vec::new();
@@ -510,8 +561,12 @@ impl Provider for SoundCloud {
                 let raw_tracks = playlist["tracks"].as_array().cloned().unwrap_or_default();
                 let tracks = self.hydrate_tracks(&raw_tracks, playlist_id, secret_token)?;
                 let total = playlist["track_count"].as_u64();
-                Ok(TrackPage { tracks, next: None, total })
-            },
+                Ok(TrackPage {
+                    tracks,
+                    next: None,
+                    total,
+                })
+            }
             CollectionKind::Artist => Err(anyhow!("Use artist albums")),
         }
     }
@@ -527,23 +582,50 @@ impl Provider for SoundCloud {
 
     fn search(&self, query: &str) -> Result<SearchResults, Error> {
         let mut results = self.search_more(query, None)?;
-        let (sets, _) = self.page("/search/playlists", &[("q", query.to_string()), ("limit", "10".to_string())], None)?;
+        let (sets, _) = self.page(
+            "/search/playlists",
+            &[("q", query.to_string()), ("limit", "10".to_string())],
+            None,
+        )?;
         let sets: Vec<StreamCollection> = sets.iter().filter_map(Self::parse_collection).collect();
-        results.albums = sets.iter().filter(|c| c.kind == CollectionKind::Album).cloned().collect();
-        results.playlists = sets.into_iter().filter(|c| c.kind == CollectionKind::Playlist).collect();
-        let (users, _) = self.page("/search/users", &[("q", query.to_string()), ("limit", "10".to_string())], None)?;
+        results.albums = sets
+            .iter()
+            .filter(|c| c.kind == CollectionKind::Album)
+            .cloned()
+            .collect();
+        results.playlists = sets
+            .into_iter()
+            .filter(|c| c.kind == CollectionKind::Playlist)
+            .collect();
+        let (users, _) = self.page(
+            "/search/users",
+            &[("q", query.to_string()), ("limit", "10".to_string())],
+            None,
+        )?;
         results.artists = users.iter().filter_map(Self::parse_collection).collect();
         Ok(results)
     }
 
     /// Tracks of the search, paged
     fn search_more(&self, query: &str, cursor: Option<&str>) -> Result<SearchResults, Error> {
-        let (items, next) = self.page("/search/tracks", &[("q", query.to_string()), ("limit", "20".to_string())], cursor)?;
-        Ok(SearchResults { tracks: items.iter().filter_map(Self::parse_track).collect(), next, ..Default::default() })
+        let (items, next) = self.page(
+            "/search/tracks",
+            &[("q", query.to_string()), ("limit", "20".to_string())],
+            cursor,
+        )?;
+        Ok(SearchResults {
+            tracks: items.iter().filter_map(Self::parse_track).collect(),
+            next,
+            ..Default::default()
+        })
     }
 
     fn search_tracks(&self, query: &str) -> Result<Vec<StreamTrack>, Error> {
-        let (items, _) = self.page("/search/tracks", &[("q", query.to_string()), ("limit", "10".to_string())], None)?;
+        let (items, _) = self.page(
+            "/search/tracks",
+            &[("q", query.to_string()), ("limit", "10".to_string())],
+            None,
+        )?;
         Ok(items.iter().filter_map(Self::parse_track).collect())
     }
 
@@ -574,7 +656,7 @@ impl Provider for SoundCloud {
                     query.push(("secret_token", tok.to_string()));
                 }
                 self.get(&format!("/playlists/{playlist_id}"), &query)?
-            },
+            }
             (false, CollectionKind::Liked) => return Err(anyhow!("Not a link")),
         };
         Self::parse_collection(&json).ok_or(anyhow!("SoundCloud didn't return a playlist or artist for this link"))
@@ -587,11 +669,41 @@ impl Provider for SoundCloud {
 
 /// Link path segments that aren't users
 const RESERVED: &[&str] = &[
-    "discover", "search", "stream", "you", "upload", "charts", "settings", "messages", "notifications", "feed",
-    "pages", "jobs", "imprint", "terms-of-use", "mobile", "pro", "artists", "the-upload", "people", "tags", "popular",
+    "discover",
+    "search",
+    "stream",
+    "you",
+    "upload",
+    "charts",
+    "settings",
+    "messages",
+    "notifications",
+    "feed",
+    "pages",
+    "jobs",
+    "imprint",
+    "terms-of-use",
+    "mobile",
+    "pro",
+    "artists",
+    "the-upload",
+    "people",
+    "tags",
+    "popular",
 ];
 /// Second segment that is a page of the user, not a track
-const USER_PAGES: &[&str] = &["tracks", "albums", "sets", "reposts", "likes", "popular-tracks", "followers", "following", "comments", "spotlight"];
+const USER_PAGES: &[&str] = &[
+    "tracks",
+    "albums",
+    "sets",
+    "reposts",
+    "likes",
+    "popular-tracks",
+    "followers",
+    "following",
+    "comments",
+    "spotlight",
+];
 
 /// soundcloud.com path to the item kind, the id is the URL itself (resolved by the API)
 pub fn link_kind(segments: &[&str]) -> Option<crate::LinkKind> {
@@ -616,16 +728,27 @@ mod tests {
             "user": {"username": "someone"}, "duration": 321000, "artwork_url": "https://i1.sndcdn.com/artworks-x-large.jpg",
             "permalink_url": "https://soundcloud.com/someone/omt", "publisher_metadata": {"isrc": "US1234567890", "explicit": true}}"#).unwrap();
         let t = SoundCloud::parse_track(&track).unwrap();
-        assert_eq!((t.id.as_str(), t.artists[0].as_str(), t.title.as_str(), t.duration), ("123", "Daft Punk", "One More Time (Edit)", Some(321_000)));
+        assert_eq!(
+            (t.id.as_str(), t.artists[0].as_str(), t.title.as_str(), t.duration),
+            ("123", "Daft Punk", "One More Time (Edit)", Some(321_000))
+        );
         assert_eq!(t.art.as_deref(), Some("https://i1.sndcdn.com/artworks-x-t300x300.jpg"));
         assert_eq!(t.isrc.as_deref(), Some("US1234567890"));
         assert!(t.explicit);
 
-        let pub_artist: Value = serde_json::from_str(r#"{"kind": "track", "id": 6, "title": "Sunset Mix",
-            "user": {"username": "uploader"}, "publisher_metadata": {"artist": "Real Artist"}}"#).unwrap();
-        assert_eq!(SoundCloud::parse_track(&pub_artist).unwrap().artists, vec!["Real Artist"]);
+        let pub_artist: Value = serde_json::from_str(
+            r#"{"kind": "track", "id": 6, "title": "Sunset Mix",
+            "user": {"username": "uploader"}, "publisher_metadata": {"artist": "Real Artist"}}"#,
+        )
+        .unwrap();
+        assert_eq!(
+            SoundCloud::parse_track(&pub_artist).unwrap().artists,
+            vec!["Real Artist"]
+        );
 
-        let plain: Value = serde_json::from_str(r#"{"kind": "track", "id": 5, "title": "Sunset Mix", "user": {"username": "DJ X"}}"#).unwrap();
+        let plain: Value =
+            serde_json::from_str(r#"{"kind": "track", "id": 5, "title": "Sunset Mix", "user": {"username": "DJ X"}}"#)
+                .unwrap();
         assert_eq!(SoundCloud::parse_track(&plain).unwrap().artists, vec!["DJ X"]);
 
         let album: Value = serde_json::from_str(r#"{"kind": "playlist", "id": 9, "title": "LP", "is_album": true, "user": {"username": "A"}, "track_count": 10}"#).unwrap();
@@ -636,21 +759,36 @@ mod tests {
     #[test]
     fn secret_token_extraction() {
         assert_eq!(extract_secret_token("https://soundcloud.com/artist/track"), None);
-        assert_eq!(extract_secret_token("https://soundcloud.com/artist/track/s-ABC123"), Some("s-ABC123".to_string()));
-        assert_eq!(extract_secret_token("https://soundcloud.com/artist/sets/my-set/s-XYZ987"), Some("s-XYZ987".to_string()));
-        assert_eq!(extract_secret_token("https://api-v2.soundcloud.com/tracks/123?secret_token=s-TOK"), Some("s-TOK".to_string()));
+        assert_eq!(
+            extract_secret_token("https://soundcloud.com/artist/track/s-ABC123"),
+            Some("s-ABC123".to_string())
+        );
+        assert_eq!(
+            extract_secret_token("https://soundcloud.com/artist/sets/my-set/s-XYZ987"),
+            Some("s-XYZ987".to_string())
+        );
+        assert_eq!(
+            extract_secret_token("https://api-v2.soundcloud.com/tracks/123?secret_token=s-TOK"),
+            Some("s-TOK".to_string())
+        );
     }
 
     #[test]
     fn client_id_discovery_helpers() {
         let html = r#"<html><body><script src="/assets/a.js"></script><script src="https://a-v2.sndcdn.com/assets/b.js"></script></body></html>"#;
         let scripts = extract_script_urls(html);
-        assert_eq!(scripts, vec![
-            "https://soundcloud.com/assets/a.js",
-            "https://a-v2.sndcdn.com/assets/b.js"
-        ]);
+        assert_eq!(
+            scripts,
+            vec![
+                "https://soundcloud.com/assets/a.js",
+                "https://a-v2.sndcdn.com/assets/b.js"
+            ]
+        );
         let js = r#"var x={foo:"bar", client_id : "a1b2c3d4e5f6g7h8i9j0k1l2m3n4o5p6" ,z:1};"#;
-        assert_eq!(extract_client_id_from_js(js).as_deref(), Some("a1b2c3d4e5f6g7h8i9j0k1l2m3n4o5p6"));
+        assert_eq!(
+            extract_client_id_from_js(js).as_deref(),
+            Some("a1b2c3d4e5f6g7h8i9j0k1l2m3n4o5p6")
+        );
     }
 
     #[test]
@@ -664,6 +802,9 @@ mod tests {
                 ]
             }
         }"#).unwrap();
-        assert_eq!(SoundCloud::select_transcoding(&track), Some(("https://api-v2.soundcloud.com/media/http_mp3", false)));
+        assert_eq!(
+            SoundCloud::select_transcoding(&track),
+            Some(("https://api-v2.soundcloud.com/media/http_mp3", false))
+        );
     }
 }

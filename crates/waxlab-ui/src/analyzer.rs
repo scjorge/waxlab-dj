@@ -1,9 +1,9 @@
-use std::path::{Path, PathBuf};
-use std::sync::{Mutex, OnceLock};
 use anyhow::{anyhow, Error};
 use ort::session::Session;
 use ort::value::Tensor;
 use serde::{Deserialize, Serialize};
+use std::path::{Path, PathBuf};
+use std::sync::{Mutex, OnceLock};
 use waxlab_tag::{Field, Tag};
 
 const SKEY_MODEL_BYTES: &[u8] = include_bytes!("../assets/skey.onnx");
@@ -16,15 +16,17 @@ pub fn get_ort_env() -> Result<&'static ort::environment::Environment, Error> {
     if let Some(env) = ORT_ENV.get() {
         return Ok(env);
     }
-    let env = ort::init()
-        .build()
-        .map_err(|e| anyhow!("ORT init failed: {e}"))?;
+    let env = ort::init().build().map_err(|e| anyhow!("ORT init failed: {e}"))?;
     let _ = ORT_ENV.set(env);
     Ok(ORT_ENV.get().unwrap())
 }
 
-fn default_true() -> bool { true }
-fn default_camelot() -> String { "camelot".to_string() }
+fn default_true() -> bool {
+    true
+}
+fn default_camelot() -> String {
+    "camelot".to_string()
+}
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -84,30 +86,126 @@ struct KeyMapping {
 }
 
 const KEY_MAP: [KeyMapping; 24] = [
-    KeyMapping { standard: "A",   camelot: "11B", open_key: "4d" },
-    KeyMapping { standard: "Bb",  camelot: "6B",  open_key: "11d" },
-    KeyMapping { standard: "B",   camelot: "1B",  open_key: "6d" },
-    KeyMapping { standard: "C",   camelot: "8B",  open_key: "1d" },
-    KeyMapping { standard: "C#",  camelot: "3B",  open_key: "8d" },
-    KeyMapping { standard: "D",   camelot: "10B", open_key: "3d" },
-    KeyMapping { standard: "Eb",  camelot: "5B",  open_key: "10d" },
-    KeyMapping { standard: "E",   camelot: "12B", open_key: "5d" },
-    KeyMapping { standard: "F",   camelot: "7B",  open_key: "12d" },
-    KeyMapping { standard: "F#",  camelot: "2B",  open_key: "7d" },
-    KeyMapping { standard: "G",   camelot: "9B",  open_key: "2d" },
-    KeyMapping { standard: "Ab",  camelot: "4B",  open_key: "9d" },
-    KeyMapping { standard: "Bm",  camelot: "10A", open_key: "3m" },
-    KeyMapping { standard: "Cm",  camelot: "5A",  open_key: "10m" },
-    KeyMapping { standard: "C#m", camelot: "12A", open_key: "5m" },
-    KeyMapping { standard: "Dm",  camelot: "7A",  open_key: "12m" },
-    KeyMapping { standard: "Ebm", camelot: "2A",  open_key: "7m" },
-    KeyMapping { standard: "Em",  camelot: "9A",  open_key: "2m" },
-    KeyMapping { standard: "Fm",  camelot: "4A",  open_key: "9m" },
-    KeyMapping { standard: "F#m", camelot: "11A", open_key: "4m" },
-    KeyMapping { standard: "Gm",  camelot: "6A",  open_key: "11m" },
-    KeyMapping { standard: "Abm", camelot: "1A",  open_key: "6m" },
-    KeyMapping { standard: "Am",  camelot: "8A",  open_key: "1m" },
-    KeyMapping { standard: "Bbm", camelot: "3A",  open_key: "8m" },
+    KeyMapping {
+        standard: "A",
+        camelot: "11B",
+        open_key: "4d",
+    },
+    KeyMapping {
+        standard: "Bb",
+        camelot: "6B",
+        open_key: "11d",
+    },
+    KeyMapping {
+        standard: "B",
+        camelot: "1B",
+        open_key: "6d",
+    },
+    KeyMapping {
+        standard: "C",
+        camelot: "8B",
+        open_key: "1d",
+    },
+    KeyMapping {
+        standard: "C#",
+        camelot: "3B",
+        open_key: "8d",
+    },
+    KeyMapping {
+        standard: "D",
+        camelot: "10B",
+        open_key: "3d",
+    },
+    KeyMapping {
+        standard: "Eb",
+        camelot: "5B",
+        open_key: "10d",
+    },
+    KeyMapping {
+        standard: "E",
+        camelot: "12B",
+        open_key: "5d",
+    },
+    KeyMapping {
+        standard: "F",
+        camelot: "7B",
+        open_key: "12d",
+    },
+    KeyMapping {
+        standard: "F#",
+        camelot: "2B",
+        open_key: "7d",
+    },
+    KeyMapping {
+        standard: "G",
+        camelot: "9B",
+        open_key: "2d",
+    },
+    KeyMapping {
+        standard: "Ab",
+        camelot: "4B",
+        open_key: "9d",
+    },
+    KeyMapping {
+        standard: "Bm",
+        camelot: "10A",
+        open_key: "3m",
+    },
+    KeyMapping {
+        standard: "Cm",
+        camelot: "5A",
+        open_key: "10m",
+    },
+    KeyMapping {
+        standard: "C#m",
+        camelot: "12A",
+        open_key: "5m",
+    },
+    KeyMapping {
+        standard: "Dm",
+        camelot: "7A",
+        open_key: "12m",
+    },
+    KeyMapping {
+        standard: "Ebm",
+        camelot: "2A",
+        open_key: "7m",
+    },
+    KeyMapping {
+        standard: "Em",
+        camelot: "9A",
+        open_key: "2m",
+    },
+    KeyMapping {
+        standard: "Fm",
+        camelot: "4A",
+        open_key: "9m",
+    },
+    KeyMapping {
+        standard: "F#m",
+        camelot: "11A",
+        open_key: "4m",
+    },
+    KeyMapping {
+        standard: "Gm",
+        camelot: "6A",
+        open_key: "11m",
+    },
+    KeyMapping {
+        standard: "Abm",
+        camelot: "1A",
+        open_key: "6m",
+    },
+    KeyMapping {
+        standard: "Am",
+        camelot: "8A",
+        open_key: "1m",
+    },
+    KeyMapping {
+        standard: "Bbm",
+        camelot: "3A",
+        open_key: "8m",
+    },
 ];
 
 fn with_skey_session<T>(f: impl FnOnce(&mut Session) -> Result<T, Error>) -> Result<T, Error> {
@@ -186,7 +284,11 @@ fn decode_mono_22k(path: &Path, stop: &waxlab_tag::StopToken) -> Result<Vec<f32>
     let err_bytes = err_handle.join().unwrap_or_default();
     if !status.success() || out_bytes.is_empty() {
         let err = String::from_utf8_lossy(&err_bytes).trim().to_string();
-        return Err(anyhow!(if err.is_empty() { "Failed decoding audio".to_string() } else { err }));
+        return Err(anyhow!(if err.is_empty() {
+            "Failed decoding audio".to_string()
+        } else {
+            err
+        }));
     }
     let samples: Vec<f32> = out_bytes
         .chunks_exact(4)
@@ -201,9 +303,10 @@ fn run_skey_window(session: &mut Session, slice: &[f32]) -> Result<[f32; 24], Er
         return Err(anyhow!("Silent slice"));
     }
     let norm: Vec<f32> = slice.iter().map(|&v| v / peak).collect();
-    let tensor = Tensor::from_array(([1usize, norm.len()], norm))
-        .map_err(|e| anyhow!("Tensor creation failed: {e}"))?;
-    let outputs = session.run(ort::inputs!["audio" => tensor])
+    let tensor =
+        Tensor::from_array(([1usize, norm.len()], norm)).map_err(|e| anyhow!("Tensor creation failed: {e}"))?;
+    let outputs = session
+        .run(ort::inputs!["audio" => tensor])
         .map_err(|e| anyhow!("ONNX inference failed: {e}"))?;
     let (_, data) = outputs["probs"]
         .try_extract_tensor::<f32>()
@@ -499,9 +602,14 @@ fn score_grid(onset: &[f32], frame_rate: f32, bpm: f32) -> f32 {
             if idx >= onset.len() {
                 break;
             }
-            let local = onset[idx]
-                .max(if idx > 0 { onset[idx - 1] * 0.65 } else { 0.0 })
-                .max(if idx + 1 < onset.len() { onset[idx + 1] * 0.65 } else { 0.0 });
+            let local =
+                onset[idx]
+                    .max(if idx > 0 { onset[idx - 1] * 0.65 } else { 0.0 })
+                    .max(if idx + 1 < onset.len() {
+                        onset[idx + 1] * 0.65
+                    } else {
+                        0.0
+                    });
             s += local;
             k += 1.0;
         }
@@ -545,9 +653,9 @@ pub fn analyze_file_stop(path: &Path, config: &AnalyzerConfig, stop: &waxlab_tag
         && (!config.analyze_bpm || !config.overwrite_bpm)
         && (!config.analyze_key || !config.overwrite_key)
     {
-        if let Ok(Some((tid, bpm, key))) = crate::similarity::db::with_db(|db| {
-            Ok(db.try_fast_skip_unchanged(path, file_size, mtime_sec, spec))
-        }) {
+        if let Ok(Some((tid, bpm, key))) =
+            crate::similarity::db::with_db(|db| Ok(db.try_fast_skip_unchanged(path, file_size, mtime_sec, spec)))
+        {
             let bpm_ok = !config.analyze_bpm || (!config.overwrite_bpm && bpm.is_some());
             let key_ok = !config.analyze_key || (!config.overwrite_key && key.is_some());
             if bpm_ok && key_ok {
@@ -589,15 +697,9 @@ pub fn analyze_file_stop(path: &Path, config: &AnalyzerConfig, stop: &waxlab_tag
         if bpm_ok && key_ok {
             let fast_h = fast_hash_opt.as_deref().unwrap_or("");
             if let Ok(Some(tid)) = crate::similarity::db::with_db(|db| {
-                Ok(db.try_reuse_by_fast_or_file_hash(
-                    path,
-                    fast_h,
-                    "",
-                    file_size,
-                    mtime_sec,
-                    &meta,
-                    spec,
-                ).filter(|tid| db.track_has_energy(tid)))
+                Ok(db
+                    .try_reuse_by_fast_or_file_hash(path, fast_h, "", file_size, mtime_sec, &meta, spec)
+                    .filter(|tid| db.track_has_energy(tid)))
             }) {
                 return AnalyzerFileResult {
                     path: path.to_path_buf(),
@@ -616,15 +718,17 @@ pub fn analyze_file_stop(path: &Path, config: &AnalyzerConfig, stop: &waxlab_tag
             }
             let fhash = crate::similarity::identity::compute_file_hash(path).ok();
             if let Ok(Some(tid)) = crate::similarity::db::with_db(|db| {
-                Ok(db.try_reuse_by_fast_or_file_hash(
-                    path,
-                    "",
-                    fhash.as_deref().unwrap_or(""),
-                    file_size,
-                    mtime_sec,
-                    &meta,
-                    spec,
-                ).filter(|tid| db.track_has_energy(tid)))
+                Ok(db
+                    .try_reuse_by_fast_or_file_hash(
+                        path,
+                        "",
+                        fhash.as_deref().unwrap_or(""),
+                        file_size,
+                        mtime_sec,
+                        &meta,
+                        spec,
+                    )
+                    .filter(|tid| db.track_has_energy(tid)))
             }) {
                 return AnalyzerFileResult {
                     path: path.to_path_buf(),
@@ -800,9 +904,8 @@ pub fn analyze_file_stop(path: &Path, config: &AnalyzerConfig, stop: &waxlab_tag
             let full_h = crate::similarity::identity::compute_file_hash(path).unwrap_or_default();
             (sz, mt, fh, full_h)
         } else {
-            let full_h = file_hash_opt.unwrap_or_else(|| {
-                crate::similarity::identity::compute_file_hash(path).unwrap_or_default()
-            });
+            let full_h = file_hash_opt
+                .unwrap_or_else(|| crate::similarity::identity::compute_file_hash(path).unwrap_or_default());
             (file_size, mtime_sec, fast_hash_opt.unwrap_or_default(), full_h)
         };
         let duration_sec = samples.len() as f32 / SAMPLE_RATE as f32;
@@ -848,7 +951,10 @@ pub fn analyze_file_stop(path: &Path, config: &AnalyzerConfig, stop: &waxlab_tag
                     let out = crate::similarity::effnet::extract_effnet_full(&samples, SAMPLE_RATE)?;
                     (out.embedding, out.top_styles)
                 } else {
-                    (crate::similarity::embedding::extract_embedding(&samples, SAMPLE_RATE), Vec::new())
+                    (
+                        crate::similarity::embedding::extract_embedding(&samples, SAMPLE_RATE),
+                        Vec::new(),
+                    )
                 };
                 if !top_styles.is_empty() {
                     if let Ok(sj) = serde_json::to_string(&top_styles) {
@@ -886,12 +992,7 @@ pub fn analyze_file_stop(path: &Path, config: &AnalyzerConfig, stop: &waxlab_tag
             }
             if need_styles_for_genre && !top_styles_for_genre.is_empty() {
                 let raw_style = &top_styles_for_genre[0].style;
-                let detected_genre = raw_style
-                    .split("---")
-                    .last()
-                    .unwrap_or(raw_style)
-                    .trim()
-                    .to_string();
+                let detected_genre = raw_style.split("---").last().unwrap_or(raw_style).trim().to_string();
                 if !detected_genre.is_empty() {
                     match Tag::load_file(path, true) {
                         Ok(mut tag_file) => {
@@ -965,16 +1066,23 @@ mod energy_calibration {
     #[test]
     #[ignore]
     fn energy_calibration() {
-        let Ok(list) = std::env::var("WL_ENERGY_LIST") else { return };
+        let Ok(list) = std::env::var("WL_ENERGY_LIST") else {
+            return;
+        };
         let text = std::fs::read_to_string(list).unwrap();
         let never = waxlab_tag::StopToken::never();
         for line in text.lines() {
             let mut it = line.split('|');
-            let (Some(path), genre, old) = (it.next(), it.next().unwrap_or(""), it.next().unwrap_or("")) else { continue };
+            let (Some(path), genre, old) = (it.next(), it.next().unwrap_or(""), it.next().unwrap_or("")) else {
+                continue;
+            };
             match super::decode_mono_22k(std::path::Path::new(path), &never) {
                 Ok(samples) => {
                     let (db, punch, score) = crate::similarity::embedding::energy_components(&samples);
-                    println!("E|{score:.3}|{db:.2}|{punch:.3}|{old}|{genre}|{}", path.rsplit('/').next().unwrap_or(path));
+                    println!(
+                        "E|{score:.3}|{db:.2}|{punch:.3}|{old}|{genre}|{}",
+                        path.rsplit('/').next().unwrap_or(path)
+                    );
                 }
                 Err(e) => println!("ERR|{path}|{e}"),
             }

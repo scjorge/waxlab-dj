@@ -1,44 +1,40 @@
-use std::path::{Path, PathBuf};
 use anyhow::Error;
 use lofty::file::AudioFile;
-use std::fs::File;
-use std::io::Read;
-use std::time::Duration;
 use pacmog::PcmReader;
 use rodio::Source;
+use std::fs::File;
+use std::io::Read;
+use std::path::{Path, PathBuf};
+use std::time::Duration;
 
 use crate::AudioSource;
 
 pub struct AIFFSource {
     path: PathBuf,
-    duration: Duration
+    duration: Duration,
 }
 
 impl AIFFSource {
     // Load from path
-    pub fn new(path: impl AsRef<Path>) -> Result<AIFFSource, Error> { 
+    pub fn new(path: impl AsRef<Path>) -> Result<AIFFSource, Error> {
         // Get duration (skip tag parsing so malformed ID3 frames don't block playback)
         let opts = lofty::config::ParseOptions::new()
             .read_tags(false)
             .parsing_mode(lofty::config::ParsingMode::Relaxed);
-        let file = lofty::probe::Probe::open(&path)?
-            .options(opts)
-            .read()?;
+        let file = lofty::probe::Probe::open(&path)?.options(opts).read()?;
         let duration = file.properties().duration();
 
         Ok(AIFFSource {
             path: path.as_ref().to_owned(),
-            duration
+            duration,
         })
     }
-
 }
 
 impl AudioSource for AIFFSource {
     // Get duration
     fn duration(&self) -> u128 {
         self.duration.as_millis()
-
     }
 
     // Get rodio source
@@ -53,7 +49,7 @@ struct AIFFDecoder {
     samples: u32,
     sample_rate: u32,
     index: usize,
-    buffer: Vec<i16>
+    buffer: Vec<i16>,
 }
 
 impl AIFFDecoder {
@@ -64,9 +60,8 @@ impl AIFFDecoder {
         File::open(path)?.read_to_end(&mut data)?;
 
         // Parse metadata (catch panic, because weird library)
-        let reader = std::panic::catch_unwind(|| {
-            PcmReader::new(&mut &data[..])
-        }).map_err(|e| anyhow!("Not an AIFF file: {e:?}"))??;
+        let reader = std::panic::catch_unwind(|| PcmReader::new(&mut &data[..]))
+            .map_err(|e| anyhow!("Not an AIFF file: {e:?}"))??;
         let specs = reader.get_pcm_specs();
 
         // Decode the file (because the library is weeeird)
@@ -75,9 +70,9 @@ impl AIFFDecoder {
         let mut i = 0;
         for sample in 0..specs.num_samples {
             for channel in 0..specs.num_channels {
-                let s = std::panic::catch_unwind(|| {
-                    reader.read_sample::<f32>(channel, sample)
-                }).map_err(|e| anyhow!("Failed decoding AIFF: {e:?}"))?.map_err(|e| anyhow!("Failed decoding AIFF: {e}"))?;
+                let s = std::panic::catch_unwind(|| reader.read_sample::<f32>(channel, sample))
+                    .map_err(|e| anyhow!("Failed decoding AIFF: {e:?}"))?
+                    .map_err(|e| anyhow!("Failed decoding AIFF: {e}"))?;
                 samples[i] = (s * i16::MAX as f32) as i16;
                 i += 1;
             }

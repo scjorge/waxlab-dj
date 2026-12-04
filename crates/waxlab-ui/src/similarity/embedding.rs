@@ -1,7 +1,7 @@
+use anyhow::{anyhow, Error};
 use std::f32::consts::PI;
 use std::fs;
 use std::path::{Path, PathBuf};
-use anyhow::{anyhow, Error};
 
 use super::EMBEDDING_DIM;
 
@@ -343,17 +343,21 @@ mod energy_tests {
     const SR: usize = 22050;
 
     fn pad(amp: f32, secs: usize) -> Vec<f32> {
-        (0..SR * secs).map(|i| amp * (i as f32 * 220.0 * std::f32::consts::TAU / SR as f32).sin()).collect()
+        (0..SR * secs)
+            .map(|i| amp * (i as f32 * 220.0 * std::f32::consts::TAU / SR as f32).sin())
+            .collect()
     }
     /// 128 BPM kick (decaying 55 Hz burst) over a quieter bed
     fn kicks(amp: f32, bed: f32, secs: usize) -> Vec<f32> {
         let beat = SR * 60 / 128;
-        (0..SR * secs).map(|i| {
-            let t = (i % beat) as f32 / SR as f32;
-            let k = amp * (-t * 18.0).exp() * (t * 55.0 * std::f32::consts::TAU).sin();
-            let b = bed * (i as f32 * 330.0 * std::f32::consts::TAU / SR as f32).sin();
-            k + b
-        }).collect()
+        (0..SR * secs)
+            .map(|i| {
+                let t = (i % beat) as f32 / SR as f32;
+                let k = amp * (-t * 18.0).exp() * (t * 55.0 * std::f32::consts::TAU).sin();
+                let b = bed * (i as f32 * 330.0 * std::f32::consts::TAU / SR as f32).sin();
+                k + b
+            })
+            .collect()
     }
 
     #[test]

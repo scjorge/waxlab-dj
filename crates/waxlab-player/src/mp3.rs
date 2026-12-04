@@ -1,14 +1,14 @@
-use std::path::{Path, PathBuf};
+use crate::AudioSource;
 use anyhow::Error;
 use lofty::file::AudioFile;
-use std::io::BufReader;
+use rodio::{Decoder, Source};
 use std::fs::File;
-use rodio::{Source, Decoder};
-use crate::AudioSource;
+use std::io::BufReader;
+use std::path::{Path, PathBuf};
 
 pub struct MP3Source {
     path: PathBuf,
-    duration: u128
+    duration: u128,
 }
 impl MP3Source {
     pub fn new(path: impl AsRef<Path>) -> Result<MP3Source, Error> {
@@ -16,14 +16,12 @@ impl MP3Source {
         let opts = lofty::config::ParseOptions::new()
             .read_tags(false)
             .parsing_mode(lofty::config::ParsingMode::Relaxed);
-        let file = lofty::probe::Probe::open(&path)?
-            .options(opts)
-            .read()?;
+        let file = lofty::probe::Probe::open(&path)?.options(opts).read()?;
         let duration = file.properties().duration();
 
         Ok(MP3Source {
             path: path.as_ref().to_owned(),
-            duration: duration.as_millis()
+            duration: duration.as_millis(),
         })
     }
 }

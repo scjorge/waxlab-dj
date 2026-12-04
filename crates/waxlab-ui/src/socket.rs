@@ -1,31 +1,31 @@
-use std::collections::HashMap;
 use anyhow::Error;
-use axum::extract::ws::{WebSocket, Message};
+use axum::extract::ws::{Message, WebSocket};
+use std::collections::HashMap;
 
-use std::sync::{Arc, Mutex};
+use dunce::canonicalize;
+use serde::{Deserialize, Serialize};
+use serde_json::{json, Value};
 use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex};
+use waxlab_autotag::audiofeatures::{AudioFeatures, AudioFeaturesConfig};
+use waxlab_autotag::{AudioFileInfoImpl, Tagger, TaggerConfigExt, AUTOTAGGER_PLATFORMS};
+use waxlab_loudness::{Loudness, LoudnessConfig};
+use waxlab_platforms::spotify::Spotify;
+use waxlab_player::{AudioPlayer, AudioSources};
+use waxlab_playlist::{get_files_from_playlist_file, UIPlaylist, PLAYLIST_EXTENSIONS};
 use waxlab_renamer::ac::Autocomplete;
 use waxlab_renamer::docs::FullDocs;
-use waxlab_renamer::{Renamer, TemplateParser, RenamerConfig};
-use serde_json::{Value, json};
-use serde::{Serialize, Deserialize};
-use dunce::canonicalize;
-use waxlab_tag::{TagChanges, TagSeparators, Tag, Field};
-use waxlab_tagger::{TaggerConfig, AudioFileInfo, TrackMatch};
-use waxlab_autotag::{Tagger, AudioFileInfoImpl, TaggerConfigExt, AUTOTAGGER_PLATFORMS};
-use waxlab_autotag::audiofeatures::{AudioFeaturesConfig, AudioFeatures};
-use waxlab_platforms::spotify::Spotify;
-use waxlab_player::{AudioSources, AudioPlayer};
-use waxlab_loudness::{Loudness, LoudnessConfig};
-use waxlab_stream::{CollectionKind, LinkKind, Platform, StreamTrack};
-use waxlab_stream::spotify::PlayerCommand;
+use waxlab_renamer::{Renamer, RenamerConfig, TemplateParser};
 use waxlab_shared::{Settings, COMMIT};
-use waxlab_playlist::{UIPlaylist, PLAYLIST_EXTENSIONS, get_files_from_playlist_file};
+use waxlab_stream::spotify::PlayerCommand;
+use waxlab_stream::{CollectionKind, LinkKind, Platform, StreamTrack};
+use waxlab_tag::{Field, Tag, TagChanges, TagSeparators};
+use waxlab_tagger::{AudioFileInfo, TaggerConfig, TrackMatch};
 
-use crate::StartContext;
+use crate::browser::{ExplorerOps, FileBrowser, FolderBrowser};
 use crate::quicktag::{QuickTag, QuickTagFile};
 use crate::tageditor::TagEditor;
-use crate::browser::{ExplorerOps, FileBrowser, FolderBrowser};
+use crate::StartContext;
 
 fn deserialize_double_option<'de, T, D>(deserializer: D) -> Result<Option<Option<T>>, D::Error>
 where
@@ -69,15 +69,15 @@ pub struct RepairConfig {
     pub dry_run: bool,
 }
 
-fn default_true_repair() -> bool { true }
+fn default_true_repair() -> bool {
+    true
+}
 static TRACK_CUES_WRITE_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
 static TRANSFER_BRIDGE: std::sync::OnceLock<Arc<waxlab_transfer::TransferBridge>> = std::sync::OnceLock::new();
 
 pub(crate) fn transfer_bridge() -> &'static Arc<waxlab_transfer::TransferBridge> {
-    TRANSFER_BRIDGE.get_or_init(|| {
-        waxlab_transfer::TransferBridge::new_default()
-            .expect("Failed initializing transfer bridge")
-    })
+    TRANSFER_BRIDGE
+        .get_or_init(|| waxlab_transfer::TransferBridge::new_default().expect("Failed initializing transfer bridge"))
 }
 
 fn worker_event_to_ws_json(ev: waxlab_transfer::WorkerEvent) -> Option<Value> {
@@ -120,9 +120,7 @@ fn resolve_m3u_audio_files(path: &Path) -> Vec<PathBuf> {
     match get_files_from_playlist_file(path) {
         Ok(list) => list
             .into_iter()
-            .filter(|f| {
-                f.is_file() && waxlab_tag::is_supported_audio_path(f)
-            })
+            .filter(|f| f.is_file() && waxlab_tag::is_supported_audio_path(f))
             .collect(),
         Err(e) => {
             warn!("Failed reading M3U playlist {}: {e}", path.display());
@@ -138,12 +136,12 @@ struct QtLoadJobHandle {
     paused: std::sync::Arc<std::sync::atomic::AtomicBool>,
     cancel: std::sync::Arc<std::sync::atomic::AtomicBool>,
 }
-static QT_LOAD_JOBS: std::sync::OnceLock<std::sync::Mutex<HashMap<String, QtLoadJobHandle>>> = std::sync::OnceLock::new();
+static QT_LOAD_JOBS: std::sync::OnceLock<std::sync::Mutex<HashMap<String, QtLoadJobHandle>>> =
+    std::sync::OnceLock::new();
 
 fn qt_load_jobs() -> &'static std::sync::Mutex<HashMap<String, QtLoadJobHandle>> {
     QT_LOAD_JOBS.get_or_init(|| std::sync::Mutex::new(HashMap::new()))
 }
-
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -186,33 +184,67 @@ struct MixdownClip {
     pitch_semitones: i32,
 }
 
-fn default_lpf_hz() -> f64 { 20000.0 }
-fn default_loudness_lufs() -> f64 { -14.0 }
-fn default_delay_ms() -> f64 { 250.0 }
-fn default_tempo_ratio() -> f64 { 1.0 }
-fn default_preserve_pitch() -> bool { true }
+fn default_lpf_hz() -> f64 {
+    20000.0
+}
+fn default_loudness_lufs() -> f64 {
+    -14.0
+}
+fn default_delay_ms() -> f64 {
+    250.0
+}
+fn default_tempo_ratio() -> f64 {
+    1.0
+}
+fn default_preserve_pitch() -> bool {
+    true
+}
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(tag = "action", rename_all = "camelCase")]
 enum Action {
     Init,
     Exit,
-    SaveSettings { settings: Value },
+    SaveSettings {
+        settings: Value,
+    },
     LoadSettings,
     DefaultCustomPlatformSettings,
-    Browse { path: Option<String>, context: Option<String> },
-    Browser { url: String },
+    Browse {
+        path: Option<String>,
+        context: Option<String>,
+    },
+    Browser {
+        url: String,
+    },
     OpenSettingsFolder,
-    OpenFolder { path: PathBuf },
-    OpenFile { path: PathBuf },
-    RevealFile { path: PathBuf },
+    OpenFolder {
+        path: PathBuf,
+    },
+    OpenFile {
+        path: PathBuf,
+    },
+    RevealFile {
+        path: PathBuf,
+    },
     #[serde(rename_all = "camelCase")]
-    ConvertAudio { path: PathBuf, format: String, delete_original: bool },
+    ConvertAudio {
+        path: PathBuf,
+        format: String,
+        delete_original: bool,
+    },
     EditPickFile,
-    ReadImageFile { path: String },
-    EditLoad { path: PathBuf },
+    ReadImageFile {
+        path: String,
+    },
+    EditLoad {
+        path: PathBuf,
+    },
     #[serde(rename_all = "camelCase")]
-    EditAnalyzeKey { path: PathBuf, clip_id: String },
+    EditAnalyzeKey {
+        path: PathBuf,
+        clip_id: String,
+    },
     #[serde(rename_all = "camelCase")]
     EditExport {
         path: PathBuf,
@@ -237,62 +269,157 @@ enum Action {
     },
     EditListProjects,
     #[serde(rename_all = "camelCase")]
-    EditCreateProject { name: String, copy_audio: bool },
-    EditLoadProject { id: String },
-    EditSaveProject { project: Value },
-    EditRenameProject { id: String, name: String },
-    EditDeleteProject { id: String },
+    EditCreateProject {
+        name: String,
+        copy_audio: bool,
+    },
+    EditLoadProject {
+        id: String,
+    },
+    EditSaveProject {
+        project: Value,
+    },
+    EditRenameProject {
+        id: String,
+        name: String,
+    },
+    EditDeleteProject {
+        id: String,
+    },
     #[serde(rename_all = "camelCase")]
-    EditImportAudio { project_id: String, path: PathBuf, copy_audio: bool },
-    DeleteFiles { paths: Vec<String> },
+    EditImportAudio {
+        project_id: String,
+        path: PathBuf,
+        copy_audio: bool,
+    },
+    DeleteFiles {
+        paths: Vec<String>,
+    },
     GetLog,
-    AppSelfUpdate { url: String },
-    GeneratePlaylist { paths: Vec<String> },
+    AppSelfUpdate {
+        url: String,
+    },
+    GeneratePlaylist {
+        paths: Vec<String>,
+    },
 
     LoadPlatforms,
-    StartTagging { config: TaggerConfigs, playlist: Option<UIPlaylist> },
+    StartTagging {
+        config: TaggerConfigs,
+        playlist: Option<UIPlaylist>,
+    },
     StopTagging,
-    ConfigCallback { config: Value, platform: String, id: String },
+    ConfigCallback {
+        config: Value,
+        platform: String,
+        id: String,
+    },
     RepoManifest,
     #[serde(rename_all = "camelCase")]
-    InstallPlatform { id: String, version: String, is_native: bool },
+    InstallPlatform {
+        id: String,
+        version: String,
+        is_native: bool,
+    },
 
-    Waveform { path: PathBuf },
-    PlayerLoad { path: PathBuf },
-    PlayerPlay, 
+    Waveform {
+        path: PathBuf,
+    },
+    PlayerLoad {
+        path: PathBuf,
+    },
+    PlayerPlay,
     PlayerPause,
-    PlayerSeek { pos: u64 },
-    PlayerVolume { volume: f32 },
+    PlayerSeek {
+        pos: u64,
+    },
+    PlayerVolume {
+        volume: f32,
+    },
     PlayerStop,
 
-    QuickTagLoad { path: Option<String>, playlist: Option<UIPlaylist>, recursive: Option<bool>, separators: TagSeparators, limit: Option<bool> },
-    QuickTagLoadFiles { paths: Vec<PathBuf>, separators: TagSeparators, path: Option<String> },
-    QuickTagLoadTrack { path: PathBuf, separators: TagSeparators },
+    QuickTagLoad {
+        path: Option<String>,
+        playlist: Option<UIPlaylist>,
+        recursive: Option<bool>,
+        separators: TagSeparators,
+        limit: Option<bool>,
+    },
+    QuickTagLoadFiles {
+        paths: Vec<PathBuf>,
+        separators: TagSeparators,
+        path: Option<String>,
+    },
+    QuickTagLoadTrack {
+        path: PathBuf,
+        separators: TagSeparators,
+    },
     #[serde(rename_all = "camelCase")]
-    QuickTagLoadPause { job_id: String, paused: bool },
+    QuickTagLoadPause {
+        job_id: String,
+        paused: bool,
+    },
     #[serde(rename_all = "camelCase")]
-    QuickTagLoadCancel { job_id: String },
-    QuickTagSave { changes: TagChanges },
-    QuickTagFolder { path: Option<String>, subdir: Option<String> },
+    QuickTagLoadCancel {
+        job_id: String,
+    },
+    QuickTagSave {
+        changes: TagChanges,
+    },
+    QuickTagFolder {
+        path: Option<String>,
+        subdir: Option<String>,
+    },
 
     #[serde(rename_all = "camelCase")]
-    SpotifyAuthorize { client_id: String, client_secret: String },
+    SpotifyAuthorize {
+        client_id: String,
+        client_secret: String,
+    },
     SpotifyAuthorized,
 
-    TagEditorFolder { path: Option<String>, subdir: Option<String>, recursive: Option<bool>  },
-    TagEditorLoad { path: PathBuf },
-    TagEditorSave { changes: TagChanges },
+    TagEditorFolder {
+        path: Option<String>,
+        subdir: Option<String>,
+        recursive: Option<bool>,
+    },
+    TagEditorLoad {
+        path: PathBuf,
+    },
+    TagEditorSave {
+        changes: TagChanges,
+    },
 
-    RenamerSyntaxHighlight { template: String },
-    RenamerAutocomplete { template: String },
-    RenamerPreview { config: RenamerConfig, #[serde(default)] files: Option<Vec<PathBuf>> },
-    RenamerStart { config: RenamerConfig, #[serde(default)] files: Option<Vec<PathBuf>> },
+    RenamerSyntaxHighlight {
+        template: String,
+    },
+    RenamerAutocomplete {
+        template: String,
+    },
+    RenamerPreview {
+        config: RenamerConfig,
+        #[serde(default)]
+        files: Option<Vec<PathBuf>>,
+    },
+    RenamerStart {
+        config: RenamerConfig,
+        #[serde(default)]
+        files: Option<Vec<PathBuf>>,
+    },
 
-    FolderBrowser { path: PathBuf, child: String, base: bool },
+    FolderBrowser {
+        path: PathBuf,
+        child: String,
+        base: bool,
+    },
     ExternalStorages,
 
     #[serde(rename_all = "camelCase")]
-    ExplorerList { path: Option<String>, show_hidden: Option<bool>, pane_id: Option<String> },
+    ExplorerList {
+        path: Option<String>,
+        show_hidden: Option<bool>,
+        pane_id: Option<String>,
+    },
     #[serde(rename_all = "camelCase")]
     ExplorerCopy {
         sources: Vec<PathBuf>,
@@ -314,11 +441,23 @@ enum Action {
         sanitize_fat_names: Option<bool>,
     },
     #[serde(rename_all = "camelCase")]
-    ExplorerDelete { paths: Vec<PathBuf>, permanent: Option<bool>, pane_id: Option<String> },
+    ExplorerDelete {
+        paths: Vec<PathBuf>,
+        permanent: Option<bool>,
+        pane_id: Option<String>,
+    },
     #[serde(rename_all = "camelCase")]
-    ExplorerRename { path: PathBuf, new_name: String, pane_id: Option<String> },
+    ExplorerRename {
+        path: PathBuf,
+        new_name: String,
+        pane_id: Option<String>,
+    },
     #[serde(rename_all = "camelCase")]
-    ExplorerMkdir { parent: PathBuf, name: String, pane_id: Option<String> },
+    ExplorerMkdir {
+        parent: PathBuf,
+        name: String,
+        pane_id: Option<String>,
+    },
     #[serde(rename_all = "camelCase")]
     ExplorerDuplicate {
         sources: Vec<PathBuf>,
@@ -328,57 +467,107 @@ enum Action {
         sanitize_fat_names: Option<bool>,
     },
     #[serde(rename_all = "camelCase")]
-    ExplorerReveal { path: PathBuf },
+    ExplorerReveal {
+        path: PathBuf,
+    },
 
     TransferList,
     #[serde(rename_all = "camelCase")]
-    TransferPause { job_id: String },
+    TransferPause {
+        job_id: String,
+    },
     #[serde(rename_all = "camelCase")]
-    TransferResume { job_id: String },
+    TransferResume {
+        job_id: String,
+    },
     #[serde(rename_all = "camelCase")]
-    TransferCancel { job_id: String, cleanup_partial: Option<bool> },
+    TransferCancel {
+        job_id: String,
+        cleanup_partial: Option<bool>,
+    },
     #[serde(rename_all = "camelCase")]
-    TransferRetryFailed { job_id: String },
+    TransferRetryFailed {
+        job_id: String,
+    },
     #[serde(rename_all = "camelCase")]
-    TransferPrioritize { job_id: String },
+    TransferPrioritize {
+        job_id: String,
+    },
     #[serde(rename_all = "camelCase")]
-    TransferDismiss { job_id: String },
+    TransferDismiss {
+        job_id: String,
+    },
     TransferClearFinished,
     #[serde(rename_all = "camelCase")]
-    TransferMarkUiSynced { job_id: String },
+    TransferMarkUiSynced {
+        job_id: String,
+    },
 
-    ManualTag { config: TaggerConfig, path: PathBuf },
-    ManualTagApply { matches: Vec<TrackMatch>, path: PathBuf, config: TaggerConfig },
+    ManualTag {
+        config: TaggerConfig,
+        path: PathBuf,
+    },
+    ManualTagApply {
+        matches: Vec<TrackMatch>,
+        path: PathBuf,
+        config: TaggerConfig,
+    },
 
-    LoudnessStart { config: LoudnessConfig, #[serde(default)] files: Option<Vec<PathBuf>> },
+    LoudnessStart {
+        config: LoudnessConfig,
+        #[serde(default)]
+        files: Option<Vec<PathBuf>>,
+    },
     LoudnessStop,
 
-    ConverterStart { config: crate::ConverterConfig, #[serde(default)] files: Option<Vec<PathBuf>> },
+    ConverterStart {
+        config: crate::ConverterConfig,
+        #[serde(default)]
+        files: Option<Vec<PathBuf>>,
+    },
     ConverterStop,
     RenamerStop,
 
-    AnalyzerStart { config: crate::analyzer::AnalyzerConfig, #[serde(default)] files: Option<Vec<PathBuf>> },
+    AnalyzerStart {
+        config: crate::analyzer::AnalyzerConfig,
+        #[serde(default)]
+        files: Option<Vec<PathBuf>>,
+    },
     AnalyzerStop,
 
-    RepairStart { config: RepairConfig, #[serde(default)] files: Option<Vec<PathBuf>> },
+    RepairStart {
+        config: RepairConfig,
+        #[serde(default)]
+        files: Option<Vec<PathBuf>>,
+    },
     RepairStop,
 
     StemsListModels,
     #[serde(rename_all = "camelCase")]
-    StemsCheckCache { path: PathBuf, model_id: String },
+    StemsCheckCache {
+        path: PathBuf,
+        model_id: String,
+    },
     #[serde(rename_all = "camelCase")]
     StemsSeparate {
         path: PathBuf,
         model_id: String,
         job_id: String,
-        #[serde(default)] context: Option<String>,
-        #[serde(default)] clip_id: Option<String>,
-        #[serde(default)] force: Option<bool>,
+        #[serde(default)]
+        context: Option<String>,
+        #[serde(default)]
+        clip_id: Option<String>,
+        #[serde(default)]
+        force: Option<bool>,
     },
     #[serde(rename_all = "camelCase")]
-    StemsCancel { job_id: String },
+    StemsCancel {
+        job_id: String,
+    },
 
-    SimilarityFind { query: crate::similarity::search::SimilarityQuery },
+    SimilarityFind {
+        query: crate::similarity::search::SimilarityQuery,
+    },
     #[serde(rename_all = "camelCase")]
     SimilarityScoreTracks {
         source_path: String,
@@ -388,28 +577,59 @@ enum Action {
     SimilarityRebuildIndex,
     SimilarityPurgeMissing,
     #[serde(rename_all = "camelCase")]
-    SimilarityRootsList { stream_download_dir: Option<String> },
+    SimilarityRootsList {
+        stream_download_dir: Option<String>,
+    },
     #[serde(rename_all = "camelCase")]
-    SimilarityRootRelink { root_id: String, new_path: PathBuf },
+    SimilarityRootRelink {
+        root_id: String,
+        new_path: PathBuf,
+    },
     #[serde(rename_all = "camelCase")]
-    SimilarityRelocateMissing { old_path: PathBuf, new_path: PathBuf },
+    SimilarityRelocateMissing {
+        old_path: PathBuf,
+        new_path: PathBuf,
+    },
 
-    DiscoveryBySeeds { query: crate::similarity::discovery::DiscoverySeedQuery },
-    DiscoveryJourney { query: crate::similarity::discovery::DiscoveryJourneyQuery },
-    DiscoveryJourneyAlternatives { query: crate::similarity::discovery::DiscoveryJourneyAlternativesQuery },
-    DiscoveryGalaxyMap { query: crate::similarity::discovery::DiscoveryMapQuery },
-    DiscoveryClusters { query: crate::similarity::discovery::DiscoveryClustersQuery },
+    DiscoveryBySeeds {
+        query: crate::similarity::discovery::DiscoverySeedQuery,
+    },
+    DiscoveryJourney {
+        query: crate::similarity::discovery::DiscoveryJourneyQuery,
+    },
+    DiscoveryJourneyAlternatives {
+        query: crate::similarity::discovery::DiscoveryJourneyAlternativesQuery,
+    },
+    DiscoveryGalaxyMap {
+        query: crate::similarity::discovery::DiscoveryMapQuery,
+    },
+    DiscoveryClusters {
+        query: crate::similarity::discovery::DiscoveryClustersQuery,
+    },
     #[serde(rename_all = "camelCase")]
-    DiscoveryTrackSearch { query: String, limit: Option<usize> },
+    DiscoveryTrackSearch {
+        query: String,
+        limit: Option<usize>,
+    },
     #[serde(rename_all = "camelCase")]
-    LibrarySyncConfig { roots: Vec<String>, excluded: Vec<String> },
+    LibrarySyncConfig {
+        roots: Vec<String>,
+        excluded: Vec<String>,
+    },
     #[serde(rename_all = "camelCase")]
-    LibraryGetTracks { query: Option<String>, only_unanalyzed: Option<bool>, limit: Option<usize> },
+    LibraryGetTracks {
+        query: Option<String>,
+        only_unanalyzed: Option<bool>,
+        limit: Option<usize>,
+    },
     LibraryGetAnalyzedPaths,
     LibraryDashboard,
     LibraryDuplicatePaths,
     #[serde(rename_all = "camelCase")]
-    LibraryScanRoots { roots: Vec<String>, excluded: Vec<String> },
+    LibraryScanRoots {
+        roots: Vec<String>,
+        excluded: Vec<String>,
+    },
     LibraryScanCancel,
 
     PlaylistListTree,
@@ -439,55 +659,126 @@ enum Action {
         smart_sort: Option<String>,
     },
     #[serde(rename_all = "camelCase")]
-    PlaylistReorderNodes { parent_id: Option<String>, ordered_node_ids: Vec<String> },
+    PlaylistReorderNodes {
+        parent_id: Option<String>,
+        ordered_node_ids: Vec<String>,
+    },
     #[serde(rename_all = "camelCase")]
-    PlaylistDeleteNode { node_id: String },
+    PlaylistDeleteNode {
+        node_id: String,
+    },
     #[serde(rename_all = "camelCase")]
-    PlaylistGetTracks { node_id: String },
+    PlaylistGetTracks {
+        node_id: String,
+    },
     #[serde(rename_all = "camelCase")]
-    PlaylistAddTracks { playlist_id: String, paths: Vec<PathBuf> },
+    PlaylistAddTracks {
+        playlist_id: String,
+        paths: Vec<PathBuf>,
+    },
     #[serde(rename_all = "camelCase")]
-    PlaylistRemoveItems { playlist_id: String, item_ids: Vec<String> },
+    PlaylistRemoveItems {
+        playlist_id: String,
+        item_ids: Vec<String>,
+    },
     #[serde(rename_all = "camelCase")]
-    PlaylistDuplicateItems { playlist_id: String, item_ids: Vec<String> },
+    PlaylistDuplicateItems {
+        playlist_id: String,
+        item_ids: Vec<String>,
+    },
     #[serde(rename_all = "camelCase")]
-    PlaylistReorderItems { playlist_id: String, ordered_item_ids: Vec<String> },
+    PlaylistReorderItems {
+        playlist_id: String,
+        ordered_item_ids: Vec<String>,
+    },
     #[serde(rename_all = "camelCase")]
-    PlaylistExportM3u { node_id: String, dest_path: PathBuf },
+    PlaylistExportM3u {
+        node_id: String,
+        dest_path: PathBuf,
+    },
     #[serde(rename_all = "camelCase")]
-    PlaylistImportM3u { m3u_path: PathBuf, parent_id: Option<String>, name: Option<String> },
+    PlaylistImportM3u {
+        m3u_path: PathBuf,
+        parent_id: Option<String>,
+        name: Option<String>,
+    },
 
     YtdlpVersion,
     YtdlpUpdate,
 
     StreamStatus,
     #[serde(rename_all = "camelCase")]
-    StreamConfigure { platform: Platform, client_id: String, client_secret: Option<String>, api_key: Option<String> },
-    StreamLogin { platform: Platform },
-    StreamLoginCancel { platform: Platform },
-    StreamLogout { platform: Platform },
-    StreamLibrary { platform: Platform },
-    StreamTracks { platform: Platform, kind: CollectionKind, id: String, cursor: Option<String> },
-    StreamArtist { platform: Platform, id: String },
+    StreamConfigure {
+        platform: Platform,
+        client_id: String,
+        client_secret: Option<String>,
+        api_key: Option<String>,
+    },
+    StreamLogin {
+        platform: Platform,
+    },
+    StreamLoginCancel {
+        platform: Platform,
+    },
+    StreamLogout {
+        platform: Platform,
+    },
+    StreamLibrary {
+        platform: Platform,
+    },
+    StreamTracks {
+        platform: Platform,
+        kind: CollectionKind,
+        id: String,
+        cursor: Option<String>,
+    },
+    StreamArtist {
+        platform: Platform,
+        id: String,
+    },
     /// `cursor`: next page of tracks
-    StreamSearch { platform: Platform, query: String, cursor: Option<String> },
-    StreamMatch { track: StreamTrack, targets: Vec<Platform> },
+    StreamSearch {
+        platform: Platform,
+        query: String,
+        cursor: Option<String>,
+    },
+    StreamMatch {
+        track: StreamTrack,
+        targets: Vec<Platform>,
+    },
     /// Spotify Connect playback
-    StreamPlayer { player: PlayerCommand },
+    StreamPlayer {
+        player: PlayerCommand,
+    },
     /// TIDAL stream playback manifest
     #[serde(rename_all = "camelCase")]
-    StreamTidalPlay { track_id: String, audio_quality: Option<String> },
+    StreamTidalPlay {
+        track_id: String,
+        audio_quality: Option<String>,
+    },
     /// Direct audio stream URL resolution (Beatport preview / Bandcamp stream)
     #[serde(rename_all = "camelCase")]
-    StreamAudioPlay { platform: Platform, track_id: String, url: String },
+    StreamAudioPlay {
+        platform: Platform,
+        track_id: String,
+        url: String,
+    },
     /// Download a stream track to disk
     #[serde(rename_all = "camelCase")]
-    StreamDownload { track: StreamTrack, output_dir: String, template: String, tidal_quality: Option<String>, convert_format: Option<String> },
+    StreamDownload {
+        track: StreamTrack,
+        output_dir: String,
+        template: String,
+        tidal_quality: Option<String>,
+        convert_format: Option<String>,
+    },
     StreamDownloadedKeys,
 
     /// Read embedded Serato Hot Cues & Main CUE from audio file
     #[serde(rename_all = "camelCase")]
-    TrackCuesLoad { path: PathBuf },
+    TrackCuesLoad {
+        path: PathBuf,
+    },
     /// Write embedded Serato Hot Cues & Main CUE (plus optional Loops / Color / BeatGrid / Autotags) into audio file
     #[serde(rename_all = "camelCase")]
     TrackCuesSave {
@@ -507,12 +798,11 @@ enum Action {
     },
 }
 
-
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", tag = "type")]
 enum TaggerConfigs {
-    AutoTagger(TaggerConfig), 
-    AudioFeatures(AudioFeaturesConfig)
+    AutoTagger(TaggerConfig),
+    AudioFeatures(AudioFeaturesConfig),
 }
 
 impl TaggerConfigs {
@@ -525,7 +815,7 @@ impl TaggerConfigs {
                 c.custom = HashMap::new().into();
                 c.spotify = None;
                 info!("AutoTagger config: {:?}", c);
-            },
+            }
             TaggerConfigs::AudioFeatures(c) => {
                 info!("AudioFeatures Config: {:?}", c);
             }
@@ -539,7 +829,7 @@ struct SocketContext {
     spotify: Option<Spotify>,
     start_context: StartContext,
     bg_tx: tokio::sync::mpsc::UnboundedSender<Value>,
-} 
+}
 
 impl SocketContext {
     pub fn new(start_context: StartContext, bg_tx: tokio::sync::mpsc::UnboundedSender<Value>) -> SocketContext {
@@ -551,7 +841,6 @@ impl SocketContext {
         }
     }
 }
-
 
 /// System user directories
 #[derive(Serialize, Default)]
@@ -604,9 +893,15 @@ impl InitData {
         }
         let system_dirs = SystemDirs {
             music: music_dir,
-            downloads: user_dirs.as_ref().and_then(|d| d.download_dir().map(|p| p.to_path_buf())),
-            documents: user_dirs.as_ref().and_then(|d| d.document_dir().map(|p| p.to_path_buf())),
-            desktop: user_dirs.as_ref().and_then(|d| d.desktop_dir().map(|p| p.to_path_buf())),
+            downloads: user_dirs
+                .as_ref()
+                .and_then(|d| d.download_dir().map(|p| p.to_path_buf())),
+            documents: user_dirs
+                .as_ref()
+                .and_then(|d| d.document_dir().map(|p| p.to_path_buf())),
+            desktop: user_dirs
+                .as_ref()
+                .and_then(|d| d.desktop_dir().map(|p| p.to_path_buf())),
             default_stream_dir,
             default_edits_dir,
         };
@@ -630,7 +925,7 @@ pub(crate) async fn handle_ws_connection(mut websocket: WebSocket, context: Star
     let (bg_tx, mut bg_rx) = tokio::sync::mpsc::unbounded_channel::<Value>();
     let mut context = SocketContext::new(context, bg_tx);
     let mut transfer_rx = transfer_bridge().subscribe();
-    
+
     loop {
         tokio::select! {
             biased;
@@ -713,7 +1008,7 @@ async fn send_socket<D: Serialize>(ws: &mut WebSocket, json: D) -> Result<(), Er
         Err(e) => {
             warn!("Failed sending to socket: {e}");
             Err(e)
-        },
+        }
     }
 }
 
@@ -729,42 +1024,57 @@ async fn handle_message(text: &str, websocket: &mut WebSocket, context: &mut Soc
     match action {
         // Get initial info
         Action::Init => {
-            send_socket(websocket, InitData::new(context.start_context.clone())).await.ok();
+            send_socket(websocket, InitData::new(context.start_context.clone()))
+                .await
+                .ok();
             let tx = context.bg_tx.clone();
             tokio::spawn(async move {
-                if let Ok(jobs) = tokio::task::spawn_blocking(|| transfer_bridge().list_jobs()).await.unwrap_or(Err(anyhow!("Task join error"))) {
+                if let Ok(jobs) = tokio::task::spawn_blocking(|| transfer_bridge().list_jobs())
+                    .await
+                    .unwrap_or(Err(anyhow!("Task join error")))
+                {
                     let _ = tx.send(json!({
                         "action": "transferSnapshot",
                         "jobs": jobs,
                     }));
                 }
             });
-        },
+        }
         Action::Exit => {
             transfer_bridge().shutdown_worker_if_idle();
             std::process::exit(0);
-        },
+        }
         Action::SaveSettings { settings } => {
             sync_library_scope_from_ui(&settings);
             Settings::from_ui(&settings).save()?;
-        },
+        }
         Action::LoadSettings => match Settings::load() {
             Ok(settings) => {
                 sync_library_scope_from_ui(&settings.ui);
-                send_socket(websocket, json!({
-                    "action": "loadSettings",
-                    "settings": settings.ui
-                })).await.ok();
+                send_socket(
+                    websocket,
+                    json!({
+                        "action": "loadSettings",
+                        "settings": settings.ui
+                    }),
+                )
+                .await
+                .ok();
             }
             // Ignore settings if they don't exist (might be initial load)
-            Err(e) => error!("Failed loading settings, using defaults. {}", e)
+            Err(e) => error!("Failed loading settings, using defaults. {}", e),
         },
         // Get the default custom platform options
         Action::DefaultCustomPlatformSettings => {
-            send_socket(websocket, json!({
-                "action": "defaultCustomPlatformSettings",
-                "custom": TaggerConfig::custom_default().custom
-            })).await.ok();
+            send_socket(
+                websocket,
+                json!({
+                    "action": "defaultCustomPlatformSettings",
+                    "custom": TaggerConfig::custom_default().custom
+                }),
+            )
+            .await
+            .ok();
         }
         // Browse for folder
         Action::Browse { path, context } => {
@@ -773,13 +1083,18 @@ async fn handle_message(text: &str, websocket: &mut WebSocket, context: &mut Soc
                 initial = ".".to_string()
             }
             if let Some(path) = tinyfiledialogs::select_folder_dialog("Select path", &initial) {
-                send_socket(websocket, json!({
-                    "action": "browse",
-                    "path": path,
-                    "context": context
-                })).await.ok();
+                send_socket(
+                    websocket,
+                    json!({
+                        "action": "browse",
+                        "path": path,
+                        "context": context
+                    }),
+                )
+                .await
+                .ok();
             }
-        },
+        }
         // Get 1t Log
         Action::GetLog => {
             log::logger().flush();
@@ -787,16 +1102,27 @@ async fn handle_message(text: &str, websocket: &mut WebSocket, context: &mut Soc
                 .ok()
                 .and_then(|p| std::fs::read_to_string(p).ok())
                 .unwrap_or_default();
-            send_socket(websocket, json!({
-                "action": "log",
-                "log": log
-            })).await.ok();
-        },
+            send_socket(
+                websocket,
+                json!({
+                    "action": "log",
+                    "log": log
+                }),
+            )
+            .await
+            .ok();
+        }
         // Open URL in external browser
-        Action::Browser { url } => { webbrowser::open(&url)?; },
+        Action::Browser { url } => {
+            webbrowser::open(&url)?;
+        }
         Action::OpenSettingsFolder => opener::open(Settings::get_folder()?.to_str().unwrap())?,
-        Action::OpenFolder { path } => { opener::open(&path).ok(); },
-        Action::OpenFile { path } => { opener::open(&path).ok(); },
+        Action::OpenFolder { path } => {
+            opener::open(&path).ok();
+        }
+        Action::OpenFile { path } => {
+            opener::open(&path).ok();
+        }
         Action::RevealFile { path } => {
             #[cfg(target_os = "macos")]
             {
@@ -812,20 +1138,27 @@ async fn handle_message(text: &str, websocket: &mut WebSocket, context: &mut Soc
                     opener::open(parent).ok();
                 }
             }
-        },
-        Action::ConvertAudio { path, format, delete_original } => {
+        }
+        Action::ConvertAudio {
+            path,
+            format,
+            delete_original,
+        } => {
             // Runs in the background: a long ffmpeg job must not freeze the socket loop
             let tx = context.bg_tx.clone();
             tokio::spawn(async move {
                 let orig_path = path.clone();
                 let result = tokio::task::spawn_blocking(move || {
-                    let out = crate::convert_audio_file(&path, &format, if delete_original { Some(true) } else { None })?;
+                    let out =
+                        crate::convert_audio_file(&path, &format, if delete_original { Some(true) } else { None })?;
                     let _ = crate::similarity::db::with_db(|db| {
                         db.on_file_moved_or_converted(&orig_path, &out, !delete_original);
                         Ok(())
                     });
                     Ok::<_, Error>(out)
-                }).await.unwrap_or_else(|e| Err(anyhow!("{e}")));
+                })
+                .await
+                .unwrap_or_else(|e| Err(anyhow!("{e}")));
                 let _ = tx.send(match result {
                     Ok(output_path) => json!({
                         "action": "convertAudioDone",
@@ -839,25 +1172,38 @@ async fn handle_message(text: &str, websocket: &mut WebSocket, context: &mut Soc
                     }),
                 });
             });
-        },
+        }
         Action::EditPickFile => {
             use std::sync::atomic::{AtomicBool, Ordering};
             static PICKING_FILE: AtomicBool = AtomicBool::new(false);
-            if PICKING_FILE.compare_exchange(false, true, Ordering::SeqCst, Ordering::SeqCst).is_ok() {
+            if PICKING_FILE
+                .compare_exchange(false, true, Ordering::SeqCst, Ordering::SeqCst)
+                .is_ok()
+            {
                 let picked = tokio::task::spawn_blocking(|| {
                     tinyfiledialogs::open_file_dialog(
                         "Open audio file",
                         "",
-                        Some((&["*.mp3", "*.flac", "*.wav", "*.aiff", "*.aif", "*.m4a", "*.ogg"], "Audio files")),
+                        Some((
+                            &["*.mp3", "*.flac", "*.wav", "*.aiff", "*.aif", "*.m4a", "*.ogg"],
+                            "Audio files",
+                        )),
                     )
-                }).await.unwrap_or(None);
+                })
+                .await
+                .unwrap_or(None);
                 PICKING_FILE.store(false, Ordering::SeqCst);
-                send_socket(websocket, json!({
-                    "action": "editFilePicked",
-                    "path": picked
-                })).await.ok();
+                send_socket(
+                    websocket,
+                    json!({
+                        "action": "editFilePicked",
+                        "path": picked
+                    }),
+                )
+                .await
+                .ok();
             }
-        },
+        }
         // Native picker for cover art (drag & drop into the webview is disabled)
         // Cover art chosen in the in-app image picker (the native Finder dialog is not used)
         Action::ReadImageFile { path } => {
@@ -869,24 +1215,34 @@ async fn handle_message(text: &str, websocket: &mut WebSocket, context: &mut Soc
                 Ok(d) => (Some(d), None),
                 Err(e) => (None, Some(e)),
             };
-            send_socket(websocket, json!({
-                "action": "imageFileRead",
-                "path": path,
-                "data": data,
-                "error": error
-            })).await.ok();
-        },
+            send_socket(
+                websocket,
+                json!({
+                    "action": "imageFileRead",
+                    "path": path,
+                    "data": data,
+                    "error": error
+                }),
+            )
+            .await
+            .ok();
+        }
         Action::EditLoad { path } => {
             let p = path.clone();
-            let info = tokio::task::spawn_blocking(move || {
-                QuickTagFile::from_path(&p, &TagSeparators::default()).ok()
-            }).await.unwrap_or(None);
-            send_socket(websocket, json!({
-                "action": "editLoaded",
-                "path": path,
-                "meta": info
-            })).await.ok();
-        },
+            let info = tokio::task::spawn_blocking(move || QuickTagFile::from_path(&p, &TagSeparators::default()).ok())
+                .await
+                .unwrap_or(None);
+            send_socket(
+                websocket,
+                json!({
+                    "action": "editLoaded",
+                    "path": path,
+                    "meta": info
+                }),
+            )
+            .await
+            .ok();
+        }
         Action::EditAnalyzeKey { path, clip_id } => {
             let res = tokio::task::spawn_blocking(move || {
                 let cfg = crate::analyzer::AnalyzerConfig {
@@ -906,7 +1262,9 @@ async fn handle_message(text: &str, websocket: &mut WebSocket, context: &mut Soc
                     overwrite_genre: false,
                 };
                 crate::analyzer::analyze_file(&path, &cfg)
-            }).await.unwrap_or_else(|e| crate::analyzer::AnalyzerFileResult {
+            })
+            .await
+            .unwrap_or_else(|e| crate::analyzer::AnalyzerFileResult {
                 path: PathBuf::new(),
                 state: "failed".to_string(),
                 bpm: None,
@@ -920,20 +1278,39 @@ async fn handle_message(text: &str, websocket: &mut WebSocket, context: &mut Soc
                 track_id: None,
                 error: Some(e.to_string()),
             });
-            send_socket(websocket, json!({
-                "action": "editKeyAnalyzed",
-                "clipId": clip_id,
-                "camelot": res.camelot,
-                "openKey": res.open_key,
-                "standardKey": res.standard_key,
-                "confidence": res.confidence,
-                "error": res.error,
-            })).await.ok();
-        },
-        Action::EditExport { path, start_sec, end_sec, fade_in_sec, fade_out_sec, gain_db, normalize, format, overwrite } => {
+            send_socket(
+                websocket,
+                json!({
+                    "action": "editKeyAnalyzed",
+                    "clipId": clip_id,
+                    "camelot": res.camelot,
+                    "openKey": res.open_key,
+                    "standardKey": res.standard_key,
+                    "confidence": res.confidence,
+                    "error": res.error,
+                }),
+            )
+            .await
+            .ok();
+        }
+        Action::EditExport {
+            path,
+            start_sec,
+            end_sec,
+            fade_in_sec,
+            fade_out_sec,
+            gain_db,
+            normalize,
+            format,
+            overwrite,
+        } => {
             let result = tokio::task::spawn_blocking(move || -> Result<PathBuf, Error> {
                 let ffmpeg = crate::find_ffmpeg().ok_or_else(|| anyhow!("ffmpeg not found"))?;
-                let src_ext = path.extension().and_then(|e| e.to_str()).unwrap_or("wav").to_lowercase();
+                let src_ext = path
+                    .extension()
+                    .and_then(|e| e.to_str())
+                    .unwrap_or("wav")
+                    .to_lowercase();
                 let target_fmt = if format == "same" {
                     match src_ext.as_str() {
                         "mp3" => "mp3_320",
@@ -948,8 +1325,14 @@ async fn handle_message(text: &str, websocket: &mut WebSocket, context: &mut Soc
                     format.as_str()
                 };
                 let (ext, codec_args): (&str, Vec<&str>) = match target_fmt {
-                    "mp3_320" => ("mp3", vec!["-vn", "-c:a", "libmp3lame", "-b:a", "320k", "-id3v2_version", "3"]),
-                    "mp3_v0" => ("mp3", vec!["-vn", "-c:a", "libmp3lame", "-q:a", "0", "-id3v2_version", "3"]),
+                    "mp3_320" => (
+                        "mp3",
+                        vec!["-vn", "-c:a", "libmp3lame", "-b:a", "320k", "-id3v2_version", "3"],
+                    ),
+                    "mp3_v0" => (
+                        "mp3",
+                        vec!["-vn", "-c:a", "libmp3lame", "-q:a", "0", "-id3v2_version", "3"],
+                    ),
                     "flac" => ("flac", vec!["-vn", "-c:a", "flac"]),
                     "m4a_256" => ("m4a", vec!["-vn", "-c:a", "aac", "-b:a", "256k"]),
                     "wav" => ("wav", vec!["-vn", "-c:a", "pcm_s16le"]),
@@ -959,7 +1342,10 @@ async fn handle_message(text: &str, websocket: &mut WebSocket, context: &mut Soc
                 };
 
                 let parent = path.parent().ok_or_else(|| anyhow!("Invalid file path"))?;
-                let stem = path.file_stem().and_then(|s| s.to_str()).ok_or_else(|| anyhow!("Invalid file name"))?;
+                let stem = path
+                    .file_stem()
+                    .and_then(|s| s.to_str())
+                    .ok_or_else(|| anyhow!("Invalid file name"))?;
 
                 let (final_out, tmp_out) = if overwrite && src_ext == ext {
                     let tmp = parent.join(format!(".{stem}.edit-tmp.{ext}"));
@@ -997,11 +1383,17 @@ async fn handle_message(text: &str, websocket: &mut WebSocket, context: &mut Soc
                 }
 
                 let mut cmd = waxlab_shared::sys::command(ffmpeg);
-                cmd.arg("-y").arg("-v").arg("error")
-                    .arg("-ss").arg(format!("{:.4}", start_sec.max(0.0)))
-                    .arg("-to").arg(format!("{:.4}", end_sec.max(0.05)))
-                    .arg("-i").arg(&path)
-                    .arg("-map_metadata").arg("0");
+                cmd.arg("-y")
+                    .arg("-v")
+                    .arg("error")
+                    .arg("-ss")
+                    .arg(format!("{:.4}", start_sec.max(0.0)))
+                    .arg("-to")
+                    .arg(format!("{:.4}", end_sec.max(0.05)))
+                    .arg("-i")
+                    .arg(&path)
+                    .arg("-map_metadata")
+                    .arg("0");
                 if !filters.is_empty() {
                     cmd.arg("-af").arg(filters.join(","));
                 }
@@ -1016,7 +1408,11 @@ async fn handle_message(text: &str, websocket: &mut WebSocket, context: &mut Soc
                         let _ = std::fs::remove_file(t);
                     }
                     let err = String::from_utf8_lossy(&out.stderr).trim().to_string();
-                    return Err(anyhow!(if err.is_empty() { "ffmpeg export failed".to_string() } else { err }));
+                    return Err(anyhow!(if err.is_empty() {
+                        "ffmpeg export failed".to_string()
+                    } else {
+                        err
+                    }));
                 }
 
                 if let Err(e) = crate::copy_tags_and_art(&path, write_target) {
@@ -1026,38 +1422,67 @@ async fn handle_message(text: &str, websocket: &mut WebSocket, context: &mut Soc
                     std::fs::rename(&t, &final_out)?;
                 }
                 Ok(final_out)
-            }).await.unwrap();
+            })
+            .await
+            .unwrap();
 
             match result {
                 Ok(output_path) => {
-                    send_socket(websocket, json!({
-                        "action": "editExportDone",
-                        "status": "ok",
-                        "outputPath": output_path
-                    })).await.ok();
-                },
+                    send_socket(
+                        websocket,
+                        json!({
+                            "action": "editExportDone",
+                            "status": "ok",
+                            "outputPath": output_path
+                        }),
+                    )
+                    .await
+                    .ok();
+                }
                 Err(e) => {
-                    send_socket(websocket, json!({
-                        "action": "editExportDone",
-                        "status": "error",
-                        "error": e.to_string()
-                    })).await.ok();
+                    send_socket(
+                        websocket,
+                        json!({
+                            "action": "editExportDone",
+                            "status": "error",
+                            "error": e.to_string()
+                        }),
+                    )
+                    .await
+                    .ok();
                 }
             }
-        },
-        Action::EditMixdown { clips, format, normalize, output_dir, output_name } => {
+        }
+        Action::EditMixdown {
+            clips,
+            format,
+            normalize,
+            output_dir,
+            output_name,
+        } => {
             if clips.is_empty() {
-                send_socket(websocket, json!({
-                    "action": "editMixdownDone",
-                    "status": "error",
-                    "error": "No active clips to export"
-                })).await.ok();
+                send_socket(
+                    websocket,
+                    json!({
+                        "action": "editMixdownDone",
+                        "status": "error",
+                        "error": "No active clips to export"
+                    }),
+                )
+                .await
+                .ok();
                 return Ok(());
             }
 
             let (ext, codec_args): (&str, Vec<&str>) = match format.as_str() {
-                "mp3_320" => ("mp3", vec!["-vn", "-c:a", "libmp3lame", "-b:a", "320k", "-id3v2_version", "3"]),
-                "mp3_v0" => ("mp3", vec!["-vn", "-c:a", "libmp3lame", "-q:a", "0", "-id3v2_version", "3"]),
+                "mp3_320" => (
+                    "mp3",
+                    vec!["-vn", "-c:a", "libmp3lame", "-b:a", "320k", "-id3v2_version", "3"],
+                ),
+                "mp3_v0" => (
+                    "mp3",
+                    vec!["-vn", "-c:a", "libmp3lame", "-q:a", "0", "-id3v2_version", "3"],
+                ),
                 "flac" => ("flac", vec!["-vn", "-c:a", "flac"]),
                 "m4a_256" => ("m4a", vec!["-vn", "-c:a", "aac", "-b:a", "256k"]),
                 "wav" => ("wav", vec!["-vn", "-c:a", "pcm_s16le"]),
@@ -1083,11 +1508,16 @@ async fn handle_message(text: &str, websocket: &mut WebSocket, context: &mut Soc
                 .unwrap_or_else(|| clips[0].path.parent().map(|p| p.to_path_buf()).unwrap_or_default());
 
             if let Err(e) = std::fs::create_dir_all(&resolved_dir) {
-                send_socket(websocket, json!({
-                    "action": "editMixdownDone",
-                    "status": "error",
-                    "error": format!("Failed to create output directory: {}", e)
-                })).await.ok();
+                send_socket(
+                    websocket,
+                    json!({
+                        "action": "editMixdownDone",
+                        "status": "error",
+                        "error": format!("Failed to create output directory: {}", e)
+                    }),
+                )
+                .await
+                .ok();
                 return Ok(());
             }
 
@@ -1098,7 +1528,13 @@ async fn handle_message(text: &str, websocket: &mut WebSocket, context: &mut Soc
                 .unwrap_or("mixdown");
             let clean_name: String = raw_name
                 .chars()
-                .map(|c| if matches!(c, '/' | '\\' | ':' | '*' | '?' | '"' | '<' | '>' | '|') { '_' } else { c })
+                .map(|c| {
+                    if matches!(c, '/' | '\\' | ':' | '*' | '?' | '"' | '<' | '>' | '|') {
+                        '_'
+                    } else {
+                        c
+                    }
+                })
                 .collect();
             let clean_name = clean_name.trim_end_matches(&format!(".{ext}")).trim();
             let final_stem = if clean_name.is_empty() { "mixdown" } else { clean_name };
@@ -1116,13 +1552,19 @@ async fn handle_message(text: &str, websocket: &mut WebSocket, context: &mut Soc
                     cmd.arg("-i").arg(&c.path);
                     let ratio = c.tempo_ratio.clamp(0.25, 4.0);
                     let dur = ((c.trim_end - c.trim_start) / ratio).max(0.05);
-                    let mut chain = format!("[{i}:a]atrim=start={:.4}:end={:.4},asetpts=PTS-STARTPTS", c.trim_start.max(0.0), c.trim_end.max(0.05));
+                    let mut chain = format!(
+                        "[{i}:a]atrim=start={:.4}:end={:.4},asetpts=PTS-STARTPTS",
+                        c.trim_start.max(0.0),
+                        c.trim_end.max(0.05)
+                    );
                     let st = c.pitch_semitones.clamp(-12, 12);
                     if st != 0 {
                         let p = 2.0f64.powf(st as f64 / 12.0);
                         let rate_mult = if c.preserve_pitch { p } else { ratio * p };
                         let tempo_comp = if c.preserve_pitch { ratio / p } else { 1.0 / p };
-                        chain.push_str(&format!(",aresample=44100,asetrate=44100*{rate_mult:.6},aresample=44100"));
+                        chain.push_str(&format!(
+                            ",aresample=44100,asetrate=44100*{rate_mult:.6},aresample=44100"
+                        ));
                         crate::append_atempo_chain(&mut chain, tempo_comp);
                     } else if (ratio - 1.0).abs() > 0.002 {
                         if c.preserve_pitch {
@@ -1141,7 +1583,10 @@ async fn handle_message(text: &str, websocket: &mut WebSocket, context: &mut Soc
                         chain.push_str(&format!(",bass=g={:.2}:f=200", c.eq_low_db.clamp(-12.0, 12.0)));
                     }
                     if c.eq_mid_db.abs() > 0.1 {
-                        chain.push_str(&format!(",equalizer=f=1000:t=q:w=0.9:g={:.2}", c.eq_mid_db.clamp(-12.0, 12.0)));
+                        chain.push_str(&format!(
+                            ",equalizer=f=1000:t=q:w=0.9:g={:.2}",
+                            c.eq_mid_db.clamp(-12.0, 12.0)
+                        ));
                     }
                     if c.eq_high_db.abs() > 0.1 {
                         chain.push_str(&format!(",treble=g={:.2}:f=3500", c.eq_high_db.clamp(-12.0, 12.0)));
@@ -1206,8 +1651,10 @@ async fn handle_message(text: &str, websocket: &mut WebSocket, context: &mut Soc
                 };
                 filter_parts.push(std::mem::take(&mut mix_chain));
 
-                cmd.arg("-filter_complex").arg(filter_parts.join(";"))
-                    .arg("-map").arg("[out]");
+                cmd.arg("-filter_complex")
+                    .arg(filter_parts.join(";"))
+                    .arg("-map")
+                    .arg("[out]");
                 for a in codec_args {
                     cmd.arg(a);
                 }
@@ -1216,35 +1663,56 @@ async fn handle_message(text: &str, websocket: &mut WebSocket, context: &mut Soc
                 let out = cmd.output()?;
                 if !out.status.success() {
                     let err = String::from_utf8_lossy(&out.stderr).trim().to_string();
-                    return Err(anyhow!(if err.is_empty() { "ffmpeg mixdown failed".to_string() } else { err }));
+                    return Err(anyhow!(if err.is_empty() {
+                        "ffmpeg mixdown failed".to_string()
+                    } else {
+                        err
+                    }));
                 }
                 Ok(out_path)
-            }).await.unwrap();
+            })
+            .await
+            .unwrap();
 
             match result {
                 Ok(output_path) => {
-                    send_socket(websocket, json!({
-                        "action": "editMixdownDone",
-                        "status": "ok",
-                        "outputPath": output_path
-                    })).await.ok();
-                },
+                    send_socket(
+                        websocket,
+                        json!({
+                            "action": "editMixdownDone",
+                            "status": "ok",
+                            "outputPath": output_path
+                        }),
+                    )
+                    .await
+                    .ok();
+                }
                 Err(e) => {
-                    send_socket(websocket, json!({
-                        "action": "editMixdownDone",
-                        "status": "error",
-                        "error": e.to_string()
-                    })).await.ok();
+                    send_socket(
+                        websocket,
+                        json!({
+                            "action": "editMixdownDone",
+                            "status": "error",
+                            "error": e.to_string()
+                        }),
+                    )
+                    .await
+                    .ok();
                 }
             }
-        },
+        }
         Action::EditListProjects => {
             let projects = list_edit_projects()?;
-            send_socket(websocket, json!({
-                "action": "editProjectsList",
-                "projects": projects
-            })).await.ok();
-        },
+            send_socket(
+                websocket,
+                json!({
+                    "action": "editProjectsList",
+                    "projects": projects
+                }),
+            )
+            .await
+            .ok();
+        }
         Action::EditCreateProject { name, copy_audio } => {
             let root = edit_projects_root()?;
             let now = std::time::SystemTime::now()
@@ -1253,7 +1721,13 @@ async fn handle_message(text: &str, websocket: &mut WebSocket, context: &mut Soc
                 .unwrap_or(0);
             let slug: String = name
                 .chars()
-                .map(|c| if c.is_ascii_alphanumeric() { c.to_ascii_lowercase() } else { '_' })
+                .map(|c| {
+                    if c.is_ascii_alphanumeric() {
+                        c.to_ascii_lowercase()
+                    } else {
+                        '_'
+                    }
+                })
                 .collect::<String>()
                 .trim_matches('_')
                 .to_string();
@@ -1285,22 +1759,36 @@ async fn handle_message(text: &str, websocket: &mut WebSocket, context: &mut Soc
             });
             waxlab_shared::write_json_atomic(&proj_dir.join("project.json"), &project)?;
             let _ = upsert_edit_project_index(&project);
-            send_socket(websocket, json!({
-                "action": "editProjectLoaded",
-                "project": project
-            })).await.ok();
-        },
+            send_socket(
+                websocket,
+                json!({
+                    "action": "editProjectLoaded",
+                    "project": project
+                }),
+            )
+            .await
+            .ok();
+        }
         Action::EditLoadProject { id } => {
             let file = edit_projects_root()?.join(&id).join("project.json");
             let raw = std::fs::read_to_string(&file)?;
             let project: Value = serde_json::from_str(&raw)?;
-            send_socket(websocket, json!({
-                "action": "editProjectLoaded",
-                "project": project
-            })).await.ok();
-        },
+            send_socket(
+                websocket,
+                json!({
+                    "action": "editProjectLoaded",
+                    "project": project
+                }),
+            )
+            .await
+            .ok();
+        }
         Action::EditSaveProject { mut project } => {
-            let id = project.get("id").and_then(|v| v.as_str()).ok_or_else(|| anyhow!("Missing project id"))?.to_string();
+            let id = project
+                .get("id")
+                .and_then(|v| v.as_str())
+                .ok_or_else(|| anyhow!("Missing project id"))?
+                .to_string();
             let now = std::time::SystemTime::now()
                 .duration_since(std::time::UNIX_EPOCH)
                 .map(|d| d.as_millis() as u64)
@@ -1312,12 +1800,17 @@ async fn handle_message(text: &str, websocket: &mut WebSocket, context: &mut Soc
             std::fs::create_dir_all(&proj_dir)?;
             waxlab_shared::write_json_atomic(&proj_dir.join("project.json"), &project)?;
             let _ = upsert_edit_project_index(&project);
-            send_socket(websocket, json!({
-                "action": "editProjectSaved",
-                "id": id,
-                "updatedAt": now
-            })).await.ok();
-        },
+            send_socket(
+                websocket,
+                json!({
+                    "action": "editProjectSaved",
+                    "id": id,
+                    "updatedAt": now
+                }),
+            )
+            .await
+            .ok();
+        }
         Action::EditRenameProject { id, name } => {
             let clean = name.trim();
             if !clean.is_empty() {
@@ -1338,11 +1831,16 @@ async fn handle_message(text: &str, websocket: &mut WebSocket, context: &mut Soc
                 }
             }
             let projects = list_edit_projects()?;
-            send_socket(websocket, json!({
-                "action": "editProjectsList",
-                "projects": projects
-            })).await.ok();
-        },
+            send_socket(
+                websocket,
+                json!({
+                    "action": "editProjectsList",
+                    "projects": projects
+                }),
+            )
+            .await
+            .ok();
+        }
         Action::EditDeleteProject { id } => {
             let proj_dir = edit_projects_root()?.join(&id);
             if proj_dir.exists() {
@@ -1350,12 +1848,21 @@ async fn handle_message(text: &str, websocket: &mut WebSocket, context: &mut Soc
             }
             let _ = delete_edit_project_index(&id);
             let projects = list_edit_projects()?;
-            send_socket(websocket, json!({
-                "action": "editProjectsList",
-                "projects": projects
-            })).await.ok();
-        },
-        Action::EditImportAudio { project_id, path, copy_audio } => {
+            send_socket(
+                websocket,
+                json!({
+                    "action": "editProjectsList",
+                    "projects": projects
+                }),
+            )
+            .await
+            .ok();
+        }
+        Action::EditImportAudio {
+            project_id,
+            path,
+            copy_audio,
+        } => {
             let original = path.to_string_lossy().to_string();
             let final_path = if copy_audio {
                 let audio_dir = edit_projects_root()?.join(&project_id).join("audio");
@@ -1379,7 +1886,9 @@ async fn handle_message(text: &str, websocket: &mut WebSocket, context: &mut Soc
                                     format!("{stem}_{idx}.{ext}")
                                 };
                                 dest = audio_dir.join(candidate);
-                                if !dest.exists() { break; }
+                                if !dest.exists() {
+                                    break;
+                                }
                                 idx += 1;
                             }
                         }
@@ -1392,12 +1901,17 @@ async fn handle_message(text: &str, websocket: &mut WebSocket, context: &mut Soc
             } else {
                 path.clone()
             };
-            send_socket(websocket, json!({
-                "action": "editAudioImported",
-                "originalPath": original,
-                "path": final_path
-            })).await.ok();
-        },
+            send_socket(
+                websocket,
+                json!({
+                    "action": "editAudioImported",
+                    "originalPath": original,
+                    "path": final_path
+                }),
+            )
+            .await
+            .ok();
+        }
         Action::DeleteFiles { paths } => {
             trash::delete_all(&paths)?;
             let del_paths = paths.clone();
@@ -1407,81 +1921,116 @@ async fn handle_message(text: &str, websocket: &mut WebSocket, context: &mut Soc
                     Ok(())
                 });
                 crate::similarity::search::invalidate_vector_cache();
-            }).await;
-        },
+            })
+            .await;
+        }
         Action::AppSelfUpdate { url } => {
-            send_socket(websocket, json!({
-                "action": "appUpdateStatus",
-                "status": "downloading"
-            })).await.ok();
+            send_socket(
+                websocket,
+                json!({
+                    "action": "appUpdateStatus",
+                    "status": "downloading"
+                }),
+            )
+            .await
+            .ok();
 
-            let res = tokio::task::spawn_blocking(move || -> anyhow::Result<()> {
-                perform_self_update(&url)
-            }).await?;
+            let res = tokio::task::spawn_blocking(move || -> anyhow::Result<()> { perform_self_update(&url) }).await?;
 
             match res {
                 Ok(()) => {
-                    send_socket(websocket, json!({
-                        "action": "appUpdateStatus",
-                        "status": "restarting"
-                    })).await.ok();
+                    send_socket(
+                        websocket,
+                        json!({
+                            "action": "appUpdateStatus",
+                            "status": "restarting"
+                        }),
+                    )
+                    .await
+                    .ok();
                     tokio::time::sleep(std::time::Duration::from_millis(350)).await;
                     std::process::exit(0);
-                },
+                }
                 Err(e) => {
                     error!("Self-update failed: {e}");
-                    send_socket(websocket, json!({
-                        "action": "appUpdateStatus",
-                        "status": "error",
-                        "message": e.to_string()
-                    })).await.ok();
+                    send_socket(
+                        websocket,
+                        json!({
+                            "action": "appUpdateStatus",
+                            "status": "error",
+                            "message": e.to_string()
+                        }),
+                    )
+                    .await
+                    .ok();
                 }
             }
-        },
+        }
         Action::YtdlpVersion => {
             let ver = tokio::task::spawn_blocking(waxlab_stream::ytdlp::ytdlp_version)
                 .await
                 .ok()
                 .and_then(|r| r.ok())
                 .flatten();
-            send_socket(websocket, json!({
-                "action": "ytdlpVersion",
-                "version": ver
-            })).await.ok();
-        },
+            send_socket(
+                websocket,
+                json!({
+                    "action": "ytdlpVersion",
+                    "version": ver
+                }),
+            )
+            .await
+            .ok();
+        }
         Action::YtdlpUpdate => {
             let res = tokio::task::spawn_blocking(waxlab_stream::ytdlp::update_now).await?;
             match res {
                 Ok(ver) => {
-                    send_socket(websocket, json!({
-                        "action": "ytdlpUpdateResult",
-                        "ok": true,
-                        "version": ver
-                    })).await.ok();
-                },
+                    send_socket(
+                        websocket,
+                        json!({
+                            "action": "ytdlpUpdateResult",
+                            "ok": true,
+                            "version": ver
+                        }),
+                    )
+                    .await
+                    .ok();
+                }
                 Err(e) => {
-                    send_socket(websocket, json!({
-                        "action": "ytdlpUpdateResult",
-                        "ok": false,
-                        "error": e.to_string()
-                    })).await.ok();
+                    send_socket(
+                        websocket,
+                        json!({
+                            "action": "ytdlpUpdateResult",
+                            "ok": false,
+                            "error": e.to_string()
+                        }),
+                    )
+                    .await
+                    .ok();
                 }
             }
-        },
+        }
 
         Action::GeneratePlaylist { paths } => {
-            let playlist = waxlab_playlist::create_m3u_playlist(&paths.into_iter().map(|i| i.into()).collect::<Vec<_>>());
+            let playlist =
+                waxlab_playlist::create_m3u_playlist(&paths.into_iter().map(|i| i.into()).collect::<Vec<_>>());
             if let Some(path) = tinyfiledialogs::save_file_dialog_with_filter(
-                "Save playlist", 
-                &std::env::current_dir()?.to_string_lossy().to_string(), 
-                &["m3u", "m3u8"], 
-                "Save playlist"
+                "Save playlist",
+                &std::env::current_dir()?.to_string_lossy().to_string(),
+                &["m3u", "m3u8"],
+                "Save playlist",
             ) {
                 std::fs::write(&path, playlist)?;
-                send_socket(websocket, json!({
-                    "action": "notify",
-                    "message": format!("Playlist saved to: {path}")
-                })).await.ok();
+                send_socket(
+                    websocket,
+                    json!({
+                        "action": "notify",
+                        "message": format!("Playlist saved to: {path}")
+                    }),
+                )
+                .await
+                .ok();
             }
         }
 
@@ -1490,12 +2039,18 @@ async fn handle_message(text: &str, websocket: &mut WebSocket, context: &mut Soc
                 let mut platforms = AUTOTAGGER_PLATFORMS.lock().unwrap();
                 platforms.load_all();
                 platforms.platforms.iter().map(|p| p.info.clone()).collect::<Vec<_>>()
-            }).await?;
-            send_socket(websocket, json!({
-                "action": "loadPlatforms",
-                "platforms": platforms
-            })).await.ok();
-        },
+            })
+            .await?;
+            send_socket(
+                websocket,
+                json!({
+                    "action": "loadPlatforms",
+                    "platforms": platforms
+                }),
+            )
+            .await
+            .ok();
+        }
         Action::ConfigCallback { config, platform, id } => {
             let platform_clone = platform.clone();
             let response = tokio::task::spawn_blocking(move || {
@@ -1504,13 +2059,19 @@ async fn handle_message(text: &str, websocket: &mut WebSocket, context: &mut Soc
                 } else {
                     None
                 }
-            }).await?;
+            })
+            .await?;
             if let Some(r) = response {
-                send_socket(websocket, json!({
-                    "action": "configCallback",
-                    "platform": platform_clone,
-                    "response": r
-                })).await.ok();
+                send_socket(
+                    websocket,
+                    json!({
+                        "action": "configCallback",
+                        "platform": platform_clone,
+                        "response": r
+                    }),
+                )
+                .await
+                .ok();
             }
         }
         Action::StartTagging { config, playlist } => {
@@ -1519,7 +2080,9 @@ async fn handle_message(text: &str, websocket: &mut WebSocket, context: &mut Soc
             // Load playlist
             let mut files = if let Some(playlist) = playlist {
                 playlist.get_files()?
-            } else { vec![] };
+            } else {
+                vec![]
+            };
             let mut file_count = files.len();
             let mut folder_path = None;
             let tagger_finished = Arc::new(Mutex::new(None));
@@ -1539,7 +2102,7 @@ async fn handle_message(text: &str, websocket: &mut WebSocket, context: &mut Soc
                     }
                     let rx = Tagger::tag_files(&c, files, tagger_finished.clone());
                     ("autoTagger", rx)
-                },
+                }
                 TaggerConfigs::AudioFeatures(c) => {
                     if files.is_empty() {
                         let path = c.path.as_ref().map(|i| i.to_owned()).unwrap_or_default().to_owned();
@@ -1552,10 +2115,15 @@ async fn handle_message(text: &str, websocket: &mut WebSocket, context: &mut Soc
                         file_count = files.len();
                     }
                     // Authorize spotify
-                    let spotify = context.spotify.as_ref().ok_or(anyhow!("Spotify unauthorized!"))?.to_owned().to_owned();
+                    let spotify = context
+                        .spotify
+                        .as_ref()
+                        .ok_or(anyhow!("Spotify unauthorized!"))?
+                        .to_owned()
+                        .to_owned();
                     let rx = AudioFeatures::start_tagging(c.clone(), spotify, files);
                     ("audioFeatures", rx)
-                },
+                }
             };
 
             // Start
@@ -1597,10 +2165,10 @@ async fn handle_message(text: &str, websocket: &mut WebSocket, context: &mut Soc
                     "data": *tagger_finished.lock().unwrap()
                 }));
             });
-        },
+        }
         Action::StopTagging => {
             waxlab_autotag::STOP_TAGGING.stop();
-        },
+        }
         Action::LoudnessStart { config, files } => {
             info!("Loudness config: {config:?}");
             let path = config.path.clone();
@@ -1663,14 +2231,14 @@ async fn handle_message(text: &str, websocket: &mut WebSocket, context: &mut Soc
                     "path": path
                 }));
             });
-        },
+        }
         Action::LoudnessStop => {
             info!("LoudnessStop requested");
             Loudness::stop();
             let tx = loudness_cancel_tx();
             let next = tx.borrow().wrapping_add(1);
             let _ = tx.send(next);
-        },
+        }
 
         Action::ConverterStart { config, files } => {
             let stop = CONVERTER_STOP.begin();
@@ -1692,10 +2260,12 @@ async fn handle_message(text: &str, websocket: &mut WebSocket, context: &mut Soc
                             }
                             Some(p) => crate::collect_converter_files(p, cfg_scan.subfolders),
                             None => Vec::new(),
-                        }
+                        },
                     };
                     (list, base_dir)
-                }).await.unwrap_or_default();
+                })
+                .await
+                .unwrap_or_default();
                 let _ = tx.send(json!({
                     "action": "converterStart",
                     "files": list.len()
@@ -1703,10 +2273,14 @@ async fn handle_message(text: &str, websocket: &mut WebSocket, context: &mut Soc
 
                 // A few files at a time: ffmpeg encoders are mostly single threaded. Output names
                 // are claimed inside the converter so parallel workers never collide.
-                let workers = std::thread::available_parallelism().map(|n| n.get() / 2).unwrap_or(2).clamp(1, 4);
+                let workers = std::thread::available_parallelism()
+                    .map(|n| n.get() / 2)
+                    .unwrap_or(2)
+                    .clamp(1, 4);
                 let mut iter = list.into_iter();
                 let mut set = tokio::task::JoinSet::new();
-                let spawn_next = |set: &mut tokio::task::JoinSet<(PathBuf, Result<(PathBuf, bool), Error>)>, file: PathBuf| {
+                let spawn_next = |set: &mut tokio::task::JoinSet<(PathBuf, Result<(PathBuf, bool), Error>)>,
+                                  file: PathBuf| {
                     let cfg = config.clone();
                     let base = base_dir.clone();
                     let file_stop = stop.clone();
@@ -1735,7 +2309,10 @@ async fn handle_message(text: &str, websocket: &mut WebSocket, context: &mut Soc
                 while let Some(joined) = set.join_next().await {
                     let (file, res) = match joined {
                         Ok(v) => v,
-                        Err(e) => { error!("Converter worker failed: {e}"); continue; }
+                        Err(e) => {
+                            error!("Converter worker failed: {e}");
+                            continue;
+                        }
                     };
                     // Killed by Stop: not a failure
                     if !(res.is_err() && stop.is_stopped()) {
@@ -1761,31 +2338,48 @@ async fn handle_message(text: &str, websocket: &mut WebSocket, context: &mut Soc
                     "stopped": stop.is_stopped()
                 }));
             });
-        },
+        }
         Action::ConverterStop => {
             CONVERTER_STOP.stop();
-        },
+        }
 
         Action::StemsListModels => {
-            send_socket(websocket, json!({
-                "action": "stemsModels",
-                "models": crate::stems::list_models()
-            })).await.ok();
-        },
+            send_socket(
+                websocket,
+                json!({
+                    "action": "stemsModels",
+                    "models": crate::stems::list_models()
+                }),
+            )
+            .await
+            .ok();
+        }
         Action::StemsCheckCache { path, model_id } => {
             let stems = crate::stems::check_cache(&path, &model_id).ok().flatten();
-            send_socket(websocket, json!({
-                "action": "stemsCacheResult",
-                "path": path,
-                "modelId": model_id,
-                "ready": stems.is_some(),
-                "stems": stems.unwrap_or_default()
-            })).await.ok();
-        },
+            send_socket(
+                websocket,
+                json!({
+                    "action": "stemsCacheResult",
+                    "path": path,
+                    "modelId": model_id,
+                    "ready": stems.is_some(),
+                    "stems": stems.unwrap_or_default()
+                }),
+            )
+            .await
+            .ok();
+        }
         Action::StemsCancel { job_id } => {
             crate::stems::cancel_job(&job_id);
-        },
-        Action::StemsSeparate { path, model_id, job_id, context: job_context, clip_id, force } => {
+        }
+        Action::StemsSeparate {
+            path,
+            model_id,
+            job_id,
+            context: job_context,
+            clip_id,
+            force,
+        } => {
             let tx = context.bg_tx.clone();
             let cancel = crate::stems::register_cancel(&job_id);
             let force = force.unwrap_or(false);
@@ -1818,7 +2412,10 @@ async fn handle_message(text: &str, websocket: &mut WebSocket, context: &mut Soc
                     let mut last_stage = String::new();
                     crate::stems::separate_track(&path_work, &model_work, force, &cancel_work, |p| {
                         // Throttle progress events, always emit on stage change / completion
-                        if p.stage != last_stage || p.progress >= 1.0 || last_sent.elapsed() >= std::time::Duration::from_millis(250) {
+                        if p.stage != last_stage
+                            || p.progress >= 1.0
+                            || last_sent.elapsed() >= std::time::Duration::from_millis(250)
+                        {
                             last_sent = std::time::Instant::now();
                             last_stage = p.stage.clone();
                             let _ = tx_work.send(json!({
@@ -1833,7 +2430,8 @@ async fn handle_message(text: &str, websocket: &mut WebSocket, context: &mut Soc
                             }));
                         }
                     })
-                }).await;
+                })
+                .await;
 
                 #[cfg(target_os = "macos")]
                 if let Some(ref mut child) = sleep_guard {
@@ -1855,7 +2453,7 @@ async fn handle_message(text: &str, websocket: &mut WebSocket, context: &mut Soc
                             "clipId": clip_id,
                             "stems": stems
                         }));
-                    },
+                    }
                     Ok(Err(e)) => {
                         if !cancelled {
                             error!("Stems separation failed ({model_id}): {e}");
@@ -1868,7 +2466,7 @@ async fn handle_message(text: &str, websocket: &mut WebSocket, context: &mut Soc
                             "cancelled": cancelled,
                             "error": e.to_string()
                         }));
-                    },
+                    }
                     Err(e) => {
                         let _ = tx.send(json!({
                             "action": "stemsError",
@@ -1881,7 +2479,7 @@ async fn handle_message(text: &str, websocket: &mut WebSocket, context: &mut Soc
                     }
                 }
             });
-        },
+        }
 
         Action::AnalyzerStart { config, files } => {
             // New token per run: also stops a previous run, which can never be revived
@@ -1972,7 +2570,7 @@ async fn handle_message(text: &str, websocket: &mut WebSocket, context: &mut Soc
                 let mut cancel_rx = analyzer_cancel_tx().subscribe();
                 loop {
                     if stop.is_stopped() {
-                                                break;
+                        break;
                     }
                     let res = tokio::select! {
                         biased;
@@ -1999,7 +2597,7 @@ async fn handle_message(text: &str, websocket: &mut WebSocket, context: &mut Soc
                         }
                     }
                     if stop.is_stopped() {
-                                                break;
+                        break;
                     }
                     if let Some(file) = iter.next() {
                         let cfg = config.clone();
@@ -2041,14 +2639,14 @@ async fn handle_message(text: &str, websocket: &mut WebSocket, context: &mut Soc
                     "disconnected": disconnected,
                 }));
             });
-        },
+        }
         Action::AnalyzerStop => {
             info!("AnalyzerStop requested");
             crate::analyzer::ANALYZER_STOP.stop();
             let tx = analyzer_cancel_tx();
             let next = tx.borrow().wrapping_add(1);
             let _ = tx.send(next);
-        },
+        }
 
         Action::RepairStart { config, files } => {
             let stop = REPAIR_STOP.begin();
@@ -2132,7 +2730,7 @@ async fn handle_message(text: &str, websocket: &mut WebSocket, context: &mut Soc
 
                 loop {
                     if stop.is_stopped() {
-                                                break;
+                        break;
                     }
                     let res = tokio::select! {
                         biased;
@@ -2170,7 +2768,7 @@ async fn handle_message(text: &str, websocket: &mut WebSocket, context: &mut Soc
                         last_flush = std::time::Instant::now();
                     }
                     if stop.is_stopped() {
-                                                break;
+                        break;
                     }
                     if let Some(file) = iter.next() {
                         let ff = ffmpeg.clone();
@@ -2213,7 +2811,8 @@ async fn handle_message(text: &str, websocket: &mut WebSocket, context: &mut Soc
                             let _ = db.save_atomic();
                             Ok(())
                         });
-                    }).await;
+                    })
+                    .await;
                 }
 
                 let _ = tx.send(json!({
@@ -2222,215 +2821,313 @@ async fn handle_message(text: &str, websocket: &mut WebSocket, context: &mut Soc
                     "fixedCount": fixed_count,
                 }));
             });
-        },
+        }
         Action::RepairStop => {
             info!("RepairStop requested");
             REPAIR_STOP.stop();
             let tx = repair_cancel_tx();
             let next = tx.borrow().wrapping_add(1);
             let _ = tx.send(next);
-        },
+        }
 
         Action::SimilarityFind { query } => {
-            let res = tokio::task::spawn_blocking(move || {
-                crate::similarity::search::find_similar(query)
-            }).await?;
+            let res = tokio::task::spawn_blocking(move || crate::similarity::search::find_similar(query)).await?;
             match res {
                 Ok(data) => {
-                    send_socket(websocket, json!({
-                        "action": "similarityResults",
-                        "ok": true,
-                        "data": data
-                    })).await.ok();
-                },
+                    send_socket(
+                        websocket,
+                        json!({
+                            "action": "similarityResults",
+                            "ok": true,
+                            "data": data
+                        }),
+                    )
+                    .await
+                    .ok();
+                }
                 Err(e) => {
-                    send_socket(websocket, json!({
-                        "action": "similarityResults",
-                        "ok": false,
-                        "error": e.to_string()
-                    })).await.ok();
+                    send_socket(
+                        websocket,
+                        json!({
+                            "action": "similarityResults",
+                            "ok": false,
+                            "error": e.to_string()
+                        }),
+                    )
+                    .await
+                    .ok();
                 }
             }
-        },
-        Action::SimilarityScoreTracks { source_path, target_track_ids } => {
+        }
+        Action::SimilarityScoreTracks {
+            source_path,
+            target_track_ids,
+        } => {
             let res = tokio::task::spawn_blocking(move || {
                 crate::similarity::search::score_tracks(crate::similarity::search::TrackScoreQuery {
                     source_path,
                     target_track_ids,
                 })
-            }).await?;
+            })
+            .await?;
             match res {
                 Ok(data) => {
-                    send_socket(websocket, json!({
-                        "action": "similarityTrackScores",
-                        "ok": true,
-                        "data": data
-                    })).await.ok();
-                },
+                    send_socket(
+                        websocket,
+                        json!({
+                            "action": "similarityTrackScores",
+                            "ok": true,
+                            "data": data
+                        }),
+                    )
+                    .await
+                    .ok();
+                }
                 Err(e) => {
-                    send_socket(websocket, json!({
-                        "action": "similarityTrackScores",
-                        "ok": false,
-                        "error": e.to_string()
-                    })).await.ok();
+                    send_socket(
+                        websocket,
+                        json!({
+                            "action": "similarityTrackScores",
+                            "ok": false,
+                            "error": e.to_string()
+                        }),
+                    )
+                    .await
+                    .ok();
                 }
             }
-        },
+        }
         Action::DiscoveryBySeeds { query } => {
-            let res = tokio::task::spawn_blocking(move || {
-                crate::similarity::discovery::discover_by_seeds(query)
-            }).await?;
+            let res =
+                tokio::task::spawn_blocking(move || crate::similarity::discovery::discover_by_seeds(query)).await?;
             match res {
                 Ok(data) => {
-                    send_socket(websocket, json!({
-                        "action": "discoveryResults",
-                        "ok": true,
-                        "data": data
-                    })).await.ok();
-                },
+                    send_socket(
+                        websocket,
+                        json!({
+                            "action": "discoveryResults",
+                            "ok": true,
+                            "data": data
+                        }),
+                    )
+                    .await
+                    .ok();
+                }
                 Err(e) => {
-                    send_socket(websocket, json!({
-                        "action": "discoveryResults",
-                        "ok": false,
-                        "error": e.to_string()
-                    })).await.ok();
+                    send_socket(
+                        websocket,
+                        json!({
+                            "action": "discoveryResults",
+                            "ok": false,
+                            "error": e.to_string()
+                        }),
+                    )
+                    .await
+                    .ok();
                 }
             }
-        },
+        }
         Action::DiscoveryJourney { query } => {
-            let res = tokio::task::spawn_blocking(move || {
-                crate::similarity::discovery::discover_journey(query)
-            }).await?;
+            let res =
+                tokio::task::spawn_blocking(move || crate::similarity::discovery::discover_journey(query)).await?;
             match res {
                 Ok(data) => {
-                    send_socket(websocket, json!({
-                        "action": "discoveryJourneyResults",
-                        "ok": true,
-                        "data": data
-                    })).await.ok();
-                },
+                    send_socket(
+                        websocket,
+                        json!({
+                            "action": "discoveryJourneyResults",
+                            "ok": true,
+                            "data": data
+                        }),
+                    )
+                    .await
+                    .ok();
+                }
                 Err(e) => {
-                    send_socket(websocket, json!({
-                        "action": "discoveryJourneyResults",
-                        "ok": false,
-                        "error": e.to_string()
-                    })).await.ok();
+                    send_socket(
+                        websocket,
+                        json!({
+                            "action": "discoveryJourneyResults",
+                            "ok": false,
+                            "error": e.to_string()
+                        }),
+                    )
+                    .await
+                    .ok();
                 }
             }
-        },
+        }
         Action::DiscoveryGalaxyMap { query } => {
-            let res = tokio::task::spawn_blocking(move || {
-                crate::similarity::discovery::discover_galaxy_map(query)
-            }).await?;
+            let res =
+                tokio::task::spawn_blocking(move || crate::similarity::discovery::discover_galaxy_map(query)).await?;
             match res {
                 Ok(data) => {
-                    send_socket(websocket, json!({
-                        "action": "discoveryMapResults",
-                        "ok": true,
-                        "data": data
-                    })).await.ok();
-                },
+                    send_socket(
+                        websocket,
+                        json!({
+                            "action": "discoveryMapResults",
+                            "ok": true,
+                            "data": data
+                        }),
+                    )
+                    .await
+                    .ok();
+                }
                 Err(e) => {
-                    send_socket(websocket, json!({
-                        "action": "discoveryMapResults",
-                        "ok": false,
-                        "error": e.to_string()
-                    })).await.ok();
+                    send_socket(
+                        websocket,
+                        json!({
+                            "action": "discoveryMapResults",
+                            "ok": false,
+                            "error": e.to_string()
+                        }),
+                    )
+                    .await
+                    .ok();
                 }
             }
-        },
+        }
         Action::DiscoveryJourneyAlternatives { query } => {
-            let res = tokio::task::spawn_blocking(move || {
-                crate::similarity::discovery::discover_journey_alternatives(query)
-            }).await?;
+            let res =
+                tokio::task::spawn_blocking(move || crate::similarity::discovery::discover_journey_alternatives(query))
+                    .await?;
             match res {
                 Ok(data) => {
-                    send_socket(websocket, json!({
-                        "action": "discoveryJourneyAlternativesResults",
-                        "ok": true,
-                        "data": data
-                    })).await.ok();
-                },
+                    send_socket(
+                        websocket,
+                        json!({
+                            "action": "discoveryJourneyAlternativesResults",
+                            "ok": true,
+                            "data": data
+                        }),
+                    )
+                    .await
+                    .ok();
+                }
                 Err(e) => {
-                    send_socket(websocket, json!({
-                        "action": "discoveryJourneyAlternativesResults",
-                        "ok": false,
-                        "error": e.to_string()
-                    })).await.ok();
+                    send_socket(
+                        websocket,
+                        json!({
+                            "action": "discoveryJourneyAlternativesResults",
+                            "ok": false,
+                            "error": e.to_string()
+                        }),
+                    )
+                    .await
+                    .ok();
                 }
             }
-        },
+        }
         Action::DiscoveryClusters { query } => {
-            let res = tokio::task::spawn_blocking(move || {
-                crate::similarity::discovery::discover_clusters(query)
-            }).await?;
+            let res =
+                tokio::task::spawn_blocking(move || crate::similarity::discovery::discover_clusters(query)).await?;
             match res {
                 Ok(data) => {
-                    send_socket(websocket, json!({
-                        "action": "discoveryClustersResults",
-                        "ok": true,
-                        "data": data
-                    })).await.ok();
-                },
+                    send_socket(
+                        websocket,
+                        json!({
+                            "action": "discoveryClustersResults",
+                            "ok": true,
+                            "data": data
+                        }),
+                    )
+                    .await
+                    .ok();
+                }
                 Err(e) => {
-                    send_socket(websocket, json!({
-                        "action": "discoveryClustersResults",
-                        "ok": false,
-                        "error": e.to_string()
-                    })).await.ok();
+                    send_socket(
+                        websocket,
+                        json!({
+                            "action": "discoveryClustersResults",
+                            "ok": false,
+                            "error": e.to_string()
+                        }),
+                    )
+                    .await
+                    .ok();
                 }
             }
-        },
+        }
         Action::DiscoveryTrackSearch { query, limit } => {
             let res = tokio::task::spawn_blocking(move || {
                 crate::similarity::discovery::search_tracks_for_discovery(&query, limit.unwrap_or(25))
-            }).await?;
+            })
+            .await?;
             match res {
                 Ok(data) => {
-                    send_socket(websocket, json!({
-                        "action": "discoveryTrackSearchResults",
-                        "ok": true,
-                        "data": data
-                    })).await.ok();
-                },
+                    send_socket(
+                        websocket,
+                        json!({
+                            "action": "discoveryTrackSearchResults",
+                            "ok": true,
+                            "data": data
+                        }),
+                    )
+                    .await
+                    .ok();
+                }
                 Err(e) => {
-                    send_socket(websocket, json!({
-                        "action": "discoveryTrackSearchResults",
-                        "ok": false,
-                        "error": e.to_string()
-                    })).await.ok();
+                    send_socket(
+                        websocket,
+                        json!({
+                            "action": "discoveryTrackSearchResults",
+                            "ok": false,
+                            "error": e.to_string()
+                        }),
+                    )
+                    .await
+                    .ok();
                 }
             }
-        },
+        }
         Action::LibrarySyncConfig { roots, excluded } => {
             crate::similarity::set_library_scope(roots, excluded);
-            send_socket(websocket, json!({
-                "action": "libraryConfigSynced",
-                "ok": true
-            })).await.ok();
-        },
+            send_socket(
+                websocket,
+                json!({
+                    "action": "libraryConfigSynced",
+                    "ok": true
+                }),
+            )
+            .await
+            .ok();
+        }
         Action::LibraryGetAnalyzedPaths => {
-            let res = tokio::task::spawn_blocking(move || {
-                crate::similarity::db::with_db(|db| Ok(db.list_analyzed_paths()))
-            }).await?;
+            let res =
+                tokio::task::spawn_blocking(move || crate::similarity::db::with_db(|db| Ok(db.list_analyzed_paths())))
+                    .await?;
             match res {
                 Ok(paths) => {
-                    send_socket(websocket, json!({
-                        "action": "libraryAnalyzedPaths",
-                        "ok": true,
-                        "paths": paths
-                    })).await.ok();
+                    send_socket(
+                        websocket,
+                        json!({
+                            "action": "libraryAnalyzedPaths",
+                            "ok": true,
+                            "paths": paths
+                        }),
+                    )
+                    .await
+                    .ok();
                 }
                 Err(e) => {
-                    send_socket(websocket, json!({
-                        "action": "libraryAnalyzedPaths",
-                        "ok": false,
-                        "error": e.to_string()
-                    })).await.ok();
+                    send_socket(
+                        websocket,
+                        json!({
+                            "action": "libraryAnalyzedPaths",
+                            "ok": false,
+                            "error": e.to_string()
+                        }),
+                    )
+                    .await
+                    .ok();
                 }
             }
-        },
-        Action::LibraryGetTracks { query, only_unanalyzed, limit } => {
+        }
+        Action::LibraryGetTracks {
+            query,
+            only_unanalyzed,
+            limit,
+        } => {
             let res = tokio::task::spawn_blocking(move || {
                 crate::similarity::db::with_db(|db| {
                     Ok(db.list_library_tracks(
@@ -2439,26 +3136,39 @@ async fn handle_message(text: &str, websocket: &mut WebSocket, context: &mut Soc
                         limit.unwrap_or(1_000_000),
                     ))
                 })
-            }).await?;
+            })
+            .await?;
             match res {
                 Ok(data) => {
                     let has_missing_dur = data.tracks.iter().any(|t| t.available && t.duration_sec <= 0.0);
-                    send_socket(websocket, json!({
-                        "action": "libraryTracksResults",
-                        "ok": true,
-                        "data": data
-                    })).await.ok();
+                    send_socket(
+                        websocket,
+                        json!({
+                            "action": "libraryTracksResults",
+                            "ok": true,
+                            "data": data
+                        }),
+                    )
+                    .await
+                    .ok();
 
-                    static DURATION_BACKFILL_STARTED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+                    static DURATION_BACKFILL_STARTED: std::sync::atomic::AtomicBool =
+                        std::sync::atomic::AtomicBool::new(false);
                     if has_missing_dur
                         && DURATION_BACKFILL_STARTED
-                            .compare_exchange(false, true, std::sync::atomic::Ordering::SeqCst, std::sync::atomic::Ordering::SeqCst)
+                            .compare_exchange(
+                                false,
+                                true,
+                                std::sync::atomic::Ordering::SeqCst,
+                                std::sync::atomic::Ordering::SeqCst,
+                            )
                             .is_ok()
                     {
                         let tx = context.bg_tx.clone();
                         tokio::spawn(async move {
                             let missing = tokio::task::spawn_blocking(|| {
-                                crate::similarity::db::with_db(|db| Ok(db.list_tracks_missing_duration())).unwrap_or_default()
+                                crate::similarity::db::with_db(|db| Ok(db.list_tracks_missing_duration()))
+                                    .unwrap_or_default()
                             })
                             .await
                             .unwrap_or_default();
@@ -2476,13 +3186,20 @@ async fn handle_message(text: &str, websocket: &mut WebSocket, context: &mut Soc
                                         for _ in 0..workers {
                                             s.spawn(|| loop {
                                                 let i = next_i.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-                                                if i >= chunk_vec.len() { break; }
+                                                if i >= chunk_vec.len() {
+                                                    break;
+                                                }
                                                 let (ref fid, ref tid, ref p) = chunk_vec[i];
                                                 if let Some(ms) = waxlab_tag::read_audio_properties(p).duration_ms {
                                                     let dur = (ms as f32) / 1000.0;
                                                     if dur > 0.0 {
                                                         if let Ok(mut g) = out.lock() {
-                                                            g.push((fid.clone(), tid.clone(), p.to_string_lossy().to_string(), dur));
+                                                            g.push((
+                                                                fid.clone(),
+                                                                tid.clone(),
+                                                                p.to_string_lossy().to_string(),
+                                                                dur,
+                                                            ));
                                                         }
                                                     }
                                                 }
@@ -2490,8 +3207,12 @@ async fn handle_message(text: &str, websocket: &mut WebSocket, context: &mut Soc
                                         }
                                     });
                                     let rows = out.into_inner().unwrap_or_default();
-                                    let db_rows: Vec<(String, String, f32)> = rows.iter().map(|(f, t, _, d)| (f.clone(), t.clone(), *d)).collect();
-                                    let ui_rows: Vec<serde_json::Value> = rows.into_iter().map(|(_, _, p, d)| json!({ "path": p, "durationSec": d })).collect();
+                                    let db_rows: Vec<(String, String, f32)> =
+                                        rows.iter().map(|(f, t, _, d)| (f.clone(), t.clone(), *d)).collect();
+                                    let ui_rows: Vec<serde_json::Value> = rows
+                                        .into_iter()
+                                        .map(|(_, _, p, d)| json!({ "path": p, "durationSec": d }))
+                                        .collect();
                                     if !db_rows.is_empty() {
                                         let _ = crate::similarity::db::with_db(|db| {
                                             db.update_track_durations_batch(&db_rows);
@@ -2512,51 +3233,77 @@ async fn handle_message(text: &str, websocket: &mut WebSocket, context: &mut Soc
                             }
                         });
                     }
-                },
+                }
                 Err(e) => {
-                    send_socket(websocket, json!({
-                        "action": "libraryTracksResults",
-                        "ok": false,
-                        "error": e.to_string()
-                    })).await.ok();
+                    send_socket(
+                        websocket,
+                        json!({
+                            "action": "libraryTracksResults",
+                            "ok": false,
+                            "error": e.to_string()
+                        }),
+                    )
+                    .await
+                    .ok();
                 }
             }
-        },
+        }
         Action::LibraryDashboard => {
             let res = tokio::task::spawn_blocking(move || {
                 crate::similarity::db::with_db(|db| Ok(db.library_dashboard_stats()))
-            }).await?;
+            })
+            .await?;
             match res {
                 Ok(data) => {
-                    send_socket(websocket, json!({
-                        "action": "libraryDashboard",
-                        "ok": true,
-                        "data": data
-                    })).await.ok();
+                    send_socket(
+                        websocket,
+                        json!({
+                            "action": "libraryDashboard",
+                            "ok": true,
+                            "data": data
+                        }),
+                    )
+                    .await
+                    .ok();
                 }
                 Err(e) => {
-                    send_socket(websocket, json!({
-                        "action": "libraryDashboard",
-                        "ok": false,
-                        "error": e.to_string()
-                    })).await.ok();
+                    send_socket(
+                        websocket,
+                        json!({
+                            "action": "libraryDashboard",
+                            "ok": false,
+                            "error": e.to_string()
+                        }),
+                    )
+                    .await
+                    .ok();
                 }
             }
-        },
+        }
         Action::LibraryDuplicatePaths => {
             let paths = tokio::task::spawn_blocking(move || {
                 crate::similarity::db::with_db(|db| Ok(db.library_duplicate_paths()))
-            }).await?.unwrap_or_default();
-            let items: Vec<_> = paths.into_iter().map(|(path, track_id)| json!({ "path": path, "trackId": track_id })).collect();
-            send_socket(websocket, json!({
-                "action": "libraryDuplicatePaths",
-                "items": items
-            })).await.ok();
-        },
+            })
+            .await?
+            .unwrap_or_default();
+            let items: Vec<_> = paths
+                .into_iter()
+                .map(|(path, track_id)| json!({ "path": path, "trackId": track_id }))
+                .collect();
+            send_socket(
+                websocket,
+                json!({
+                    "action": "libraryDuplicatePaths",
+                    "items": items
+                }),
+            )
+            .await
+            .ok();
+        }
         Action::LibraryScanCancel => {
             LIBRARY_SCAN_CANCELLED.store(true, std::sync::atomic::Ordering::Relaxed);
             library_scan_notify().notify_waiters();
-        },
+        }
         Action::LibraryScanRoots { roots, excluded } => {
             crate::similarity::set_library_scope(roots.clone(), excluded);
             LIBRARY_SCAN_CANCELLED.store(false, std::sync::atomic::Ordering::Relaxed);
@@ -2613,10 +3360,15 @@ async fn handle_message(text: &str, websocket: &mut WebSocket, context: &mut Soc
                                     // Stale leftover of a write interrupted by crash/power loss
                                     // (tags, loudness, repair, converter; original is intact): reclaim the space.
                                     if waxlab_tag::is_safe_rewrite_temp(&name) {
-                                        let stale = entry.metadata().and_then(|m| m.modified()).ok()
+                                        let stale = entry
+                                            .metadata()
+                                            .and_then(|m| m.modified())
+                                            .ok()
                                             .and_then(|t| t.elapsed().ok())
                                             .map_or(false, |age| age.as_secs() > 3600);
-                                        if stale { let _ = std::fs::remove_file(&p); }
+                                        if stale {
+                                            let _ = std::fs::remove_file(&p);
+                                        }
                                     }
                                     continue;
                                 }
@@ -2703,7 +3455,8 @@ async fn handle_message(text: &str, websocket: &mut WebSocket, context: &mut Soc
                                     .partition(|t| !existing_ref.contains_key(t.path.to_string_lossy().as_ref()));
                                 let (added_now, updated_now) = crate::similarity::db::with_db(|db| {
                                     Ok((db.insert_library_batch(&fresh), db.update_library_batch(&changed)))
-                                }).unwrap_or((0, 0));
+                                })
+                                .unwrap_or((0, 0));
                                 total_added += added_now;
                                 total_updated += updated_now;
                             }
@@ -2738,7 +3491,7 @@ async fn handle_message(text: &str, websocket: &mut WebSocket, context: &mut Soc
                             "updated": total_updated,
                             "data": data
                         }));
-                    },
+                    }
                     Err(e) => {
                         let _ = tx.send(json!({
                             "action": "libraryScanDone",
@@ -2748,65 +3501,95 @@ async fn handle_message(text: &str, websocket: &mut WebSocket, context: &mut Soc
                     }
                 }
             });
-        },
+        }
         Action::SimilarityStats => {
             let res = tokio::task::spawn_blocking(crate::similarity::search::get_stats).await?;
             match res {
                 Ok(stats) => {
-                    send_socket(websocket, json!({
-                        "action": "similarityStats",
-                        "ok": true,
-                        "stats": stats
-                    })).await.ok();
-                },
+                    send_socket(
+                        websocket,
+                        json!({
+                            "action": "similarityStats",
+                            "ok": true,
+                            "stats": stats
+                        }),
+                    )
+                    .await
+                    .ok();
+                }
                 Err(e) => {
-                    send_socket(websocket, json!({
-                        "action": "similarityStats",
-                        "ok": false,
-                        "error": e.to_string()
-                    })).await.ok();
+                    send_socket(
+                        websocket,
+                        json!({
+                            "action": "similarityStats",
+                            "ok": false,
+                            "error": e.to_string()
+                        }),
+                    )
+                    .await
+                    .ok();
                 }
             }
-        },
+        }
         Action::SimilarityRebuildIndex => {
             let res = tokio::task::spawn_blocking(crate::similarity::search::rebuild_index).await?;
             match res {
                 Ok(stats) => {
-                    send_socket(websocket, json!({
-                        "action": "similarityStats",
-                        "ok": true,
-                        "stats": stats
-                    })).await.ok();
-                },
+                    send_socket(
+                        websocket,
+                        json!({
+                            "action": "similarityStats",
+                            "ok": true,
+                            "stats": stats
+                        }),
+                    )
+                    .await
+                    .ok();
+                }
                 Err(e) => {
-                    send_socket(websocket, json!({
-                        "action": "similarityStats",
-                        "ok": false,
-                        "error": e.to_string()
-                    })).await.ok();
+                    send_socket(
+                        websocket,
+                        json!({
+                            "action": "similarityStats",
+                            "ok": false,
+                            "error": e.to_string()
+                        }),
+                    )
+                    .await
+                    .ok();
                 }
             }
-        },
+        }
         Action::SimilarityPurgeMissing => {
             let res = tokio::task::spawn_blocking(crate::similarity::search::purge_missing).await?;
             match res {
                 Ok((purged, stats)) => {
-                    send_socket(websocket, json!({
-                        "action": "similarityPurged",
-                        "ok": true,
-                        "purged": purged,
-                        "stats": stats
-                    })).await.ok();
-                },
+                    send_socket(
+                        websocket,
+                        json!({
+                            "action": "similarityPurged",
+                            "ok": true,
+                            "purged": purged,
+                            "stats": stats
+                        }),
+                    )
+                    .await
+                    .ok();
+                }
                 Err(e) => {
-                    send_socket(websocket, json!({
-                        "action": "similarityPurged",
-                        "ok": false,
-                        "error": e.to_string()
-                    })).await.ok();
+                    send_socket(
+                        websocket,
+                        json!({
+                            "action": "similarityPurged",
+                            "ok": false,
+                            "error": e.to_string()
+                        }),
+                    )
+                    .await
+                    .ok();
                 }
             }
-        },
+        }
         Action::SimilarityRootsList { stream_download_dir } => {
             let res = tokio::task::spawn_blocking(move || {
                 crate::similarity::db::with_db(|db| {
@@ -2815,24 +3598,32 @@ async fn handle_message(text: &str, websocket: &mut WebSocket, context: &mut Soc
                     let missing = db.list_missing_files(20);
                     Ok((auto_updated, roots, missing))
                 })
-            }).await?;
+            })
+            .await?;
             match res {
                 Ok((auto_updated, roots, missing)) => {
                     if auto_updated > 0 {
                         crate::similarity::search::invalidate_vector_cache();
                     }
-                    send_socket(websocket, json!({
-                        "action": "similarityRoots",
-                        "autoUpdated": auto_updated,
-                        "roots": roots,
-                        "missingSamples": missing,
-                    })).await.ok();
+                    send_socket(
+                        websocket,
+                        json!({
+                            "action": "similarityRoots",
+                            "autoUpdated": auto_updated,
+                            "roots": roots,
+                            "missingSamples": missing,
+                        }),
+                    )
+                    .await
+                    .ok();
                 }
                 Err(e) => {
-                    send_socket(websocket, json!({ "action": "error", "message": e.to_string() })).await.ok();
+                    send_socket(websocket, json!({ "action": "error", "message": e.to_string() }))
+                        .await
+                        .ok();
                 }
             }
-        },
+        }
         Action::SimilarityRootRelink { root_id, new_path } => {
             let res = tokio::task::spawn_blocking(move || {
                 crate::similarity::db::with_db(|db| {
@@ -2841,22 +3632,30 @@ async fn handle_message(text: &str, websocket: &mut WebSocket, context: &mut Soc
                     let missing = db.list_missing_files(20);
                     Ok((updated, roots, missing))
                 })
-            }).await?;
+            })
+            .await?;
             match res {
                 Ok((updated, roots, missing)) => {
                     crate::similarity::search::invalidate_vector_cache();
-                    send_socket(websocket, json!({
-                        "action": "similarityRootRelinked",
-                        "updated": updated,
-                        "roots": roots,
-                        "missingSamples": missing,
-                    })).await.ok();
+                    send_socket(
+                        websocket,
+                        json!({
+                            "action": "similarityRootRelinked",
+                            "updated": updated,
+                            "roots": roots,
+                            "missingSamples": missing,
+                        }),
+                    )
+                    .await
+                    .ok();
                 }
                 Err(e) => {
-                    send_socket(websocket, json!({ "action": "error", "message": e.to_string() })).await.ok();
+                    send_socket(websocket, json!({ "action": "error", "message": e.to_string() }))
+                        .await
+                        .ok();
                 }
             }
-        },
+        }
         Action::SimilarityRelocateMissing { old_path, new_path } => {
             let res = tokio::task::spawn_blocking(move || {
                 crate::similarity::db::with_db(|db| {
@@ -2865,120 +3664,206 @@ async fn handle_message(text: &str, websocket: &mut WebSocket, context: &mut Soc
                     let missing = db.list_missing_files(20);
                     Ok((updated, roots, missing))
                 })
-            }).await?;
+            })
+            .await?;
             match res {
                 Ok((updated, roots, missing)) => {
                     crate::similarity::search::invalidate_vector_cache();
-                    send_socket(websocket, json!({
-                        "action": "similarityMissingRelocated",
-                        "updated": updated,
-                        "roots": roots,
-                        "missingSamples": missing,
-                    })).await.ok();
+                    send_socket(
+                        websocket,
+                        json!({
+                            "action": "similarityMissingRelocated",
+                            "updated": updated,
+                            "roots": roots,
+                            "missingSamples": missing,
+                        }),
+                    )
+                    .await
+                    .ok();
                 }
                 Err(e) => {
-                    send_socket(websocket, json!({ "action": "error", "message": e.to_string() })).await.ok();
+                    send_socket(websocket, json!({ "action": "error", "message": e.to_string() }))
+                        .await
+                        .ok();
                 }
             }
-        },
+        }
 
         Action::PlaylistListTree => {
             let res = tokio::task::spawn_blocking(crate::similarity::playlists::list_nodes).await?;
             match res {
                 Ok(nodes) => {
-                    send_socket(websocket, json!({ "action": "playlistTree", "nodes": nodes })).await.ok();
+                    send_socket(websocket, json!({ "action": "playlistTree", "nodes": nodes }))
+                        .await
+                        .ok();
                 }
                 Err(e) => {
-                    send_socket(websocket, json!({ "action": "error", "message": e.to_string() })).await.ok();
+                    send_socket(websocket, json!({ "action": "error", "message": e.to_string() }))
+                        .await
+                        .ok();
                 }
             }
-        },
-        Action::PlaylistCreateNode { parent_id, kind, name, color, smart_rules_json, smart_limit, smart_sort } => {
+        }
+        Action::PlaylistCreateNode {
+            parent_id,
+            kind,
+            name,
+            color,
+            smart_rules_json,
+            smart_limit,
+            smart_sort,
+        } => {
             let res = tokio::task::spawn_blocking(move || {
-                let node = crate::similarity::playlists::create_node(parent_id, &kind, &name, &color, &smart_rules_json, smart_limit, &smart_sort)?;
+                let node = crate::similarity::playlists::create_node(
+                    parent_id,
+                    &kind,
+                    &name,
+                    &color,
+                    &smart_rules_json,
+                    smart_limit,
+                    &smart_sort,
+                )?;
                 let nodes = crate::similarity::playlists::list_nodes()?;
                 Ok::<_, Error>((node, nodes))
-            }).await?;
+            })
+            .await?;
             match res {
                 Ok((node, nodes)) => {
-                    send_socket(websocket, json!({ "action": "playlistNodeCreated", "node": node, "nodes": nodes })).await.ok();
+                    send_socket(
+                        websocket,
+                        json!({ "action": "playlistNodeCreated", "node": node, "nodes": nodes }),
+                    )
+                    .await
+                    .ok();
                 }
                 Err(e) => {
-                    send_socket(websocket, json!({ "action": "error", "message": e.to_string() })).await.ok();
+                    send_socket(websocket, json!({ "action": "error", "message": e.to_string() }))
+                        .await
+                        .ok();
                 }
             }
-        },
-        Action::PlaylistUpdateNode { node_id, name, parent_id, color, smart_rules_json, smart_limit, smart_sort } => {
+        }
+        Action::PlaylistUpdateNode {
+            node_id,
+            name,
+            parent_id,
+            color,
+            smart_rules_json,
+            smart_limit,
+            smart_sort,
+        } => {
             let res = tokio::task::spawn_blocking(move || {
-                let node = crate::similarity::playlists::update_node(&node_id, name, parent_id, color, smart_rules_json, smart_limit, smart_sort)?;
+                let node = crate::similarity::playlists::update_node(
+                    &node_id,
+                    name,
+                    parent_id,
+                    color,
+                    smart_rules_json,
+                    smart_limit,
+                    smart_sort,
+                )?;
                 let nodes = crate::similarity::playlists::list_nodes()?;
                 Ok::<_, Error>((node, nodes))
-            }).await?;
+            })
+            .await?;
             match res {
                 Ok((node, nodes)) => {
-                    send_socket(websocket, json!({ "action": "playlistNodeUpdated", "node": node, "nodes": nodes })).await.ok();
+                    send_socket(
+                        websocket,
+                        json!({ "action": "playlistNodeUpdated", "node": node, "nodes": nodes }),
+                    )
+                    .await
+                    .ok();
                 }
                 Err(e) => {
-                    send_socket(websocket, json!({ "action": "error", "message": e.to_string() })).await.ok();
+                    send_socket(websocket, json!({ "action": "error", "message": e.to_string() }))
+                        .await
+                        .ok();
                 }
             }
-        },
+        }
         Action::PlaylistDeleteNode { node_id } => {
             let res = tokio::task::spawn_blocking(move || {
                 crate::similarity::playlists::delete_node(&node_id)?;
                 let nodes = crate::similarity::playlists::list_nodes()?;
                 Ok::<_, Error>((node_id, nodes))
-            }).await?;
+            })
+            .await?;
             match res {
                 Ok((deleted_id, nodes)) => {
-                    send_socket(websocket, json!({ "action": "playlistNodeDeleted", "nodeId": deleted_id, "nodes": nodes })).await.ok();
+                    send_socket(
+                        websocket,
+                        json!({ "action": "playlistNodeDeleted", "nodeId": deleted_id, "nodes": nodes }),
+                    )
+                    .await
+                    .ok();
                 }
                 Err(e) => {
-                    send_socket(websocket, json!({ "action": "error", "message": e.to_string() })).await.ok();
+                    send_socket(websocket, json!({ "action": "error", "message": e.to_string() }))
+                        .await
+                        .ok();
                 }
             }
-        },
-        Action::PlaylistReorderNodes { parent_id, ordered_node_ids } => {
+        }
+        Action::PlaylistReorderNodes {
+            parent_id,
+            ordered_node_ids,
+        } => {
             let res = tokio::task::spawn_blocking(move || {
                 crate::similarity::playlists::reorder_nodes(parent_id, &ordered_node_ids)
-            }).await?;
+            })
+            .await?;
             match res {
                 Ok(nodes) => {
-                    send_socket(websocket, json!({ "action": "playlistTree", "nodes": nodes })).await.ok();
+                    send_socket(websocket, json!({ "action": "playlistTree", "nodes": nodes }))
+                        .await
+                        .ok();
                 }
                 Err(e) => {
-                    send_socket(websocket, json!({ "action": "error", "message": e.to_string() })).await.ok();
+                    send_socket(websocket, json!({ "action": "error", "message": e.to_string() }))
+                        .await
+                        .ok();
                 }
             }
-        },
+        }
         Action::PlaylistGetTracks { node_id } => {
             let nid = node_id.clone();
             let res = tokio::task::spawn_blocking(move || crate::similarity::playlists::get_tracks(&nid)).await?;
             match res {
                 Ok(tracks) => {
-                    send_socket(websocket, json!({ "action": "playlistTracks", "nodeId": node_id, "tracks": tracks })).await.ok();
+                    send_socket(
+                        websocket,
+                        json!({ "action": "playlistTracks", "nodeId": node_id, "tracks": tracks }),
+                    )
+                    .await
+                    .ok();
                 }
                 Err(e) => {
-                    send_socket(websocket, json!({ "action": "error", "message": e.to_string() })).await.ok();
+                    send_socket(websocket, json!({ "action": "error", "message": e.to_string() }))
+                        .await
+                        .ok();
                 }
             }
-        },
+        }
         Action::PlaylistAddTracks { playlist_id, paths } => {
             let pid = playlist_id.clone();
             let res = tokio::task::spawn_blocking(move || {
                 let added = crate::similarity::playlists::add_tracks(&pid, &paths)?;
                 let nodes = crate::similarity::playlists::list_nodes()?;
                 Ok::<_, Error>((added, nodes))
-            }).await?;
+            })
+            .await?;
             match res {
                 Ok((added, nodes)) => {
                     send_socket(websocket, json!({ "action": "playlistTracksAdded", "playlistId": playlist_id, "added": added, "nodes": nodes })).await.ok();
                 }
                 Err(e) => {
-                    send_socket(websocket, json!({ "action": "error", "message": e.to_string() })).await.ok();
+                    send_socket(websocket, json!({ "action": "error", "message": e.to_string() }))
+                        .await
+                        .ok();
                 }
             }
-        },
+        }
         Action::PlaylistRemoveItems { playlist_id, item_ids } => {
             let pid = playlist_id.clone();
             let res = tokio::task::spawn_blocking(move || {
@@ -2986,16 +3871,19 @@ async fn handle_message(text: &str, websocket: &mut WebSocket, context: &mut Soc
                 let tracks = crate::similarity::playlists::get_tracks(&pid)?;
                 let nodes = crate::similarity::playlists::list_nodes()?;
                 Ok::<_, Error>((removed, tracks, nodes))
-            }).await?;
+            })
+            .await?;
             match res {
                 Ok((removed, tracks, nodes)) => {
                     send_socket(websocket, json!({ "action": "playlistItemsRemoved", "playlistId": playlist_id, "removed": removed, "tracks": tracks, "nodes": nodes })).await.ok();
                 }
                 Err(e) => {
-                    send_socket(websocket, json!({ "action": "error", "message": e.to_string() })).await.ok();
+                    send_socket(websocket, json!({ "action": "error", "message": e.to_string() }))
+                        .await
+                        .ok();
                 }
             }
-        },
+        }
         Action::PlaylistDuplicateItems { playlist_id, item_ids } => {
             let pid = playlist_id.clone();
             let res = tokio::task::spawn_blocking(move || {
@@ -3003,111 +3891,186 @@ async fn handle_message(text: &str, websocket: &mut WebSocket, context: &mut Soc
                 let tracks = crate::similarity::playlists::get_tracks(&pid)?;
                 let nodes = crate::similarity::playlists::list_nodes()?;
                 Ok::<_, Error>((new_ids, tracks, nodes))
-            }).await?;
+            })
+            .await?;
             match res {
                 Ok((new_ids, tracks, nodes)) => {
                     send_socket(websocket, json!({ "action": "playlistItemsDuplicated", "playlistId": playlist_id, "newItemIds": new_ids, "tracks": tracks, "nodes": nodes })).await.ok();
                 }
                 Err(e) => {
-                    send_socket(websocket, json!({ "action": "error", "message": e.to_string() })).await.ok();
+                    send_socket(websocket, json!({ "action": "error", "message": e.to_string() }))
+                        .await
+                        .ok();
                 }
             }
-        },
-        Action::PlaylistReorderItems { playlist_id, ordered_item_ids } => {
+        }
+        Action::PlaylistReorderItems {
+            playlist_id,
+            ordered_item_ids,
+        } => {
             let pid = playlist_id.clone();
             let res = tokio::task::spawn_blocking(move || {
                 crate::similarity::playlists::reorder_items(&pid, &ordered_item_ids)?;
                 crate::similarity::playlists::get_tracks(&pid)
-            }).await?;
+            })
+            .await?;
             match res {
                 Ok(tracks) => {
-                    send_socket(websocket, json!({ "action": "playlistItemsReordered", "playlistId": playlist_id, "tracks": tracks })).await.ok();
+                    send_socket(
+                        websocket,
+                        json!({ "action": "playlistItemsReordered", "playlistId": playlist_id, "tracks": tracks }),
+                    )
+                    .await
+                    .ok();
                 }
                 Err(e) => {
-                    send_socket(websocket, json!({ "action": "error", "message": e.to_string() })).await.ok();
+                    send_socket(websocket, json!({ "action": "error", "message": e.to_string() }))
+                        .await
+                        .ok();
                 }
             }
-        },
+        }
         Action::PlaylistExportM3u { node_id, dest_path } => {
-            let res = tokio::task::spawn_blocking(move || crate::similarity::playlists::export_m3u(&node_id, &dest_path)).await?;
+            let res =
+                tokio::task::spawn_blocking(move || crate::similarity::playlists::export_m3u(&node_id, &dest_path))
+                    .await?;
             match res {
                 Ok(count) => {
-                    send_socket(websocket, json!({ "action": "playlistM3uExported", "count": count })).await.ok();
+                    send_socket(websocket, json!({ "action": "playlistM3uExported", "count": count }))
+                        .await
+                        .ok();
                 }
                 Err(e) => {
-                    send_socket(websocket, json!({ "action": "error", "message": e.to_string() })).await.ok();
+                    send_socket(websocket, json!({ "action": "error", "message": e.to_string() }))
+                        .await
+                        .ok();
                 }
             }
-        },
-        Action::PlaylistImportM3u { m3u_path, parent_id, name } => {
+        }
+        Action::PlaylistImportM3u {
+            m3u_path,
+            parent_id,
+            name,
+        } => {
             let res = tokio::task::spawn_blocking(move || {
                 let (node, count) = crate::similarity::playlists::import_m3u(&m3u_path, parent_id, name)?;
                 let nodes = crate::similarity::playlists::list_nodes()?;
                 Ok::<_, Error>((node, count, nodes))
-            }).await?;
+            })
+            .await?;
             match res {
                 Ok((node, count, nodes)) => {
-                    send_socket(websocket, json!({ "action": "playlistM3uImported", "node": node, "count": count, "nodes": nodes })).await.ok();
+                    send_socket(
+                        websocket,
+                        json!({ "action": "playlistM3uImported", "node": node, "count": count, "nodes": nodes }),
+                    )
+                    .await
+                    .ok();
                 }
                 Err(e) => {
-                    send_socket(websocket, json!({ "action": "error", "message": e.to_string() })).await.ok();
+                    send_socket(websocket, json!({ "action": "error", "message": e.to_string() }))
+                        .await
+                        .ok();
                 }
             }
-        },
+        }
 
         // Stream platforms, API calls are blocking. Errors are sent as `streamError` so the UI can recover.
         Action::StreamStatus => {
-            send_socket(websocket, json!({ "action": "streamStatus", "platforms": waxlab_stream::status() })).await?;
-        },
-        Action::StreamConfigure { platform, client_id, client_secret, api_key } => {
+            send_socket(
+                websocket,
+                json!({ "action": "streamStatus", "platforms": waxlab_stream::status() }),
+            )
+            .await?;
+        }
+        Action::StreamConfigure {
+            platform,
+            client_id,
+            client_secret,
+            api_key,
+        } => {
             // YouTube API key is validated with a request
-            if let Err(e) = tokio::task::block_in_place(|| waxlab_stream::configure(platform, &client_id, client_secret.as_deref(), api_key.as_deref())) {
+            if let Err(e) = tokio::task::block_in_place(|| {
+                waxlab_stream::configure(platform, &client_id, client_secret.as_deref(), api_key.as_deref())
+            }) {
                 send_socket(websocket, stream_error(platform, "configure", e)).await?;
             }
-            send_socket(websocket, json!({ "action": "streamStatus", "platforms": waxlab_stream::status() })).await?;
-        },
+            send_socket(
+                websocket,
+                json!({ "action": "streamStatus", "platforms": waxlab_stream::status() }),
+            )
+            .await?;
+        }
         Action::StreamLogin { platform } => {
             // Waits for browser authorization in background, UI polls `streamStatus`
             match waxlab_stream::login_start(platform) {
                 Ok(login) => {
                     webbrowser::open(&login.url).ok();
                     send_socket(websocket, json!({ "action": "streamLoginUrl", "platform": platform, "url": login.url, "userCode": login.user_code })).await?;
-                },
+                }
                 Err(e) => send_socket(websocket, stream_error(platform, "login", e)).await?,
             }
-            send_socket(websocket, json!({ "action": "streamStatus", "platforms": waxlab_stream::status() })).await?;
-        },
+            send_socket(
+                websocket,
+                json!({ "action": "streamStatus", "platforms": waxlab_stream::status() }),
+            )
+            .await?;
+        }
         Action::StreamLoginCancel { platform } => {
             waxlab_stream::login_cancel(platform);
-            send_socket(websocket, json!({ "action": "streamStatus", "platforms": waxlab_stream::status() })).await?;
-        },
+            send_socket(
+                websocket,
+                json!({ "action": "streamStatus", "platforms": waxlab_stream::status() }),
+            )
+            .await?;
+        }
         Action::StreamLogout { platform } => {
             if let Err(e) = waxlab_stream::logout(platform) {
                 send_socket(websocket, stream_error(platform, "logout", e)).await?;
             }
-            send_socket(websocket, json!({ "action": "streamStatus", "platforms": waxlab_stream::status() })).await?;
-        },
+            send_socket(
+                websocket,
+                json!({ "action": "streamStatus", "platforms": waxlab_stream::status() }),
+            )
+            .await?;
+        }
         Action::StreamLibrary { platform } => {
             let result = tokio::task::block_in_place(|| waxlab_stream::provider(platform)?.library());
-            send_socket(websocket, match result {
-                Ok(collections) => json!({ "action": "streamLibrary", "platform": platform, "collections": collections }),
-                Err(e) => stream_error(platform, "library", e),
-            }).await?;
-        },
-        Action::StreamTracks { platform, kind, id, cursor } => {
-            let result = tokio::task::block_in_place(|| waxlab_stream::provider(platform)?.tracks(kind, &id, cursor.as_deref()));
+            send_socket(
+                websocket,
+                match result {
+                    Ok(collections) => {
+                        json!({ "action": "streamLibrary", "platform": platform, "collections": collections })
+                    }
+                    Err(e) => stream_error(platform, "library", e),
+                },
+            )
+            .await?;
+        }
+        Action::StreamTracks {
+            platform,
+            kind,
+            id,
+            cursor,
+        } => {
+            let result =
+                tokio::task::block_in_place(|| waxlab_stream::provider(platform)?.tracks(kind, &id, cursor.as_deref()));
             send_socket(websocket, match result {
                 Ok(page) => json!({ "action": "streamTracks", "platform": platform, "kind": kind, "id": id, "append": cursor.is_some(), "page": page }),
                 Err(e) => stream_error(platform, "tracks", e),
             }).await?;
-        },
+        }
         Action::StreamArtist { platform, id } => {
             let result = tokio::task::block_in_place(|| waxlab_stream::provider(platform)?.artist_albums(&id));
-            send_socket(websocket, match result {
-                Ok(albums) => json!({ "action": "streamArtist", "platform": platform, "id": id, "albums": albums }),
-                Err(e) => stream_error(platform, "artist", e),
-            }).await?;
-        },
+            send_socket(
+                websocket,
+                match result {
+                    Ok(albums) => json!({ "action": "streamArtist", "platform": platform, "id": id, "albums": albums }),
+                    Err(e) => stream_error(platform, "artist", e),
+                },
+            )
+            .await?;
+        }
         // Pasted link: open what it points to, on its own platform
         Action::StreamSearch { platform, query, .. } if waxlab_stream::parse_link(&query).is_some() => {
             let (target, kind, id) = waxlab_stream::parse_link(&query).unwrap();
@@ -3117,23 +4080,33 @@ async fn handle_message(text: &str, websocket: &mut WebSocket, context: &mut Soc
                     LinkKind::Track => match provider.track(&id)? {
                         Some(track) => json!({ "track": track }),
                         // Short links (SoundCloud) can also be sets or users
-                        None if id.starts_with("http") => json!({ "collection": provider.collection(CollectionKind::Playlist, &id)? }),
+                        None if id.starts_with("http") => {
+                            json!({ "collection": provider.collection(CollectionKind::Playlist, &id)? })
+                        }
                         None => return Err(anyhow!("{} didn't find this track", target.name())),
                     },
                     LinkKind::Collection(kind) => json!({ "collection": provider.collection(kind, &id)? }),
                 })
             });
-            send_socket(websocket, match result {
-                Ok(mut link) => {
-                    link["action"] = json!("streamLink");
-                    link["platform"] = json!(platform);
-                    link["target"] = json!(target);
-                    link
+            send_socket(
+                websocket,
+                match result {
+                    Ok(mut link) => {
+                        link["action"] = json!("streamLink");
+                        link["platform"] = json!(platform);
+                        link["target"] = json!(target);
+                        link
+                    }
+                    Err(e) => stream_error(platform, "search", e),
                 },
-                Err(e) => stream_error(platform, "search", e),
-            }).await?;
-        },
-        Action::StreamSearch { platform, query, cursor } => {
+            )
+            .await?;
+        }
+        Action::StreamSearch {
+            platform,
+            query,
+            cursor,
+        } => {
             let result = tokio::task::block_in_place(|| {
                 let provider = waxlab_stream::provider(platform)?;
                 match &cursor {
@@ -3145,47 +4118,71 @@ async fn handle_message(text: &str, websocket: &mut WebSocket, context: &mut Soc
                 Ok(results) => json!({ "action": "streamSearch", "platform": platform, "query": query, "append": cursor.is_some(), "results": results }),
                 Err(e) => stream_error(platform, "search", e),
             }).await?;
-        },
+        }
         Action::StreamMatch { track, targets } => {
             // Results per target platform, errors don't stop the others. Always answers, the UI queue waits for it.
             let source = tokio::task::block_in_place(|| waxlab_stream::complete_track(&track));
             let mut results = serde_json::Map::new();
             let mut needs_login = vec![];
             for target in targets.into_iter().filter(|t| *t != track.platform) {
-                let result = tokio::task::block_in_place(|| waxlab_stream::provider(target).and_then(|p| waxlab_stream::find_matches(&source, p.as_ref())));
-                results.insert(target.id().to_string(), match result {
-                    Ok(matches) => json!({ "matches": matches }),
-                    Err(e) => {
-                        if !waxlab_stream::is_connected(target) {
-                            needs_login.push(target);
-                        }
-                        json!({ "error": e.to_string() })
-                    },
+                let result = tokio::task::block_in_place(|| {
+                    waxlab_stream::provider(target).and_then(|p| waxlab_stream::find_matches(&source, p.as_ref()))
                 });
+                results.insert(
+                    target.id().to_string(),
+                    match result {
+                        Ok(matches) => json!({ "matches": matches }),
+                        Err(e) => {
+                            if !waxlab_stream::is_connected(target) {
+                                needs_login.push(target);
+                            }
+                            json!({ "error": e.to_string() })
+                        }
+                    },
+                );
             }
             send_socket(websocket, json!({ "action": "streamMatch", "platform": track.platform, "id": track.id, "isrc": source.isrc, "results": results })).await?;
             if !needs_login.is_empty() {
-                send_socket(websocket, json!({ "action": "streamStatus", "platforms": waxlab_stream::status() })).await?;
+                send_socket(
+                    websocket,
+                    json!({ "action": "streamStatus", "platforms": waxlab_stream::status() }),
+                )
+                .await?;
             }
-        },
+        }
         Action::StreamPlayer { player } => {
-            let result = tokio::task::block_in_place(|| waxlab_stream::Session::new(Platform::Spotify)
-                .and_then(|session| waxlab_stream::spotify::Spotify { session }.player(player)));
-            send_socket(websocket, match result {
-                Ok(state) => json!({ "action": "streamPlayer", "platform": Platform::Spotify, "state": state }),
-                Err(e) => stream_error(Platform::Spotify, "player", e),
-            }).await?;
-        },
-        Action::StreamTidalPlay { track_id, audio_quality } => {
+            let result = tokio::task::block_in_place(|| {
+                waxlab_stream::Session::new(Platform::Spotify)
+                    .and_then(|session| waxlab_stream::spotify::Spotify { session }.player(player))
+            });
+            send_socket(
+                websocket,
+                match result {
+                    Ok(state) => json!({ "action": "streamPlayer", "platform": Platform::Spotify, "state": state }),
+                    Err(e) => stream_error(Platform::Spotify, "player", e),
+                },
+            )
+            .await?;
+        }
+        Action::StreamTidalPlay {
+            track_id,
+            audio_quality,
+        } => {
             let quality = audio_quality.unwrap_or_else(|| "LOSSLESS".to_string());
-            let result = tokio::task::block_in_place(|| waxlab_stream::Session::new(Platform::Tidal)
-                .and_then(|session| waxlab_stream::tidal::Tidal { session }.playback_info(&track_id, &quality)));
+            let result = tokio::task::block_in_place(|| {
+                waxlab_stream::Session::new(Platform::Tidal)
+                    .and_then(|session| waxlab_stream::tidal::Tidal { session }.playback_info(&track_id, &quality))
+            });
             send_socket(websocket, match result {
                 Ok(playback) => json!({ "action": "streamTidalPlay", "platform": Platform::Tidal, "trackId": track_id, "playback": playback }),
                 Err(e) => stream_error(Platform::Tidal, "player", e),
             }).await?;
-        },
-        Action::StreamAudioPlay { platform, track_id, url } => {
+        }
+        Action::StreamAudioPlay {
+            platform,
+            track_id,
+            url,
+        } => {
             let target = if url.is_empty() { &track_id } else { &url };
             let result = tokio::task::block_in_place(|| {
                 let session = waxlab_stream::Session::new(platform)?;
@@ -3198,54 +4195,71 @@ async fn handle_message(text: &str, websocket: &mut WebSocket, context: &mut Soc
                 Ok(stream_url) => json!({ "action": "streamAudioPlay", "platform": platform, "trackId": track_id, "url": stream_url }),
                 Err(e) => stream_error(platform, "player", e),
             }).await?;
-        },
-        Action::StreamDownload { track, output_dir, template, tidal_quality, convert_format } => {
+        }
+        Action::StreamDownload {
+            track,
+            output_dir,
+            template,
+            tidal_quality,
+            convert_format,
+        } => {
             let platform = track.platform;
             let track_id = track.id.clone();
             let result = tokio::task::block_in_place(|| -> Result<PathBuf, Error> {
-                let path = waxlab_stream::download::download_track(&track, &output_dir, &template, tidal_quality.as_deref())?;
+                let path =
+                    waxlab_stream::download::download_track(&track, &output_dir, &template, tidal_quality.as_deref())?;
                 if let Some(fmt) = convert_format.as_deref().filter(|s| !s.trim().is_empty()) {
                     return crate::convert_audio_file(&path, fmt, Some(false));
                 }
                 Ok(path)
             });
-            send_socket(websocket, match result {
-                Ok(path) => {
-                    let path_str = path.to_string_lossy().to_string();
-                    let plat_str = format!("{platform:?}").to_lowercase();
-                    let tid = track_id.clone();
-                    let p_clone = path_str.clone();
-                    let _ = tokio::task::spawn_blocking(move || {
-                        let _ = crate::similarity::db::with_db(|db| {
-                            db.record_stream_download(&plat_str, &tid, &p_clone);
-                            Ok(())
-                        });
-                    }).await;
-                    json!({
-                        "action": "streamDownload",
-                        "platform": platform,
-                        "trackId": track_id,
-                        "path": path_str,
-                        "dir": path.parent().map(|p| p.to_string_lossy().to_string()).unwrap_or_default(),
-                    })
-                }
-                Err(e) => {
-                    let mut err = stream_error(platform, "download", e);
-                    err["trackId"] = json!(track_id);
-                    err
+            send_socket(
+                websocket,
+                match result {
+                    Ok(path) => {
+                        let path_str = path.to_string_lossy().to_string();
+                        let plat_str = format!("{platform:?}").to_lowercase();
+                        let tid = track_id.clone();
+                        let p_clone = path_str.clone();
+                        let _ = tokio::task::spawn_blocking(move || {
+                            let _ = crate::similarity::db::with_db(|db| {
+                                db.record_stream_download(&plat_str, &tid, &p_clone);
+                                Ok(())
+                            });
+                        })
+                        .await;
+                        json!({
+                            "action": "streamDownload",
+                            "platform": platform,
+                            "trackId": track_id,
+                            "path": path_str,
+                            "dir": path.parent().map(|p| p.to_string_lossy().to_string()).unwrap_or_default(),
+                        })
+                    }
+                    Err(e) => {
+                        let mut err = stream_error(platform, "download", e);
+                        err["trackId"] = json!(track_id);
+                        err
+                    }
                 },
-            }).await?;
-        },
+            )
+            .await?;
+        }
         Action::StreamDownloadedKeys => {
             let keys = tokio::task::spawn_blocking(|| {
-                crate::similarity::db::with_db(|db| Ok(db.list_stream_downloaded_keys()))
-                    .unwrap_or_default()
-            }).await.unwrap_or_default();
-            send_socket(websocket, json!({
-                "action": "streamDownloadedKeys",
-                "keys": keys,
-            })).await?;
-        },
+                crate::similarity::db::with_db(|db| Ok(db.list_stream_downloaded_keys())).unwrap_or_default()
+            })
+            .await
+            .unwrap_or_default();
+            send_socket(
+                websocket,
+                json!({
+                    "action": "streamDownloadedKeys",
+                    "keys": keys,
+                }),
+            )
+            .await?;
+        }
         Action::TrackCuesLoad { path } => {
             let tx = context.bg_tx.clone();
             tokio::spawn(async move {
@@ -3278,8 +4292,17 @@ async fn handle_message(text: &str, websocket: &mut WebSocket, context: &mut Soc
                     }
                 }
             });
-        },
-        Action::TrackCuesSave { path, main_cue_ms, hot_cues, saved_loops, track_color, bpm_lock, beatgrid, autotags } => {
+        }
+        Action::TrackCuesSave {
+            path,
+            main_cue_ms,
+            hot_cues,
+            saved_loops,
+            track_color,
+            bpm_lock,
+            beatgrid,
+            autotags,
+        } => {
             let tx = context.bg_tx.clone();
             tokio::spawn(async move {
                 let p_clone = path.clone();
@@ -3325,56 +4348,86 @@ async fn handle_message(text: &str, websocket: &mut WebSocket, context: &mut Soc
                     }
                 }
             });
-        },
+        }
         Action::Waveform { path } => {
             let source = AudioSources::from_path(&path)?;
             let (waveform_rx, cancel_tx) = source.generate_waveform(180)?;
             // Streamed
             for wave in waveform_rx {
-                send_socket(websocket, json!({
-                    "action": "waveformWave",
-                    "wave": wave
-                })).await.ok();
+                send_socket(
+                    websocket,
+                    json!({
+                        "action": "waveformWave",
+                        "wave": wave
+                    }),
+                )
+                .await
+                .ok();
                 // Check reply
                 if websocket.recv().await.is_none() {
                     cancel_tx.send(true).ok();
                 }
             }
             // Done
-            send_socket(websocket, json!({
-                "action": "waveformDone",
-            })).await.ok();
-        },
+            send_socket(
+                websocket,
+                json!({
+                    "action": "waveformDone",
+                }),
+            )
+            .await
+            .ok();
+        }
         // Load player file
         Action::PlayerLoad { path } => {
             let source = AudioSources::from_path(&path)?;
             // Meta
             let tag = Tag::load_file(&path, false)?;
-            let title = tag.tag().get_field(Field::Title).map(|i| i.first().map(String::from)).flatten();
+            let title = tag
+                .tag()
+                .get_field(Field::Title)
+                .map(|i| i.first().map(String::from))
+                .flatten();
             let artists = tag.tag().get_field(Field::Artist).unwrap_or(vec![]);
             // Send to UI
-            send_socket(websocket, json!({
-                "action": "playerLoad",
-                "title": title,
-                "artists": artists,
-                "duration": source.duration() as u64
-            })).await.ok();
+            send_socket(
+                websocket,
+                json!({
+                    "action": "playerLoad",
+                    "title": title,
+                    "artists": artists,
+                    "duration": source.duration() as u64
+                }),
+            )
+            .await
+            .ok();
             // Load
             context.player.load_file(source);
-        },
+        }
         //  Controls
         Action::PlayerPlay => context.player.play(),
         Action::PlayerPause => context.player.pause(),
         Action::PlayerSeek { pos } => {
-            send_socket(websocket, json!({
-                "action": "playerSync",
-                "playing": context.player.seek(pos)
-            })).await.ok();
-        },
+            send_socket(
+                websocket,
+                json!({
+                    "action": "playerSync",
+                    "playing": context.player.seek(pos)
+                }),
+            )
+            .await
+            .ok();
+        }
         Action::PlayerVolume { volume } => context.player.volume(volume),
         Action::PlayerStop => context.player.stop(),
         // Load quicktag files or playlist
-        Action::QuickTagLoad { path, playlist, recursive, separators, limit } => {
+        Action::QuickTagLoad {
+            path,
+            playlist,
+            recursive,
+            separators,
+            limit,
+        } => {
             use std::sync::atomic::{AtomicBool, Ordering};
             use std::sync::Arc;
 
@@ -3393,7 +4446,11 @@ async fn handle_message(text: &str, websocket: &mut WebSocket, context: &mut Soc
                     let same_path = existing.path == job_path;
                     let keep_existing_full = same_path && is_limited && !existing.is_limited;
                     let covered_child = !is_limited && is_recursive && Path::new(&existing.path).starts_with(new_p);
-                    if !same_path && !existing.is_limited && existing.recursive && new_p.starts_with(Path::new(&existing.path)) {
+                    if !same_path
+                        && !existing.is_limited
+                        && existing.recursive
+                        && new_p.starts_with(Path::new(&existing.path))
+                    {
                         covered_by_parent = Some(existing.path.clone());
                     }
                     if (same_path && !keep_existing_full) || covered_child {
@@ -3401,13 +4458,16 @@ async fn handle_message(text: &str, websocket: &mut WebSocket, context: &mut Soc
                         existing.paused.store(false, Ordering::SeqCst);
                     }
                 }
-                map.insert(job_id.clone(), QtLoadJobHandle {
-                    path: job_path.clone(),
-                    is_limited,
-                    recursive: is_recursive,
-                    paused: paused_flag.clone(),
-                    cancel: cancel_flag.clone(),
-                });
+                map.insert(
+                    job_id.clone(),
+                    QtLoadJobHandle {
+                        path: job_path.clone(),
+                        is_limited,
+                        recursive: is_recursive,
+                        paused: paused_flag.clone(),
+                        cancel: cancel_flag.clone(),
+                    },
+                );
             }
 
             let tx = context.bg_tx.clone();
@@ -3426,7 +4486,10 @@ async fn handle_message(text: &str, websocket: &mut WebSocket, context: &mut Soc
             }
             tokio::spawn(async move {
                 let is_folder = playlist.is_none()
-                    && path.as_ref().map(|p| !PLAYLIST_EXTENSIONS.iter().any(|e| p.to_lowercase().ends_with(e))).unwrap_or(false);
+                    && path
+                        .as_ref()
+                        .map(|p| !PLAYLIST_EXTENSIONS.iter().any(|e| p.to_lowercase().ends_with(e)))
+                        .unwrap_or(false);
 
                 // Phase 1: Serve already-cached tracks from SQLite qt_cache immediately (< 50ms)
                 let mut already_sent_paths = std::collections::HashSet::<String>::new();
@@ -3454,12 +4517,17 @@ async fn handle_message(text: &str, websocket: &mut WebSocket, context: &mut Soc
                                     };
                                     let p = qt.path.as_path();
                                     let (disk_size, disk_mtime) = crate::similarity::identity::get_file_stat(p);
-                                    let stale = qt.file_size != Some(disk_size)
-                                        || qt.modified_at != Some(disk_mtime as u64);
+                                    let stale =
+                                        qt.file_size != Some(disk_size) || qt.modified_at != Some(disk_mtime as u64);
                                     if stale && disk_size > 0 {
                                         if let Ok(fresh) = QuickTagFile::from_path(p, &seps) {
                                             if let Ok(fj) = serde_json::to_string(&fresh) {
-                                                refreshed.push((qt.path.to_string_lossy().to_string(), disk_mtime, disk_size, fj));
+                                                refreshed.push((
+                                                    qt.path.to_string_lossy().to_string(),
+                                                    disk_mtime,
+                                                    disk_size,
+                                                    fj,
+                                                ));
                                             }
                                             out.push(fresh);
                                             continue;
@@ -3477,7 +4545,9 @@ async fn handle_message(text: &str, websocket: &mut WebSocket, context: &mut Soc
                             })
                             .await
                             .unwrap_or_default();
-                            if let Ok(mut map) = qt_load_jobs().lock() { map.remove(&job_id); }
+                            if let Ok(mut map) = qt_load_jobs().lock() {
+                                map.remove(&job_id);
+                            }
                             let _ = tx.send(json!({
                                 "action": "quickTagLoad",
                                 "path": job_path,
@@ -3500,7 +4570,9 @@ async fn handle_message(text: &str, websocket: &mut WebSocket, context: &mut Soc
                                     tokio::time::sleep(std::time::Duration::from_millis(80)).await;
                                 }
                                 if cancel_flag.load(Ordering::SeqCst) {
-                                    if let Ok(mut map) = qt_load_jobs().lock() { map.remove(&job_id); }
+                                    if let Ok(mut map) = qt_load_jobs().lock() {
+                                        map.remove(&job_id);
+                                    }
                                     let _ = tx.send(json!({
                                         "action": "quickTagLoadDone",
                                         "jobId": job_id,
@@ -3553,17 +4625,22 @@ async fn handle_message(text: &str, websocket: &mut WebSocket, context: &mut Soc
                         return Ok(files);
                     }
                     Ok(Vec::new())
-                }).await;
+                })
+                .await;
 
                 let mut files = match collected {
                     Ok(Ok(f)) => f,
                     Ok(Err(e)) => {
-                        if let Ok(mut map) = qt_load_jobs().lock() { map.remove(&job_id); }
+                        if let Ok(mut map) = qt_load_jobs().lock() {
+                            map.remove(&job_id);
+                        }
                         let _ = tx.send(json!({ "action": "error", "message": e.to_string() }));
                         return;
                     }
                     Err(e) => {
-                        if let Ok(mut map) = qt_load_jobs().lock() { map.remove(&job_id); }
+                        if let Ok(mut map) = qt_load_jobs().lock() {
+                            map.remove(&job_id);
+                        }
                         let _ = tx.send(json!({ "action": "error", "message": e.to_string() }));
                         return;
                     }
@@ -3573,7 +4650,9 @@ async fn handle_message(text: &str, websocket: &mut WebSocket, context: &mut Soc
                 if had_cached_stream {
                     files.retain(|p| !already_sent_paths.contains(&p.to_string_lossy().to_string()));
                     if files.is_empty() {
-                        if let Ok(mut map) = qt_load_jobs().lock() { map.remove(&job_id); }
+                        if let Ok(mut map) = qt_load_jobs().lock() {
+                            map.remove(&job_id);
+                        }
                         let _ = tx.send(json!({
                             "action": "quickTagLoadDone",
                             "jobId": job_id,
@@ -3588,7 +4667,9 @@ async fn handle_message(text: &str, websocket: &mut WebSocket, context: &mut Soc
                 let total = already_sent_paths.len() + files.len();
                 if !had_cached_stream && total <= 300 {
                     let res = tokio::task::spawn_blocking(move || QuickTag::load_files(files, &separators)).await;
-                    if let Ok(mut map) = qt_load_jobs().lock() { map.remove(&job_id); }
+                    if let Ok(mut map) = qt_load_jobs().lock() {
+                        map.remove(&job_id);
+                    }
                     match res {
                         Ok(Ok(data)) => {
                             let _ = tx.send(json!({
@@ -3630,7 +4711,9 @@ async fn handle_message(text: &str, websocket: &mut WebSocket, context: &mut Soc
                         tokio::time::sleep(std::time::Duration::from_millis(80)).await;
                     }
                     if job_path != "Playlist" && !Path::new(&job_path).exists() {
-                        if let Ok(mut map) = qt_load_jobs().lock() { map.remove(&job_id); }
+                        if let Ok(mut map) = qt_load_jobs().lock() {
+                            map.remove(&job_id);
+                        }
                         let _ = tx.send(json!({
                             "action": "quickTagLoadDone",
                             "jobId": job_id,
@@ -3642,7 +4725,9 @@ async fn handle_message(text: &str, websocket: &mut WebSocket, context: &mut Soc
                         return;
                     }
                     if cancel_flag.load(Ordering::SeqCst) {
-                        if let Ok(mut map) = qt_load_jobs().lock() { map.remove(&job_id); }
+                        if let Ok(mut map) = qt_load_jobs().lock() {
+                            map.remove(&job_id);
+                        }
                         let _ = tx.send(json!({
                             "action": "quickTagLoadDone",
                             "jobId": job_id,
@@ -3656,7 +4741,9 @@ async fn handle_message(text: &str, websocket: &mut WebSocket, context: &mut Soc
                     let chunk_vec = chunk.to_vec();
                     let sep = separators.clone();
                     let chunk_len = chunk_vec.len();
-                    if let Ok(Ok(data)) = tokio::task::spawn_blocking(move || QuickTag::load_files(chunk_vec, &sep)).await {
+                    if let Ok(Ok(data)) =
+                        tokio::task::spawn_blocking(move || QuickTag::load_files(chunk_vec, &sep)).await
+                    {
                         loaded += chunk_len;
                         let _ = tx.send(json!({
                             "action": "quickTagLoadChunk",
@@ -3668,7 +4755,9 @@ async fn handle_message(text: &str, websocket: &mut WebSocket, context: &mut Soc
                         }));
                     }
                 }
-                if let Ok(mut map) = qt_load_jobs().lock() { map.remove(&job_id); }
+                if let Ok(mut map) = qt_load_jobs().lock() {
+                    map.remove(&job_id);
+                }
                 let _ = tx.send(json!({
                     "action": "quickTagLoadDone",
                     "jobId": job_id,
@@ -3677,8 +4766,12 @@ async fn handle_message(text: &str, websocket: &mut WebSocket, context: &mut Soc
                     "cancelled": false
                 }));
             });
-        },
-        Action::QuickTagLoadFiles { paths, separators, path } => {
+        }
+        Action::QuickTagLoadFiles {
+            paths,
+            separators,
+            path,
+        } => {
             use std::sync::atomic::{AtomicBool, Ordering};
             use std::sync::Arc;
 
@@ -3693,19 +4786,24 @@ async fn handle_message(text: &str, websocket: &mut WebSocket, context: &mut Soc
                         existing.paused.store(false, Ordering::SeqCst);
                     }
                 }
-                map.insert(job_id.clone(), QtLoadJobHandle {
-                    path: job_path.clone(),
-                    is_limited: false,
-                    recursive: false,
-                    paused: paused_flag.clone(),
-                    cancel: cancel_flag.clone(),
-                });
+                map.insert(
+                    job_id.clone(),
+                    QtLoadJobHandle {
+                        path: job_path.clone(),
+                        is_limited: false,
+                        recursive: false,
+                        paused: paused_flag.clone(),
+                        cancel: cancel_flag.clone(),
+                    },
+                );
             }
 
             let tx = context.bg_tx.clone();
             tokio::spawn(async move {
                 if paths.is_empty() {
-                    if let Ok(mut map) = qt_load_jobs().lock() { map.remove(&job_id); }
+                    if let Ok(mut map) = qt_load_jobs().lock() {
+                        map.remove(&job_id);
+                    }
                     let _ = tx.send(json!({
                         "action": "quickTagLoad",
                         "path": job_path,
@@ -3715,11 +4813,15 @@ async fn handle_message(text: &str, websocket: &mut WebSocket, context: &mut Soc
                 }
                 let total = paths.len();
                 if total <= 300 {
-                    if let Ok(mut map) = qt_load_jobs().lock() { map.remove(&job_id); }
+                    if let Ok(mut map) = qt_load_jobs().lock() {
+                        map.remove(&job_id);
+                    }
                     match tokio::task::spawn_blocking(move || {
                         let existing: Vec<PathBuf> = paths.into_iter().filter(|p| p.exists()).collect();
                         QuickTag::load_files_no_relink(existing, &separators)
-                    }).await {
+                    })
+                    .await
+                    {
                         Ok(Ok(data)) => {
                             let _ = tx.send(json!({
                                 "action": "quickTagLoad",
@@ -3751,8 +4853,8 @@ async fn handle_message(text: &str, websocket: &mut WebSocket, context: &mut Soc
                         .iter()
                         .map(|p| p.to_string_lossy().to_string())
                         .collect();
-                    let rows = crate::similarity::db::with_db(|db| Ok(db.qt_cache_list_by_paths(&wanted)))
-                        .unwrap_or_default();
+                    let rows =
+                        crate::similarity::db::with_db(|db| Ok(db.qt_cache_list_by_paths(&wanted))).unwrap_or_default();
                     let mut cached_map: std::collections::HashMap<String, QuickTagFile> =
                         std::collections::HashMap::with_capacity(rows.len());
                     for (cp, cj) in rows {
@@ -3771,7 +4873,9 @@ async fn handle_message(text: &str, websocket: &mut WebSocket, context: &mut Soc
                         }
                     }
                     (hit_files, misses)
-                }).await.unwrap_or_else(|_| (Vec::new(), paths));
+                })
+                .await
+                .unwrap_or_else(|_| (Vec::new(), paths));
 
                 let mut loaded = 0usize;
                 let mut sent_initial = false;
@@ -3791,7 +4895,9 @@ async fn handle_message(text: &str, websocket: &mut WebSocket, context: &mut Soc
                     }));
                     for chunk in rest_cached.chunks(500) {
                         if cancel_flag.load(Ordering::SeqCst) {
-                            if let Ok(mut map) = qt_load_jobs().lock() { map.remove(&job_id); }
+                            if let Ok(mut map) = qt_load_jobs().lock() {
+                                map.remove(&job_id);
+                            }
                             let _ = tx.send(json!({
                                 "action": "quickTagLoadDone",
                                 "jobId": job_id,
@@ -3815,7 +4921,11 @@ async fn handle_message(text: &str, websocket: &mut WebSocket, context: &mut Soc
 
                 // Phase 2: Parse only uncached files in chunks (skipping expensive relink table scans)
                 if !remaining_paths.is_empty() {
-                    let first_size = if sent_initial { 500.min(remaining_paths.len()) } else { 300.min(remaining_paths.len()) };
+                    let first_size = if sent_initial {
+                        500.min(remaining_paths.len())
+                    } else {
+                        300.min(remaining_paths.len())
+                    };
                     let (first_rem, rest_rem) = remaining_paths.split_at(first_size);
                     let mut chunks: Vec<Vec<PathBuf>> = vec![first_rem.to_vec()];
                     for c in rest_rem.chunks(500) {
@@ -3826,7 +4936,9 @@ async fn handle_message(text: &str, websocket: &mut WebSocket, context: &mut Soc
                             tokio::time::sleep(std::time::Duration::from_millis(80)).await;
                         }
                         if cancel_flag.load(Ordering::SeqCst) {
-                            if let Ok(mut map) = qt_load_jobs().lock() { map.remove(&job_id); }
+                            if let Ok(mut map) = qt_load_jobs().lock() {
+                                map.remove(&job_id);
+                            }
                             let _ = tx.send(json!({
                                 "action": "quickTagLoadDone",
                                 "jobId": job_id,
@@ -3841,7 +4953,9 @@ async fn handle_message(text: &str, websocket: &mut WebSocket, context: &mut Soc
                         if let Ok(Ok(data)) = tokio::task::spawn_blocking(move || {
                             let existing: Vec<PathBuf> = chunk_vec.into_iter().filter(|p| p.exists()).collect();
                             QuickTag::load_files_no_relink(existing, &sep)
-                        }).await {
+                        })
+                        .await
+                        {
                             loaded += chunk_len;
                             let action_name = if !sent_initial {
                                 sent_initial = true;
@@ -3861,7 +4975,9 @@ async fn handle_message(text: &str, websocket: &mut WebSocket, context: &mut Soc
                     }
                 }
 
-                if let Ok(mut map) = qt_load_jobs().lock() { map.remove(&job_id); }
+                if let Ok(mut map) = qt_load_jobs().lock() {
+                    map.remove(&job_id);
+                }
                 let _ = tx.send(json!({
                     "action": "quickTagLoadDone",
                     "jobId": job_id,
@@ -3870,11 +4986,13 @@ async fn handle_message(text: &str, websocket: &mut WebSocket, context: &mut Soc
                     "cancelled": false
                 }));
             });
-        },
+        }
         Action::QuickTagLoadTrack { path, separators } => {
             let tx = context.bg_tx.clone();
             tokio::spawn(async move {
-                if let Ok(Ok(data)) = tokio::task::spawn_blocking(move || QuickTag::load_files_no_relink(vec![path], &separators)).await {
+                if let Ok(Ok(data)) =
+                    tokio::task::spawn_blocking(move || QuickTag::load_files_no_relink(vec![path], &separators)).await
+                {
                     if let Some(file) = data.files.into_iter().next() {
                         let _ = tx.send(json!({
                             "action": "quickTagTrackLoaded",
@@ -3883,14 +5001,14 @@ async fn handle_message(text: &str, websocket: &mut WebSocket, context: &mut Soc
                     }
                 }
             });
-        },
+        }
         Action::QuickTagLoadPause { job_id, paused } => {
             if let Ok(map) = qt_load_jobs().lock() {
                 if let Some(handle) = map.get(&job_id) {
                     handle.paused.store(paused, std::sync::atomic::Ordering::SeqCst);
                 }
             }
-        },
+        }
         Action::QuickTagLoadCancel { job_id } => {
             if let Ok(map) = qt_load_jobs().lock() {
                 if let Some(handle) = map.get(&job_id) {
@@ -3898,7 +5016,7 @@ async fn handle_message(text: &str, websocket: &mut WebSocket, context: &mut Soc
                     handle.paused.store(false, std::sync::atomic::Ordering::SeqCst);
                 }
             }
-        },
+        }
         // Save quicktag changes
         Action::QuickTagSave { changes } => {
             let path = changes.path.clone();
@@ -3914,32 +5032,52 @@ async fn handle_message(text: &str, websocket: &mut WebSocket, context: &mut Soc
                             db.on_track_tags_updated(&p_sync);
                             Ok(())
                         });
-                    }).await;
-                    send_socket(websocket, json!({
-                        "action": "quickTagSaved",
-                        "path": &path,
-                        "file": qt_file
-                    })).await.ok();
+                    })
+                    .await;
+                    send_socket(
+                        websocket,
+                        json!({
+                            "action": "quickTagSaved",
+                            "path": &path,
+                            "file": qt_file
+                        }),
+                    )
+                    .await
+                    .ok();
                 }
                 Err(e) => {
-                    send_socket(websocket, json!({
-                        "action": "quickTagSaveError",
-                        "path": &path,
-                        "message": e.to_string()
-                    })).await.ok();
+                    send_socket(
+                        websocket,
+                        json!({
+                            "action": "quickTagSaveError",
+                            "path": &path,
+                            "message": e.to_string()
+                        }),
+                    )
+                    .await
+                    .ok();
                 }
             }
-        },
+        }
         // List dir
         Action::QuickTagFolder { path, subdir } => {
-            let (new_path, files) = FileBrowser::list_dir_or_default(path.clone().map(|p| PathBuf::from(p)), subdir, true, false, false)?;
-            send_socket(websocket, json!({
-                "action": "quickTagFolder",
-                "files": files,
-                "path": new_path,
-            })).await.ok();
+            let (new_path, files) =
+                FileBrowser::list_dir_or_default(path.clone().map(|p| PathBuf::from(p)), subdir, true, false, false)?;
+            send_socket(
+                websocket,
+                json!({
+                    "action": "quickTagFolder",
+                    "files": files,
+                    "path": new_path,
+                }),
+            )
+            .await
+            .ok();
         }
-        Action::SpotifyAuthorize { client_id, client_secret } => {
+        Action::SpotifyAuthorize {
+            client_id,
+            client_secret,
+        } => {
             // Authorize cached
             if let Some(spotify) = Spotify::try_cached_token(&client_id, &client_secret) {
                 context.spotify = Some(spotify);
@@ -3947,43 +5085,71 @@ async fn handle_message(text: &str, websocket: &mut WebSocket, context: &mut Soc
             } else {
                 let (auth_url, client) = Spotify::generate_auth_url(&client_id, &client_secret)?;
                 webbrowser::open(&auth_url)?;
-                let spotify = tokio::task::spawn_blocking(move || {
-                    Spotify::auth_server(client)
-                }).await??;
+                let spotify = tokio::task::spawn_blocking(move || Spotify::auth_server(client)).await??;
                 context.spotify = Some(spotify);
             }
-            send_socket(websocket, json!({
-                "action": "spotifyAuthorized",
-                "value": true
-            })).await.ok();
+            send_socket(
+                websocket,
+                json!({
+                    "action": "spotifyAuthorized",
+                    "value": true
+                }),
+            )
+            .await
+            .ok();
             debug!("Spotify Authorized!");
-        },
+        }
         // Check if authorized
         Action::SpotifyAuthorized => {
-            send_socket(websocket, json!({
-                "action": "spotifyAuthorized",
-                "value": context.spotify.is_some()
-            })).await.ok();
-        },
-        Action::TagEditorFolder { path, subdir, recursive } => {
+            send_socket(
+                websocket,
+                json!({
+                    "action": "spotifyAuthorized",
+                    "value": context.spotify.is_some()
+                }),
+            )
+            .await
+            .ok();
+        }
+        Action::TagEditorFolder {
+            path,
+            subdir,
+            recursive,
+        } => {
             let recursive = recursive.unwrap_or(false);
-            let (new_path, files) = FileBrowser::list_dir_or_default(path.clone().map(|p| PathBuf::from(p)), subdir, true, true, recursive)?;
-            send_socket(websocket, json!({
-                "action": "tagEditorFolder",
-                "files": files,
-                "path": new_path,
-                // Stateless
-                "recursive": recursive
-            })).await.ok();
-        },
+            let (new_path, files) = FileBrowser::list_dir_or_default(
+                path.clone().map(|p| PathBuf::from(p)),
+                subdir,
+                true,
+                true,
+                recursive,
+            )?;
+            send_socket(
+                websocket,
+                json!({
+                    "action": "tagEditorFolder",
+                    "files": files,
+                    "path": new_path,
+                    // Stateless
+                    "recursive": recursive
+                }),
+            )
+            .await
+            .ok();
+        }
         // Load tags of file
         Action::TagEditorLoad { path } => {
             let data = TagEditor::load_file(&path)?;
-            send_socket(websocket, json!({
-                "action": "tagEditorLoad",
-                "data": data
-            })).await.ok();
-        },
+            send_socket(
+                websocket,
+                json!({
+                    "action": "tagEditorLoad",
+                    "data": data
+                }),
+            )
+            .await
+            .ok();
+        }
         // Save changes
         Action::TagEditorSave { changes } => {
             let path = changes.path.clone();
@@ -3995,37 +5161,58 @@ async fn handle_message(text: &str, websocket: &mut WebSocket, context: &mut Soc
                     db.on_track_tags_updated(&p_sync);
                     Ok(())
                 });
-            }).await;
+            })
+            .await;
             if let Some(file) = qt_file {
-                send_socket(websocket, json!({
-                    "action": "trackMetadataUpdated",
-                    "path": &path,
-                    "file": file
-                })).await.ok();
+                send_socket(
+                    websocket,
+                    json!({
+                        "action": "trackMetadataUpdated",
+                        "path": &path,
+                        "file": file
+                    }),
+                )
+                .await
+                .ok();
             }
-            send_socket(websocket, json!({
-                "action": "tagEditorSave"
-            })).await.ok();
-        },
+            send_socket(
+                websocket,
+                json!({
+                    "action": "tagEditorSave"
+                }),
+            )
+            .await
+            .ok();
+        }
         // Syntax highlight for renamer
         Action::RenamerSyntaxHighlight { template } => {
             let renamer = Renamer::new(TemplateParser::parse(&template));
             let html = renamer.generate_html(&template);
-            send_socket(websocket, json!({
-                "action": "renamerSyntaxHighlight",
-                "html": html
-            })).await.ok();
-        },
+            send_socket(
+                websocket,
+                json!({
+                    "action": "renamerSyntaxHighlight",
+                    "html": html
+                }),
+            )
+            .await
+            .ok();
+        }
         // Autocomplete data
         Action::RenamerAutocomplete { template } => {
             let ac = Autocomplete::parse(&template);
             let suggestions = ac.suggest_html();
-            send_socket(websocket, json!({
-                "action": "renamerAutocomplete",
-                "suggestions": suggestions,
-                "offset": ac.suggestion_offset()
-            })).await.ok();
-        },
+            send_socket(
+                websocket,
+                json!({
+                    "action": "renamerAutocomplete",
+                    "suggestions": suggestions,
+                    "offset": ac.suggestion_offset()
+                }),
+            )
+            .await
+            .ok();
+        }
         // Generate new names but don't rename
         Action::RenamerPreview { config, files } => {
             let mut renamer = Renamer::new(TemplateParser::parse(&config.template));
@@ -4036,19 +5223,27 @@ async fn handle_message(text: &str, websocket: &mut WebSocket, context: &mut Soc
             };
             let files = match files.or(resolved_m3u) {
                 Some(list) => {
-                    let iter = list.into_iter().take(3).map(|p| AudioFileInfo::load_file(&p, None, None));
+                    let iter = list
+                        .into_iter()
+                        .take(3)
+                        .map(|p| AudioFileInfo::load_file(&p, None, None));
                     renamer.generate(iter, &config).unwrap_or(vec![])
-                },
+                }
                 None => {
                     let iter = AudioFileInfo::load_files_iter(&config.path, config.subfolders, None, None);
                     renamer.generate(iter.take(3), &config).unwrap_or(vec![])
                 }
             };
-            send_socket(websocket, json!({
-                "action": "renamerPreview",
-                "files": files,
-            })).await.ok();
-        },
+            send_socket(
+                websocket,
+                json!({
+                    "action": "renamerPreview",
+                    "files": files,
+                }),
+            )
+            .await
+            .ok();
+        }
         // Start renamer
         Action::RenamerStart { config, files } => {
             // Reading tags + moving thousands of files takes long: run in the background so the
@@ -4068,21 +5263,23 @@ async fn handle_message(text: &str, websocket: &mut WebSocket, context: &mut Soc
                     r
                 };
                 let stop_scan = stop.clone();
-                let generated = match files.or_else(|| is_m3u_file(&config.path).then(|| resolve_m3u_audio_files(&config.path))) {
-                    Some(list) => {
-                        let iter = list.into_iter()
-                            .take_while(|_| !stop_scan.is_stopped())
-                            .map(|p| AudioFileInfo::load_file(&p, None, None))
-                            .map(&mut on_loaded);
-                        renamer.generate(iter, &config)
-                    },
-                    None => {
-                        let iter = AudioFileInfo::load_files_iter(&config.path, config.subfolders, None, None)
-                            .take_while(|_| !stop_scan.is_stopped())
-                            .map(&mut on_loaded);
-                        renamer.generate(iter, &config)
-                    }
-                };
+                let generated =
+                    match files.or_else(|| is_m3u_file(&config.path).then(|| resolve_m3u_audio_files(&config.path))) {
+                        Some(list) => {
+                            let iter = list
+                                .into_iter()
+                                .take_while(|_| !stop_scan.is_stopped())
+                                .map(|p| AudioFileInfo::load_file(&p, None, None))
+                                .map(&mut on_loaded);
+                            renamer.generate(iter, &config)
+                        }
+                        None => {
+                            let iter = AudioFileInfo::load_files_iter(&config.path, config.subfolders, None, None)
+                                .take_while(|_| !stop_scan.is_stopped())
+                                .map(&mut on_loaded);
+                            renamer.generate(iter, &config)
+                        }
+                    };
                 let pairs = match generated {
                     Ok(p) => p,
                     Err(e) => {
@@ -4099,13 +5296,22 @@ async fn handle_message(text: &str, websocket: &mut WebSocket, context: &mut Soc
 
                 let mut processed = 0usize;
                 let mut last_emit = std::time::Instant::now();
-                let results = renamer.rename_with(&pairs, &config, || stop.is_stopped(), |o| {
-                    processed += 1;
-                    if o.state == waxlab_renamer::RenameState::Failed || last_emit.elapsed() >= std::time::Duration::from_millis(150) {
-                        last_emit = std::time::Instant::now();
-                        let _ = tx.send(json!({ "action": "renamerProgress", "done": processed, "total": total, "outcome": o }));
-                    }
-                });
+                let results = renamer.rename_with(
+                    &pairs,
+                    &config,
+                    || stop.is_stopped(),
+                    |o| {
+                        processed += 1;
+                        if o.state == waxlab_renamer::RenameState::Failed
+                            || last_emit.elapsed() >= std::time::Duration::from_millis(150)
+                        {
+                            last_emit = std::time::Instant::now();
+                            let _ = tx.send(
+                                json!({ "action": "renamerProgress", "done": processed, "total": total, "outcome": o }),
+                            );
+                        }
+                    },
+                );
 
                 // Library DB follows only files that were really renamed/copied (not skipped ones)
                 let copied = config.copy;
@@ -4122,12 +5328,12 @@ async fn handle_message(text: &str, websocket: &mut WebSocket, context: &mut Soc
                     "results": results,
                 }));
             });
-        },
+        }
         Action::RenamerStop => {
             RENAMER_STOP.stop();
-        },
+        }
         // File browser list dir
-        Action::FolderBrowser { path, child , base } => {
+        Action::FolderBrowser { path, child, base } => {
             // Windows root dir override
             let path = if cfg!(windows) && path.to_string_lossy() == "/" {
                 if child.is_empty() {
@@ -4141,16 +5347,21 @@ async fn handle_message(text: &str, websocket: &mut WebSocket, context: &mut Soc
 
             let e = match base {
                 true => FolderBrowser::generate_base(&path)?,
-                false => FolderBrowser::list_dir(&path)?
+                false => FolderBrowser::list_dir(&path)?,
             };
 
-            send_socket(websocket, json!({
-                "action": "folderBrowser",
-                "entry": e,
-                "base": base,
-                "path": path
-            })).await.ok();
-        },
+            send_socket(
+                websocket,
+                json!({
+                    "action": "folderBrowser",
+                    "entry": e,
+                    "base": base,
+                    "path": path
+                }),
+            )
+            .await
+            .ok();
+        }
         Action::ExternalStorages => {
             let storages = tokio::task::spawn_blocking(|| {
                 let list = list_external_storages();
@@ -4161,13 +5372,24 @@ async fn handle_message(text: &str, websocket: &mut WebSocket, context: &mut Soc
                     Ok(())
                 });
                 list
-            }).await.unwrap_or_default();
-            send_socket(websocket, json!({
-                "action": "externalStorages",
-                "storages": storages
-            })).await.ok();
-        },
-        Action::ExplorerList { path, show_hidden, pane_id } => {
+            })
+            .await
+            .unwrap_or_default();
+            send_socket(
+                websocket,
+                json!({
+                    "action": "externalStorages",
+                    "storages": storages
+                }),
+            )
+            .await
+            .ok();
+        }
+        Action::ExplorerList {
+            path,
+            show_hidden,
+            pane_id,
+        } => {
             let target = path.map(PathBuf::from);
             let requested = target.clone();
             let show = show_hidden.unwrap_or(false);
@@ -4199,8 +5421,16 @@ async fn handle_message(text: &str, websocket: &mut WebSocket, context: &mut Soc
                 };
                 let _ = tx.send(msg);
             });
-        },
-        Action::ExplorerCopy { sources, dest_dir, overwrite, pane_id, conflict_policy, verify_checksum, sanitize_fat_names } => {
+        }
+        Action::ExplorerCopy {
+            sources,
+            dest_dir,
+            overwrite,
+            pane_id,
+            conflict_policy,
+            verify_checksum,
+            sanitize_fat_names,
+        } => {
             let policy = conflict_policy.unwrap_or_else(|| {
                 if overwrite.unwrap_or(false) {
                     waxlab_transfer::ConflictPolicy::Overwrite
@@ -4225,8 +5455,16 @@ async fn handle_message(text: &str, websocket: &mut WebSocket, context: &mut Soc
                     let _ = tx.send(json!({ "action": "error", "message": e.to_string() }));
                 }
             });
-        },
-        Action::ExplorerMove { sources, dest_dir, overwrite, pane_id, conflict_policy, verify_checksum, sanitize_fat_names } => {
+        }
+        Action::ExplorerMove {
+            sources,
+            dest_dir,
+            overwrite,
+            pane_id,
+            conflict_policy,
+            verify_checksum,
+            sanitize_fat_names,
+        } => {
             let policy = conflict_policy.unwrap_or_else(|| {
                 if overwrite.unwrap_or(false) {
                     waxlab_transfer::ConflictPolicy::Overwrite
@@ -4251,8 +5489,12 @@ async fn handle_message(text: &str, websocket: &mut WebSocket, context: &mut Soc
                     let _ = tx.send(json!({ "action": "error", "message": e.to_string() }));
                 }
             });
-        },
-        Action::ExplorerDelete { paths, permanent, pane_id } => {
+        }
+        Action::ExplorerDelete {
+            paths,
+            permanent,
+            pane_id,
+        } => {
             let op = if permanent.unwrap_or(false) {
                 waxlab_transfer::TransferOp::DeletePermanent
             } else {
@@ -4271,8 +5513,12 @@ async fn handle_message(text: &str, websocket: &mut WebSocket, context: &mut Soc
                     let _ = tx.send(json!({ "action": "error", "message": e.to_string() }));
                 }
             });
-        },
-        Action::ExplorerRename { path, new_name, pane_id } => {
+        }
+        Action::ExplorerRename {
+            path,
+            new_name,
+            pane_id,
+        } => {
             let res = tokio::task::spawn_blocking(move || -> anyhow::Result<(String, String)> {
                 let pair = ExplorerOps::rename_entry(&path, &new_name)?;
                 let pairs = vec![pair.clone()];
@@ -4282,38 +5528,59 @@ async fn handle_message(text: &str, websocket: &mut WebSocket, context: &mut Soc
                 });
                 crate::similarity::search::invalidate_vector_cache();
                 Ok(pair)
-            }).await?;
+            })
+            .await?;
             match res {
                 Ok(pair) => {
-                    send_socket(websocket, json!({
-                        "action": "explorerOpDone",
-                        "op": "rename",
-                        "paneId": pane_id,
-                        "pairs": [pair],
-                    })).await.ok();
+                    send_socket(
+                        websocket,
+                        json!({
+                            "action": "explorerOpDone",
+                            "op": "rename",
+                            "paneId": pane_id,
+                            "pairs": [pair],
+                        }),
+                    )
+                    .await
+                    .ok();
                 }
                 Err(e) => {
-                    send_socket(websocket, json!({ "action": "error", "message": e.to_string() })).await.ok();
+                    send_socket(websocket, json!({ "action": "error", "message": e.to_string() }))
+                        .await
+                        .ok();
                 }
             }
-        },
+        }
         Action::ExplorerMkdir { parent, name, pane_id } => {
             let res = tokio::task::spawn_blocking(move || ExplorerOps::create_dir(&parent, &name)).await?;
             match res {
                 Ok(created) => {
-                    send_socket(websocket, json!({
-                        "action": "explorerOpDone",
-                        "op": "mkdir",
-                        "paneId": pane_id,
-                        "createdPath": created,
-                    })).await.ok();
+                    send_socket(
+                        websocket,
+                        json!({
+                            "action": "explorerOpDone",
+                            "op": "mkdir",
+                            "paneId": pane_id,
+                            "createdPath": created,
+                        }),
+                    )
+                    .await
+                    .ok();
                 }
                 Err(e) => {
-                    send_socket(websocket, json!({ "action": "error", "message": e.to_string() })).await.ok();
+                    send_socket(websocket, json!({ "action": "error", "message": e.to_string() }))
+                        .await
+                        .ok();
                 }
             }
-        },
-        Action::ExplorerDuplicate { sources, pane_id, conflict_policy, verify_checksum, sanitize_fat_names } => {
+        }
+        Action::ExplorerDuplicate {
+            sources,
+            pane_id,
+            conflict_policy,
+            verify_checksum,
+            sanitize_fat_names,
+        } => {
             let req = waxlab_transfer::CreateJobRequest {
                 op: waxlab_transfer::TransferOp::Duplicate,
                 sources,
@@ -4331,7 +5598,7 @@ async fn handle_message(text: &str, websocket: &mut WebSocket, context: &mut Soc
                     let _ = tx.send(json!({ "action": "error", "message": e.to_string() }));
                 }
             });
-        },
+        }
         Action::ExplorerReveal { path } => {
             #[cfg(target_os = "macos")]
             {
@@ -4343,14 +5610,21 @@ async fn handle_message(text: &str, websocket: &mut WebSocket, context: &mut Soc
             }
             #[cfg(target_os = "linux")]
             {
-                let target = if path.is_dir() { path.as_path() } else { path.parent().unwrap_or(path.as_path()) };
+                let target = if path.is_dir() {
+                    path.as_path()
+                } else {
+                    path.parent().unwrap_or(path.as_path())
+                };
                 let _ = opener::open(target);
             }
-        },
+        }
         Action::TransferList => {
             let tx = context.bg_tx.clone();
             tokio::spawn(async move {
-                match tokio::task::spawn_blocking(|| transfer_bridge().list_jobs()).await.unwrap_or(Err(anyhow!("Task join error"))) {
+                match tokio::task::spawn_blocking(|| transfer_bridge().list_jobs())
+                    .await
+                    .unwrap_or(Err(anyhow!("Task join error")))
+                {
                     Ok(jobs) => {
                         let _ = tx.send(json!({
                             "action": "transferSnapshot",
@@ -4362,7 +5636,7 @@ async fn handle_message(text: &str, websocket: &mut WebSocket, context: &mut Soc
                     }
                 }
             });
-        },
+        }
         Action::TransferPause { job_id } => {
             let tx = context.bg_tx.clone();
             tokio::spawn(async move {
@@ -4370,7 +5644,7 @@ async fn handle_message(text: &str, websocket: &mut WebSocket, context: &mut Soc
                     let _ = tx.send(json!({ "action": "error", "message": e.to_string() }));
                 }
             });
-        },
+        }
         Action::TransferResume { job_id } => {
             let tx = context.bg_tx.clone();
             tokio::spawn(async move {
@@ -4378,7 +5652,7 @@ async fn handle_message(text: &str, websocket: &mut WebSocket, context: &mut Soc
                     let _ = tx.send(json!({ "action": "error", "message": e.to_string() }));
                 }
             });
-        },
+        }
         Action::TransferPrioritize { job_id } => {
             let tx = context.bg_tx.clone();
             tokio::spawn(async move {
@@ -4386,8 +5660,11 @@ async fn handle_message(text: &str, websocket: &mut WebSocket, context: &mut Soc
                     let _ = tx.send(json!({ "action": "error", "message": e.to_string() }));
                 }
             });
-        },
-        Action::TransferCancel { job_id, cleanup_partial } => {
+        }
+        Action::TransferCancel {
+            job_id,
+            cleanup_partial,
+        } => {
             let clean = cleanup_partial.unwrap_or(false);
             let tx = context.bg_tx.clone();
             tokio::spawn(async move {
@@ -4395,7 +5672,7 @@ async fn handle_message(text: &str, websocket: &mut WebSocket, context: &mut Soc
                     let _ = tx.send(json!({ "action": "error", "message": e.to_string() }));
                 }
             });
-        },
+        }
         Action::TransferRetryFailed { job_id } => {
             let tx = context.bg_tx.clone();
             tokio::spawn(async move {
@@ -4403,7 +5680,7 @@ async fn handle_message(text: &str, websocket: &mut WebSocket, context: &mut Soc
                     let _ = tx.send(json!({ "action": "error", "message": e.to_string() }));
                 }
             });
-        },
+        }
         Action::TransferDismiss { job_id } => {
             let tx = context.bg_tx.clone();
             tokio::spawn(async move {
@@ -4411,7 +5688,7 @@ async fn handle_message(text: &str, websocket: &mut WebSocket, context: &mut Soc
                     let _ = tx.send(json!({ "action": "error", "message": e.to_string() }));
                 }
             });
-        },
+        }
         Action::TransferClearFinished => {
             let tx = context.bg_tx.clone();
             tokio::spawn(async move {
@@ -4419,12 +5696,12 @@ async fn handle_message(text: &str, websocket: &mut WebSocket, context: &mut Soc
                     let _ = tx.send(json!({ "action": "error", "message": e.to_string() }));
                 }
             });
-        },
+        }
         Action::TransferMarkUiSynced { job_id } => {
             tokio::spawn(async move {
                 let _ = transfer_bridge().mark_ui_synced(&job_id).await;
             });
-        },
+        }
 
         // Manually tag a file
         Action::ManualTag { config, path } => {
@@ -4436,7 +5713,11 @@ async fn handle_message(text: &str, websocket: &mut WebSocket, context: &mut Soc
             let tx = context.bg_tx.clone();
             tokio::task::spawn_blocking(move || {
                 let current = || MANUAL_TAG_GEN.load(std::sync::atomic::Ordering::SeqCst) == generation;
-                let send = |v: Value| { if current() { let _ = tx.send(v); } };
+                let send = |v: Value| {
+                    if current() {
+                        let _ = tx.send(v);
+                    }
+                };
                 let shazam_enabled = config.enable_shazam;
                 let force_shazam = config.force_shazam;
                 match waxlab_autotag::manual_tagger(path, &config) {
@@ -4459,7 +5740,9 @@ async fn handle_message(text: &str, websocket: &mut WebSocket, context: &mut Soc
                             }));
                         }
                         for (platform, r) in res.receiver {
-                            if !current() { break; }
+                            if !current() {
+                                break;
+                            }
                             send(match r {
                                 Ok(matches) => json!({
                                     "action": "manualTag",
@@ -4475,7 +5758,7 @@ async fn handle_message(text: &str, websocket: &mut WebSocket, context: &mut Soc
                                 }),
                             });
                         }
-                    },
+                    }
                     Err(e) => send(json!({
                         "action": "manualTag",
                         "platform": if shazam_enabled { "shazam" } else { "file" },
@@ -4485,7 +5768,7 @@ async fn handle_message(text: &str, websocket: &mut WebSocket, context: &mut Soc
                 }
                 send(json!({ "action": "manualTagDone" }));
             });
-        },
+        }
         // Apply the tags from manual tagger (writes files: keep it off the socket loop)
         Action::ManualTagApply { matches, path, config } => {
             let tx = context.bg_tx.clone();
@@ -4498,43 +5781,54 @@ async fn handle_message(text: &str, websocket: &mut WebSocket, context: &mut Soc
                             Ok(())
                         });
                         json!({ "action": "manualTagApplied", "status": "ok" })
-                    },
+                    }
                     Err(e) => {
                         error!("Failed applying manual tag: {e}");
                         json!({ "action": "manualTagApplied", "status": "error", "error": e.to_string() })
-                    },
+                    }
                 });
             });
-        },
-
+        }
 
         Action::RepoManifest => {
-            send_socket(websocket, json!({
-                "action": "repoManifest",
-                "manifest": waxlab_autotag::repo::fetch_manifest_async().await?
-            })).await.ok();
-        },
+            send_socket(
+                websocket,
+                json!({
+                    "action": "repoManifest",
+                    "manifest": waxlab_autotag::repo::fetch_manifest_async().await?
+                }),
+            )
+            .await
+            .ok();
+        }
         Action::InstallPlatform { id, version, is_native } => {
             match waxlab_autotag::repo::install_platform(&id, &version, is_native) {
-                Ok(_) => send_socket(websocket, json!({
-                    "action": "installPlatform",
-                    "status": "ok"
-                })).await.ok(),
+                Ok(_) => send_socket(
+                    websocket,
+                    json!({
+                        "action": "installPlatform",
+                        "status": "ok"
+                    }),
+                )
+                .await
+                .ok(),
                 Err(e) => {
                     error!("Failed installing platform {id}@{version}: {e}");
-                    send_socket(websocket, json!({
-                        "action": "installPlatform",
-                        "status": "error",
-                        "error": e.to_string()
-                    })).await.ok()
-                },
+                    send_socket(
+                        websocket,
+                        json!({
+                            "action": "installPlatform",
+                            "status": "error",
+                            "error": e.to_string()
+                        }),
+                    )
+                    .await
+                    .ok()
+                }
             };
-        },
-
-        
-        
+        }
     }
-   
+
     Ok(())
 }
 
@@ -4557,7 +5851,11 @@ fn read_image_data_url(path: &Path) -> Result<String, String> {
     }
     let bytes = std::fs::read(path).map_err(|e| e.to_string())?;
     use base64::Engine;
-    Ok(format!("data:{};base64,{}", mime, base64::engine::general_purpose::STANDARD.encode(bytes)))
+    Ok(format!(
+        "data:{};base64,{}",
+        mime,
+        base64::engine::general_purpose::STANDARD.encode(bytes)
+    ))
 }
 
 fn edit_projects_root() -> Result<PathBuf, Error> {
@@ -4579,7 +5877,7 @@ fn open_edit_projects_index() -> Result<rusqlite::Connection, Error> {
              updated_at INTEGER NOT NULL,
              track_count INTEGER NOT NULL,
              clip_count INTEGER NOT NULL
-         );"
+         );",
     )?;
     Ok(conn)
 }
@@ -4593,8 +5891,16 @@ fn upsert_edit_project_index(v: &Value) -> Result<(), Error> {
     let copy_audio = i64::from(v.get("copyAudio").and_then(|x| x.as_bool()).unwrap_or(true));
     let created_at = v.get("createdAt").and_then(|x| x.as_i64()).unwrap_or(0);
     let updated_at = v.get("updatedAt").and_then(|x| x.as_i64()).unwrap_or(0);
-    let track_count = v.get("tracks").and_then(|x| x.as_array()).map(|a| a.len() as i64).unwrap_or(0);
-    let clip_count = v.get("clips").and_then(|x| x.as_array()).map(|a| a.len() as i64).unwrap_or(0);
+    let track_count = v
+        .get("tracks")
+        .and_then(|x| x.as_array())
+        .map(|a| a.len() as i64)
+        .unwrap_or(0);
+    let clip_count = v
+        .get("clips")
+        .and_then(|x| x.as_array())
+        .map(|a| a.len() as i64)
+        .unwrap_or(0);
     let conn = open_edit_projects_index()?;
     conn.execute(
         "INSERT INTO edit_projects_index (id, name, copy_audio, created_at, updated_at, track_count, clip_count)
@@ -4660,7 +5966,7 @@ fn list_edit_projects() -> Result<Vec<Value>, Error> {
     let mut stmt = conn.prepare(
         "SELECT id, name, copy_audio, created_at, updated_at, track_count, clip_count
          FROM edit_projects_index
-         ORDER BY updated_at DESC"
+         ORDER BY updated_at DESC",
     )?;
     let out = stmt
         .query_map([], |row| {
@@ -4717,7 +6023,8 @@ fn perform_self_update(url: &str) -> anyhow::Result<()> {
             .ok_or_else(|| anyhow!("No .app bundle found in update archive"))?;
 
         let exe = std::env::current_exe()?;
-        let target_app = exe.ancestors()
+        let target_app = exe
+            .ancestors()
             .find(|p| p.extension().and_then(|e| e.to_str()) == Some("app"))
             .ok_or_else(|| anyhow!("App is not running from a .app bundle (use GitHub download)"))?
             .to_path_buf();
@@ -4727,9 +6034,7 @@ fn perform_self_update(url: &str) -> anyhow::Result<()> {
             src = new_app.display(),
             dst = target_app.display()
         );
-        std::process::Command::new("/bin/sh")
-            .args(["-c", &script])
-            .spawn()?;
+        std::process::Command::new("/bin/sh").args(["-c", &script]).spawn()?;
         return Ok(());
     }
 
@@ -4746,9 +6051,7 @@ fn perform_self_update(url: &str) -> anyhow::Result<()> {
             src = new_exe.display(),
             dst = current_exe.display()
         );
-        waxlab_shared::sys::command("cmd")
-            .args(["/C", &cmd])
-            .spawn()?;
+        waxlab_shared::sys::command("cmd").args(["/C", &cmd]).spawn()?;
         return Ok(());
     }
 
@@ -4780,9 +6083,7 @@ fn perform_self_update(url: &str) -> anyhow::Result<()> {
             src = new_bin.display(),
             dst = current_exe.display()
         );
-        std::process::Command::new("/bin/sh")
-            .args(["-c", &script])
-            .spawn()?;
+        std::process::Command::new("/bin/sh").args(["-c", &script]).spawn()?;
         return Ok(());
     }
 
@@ -4818,7 +6119,12 @@ fn list_external_storages() -> Vec<serde_json::Value> {
             for entry in entries.flatten() {
                 let p = entry.path();
                 let name = entry.file_name().to_string_lossy().to_string();
-                if name.starts_with('.') || name == "Macintosh HD" || name == "Recovery" || name == "Preboot" || name == "VM" {
+                if name.starts_with('.')
+                    || name == "Macintosh HD"
+                    || name == "Recovery"
+                    || name == "Preboot"
+                    || name == "VM"
+                {
                     continue;
                 }
                 if let Ok(meta) = std::fs::symlink_metadata(&p) {
@@ -4906,7 +6212,13 @@ fn list_external_storages() -> Vec<serde_json::Value> {
             }));
         }
     }
-    out.sort_by(|a, b| a["name"].as_str().unwrap_or("").to_lowercase().cmp(&b["name"].as_str().unwrap_or("").to_lowercase()));
+    out.sort_by(|a, b| {
+        a["name"]
+            .as_str()
+            .unwrap_or("")
+            .to_lowercase()
+            .cmp(&b["name"].as_str().unwrap_or("").to_lowercase())
+    });
     out
 }
 

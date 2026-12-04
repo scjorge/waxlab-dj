@@ -1,25 +1,31 @@
 use anyhow::Error;
-use std::time::Duration;
 use chrono::{DateTime, Utc};
-use waxlab_tagger::{AutotaggerSourceBuilder, TaggerConfig, AutotaggerSource, PlatformInfo, PlatformCustomOptions, PlatformCustomOptionValue, AudioFileInfo, Track, MatchingUtils, supported_tags, TrackMatch};
 use regex::Regex;
-use reqwest::StatusCode;
 use reqwest::blocking::Client;
 use reqwest::header::{HeaderMap, HeaderValue};
+use reqwest::StatusCode;
 use serde::de::DeserializeOwned;
-use serde::{Serialize, Deserialize};
+use serde::{Deserialize, Serialize};
 use serde_json::json;
+use std::time::Duration;
+use waxlab_tagger::{
+    supported_tags, AudioFileInfo, AutotaggerSource, AutotaggerSourceBuilder, MatchingUtils, PlatformCustomOptionValue,
+    PlatformCustomOptions, PlatformInfo, TaggerConfig, Track, TrackMatch,
+};
 
 struct BPMSupreme {
     client: Client,
-    library: BPMMusicLibrary
+    library: BPMMusicLibrary,
 }
 
 impl BPMSupreme {
     /// Create new instance
     pub fn new(token: &str, library: BPMMusicLibrary) -> BPMSupreme {
         let mut header_map = HeaderMap::new();
-        header_map.append("Cookie", HeaderValue::from_str(&format!("bpm_session={token}")).unwrap());
+        header_map.append(
+            "Cookie",
+            HeaderValue::from_str(&format!("bpm_session={token}")).unwrap(),
+        );
         BPMSupreme {
             library,
             client: Client::builder()
@@ -36,7 +42,8 @@ impl BPMSupreme {
             .user_agent("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/101.0.4951.67 Safari/537.36.")
             .build()
             .unwrap();
-        let res: BPMSupremeResponse<BPMSupremeUser> = client.post("https://api.bpmsupreme.com/v4/login")
+        let res: BPMSupremeResponse<BPMSupremeUser> = client
+            .post("https://api.bpmsupreme.com/v4/login")
             .json(&json!({
                 "device": {
                     "app_type": "web_landing",
@@ -61,13 +68,16 @@ impl BPMSupreme {
 
     /// Wrapper for GET request with rate limit
     fn get<T: DeserializeOwned>(&self, url: &str, query: &[(&str, &str)]) -> Result<T, Error> {
-        let res = self.client.get(url)
-            .query(query)
-            .send()?;
+        let res = self.client.get(url).query(query).send()?;
 
         // Rate limit
         if res.status() == StatusCode::TOO_MANY_REQUESTS {
-            let delay = res.headers().get("retry-after").map(|h| h.to_str().unwrap().parse().ok()).flatten().unwrap_or(3);
+            let delay = res
+                .headers()
+                .get("retry-after")
+                .map(|h| h.to_str().unwrap().parse().ok())
+                .flatten()
+                .unwrap_or(3);
             warn!("BPM Supreme rate limited, waiting for: {delay}s");
             std::thread::sleep(Duration::from_secs(delay));
             return self.get(url, query);
@@ -86,8 +96,8 @@ impl BPMSupreme {
                 ("limit", "100"),
                 ("skip", "0"),
                 ("library", library.library()),
-                ("hide_remix", "0")
-            ]
+                ("hide_remix", "0"),
+            ],
         )?;
         Ok(res.data)
     }
@@ -101,25 +111,28 @@ impl AutotaggerSource for BPMSupreme {
         let title = re.replace(&title, "");
         let query = format!("{title} {}", MatchingUtils::clean_title(info.artist()?));
         debug!("{query}");
-        let tracks = self.search(&query, self.library)?.into_iter().map(|t| t.into_tracks()).flatten().collect::<Vec<Track>>();
+        let tracks = self
+            .search(&query, self.library)?
+            .into_iter()
+            .map(|t| t.into_tracks())
+            .flatten()
+            .collect::<Vec<Track>>();
         Ok(MatchingUtils::match_track(info, &tracks, config, true))
     }
 
     fn extend_track(&mut self, _track: &mut Track, _config: &TaggerConfig) -> Result<(), Error> {
         Ok(())
     }
-
-    
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 struct BPMSupremeResponse<D> {
-    pub data: D
+    pub data: D,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 struct BPMSupremeUser {
-    pub session_token: String
+    pub session_token: String,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -135,7 +148,7 @@ struct BPMSupremeSong {
     pub title: String,
     pub created_at: Option<DateTime<Utc>>,
     pub id: i64,
-    pub media: Vec<BPMSupremeMedia>
+    pub media: Vec<BPMSupremeMedia>,
 }
 
 impl BPMSupremeSong {
@@ -154,8 +167,16 @@ impl BPMSupremeSong {
             mood: self.depth_analysis.map(|da| da.mood),
             url: format!("https://app.bpmsupreme.com/d/album/{}", self.id),
             catalog_number: Some(self.id.to_string()),
-            thumbnail: if self.cover_url.contains("default_cover.png") { None } else { Some(format!("{}?dw=112", self.cover_url)) },
-            art: if self.cover_url.contains("default_cover.png") { None } else { Some(self.cover_url) },
+            thumbnail: if self.cover_url.contains("default_cover.png") {
+                None
+            } else {
+                Some(format!("{}?dw=112", self.cover_url))
+            },
+            art: if self.cover_url.contains("default_cover.png") {
+                None
+            } else {
+                Some(self.cover_url)
+            },
             ..Default::default()
         };
         // Different versions
@@ -169,32 +190,31 @@ impl BPMSupremeSong {
     }
 }
 
-
 #[derive(Debug, Clone, Serialize, Deserialize)]
 struct BPMSupremeCategory {
-    pub name: String
+    pub name: String,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 struct DepthAnalysis {
-    pub mood: String
+    pub mood: String,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 struct BPMSupremeGenre {
-    pub name: String
+    pub name: String,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 struct BPMSupremeMedia {
-    name: String
+    name: String,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, Copy, PartialEq, Eq, Default)]
 pub enum BPMMusicLibrary {
     #[default]
     Supreme,
-    Latino
+    Latino,
 }
 
 impl BPMMusicLibrary {
@@ -209,12 +229,14 @@ impl BPMMusicLibrary {
 
 #[derive(Debug, Clone)]
 pub struct BPMSupremeBuilder {
-    library: BPMMusicLibrary
+    library: BPMMusicLibrary,
 }
 
 impl AutotaggerSourceBuilder for BPMSupremeBuilder {
     fn new() -> Self {
-        BPMSupremeBuilder { library: BPMMusicLibrary::Supreme }
+        BPMSupremeBuilder {
+            library: BPMMusicLibrary::Supreme,
+        }
     }
 
     fn get_source(&mut self, config: &TaggerConfig) -> Result<Box<dyn AutotaggerSource>, Error> {
@@ -222,7 +244,7 @@ impl AutotaggerSourceBuilder for BPMSupremeBuilder {
         let custom: BPMSupremeConfig = config.get_custom("bpmsupreme")?;
         let token = BPMSupreme::login(&custom.email, &custom.password)?;
         self.library = custom.library;
-        
+
         Ok(Box::new(BPMSupreme::new(&token, self.library)))
     }
 
@@ -235,17 +257,44 @@ impl AutotaggerSourceBuilder for BPMSupremeBuilder {
             icon: include_bytes!("../assets/bpmsupreme.png"),
             max_threads: 1,
             requires_auth: true,
-            supported_tags: supported_tags!(Artist, Title, BPM, AlbumArt, Genre, Key, Label, ReleaseDate, TrackId, Mood, URL),
+            supported_tags: supported_tags!(
+                Artist,
+                Title,
+                BPM,
+                AlbumArt,
+                Genre,
+                Key,
+                Label,
+                ReleaseDate,
+                TrackId,
+                Mood,
+                URL
+            ),
             custom_options: PlatformCustomOptions::new()
-                .add("email", "Email", PlatformCustomOptionValue::String { 
-                    value: String::new(), hidden: Some(false) 
-                })
-                .add("password", "Password", PlatformCustomOptionValue::String {
-                    value: String::new(), hidden: Some(true)
-                })
-                .add("library", "Library", PlatformCustomOptionValue::Option { 
-                    values: vec!["Supreme".to_string(), "Latino".to_string()], value: "Supreme".to_string()
-                }),
+                .add(
+                    "email",
+                    "Email",
+                    PlatformCustomOptionValue::String {
+                        value: String::new(),
+                        hidden: Some(false),
+                    },
+                )
+                .add(
+                    "password",
+                    "Password",
+                    PlatformCustomOptionValue::String {
+                        value: String::new(),
+                        hidden: Some(true),
+                    },
+                )
+                .add(
+                    "library",
+                    "Library",
+                    PlatformCustomOptionValue::Option {
+                        values: vec!["Supreme".to_string(), "Latino".to_string()],
+                        value: "Supreme".to_string(),
+                    },
+                ),
         }
     }
 }
@@ -254,5 +303,5 @@ impl AutotaggerSourceBuilder for BPMSupremeBuilder {
 struct BPMSupremeConfig {
     pub email: String,
     pub password: String,
-    pub library: BPMMusicLibrary
+    pub library: BPMMusicLibrary,
 }

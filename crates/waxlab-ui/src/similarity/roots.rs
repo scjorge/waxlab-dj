@@ -1,6 +1,6 @@
-use std::path::{Path, PathBuf};
 use directories::UserDirs;
 use serde::{Deserialize, Serialize};
+use std::path::{Path, PathBuf};
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -99,7 +99,12 @@ fn detect_volume_roots() -> Vec<DetectedRoot> {
             for entry in entries.flatten() {
                 let p = entry.path();
                 let name = entry.file_name().to_string_lossy().to_string();
-                if name.starts_with('.') || name == "Macintosh HD" || name == "Recovery" || name == "Preboot" || name == "VM" {
+                if name.starts_with('.')
+                    || name == "Macintosh HD"
+                    || name == "Recovery"
+                    || name == "Preboot"
+                    || name == "VM"
+                {
                     continue;
                 }
                 if let Ok(meta) = std::fs::symlink_metadata(&p) {

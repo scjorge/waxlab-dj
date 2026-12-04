@@ -1,23 +1,25 @@
-#[macro_use] extern crate log;
-#[macro_use] extern crate anyhow;
-#[macro_use] extern crate lazy_static;
+#[macro_use]
+extern crate log;
+#[macro_use]
+extern crate anyhow;
+#[macro_use]
+extern crate lazy_static;
 
-use std::path::{Path, PathBuf};
 use anyhow::Error;
+use serde::{Deserialize, Serialize};
+use std::path::{Path, PathBuf};
 use waxlab_tagger::AudioFileInfo;
-use serde::{Serialize, Deserialize};
 
 pub mod ac;
 pub mod docs;
 pub mod parser;
 
 // Re-export
-pub use parser::{TemplateParser, SyntaxData, SyntaxType};
-
+pub use parser::{SyntaxData, SyntaxType, TemplateParser};
 
 /// Renamer itself
 pub struct Renamer {
-    template: TemplateParser
+    template: TemplateParser,
 }
 
 impl Renamer {
@@ -27,7 +29,12 @@ impl Renamer {
     }
 
     /// Generate new filename
-    pub fn generate_name(&mut self, output_dir: impl AsRef<Path>, info: &AudioFileInfo, config: &RenamerConfig) -> PathBuf {
+    pub fn generate_name(
+        &mut self,
+        output_dir: impl AsRef<Path>,
+        info: &AudioFileInfo,
+        config: &RenamerConfig,
+    ) -> PathBuf {
         let mut name = self.template.evaluate(info, config);
         while name.starts_with("/") {
             name = name[1..].to_string()
@@ -39,11 +46,10 @@ impl Renamer {
         output_dir.as_ref().join(format!("{name}.{ext}"))
     }
 
-
     /// Generate names - output: [(from, to),...]
     pub fn generate<I>(&mut self, files: I, config: &RenamerConfig) -> Result<Vec<(PathBuf, PathBuf)>, Error>
     where
-        I: IntoIterator<Item = Result<AudioFileInfo, Error>>
+        I: IntoIterator<Item = Result<AudioFileInfo, Error>>,
     {
         if config.template.trim().is_empty() {
             return Err(anyhow!("Missing template"));
@@ -52,7 +58,7 @@ impl Renamer {
         if !input_path.exists() {
             return Err(anyhow!("Invalid path!"));
         }
-        
+
         // Get output path
         let mut out_dir = config.out_dir.clone().unwrap_or(config.path.to_owned());
         if out_dir.to_string_lossy().trim().is_empty() {
@@ -67,7 +73,7 @@ impl Renamer {
                 Err(e) => {
                     warn!("Failed loading file: {e}");
                     continue;
-                },
+                }
             };
             let file = &info.path;
 
@@ -77,14 +83,20 @@ impl Renamer {
                 // Try to strip prefix and join with original or else fallback to parent
                 output_dir = dunce::canonicalize(file)
                     .ok()
-                    .map(|p| p.strip_prefix(&input_path).map(|p| p.parent().map(|p| p.to_owned())).ok().flatten())
+                    .map(|p| {
+                        p.strip_prefix(&input_path)
+                            .map(|p| p.parent().map(|p| p.to_owned()))
+                            .ok()
+                            .flatten()
+                    })
                     .flatten()
                     .map(|p| output_dir.join(p))
-                    .or_else(|| dunce::canonicalize(file)
-                        .ok()
-                        .map(|p| p.parent().map(|p| p.to_owned()))
-                        .flatten()
-                    )
+                    .or_else(|| {
+                        dunce::canonicalize(file)
+                            .ok()
+                            .map(|p| p.parent().map(|p| p.to_owned()))
+                            .flatten()
+                    })
                     .unwrap_or(output_dir);
             }
 
@@ -137,9 +149,15 @@ impl Renamer {
         }
         // Template rendered from missing tags (" - .mp3", "_.flac"): renaming would throw away
         // the only meaningful name the file had
-        let stem = to.file_stem().map(|s| s.to_string_lossy().to_string()).unwrap_or_default();
+        let stem = to
+            .file_stem()
+            .map(|s| s.to_string_lossy().to_string())
+            .unwrap_or_default();
         if !stem.chars().any(|c| c.is_alphanumeric()) {
-            return Err(anyhow!("Template produced an empty name (missing tags?): {:?}", to.file_name().unwrap_or_default()));
+            return Err(anyhow!(
+                "Template produced an empty name (missing tags?): {:?}",
+                to.file_name().unwrap_or_default()
+            ));
         }
         // Only the letter case changes ("song.mp3" -> "Song.mp3"): on case-insensitive disks
         // (Windows, macOS) `to` "exists" because it IS the source. Plain rename does it.
@@ -147,7 +165,11 @@ impl Renamer {
             // Two steps through a temp name: some filesystems (exFAT, SMB shares, Wine) treat
             // a direct case-only rename as a no-op
             let dir = to.parent().ok_or_else(|| anyhow!("Invalid destination"))?;
-            let tmp = dir.join(format!(".wl-case-{}-{}", std::process::id(), to.file_name().unwrap_or_default().to_string_lossy()));
+            let tmp = dir.join(format!(
+                ".wl-case-{}-{}",
+                std::process::id(),
+                to.file_name().unwrap_or_default().to_string_lossy()
+            ));
             std::fs::rename(from, &tmp)?;
             if let Err(e) = std::fs::rename(&tmp, to) {
                 let _ = std::fs::rename(&tmp, from);
@@ -208,10 +230,15 @@ impl Renamer {
     pub fn generate_html(&self, input: &str) -> String {
         // class prefix
         let prefix = "__renamer_";
-        
+
         let mut output = String::new();
         for syntax in &self.template.syntax {
-            let text = input.chars().skip(syntax.start).take(syntax.length).collect::<String>().replace(" ", "&nbsp;");
+            let text = input
+                .chars()
+                .skip(syntax.start)
+                .take(syntax.length)
+                .collect::<String>()
+                .replace(" ", "&nbsp;");
             let class = match syntax.syntax {
                 SyntaxType::Text => "syntax_text",
                 SyntaxType::String => "syntax_string",
@@ -284,7 +311,7 @@ fn generate_html() {
         "%track%. %artist% - %title%",
         "%artist% - %title% - %bpm% - %key%",
         "%artist% - %album%/%track% - %title%",
-        "%year% - %album%/%track% - %artist% - %title%"
+        "%year% - %album%/%track% - %artist% - %title%",
     ];
     for i in items {
         let renamer = Renamer::new(TemplateParser::parse(i));
@@ -298,7 +325,11 @@ mod rename_tests {
     use super::*;
 
     fn cfg(copy: bool, overwrite: bool) -> RenamerConfig {
-        RenamerConfig { copy, overwrite, ..RenamerConfig::default_with_paths("", "%title%") }
+        RenamerConfig {
+            copy,
+            overwrite,
+            ..RenamerConfig::default_with_paths("", "%title%")
+        }
     }
 
     fn tmpdir(name: &str) -> PathBuf {
@@ -322,7 +353,11 @@ mod rename_tests {
         }
         let mut r = Renamer::new(TemplateParser::parse("%title%"));
         let out = r.rename_with(&[(a.clone(), upper.clone())], &cfg(false, false), || false, |_| {});
-        let names: Vec<String> = std::fs::read_dir(&d).unwrap().filter_map(|e| e.ok()).map(|e| e.file_name().to_string_lossy().to_string()).collect();
+        let names: Vec<String> = std::fs::read_dir(&d)
+            .unwrap()
+            .filter_map(|e| e.ok())
+            .map(|e| e.file_name().to_string_lossy().to_string())
+            .collect();
         if case_insensitive {
             assert_eq!(out[0].state, RenameState::Done);
             assert_eq!(names, vec!["Song.mp3".to_string()]);
@@ -370,12 +405,20 @@ mod rename_tests {
         assert!(b.exists());
 
         // Copy mode goes through the atomic temp + rename path
-        let out = r.rename_with(&[(b.clone(), d.join("copy/B.mp3"))], &cfg(true, false), || false, |_| {});
+        let out = r.rename_with(
+            &[(b.clone(), d.join("copy/B.mp3"))],
+            &cfg(true, false),
+            || false,
+            |_| {},
+        );
         assert_eq!(out[0].state, RenameState::Done);
         assert_eq!(std::fs::read(d.join("copy/B.mp3")).unwrap(), b"bbb");
         assert!(b.exists());
-        let leftovers = std::fs::read_dir(d.join("copy")).unwrap().flatten()
-            .filter(|e| e.file_name().to_string_lossy().starts_with('.')).count();
+        let leftovers = std::fs::read_dir(d.join("copy"))
+            .unwrap()
+            .flatten()
+            .filter(|e| e.file_name().to_string_lossy().starts_with('.'))
+            .count();
         assert_eq!(leftovers, 0);
 
         // Stop between files

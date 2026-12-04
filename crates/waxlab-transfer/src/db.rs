@@ -1,13 +1,12 @@
+use anyhow::{anyhow, Error};
+use rusqlite::{params, Connection, OptionalExtension};
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
-use anyhow::{anyhow, Error};
-use rusqlite::{params, Connection, OptionalExtension};
 use waxlab_shared::Settings;
 
 use crate::types::{
-    ConflictPolicy, ItemStatus, JobStatus, TransferItemError, TransferJobOptions,
-    TransferJobSummary, TransferOp,
+    ConflictPolicy, ItemStatus, JobStatus, TransferItemError, TransferJobOptions, TransferJobSummary, TransferOp,
 };
 
 pub fn now_ts() -> i64 {
@@ -62,9 +61,7 @@ impl TransferDb {
         let db_path = db_dir.join("transfers.db");
         let conn = Connection::open(&db_path)?;
 
-        let auto_vac: i64 = conn
-            .query_row("PRAGMA auto_vacuum;", [], |r| r.get(0))
-            .unwrap_or(0);
+        let auto_vac: i64 = conn.query_row("PRAGMA auto_vacuum;", [], |r| r.get(0)).unwrap_or(0);
         if auto_vac != 2 {
             let _ = conn.execute_batch("PRAGMA auto_vacuum = INCREMENTAL; VACUUM;");
         }
@@ -307,9 +304,8 @@ impl TransferDb {
         }
         let tx = self.conn.transaction()?;
         {
-            let mut stmt = tx.prepare_cached(
-                "UPDATE transfer_items SET status = ?2, error_message = NULL WHERE id = ?1",
-            )?;
+            let mut stmt =
+                tx.prepare_cached("UPDATE transfer_items SET status = ?2, error_message = NULL WHERE id = ?1")?;
             for (item_id, status) in updates {
                 stmt.execute(params![item_id, status.as_str()])?;
             }
@@ -460,9 +456,7 @@ impl TransferDb {
              FROM transfer_jobs
              ORDER BY created_at DESC",
         )?;
-        let mut jobs = stmt
-            .query_map([], Self::map_job_row)?
-            .collect::<Result<Vec<_>, _>>()?;
+        let mut jobs = stmt.query_map([], Self::map_job_row)?.collect::<Result<Vec<_>, _>>()?;
         for j in &mut jobs {
             if j.failed_files > 0 {
                 j.recent_errors = self.list_failed_items(&j.job_id, 25)?;
@@ -517,7 +511,8 @@ impl TransferDb {
     }
 
     pub fn delete_job(&mut self, job_id: &str) -> Result<(), Error> {
-        self.conn.execute("DELETE FROM transfer_jobs WHERE job_id = ?1", params![job_id])?;
+        self.conn
+            .execute("DELETE FROM transfer_jobs WHERE job_id = ?1", params![job_id])?;
         self.reclaim_space();
         Ok(())
     }
@@ -540,21 +535,15 @@ impl TransferDb {
 
     /// Prune per-file rows in `transfer_items` once a job reaches a terminal state.
     /// Keeps only `failed` items when `keep_failed` is true (`CompletedWithErrors`).
-    pub fn prune_items_for_terminal_job(
-        &mut self,
-        job_id: &str,
-        keep_failed: bool,
-    ) -> Result<usize, Error> {
+    pub fn prune_items_for_terminal_job(&mut self, job_id: &str, keep_failed: bool) -> Result<usize, Error> {
         let deleted = if keep_failed {
             self.conn.execute(
                 "DELETE FROM transfer_items WHERE job_id = ?1 AND status != 'failed'",
                 params![job_id],
             )?
         } else {
-            self.conn.execute(
-                "DELETE FROM transfer_items WHERE job_id = ?1",
-                params![job_id],
-            )?
+            self.conn
+                .execute("DELETE FROM transfer_items WHERE job_id = ?1", params![job_id])?
         };
         Ok(deleted)
     }

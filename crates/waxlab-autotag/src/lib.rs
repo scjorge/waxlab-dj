@@ -1,42 +1,44 @@
-#[macro_use] extern crate log;
-#[macro_use] extern crate anyhow;
-#[macro_use] extern crate waxlab_shared;
+#[macro_use]
+extern crate log;
+#[macro_use]
+extern crate anyhow;
+#[macro_use]
+extern crate waxlab_shared;
 
-use std::collections::HashMap;
 use anyhow::Error;
-use waxlab_renamer::{Renamer, RenamerConfig, TemplateParser};
 use rand::seq::SliceRandom;
+use std::collections::HashMap;
+use waxlab_renamer::{Renamer, RenamerConfig, TemplateParser};
 
-use std::sync::{Arc, Mutex};
-use std::path::{Path, PathBuf};
-use std::fs::File;
-use std::time::Duration;
-use std::default::Default;
-use std::io::prelude::*;
+use chrono::Datelike;
 use chrono::Local;
+use crossbeam_channel::{unbounded, Receiver, Sender};
 use execute::Execute;
-use waxlab_tagger::{FileTaggedStatus, LyricsExt, MatchReason, MatchingUtils, SupportedTag, TrackMatch};
 use regex::Regex;
 use reqwest::StatusCode;
+use serde::{Deserialize, Serialize};
+use std::default::Default;
+use std::fs::File;
+use std::io::prelude::*;
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex};
+use std::time::Duration;
 use walkdir::WalkDir;
-use chrono::Datelike;
-use serde::{Serialize, Deserialize};
-use crossbeam_channel::{unbounded, Sender, Receiver};
-use waxlab_tag::{AudioFileFormat, Tag, Field, TagDate, CoverType, TagImpl};
-use waxlab_shared::Settings;
 use waxlab_player::AudioSources;
-use waxlab_tagger::{Track, AudioFileInfo, TaggerConfig, StylesOptions, AutotaggerSource, AutotaggerSourceBuilder};
+use waxlab_shared::Settings;
+use waxlab_tag::{AudioFileFormat, CoverType, Field, Tag, TagDate, TagImpl};
+use waxlab_tagger::{AudioFileInfo, AutotaggerSource, AutotaggerSourceBuilder, StylesOptions, TaggerConfig, Track};
+use waxlab_tagger::{FileTaggedStatus, LyricsExt, MatchReason, MatchingUtils, SupportedTag, TrackMatch};
 
 use crate::shazam::Shazam;
 mod shazam;
 
-pub mod repo;
-pub mod platforms;
 pub mod audiofeatures;
+pub mod platforms;
+pub mod repo;
 
 // Re-exports
-pub use platforms::{AUTOTAGGER_PLATFORMS, AutotaggerPlatforms};
-
+pub use platforms::{AutotaggerPlatforms, AUTOTAGGER_PLATFORMS};
 
 /// Stop switch of the running tagging job
 pub static STOP_TAGGING: waxlab_tag::StopSignal = waxlab_tag::StopSignal::new();
@@ -55,15 +57,17 @@ impl TaggerConfigExt for TaggerConfig {
                 for option in &platform.info.platform.custom_options.options {
                     options.insert(option.id.to_string(), option.value.json_value());
                 }
-                custom.insert(platform.info.platform.id.to_string(), serde_json::to_value(options).unwrap());
+                custom.insert(
+                    platform.info.platform.id.to_string(),
+                    serde_json::to_value(options).unwrap(),
+                );
             }
         }
         let mut default = TaggerConfig::default();
         default.custom = custom.into();
         default
     }
-} 
-
+}
 
 pub trait TrackImpl {
     fn write_to_file(&self, path: impl AsRef<Path>, config: &TaggerConfig) -> Result<(), Error>;
@@ -73,7 +77,7 @@ pub trait TrackImpl {
 
 impl TrackImpl for Track {
     // Write tags to file
-    fn write_to_file(&self, path: impl AsRef<Path>, config: &TaggerConfig) -> Result<(), Error> {        
+    fn write_to_file(&self, path: impl AsRef<Path>, config: &TaggerConfig) -> Result<(), Error> {
         // Get tag
         let mut tag_wrap = Tag::load_file(&path, true)?;
         tag_wrap.set_separators(&config.separators);
@@ -91,31 +95,58 @@ impl TrackImpl for Track {
         // MP4 Album art override
         if let Tag::MP4(mp4) = &mut tag_wrap {
             // Has art
-            if (config.overwrite_tag(SupportedTag::AlbumArt) || mp4.get_art().is_empty()) && self.art.is_some() && config.tag_enabled(SupportedTag::AlbumArt) {
+            if (config.overwrite_tag(SupportedTag::AlbumArt) || mp4.get_art().is_empty())
+                && self.art.is_some()
+                && config.tag_enabled(SupportedTag::AlbumArt)
+            {
                 mp4.remove_all_artworks();
             }
         }
-        
+
         let tag = tag_wrap.tag_mut();
         // Set tags
         if config.tag_enabled(SupportedTag::Title) {
             match config.short_title {
-                true => tag.set_field(Field::Title, vec![self.title.to_string()], config.overwrite_tag(SupportedTag::Title)),
-                false => tag.set_field(Field::Title, vec![self.full_title()], config.overwrite_tag(SupportedTag::Title))
+                true => tag.set_field(
+                    Field::Title,
+                    vec![self.title.to_string()],
+                    config.overwrite_tag(SupportedTag::Title),
+                ),
+                false => tag.set_field(
+                    Field::Title,
+                    vec![self.full_title()],
+                    config.overwrite_tag(SupportedTag::Title),
+                ),
             }
         }
         // Version
         if config.tag_enabled(SupportedTag::Version) && self.version.is_some() {
-            tag.set_field(Field::Version, vec![self.version.as_ref().unwrap().to_string()], config.overwrite_tag(SupportedTag::Version));
+            tag.set_field(
+                Field::Version,
+                vec![self.version.as_ref().unwrap().to_string()],
+                config.overwrite_tag(SupportedTag::Version),
+            );
         }
         if config.tag_enabled(SupportedTag::Artist) {
-            tag.set_field(Field::Artist, self.artists.clone(), config.overwrite_tag(SupportedTag::Artist));
+            tag.set_field(
+                Field::Artist,
+                self.artists.clone(),
+                config.overwrite_tag(SupportedTag::Artist),
+            );
         }
         if config.tag_enabled(SupportedTag::AlbumArtist) && !self.album_artists.is_empty() {
-            tag.set_field(Field::AlbumArtist, self.album_artists.clone(), config.overwrite_tag(SupportedTag::AlbumArtist));
+            tag.set_field(
+                Field::AlbumArtist,
+                self.album_artists.clone(),
+                config.overwrite_tag(SupportedTag::AlbumArtist),
+            );
         }
-        if self.album.is_some() && config.tag_enabled(SupportedTag::Album)  {
-            tag.set_field(Field::Album, vec![self.album.as_ref().unwrap().to_string()], config.overwrite_tag(SupportedTag::Album));
+        if self.album.is_some() && config.tag_enabled(SupportedTag::Album) {
+            tag.set_field(
+                Field::Album,
+                vec![self.album.as_ref().unwrap().to_string()],
+                config.overwrite_tag(SupportedTag::Album),
+            );
         }
         if config.tag_enabled(SupportedTag::Key) && self.key.is_some() {
             let mut value = self.key.as_ref().unwrap().to_string();
@@ -126,16 +157,34 @@ impl TrackImpl for Track {
             tag.set_field(Field::Key, vec![value], config.overwrite_tag(SupportedTag::Key));
         }
         if config.tag_enabled(SupportedTag::BPM) && self.bpm.is_some() {
-            tag.set_field(Field::BPM, vec![self.bpm.unwrap().to_string()], config.overwrite_tag(SupportedTag::BPM));
+            tag.set_field(
+                Field::BPM,
+                vec![self.bpm.unwrap().to_string()],
+                config.overwrite_tag(SupportedTag::BPM),
+            );
         }
         if config.tag_enabled(SupportedTag::Label) && self.label.is_some() {
-            tag.set_field(Field::Label, vec![self.label.as_ref().unwrap().to_string()], config.overwrite_tag(SupportedTag::Label));
+            tag.set_field(
+                Field::Label,
+                vec![self.label.as_ref().unwrap().to_string()],
+                config.overwrite_tag(SupportedTag::Label),
+            );
         }
         if config.tag_enabled(SupportedTag::Genre) && !self.genres.is_empty() {
             let mut genres = if config.merge_genres {
                 // Merge with existing ones
-                let mut current: Vec<String> = tag.get_field(Field::Genre).unwrap_or(vec![]).into_iter().filter(|i| !i.trim().is_empty()).collect::<Vec<_>>();
-                let mut genres = self.genres.clone().into_iter().filter(|g| !current.iter().any(|i| i.to_lowercase() == g.to_lowercase())).collect();
+                let mut current: Vec<String> = tag
+                    .get_field(Field::Genre)
+                    .unwrap_or(vec![])
+                    .into_iter()
+                    .filter(|i| !i.trim().is_empty())
+                    .collect::<Vec<_>>();
+                let mut genres = self
+                    .genres
+                    .clone()
+                    .into_iter()
+                    .filter(|g| !current.iter().any(|i| i.to_lowercase() == g.to_lowercase()))
+                    .collect();
                 current.append(&mut genres);
                 current
             } else {
@@ -153,120 +202,226 @@ impl TrackImpl for Track {
             if config.styles_options == StylesOptions::CustomTag && config.styles_custom_tag.is_some() {
                 // Custom style tag
                 let ui_tag = config.styles_custom_tag.as_ref().unwrap();
-                tag.set_raw(&ui_tag.by_format(&format), self.styles.clone(), config.overwrite_tag(SupportedTag::Style));
-
+                tag.set_raw(
+                    &ui_tag.by_format(&format),
+                    self.styles.clone(),
+                    config.overwrite_tag(SupportedTag::Style),
+                );
             } else if config.merge_genres {
                 // Merge with existing ones
-                let mut current: Vec<String> = tag.get_field(Field::Style).unwrap_or(vec![]).into_iter().filter(|i| !i.trim().is_empty()).collect::<Vec<_>>();
-                let mut styles = self.styles.clone().into_iter().filter(|s| !current.iter().any(|i| i.to_lowercase() == s.to_lowercase())).collect();
+                let mut current: Vec<String> = tag
+                    .get_field(Field::Style)
+                    .unwrap_or(vec![])
+                    .into_iter()
+                    .filter(|i| !i.trim().is_empty())
+                    .collect::<Vec<_>>();
+                let mut styles = self
+                    .styles
+                    .clone()
+                    .into_iter()
+                    .filter(|s| !current.iter().any(|i| i.to_lowercase() == s.to_lowercase()))
+                    .collect();
                 current.append(&mut styles);
-                tag.set_field(Field::Style, current, config.overwrite_tag(SupportedTag::Style)); 
-
+                tag.set_field(Field::Style, current, config.overwrite_tag(SupportedTag::Style));
             } else {
                 // Default write to style
-                tag.set_field(Field::Style, self.styles.clone(), config.overwrite_tag(SupportedTag::Style));
+                tag.set_field(
+                    Field::Style,
+                    self.styles.clone(),
+                    config.overwrite_tag(SupportedTag::Style),
+                );
             }
         }
         // Release dates
         if config.tag_enabled(SupportedTag::ReleaseDate) {
             if let Some(date) = self.release_date {
-                tag.set_date(&TagDate {
-                    year: date.year() as i32,
-                    month: match config.only_year {
-                        true => None,
-                        false => Some(date.month() as u8)
+                tag.set_date(
+                    &TagDate {
+                        year: date.year() as i32,
+                        month: match config.only_year {
+                            true => None,
+                            false => Some(date.month() as u8),
+                        },
+                        day: match config.only_year {
+                            true => None,
+                            false => Some(date.day() as u8),
+                        },
                     },
-                    day: match config.only_year {
-                        true => None,
-                        false => Some(date.day() as u8)
-                    }
-                }, config.overwrite_tag(SupportedTag::ReleaseDate));
+                    config.overwrite_tag(SupportedTag::ReleaseDate),
+                );
             } else if let Some(year) = self.release_year {
-                tag.set_date(&TagDate {
-                    year: year as i32,
-                    month: None,
-                    day: None
-                }, config.overwrite_tag(SupportedTag::ReleaseDate));
+                tag.set_date(
+                    &TagDate {
+                        year: year as i32,
+                        month: None,
+                        day: None,
+                    },
+                    config.overwrite_tag(SupportedTag::ReleaseDate),
+                );
             }
         }
         // Publish date
         if config.tag_enabled(SupportedTag::PublishDate) {
             if let Some(date) = self.publish_date {
-                tag.set_publish_date(&TagDate {
-                    year: date.year() as i32,
-                    month: match config.only_year {
-                        true => None,
-                        false => Some(date.month() as u8)
+                tag.set_publish_date(
+                    &TagDate {
+                        year: date.year() as i32,
+                        month: match config.only_year {
+                            true => None,
+                            false => Some(date.month() as u8),
+                        },
+                        day: match config.only_year {
+                            true => None,
+                            false => Some(date.day() as u8),
+                        },
                     },
-                    day: match config.only_year {
-                        true => None,
-                        false => Some(date.day() as u8)
-                    }
-                }, config.overwrite_tag(SupportedTag::PublishDate));
+                    config.overwrite_tag(SupportedTag::PublishDate),
+                );
             } else if let Some(year) = self.publish_year {
-                tag.set_publish_date(&TagDate {
-                    year: year as i32,
-                    month: None,
-                    day: None
-                }, config.overwrite_tag(SupportedTag::PublishDate));
+                tag.set_publish_date(
+                    &TagDate {
+                        year: year as i32,
+                        month: None,
+                        day: None,
+                    },
+                    config.overwrite_tag(SupportedTag::PublishDate),
+                );
             }
         }
         // URL
         if config.tag_enabled(SupportedTag::URL) {
-            tag.set_raw("WWWAUDIOFILE", vec![self.url.to_string()], config.overwrite_tag(SupportedTag::URL));
+            tag.set_raw(
+                "WWWAUDIOFILE",
+                vec![self.url.to_string()],
+                config.overwrite_tag(SupportedTag::URL),
+            );
         }
         // Other tags
         if config.tag_enabled(SupportedTag::OtherTags) {
             for (t, value) in &self.other {
-                tag.set_raw(&t.by_format(&format), value.to_owned(), config.overwrite_tag(SupportedTag::OtherTags));
+                tag.set_raw(
+                    &t.by_format(&format),
+                    value.to_owned(),
+                    config.overwrite_tag(SupportedTag::OtherTags),
+                );
             }
         }
         // IDs
         if config.tag_enabled(SupportedTag::TrackId) && self.track_id.is_some() {
-            let t = format!("{}_TRACK_ID", serde_json::to_value(self.platform.clone()).unwrap().as_str().unwrap().to_uppercase());
-            tag.set_raw(&t, vec![self.track_id.as_ref().unwrap().to_string()], config.overwrite_tag(SupportedTag::TrackId));
+            let t = format!(
+                "{}_TRACK_ID",
+                serde_json::to_value(self.platform.clone())
+                    .unwrap()
+                    .as_str()
+                    .unwrap()
+                    .to_uppercase()
+            );
+            tag.set_raw(
+                &t,
+                vec![self.track_id.as_ref().unwrap().to_string()],
+                config.overwrite_tag(SupportedTag::TrackId),
+            );
         }
         if config.tag_enabled(SupportedTag::ReleaseId) && self.release_id.is_some() {
-            let t = format!("{}_RELEASE_ID", serde_json::to_value(self.platform.clone()).unwrap().as_str().unwrap().to_uppercase());
-            tag.set_raw(&t, vec![self.release_id.as_ref().unwrap().to_string()], config.overwrite_tag(SupportedTag::ReleaseId));
+            let t = format!(
+                "{}_RELEASE_ID",
+                serde_json::to_value(self.platform.clone())
+                    .unwrap()
+                    .as_str()
+                    .unwrap()
+                    .to_uppercase()
+            );
+            tag.set_raw(
+                &t,
+                vec![self.release_id.as_ref().unwrap().to_string()],
+                config.overwrite_tag(SupportedTag::ReleaseId),
+            );
         }
         // Catalog number
         if config.tag_enabled(SupportedTag::CatalogNumber) && self.catalog_number.is_some() {
-            tag.set_field(Field::CatalogNumber, vec![self.catalog_number.as_ref().unwrap().to_string()], config.overwrite_tag(SupportedTag::CatalogNumber));
+            tag.set_field(
+                Field::CatalogNumber,
+                vec![self.catalog_number.as_ref().unwrap().to_string()],
+                config.overwrite_tag(SupportedTag::CatalogNumber),
+            );
         }
         // Duration
         if config.tag_enabled(SupportedTag::Duration) && self.duration.as_secs() > 0 {
-            tag.set_field(Field::Duration, vec![self.duration.as_secs().to_string()], config.overwrite_tag(SupportedTag::Duration));
+            tag.set_field(
+                Field::Duration,
+                vec![self.duration.as_secs().to_string()],
+                config.overwrite_tag(SupportedTag::Duration),
+            );
         }
         // Remixers
         if config.tag_enabled(SupportedTag::Remixer) && !self.remixers.is_empty() {
-            tag.set_field(Field::Remixer, self.remixers.clone(), config.overwrite_tag(SupportedTag::Remixer));
+            tag.set_field(
+                Field::Remixer,
+                self.remixers.clone(),
+                config.overwrite_tag(SupportedTag::Remixer),
+            );
         }
         // ISRC
         if config.tag_enabled(SupportedTag::ISRC) && self.isrc.is_some() {
-            tag.set_field(Field::ISRC, vec![self.isrc.clone().unwrap()], config.overwrite_tag(SupportedTag::ISRC));
+            tag.set_field(
+                Field::ISRC,
+                vec![self.isrc.clone().unwrap()],
+                config.overwrite_tag(SupportedTag::ISRC),
+            );
         }
         // Mood
         if config.tag_enabled(SupportedTag::Mood) && self.mood.is_some() {
-            tag.set_field(Field::Mood, vec![self.mood.clone().unwrap()], config.overwrite_tag(SupportedTag::Mood));
+            tag.set_field(
+                Field::Mood,
+                vec![self.mood.clone().unwrap()],
+                config.overwrite_tag(SupportedTag::Mood),
+            );
         }
         // Disc number
         if config.tag_enabled(SupportedTag::DiscNumber) && self.disc_number.is_some() {
-            tag.set_field(Field::DiscNumber, vec![self.disc_number.clone().unwrap().to_string()], config.overwrite_tag(SupportedTag::DiscNumber));
+            tag.set_field(
+                Field::DiscNumber,
+                vec![self.disc_number.clone().unwrap().to_string()],
+                config.overwrite_tag(SupportedTag::DiscNumber),
+            );
         }
         // Track number
         if config.tag_enabled(SupportedTag::TrackNumber) && self.track_number.is_some() {
             match config.tag_enabled(SupportedTag::TrackTotal) {
-                true => tag.set_track_number(&self.track_number.as_ref().unwrap().to_string_with_zeroes(config.track_number_leading_zeroes), self.track_total.clone(), config.overwrite_tag(SupportedTag::TrackNumber)),
-                false => tag.set_track_number(&self.track_number.as_ref().unwrap().to_string_with_zeroes(config.track_number_leading_zeroes), None, config.overwrite_tag(SupportedTag::TrackNumber)),
+                true => tag.set_track_number(
+                    &self
+                        .track_number
+                        .as_ref()
+                        .unwrap()
+                        .to_string_with_zeroes(config.track_number_leading_zeroes),
+                    self.track_total.clone(),
+                    config.overwrite_tag(SupportedTag::TrackNumber),
+                ),
+                false => tag.set_track_number(
+                    &self
+                        .track_number
+                        .as_ref()
+                        .unwrap()
+                        .to_string_with_zeroes(config.track_number_leading_zeroes),
+                    None,
+                    config.overwrite_tag(SupportedTag::TrackNumber),
+                ),
             }
         }
         // Lyrics
         if config.tag_enabled(SupportedTag::SyncedLyrics) && self.lyrics.is_some() {
-            tag.set_lyrics(self.lyrics.as_ref().unwrap(), true, config.overwrite_tag(SupportedTag::SyncedLyrics));
+            tag.set_lyrics(
+                self.lyrics.as_ref().unwrap(),
+                true,
+                config.overwrite_tag(SupportedTag::SyncedLyrics),
+            );
         }
         if config.tag_enabled(SupportedTag::UnsyncedLyrics) && self.lyrics.is_some() {
-            tag.set_lyrics(self.lyrics.as_ref().unwrap(), false, config.overwrite_tag(SupportedTag::UnsyncedLyrics));
+            tag.set_lyrics(
+                self.lyrics.as_ref().unwrap(),
+                false,
+                config.overwrite_tag(SupportedTag::UnsyncedLyrics),
+            );
         }
         // Explicit
         if config.tag_enabled(SupportedTag::Explicit) && self.explicit.is_some() {
@@ -275,7 +430,10 @@ impl TrackImpl for Track {
 
         // Album art
         let mut cover_data = None;
-        if (config.overwrite_tag(SupportedTag::AlbumArt) || tag.get_art().is_empty()) && self.art.is_some() && config.tag_enabled(SupportedTag::AlbumArt) {
+        if (config.overwrite_tag(SupportedTag::AlbumArt) || tag.get_art().is_empty())
+            && self.art.is_some()
+            && config.tag_enabled(SupportedTag::AlbumArt)
+        {
             info!("Downloading art: {:?}", self.art);
             match self.download_art(self.art.as_ref().unwrap()) {
                 Ok(data) => {
@@ -290,25 +448,34 @@ impl TrackImpl for Track {
 
                             tag.set_art(CoverType::CoverFront, "image/jpeg", Some("Cover"), data.clone());
                             cover_data = Some(data);
-                        },
-                        None => warn!("Invalid album art!")
-                    } 
-                },
-                Err(e) => warn!("Error downloading album art! {}", e)
+                        }
+                        None => warn!("Invalid album art!"),
+                    }
+                }
+                Err(e) => warn!("Error downloading album art! {}", e),
             }
         }
 
         // Meta tags (date / success)
         if config.tag_enabled(SupportedTag::MetaTags) {
             let time = Local::now();
-            tag.set_raw("1T_TAGGEDDATE", vec![format!("{}_AT", time.format("%Y-%m-%d %H:%M:%S"))], true);
+            tag.set_raw(
+                "1T_TAGGEDDATE",
+                vec![format!("{}_AT", time.format("%Y-%m-%d %H:%M:%S"))],
+                true,
+            );
         }
 
         // LRC
         if config.write_lrc && self.lyrics.is_some() {
             let path = path.as_ref().with_extension("lrc");
             if !path.exists() {
-                if let Some(lrc) = self.lyrics.as_ref().unwrap().generate_lrc(Some(&self), config.enhanced_lrc) {
+                if let Some(lrc) = self
+                    .lyrics
+                    .as_ref()
+                    .unwrap()
+                    .generate_lrc(Some(&self), config.enhanced_lrc)
+                {
                     info!("Writing LRC");
                     match std::fs::write(&path, lrc) {
                         Ok(_) => {}
@@ -330,7 +497,7 @@ impl TrackImpl for Track {
                         Ok(_) => debug!("Cover written to: {}", cover_path.display()),
                         Err(e) => error!("Failed to write cover file: {e}"),
                     }
-                },
+                }
                 Err(e) => {
                     error!("Failed generating cover path: {e}");
                 }
@@ -352,7 +519,7 @@ impl TrackImpl for Track {
                 return Ok(None);
             }
         }
-       
+
         Ok(Some(response.bytes()?.to_vec()))
     }
 
@@ -366,26 +533,25 @@ impl TrackImpl for Track {
             StylesOptions::MergeToGenres => {
                 self.genres.extend(styles);
                 self.styles = vec![];
-            },
+            }
             StylesOptions::MergeToStyles => {
                 self.styles.extend(genres);
                 self.genres = vec![];
-            },
+            }
             StylesOptions::StylesToGenre => {
                 self.genres = styles;
                 self.styles = vec![];
-            },
+            }
             StylesOptions::GenresToStyle => {
                 self.styles = genres;
                 self.genres = vec![];
-            },
-            StylesOptions::Default => {},
+            }
+            StylesOptions::Default => {}
             // Is written separately
-            StylesOptions::CustomTag => {},
+            StylesOptions::CustomTag => {}
         }
         self
     }
-
 }
 
 /// Get path to cover file
@@ -407,7 +573,11 @@ fn get_cover_path(info: &AudioFileInfo, folder: impl AsRef<Path>, config: &Tagge
 
 pub trait AudioFileInfoImpl {
     /// Load audio file info from path
-    fn load_file(path: impl AsRef<Path>, filename_template: Option<Regex>, title_regex: Option<Regex>) -> Result<AudioFileInfo, Error>;
+    fn load_file(
+        path: impl AsRef<Path>,
+        filename_template: Option<Regex>,
+        title_regex: Option<Regex>,
+    ) -> Result<AudioFileInfo, Error>;
     /// Load duration from file
     fn load_duration(&mut self);
     /// Parse the filename template
@@ -418,28 +588,45 @@ pub trait AudioFileInfoImpl {
     fn shazam_with_match(path: impl AsRef<Path>) -> Result<(AudioFileInfo, TrackMatch), Error>;
     /// Get list of all files in with supported extensions
     fn get_file_list(path: impl AsRef<Path>, subfolders: bool) -> Vec<PathBuf>;
-    /// Get iterator of all audio files in path 
-    fn load_files_iter(path: impl AsRef<Path>, subfolders: bool, filename_template: Option<Regex>, title_regex: Option<Regex>) -> impl Iterator<Item = Result<AudioFileInfo, Error>>;
+    /// Get iterator of all audio files in path
+    fn load_files_iter(
+        path: impl AsRef<Path>,
+        subfolders: bool,
+        filename_template: Option<Regex>,
+        title_regex: Option<Regex>,
+    ) -> impl Iterator<Item = Result<AudioFileInfo, Error>>;
 }
 
 impl AudioFileInfoImpl for AudioFileInfo {
-    fn load_file(path: impl AsRef<Path>, filename_template: Option<Regex>, title_regex: Option<Regex>) -> Result<AudioFileInfo, Error> {
+    fn load_file(
+        path: impl AsRef<Path>,
+        filename_template: Option<Regex>,
+        title_regex: Option<Regex>,
+    ) -> Result<AudioFileInfo, Error> {
         let tag_wrap = Tag::load_file(&path, true)?;
         let tag = tag_wrap.tag();
         let separator = tag.get_separator().unwrap_or(" ".to_string());
         // Get title artist from tag
-        let mut title = tag.get_field(Field::Title).map(|t| match t.is_empty() {
-            true => None,
-            false => Some(t.join(&separator))
-        }).flatten();
-        let mut artists = tag.get_field(Field::Artist)
+        let mut title = tag
+            .get_field(Field::Title)
+            .map(|t| match t.is_empty() {
+                true => None,
+                false => Some(t.join(&separator)),
+            })
+            .flatten();
+        let mut artists = tag
+            .get_field(Field::Artist)
             .map(|a| AudioFileInfo::parse_artist_tag(a.iter().map(|a| a.as_str()).collect()));
 
         // Parse filename
         if (title.is_none() || artists.is_none()) && filename_template.is_some() {
-            let filename = path.as_ref().file_name().ok_or(anyhow!("Missing filename!"))?.to_str().ok_or(anyhow!("Missing filename"))?;
-            if let Some(captures) = filename_template.unwrap().captures(filename) {                
-                
+            let filename = path
+                .as_ref()
+                .file_name()
+                .ok_or(anyhow!("Missing filename!"))?
+                .to_str()
+                .ok_or(anyhow!("Missing filename"))?;
+            if let Some(captures) = filename_template.unwrap().captures(filename) {
                 // Title
                 if title.is_none() {
                     if let Some(m) = captures.name("title") {
@@ -456,7 +643,11 @@ impl AudioFileInfoImpl for AudioFileInfo {
         }
 
         // Get tagging status
-        let tagged = match tag.get_raw("1T_TAGGEDDATE").map(|t| t.first().map(String::from)).flatten() {
+        let tagged = match tag
+            .get_raw("1T_TAGGEDDATE")
+            .map(|t| t.first().map(String::from))
+            .flatten()
+        {
             Some(val) => {
                 if val.ends_with("_AT") {
                     FileTaggedStatus::AutoTagger
@@ -465,7 +656,7 @@ impl AudioFileInfoImpl for AudioFileInfo {
                 } else {
                     FileTaggedStatus::Tagged
                 }
-            },
+            }
             None => FileTaggedStatus::Untagged,
         };
 
@@ -474,9 +665,10 @@ impl AudioFileInfoImpl for AudioFileInfo {
             title = title.map(|t| re.replace_all(&t, "").to_string());
         }
 
-
         // Track number
-        let track_number = tag.get_field(Field::TrackNumber).unwrap_or(vec![String::new()])[0].parse().ok();
+        let track_number = tag.get_field(Field::TrackNumber).unwrap_or(vec![String::new()])[0]
+            .parse()
+            .ok();
         Ok(AudioFileInfo {
             format: tag_wrap.format(),
             title,
@@ -486,7 +678,7 @@ impl AudioFileInfoImpl for AudioFileInfo {
             duration: None,
             track_number,
             tagged,
-            tags: tag.all_tags()
+            tags: tag.all_tags(),
         })
     }
 
@@ -507,7 +699,7 @@ impl AudioFileInfoImpl for AudioFileInfo {
         let mut template = template.to_string();
         for c in reserved.chars() {
             template = template.replace(c, &format!("\\{}", c));
-        };
+        }
         // Replace variables
         template = template
             .replace("%title%", "(?P<title>.+?)")
@@ -533,7 +725,12 @@ impl AudioFileInfoImpl for AudioFileInfo {
         info!("Recognizing on Shazam: {:?}", path.as_ref());
         match Shazam::recognize_from_file(&path) {
             Ok((shazam_track, duration)) => {
-                info!("Recognized on Shazam: {:?}: {} - {}", path.as_ref(), shazam_track.title, shazam_track.subtitle);
+                info!(
+                    "Recognized on Shazam: {:?}: {} - {}",
+                    path.as_ref(),
+                    shazam_track.title,
+                    shazam_track.subtitle
+                );
                 let artists = AudioFileInfo::parse_artist_tag(vec![&shazam_track.subtitle]);
                 let dur = Duration::from_millis(duration as u64);
 
@@ -550,27 +747,36 @@ impl AudioFileInfoImpl for AudioFileInfo {
                                     if let Ok(y) = item.text.trim().parse::<i16>() {
                                         release_year = Some(y);
                                     }
-                                },
+                                }
                                 _ => {}
                             }
                         }
                     }
                 }
 
-                let genres = shazam_track.genres
+                let genres = shazam_track
+                    .genres
                     .as_ref()
                     .and_then(|g| g.primary.as_ref())
                     .map(|g| vec![g.clone()])
                     .unwrap_or_default();
                 let art = shazam_track.images.as_ref().and_then(|i| {
-                    if !i.coverarthq.is_empty() { Some(i.coverarthq.clone()) }
-                    else if !i.coverart.is_empty() { Some(i.coverart.clone()) }
-                    else { None }
+                    if !i.coverarthq.is_empty() {
+                        Some(i.coverarthq.clone())
+                    } else if !i.coverart.is_empty() {
+                        Some(i.coverart.clone())
+                    } else {
+                        None
+                    }
                 });
                 let thumbnail = shazam_track.images.as_ref().and_then(|i| {
-                    if !i.coverart.is_empty() { Some(i.coverart.clone()) }
-                    else if !i.coverarthq.is_empty() { Some(i.coverarthq.clone()) }
-                    else { None }
+                    if !i.coverart.is_empty() {
+                        Some(i.coverart.clone())
+                    } else if !i.coverarthq.is_empty() {
+                        Some(i.coverarthq.clone())
+                    } else {
+                        None
+                    }
                 });
 
                 let preview_url = shazam_track.preview_url();
@@ -579,28 +785,34 @@ impl AudioFileInfoImpl for AudioFileInfo {
                     custom.insert("preview_url".to_string(), preview);
                 }
 
-                let track_match = TrackMatch::new(1.0, Track {
-                    platform: "shazam".to_string(),
-                    title: shazam_track.title.clone(),
-                    artists: artists.clone(),
-                    album,
-                    genres,
-                    art,
-                    thumbnail,
-                    url: shazam_track.url,
-                    label,
-                    track_id: Some(shazam_track.key),
-                    duration: dur.into(),
-                    isrc: shazam_track.isrc.clone(),
-                    release_year,
-                    custom,
-                    ..Default::default()
-                });
+                let track_match = TrackMatch::new(
+                    1.0,
+                    Track {
+                        platform: "shazam".to_string(),
+                        title: shazam_track.title.clone(),
+                        artists: artists.clone(),
+                        album,
+                        genres,
+                        art,
+                        thumbnail,
+                        url: shazam_track.url,
+                        label,
+                        track_id: Some(shazam_track.key),
+                        duration: dur.into(),
+                        isrc: shazam_track.isrc.clone(),
+                        release_year,
+                        custom,
+                        ..Default::default()
+                    },
+                );
 
                 let info = AudioFileInfo {
                     title: Some(shazam_track.title),
                     artists,
-                    format: AudioFileFormat::from_extension(&path.as_ref().extension().unwrap_or_default().to_string_lossy()).unwrap(),
+                    format: AudioFileFormat::from_extension(
+                        &path.as_ref().extension().unwrap_or_default().to_string_lossy(),
+                    )
+                    .unwrap(),
                     path: path.as_ref().to_owned(),
                     isrc: shazam_track.isrc,
                     duration: Some(dur.into()),
@@ -609,7 +821,7 @@ impl AudioFileInfoImpl for AudioFileInfo {
                     tags: Default::default(),
                 };
                 Ok((info, track_match))
-            },
+            }
             // Mark as failed
             Err(e) => {
                 warn!("Shazam failed: {}", e);
@@ -634,14 +846,12 @@ impl AudioFileInfoImpl for AudioFileInfo {
         } else {
             // No subfolders
             match std::fs::read_dir(path) {
-                Ok(readdir) => {
-                    readdir
-                        .into_iter()
-                        .filter_map(|e| e.ok())
-                        .filter(|p| waxlab_tag::is_supported_audio_path(&p.path()))
-                        .map(|e| e.path())
-                        .collect()
-                },
+                Ok(readdir) => readdir
+                    .into_iter()
+                    .filter_map(|e| e.ok())
+                    .filter(|p| waxlab_tag::is_supported_audio_path(&p.path()))
+                    .map(|e| e.path())
+                    .collect(),
                 Err(e) => {
                     warn!("Failed loading folder: {e}");
                     vec![]
@@ -650,17 +860,25 @@ impl AudioFileInfoImpl for AudioFileInfo {
         }
     }
 
-    fn load_files_iter(path: impl AsRef<Path>, subfolders: bool, filename_template: Option<Regex>, title_regex: Option<Regex>) -> impl Iterator<Item = Result<AudioFileInfo, Error>> {
+    fn load_files_iter(
+        path: impl AsRef<Path>,
+        subfolders: bool,
+        filename_template: Option<Regex>,
+        title_regex: Option<Regex>,
+    ) -> impl Iterator<Item = Result<AudioFileInfo, Error>> {
         let files = Self::get_file_list(path, subfolders);
-        files.into_iter().map(move |f| Self::load_file(&f, filename_template.clone(), title_regex.clone()))
+        files
+            .into_iter()
+            .map(move |f| Self::load_file(&f, filename_template.clone(), title_regex.clone()))
     }
 }
-
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub enum TaggingState {
-    Ok, Error, Skipped
+    Ok,
+    Error,
+    Skipped,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -672,7 +890,7 @@ pub struct TaggingStatus {
     pub accuracy: Option<f64>,
     pub used_shazam: bool,
     pub release_id: Option<String>,
-    pub reason: Option<MatchReason>
+    pub reason: Option<MatchReason>,
 }
 
 // Wrap for sending into UI
@@ -685,20 +903,30 @@ pub struct TaggingStatusWrap {
 }
 impl TaggingStatusWrap {
     // pi = platform index, pl = platforms length, p = processed, total = total tracks in this platform
-    pub fn wrap(platform: &str, status: &TaggingStatus, pi: usize, pl: usize, p: i64, total: usize) -> TaggingStatusWrap {
+    pub fn wrap(
+        platform: &str,
+        status: &TaggingStatus,
+        pi: usize,
+        pl: usize,
+        p: i64,
+        total: usize,
+    ) -> TaggingStatusWrap {
         TaggingStatusWrap {
             platform: platform.to_string(),
             status: status.to_owned(),
-            progress: (pi as f64 / pl as f64) + ((p as f64 / total as f64) / pl as f64)
+            progress: (pi as f64 / pl as f64) + ((p as f64 / total as f64) / pl as f64),
         }
     }
 }
 
 pub struct Tagger {}
 impl Tagger {
-
     // Returtns progress receiver, and file count
-    pub fn tag_files(cfg: &TaggerConfig, mut files: Vec<PathBuf>, finished: Arc<Mutex<Option<TaggerFinishedData>>>) -> Receiver<TaggingStatusWrap> {
+    pub fn tag_files(
+        cfg: &TaggerConfig,
+        mut files: Vec<PathBuf>,
+        finished: Arc<Mutex<Option<TaggerFinishedData>>>,
+    ) -> Receiver<TaggingStatusWrap> {
         let stop = STOP_TAGGING.begin();
 
         // Shuffle so album tag is more "efficient"
@@ -706,7 +934,7 @@ impl Tagger {
             let mut rng = rand::rng();
             files.shuffle(&mut rng);
         }
-        
+
         // let original_files = files.clone();
         let mut succesful_files = vec![];
         let mut failed_files = vec![];
@@ -766,10 +994,21 @@ impl Tagger {
                         Err(crossbeam_channel::RecvTimeoutError::Timeout) => continue,
                         Err(crossbeam_channel::RecvTimeoutError::Disconnected) => break,
                     };
-                    info!("[{platform}] State: {:?}, Accuracy: {:?}, Path: {:?}", status.status, status.accuracy, status.path);
+                    info!(
+                        "[{platform}] State: {:?}, Accuracy: {:?}, Path: {:?}",
+                        status.status, status.accuracy, status.path
+                    );
                     processed += 1;
                     // Send to UI
-                    tx.send(TaggingStatusWrap::wrap(&platform_info.name, &status, platform_index, config.platforms.len(), processed, total)).ok();
+                    tx.send(TaggingStatusWrap::wrap(
+                        &platform_info.name,
+                        &status,
+                        platform_index,
+                        config.platforms.len(),
+                        processed,
+                        total,
+                    ))
+                    .ok();
 
                     if status.status == TaggingState::Ok {
                         // Save good files
@@ -791,7 +1030,6 @@ impl Tagger {
                     if status.status == TaggingState::Error && !succesful_files.contains(&status.path) {
                         failed_files.push(status.path.to_owned());
                     }
-
                 }
             }
 
@@ -827,20 +1065,23 @@ impl Tagger {
                 Ok((failed, success)) => {
                     info!("Written failed songs to: {}, successful to: {}", failed, success);
                     *finished.lock().unwrap() = Some(TaggerFinishedData {
-                        failed_file: failed, success_file: success
+                        failed_file: failed,
+                        success_file: success,
                     });
-                },
-                Err(e) => warn!("Failed writing failed songs to file! {}", e)
+                }
+                Err(e) => warn!("Failed writing failed songs to file! {}", e),
             };
-            
-
         });
-        
+
         rx
     }
 
     /// Write playlists & execute command
-    fn write_results(successful_paths: Vec<PathBuf>, failed_paths: Vec<PathBuf>, config: &TaggerConfig) -> Result<(String, String), Error> {
+    fn write_results(
+        successful_paths: Vec<PathBuf>,
+        failed_paths: Vec<PathBuf>,
+        config: &TaggerConfig,
+    ) -> Result<(String, String), Error> {
         let time = timestamp!();
         let folder = Settings::get_runs_folder()?;
         waxlab_shared::cleanup_old_files(&folder, waxlab_shared::LOG_RETENTION_DAYS);
@@ -848,12 +1089,13 @@ impl Tagger {
         let success_file = folder.join(format!("success-{}.m3u", time));
         {
             let mut file = File::create(&failed_file)?;
-            file.write_all(failed_paths
-                .iter()
-                .filter_map(|f| dunce::canonicalize(f).ok().map(|p| p.to_string_lossy().to_string()))
-                .collect::<Vec<_>>()
-                .join("\r\n")
-                .as_bytes()
+            file.write_all(
+                failed_paths
+                    .iter()
+                    .filter_map(|f| dunce::canonicalize(f).ok().map(|p| p.to_string_lossy().to_string()))
+                    .collect::<Vec<_>>()
+                    .join("\r\n")
+                    .as_bytes(),
             )?;
         }
         {
@@ -864,9 +1106,12 @@ impl Tagger {
                 .collect();
             file.write_all(files.join("\r\n").as_bytes())?;
         }
-        
+
         // Run command
-        let (failed_file, success_file) = (failed_file.to_str().unwrap().to_string(), success_file.to_str().unwrap().to_string());
+        let (failed_file, success_file) = (
+            failed_file.to_str().unwrap().to_string(),
+            success_file.to_str().unwrap().to_string(),
+        );
         if let Some(command) = &config.post_command {
             if !command.trim().is_empty() {
                 let command = command
@@ -882,7 +1127,6 @@ impl Tagger {
         }
 
         Ok((failed_file, success_file))
-
     }
 
     /// Load track, shazam, prepare output
@@ -892,7 +1136,10 @@ impl Tagger {
     }
 
     /// Load track, shazam (preserving Shazam TrackMatch if recognized), prepare output
-    pub fn load_track_with_shazam(path: impl AsRef<Path>, config: &TaggerConfig) -> (Option<AudioFileInfo>, Option<TrackMatch>, TaggingStatus) {
+    pub fn load_track_with_shazam(
+        path: impl AsRef<Path>,
+        config: &TaggerConfig,
+    ) -> (Option<AudioFileInfo>, Option<TrackMatch>, TaggingStatus) {
         // Output
         let mut out = TaggingStatus {
             status: TaggingState::Error,
@@ -901,7 +1148,7 @@ impl Tagger {
             message: None,
             used_shazam: false,
             release_id: None,
-            reason: None
+            reason: None,
         };
 
         // Filename template
@@ -923,9 +1170,12 @@ impl Tagger {
                     out.used_shazam = true;
                     shazam_match = Some(m);
                     i
-                },
+                }
                 Err(shazam_err) => {
-                    warn!("Shazam failed ({shazam_err}), falling back to file tags/filename: {:?}", path.as_ref());
+                    warn!(
+                        "Shazam failed ({shazam_err}), falling back to file tags/filename: {:?}",
+                        path.as_ref()
+                    );
                     match AudioFileInfo::load_file(&path, template, title_regex) {
                         Ok(info) => info,
                         Err(_) => {
@@ -947,7 +1197,7 @@ impl Tagger {
                                 out.used_shazam = true;
                                 shazam_match = Some(m);
                                 info
-                            },
+                            }
                             // Mark as failed
                             Err(e) => {
                                 out.status = TaggingState::Skipped;
@@ -982,14 +1232,21 @@ impl Tagger {
     }
 
     /// Tag single track
-    pub fn tag_track<T>(path: impl AsRef<Path>, tagger: &mut Box<T>, config: &TaggerConfig) -> TaggingStatus 
-    where T: AutotaggerSource + ?Sized
+    pub fn tag_track<T>(path: impl AsRef<Path>, tagger: &mut Box<T>, config: &TaggerConfig) -> TaggingStatus
+    where
+        T: AutotaggerSource + ?Sized,
     {
         Self::tag_track_for_platform(path, tagger, config, false)
     }
 
-    fn tag_track_for_platform<T>(path: impl AsRef<Path>, tagger: &mut Box<T>, config: &TaggerConfig, is_shazam_platform: bool) -> TaggingStatus
-    where T: AutotaggerSource + ?Sized
+    fn tag_track_for_platform<T>(
+        path: impl AsRef<Path>,
+        tagger: &mut Box<T>,
+        config: &TaggerConfig,
+        is_shazam_platform: bool,
+    ) -> TaggingStatus
+    where
+        T: AutotaggerSource + ?Sized,
     {
         info!("Tagging: {:?}", path.as_ref());
         // Load track (for the Shazam platform itself, allow untagged files directly without double-Shazaming)
@@ -1003,7 +1260,12 @@ impl Tagger {
                 reason: None,
                 used_shazam: false,
             };
-            let ext = path.as_ref().extension().unwrap_or_default().to_string_lossy().to_string();
+            let ext = path
+                .as_ref()
+                .extension()
+                .unwrap_or_default()
+                .to_string_lossy()
+                .to_string();
             match AudioFileInfo::load_file(&path, None, None) {
                 Ok(i) => {
                     if config.skip_tagged && i.tagged.at() {
@@ -1013,7 +1275,7 @@ impl Tagger {
                     } else {
                         (Some(i), None, st)
                     }
-                },
+                }
                 Err(_) => match AudioFileFormat::from_extension(&ext) {
                     Some(format) => {
                         let i = AudioFileInfo {
@@ -1028,13 +1290,13 @@ impl Tagger {
                             tags: Default::default(),
                         };
                         (Some(i), None, st)
-                    },
+                    }
                     None => {
                         st.status = TaggingState::Skipped;
                         st.message = Some("Unsupported audio format".to_string());
                         (None, None, st)
                     }
-                }
+                },
             }
         } else {
             Self::load_track_with_shazam(&path, config)
@@ -1043,7 +1305,7 @@ impl Tagger {
             Some(info) => info,
             None => return out,
         };
-       
+
         // Match track
         let result = tagger.match_track(&info, &config);
         let mut tracks = match result {
@@ -1058,11 +1320,15 @@ impl Tagger {
                 } else {
                     o
                 }
-            },
+            }
             // Failed matching track
             Err(e) => {
                 if let Some(sm) = shazam_match {
-                    warn!("Platform match failed ({}), falling back to Shazam metadata: {:?}", e, path.as_ref());
+                    warn!(
+                        "Platform match failed ({}), falling back to Shazam metadata: {:?}",
+                        e,
+                        path.as_ref()
+                    );
                     vec![sm]
                 } else {
                     error!("Matching error: {} ({:?})", e, path.as_ref());
@@ -1080,7 +1346,7 @@ impl Tagger {
             out.used_shazam = true;
         } else {
             match tagger.extend_track(&mut track.track, config) {
-                Ok(_) => {},
+                Ok(_) => {}
                 Err(e) => warn!("Failed extending track: {e}"),
             }
         }
@@ -1088,11 +1354,15 @@ impl Tagger {
         // Save
         out.release_id = track.track.release_id.clone();
         out.reason = Some(track.reason);
-        match track.track.merge_styles(&config.styles_options).write_to_file(&info.path, &config) {
+        match track
+            .track
+            .merge_styles(&config.styles_options)
+            .write_to_file(&info.path, &config)
+        {
             Ok(_) => {
                 out.accuracy = Some(track.accuracy);
                 out.status = TaggingState::Ok;
-            },
+            }
             Err(e) => {
                 error!("Failed writing tags to file: {e}");
                 out.message = Some(format!("Failed writing tags to file: {}", e));
@@ -1103,7 +1373,13 @@ impl Tagger {
     }
 
     // Tag all files with threads specified in config
-    pub fn tag_batch(files: &Vec<PathBuf>, tagger: &mut Box<dyn AutotaggerSourceBuilder + Send + Sync>, config: &TaggerConfig, threads: u16, stop: &waxlab_tag::StopToken) -> Option<Receiver<TaggingStatus>> {
+    pub fn tag_batch(
+        files: &Vec<PathBuf>,
+        tagger: &mut Box<dyn AutotaggerSourceBuilder + Send + Sync>,
+        config: &TaggerConfig,
+        threads: u16,
+        stop: &waxlab_tag::StopToken,
+    ) -> Option<Receiver<TaggingStatus>> {
         info!("Starting tagging: {} files, {} threads!", files.len(), threads);
         let (tx, rx) = unbounded();
         let (file_tx, file_rx): (Sender<PathBuf>, Receiver<PathBuf>) = unbounded();
@@ -1177,17 +1453,15 @@ impl Tagger {
                                     for status in statuses {
                                         tx.send(status).ok();
                                     }
-                                },
+                                }
                                 Err(e) => error!("Album tagging failed: {e}, path: {}", path.display()),
                             }
                         }
-
                     });
-                },
-                Err(e) => error!("Failed to get source for album tagging, album tagging will be disabled! {e}")
+                }
+                Err(e) => error!("Failed to get source for album tagging, album tagging will be disabled! {e}"),
             }
         }
- 
 
         if ok_sources == 0 {
             error!("All AT sources failed to create!");
@@ -1201,7 +1475,12 @@ impl Tagger {
     }
 
     /// Tag an album by ID
-    pub fn tag_album(path: impl AsRef<Path>, release_id: &str, source: &mut Box<dyn AutotaggerSource>, config: &TaggerConfig) -> Result<Vec<TaggingStatus>, Error> {
+    pub fn tag_album(
+        path: impl AsRef<Path>,
+        release_id: &str,
+        source: &mut Box<dyn AutotaggerSource>,
+        config: &TaggerConfig,
+    ) -> Result<Vec<TaggingStatus>, Error> {
         info!("Album tagging release: {release_id} in {}", path.as_ref().display());
 
         // Change strictness since we're working in context of album, and just care about most likely match
@@ -1213,15 +1492,20 @@ impl Tagger {
         config.force_shazam = false;
 
         // Get album
-        let album = source.get_album(&release_id, &config)?.ok_or(anyhow!("Album with id: {release_id} not found"))?;
+        let album = source
+            .get_album(&release_id, &config)?
+            .ok_or(anyhow!("Album with id: {release_id} not found"))?;
         if album.tracks.is_empty() {
-            return Err(anyhow!("Album {release_id} has no tracks!"))
+            return Err(anyhow!("Album {release_id} has no tracks!"));
         }
 
         let mut statuses = vec![];
 
         // Load files
-        let files = std::fs::read_dir(&path)?.filter_map(|e| e.ok()).map(|f| f.path()).collect::<Vec<_>>();
+        let files = std::fs::read_dir(&path)?
+            .filter_map(|e| e.ok())
+            .map(|f| f.path())
+            .collect::<Vec<_>>();
         for file in files {
             let (info, mut status) = Self::load_track(&file, &config);
             let info = match info {
@@ -1236,9 +1520,13 @@ impl Tagger {
             let mut tracks = MatchingUtils::match_track(&info, &album.tracks, &config, false);
             MatchingUtils::sort_tracks(&mut tracks, &config);
             let track = tracks.remove(0);
-            
+
             // TODO: Extend track if needed (?)
-            if let Err(e) = track.track.merge_styles(&config.styles_options).write_to_file(&info.path, &config) {
+            if let Err(e) = track
+                .track
+                .merge_styles(&config.styles_options)
+                .write_to_file(&info.path, &config)
+            {
                 status.status = TaggingState::Error;
                 error!("Album tag writing tags failed: {e} ({})", file.display());
             } else {
@@ -1279,14 +1567,14 @@ impl Tagger {
 /// For keeping track of per-album tagging
 struct AlbumTagContext {
     /// path: stats
-    folders: HashMap<PathBuf, AlbumTagFolderStats>
+    folders: HashMap<PathBuf, AlbumTagFolderStats>,
 }
 
 impl AlbumTagContext {
     /// Create new instance
     pub fn new() -> AlbumTagContext {
         AlbumTagContext {
-            folders: Default::default()
+            folders: Default::default(),
         }
     }
 
@@ -1321,14 +1609,14 @@ impl AlbumTagContext {
             Some(v) => {
                 *v = *v + 1;
                 *v
-            },
+            }
             None => {
                 stats.albums.insert(release_id.to_string(), 1);
                 1
             }
         };
 
-        // Should be considered as 
+        // Should be considered as
         if (count as f32 / stats.files as f32) >= config.album_tagging_ratio {
             stats.marked = true;
             return Some((path.to_owned(), release_id.to_owned()));
@@ -1345,7 +1633,6 @@ impl AlbumTagContext {
         }
         false
     }
-
 }
 
 #[derive(Debug, Clone, Default)]
@@ -1365,15 +1652,13 @@ impl AlbumTagFolderStats {
     }
 }
 
-
 /// When AT finishes this will contain some extra data
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct TaggerFinishedData {
     pub failed_file: String,
-    pub success_file: String
+    pub success_file: String,
 }
-
 
 /// Result of starting manual tagging mode
 pub struct ManualTagResult {
@@ -1388,26 +1673,30 @@ pub struct ManualTagResult {
 /// Return: ManualTagResult with resolved track info, shazam flag, and receiver for every platform
 pub fn manual_tagger(path: impl AsRef<Path>, config: &TaggerConfig) -> Result<ManualTagResult, Error> {
     // Get filename template
-    let filename_template = config.filename_template.as_ref().map(|template| {
-        match AudioFileInfo::parse_template(template) {
+    let filename_template = config
+        .filename_template
+        .as_ref()
+        .map(|template| match AudioFileInfo::parse_template(template) {
             Some(template) => Some(template),
             None => {
                 warn!("Failed parsing filename template");
                 None
-            },
-        }
-    }).flatten();
+            }
+        })
+        .flatten();
 
     // Title regex
-    let title_regex = config.title_regex.as_ref().map(|re| {
-        match Regex::new(re) {
+    let title_regex = config
+        .title_regex
+        .as_ref()
+        .map(|re| match Regex::new(re) {
             Ok(r) => Some(r),
             Err(e) => {
                 warn!("Failed parsing title regex: \"{re}\": {e}");
                 None
-            },
-        }
-    }).flatten();
+            }
+        })
+        .flatten();
 
     // Load file (using Shazam when forced or as fallback when tags are missing; always fallback to file tags if Shazam fails)
     let mut used_shazam = false;
@@ -1419,9 +1708,12 @@ pub fn manual_tagger(path: impl AsRef<Path>, config: &TaggerConfig) -> Result<Ma
                 used_shazam = true;
                 shazam_match = Some(m);
                 info
-            },
+            }
             Err(e) => {
-                warn!("Manual Tag Shazam failed ({e}), falling back to file tags/filename: {:?}", path.as_ref());
+                warn!(
+                    "Manual Tag Shazam failed ({e}), falling back to file tags/filename: {:?}",
+                    path.as_ref()
+                );
                 shazam_error = Some(e.to_string());
                 AudioFileInfo::load_file(&path, filename_template, title_regex)?
             }
@@ -1436,7 +1728,7 @@ pub fn manual_tagger(path: impl AsRef<Path>, config: &TaggerConfig) -> Result<Ma
                             used_shazam = true;
                             shazam_match = Some(m);
                             info
-                        },
+                        }
                         Err(se) => {
                             return Err(anyhow!("File tags missing ({e}) and Shazam failed ({se})"));
                         }
@@ -1458,7 +1750,7 @@ pub fn manual_tagger(path: impl AsRef<Path>, config: &TaggerConfig) -> Result<Ma
             None => {
                 warn!("Invalid platform: {platform}");
                 continue;
-            },
+            }
         };
 
         // Get platform
@@ -1478,7 +1770,10 @@ pub fn manual_tagger(path: impl AsRef<Path>, config: &TaggerConfig) -> Result<Ma
         let platform = platform.to_string();
         platforms.push(std::thread::spawn(move || {
             // Match
-            let r = s.match_track(&info, &config).map(|mut m| { m.dedup(); m });
+            let r = s.match_track(&info, &config).map(|mut m| {
+                m.dedup();
+                m
+            });
             tx.send((platform, r)).ok();
         }));
     }
@@ -1493,11 +1788,15 @@ pub fn manual_tagger(path: impl AsRef<Path>, config: &TaggerConfig) -> Result<Ma
 }
 
 /// Apply manual tag results
-pub fn manual_tagger_apply(mut matches: Vec<TrackMatch>, path: impl AsRef<Path>, config: &TaggerConfig) -> Result<(), Error> {
+pub fn manual_tagger_apply(
+    mut matches: Vec<TrackMatch>,
+    path: impl AsRef<Path>,
+    config: &TaggerConfig,
+) -> Result<(), Error> {
     if matches.is_empty() {
-        return Ok(())
+        return Ok(());
     }
-    
+
     // Extend each match
     for m in matches.iter_mut() {
         // Shazam matches already contain all available metadata
@@ -1511,19 +1810,22 @@ pub fn manual_tagger_apply(mut matches: Vec<TrackMatch>, path: impl AsRef<Path>,
             None => {
                 warn!("Invalid platform: {}", m.track.platform);
                 continue;
-            },
+            }
         };
         let mut s = match p.get_source(config) {
             Ok(s) => s,
             Err(e) => {
-                error!("Failed creating platform source for platform: {}. {e}", m.track.platform);
+                error!(
+                    "Failed creating platform source for platform: {}. {e}",
+                    m.track.platform
+                );
                 continue;
             }
         };
         // Extend
         debug!("Extending track on: {}", m.track.platform);
         match s.extend_track(&mut m.track, config) {
-            Ok(_) => {},
+            Ok(_) => {}
             Err(e) => warn!("Failed extending track using: {}. {e}", m.track.platform),
         }
     }
@@ -1535,6 +1837,8 @@ pub fn manual_tagger_apply(mut matches: Vec<TrackMatch>, path: impl AsRef<Path>,
     }
 
     // Save
-    track.merge_styles(&config.styles_options).write_to_file(&path, &config)?;
+    track
+        .merge_styles(&config.styles_options)
+        .write_to_file(&path, &config)?;
     Ok(())
 }

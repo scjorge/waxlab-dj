@@ -1,18 +1,21 @@
-use std::collections::HashMap;
 use anyhow::Error;
-use std::sync::{Mutex, Arc};
-use std::time::{SystemTime, UNIX_EPOCH, Duration};
 use reqwest::blocking::{Client, ClientBuilder};
 use reqwest::header::{HeaderMap, HeaderValue};
-use serde::{Serialize, Deserialize};
 use serde::de::DeserializeOwned;
+use serde::{Deserialize, Serialize};
 use serde_json::Value;
-use waxlab_tagger::{AutotaggerSource, AudioFileInfo, TaggerConfig, Track, Lyrics, LyricsLine, LyricsLinePart, AutotaggerSourceBuilder, PlatformInfo, PlatformCustomOptions, supported_tags, TrackMatch};
+use std::collections::HashMap;
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use waxlab_tagger::{
+    supported_tags, AudioFileInfo, AutotaggerSource, AutotaggerSourceBuilder, Lyrics, LyricsLine, LyricsLinePart,
+    PlatformCustomOptions, PlatformInfo, TaggerConfig, Track, TrackMatch,
+};
 
 #[derive(Debug, Clone)]
 pub struct Musixmatch {
     client: Client,
-    token: Arc<Mutex<Option<String>>>
+    token: Arc<Mutex<Option<String>>>,
 }
 
 impl Musixmatch {
@@ -21,7 +24,7 @@ impl Musixmatch {
         let mut header_map = HeaderMap::new();
         header_map.insert("authority", HeaderValue::from_static("apic-desktop.musixmatch.com"));
         header_map.insert("cookie", HeaderValue::from_static("AWSELBCORS=0; AWSELB=0"));
-        Musixmatch { 
+        Musixmatch {
             client: ClientBuilder::new()
                 .default_headers(header_map)
                 .user_agent("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/86.0.4240.183 Safari/537.36")
@@ -41,7 +44,10 @@ impl Musixmatch {
             std::thread::sleep(Duration::from_secs(10));
             return self.fetch_token();
         }
-        let token = t["message"]["body"]["user_token"].as_str().ok_or(anyhow!("Couldn't fetch the token"))?.to_string();
+        let token = t["message"]["body"]["user_token"]
+            .as_str()
+            .ok_or(anyhow!("Couldn't fetch the token"))?
+            .to_string();
         *self.token.lock().unwrap() = Some(token);
         Ok(())
     }
@@ -62,10 +68,16 @@ impl Musixmatch {
             query.push(("usertoken", token));
         }
         // Timestamp
-        let t = SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_millis().to_string();
+        let t = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap()
+            .as_millis()
+            .to_string();
         query.push(("t", t.as_str()));
         // Make request
-        let o = self.client.get(&format!("https://apic-desktop.musixmatch.com/ws/1.1/{action}"))
+        let o = self
+            .client
+            .get(&format!("https://apic-desktop.musixmatch.com/ws/1.1/{action}"))
             .query(&query)
             .send()?
             .json()?;
@@ -73,16 +85,23 @@ impl Musixmatch {
     }
 
     /// Fetch the lyrics
-    pub fn fetch_lyrics(&self, title: &str, artist: &str, retry_count: u32) -> Result<MusixmatchMacroCallsBody<MusixmatchBody>, Error> {
-        let r: MusixmatchResponse<MusixmatchMacroCallsBody<MusixmatchBody>> = 
-            self.get("macro.subtitles.get", &[
+    pub fn fetch_lyrics(
+        &self,
+        title: &str,
+        artist: &str,
+        retry_count: u32,
+    ) -> Result<MusixmatchMacroCallsBody<MusixmatchBody>, Error> {
+        let r: MusixmatchResponse<MusixmatchMacroCallsBody<MusixmatchBody>> = self.get(
+            "macro.subtitles.get",
+            &[
                 ("format", "json"),
                 ("namespace", "lyrics_richsynced"),
                 ("optional_calls", "track.richsync"),
                 ("subtitle_format", "lrc"),
                 ("q_artist", artist),
                 ("q_track", title),
-            ])?;
+            ],
+        )?;
 
         // Captcha, retry
         if r.message.header.status_code == 401 {
@@ -121,7 +140,7 @@ impl AutotaggerSource for Musixmatch {
                 let rs = richsync.parse_richsync()?;
                 track.lyrics = Some(Lyrics {
                     paragraphs: vec![rs.into_iter().map(|l| l.into()).collect()],
-                    language: richsync.richssync_language.to_owned()
+                    language: richsync.richssync_language.to_owned(),
                 });
                 return Ok(vec![TrackMatch::new(1.0, track)]);
             }
@@ -134,7 +153,7 @@ impl AutotaggerSource for Musixmatch {
                     let lines = subtitle.subtitle.parse_subtitle()?;
                     track.lyrics = Some(Lyrics {
                         paragraphs: vec![lines.into_iter().map(|l| l.into()).collect()],
-                        language: subtitle.subtitle.subtitle_language.to_owned()
+                        language: subtitle.subtitle.subtitle_language.to_owned(),
                     });
                     return Ok(vec![TrackMatch::new(1.0, track)]);
                 }
@@ -148,12 +167,23 @@ impl AutotaggerSource for Musixmatch {
                 if lyrics.lyrics_body.trim().is_empty() || lyrics.lyrics_body.trim().to_lowercase() == "instrumental" {
                     return Ok(vec![TrackMatch::new(1.0, track)]);
                 }
-                
-                track.lyrics = Some(Lyrics { 
-                    paragraphs: lyrics.lyrics_body.split("\n\n").map(|l| l.split("\n").map(|l| LyricsLine {
-                        text: l.to_string(), start: None, end: None, parts: vec![]
-                    }).collect::<Vec<_>>()).collect::<Vec<_>>(),
-                    language: lyrics.lyrics_language.to_owned()
+
+                track.lyrics = Some(Lyrics {
+                    paragraphs: lyrics
+                        .lyrics_body
+                        .split("\n\n")
+                        .map(|l| {
+                            l.split("\n")
+                                .map(|l| LyricsLine {
+                                    text: l.to_string(),
+                                    start: None,
+                                    end: None,
+                                    parts: vec![],
+                                })
+                                .collect::<Vec<_>>()
+                        })
+                        .collect::<Vec<_>>(),
+                    language: lyrics.lyrics_language.to_owned(),
                 });
                 return Ok(vec![TrackMatch::new(1.0, track)]);
             }
@@ -167,29 +197,27 @@ impl AutotaggerSource for Musixmatch {
     fn extend_track(&mut self, _track: &mut Track, _config: &TaggerConfig) -> Result<(), Error> {
         Ok(())
     }
-
-    
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct MusixmatchResponse<B> {
-    pub message: MusixmatchHeader<B>
+    pub message: MusixmatchHeader<B>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct MusixmatchHeader<B> {
     pub header: MusixmatchHeaderInner,
-    pub body: Option<B>
+    pub body: Option<B>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct MusixmatchHeaderInner {
-    pub status_code: i32
+    pub status_code: i32,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct MusixmatchMacroCallsBody<B> {
-    pub macro_calls: HashMap<String, MusixmatchResponse<B>>
+    pub macro_calls: HashMap<String, MusixmatchResponse<B>>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -198,7 +226,7 @@ pub enum MusixmatchBody {
     Lyrics { lyrics: MusixmatchLyrics },
     SubtitleList { subtitle_list: Vec<MusixmatchSubtitleWrap> },
     Richsync { richsync: MusixmatchRichsync },
-    Other(Value)
+    Other(Value),
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -211,7 +239,7 @@ pub struct MusixmatchLyrics {
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct MusixmatchSubtitleWrap {
-    pub subtitle: MusixmatchSubtitle
+    pub subtitle: MusixmatchSubtitle,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -220,7 +248,7 @@ pub struct MusixmatchSubtitle {
     pub subtitle_body: String,
     pub subtitle_length: u32,
     pub subtitle_language: String,
-    pub subtitle_language_description: String
+    pub subtitle_language_description: String,
 }
 
 impl MusixmatchSubtitle {
@@ -234,7 +262,7 @@ impl MusixmatchSubtitle {
             let ts = Lyrics::parse_lrc_timestamp(&line[1..9])?;
             output.push(SubtitleLine {
                 timestamp: ts,
-                line: line[11..].to_string()
+                line: line[11..].to_string(),
             });
         }
         Ok(output)
@@ -247,7 +275,7 @@ pub struct MusixmatchRichsync {
     pub richsync_body: String,
     pub richsync_length: u32,
     pub richssync_language: String,
-    pub richsync_language_description: String
+    pub richsync_language_description: String,
 }
 
 impl MusixmatchRichsync {
@@ -266,7 +294,7 @@ pub struct RichsyncLine {
     /// Full line text
     pub x: String,
     /// Per word sync data
-    pub l: Vec<RichsyncWord>
+    pub l: Vec<RichsyncWord>,
 }
 
 impl Into<LyricsLine> for RichsyncLine {
@@ -275,11 +303,15 @@ impl Into<LyricsLine> for RichsyncLine {
             start: Some(Duration::from_secs_f32(self.ts).into()),
             end: Some(Duration::from_secs_f32(self.ts).into()),
             text: self.x,
-            parts: self.l.into_iter().map(|p| LyricsLinePart {
-                text: p.c,
-                start: Some(Duration::from_secs_f32(self.ts + p.o).into()),
-                end: None,
-            }).collect()
+            parts: self
+                .l
+                .into_iter()
+                .map(|p| LyricsLinePart {
+                    text: p.c,
+                    start: Some(Duration::from_secs_f32(self.ts + p.o).into()),
+                    end: None,
+                })
+                .collect(),
         }
     }
 }
@@ -289,32 +321,35 @@ pub struct RichsyncWord {
     /// Word text
     pub c: String,
     /// Offset seconds
-    pub o: f32
+    pub o: f32,
 }
 
 #[derive(Debug, Clone)]
 pub struct SubtitleLine {
     pub timestamp: Duration,
-    pub line: String
+    pub line: String,
 }
 
 impl Into<LyricsLine> for SubtitleLine {
     fn into(self) -> LyricsLine {
-        LyricsLine { text: self.line, start: Some(self.timestamp.into()), end: None, parts: vec![] }
+        LyricsLine {
+            text: self.line,
+            start: Some(self.timestamp.into()),
+            end: None,
+            parts: vec![],
+        }
     }
 }
 
 /// 1T source builder
 #[derive(Debug, Clone)]
 pub struct MusixmatchBuilder {
-    mxm: Musixmatch
+    mxm: Musixmatch,
 }
 
 impl AutotaggerSourceBuilder for MusixmatchBuilder {
     fn new() -> Self {
-        MusixmatchBuilder {
-            mxm: Musixmatch::new()
-        }
+        MusixmatchBuilder { mxm: Musixmatch::new() }
     }
 
     fn get_source(&mut self, _config: &TaggerConfig) -> Result<Box<dyn AutotaggerSource>, Error> {
@@ -331,8 +366,7 @@ impl AutotaggerSourceBuilder for MusixmatchBuilder {
             max_threads: 1,
             custom_options: PlatformCustomOptions::new(),
             supported_tags: supported_tags!(SyncedLyrics, UnsyncedLyrics),
-            requires_auth: false
+            requires_auth: false,
         }
     }
 }
-

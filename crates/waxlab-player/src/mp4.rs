@@ -1,18 +1,18 @@
 use anyhow::Error;
-use mp4parse::{SampleEntry, CodecType};
+use mp4parse::{CodecType, SampleEntry};
 use rodio::decoder::Mp4Type;
-use std::io::BufReader;
+use rodio::{Decoder, Source};
 use std::fs::File;
-use std::path::{PathBuf, Path};
-use rodio::{Source, Decoder};
+use std::io::BufReader;
+use std::path::{Path, PathBuf};
 
-use crate::AudioSource;
 use crate::alac::ALACSource;
+use crate::AudioSource;
 
 pub struct MP4Source {
     path: PathBuf,
     duration: u128,
-    alac: bool
+    alac: bool,
 }
 
 impl MP4Source {
@@ -20,10 +20,18 @@ impl MP4Source {
         let file = File::open(&path)?;
         let mp4 = mp4parse::read_mp4(&mut BufReader::new(file))?;
         let track = mp4.tracks.first().ok_or(anyhow!("No MP4 tracks"))?;
-        let duration = track.duration.ok_or(anyhow!("Missing duration"))?.0 as f32 / track.timescale.ok_or(anyhow!("Missing timescale"))?.0 as f32;
+        let duration = track.duration.ok_or(anyhow!("Missing duration"))?.0 as f32
+            / track.timescale.ok_or(anyhow!("Missing timescale"))?.0 as f32;
         // Check if alac
         let mut alac = false;
-        if let SampleEntry::Audio(entry) = track.stsd.as_ref().ok_or(anyhow!("Missing stsd"))?.descriptions.first().ok_or(anyhow!("Missing first stsd"))? {
+        if let SampleEntry::Audio(entry) = track
+            .stsd
+            .as_ref()
+            .ok_or(anyhow!("Missing stsd"))?
+            .descriptions
+            .first()
+            .ok_or(anyhow!("Missing first stsd"))?
+        {
             alac = entry.codec_type == CodecType::ALAC
         }
 
@@ -32,7 +40,7 @@ impl MP4Source {
         Ok(MP4Source {
             path: path.as_ref().to_owned(),
             duration: (duration * 1000.0) as u128,
-            alac
+            alac,
         })
     }
 }
@@ -48,10 +56,9 @@ impl AudioSource for MP4Source {
             let alac = ALACSource::new(&self.path)?;
             return Ok(Box::new(alac));
         }
-        
-        // Symphonia 
+
+        // Symphonia
         let decoder = Decoder::new_mp4(BufReader::new(File::open(&self.path)?), Mp4Type::M4a)?;
         return Ok(Box::new(decoder));
-        
     }
 }

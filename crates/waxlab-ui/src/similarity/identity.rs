@@ -1,9 +1,9 @@
+use anyhow::Error;
+use sha2::{Digest, Sha256};
 use std::fs::File;
 use std::io::{BufReader, Read, Seek, SeekFrom};
 use std::path::Path;
 use std::time::UNIX_EPOCH;
-use anyhow::Error;
-use sha2::{Digest, Sha256};
 use waxlab_tag::{Field, Tag};
 
 #[derive(Debug, Clone, Default)]

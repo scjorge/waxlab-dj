@@ -1,21 +1,25 @@
 use anyhow::Error;
-use std::path::PathBuf;
-use std::collections::HashMap;
-use std::fs::read_dir;
-use std::path::Path;
-use std::io::Cursor;
-use walkdir::WalkDir;
 use image::{ImageFormat, ImageReader};
 use serde::{Deserialize, Serialize};
+use std::collections::HashMap;
+use std::fs::read_dir;
+use std::io::Cursor;
+use std::path::Path;
+use std::path::PathBuf;
+use walkdir::WalkDir;
+use waxlab_playlist::{get_files_from_playlist_file, UIPlaylist};
 use waxlab_tag::{AudioFileFormat, Field, Tag, TagImpl, TagSeparators};
-use waxlab_playlist::{UIPlaylist, get_files_from_playlist_file};
 
 pub struct QuickTag {}
 
 impl QuickTag {
     /// Collect audio file paths from folder or playlist without reading tags yet.
     /// When `max_files` is Some(n), stops walking immediately once `n` files are found.
-    pub fn collect_folder_files(path: impl AsRef<Path>, recursive: bool, max_files: Option<usize>) -> Result<Vec<PathBuf>, Error> {
+    pub fn collect_folder_files(
+        path: impl AsRef<Path>,
+        recursive: bool,
+        max_files: Option<usize>,
+    ) -> Result<Vec<PathBuf>, Error> {
         if !path.as_ref().is_dir() {
             let mut list = get_files_from_playlist_file(path)?;
             if let Some(max) = max_files {
@@ -44,7 +48,9 @@ impl QuickTag {
             }
         } else {
             for entry in read_dir(path)? {
-                let Ok(entry) = entry else { continue; };
+                let Ok(entry) = entry else {
+                    continue;
+                };
                 if entry.path().is_dir() {
                     continue;
                 }
@@ -63,8 +69,18 @@ impl QuickTag {
     }
 
     /// Load all files from folder
-    pub fn load_files_path(path: impl AsRef<Path>, recursive: bool, separators: &TagSeparators, skip: usize, limit: usize) -> Result<QuickTagData, Error> {
-        let max_files = if skip == 0 && limit < usize::MAX { Some(limit) } else { None };
+    pub fn load_files_path(
+        path: impl AsRef<Path>,
+        recursive: bool,
+        separators: &TagSeparators,
+        skip: usize,
+        limit: usize,
+    ) -> Result<QuickTagData, Error> {
+        let max_files = if skip == 0 && limit < usize::MAX {
+            Some(limit)
+        } else {
+            None
+        };
         let files = Self::collect_folder_files(path, recursive, max_files)?;
         let files = files.into_iter().skip(skip).take(limit).collect();
         QuickTag::load_files(files, separators)
@@ -85,7 +101,11 @@ impl QuickTag {
         Self::load_files_inner(files, separators, false)
     }
 
-    fn load_files_inner(files: Vec<PathBuf>, separators: &TagSeparators, run_relink: bool) -> Result<QuickTagData, Error> {
+    fn load_files_inner(
+        files: Vec<PathBuf>,
+        separators: &TagSeparators,
+        run_relink: bool,
+    ) -> Result<QuickTagData, Error> {
         let mut out: Vec<Option<QuickTagFile>> = Vec::with_capacity(files.len());
         let mut misses: Vec<(usize, PathBuf, String, i64, u64)> = Vec::new();
 
@@ -141,18 +161,15 @@ impl QuickTag {
 
             std::thread::scope(|s| {
                 for _ in 0..workers {
-                    s.spawn(|| {
-                        loop {
-                            let i = next_idx.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-                            if i >= misses.len() {
-                                break;
-                            }
-                            let (orig_idx, ref p, ref p_str, mtime, size) = misses[i];
-                            let res = QuickTagFile::from_path(p, separators)
-                                .map_err(|e| e.to_string());
-                            if let Ok(mut guard) = parsed_slots.lock() {
-                                guard.push((orig_idx, res, p_str.clone(), mtime, size));
-                            }
+                    s.spawn(|| loop {
+                        let i = next_idx.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                        if i >= misses.len() {
+                            break;
+                        }
+                        let (orig_idx, ref p, ref p_str, mtime, size) = misses[i];
+                        let res = QuickTagFile::from_path(p, separators).map_err(|e| e.to_string());
+                        if let Ok(mut guard) = parsed_slots.lock() {
+                            guard.push((orig_idx, res, p_str.clone(), mtime, size));
                         }
                     });
                 }
@@ -203,25 +220,27 @@ impl QuickTag {
             failed,
         })
     }
-
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
 pub struct QuickTagData {
     pub files: Vec<QuickTagFile>,
-    pub failed: Vec<QuickTagFailed>
+    pub failed: Vec<QuickTagFailed>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct QuickTagFailed {
     pub path: PathBuf,
-    pub error: String
+    pub error: String,
 }
 
 impl QuickTagFailed {
     /// Create new instance
     pub fn new(path: impl AsRef<Path>, error: impl Into<String>) -> QuickTagFailed {
-        QuickTagFailed { path: path.as_ref().into(), error: error.into() }
+        QuickTagFailed {
+            path: path.as_ref().into(),
+            error: error.into(),
+        }
     }
 }
 
@@ -269,16 +288,25 @@ impl QuickTagFile {
         }
 
         // Filter null bytes
-        let all_tags = all_tags.into_iter().map(|(k, v)| (k, v.into_iter().map(|v| v.replace("\0", "")).collect::<Vec<_>>())).collect();
+        let all_tags = all_tags
+            .into_iter()
+            .map(|(k, v)| (k, v.into_iter().map(|v| v.replace("\0", "")).collect::<Vec<_>>()))
+            .collect();
         let props = waxlab_tag::read_audio_properties(path.as_ref());
 
         Ok(QuickTagFile {
             path: path.as_ref().to_owned(),
             format: tag_wrap.format(),
             // Show files with missing title / artist as well, title falls back to filename
-            title: tag.get_field(Field::Title)
+            title: tag
+                .get_field(Field::Title)
                 .and_then(|t| t.into_iter().find(|t| !t.trim().is_empty()))
-                .unwrap_or_else(|| path.as_ref().file_stem().map(|s| s.to_string_lossy().to_string()).unwrap_or_default()),
+                .unwrap_or_else(|| {
+                    path.as_ref()
+                        .file_stem()
+                        .map(|s| s.to_string_lossy().to_string())
+                        .unwrap_or_default()
+                }),
             artists: tag.get_field(Field::Artist).unwrap_or(vec![]),
             genres: tag.get_field(Field::Genre).unwrap_or(vec![]),
             rating: tag.get_rating().unwrap_or(0),
@@ -303,7 +331,8 @@ impl QuickTagFile {
     /// First non empty value of the field, falling back to other (non standard) tag names
     /// (eg. ID3 `TXXX:BPM` / `TXXX:INITIALKEY` written by some DJ apps)
     fn first_value(value: Option<Vec<String>>, fallback: &[&str], tag: &dyn TagImpl) -> Option<String> {
-        value.into_iter()
+        value
+            .into_iter()
             .chain(fallback.iter().map(|t| tag.get_raw(t)).flatten())
             .flatten()
             .map(|v| v.replace("\0", "").trim().to_string())
@@ -317,7 +346,9 @@ impl QuickTagFile {
         let tag = tag_wrap.tag();
         let pictures = tag.get_art();
         let picture = pictures.first().ok_or(anyhow!("Missing album art!"))?;
-        let img = ImageReader::new(Cursor::new(&picture.data)).with_guessed_format()?.decode()?;
+        let img = ImageReader::new(Cursor::new(&picture.data))
+            .with_guessed_format()?
+            .decode()?;
         // Downscale and save
         let scaled = img.thumbnail_exact(50, 50);
         let mut out = vec![];

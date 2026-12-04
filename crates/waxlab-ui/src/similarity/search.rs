@@ -1,15 +1,14 @@
+use anyhow::{anyhow, Error};
+use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::fs;
 use std::path::Path;
 use std::sync::{Mutex, OnceLock};
-use anyhow::{anyhow, Error};
-use serde::{Deserialize, Serialize};
 
 use super::db::{with_db, AudioAnalysisRecord, SimilarityDb, TrackRecord};
 use super::embedding::load_embedding;
 use super::{
-    EFFNET_DIM, EFFNET_MODEL_NAME, EFFNET_MODEL_VERSION, EMBEDDING_DIM, SPECTRAL_MODEL_NAME,
-    SPECTRAL_MODEL_VERSION,
+    EFFNET_DIM, EFFNET_MODEL_NAME, EFFNET_MODEL_VERSION, EMBEDDING_DIM, SPECTRAL_MODEL_NAME, SPECTRAL_MODEL_VERSION,
 };
 
 pub(crate) type VectorMap = HashMap<String, Vec<f32>>;
@@ -30,9 +29,7 @@ pub(crate) fn try_load_idx_into(model_name: &str, model_version: &str, expected_
     let Ok(base_dir) = SimilarityDb::base_dir() else {
         return;
     };
-    let idx_path = base_dir
-        .join("index")
-        .join(format!("{model_name}_{model_version}.idx"));
+    let idx_path = base_dir.join("index").join(format!("{model_name}_{model_version}.idx"));
     let Ok(bytes) = fs::read(&idx_path) else {
         return;
     };
@@ -155,7 +152,11 @@ pub struct SimilarityStats {
 pub(crate) fn sonic_baseline(map: &VectorMap) -> f32 {
     static CACHE: Mutex<Option<HashMap<(usize, usize), f32>>> = Mutex::new(None);
     let key = (map as *const VectorMap as usize, map.len());
-    if let Some(b) = CACHE.lock().ok().and_then(|c| c.as_ref().and_then(|m| m.get(&key).copied())) {
+    if let Some(b) = CACHE
+        .lock()
+        .ok()
+        .and_then(|c| c.as_ref().and_then(|m| m.get(&key).copied()))
+    {
         return b;
     }
     // Too few tracks to estimate: fall back to raw cosine
@@ -238,12 +239,24 @@ pub(crate) fn parse_camelot(key: &str) -> Option<(i32, char)> {
     let mut chars = k.chars().peekable();
     let note = chars.next()?.to_ascii_uppercase();
     let mut pc: i32 = match note {
-        'C' => 0, 'D' => 2, 'E' => 4, 'F' => 5, 'G' => 7, 'A' => 9, 'B' => 11,
+        'C' => 0,
+        'D' => 2,
+        'E' => 4,
+        'F' => 5,
+        'G' => 7,
+        'A' => 9,
+        'B' => 11,
         _ => return None,
     };
     match chars.peek() {
-        Some('#') | Some('♯') => { pc += 1; chars.next(); },
-        Some('b') | Some('♭') => { pc -= 1; chars.next(); },
+        Some('#') | Some('♯') => {
+            pc += 1;
+            chars.next();
+        }
+        Some('b') | Some('♭') => {
+            pc -= 1;
+            chars.next();
+        }
         _ => {}
     }
     let pc = pc.rem_euclid(12) as usize;
@@ -271,11 +284,28 @@ mod key_tests {
     #[test]
     fn notations() {
         for (k, exp) in [
-            ("8A", (8, 'A')), ("08a", (8, 'A')), ("12B", (12, 'B')),
-            ("1m", (8, 'A')), ("1d", (8, 'B')), ("6m", (1, 'A')), ("12m", (7, 'A')), ("2d", (9, 'B')),
-            ("Am", (8, 'A')), ("A minor", (8, 'A')), ("Amin", (8, 'A')), ("G#m", (1, 'A')), ("Abm", (1, 'A')),
-            ("Bbm", (3, 'A')), ("E♭m", (2, 'A')), ("C", (8, 'B')), ("Cmaj", (8, 'B')), ("F# major", (2, 'B')),
-            ("B", (1, 'B')), ("Em", (9, 'A')), ("Cm", (5, 'A')), ("Db", (3, 'B')),
+            ("8A", (8, 'A')),
+            ("08a", (8, 'A')),
+            ("12B", (12, 'B')),
+            ("1m", (8, 'A')),
+            ("1d", (8, 'B')),
+            ("6m", (1, 'A')),
+            ("12m", (7, 'A')),
+            ("2d", (9, 'B')),
+            ("Am", (8, 'A')),
+            ("A minor", (8, 'A')),
+            ("Amin", (8, 'A')),
+            ("G#m", (1, 'A')),
+            ("Abm", (1, 'A')),
+            ("Bbm", (3, 'A')),
+            ("E♭m", (2, 'A')),
+            ("C", (8, 'B')),
+            ("Cmaj", (8, 'B')),
+            ("F# major", (2, 'B')),
+            ("B", (1, 'B')),
+            ("Em", (9, 'A')),
+            ("Cm", (5, 'A')),
+            ("Db", (3, 'B')),
         ] {
             assert_eq!(parse_camelot(k), Some(exp), "{k}");
         }
@@ -368,12 +398,8 @@ fn compute_sonic_and_dj_pct(
         (Some(ea), Some(eb)) => (1.0 - (ea - eb).abs() * 1.4).clamp(0.0, 1.0),
         _ => 0.6,
     };
-    let dj_pct = ((sim * 0.52)
-        + (bpm_score * 0.22)
-        + (key_score * 0.18)
-        + (energy_score * 0.08))
-        .clamp(0.0, 1.0)
-        * 100.0;
+    let dj_pct =
+        ((sim * 0.52) + (bpm_score * 0.22) + (key_score * 0.18) + (energy_score * 0.08)).clamp(0.0, 1.0) * 100.0;
     (sonic_pct, dj_pct)
 }
 
@@ -547,11 +573,7 @@ pub fn find_similar(query: SimilarityQuery) -> Result<SimilarityResponse, Error>
 
     drop(cache_guard);
 
-    scored.sort_by(|a, b| {
-        b.score
-            .partial_cmp(&a.score)
-            .unwrap_or(std::cmp::Ordering::Equal)
-    });
+    scored.sort_by(|a, b| b.score.partial_cmp(&a.score).unwrap_or(std::cmp::Ordering::Equal));
     scored.truncate(query.limit.max(1).min(200));
 
     // Only stat() files for the final Top-N results instead of 40,000+ candidates
@@ -629,7 +651,14 @@ pub fn score_tracks(query: TrackScoreQuery) -> Result<TrackScoresResponse, Error
             model_version,
             embedding_dim,
             candidates,
-        } => (source_track, source_emb_path, model_name, model_version, embedding_dim, candidates),
+        } => (
+            source_track,
+            source_emb_path,
+            model_name,
+            model_version,
+            embedding_dim,
+            candidates,
+        ),
     };
 
     if candidates.is_empty() {
@@ -678,14 +707,8 @@ pub fn score_tracks(query: TrackScoreQuery) -> Result<TrackScoresResponse, Error
         let raw_cos = cosine_dot(&source_vec, cand_vec);
         let bpm_info = bpm_proximity(source_track.bpm, tr.bpm);
         let key_compat = camelot_compatibility(source_track.key.as_deref(), tr.key.as_deref());
-        let (sonic_pct, dj_pct) = compute_sonic_and_dj_pct(
-            raw_cos,
-            baseline,
-            bpm_info,
-            key_compat,
-            source_track.energy,
-            tr.energy,
-        );
+        let (sonic_pct, dj_pct) =
+            compute_sonic_and_dj_pct(raw_cos, baseline, bpm_info, key_compat, source_track.energy, tr.energy);
         scores.insert(
             tr.track_id,
             TrackScoreEntry {
@@ -707,18 +730,11 @@ pub fn score_tracks(query: TrackScoreQuery) -> Result<TrackScoresResponse, Error
 
 pub fn get_stats() -> Result<SimilarityStats, Error> {
     with_db(|db| {
-        let (total_tracks, total_files, effnet_count) =
-            db.count_stats(EFFNET_MODEL_NAME, EFFNET_MODEL_VERSION);
-        let (_, _, spectral_count) =
-            db.count_stats(SPECTRAL_MODEL_NAME, SPECTRAL_MODEL_VERSION);
+        let (total_tracks, total_files, effnet_count) = db.count_stats(EFFNET_MODEL_NAME, EFFNET_MODEL_VERSION);
+        let (_, _, spectral_count) = db.count_stats(SPECTRAL_MODEL_NAME, SPECTRAL_MODEL_VERSION);
 
         let (model_name, model_version, embedding_dim, analyzed_embeddings) = if effnet_count > 0 {
-            (
-                EFFNET_MODEL_NAME,
-                EFFNET_MODEL_VERSION,
-                EFFNET_DIM,
-                effnet_count,
-            )
+            (EFFNET_MODEL_NAME, EFFNET_MODEL_VERSION, EFFNET_DIM, effnet_count)
         } else {
             (
                 SPECTRAL_MODEL_NAME,

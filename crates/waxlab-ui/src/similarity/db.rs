@@ -1,11 +1,11 @@
+use anyhow::{anyhow, Error};
+use rusqlite::{params, Connection, OptionalExtension};
+use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, OnceLock};
 use std::time::{SystemTime, UNIX_EPOCH};
-use anyhow::{anyhow, Error};
-use rusqlite::{params, Connection, OptionalExtension};
-use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 use waxlab_shared::Settings;
 
@@ -286,9 +286,18 @@ impl SimilarityDb {
         // Stat of the file when its tags were last read into `tracks`. Kept apart from
         // file_size/mtime_sec (used by the analyzer to skip unchanged audio). -1 = never read
         // with the full reader, so the next library scan refreshes it once.
-        let _ = conn.execute("ALTER TABLE audio_files ADD COLUMN meta_size INTEGER NOT NULL DEFAULT -1", []);
-        let _ = conn.execute("ALTER TABLE audio_files ADD COLUMN meta_mtime INTEGER NOT NULL DEFAULT -1", []);
-        let _ = conn.execute("CREATE INDEX IF NOT EXISTS idx_playlist_items_track ON playlist_items(track_id)", []);
+        let _ = conn.execute(
+            "ALTER TABLE audio_files ADD COLUMN meta_size INTEGER NOT NULL DEFAULT -1",
+            [],
+        );
+        let _ = conn.execute(
+            "ALTER TABLE audio_files ADD COLUMN meta_mtime INTEGER NOT NULL DEFAULT -1",
+            [],
+        );
+        let _ = conn.execute(
+            "CREATE INDEX IF NOT EXISTS idx_playlist_items_track ON playlist_items(track_id)",
+            [],
+        );
         // Data-format migrations. v1: genre reading now resolves ID3v1 indices ("(15)" -> "Rap"):
         // drop cached Tag-view rows so they are re-read (the library refreshes via meta_* on scan).
         let user_version: i64 = conn.query_row("PRAGMA user_version", [], |r| r.get(0)).unwrap_or(0);
@@ -329,7 +338,9 @@ impl SimilarityDb {
             }
         }
         for r in &detected_roots {
-            root_mounts.entry(r.root_id.clone()).or_insert_with(|| r.mount_path.clone());
+            root_mounts
+                .entry(r.root_id.clone())
+                .or_insert_with(|| r.mount_path.clone());
         }
 
         Ok(Self {
@@ -438,9 +449,7 @@ impl SimilarityDb {
 
     /// Store embedding paths relative to `base_dir` (`similarity/`) using `/` separators for portability.
     fn to_stored_embedding_path(&self, embedding_path: &Path) -> String {
-        let rel = embedding_path
-            .strip_prefix(&self.base_dir)
-            .unwrap_or(embedding_path);
+        let rel = embedding_path.strip_prefix(&self.base_dir).unwrap_or(embedding_path);
         rel.to_string_lossy().replace('\\', "/")
     }
 
@@ -514,7 +523,11 @@ impl SimilarityDb {
     /// False when the track's energy still has to be (re)computed
     pub fn track_has_energy(&self, track_id: &str) -> bool {
         self.conn
-            .query_row("SELECT energy IS NOT NULL FROM tracks WHERE track_id = ?1", params![track_id], |r| r.get::<_, bool>(0))
+            .query_row(
+                "SELECT energy IS NOT NULL FROM tracks WHERE track_id = ?1",
+                params![track_id],
+                |r| r.get::<_, bool>(0),
+            )
             .unwrap_or(false)
     }
 
@@ -564,16 +577,8 @@ impl SimilarityDb {
         }
 
         let (root_id, rel_path) = self.decompose_and_register(path);
-        let filename = path
-            .file_name()
-            .and_then(|s| s.to_str())
-            .unwrap_or("")
-            .to_string();
-        let ext = path
-            .extension()
-            .and_then(|s| s.to_str())
-            .unwrap_or("")
-            .to_lowercase();
+        let filename = path.file_name().and_then(|s| s.to_str()).unwrap_or("").to_string();
+        let ext = path.extension().and_then(|s| s.to_str()).unwrap_or("").to_lowercase();
 
         let _ = self.conn.execute(
             "DELETE FROM audio_files WHERE root_id = ?1 AND rel_path = ?2 AND file_id != ?3",
@@ -586,7 +591,17 @@ impl SimilarityDb {
                  fast_hash = CASE WHEN ?7 != '' THEN ?7 ELSE fast_hash END,
                  availability_status = 'available', last_verified_at = ?8
              WHERE file_id = ?9",
-            params![root_id, rel_path, filename, ext, file_size as i64, mtime_sec, fast_hash, now_ts(), fid],
+            params![
+                root_id,
+                rel_path,
+                filename,
+                ext,
+                file_size as i64,
+                mtime_sec,
+                fast_hash,
+                now_ts(),
+                fid
+            ],
         );
 
         self.update_track_metadata(&track_id, meta, None);
@@ -610,16 +625,8 @@ impl SimilarityDb {
     ) -> Result<(String, bool), Error> {
         let now = now_ts();
         let (root_id, rel_path) = self.decompose_and_register(path);
-        let filename = path
-            .file_name()
-            .and_then(|s| s.to_str())
-            .unwrap_or("")
-            .to_string();
-        let ext = path
-            .extension()
-            .and_then(|s| s.to_str())
-            .unwrap_or("")
-            .to_lowercase();
+        let filename = path.file_name().and_then(|s| s.to_str()).unwrap_or("").to_string();
+        let ext = path.extension().and_then(|s| s.to_str()).unwrap_or("").to_lowercase();
 
         // 1. Exact decoded_audio_hash match
         let mut matched_track_id: Option<String> = if !decoded_audio_hash.is_empty() {
@@ -769,12 +776,7 @@ impl SimilarityDb {
         Ok((track_id, has_emb))
     }
 
-    pub fn update_track_metadata(
-        &mut self,
-        track_id: &str,
-        meta: &TrackMetadata,
-        energy: Option<f32>,
-    ) {
+    pub fn update_track_metadata(&mut self, track_id: &str, meta: &TrackMetadata, energy: Option<f32>) {
         let _ = self.conn.execute(
             "UPDATE tracks SET
                 artist = CASE WHEN ?1 != '' THEN ?1 ELSE artist END,
@@ -898,11 +900,7 @@ impl SimilarityDb {
             .ok()?;
         let mut rows: Vec<(String, String)> = stmt
             .query_map(params![track_id], |r| {
-                Ok((
-                    r.get::<_, String>(0)?,
-                    r.get::<_, String>(1)?,
-                    r.get::<_, String>(2)?,
-                ))
+                Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?, r.get::<_, String>(2)?))
             })
             .ok()?
             .flatten()
@@ -1024,7 +1022,10 @@ impl SimilarityDb {
         };
         let Ok(rows) = stmt.query_map(params![model_name, model_version], |r| {
             let raw_emb: String = r.get(1)?;
-            Ok((r.get::<_, String>(0)?, self.resolve_embedding_path(&raw_emb).to_string_lossy().to_string()))
+            Ok((
+                r.get::<_, String>(0)?,
+                self.resolve_embedding_path(&raw_emb).to_string_lossy().to_string(),
+            ))
         }) else {
             return Vec::new();
         };
@@ -1038,11 +1039,7 @@ impl SimilarityDb {
                 .conn
                 .prepare("SELECT file_id, root_id, rel_path FROM audio_files")?;
             let rows = stmt.query_map([], |r| {
-                Ok((
-                    r.get::<_, String>(0)?,
-                    r.get::<_, String>(1)?,
-                    r.get::<_, String>(2)?,
-                ))
+                Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?, r.get::<_, String>(2)?))
             })?;
             for (fid, rid, rel) in rows.flatten() {
                 let status = if matches!(self.resolve_file_path(&rid, &rel), Some(p) if p.exists()) {
@@ -1104,9 +1101,10 @@ impl SimilarityDb {
 
     pub fn list_effnet_styles_map(&self) -> HashMap<String, String> {
         let mut map = HashMap::new();
-        let Ok(mut stmt) = self.conn.prepare(
-            "SELECT track_id, effnet_styles_json FROM tracks WHERE effnet_styles_json != ''",
-        ) else {
+        let Ok(mut stmt) = self
+            .conn
+            .prepare("SELECT track_id, effnet_styles_json FROM tracks WHERE effnet_styles_json != ''")
+        else {
             return map;
         };
         if let Ok(rows) = stmt.query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?))) {
@@ -1192,18 +1190,16 @@ impl SimilarityDb {
         let (new_root, new_rel) = self.decompose_and_register(new_path);
         let (size, mtime) = super::identity::get_file_stat(new_path);
         let fast_hash = super::identity::compute_partial_fast_hash(new_path, size).unwrap_or_default();
-        let filename = new_path
-            .file_name()
-            .and_then(|s| s.to_str())
-            .unwrap_or("")
-            .to_string();
+        let filename = new_path.file_name().and_then(|s| s.to_str()).unwrap_or("").to_string();
         let ext = new_path
             .extension()
             .and_then(|s| s.to_str())
             .unwrap_or("")
             .to_lowercase();
 
-        let _ = self.conn.execute("DELETE FROM qt_cache WHERE path = ?1", params![&old_str]);
+        let _ = self
+            .conn
+            .execute("DELETE FROM qt_cache WHERE path = ?1", params![&old_str]);
         let _ = self.conn.execute(
             "DELETE FROM audio_files WHERE root_id = ?1 AND rel_path = ?2",
             params![&new_root, &new_rel],
@@ -1223,7 +1219,18 @@ impl SimilarityDb {
                      fast_hash = CASE WHEN ?7 != '' THEN ?7 ELSE fast_hash END,
                      availability_status = 'available', last_verified_at = ?8
                  WHERE root_id = ?9 AND rel_path = ?10",
-                params![new_root, new_rel, filename, ext, size as i64, mtime, fast_hash, now_ts(), old_root, old_rel],
+                params![
+                    new_root,
+                    new_rel,
+                    filename,
+                    ext,
+                    size as i64,
+                    mtime,
+                    fast_hash,
+                    now_ts(),
+                    old_root,
+                    old_rel
+                ],
             );
         }
     }
@@ -1231,17 +1238,26 @@ impl SimilarityDb {
     fn delete_track_if_orphan(&self, tid: &str) {
         let remaining: i64 = self
             .conn
-            .query_row("SELECT COUNT(*) FROM audio_files WHERE track_id = ?1", params![tid], |r| r.get(0))
+            .query_row(
+                "SELECT COUNT(*) FROM audio_files WHERE track_id = ?1",
+                params![tid],
+                |r| r.get(0),
+            )
             .unwrap_or(0);
         if remaining == 0 {
-            if let Ok(mut stmt) = self.conn.prepare("SELECT embedding_path FROM audio_analyses WHERE track_id = ?1") {
+            if let Ok(mut stmt) = self
+                .conn
+                .prepare("SELECT embedding_path FROM audio_analyses WHERE track_id = ?1")
+            {
                 if let Ok(rows) = stmt.query_map(params![tid], |r| r.get::<_, String>(0)) {
                     for emb_p in rows.flatten() {
                         let _ = fs::remove_file(self.resolve_embedding_path(&emb_p));
                     }
                 }
             }
-            let _ = self.conn.execute("DELETE FROM tracks WHERE track_id = ?1", params![tid]);
+            let _ = self
+                .conn
+                .execute("DELETE FROM tracks WHERE track_id = ?1", params![tid]);
         }
     }
 
@@ -1306,11 +1322,7 @@ impl SimilarityDb {
                     continue;
                 }
 
-                let fname = new_path
-                    .file_name()
-                    .and_then(|s| s.to_str())
-                    .unwrap_or("")
-                    .to_string();
+                let fname = new_path.file_name().and_then(|s| s.to_str()).unwrap_or("").to_string();
                 let ext = new_path
                     .extension()
                     .and_then(|s| s.to_str())
@@ -1374,7 +1386,9 @@ impl SimilarityDb {
     /// when edited via Quick Tag, Tag Editor, or Auto Tag.
     pub fn on_track_tags_updated(&mut self, path: &Path) {
         let p_str = path.to_string_lossy().to_string();
-        let _ = self.conn.execute("DELETE FROM qt_cache WHERE path = ?1", params![p_str]);
+        let _ = self
+            .conn
+            .execute("DELETE FROM qt_cache WHERE path = ?1", params![p_str]);
         let Some(tid) = self.find_track_id_by_path(path) else {
             return;
         };
@@ -1468,10 +1482,16 @@ impl SimilarityDb {
             if *dur <= 0.0 {
                 continue;
             }
-            if let Ok(mut stmt) = self.conn.prepare_cached("UPDATE audio_files SET duration_sec = ?1 WHERE file_id = ?2") {
+            if let Ok(mut stmt) = self
+                .conn
+                .prepare_cached("UPDATE audio_files SET duration_sec = ?1 WHERE file_id = ?2")
+            {
                 let _ = stmt.execute(params![*dur, fid]);
             }
-            if let Ok(mut stmt) = self.conn.prepare_cached("UPDATE tracks SET duration_sec = ?1 WHERE track_id = ?2") {
+            if let Ok(mut stmt) = self
+                .conn
+                .prepare_cached("UPDATE tracks SET duration_sec = ?1 WHERE track_id = ?2")
+            {
                 let _ = stmt.execute(params![*dur, tid]);
             }
         }
@@ -1482,7 +1502,11 @@ impl SimilarityDb {
 
     pub fn count_missing_files(&self) -> usize {
         self.conn
-            .query_row("SELECT COUNT(*) FROM audio_files WHERE availability_status = 'missing'", [], |r| r.get::<_, i64>(0))
+            .query_row(
+                "SELECT COUNT(*) FROM audio_files WHERE availability_status = 'missing'",
+                [],
+                |r| r.get::<_, i64>(0),
+            )
             .unwrap_or(0) as usize
     }
 
@@ -1490,9 +1514,9 @@ impl SimilarityDb {
     pub fn purge_missing_files(&mut self) -> Result<usize, Error> {
         let mut missing_rows: Vec<(String, String, Option<String>)> = Vec::new();
         {
-            let mut stmt = self
-                .conn
-                .prepare("SELECT file_id, track_id, root_id, rel_path FROM audio_files WHERE availability_status = 'missing'")?;
+            let mut stmt = self.conn.prepare(
+                "SELECT file_id, track_id, root_id, rel_path FROM audio_files WHERE availability_status = 'missing'",
+            )?;
             let rows = stmt.query_map([], |r| {
                 Ok((
                     r.get::<_, String>(0)?,
@@ -1513,7 +1537,9 @@ impl SimilarityDb {
             if let Some(p) = p_opt {
                 let _ = self.conn.execute("DELETE FROM qt_cache WHERE path = ?1", params![p]);
             }
-            let _ = self.conn.execute("DELETE FROM audio_files WHERE file_id = ?1", params![&fid]);
+            let _ = self
+                .conn
+                .execute("DELETE FROM audio_files WHERE file_id = ?1", params![&fid]);
             self.delete_track_if_orphan(&tid);
         }
 
@@ -1633,19 +1659,14 @@ impl SimilarityDb {
     }
 
     /// Bulk-fetch already-cached QuickTag JSONs matching a set of paths without touching disk.
-    pub fn qt_cache_list_by_paths(
-        &self,
-        wanted: &std::collections::HashSet<String>,
-    ) -> Vec<(String, String)> {
+    pub fn qt_cache_list_by_paths(&self, wanted: &std::collections::HashSet<String>) -> Vec<(String, String)> {
         if wanted.is_empty() {
             return Vec::new();
         }
         let Ok(mut stmt) = self.conn.prepare_cached("SELECT path, track_json FROM qt_cache") else {
             return Vec::new();
         };
-        let Ok(rows) = stmt.query_map([], |r| {
-            Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?))
-        }) else {
+        let Ok(rows) = stmt.query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?))) else {
             return Vec::new();
         };
         let mut out = Vec::new();
@@ -1710,12 +1731,8 @@ impl SimilarityDb {
             let old_prefix_len = old_prefix.chars().count() as i64;
 
             // 1. Update audio_files (exact + children if directory)
-            let mut audio_updates: Vec<(String, String, String, String)> = vec![(
-                old_root.clone(),
-                old_rel.clone(),
-                new_root.clone(),
-                new_rel.clone(),
-            )];
+            let mut audio_updates: Vec<(String, String, String, String)> =
+                vec![(old_root.clone(), old_rel.clone(), new_root.clone(), new_rel.clone())];
             if old_rel.is_empty() {
                 if let Ok(mut stmt) = tx.prepare_cached("SELECT rel_path FROM audio_files WHERE root_id = ?1") {
                     if let Ok(rows) = stmt.query_map(params![old_root], |r| r.get::<_, String>(0)) {
@@ -1737,7 +1754,9 @@ impl SimilarityDb {
                 if let Ok(mut stmt) = tx.prepare_cached(
                     "SELECT rel_path FROM audio_files WHERE root_id = ?1 AND substr(rel_path, 1, ?2) = ?3",
                 ) {
-                    if let Ok(rows) = stmt.query_map(params![old_root, rel_prefix_len, &rel_prefix], |r| r.get::<_, String>(0)) {
+                    if let Ok(rows) = stmt.query_map(params![old_root, rel_prefix_len, &rel_prefix], |r| {
+                        r.get::<_, String>(0)
+                    }) {
                         for child_rel in rows.flatten() {
                             if let Some(sub) = child_rel.strip_prefix(&rel_prefix) {
                                 let dst_rel = if new_rel.is_empty() {
@@ -1780,8 +1799,16 @@ impl SimilarityDb {
                             let dst_rel = if rel == *old_rel {
                                 new_rel.clone()
                             } else {
-                                let sub = if old_rel.is_empty() { rel.as_str() } else { &rel[old_rel.len() + 1..] };
-                                if new_rel.is_empty() { sub.to_string() } else { format!("{new_rel}/{sub}") }
+                                let sub = if old_rel.is_empty() {
+                                    rel.as_str()
+                                } else {
+                                    &rel[old_rel.len() + 1..]
+                                };
+                                if new_rel.is_empty() {
+                                    sub.to_string()
+                                } else {
+                                    format!("{new_rel}/{sub}")
+                                }
                             };
                             pl_updates.push((rel, dst_rel));
                         }
@@ -1861,7 +1888,8 @@ impl SimilarityDb {
             // 1. Clone audio_files rows pointing to the same track_id
             let rel_prefix = format!("{src_rel}/");
             let rel_prefix_len = rel_prefix.chars().count() as i64;
-            let mut audio_rows: Vec<(String, String, String, i64, i64, f64, String, String, String, String)> = Vec::new();
+            let mut audio_rows: Vec<(String, String, String, i64, i64, f64, String, String, String, String)> =
+                Vec::new();
             let query = if src_rel.is_empty() {
                 "SELECT rel_path, track_id, extension, file_size, mtime_sec, duration_sec, file_hash, fast_hash, decoded_audio_hash, acoustic_fingerprint
                  FROM audio_files WHERE root_id = ?1"
@@ -1871,7 +1899,18 @@ impl SimilarityDb {
             };
             if let Ok(mut stmt) = tx.prepare_cached(query) {
                 let mapper = |r: &rusqlite::Row| {
-                    Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?, r.get(5)?, r.get(6)?, r.get(7)?, r.get(8)?, r.get(9)?))
+                    Ok((
+                        r.get(0)?,
+                        r.get(1)?,
+                        r.get(2)?,
+                        r.get(3)?,
+                        r.get(4)?,
+                        r.get(5)?,
+                        r.get(6)?,
+                        r.get(7)?,
+                        r.get(8)?,
+                        r.get(9)?,
+                    ))
                 };
                 let rows_res = if src_rel.is_empty() {
                     stmt.query_map(params![src_root], mapper)
@@ -1886,13 +1925,25 @@ impl SimilarityDb {
                 let d_rel = if s_rel == *src_rel {
                     dst_rel.clone()
                 } else if src_rel.is_empty() {
-                    if dst_rel.is_empty() { s_rel.clone() } else { format!("{dst_rel}/{s_rel}") }
+                    if dst_rel.is_empty() {
+                        s_rel.clone()
+                    } else {
+                        format!("{dst_rel}/{s_rel}")
+                    }
                 } else if let Some(sub) = s_rel.strip_prefix(&rel_prefix) {
-                    if dst_rel.is_empty() { sub.to_string() } else { format!("{dst_rel}/{sub}") }
+                    if dst_rel.is_empty() {
+                        sub.to_string()
+                    } else {
+                        format!("{dst_rel}/{sub}")
+                    }
                 } else {
                     continue;
                 };
-                let fname = Path::new(&d_rel).file_name().and_then(|s| s.to_str()).unwrap_or("").to_string();
+                let fname = Path::new(&d_rel)
+                    .file_name()
+                    .and_then(|s| s.to_str())
+                    .unwrap_or("")
+                    .to_string();
                 let new_fid = Uuid::new_v4().to_string();
                 if let Ok(n) = tx.execute(
                     "INSERT INTO audio_files (file_id, track_id, root_id, rel_path, filename, extension, file_size, mtime_sec, duration_sec, file_hash, fast_hash, decoded_audio_hash, acoustic_fingerprint, availability_status, last_verified_at)
@@ -2102,11 +2153,7 @@ impl SimilarityDb {
 
     /// Manually relink a `library_roots` entry (e.g. cloned external HD with new UUID) to `new_mount_path`.
     pub fn relink_root(&mut self, root_id: &str, new_mount_path: &Path) -> usize {
-        let old_mount = self
-            .root_mounts
-            .get(root_id)
-            .cloned()
-            .unwrap_or_default();
+        let old_mount = self.root_mounts.get(root_id).cloned().unwrap_or_default();
         let new_mount_str = new_mount_path.to_string_lossy().to_string();
         let now = now_ts();
         let _ = self.conn.execute(
@@ -2124,11 +2171,7 @@ impl SimilarityDb {
             return Vec::new();
         };
         let Ok(rows) = stmt.query_map(params![limit as i64], |r| {
-            Ok((
-                r.get::<_, String>(0)?,
-                r.get::<_, String>(1)?,
-                r.get::<_, String>(2)?,
-            ))
+            Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?, r.get::<_, String>(2)?))
         }) else {
             return Vec::new();
         };
@@ -2192,12 +2235,8 @@ where
         let loaded = SimilarityDb::open_or_init()?;
         let _ = STORE.set(Mutex::new(loaded));
     }
-    let mutex = STORE
-        .get()
-        .ok_or_else(|| anyhow!("Similarity store unavailable"))?;
-    let mut guard = mutex
-        .lock()
-        .map_err(|_| anyhow!("Similarity store lock poisoned"))?;
+    let mutex = STORE.get().ok_or_else(|| anyhow!("Similarity store unavailable"))?;
+    let mut guard = mutex.lock().map_err(|_| anyhow!("Similarity store lock poisoned"))?;
     f(&mut guard)
 }
 
@@ -2328,11 +2367,21 @@ pub fn read_scanned_track(p: &Path) -> ScannedTrackInput {
                 .and_then(|v| v.into_iter().find(|s| !s.trim().is_empty()))
                 .map(|s| s.replace('\0', "").trim().to_string())
         };
-        if let Some(a) = first(Field::Artist) { out.artist = a; }
-        if let Some(tt) = first(Field::Title) { out.title = tt; }
-        if let Some(al) = first(Field::Album) { out.album = al; }
-        if let Some(g) = first(Field::Genre) { out.genre = g; }
-        out.bpm = first(Field::BPM).and_then(|b| b.parse::<f32>().ok()).filter(|b| *b > 0.0);
+        if let Some(a) = first(Field::Artist) {
+            out.artist = a;
+        }
+        if let Some(tt) = first(Field::Title) {
+            out.title = tt;
+        }
+        if let Some(al) = first(Field::Album) {
+            out.album = al;
+        }
+        if let Some(g) = first(Field::Genre) {
+            out.genre = g;
+        }
+        out.bpm = first(Field::BPM)
+            .and_then(|b| b.parse::<f32>().ok())
+            .filter(|b| *b > 0.0);
         out.key = first(Field::Key);
         out.year = t.get_date().map(|d| d.year);
         let (rating, mood, comments) = extract_extra_tags(*t);
@@ -2356,7 +2405,10 @@ impl SimilarityDb {
     /// files whose tags were changed outside the app.
     pub fn list_all_indexed_paths(&self) -> HashMap<String, (u64, i64)> {
         let mut existing = HashMap::new();
-        if let Ok(mut stmt) = self.conn.prepare("SELECT root_id, rel_path, filename, meta_size, meta_mtime FROM audio_files") {
+        if let Ok(mut stmt) = self
+            .conn
+            .prepare("SELECT root_id, rel_path, filename, meta_size, meta_mtime FROM audio_files")
+        {
             if let Ok(rows) = stmt.query_map([], |r| {
                 let root_id: String = r.get(0)?;
                 let rel_path: String = r.get(1)?;
@@ -2365,7 +2417,10 @@ impl SimilarityDb {
                 let mtime: i64 = r.get(4)?;
                 // -1 never matches a real stat -> forces one refresh
                 let size = if size < 0 { u64::MAX } else { size as u64 };
-                Ok((self.resolve_file_path_str(&root_id, &rel_path, &filename), (size, mtime)))
+                Ok((
+                    self.resolve_file_path_str(&root_id, &rel_path, &filename),
+                    (size, mtime),
+                ))
             }) {
                 for (p, st) in rows.flatten() {
                     existing.insert(p, st);
@@ -2400,15 +2455,31 @@ impl SimilarityDb {
         let now = now_ts();
         for item in items {
             let p_str = item.path.to_string_lossy().to_string();
-            let _ = self.conn.execute("DELETE FROM qt_cache WHERE path = ?1", params![p_str]);
-            let Some(tid) = self.find_track_id_by_path(&item.path) else { continue };
+            let _ = self
+                .conn
+                .execute("DELETE FROM qt_cache WHERE path = ?1", params![p_str]);
+            let Some(tid) = self.find_track_id_by_path(&item.path) else {
+                continue;
+            };
             let _ = self.conn.execute(
                 "UPDATE tracks SET artist = ?1, title = CASE WHEN ?2 != '' THEN ?2 ELSE title END,
                     album = ?3, genre = ?4, year = ?5, bpm = ?6, key_str = ?7,
                     mood = ?8, comments = ?9, rating = ?10, updated_at = ?11
                  WHERE track_id = ?12",
-                params![item.artist, item.title, item.album, item.genre, item.year, item.bpm, item.key,
-                        item.mood, item.comments, item.rating, now, tid],
+                params![
+                    item.artist,
+                    item.title,
+                    item.album,
+                    item.genre,
+                    item.year,
+                    item.bpm,
+                    item.key,
+                    item.mood,
+                    item.comments,
+                    item.rating,
+                    now,
+                    tid
+                ],
             );
             self.refresh_playlist_copies(&tid);
             let (root_id, rel_path) = self.decompose_readonly(&item.path);
@@ -2610,25 +2681,37 @@ impl SimilarityDb {
 
         let duplicate_hash_count = hash_counts.values().filter(|&&c| c > 1).map(|&c| c - 1).sum();
         let pct = |c: usize, denom: usize| -> f32 {
-            if denom == 0 { 0.0 } else { ((c as f32) * 1000.0 / (denom as f32)).round() / 10.0 }
+            if denom == 0 {
+                0.0
+            } else {
+                ((c as f32) * 1000.0 / (denom as f32)).round() / 10.0
+            }
         };
 
         let mut ext_vec: Vec<(String, usize)> = ext_counts.into_iter().collect();
         ext_vec.sort_by(|a, b| b.1.cmp(&a.1).then_with(|| a.0.cmp(&b.0)));
-        let formats = ext_vec.into_iter().take(6).map(|(label, count)| LibraryStatBucket {
-            label,
-            count,
-            percent: pct(count, total_tracks),
-        }).collect();
+        let formats = ext_vec
+            .into_iter()
+            .take(6)
+            .map(|(label, count)| LibraryStatBucket {
+                label,
+                count,
+                percent: pct(count, total_tracks),
+            })
+            .collect();
 
         let genre_total: usize = genre_counts.values().sum();
         let mut genre_vec: Vec<(String, usize)> = genre_counts.into_iter().collect();
         genre_vec.sort_by(|a, b| b.1.cmp(&a.1).then_with(|| a.0.cmp(&b.0)));
-        let mut genres: Vec<LibraryStatBucket> = genre_vec.iter().take(7).map(|(label, count)| LibraryStatBucket {
-            label: label.clone(),
-            count: *count,
-            percent: pct(*count, genre_total.max(1)),
-        }).collect();
+        let mut genres: Vec<LibraryStatBucket> = genre_vec
+            .iter()
+            .take(7)
+            .map(|(label, count)| LibraryStatBucket {
+                label: label.clone(),
+                count: *count,
+                percent: pct(*count, genre_total.max(1)),
+            })
+            .collect();
         if genre_vec.len() > 7 {
             let other_count: usize = genre_vec.iter().skip(7).map(|(_, c)| *c).sum();
             genres.push(LibraryStatBucket {
@@ -2639,21 +2722,49 @@ impl SimilarityDb {
         }
 
         let bpm_buckets = vec![
-            LibraryStatBucket { label: "< 100".to_string(), count: bpm_lt100, percent: pct(bpm_lt100, total_tracks) },
-            LibraryStatBucket { label: "100–117".to_string(), count: bpm_100_118, percent: pct(bpm_100_118, total_tracks) },
-            LibraryStatBucket { label: "118–125".to_string(), count: bpm_118_126, percent: pct(bpm_118_126, total_tracks) },
-            LibraryStatBucket { label: "126–135".to_string(), count: bpm_126_135, percent: pct(bpm_126_135, total_tracks) },
-            LibraryStatBucket { label: "> 135".to_string(), count: bpm_gt135, percent: pct(bpm_gt135, total_tracks) },
-            LibraryStatBucket { label: "Sem BPM".to_string(), count: bpm_none, percent: pct(bpm_none, total_tracks) },
+            LibraryStatBucket {
+                label: "< 100".to_string(),
+                count: bpm_lt100,
+                percent: pct(bpm_lt100, total_tracks),
+            },
+            LibraryStatBucket {
+                label: "100–117".to_string(),
+                count: bpm_100_118,
+                percent: pct(bpm_100_118, total_tracks),
+            },
+            LibraryStatBucket {
+                label: "118–125".to_string(),
+                count: bpm_118_126,
+                percent: pct(bpm_118_126, total_tracks),
+            },
+            LibraryStatBucket {
+                label: "126–135".to_string(),
+                count: bpm_126_135,
+                percent: pct(bpm_126_135, total_tracks),
+            },
+            LibraryStatBucket {
+                label: "> 135".to_string(),
+                count: bpm_gt135,
+                percent: pct(bpm_gt135, total_tracks),
+            },
+            LibraryStatBucket {
+                label: "Sem BPM".to_string(),
+                count: bpm_none,
+                percent: pct(bpm_none, total_tracks),
+            },
         ];
 
         let mut key_vec: Vec<(String, usize)> = key_counts.into_iter().collect();
         key_vec.sort_by(|a, b| b.1.cmp(&a.1).then_with(|| a.0.cmp(&b.0)));
-        let top_keys = key_vec.into_iter().take(6).map(|(label, count)| LibraryStatBucket {
-            label,
-            count,
-            percent: pct(count, total_tracks),
-        }).collect();
+        let top_keys = key_vec
+            .into_iter()
+            .take(6)
+            .map(|(label, count)| LibraryStatBucket {
+                label,
+                count,
+                percent: pct(count, total_tracks),
+            })
+            .collect();
 
         LibraryDashboardStats {
             total_tracks,
@@ -2690,7 +2801,12 @@ impl SimilarityDb {
             }
             let (root_id, rel_path) = self.decompose_and_register(&item.path);
             let filename = item.path.file_name().and_then(|s| s.to_str()).unwrap_or("").to_string();
-            let ext = item.path.extension().and_then(|s| s.to_str()).unwrap_or("").to_lowercase();
+            let ext = item
+                .path
+                .extension()
+                .and_then(|s| s.to_str())
+                .unwrap_or("")
+                .to_lowercase();
             let track_id = Uuid::new_v4().to_string();
             let file_id = Uuid::new_v4().to_string();
 
@@ -2713,12 +2829,7 @@ impl SimilarityDb {
         added
     }
 
-    pub fn list_library_tracks(
-        &self,
-        query: &str,
-        only_unanalyzed: bool,
-        limit: usize,
-    ) -> LibraryTracksResponse {
+    pub fn list_library_tracks(&self, query: &str, only_unanalyzed: bool, limit: usize) -> LibraryTracksResponse {
         let q_lower = query.trim().to_lowercase();
         let Ok(mut stmt) = self.conn.prepare(
             "SELECT t.track_id, af.root_id, af.rel_path, af.filename,
@@ -2766,7 +2877,11 @@ impl SimilarityDb {
                 available,
             })
         }) else {
-            return LibraryTracksResponse { tracks: Vec::new(), total_count: 0, analyzed_count: 0 };
+            return LibraryTracksResponse {
+                tracks: Vec::new(),
+                total_count: 0,
+                analyzed_count: 0,
+            };
         };
 
         let mut total_count = 0usize;
@@ -2787,7 +2902,11 @@ impl SimilarityDb {
             if !q_lower.is_empty() {
                 let hay = format!(
                     "{} {} {} {} {}",
-                    item.artist, item.title, item.genre, item.key.as_deref().unwrap_or(""), item.filename
+                    item.artist,
+                    item.title,
+                    item.genre,
+                    item.key.as_deref().unwrap_or(""),
+                    item.filename
                 )
                 .to_lowercase();
                 if !hay.contains(&q_lower) {
@@ -2864,11 +2983,7 @@ impl SimilarityDb {
         use std::collections::HashSet;
         use waxlab_tag::{Field, Tag};
 
-        let valid_roots: Vec<String> = roots
-            .iter()
-            .filter(|r| Path::new(r).is_dir())
-            .cloned()
-            .collect();
+        let valid_roots: Vec<String> = roots.iter().filter(|r| Path::new(r).is_dir()).cloned().collect();
         let total_folders = valid_roots.len();
 
         // Pre-load existing indexed paths in O(1) HashSet to avoid per-file SQL queries
@@ -2894,7 +3009,17 @@ impl SimilarityDb {
             while let Some(dir) = stack.pop() {
                 dirs_scanned += 1;
                 let dir_str = dir.to_string_lossy().to_string();
-                if !on_progress("scanning", root_str, &dir_str, fi + 1, total_folders, dirs_scanned, 0, files.len(), 0) {
+                if !on_progress(
+                    "scanning",
+                    root_str,
+                    &dir_str,
+                    fi + 1,
+                    total_folders,
+                    dirs_scanned,
+                    0,
+                    files.len(),
+                    0,
+                ) {
                     return 0;
                 }
                 if !crate::similarity::is_path_in_library(&dir_str) {
@@ -2909,10 +3034,7 @@ impl SimilarityDb {
                         continue;
                     }
                     let p = entry.path();
-                    let is_dir = entry
-                        .file_type()
-                        .map(|ft| ft.is_dir())
-                        .unwrap_or_else(|_| p.is_dir());
+                    let is_dir = entry.file_type().map(|ft| ft.is_dir()).unwrap_or_else(|_| p.is_dir());
                     if is_dir {
                         let p_str = p.to_string_lossy().to_string();
                         if crate::similarity::is_path_in_library(&p_str) {
@@ -2975,7 +3097,17 @@ impl SimilarityDb {
                     .parent()
                     .map(|d| d.to_string_lossy().to_string())
                     .unwrap_or_else(|| first_root.clone());
-                if !on_progress("indexing", first_root, &cur_dir, first_fi + 1, total_folders, dirs_scanned, first_idx, total_files, added) {
+                if !on_progress(
+                    "indexing",
+                    first_root,
+                    &cur_dir,
+                    first_fi + 1,
+                    total_folders,
+                    dirs_scanned,
+                    first_idx,
+                    total_files,
+                    added,
+                ) {
                     break;
                 }
             }
@@ -2986,110 +3118,108 @@ impl SimilarityDb {
 
             std::thread::scope(|s| {
                 for _ in 0..thread_count {
-                    s.spawn(|| {
-                        loop {
-                            let i = next_i.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-                            if i >= chunk.len() {
-                                break;
-                            }
-                            let (_, fi, ref root_str, ref p, ref p_str) = chunk[i];
-                            let ext = p.extension().and_then(|s| s.to_str()).unwrap_or("").to_lowercase();
-                            let mut artist = String::new();
-                            let mut title = p.file_stem().and_then(|s| s.to_str()).unwrap_or("").to_string();
-                            let mut album = String::new();
-                            let mut genre = String::new();
-                            let mut year: Option<i32> = None;
-                            let mut bpm: Option<f32> = None;
-                            let mut key: Option<String> = None;
-                            let mut mood = String::new();
-                            let mut comments = String::new();
-                            let mut rating: i64 = 0;
+                    s.spawn(|| loop {
+                        let i = next_i.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                        if i >= chunk.len() {
+                            break;
+                        }
+                        let (_, fi, ref root_str, ref p, ref p_str) = chunk[i];
+                        let ext = p.extension().and_then(|s| s.to_str()).unwrap_or("").to_lowercase();
+                        let mut artist = String::new();
+                        let mut title = p.file_stem().and_then(|s| s.to_str()).unwrap_or("").to_string();
+                        let mut album = String::new();
+                        let mut genre = String::new();
+                        let mut year: Option<i32> = None;
+                        let mut bpm: Option<f32> = None;
+                        let mut key: Option<String> = None;
+                        let mut mood = String::new();
+                        let mut comments = String::new();
+                        let mut rating: i64 = 0;
 
-                            if let Ok(tag_file) = Tag::load_file(p, true) {
-                                let t = tag_file.tag();
-                                let first = |f: Field| -> Option<String> {
-                                    t.get_field(f)
-                                        .and_then(|v| v.into_iter().find(|s| !s.trim().is_empty()))
+                        if let Ok(tag_file) = Tag::load_file(p, true) {
+                            let t = tag_file.tag();
+                            let first = |f: Field| -> Option<String> {
+                                t.get_field(f)
+                                    .and_then(|v| v.into_iter().find(|s| !s.trim().is_empty()))
+                                    .map(|s| s.replace('\0', "").trim().to_string())
+                            };
+                            if let Some(a) = first(Field::Artist) {
+                                artist = a;
+                            }
+                            if let Some(tt) = first(Field::Title) {
+                                title = tt;
+                            }
+                            if let Some(al) = first(Field::Album) {
+                                album = al;
+                            }
+                            if let Some(g) = first(Field::Genre) {
+                                genre = g;
+                            }
+                            if let Some(d) = t.get_date() {
+                                if d.year > 0 {
+                                    year = Some(d.year);
+                                }
+                            }
+                            if let Some(b_str) = first(Field::BPM) {
+                                if let Ok(b) = b_str.parse::<f32>() {
+                                    if b > 0.0 {
+                                        bpm = Some(b);
+                                    }
+                                }
+                            }
+                            if let Some(ks) = first(Field::Key) {
+                                key = Some(ks);
+                            }
+                            if let Some(m) = first(Field::Mood) {
+                                mood = m;
+                            }
+                            rating = t.get_rating().unwrap_or(0) as i64;
+                            for ckey in ["COMM", "COMMENT", "©cmt", "COMMENTS"] {
+                                if let Some(vals) = t.get_raw(ckey) {
+                                    let cleaned: Vec<String> = vals
+                                        .into_iter()
                                         .map(|s| s.replace('\0', "").trim().to_string())
-                                };
-                                if let Some(a) = first(Field::Artist) {
-                                    artist = a;
-                                }
-                                if let Some(tt) = first(Field::Title) {
-                                    title = tt;
-                                }
-                                if let Some(al) = first(Field::Album) {
-                                    album = al;
-                                }
-                                if let Some(g) = first(Field::Genre) {
-                                    genre = g;
-                                }
-                                if let Some(d) = t.get_date() {
-                                    if d.year > 0 {
-                                        year = Some(d.year);
-                                    }
-                                }
-                                if let Some(b_str) = first(Field::BPM) {
-                                    if let Ok(b) = b_str.parse::<f32>() {
-                                        if b > 0.0 {
-                                            bpm = Some(b);
-                                        }
-                                    }
-                                }
-                                if let Some(ks) = first(Field::Key) {
-                                    key = Some(ks);
-                                }
-                                if let Some(m) = first(Field::Mood) {
-                                    mood = m;
-                                }
-                                rating = t.get_rating().unwrap_or(0) as i64;
-                                for ckey in ["COMM", "COMMENT", "©cmt", "COMMENTS"] {
-                                    if let Some(vals) = t.get_raw(ckey) {
-                                        let cleaned: Vec<String> = vals
-                                            .into_iter()
-                                            .map(|s| s.replace('\0', "").trim().to_string())
-                                            .filter(|s| !s.is_empty())
-                                            .collect();
-                                        if !cleaned.is_empty() {
-                                            comments = cleaned.join(", ");
-                                            break;
-                                        }
+                                        .filter(|s| !s.is_empty())
+                                        .collect();
+                                    if !cleaned.is_empty() {
+                                        comments = cleaned.join(", ");
+                                        break;
                                     }
                                 }
                             }
+                        }
 
-                            let (file_size, mtime_sec) = super::identity::get_file_stat(p);
-                            let duration_sec = waxlab_tag::read_audio_properties(p)
-                                .duration_ms
-                                .map(|ms| (ms as f32) / 1000.0)
-                                .unwrap_or(0.0);
-                            let fast_hash = super::identity::compute_partial_fast_hash(p, file_size).unwrap_or_default();
-                            let filename = p.file_name().and_then(|s| s.to_str()).unwrap_or("").to_string();
+                        let (file_size, mtime_sec) = super::identity::get_file_stat(p);
+                        let duration_sec = waxlab_tag::read_audio_properties(p)
+                            .duration_ms
+                            .map(|ms| (ms as f32) / 1000.0)
+                            .unwrap_or(0.0);
+                        let fast_hash = super::identity::compute_partial_fast_hash(p, file_size).unwrap_or_default();
+                        let filename = p.file_name().and_then(|s| s.to_str()).unwrap_or("").to_string();
 
-                            if let Ok(mut guard) = prepared.lock() {
-                                guard.push(PreparedIndexRow {
-                                    fi,
-                                    root_str: root_str.clone(),
-                                    p: p.clone(),
-                                    p_str: p_str.clone(),
-                                    ext,
-                                    artist,
-                                    title,
-                                    album,
-                                    genre,
-                                    year,
-                                    bpm,
-                                    key,
-                                    mood,
-                                    comments,
-                                    rating,
-                                    file_size,
-                                    mtime_sec,
-                                    duration_sec,
-                                    fast_hash,
-                                    filename,
-                                });
-                            }
+                        if let Ok(mut guard) = prepared.lock() {
+                            guard.push(PreparedIndexRow {
+                                fi,
+                                root_str: root_str.clone(),
+                                p: p.clone(),
+                                p_str: p_str.clone(),
+                                ext,
+                                artist,
+                                title,
+                                album,
+                                genre,
+                                year,
+                                bpm,
+                                key,
+                                mood,
+                                comments,
+                                rating,
+                                file_size,
+                                mtime_sec,
+                                duration_sec,
+                                fast_hash,
+                                filename,
+                            });
                         }
                     });
                 }
@@ -3125,7 +3255,11 @@ impl SimilarityDb {
                     let _ = stmt.execute(params![file_id, track_id, root_id, rel_path, row.filename, row.ext, row.file_size as i64, row.mtime_sec, row.duration_sec, row.fast_hash, now]);
                 }
                 added += 1;
-                let cur_dir = row.p.parent().map(|d| d.to_string_lossy().to_string()).unwrap_or_else(|| row.root_str.clone());
+                let cur_dir = row
+                    .p
+                    .parent()
+                    .map(|d| d.to_string_lossy().to_string())
+                    .unwrap_or_else(|| row.root_str.clone());
                 last_meta = Some((row.fi, row.root_str, cur_dir));
             }
 
@@ -3135,7 +3269,17 @@ impl SimilarityDb {
 
             if let Some((last_fi, last_root, last_dir)) = last_meta {
                 let done_idx = chunk.last().map(|x| x.0 + 1).unwrap_or(total_files);
-                if !on_progress("indexing", &last_root, &last_dir, last_fi + 1, total_folders, dirs_scanned, done_idx, total_files, added) {
+                if !on_progress(
+                    "indexing",
+                    &last_root,
+                    &last_dir,
+                    last_fi + 1,
+                    total_folders,
+                    dirs_scanned,
+                    done_idx,
+                    total_files,
+                    added,
+                ) {
                     break;
                 }
             }
@@ -3326,30 +3470,14 @@ mod tests {
         };
         let fake_audio = tmp.join("test.mp3");
         let (tid, has_emb) = db
-            .resolve_identity(
-                &fake_audio,
-                1234,
-                1000,
-                "fh",
-                "fullh",
-                "dech",
-                "",
-                &meta,
-                0.5,
-                spec,
-            )
+            .resolve_identity(&fake_audio, 1234, 1000, "fh", "fullh", "dech", "", &meta, 0.5, spec)
             .unwrap();
         assert!(!has_emb);
 
         let emb = vec![0.1f32; spec.dim];
-        let emb_path = crate::similarity::embedding::save_embedding_atomic(
-            &db.base_dir,
-            spec.name,
-            spec.version,
-            &tid,
-            &emb,
-        )
-        .unwrap();
+        let emb_path =
+            crate::similarity::embedding::save_embedding_atomic(&db.base_dir, spec.name, spec.version, &tid, &emb)
+                .unwrap();
         assert!(emb_path.exists());
 
         db.record_analysis(&tid, "dech", &emb_path, spec).unwrap();
@@ -3363,7 +3491,10 @@ mod tests {
                 |r| r.get(0),
             )
             .unwrap();
-        assert!(!Path::new(&stored).is_absolute(), "expected relative path, got {stored}");
+        assert!(
+            !Path::new(&stored).is_absolute(),
+            "expected relative path, got {stored}"
+        );
         assert!(db.resolve_embedding_path(&stored).exists());
 
         // Test auto-relink when a file is moved externally (e.g. Finder)

@@ -4,12 +4,12 @@ pub mod fs_utils;
 pub mod ipc;
 pub mod types;
 
-use std::fs::OpenOptions;
-use std::path::Path;
 use anyhow::Error;
 use chrono::Local;
 use fern::Dispatch;
 use log::LevelFilter;
+use std::fs::OpenOptions;
+use std::path::Path;
 use waxlab_shared::{cleanup_old_files, Settings, LOG_RETENTION_DAYS};
 
 pub use db::TransferDb;
@@ -76,14 +76,12 @@ pub fn verify_files_equal(a: &Path, b: &Path) -> Result<bool, Error> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::db::NewTransferItem;
+    use crate::fs_utils::{acquire_worker_lock, part_path_for, sanitize_fat_component, unique_dest_path_typed};
     use std::fs;
     use std::sync::atomic::{AtomicUsize, Ordering};
     use std::sync::{Arc, Mutex};
     use std::time::{Duration, UNIX_EPOCH};
-    use crate::db::NewTransferItem;
-    use crate::fs_utils::{
-        acquire_worker_lock, part_path_for, sanitize_fat_component, unique_dest_path_typed,
-    };
 
     fn temp_dir(name: &str) -> PathBuf {
         let dir = std::env::temp_dir()
@@ -349,7 +347,10 @@ mod tests {
                 job_id: job_id.clone(),
                 op: TransferOp::Move,
                 status: JobStatus::Running,
-                sources: vec![f_zero.to_string_lossy().to_string(), f_gone.to_string_lossy().to_string()],
+                sources: vec![
+                    f_zero.to_string_lossy().to_string(),
+                    f_gone.to_string_lossy().to_string(),
+                ],
                 dest_dir: dst_dir.to_string_lossy().to_string(),
                 dest_label: "USB".to_string(),
                 pane_id: None,
@@ -408,7 +409,10 @@ mod tests {
         let finished = wait_terminal(&engine, &job_id).await;
         assert_eq!(finished.status, JobStatus::Completed, "{:?}", finished.error_message);
         assert_eq!(finished.failed_files, 0);
-        assert!(verify_files_equal_bytes(&dst_zero, &[7u8; 6000]), "zeroed destination must be recopied");
+        assert!(
+            verify_files_equal_bytes(&dst_zero, &[7u8; 6000]),
+            "zeroed destination must be recopied"
+        );
         assert!(verify_files_equal_bytes(&dst_gone, &[5u8; 3000]));
         assert!(!f_zero.exists());
 
@@ -587,7 +591,10 @@ mod tests {
                     }
                 }
                 if let Ok(list) = bridge.list_jobs() {
-                    if list.iter().any(|j| j.job_id == job.job_id && j.status == JobStatus::Completed) {
+                    if list
+                        .iter()
+                        .any(|j| j.job_id == job.job_id && j.status == JobStatus::Completed)
+                    {
                         completed = true;
                         break;
                     }
@@ -730,9 +737,12 @@ mod tests {
             missing_volume: None,
         };
         let expired_ts = now - (20 * 86_400);
-        db2.insert_job(&make_dummy("expired-1", JobStatus::Completed, expired_ts)).unwrap();
-        db2.insert_job(&make_dummy("paused-keep", JobStatus::Paused, expired_ts)).unwrap();
-        db2.insert_job(&make_dummy("interrupted-keep", JobStatus::Interrupted, expired_ts)).unwrap();
+        db2.insert_job(&make_dummy("expired-1", JobStatus::Completed, expired_ts))
+            .unwrap();
+        db2.insert_job(&make_dummy("paused-keep", JobStatus::Paused, expired_ts))
+            .unwrap();
+        db2.insert_job(&make_dummy("interrupted-keep", JobStatus::Interrupted, expired_ts))
+            .unwrap();
 
         let pruned = db2.prune_old_finished_jobs(15, 1).unwrap();
         assert!(pruned.contains(&"expired-1".to_string()));
@@ -867,9 +877,7 @@ mod tests {
             db.reclaim_space();
         }
         let conn = rusqlite::Connection::open(app_data.join("database").join("transfers.db")).unwrap();
-        let freelist: i64 = conn
-            .query_row("PRAGMA freelist_count;", [], |r| r.get(0))
-            .unwrap();
+        let freelist: i64 = conn.query_row("PRAGMA freelist_count;", [], |r| r.get(0)).unwrap();
         assert_eq!(freelist, 0);
         let _ = fs::remove_dir_all(&root);
     }

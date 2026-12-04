@@ -1,13 +1,13 @@
 //! Fallback decoder through an `ffmpeg` child process, for formats the native decoders can't
 //! read (Opus, Speex, Opus-in-.ogg, unusual M4A/ALAC...). Decodes to 16-bit PCM on a pipe.
 
+use anyhow::Error;
+use lofty::file::AudioFile;
+use rodio::Source;
 use std::io::{BufReader, Read};
 use std::path::{Path, PathBuf};
 use std::process::{Child, ChildStdout, Stdio};
 use std::time::Duration;
-use anyhow::Error;
-use lofty::file::AudioFile;
-use rodio::Source;
 
 use crate::AudioSource;
 
@@ -33,21 +33,29 @@ impl FfmpegSource {
         let opts = lofty::config::ParseOptions::new()
             .read_tags(false)
             .parsing_mode(lofty::config::ParsingMode::Relaxed);
-        let probed = lofty::probe::Probe::open(&path).ok()
+        let probed = lofty::probe::Probe::open(&path)
+            .ok()
             .and_then(|p| p.options(opts).read().ok())
             .map(|f| (f.properties().duration(), f.properties().channels()));
         let (duration, channels) = match probed {
             Some((d, ch)) if !d.is_zero() => (d, ch.unwrap_or(2)),
             _ => {
-                let out = waxlab_shared::sys::command(ffmpeg).args(["-hide_banner", "-nostdin", "-i"]).arg(&path)
-                    .stdin(Stdio::null()).output()?;
+                let out = waxlab_shared::sys::command(ffmpeg)
+                    .args(["-hide_banner", "-nostdin", "-i"])
+                    .arg(&path)
+                    .stdin(Stdio::null())
+                    .output()?;
                 let text = String::from_utf8_lossy(&out.stderr);
                 let duration = parse_duration(&text).ok_or_else(|| anyhow!("ffmpeg can't read this file"))?;
                 let channels = if text.contains(" mono") { 1 } else { 2 };
                 (duration, channels)
             }
         };
-        Ok(FfmpegSource { path, duration, channels: channels.clamp(1, 2) as u16 })
+        Ok(FfmpegSource {
+            path,
+            duration,
+            channels: channels.clamp(1, 2) as u16,
+        })
     }
 }
 
@@ -56,7 +64,11 @@ fn parse_duration(text: &str) -> Option<Duration> {
     let rest = &text[text.find("Duration: ")? + 10..];
     let hms = rest.split(',').next()?.trim();
     let mut it = hms.split(':');
-    let (h, m, s) = (it.next()?.parse::<f64>().ok()?, it.next()?.parse::<f64>().ok()?, it.next()?.parse::<f64>().ok()?);
+    let (h, m, s) = (
+        it.next()?.parse::<f64>().ok()?,
+        it.next()?.parse::<f64>().ok()?,
+        it.next()?.parse::<f64>().ok()?,
+    );
     Some(Duration::from_secs_f64(h * 3600.0 + m * 60.0 + s))
 }
 
@@ -77,10 +89,13 @@ impl AudioSource for FfmpegSource {
         if pos_ms > 0 {
             cmd.arg("-ss").arg(format!("{:.3}", pos_ms as f64 / 1000.0));
         }
-        cmd.arg("-i").arg(&self.path)
+        cmd.arg("-i")
+            .arg(&self.path)
             .args(["-vn", "-f", "s16le", "-acodec", "pcm_s16le"])
             .args(["-ac", &self.channels.to_string(), "-ar", &RATE.to_string(), "-"])
-            .stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::null());
+            .stdin(Stdio::null())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::null());
         let mut child = cmd.spawn()?;
         let stdout = child.stdout.take().ok_or_else(|| anyhow!("No ffmpeg stdout"))?;
         Ok(Box::new(FfmpegStream {
@@ -107,10 +122,18 @@ impl Iterator for FfmpegStream {
 }
 
 impl Source for FfmpegStream {
-    fn current_frame_len(&self) -> Option<usize> { None }
-    fn channels(&self) -> u16 { self.channels }
-    fn sample_rate(&self) -> u32 { RATE }
-    fn total_duration(&self) -> Option<Duration> { None }
+    fn current_frame_len(&self) -> Option<usize> {
+        None
+    }
+    fn channels(&self) -> u16 {
+        self.channels
+    }
+    fn sample_rate(&self) -> u32 {
+        RATE
+    }
+    fn total_duration(&self) -> Option<Duration> {
+        None
+    }
 }
 
 impl Drop for FfmpegStream {
@@ -127,12 +150,30 @@ mod tests {
 
     #[test]
     fn decodes_opus_and_seeks() {
-        let Some(ff) = waxlab_shared::sys::ffmpeg_for_test("decodes_opus_and_seeks") else { return };
+        let Some(ff) = waxlab_shared::sys::ffmpeg_for_test("decodes_opus_and_seeks") else {
+            return;
+        };
         let dir = std::env::temp_dir().join(format!("wl_player_ff_{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         let opus = dir.join("t.opus");
-        assert!(std::process::Command::new(ff).args(["-v", "error", "-y", "-f", "lavfi", "-i", "sine=frequency=440:duration=4", "-ac", "2", "-c:a", "libopus"])
-            .arg(&opus).status().unwrap().success());
+        assert!(std::process::Command::new(ff)
+            .args([
+                "-v",
+                "error",
+                "-y",
+                "-f",
+                "lavfi",
+                "-i",
+                "sine=frequency=440:duration=4",
+                "-ac",
+                "2",
+                "-c:a",
+                "libopus"
+            ])
+            .arg(&opus)
+            .status()
+            .unwrap()
+            .success());
 
         // Native path can't decode it, the wrapper must pick ffmpeg
         let src = crate::AudioSources::from_path(&opus).unwrap();
@@ -151,12 +192,30 @@ mod tests {
 
     #[test]
     fn ogg_holding_opus_falls_back_to_ffmpeg() {
-        let Some(ff) = waxlab_shared::sys::ffmpeg_for_test("ogg_holding_opus_falls_back_to_ffmpeg") else { return };
+        let Some(ff) = waxlab_shared::sys::ffmpeg_for_test("ogg_holding_opus_falls_back_to_ffmpeg") else {
+            return;
+        };
         let dir = std::env::temp_dir().join(format!("wl_player_ogg_{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         let ogg = dir.join("opus-inside.ogg");
-        assert!(std::process::Command::new(ff).args(["-v", "error", "-y", "-f", "lavfi", "-i", "sine=frequency=330:duration=3", "-c:a", "libopus", "-f", "ogg"])
-            .arg(&ogg).status().unwrap().success());
+        assert!(std::process::Command::new(ff)
+            .args([
+                "-v",
+                "error",
+                "-y",
+                "-f",
+                "lavfi",
+                "-i",
+                "sine=frequency=330:duration=3",
+                "-c:a",
+                "libopus",
+                "-f",
+                "ogg"
+            ])
+            .arg(&ogg)
+            .status()
+            .unwrap()
+            .success());
         let src = crate::AudioSources::from_path(&ogg).unwrap();
         assert!((src.duration() as i64 - 3000).abs() < 100, "{}", src.duration());
         let s = src.get_source().unwrap();
@@ -168,6 +227,9 @@ mod tests {
 
     #[test]
     fn parses_ffmpeg_duration() {
-        assert_eq!(parse_duration("  Duration: 00:03:21.50, start: 0").unwrap().as_millis(), 201500);
+        assert_eq!(
+            parse_duration("  Duration: 00:03:21.50, start: 0").unwrap().as_millis(),
+            201500
+        );
     }
 }

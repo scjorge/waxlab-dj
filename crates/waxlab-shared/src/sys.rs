@@ -58,14 +58,23 @@ pub fn same_file(a: impl AsRef<Path>, b: impl AsRef<Path>) -> bool {
 fn win_file_id(p: &Path) -> Option<(u32, u64)> {
     use std::os::windows::fs::OpenOptionsExt;
     use std::os::windows::io::AsRawHandle;
-    use windows_sys::Win32::Storage::FileSystem::{GetFileInformationByHandle, BY_HANDLE_FILE_INFORMATION, FILE_FLAG_BACKUP_SEMANTICS};
+    use windows_sys::Win32::Storage::FileSystem::{
+        GetFileInformationByHandle, BY_HANDLE_FILE_INFORMATION, FILE_FLAG_BACKUP_SEMANTICS,
+    };
     // No access rights needed to query; backup semantics also allows directories
-    let f = std::fs::OpenOptions::new().access_mode(0).custom_flags(FILE_FLAG_BACKUP_SEMANTICS).open(p).ok()?;
+    let f = std::fs::OpenOptions::new()
+        .access_mode(0)
+        .custom_flags(FILE_FLAG_BACKUP_SEMANTICS)
+        .open(p)
+        .ok()?;
     let mut info: BY_HANDLE_FILE_INFORMATION = unsafe { std::mem::zeroed() };
     if unsafe { GetFileInformationByHandle(f.as_raw_handle() as _, &mut info) } == 0 {
         return None;
     }
-    Some((info.dwVolumeSerialNumber, ((info.nFileIndexHigh as u64) << 32) | info.nFileIndexLow as u64))
+    Some((
+        info.dwVolumeSerialNumber,
+        ((info.nFileIndexHigh as u64) << 32) | info.nFileIndexLow as u64,
+    ))
 }
 
 /// `Command` for a background helper process. On Windows the app is a GUI program, so every
@@ -86,18 +95,39 @@ pub fn command(program: impl AsRef<std::ffi::OsStr>) -> Command {
 /// PATH, then the usual install dirs that GUI apps don't get in their PATH (Homebrew on macOS,
 /// Snap/Flatpak/local on Linux, Chocolatey/Scoop/winget on Windows).
 pub fn find_bin(name: &str) -> Option<String> {
-    let exe_name = if cfg!(windows) { format!("{name}.exe") } else { name.to_string() };
+    let exe_name = if cfg!(windows) {
+        format!("{name}.exe")
+    } else {
+        name.to_string()
+    };
     let mut candidates: Vec<String> = vec![];
-    if let Some(dir) = std::env::current_exe().ok().and_then(|e| e.parent().map(|p| p.to_path_buf())) {
+    if let Some(dir) = std::env::current_exe()
+        .ok()
+        .and_then(|e| e.parent().map(|p| p.to_path_buf()))
+    {
         candidates.push(dir.join(&exe_name).to_string_lossy().to_string());
         // macOS .app bundle: Contents/MacOS/../Resources
-        candidates.push(dir.join("..").join("Resources").join(&exe_name).to_string_lossy().to_string());
+        candidates.push(
+            dir.join("..")
+                .join("Resources")
+                .join(&exe_name)
+                .to_string_lossy()
+                .to_string(),
+        );
     }
     candidates.push(name.to_string());
     #[cfg(target_os = "macos")]
-    candidates.extend([format!("/opt/homebrew/bin/{name}"), format!("/usr/local/bin/{name}"), format!("/opt/local/bin/{name}")]);
+    candidates.extend([
+        format!("/opt/homebrew/bin/{name}"),
+        format!("/usr/local/bin/{name}"),
+        format!("/opt/local/bin/{name}"),
+    ]);
     #[cfg(target_os = "linux")]
-    candidates.extend([format!("/usr/bin/{name}"), format!("/usr/local/bin/{name}"), format!("/snap/bin/{name}")]);
+    candidates.extend([
+        format!("/usr/bin/{name}"),
+        format!("/usr/local/bin/{name}"),
+        format!("/snap/bin/{name}"),
+    ]);
     #[cfg(windows)]
     {
         if let Ok(pd) = std::env::var("ProgramData") {
@@ -117,9 +147,16 @@ pub fn find_bin(name: &str) -> Option<String> {
         if p.is_absolute() && !p.is_file() {
             return false;
         }
-        let ok = |arg: &str| command(c).arg(arg)
-            .stdin(std::process::Stdio::null()).stdout(std::process::Stdio::null()).stderr(std::process::Stdio::null())
-            .status().map(|s| s.success()).unwrap_or(false);
+        let ok = |arg: &str| {
+            command(c)
+                .arg(arg)
+                .stdin(std::process::Stdio::null())
+                .stdout(std::process::Stdio::null())
+                .stderr(std::process::Stdio::null())
+                .status()
+                .map(|s| s.success())
+                .unwrap_or(false)
+        };
         ok("-version") || ok("--version")
     })
 }

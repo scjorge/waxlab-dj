@@ -1,3 +1,6 @@
+use anyhow::{anyhow, Error};
+use log::warn;
+use sha2::{Digest, Sha256};
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::fs::{self, File, OpenOptions};
 use std::io::{Read, Seek, SeekFrom, Write};
@@ -5,23 +8,19 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
-use anyhow::{anyhow, Error};
-use log::warn;
-use sha2::{Digest, Sha256};
 use tokio::sync::{broadcast, Notify};
 use uuid::Uuid;
 use walkdir::WalkDir;
 
 use crate::db::{check_not_self_nested, now_ts, NewTransferItem, TransferDb, TransferItemRow};
 use crate::fs_utils::{
-    apply_mtime, cleanup_part_files_under, clear_readonly_if_windows, durability_barrier, files_look_identical, light_sync,
-    human_bytes, inspect_volume, is_fat32, is_job_part_file, mtime_secs, part_path_for,
-    same_device, sanitize_fat_rel_path, send_os_notification, try_clonefile,
-    unique_dest_path_typed, volume_queue_key, SleepInhibitor,
+    apply_mtime, cleanup_part_files_under, clear_readonly_if_windows, durability_barrier, files_look_identical,
+    human_bytes, inspect_volume, is_fat32, is_job_part_file, light_sync, mtime_secs, part_path_for, same_device,
+    sanitize_fat_rel_path, send_os_notification, try_clonefile, unique_dest_path_typed, volume_queue_key,
+    SleepInhibitor,
 };
 use crate::types::{
-    ConflictPolicy, CreateJobRequest, ItemStatus, JobStatus, SyncBatch,
-    TransferJobSummary, TransferOp, WorkerEvent,
+    ConflictPolicy, CreateJobRequest, ItemStatus, JobStatus, SyncBatch, TransferJobSummary, TransferOp, WorkerEvent,
 };
 
 const CHUNK_SIZE: usize = 2 * 1024 * 1024; // 2 MiB
@@ -93,10 +92,7 @@ pub struct TransferEngine {
 }
 
 impl TransferEngine {
-    pub fn new(
-        db: TransferDb,
-        sync_cb: Option<SyncCallback>,
-    ) -> (Arc<Self>, broadcast::Receiver<WorkerEvent>) {
+    pub fn new(db: TransferDb, sync_cb: Option<SyncCallback>) -> (Arc<Self>, broadcast::Receiver<WorkerEvent>) {
         let (events_tx, events_rx) = broadcast::channel(512);
         let engine = Arc::new(Self {
             db: Arc::new(Mutex::new(db)),
@@ -121,10 +117,7 @@ impl TransferEngine {
     }
 
     pub fn idle_duration(&self) -> Duration {
-        self.last_activity_ts
-            .lock()
-            .map(|t| t.elapsed())
-            .unwrap_or_default()
+        self.last_activity_ts.lock().map(|t| t.elapsed()).unwrap_or_default()
     }
 
     fn touch_activity(&self) {
@@ -199,10 +192,7 @@ impl TransferEngine {
         };
 
         let vol_info = if req.op.is_delete() {
-            req.sources
-                .first()
-                .map(|p| inspect_volume(p))
-                .unwrap_or_default()
+            req.sources.first().map(|p| inspect_volume(p)).unwrap_or_default()
         } else {
             inspect_volume(&dest_dir_path)
         };
@@ -220,11 +210,7 @@ impl TransferEngine {
             job_id: job_id.clone(),
             op: req.op,
             status: JobStatus::Queued,
-            sources: req
-                .sources
-                .iter()
-                .map(|p| p.to_string_lossy().to_string())
-                .collect(),
+            sources: req.sources.iter().map(|p| p.to_string_lossy().to_string()).collect(),
             dest_dir: dest_dir_path.to_string_lossy().to_string(),
             dest_label,
             pane_id: req.pane_id,
@@ -264,9 +250,7 @@ impl TransferEngine {
             map.insert(job_id.clone(), ctrl);
         }
 
-        self.emit(WorkerEvent::JobUpdated {
-            job: summary.clone(),
-        });
+        self.emit(WorkerEvent::JobUpdated { job: summary.clone() });
 
         self.enqueue_for_volume(&queue_key, &job_id, fast_lane);
         Ok(summary)
@@ -312,9 +296,7 @@ impl TransferEngine {
         let ctrl = self.get_or_create_control(job_id);
         ctrl.reset_for_resume();
         let fast_lane = ctrl.fast_lane.load(Ordering::SeqCst);
-        self.emit(WorkerEvent::JobUpdated {
-            job: summary.clone(),
-        });
+        self.emit(WorkerEvent::JobUpdated { job: summary.clone() });
 
         let queue_key = if summary.op.is_delete() {
             summary
@@ -357,9 +339,7 @@ impl TransferEngine {
         let ctrl = self.get_or_create_control(job_id);
         ctrl.reset_for_resume();
         ctrl.fast_lane.store(true, Ordering::SeqCst);
-        self.emit(WorkerEvent::JobUpdated {
-            job: summary.clone(),
-        });
+        self.emit(WorkerEvent::JobUpdated { job: summary.clone() });
 
         let queue_key = if summary.op.is_delete() {
             summary
@@ -415,9 +395,7 @@ impl TransferEngine {
         let ctrl = self.get_or_create_control(job_id);
         ctrl.reset_for_resume();
         let fast_lane = ctrl.fast_lane.load(Ordering::SeqCst);
-        self.emit(WorkerEvent::JobUpdated {
-            job: summary.clone(),
-        });
+        self.emit(WorkerEvent::JobUpdated { job: summary.clone() });
 
         let queue_key = if summary.op.is_delete() {
             summary
@@ -472,9 +450,7 @@ impl TransferEngine {
             }
         }
         for id in &ids {
-            self.emit(WorkerEvent::JobRemoved {
-                job_id: id.clone(),
-            });
+            self.emit(WorkerEvent::JobRemoved { job_id: id.clone() });
         }
         Ok(ids)
     }
@@ -534,9 +510,7 @@ impl TransferEngine {
 
                         if is_preempted_resume {
                             let ctrl = engine.get_or_create_control(&jid);
-                            if ctrl.user_paused.load(Ordering::SeqCst)
-                                || ctrl.cancelled.load(Ordering::SeqCst)
-                            {
+                            if ctrl.user_paused.load(Ordering::SeqCst) || ctrl.cancelled.load(Ordering::SeqCst) {
                                 continue;
                             }
                             let can_auto_resume = {
@@ -703,11 +677,7 @@ impl TransferEngine {
         }
     }
 
-    fn scan_and_prepare(
-        &self,
-        summary: &mut TransferJobSummary,
-        ctrl: &Arc<JobControl>,
-    ) -> Result<(), Error> {
+    fn scan_and_prepare(&self, summary: &mut TransferJobSummary, ctrl: &Arc<JobControl>) -> Result<(), Error> {
         summary.status = JobStatus::Scanning;
         summary.error_message = None;
         summary.missing_volume = None;
@@ -720,10 +690,7 @@ impl TransferEngine {
 
         let dest_dir = PathBuf::from(&summary.dest_dir);
         if !dest_dir.exists() || !dest_dir.is_dir() {
-            return Err(anyhow!(
-                "Destination directory does not exist: {}",
-                dest_dir.display()
-            ));
+            return Err(anyhow!("Destination directory does not exist: {}", dest_dir.display()));
         }
 
         let vol = inspect_volume(&dest_dir);
@@ -736,11 +703,7 @@ impl TransferEngine {
             } else {
                 " (check disk or repair filesystem if dirty after power loss)"
             };
-            return Err(anyhow!(
-                "Destination volume '{}' is read-only{}",
-                vol.label,
-                hint
-            ));
+            return Err(anyhow!("Destination volume '{}' is read-only{}", vol.label, hint));
         }
 
         // Check fast-path for same-volume Move
@@ -890,9 +853,7 @@ impl TransferEngine {
             summary.total_bytes = total_bytes;
             if total_files % 500 == 0 {
                 summary.updated_at = now_ts();
-                self.emit(WorkerEvent::JobUpdated {
-                    job: summary.clone(),
-                });
+                self.emit(WorkerEvent::JobUpdated { job: summary.clone() });
             }
         }
 
@@ -940,11 +901,7 @@ impl TransferEngine {
         Ok(())
     }
 
-    fn try_fast_same_volume_move(
-        &self,
-        summary: &mut TransferJobSummary,
-        dest_dir: &Path,
-    ) -> Result<(), Error> {
+    fn try_fast_same_volume_move(&self, summary: &mut TransferJobSummary, dest_dir: &Path) -> Result<(), Error> {
         let mut pairs: Vec<(String, String)> = Vec::new();
         let mut moved_items: Vec<NewTransferItem> = Vec::new();
         let mut total_bytes: u64 = 0;
@@ -1037,11 +994,7 @@ impl TransferEngine {
         Ok(())
     }
 
-    fn scan_delete_job(
-        &self,
-        summary: &mut TransferJobSummary,
-        ctrl: &Arc<JobControl>,
-    ) -> Result<(), Error> {
+    fn scan_delete_job(&self, summary: &mut TransferJobSummary, ctrl: &Arc<JobControl>) -> Result<(), Error> {
         let mut items: Vec<NewTransferItem> = Vec::new();
         let mut total_bytes: u64 = 0;
         let mut total_files: u64 = 0;
@@ -1056,7 +1009,11 @@ impl TransferEngine {
             }
             if summary.op == TransferOp::Delete {
                 // Trash deletes top-level entries
-                let sz = if src.is_dir() { 0 } else { fs::metadata(&src).map(|m| m.len()).unwrap_or(0) };
+                let sz = if src.is_dir() {
+                    0
+                } else {
+                    fs::metadata(&src).map(|m| m.len()).unwrap_or(0)
+                };
                 total_files += 1;
                 total_bytes = total_bytes.saturating_add(sz);
                 items.push(NewTransferItem {
@@ -1107,11 +1064,7 @@ impl TransferEngine {
         Ok(())
     }
 
-    fn reconcile_before_resume(
-        &self,
-        summary: &mut TransferJobSummary,
-        full_verify: bool,
-    ) -> Result<(), Error> {
+    fn reconcile_before_resume(&self, summary: &mut TransferJobSummary, full_verify: bool) -> Result<(), Error> {
         if !summary.op.is_delete() {
             let dest_dir = Path::new(&summary.dest_dir);
             if !dest_dir.exists() {
@@ -1186,7 +1139,10 @@ impl TransferEngine {
                         if files_look_identical(dst, item.size, item.mtime_sec) {
                             let src = Path::new(&item.src_path);
                             if src.is_file() && !crate::verify_files_equal(src, dst).unwrap_or(false) {
-                                warn!("Discarding unverified destination left by an interrupted copy: {}", dst.display());
+                                warn!(
+                                    "Discarding unverified destination left by an interrupted copy: {}",
+                                    dst.display()
+                                );
                                 let _ = fs::remove_file(dst);
                                 if item.status == ItemStatus::Copying {
                                     status_updates.push((item.id, ItemStatus::Pending));
@@ -1235,11 +1191,7 @@ impl TransferEngine {
         Ok(())
     }
 
-    fn execute_copy_or_move_job(
-        &self,
-        summary: &mut TransferJobSummary,
-        ctrl: &Arc<JobControl>,
-    ) {
+    fn execute_copy_or_move_job(&self, summary: &mut TransferJobSummary, ctrl: &Arc<JobControl>) {
         summary.status = JobStatus::Running;
         summary.error_message = None;
         summary.missing_volume = None;
@@ -1247,7 +1199,12 @@ impl TransferEngine {
         summary.updated_at = now_ts();
         self.save_and_emit(summary);
 
-        let items = match self.db.lock().ok().and_then(|d| d.list_pending_items_for_job(&summary.job_id).ok()) {
+        let items = match self
+            .db
+            .lock()
+            .ok()
+            .and_then(|d| d.list_pending_items_for_job(&summary.job_id).ok())
+        {
             Some(list) => list,
             None => {
                 summary.status = JobStatus::Failed;
@@ -1403,9 +1360,7 @@ impl TransferEngine {
 
                     if last_emit.elapsed() >= PROGRESS_EMIT_INTERVAL {
                         summary.updated_at = now_ts();
-                        self.emit(WorkerEvent::JobUpdated {
-                            job: summary.clone(),
-                        });
+                        self.emit(WorkerEvent::JobUpdated { job: summary.clone() });
                         last_emit = Instant::now();
                     }
                 },
@@ -1506,7 +1461,10 @@ impl TransferEngine {
                 .and_then(|d| d.list_copied_and_dir_items_for_job(&summary.job_id).ok())
                 .unwrap_or_default();
 
-            for item in current_items.iter().filter(|i| !i.is_dir && i.status == ItemStatus::Copied) {
+            for item in current_items
+                .iter()
+                .filter(|i| !i.is_dir && i.status == ItemStatus::Copied)
+            {
                 if ctrl.paused.load(Ordering::SeqCst) {
                     self.mark_paused(summary);
                     return;
@@ -1576,7 +1534,12 @@ impl TransferEngine {
         summary.updated_at = now_ts();
         self.save_and_emit(summary);
 
-        let items = match self.db.lock().ok().and_then(|d| d.list_pending_items_for_job(&summary.job_id).ok()) {
+        let items = match self
+            .db
+            .lock()
+            .ok()
+            .and_then(|d| d.list_pending_items_for_job(&summary.job_id).ok())
+        {
             Some(list) => list,
             None => {
                 summary.status = JobStatus::Failed;
@@ -1635,9 +1598,7 @@ impl TransferEngine {
 
             if last_emit.elapsed() >= PROGRESS_EMIT_INTERVAL {
                 summary.updated_at = now_ts();
-                self.emit(WorkerEvent::JobUpdated {
-                    job: summary.clone(),
-                });
+                self.emit(WorkerEvent::JobUpdated { job: summary.clone() });
                 last_emit = Instant::now();
             }
         }
@@ -1701,11 +1662,7 @@ impl TransferEngine {
             .truncate(true)
             .open(&part)?;
 
-        let mut src_hasher = if verify_checksum {
-            Some(Sha256::new())
-        } else {
-            None
-        };
+        let mut src_hasher = if verify_checksum { Some(Sha256::new()) } else { None };
 
         let mut copied: u64 = 0;
 
@@ -1768,10 +1725,7 @@ impl TransferEngine {
             if actual != expected {
                 drop(writer);
                 let _ = fs::remove_file(&part);
-                return Err(anyhow!(
-                    "Checksum mismatch after writing {}",
-                    dst.display()
-                ));
+                return Err(anyhow!("Checksum mismatch after writing {}", dst.display()));
             }
         }
 

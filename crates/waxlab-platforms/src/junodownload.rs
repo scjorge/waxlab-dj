@@ -1,15 +1,18 @@
-use reqwest::blocking::Client;
-use reqwest::StatusCode;
-use scraper::{Html, Selector, ElementRef};
+use anyhow::Error;
 use chrono::NaiveDate;
 use regex::Regex;
+use reqwest::blocking::Client;
+use reqwest::StatusCode;
+use scraper::{ElementRef, Html, Selector};
 use std::thread::sleep;
 use std::time::Duration;
-use anyhow::Error;
-use waxlab_tagger::{Track, AutotaggerSource, AudioFileInfo, TaggerConfig, MatchingUtils, TrackNumber, AutotaggerSourceBuilder, PlatformInfo, supported_tags, TrackMatch};
+use waxlab_tagger::{
+    supported_tags, AudioFileInfo, AutotaggerSource, AutotaggerSourceBuilder, MatchingUtils, PlatformInfo,
+    TaggerConfig, Track, TrackMatch, TrackNumber,
+};
 
 pub struct JunoDownload {
-    client: Client
+    client: Client,
 }
 
 impl JunoDownload {
@@ -20,16 +23,19 @@ impl JunoDownload {
             .build()
             .unwrap();
 
-        JunoDownload {
-            client
-        }
+        JunoDownload { client }
     }
 
     // Search releases, generate tracks
     pub fn search(&self, query: &str) -> Result<Vec<Track>, Error> {
-        let response = self.client
+        let response = self
+            .client
             .get("https://www.junodownload.com/search/")
-            .query(&[("q[all][]", query), ("solrorder", "relevancy"), ("items_per_page", "50")])
+            .query(&[
+                ("q[all][]", query),
+                ("solrorder", "relevancy"),
+                ("items_per_page", "50"),
+            ])
             .header("Referer", "https://www.junodownload.com/")
             .send()?;
 
@@ -70,7 +76,11 @@ impl JunoDownload {
         // Artists
         let mut selector = Selector::parse("div.juno-artist").unwrap();
         let artist_element = elem.select(&selector).next()?;
-        let artists = artist_element.text().map(|a| a.trim()).filter(|a| a != &"/").collect::<Vec<_>>();
+        let artists = artist_element
+            .text()
+            .map(|a| a.trim())
+            .filter(|a| a != &"/")
+            .collect::<Vec<_>>();
         // Release title
         selector = Selector::parse("a.juno-title").unwrap();
         let title_elem = elem.select(&selector).next()?;
@@ -102,8 +112,10 @@ impl JunoDownload {
             album_art_small = image_elem.value().attr("data-src")?;
         }
         // Full resolution img
-        let album_art = format!("https://imagescdn.junodownload.com/full/{}-BIG.jpg", 
-            album_art_small.split("/").last().unwrap().replace(".jpg", ""));
+        let album_art = format!(
+            "https://imagescdn.junodownload.com/full/{}-BIG.jpg",
+            album_art_small.split("/").last().unwrap().replace(".jpg", "")
+        );
 
         // Tracks
         let track_selector = Selector::parse("div.jd-listing-tracklist div.col").unwrap();
@@ -117,8 +129,12 @@ impl JunoDownload {
                 let duration = if let Some(captures) = re.captures(&full) {
                     if let Some(m) = captures.get(1) {
                         MatchingUtils::parse_duration(m.as_str()).unwrap_or(Duration::ZERO)
-                    } else { Duration::ZERO }
-                } else { Duration::ZERO };
+                    } else {
+                        Duration::ZERO
+                    }
+                } else {
+                    Duration::ZERO
+                };
                 //  Remove duration
                 let no_duration = re.replace(&full, "");
                 // Check if title or artist - title
@@ -168,7 +184,6 @@ impl JunoDownload {
             } else {
                 warn!("Failed to get track info, skipping, index: {}", track_index);
             }
-            
         }
 
         Some(out)
@@ -187,8 +202,6 @@ impl AutotaggerSource for JunoDownload {
     fn extend_track(&mut self, _track: &mut Track, _config: &TaggerConfig) -> Result<(), Error> {
         Ok(())
     }
-
-    
 }
 
 #[derive(Debug, Clone)]
@@ -213,7 +226,23 @@ impl AutotaggerSourceBuilder for JunoDownloadBuilder {
             version: "1.0.0".to_string(),
             custom_options: Default::default(),
             requires_auth: false,
-            supported_tags: supported_tags!(Title, Artist, AlbumArtist, Album, BPM, Genre, Label, ReleaseDate, AlbumArt, URL, CatalogNumber, ReleaseId, TrackNumber, TrackTotal, Duration)
+            supported_tags: supported_tags!(
+                Title,
+                Artist,
+                AlbumArtist,
+                Album,
+                BPM,
+                Genre,
+                Label,
+                ReleaseDate,
+                AlbumArt,
+                URL,
+                CatalogNumber,
+                ReleaseId,
+                TrackNumber,
+                TrackTotal,
+                Duration
+            ),
         }
     }
 }

@@ -48,8 +48,16 @@ fn is_under_dir(path: &str, dir: &str) -> bool {
 }
 
 pub fn set_library_scope(roots: Vec<String>, excluded: Vec<String>) {
-    let norm_roots: Vec<String> = roots.into_iter().map(|r| norm_lib_path(&r)).filter(|r| !r.is_empty()).collect();
-    let norm_excl: Vec<String> = excluded.into_iter().map(|e| norm_lib_path(&e)).filter(|e| !e.is_empty()).collect();
+    let norm_roots: Vec<String> = roots
+        .into_iter()
+        .map(|r| norm_lib_path(&r))
+        .filter(|r| !r.is_empty())
+        .collect();
+    let norm_excl: Vec<String> = excluded
+        .into_iter()
+        .map(|e| norm_lib_path(&e))
+        .filter(|e| !e.is_empty())
+        .collect();
     if let Ok(mut guard) = scope_lock().write() {
         guard.roots = norm_roots;
         guard.excluded = norm_excl;

@@ -33,7 +33,8 @@ fn client(ua: &str) -> Result<reqwest::blocking::Client, Error> {
 }
 
 fn is_client_challenge(html: &str) -> bool {
-    TITLE_RE.captures(html)
+    TITLE_RE
+        .captures(html)
         .and_then(|c| c.get(1))
         .map(|m| m.as_str().trim().eq_ignore_ascii_case("Client Challenge"))
         .unwrap_or(false)
@@ -44,7 +45,10 @@ fn fetch_html(url: &str) -> Result<String, Error> {
     for (i, ua) in [UA_PRIMARY, UA_FALLBACK].iter().enumerate() {
         let resp = client(ua)?
             .get(url)
-            .header("Accept", "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8")
+            .header(
+                "Accept",
+                "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+            )
             .header("Accept-Language", "en-US,en;q=0.9")
             .send()
             .map_err(|e| anyhow!("Can't reach Bandcamp: {}", crate::network_error(&e)))?;
@@ -52,7 +56,9 @@ fn fetch_html(url: &str) -> Result<String, Error> {
         if !(200..300).contains(&status) {
             return Err(anyhow!("Bandcamp returned HTTP {status}"));
         }
-        let html = resp.text().map_err(|e| anyhow!("Invalid response from Bandcamp: {e}"))?;
+        let html = resp
+            .text()
+            .map_err(|e| anyhow!("Invalid response from Bandcamp: {e}"))?;
         if !is_client_challenge(&html) {
             return Ok(html);
         }
@@ -96,7 +102,8 @@ pub fn extract_data_attr(html: &str, attr_name: &str) -> Option<Value> {
 }
 
 fn og_image(html: &str) -> Option<String> {
-    OG_IMAGE_RE.captures(html)
+    OG_IMAGE_RE
+        .captures(html)
         .and_then(|c| c.get(1))
         .map(|m| unescape_html(m.as_str()))
 }
@@ -125,18 +132,29 @@ fn resolve_url(base: &str, path_or_url: &str) -> String {
 /// Pick best streaming URL from `trackinfo[0].file` (preferring mp3-128 / playable HTTP URLs)
 pub fn select_stream_from_file(file: &Value) -> Option<String> {
     let map = file.as_object()?;
-    let mut candidates: Vec<(&str, String)> = map.iter()
-        .filter_map(|(k, v)| v.as_str().filter(|u| u.starts_with("http")).map(|u| (k.as_str(), u.to_string())))
+    let mut candidates: Vec<(&str, String)> = map
+        .iter()
+        .filter_map(|(k, v)| {
+            v.as_str()
+                .filter(|u| u.starts_with("http"))
+                .map(|u| (k.as_str(), u.to_string()))
+        })
         .collect();
     if candidates.is_empty() {
         return None;
     }
     candidates.sort_by_key(|(k, _)| {
-        if k.starts_with("mp3") { 0 }
-        else if k.starts_with("aac") || k.starts_with("m4a") { 1 }
-        else if k.starts_with("opus") || k.starts_with("vorbis") { 2 }
-        else if k.starts_with("flac") { 3 }
-        else { 4 }
+        if k.starts_with("mp3") {
+            0
+        } else if k.starts_with("aac") || k.starts_with("m4a") {
+            1
+        } else if k.starts_with("opus") || k.starts_with("vorbis") {
+            2
+        } else if k.starts_with("flac") {
+            3
+        } else {
+            4
+        }
     });
     Some(candidates.remove(0).1)
 }
@@ -145,7 +163,9 @@ pub fn select_stream_from_file(file: &Value) -> Option<String> {
 fn resolve_free_download_url(free_download_page: &str) -> Option<String> {
     let html = fetch_html(free_download_page).ok()?;
     let blob = extract_data_attr(&html, "data-blob")?;
-    let item = blob["digital_items"].as_array().and_then(|a| a.first())
+    let item = blob["digital_items"]
+        .as_array()
+        .and_then(|a| a.first())
         .or_else(|| blob["download_items"].as_array().and_then(|a| a.first()))?;
     let downloads = item["downloads"].as_object()?;
 
@@ -155,12 +175,16 @@ fn resolve_free_download_url(free_download_page: &str) -> Option<String> {
         .or_else(|| downloads.values().find_map(|d| s(&d["url"])))?;
 
     let stat_url = format_url.replace("/download/", "/statdownload/");
-    let ms = SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_millis();
+    let ms = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap_or_default()
+        .as_millis();
     let rand_val: u64 = rand::thread_rng().gen_range(100..999);
     let sep = if stat_url.contains('?') { '&' } else { '?' };
     let full_stat_url = format!("{stat_url}{sep}.rand={ms}.{rand_val}");
 
-    let resp = client(UA_PRIMARY).ok()?
+    let resp = client(UA_PRIMARY)
+        .ok()?
         .get(&full_stat_url)
         .header("Accept", "application/json")
         .send()
@@ -176,14 +200,16 @@ pub struct Bandcamp {
 impl Bandcamp {
     /// Parse a single track page (`BandcampIE`)
     fn parse_track_page(url: &str, html: &str) -> Result<StreamTrack, Error> {
-        let tralbum = extract_data_attr(html, "data-tralbum")
-            .ok_or_else(|| anyhow!("Bandcamp page missing data-tralbum"))?;
+        let tralbum =
+            extract_data_attr(html, "data-tralbum").ok_or_else(|| anyhow!("Bandcamp page missing data-tralbum"))?;
         let embed = extract_data_attr(html, "data-embed");
-        let trackinfo = tralbum["trackinfo"].as_array()
+        let trackinfo = tralbum["trackinfo"]
+            .as_array()
             .and_then(|a| a.first())
             .ok_or_else(|| anyhow!("Bandcamp page missing trackinfo"))?;
 
-        let id = trackinfo["track_id"].as_u64()
+        let id = trackinfo["track_id"]
+            .as_u64()
             .or_else(|| trackinfo["id"].as_u64())
             .or_else(|| tralbum["id"].as_u64())
             .map(|i| i.to_string())
@@ -195,7 +221,9 @@ impl Bandcamp {
             .or_else(|| s(&tralbum["artist"]))
             .or_else(|| subdomain_from_url(url))
             .unwrap_or_default();
-        let album = embed.as_ref().and_then(|e| s(&e["album_title"]))
+        let album = embed
+            .as_ref()
+            .and_then(|e| s(&e["album_title"]))
             .or_else(|| s(&tralbum["album_title"]));
         let duration = trackinfo["duration"].as_f64().map(|d| (d * 1000.0).round() as u64);
         let track_url = s(&tralbum["url"]).unwrap_or_else(|| url.to_string());
@@ -228,10 +256,13 @@ impl Bandcamp {
         }
         let json: Value = resp.json().map_err(|e| anyhow!("Invalid Bandcamp Weekly JSON: {e}"))?;
         let compiled = &json["tracklist"]["compiledTrack"];
-        let title = s(&compiled["title"]).or_else(|| s(&json["title"])).unwrap_or_else(|| format!("Bandcamp Weekly #{show_id}"));
+        let title = s(&compiled["title"])
+            .or_else(|| s(&json["title"]))
+            .unwrap_or_else(|| format!("Bandcamp Weekly #{show_id}"));
         let subtitle = s(&compiled["subtitle"]).unwrap_or_else(|| "Bandcamp Weekly".to_string());
         let duration = compiled["duration"].as_f64().map(|d| (d * 1000.0).round() as u64);
-        let art = compiled["imageId"].as_u64()
+        let art = compiled["imageId"]
+            .as_u64()
             .or_else(|| json["imageId"].as_u64())
             .map(|img| format!("https://f4.bcbits.com/img/{img}_0.jpg"));
 
@@ -274,8 +305,8 @@ impl Bandcamp {
         }
 
         let html = fetch_html(id_or_url)?;
-        let tralbum = extract_data_attr(&html, "data-tralbum")
-            .ok_or_else(|| anyhow!("Bandcamp page missing data-tralbum"))?;
+        let tralbum =
+            extract_data_attr(&html, "data-tralbum").ok_or_else(|| anyhow!("Bandcamp page missing data-tralbum"))?;
         if let Some(trackinfo) = tralbum["trackinfo"].as_array().and_then(|a| a.first()) {
             if let Some(stream) = select_stream_from_file(&trackinfo["file"]) {
                 return Ok(stream);
@@ -293,7 +324,8 @@ impl Bandcamp {
 fn search_api(query: &str, filter: &str) -> Result<Vec<Value>, Error> {
     let http = client(UA_PRIMARY)?;
     for attempt in 0..2 {
-        let resp = http.post(SEARCH_API)
+        let resp = http
+            .post(SEARCH_API)
             .header("Content-Type", "application/json")
             .json(&json!({
                 "fan_id": null,
@@ -331,18 +363,24 @@ impl Provider for Bandcamp {
             return Err(anyhow!("Use artist albums"));
         }
         let html = fetch_html(id)?;
-        let tralbum = extract_data_attr(&html, "data-tralbum")
-            .ok_or_else(|| anyhow!("Bandcamp album missing data-tralbum"))?;
+        let tralbum =
+            extract_data_attr(&html, "data-tralbum").ok_or_else(|| anyhow!("Bandcamp album missing data-tralbum"))?;
         let album_title = s(&tralbum["current"]["title"]);
-        let default_artist = s(&tralbum["artist"]).or_else(|| subdomain_from_url(id)).unwrap_or_default();
+        let default_artist = s(&tralbum["artist"])
+            .or_else(|| subdomain_from_url(id))
+            .unwrap_or_default();
         let art = og_image(&html);
 
-        let tracks: Vec<StreamTrack> = tralbum["trackinfo"].as_array()
+        let tracks: Vec<StreamTrack> = tralbum["trackinfo"]
+            .as_array()
             .map(|arr| {
                 arr.iter()
                     .filter(|t| t["duration"].as_f64().is_some())
                     .filter_map(|t| {
-                        let tid = t["track_id"].as_u64().or_else(|| t["id"].as_u64()).map(|n| n.to_string())?;
+                        let tid = t["track_id"]
+                            .as_u64()
+                            .or_else(|| t["id"].as_u64())
+                            .map(|n| n.to_string())?;
                         let title = s(&t["title"])?;
                         let title_link = s(&t["title_link"]).unwrap_or_default();
                         let track_url = if title_link.is_empty() {
@@ -369,12 +407,20 @@ impl Provider for Bandcamp {
             })
             .unwrap_or_default();
 
-        Ok(TrackPage { tracks, next: None, total: None })
+        Ok(TrackPage {
+            tracks,
+            next: None,
+            total: None,
+        })
     }
 
     /// Discography (`BandcampUserIE`: `/music` page releases)
     fn artist_albums(&self, id: &str) -> Result<Vec<StreamCollection>, Error> {
-        let music_url = if id.ends_with("/music") { id.to_string() } else { format!("{}/music", id.trim_end_matches('/')) };
+        let music_url = if id.ends_with("/music") {
+            id.to_string()
+        } else {
+            format!("{}/music", id.trim_end_matches('/'))
+        };
         let html = fetch_html(&music_url)?;
         let mut seen = HashMap::new();
         let mut out = Vec::new();
@@ -388,7 +434,11 @@ impl Provider for Bandcamp {
             if title.is_empty() {
                 continue;
             }
-            let kind = if href.starts_with("/album/") { CollectionKind::Album } else { CollectionKind::Playlist };
+            let kind = if href.starts_with("/album/") {
+                CollectionKind::Album
+            } else {
+                CollectionKind::Playlist
+            };
             seen.insert(full_url.clone(), ());
             out.push(StreamCollection {
                 platform: Platform::Bandcamp,
@@ -409,7 +459,9 @@ impl Provider for Bandcamp {
         let mut results = SearchResults::default();
 
         for item in search_api(query, "t")? {
-            let Some(item_url) = s(&item["item_url_path"]) else { continue };
+            let Some(item_url) = s(&item["item_url_path"]) else {
+                continue;
+            };
             let Some(name) = s(&item["name"]) else { continue };
             let artist = s(&item["band_name"]).unwrap_or_default();
             results.tracks.push(StreamTrack {
@@ -429,7 +481,9 @@ impl Provider for Bandcamp {
 
         if let Ok(albums) = search_api(query, "a") {
             for item in albums.into_iter().take(15) {
-                let Some(item_url) = s(&item["item_url_path"]) else { continue };
+                let Some(item_url) = s(&item["item_url_path"]) else {
+                    continue;
+                };
                 let Some(name) = s(&item["name"]) else { continue };
                 results.albums.push(StreamCollection {
                     platform: Platform::Bandcamp,
@@ -447,7 +501,9 @@ impl Provider for Bandcamp {
 
         if let Ok(bands) = search_api(query, "b") {
             for item in bands.into_iter().take(10) {
-                let Some(item_url) = s(&item["item_url_root"]) else { continue };
+                let Some(item_url) = s(&item["item_url_root"]) else {
+                    continue;
+                };
                 let Some(name) = s(&item["name"]) else { continue };
                 results.artists.push(StreamCollection {
                     platform: Platform::Bandcamp,
@@ -511,7 +567,7 @@ impl Provider for Bandcamp {
                     url: Some(id.to_string()),
                     locked: false,
                 })
-            },
+            }
             CollectionKind::Artist => {
                 let sub = subdomain_from_url(id).unwrap_or_else(|| "Bandcamp Artist".to_string());
                 Ok(StreamCollection {
@@ -525,7 +581,7 @@ impl Provider for Bandcamp {
                     url: Some(id.to_string()),
                     locked: false,
                 })
-            },
+            }
             CollectionKind::Liked => Err(anyhow!("Not a link")),
         }
     }
@@ -587,7 +643,11 @@ mod tests {
 
     #[test]
     fn client_challenge_detection() {
-        assert!(is_client_challenge("<html><head><title>Client Challenge</title></head></html>"));
-        assert!(!is_client_challenge("<html><head><title>Bandcamp</title></head></html>"));
+        assert!(is_client_challenge(
+            "<html><head><title>Client Challenge</title></head></html>"
+        ));
+        assert!(!is_client_challenge(
+            "<html><head><title>Bandcamp</title></head></html>"
+        ));
     }
 }

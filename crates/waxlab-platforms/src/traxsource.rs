@@ -1,11 +1,14 @@
 use anyhow::Error;
-use reqwest::blocking::Client;
 use chrono::NaiveDate;
+use reqwest::blocking::Client;
 use scraper::{Html, Selector};
-use waxlab_tagger::{Track, AudioFileInfo, TaggerConfig, AutotaggerSource, MatchingUtils, TrackNumber, AutotaggerSourceBuilder, PlatformInfo, supported_tags, TrackMatch, SupportedTag};
+use waxlab_tagger::{
+    supported_tags, AudioFileInfo, AutotaggerSource, AutotaggerSourceBuilder, MatchingUtils, PlatformInfo,
+    SupportedTag, TaggerConfig, Track, TrackMatch, TrackNumber,
+};
 
 pub struct Traxsource {
-    client: Client
+    client: Client,
 }
 
 impl Traxsource {
@@ -15,15 +18,15 @@ impl Traxsource {
             .user_agent("Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:85.0) Gecko/20100101 Firefox/85.0")
             .build()
             .unwrap();
-        Traxsource {
-            client
-        }
+        Traxsource { client }
     }
 
     pub fn search_tracks(&self, query: &str) -> Result<Vec<Track>, Error> {
         // Fetch
         debug!("Q: {}", query);
-        let data = self.client.get("https://www.traxsource.com/search/tracks")
+        let data = self
+            .client
+            .get("https://www.traxsource.com/search/tracks")
             .query(&[("term", query)])
             .send()?
             .text()?;
@@ -52,8 +55,8 @@ impl Traxsource {
                     // Parse duration
                     let duration = MatchingUtils::parse_duration(title_vec[2]).unwrap();
                     (Some(v), duration)
-                },
-                _ => (None, MatchingUtils::parse_duration(title_vec[1]).unwrap())
+                }
+                _ => (None, MatchingUtils::parse_duration(title_vec[1]).unwrap()),
             };
 
             // Get URL, ID
@@ -66,44 +69,78 @@ impl Traxsource {
 
             // Artists
             selector = Selector::parse("div.artists a").unwrap();
-            let artists: Vec<String> = track_element.select(&selector).map(|e| {
-                e.text().collect::<Vec<_>>().first().unwrap().to_owned().to_owned()
-            }).collect();
-            
+            let artists: Vec<String> = track_element
+                .select(&selector)
+                .map(|e| e.text().collect::<Vec<_>>().first().unwrap().to_owned().to_owned())
+                .collect();
+
             // Label
             selector = Selector::parse("div.label").unwrap();
-            let label = track_element.select(&selector).next().unwrap().text().collect::<Vec<_>>().first().unwrap().to_owned();
-            
+            let label = track_element
+                .select(&selector)
+                .next()
+                .unwrap()
+                .text()
+                .collect::<Vec<_>>()
+                .first()
+                .unwrap()
+                .to_owned();
+
             // Key, BPM
             selector = Selector::parse("div.key-bpm").unwrap();
-            let key_bpm_values = track_element.select(&selector).next().unwrap().text().collect::<Vec<_>>();
+            let key_bpm_values = track_element
+                .select(&selector)
+                .next()
+                .unwrap()
+                .text()
+                .collect::<Vec<_>>();
             let mut key = None;
             let mut bpm: Option<i64> = None;
             if key_bpm_values.len() == 2 {
-                key = Some(key_bpm_values[0].to_owned()
-                    .replace("maj", "")
-                    .replace("min", "m"));
+                key = Some(key_bpm_values[0].to_owned().replace("maj", "").replace("min", "m"));
                 bpm = key_bpm_values[1].to_owned().parse().ok();
             }
-            
+
             // Genre
             selector = Selector::parse("div.genre").unwrap();
-            let genre = track_element.select(&selector).next().map(|e| e.text().collect::<Vec<_>>().first().map(|v| v.to_string())).flatten();
+            let genre = track_element
+                .select(&selector)
+                .next()
+                .map(|e| e.text().collect::<Vec<_>>().first().map(|v| v.to_string()))
+                .flatten();
 
             // Release date
             selector = Selector::parse("div.r-date").unwrap();
-            let release_date_raw = track_element.select(&selector).next().unwrap().text().collect::<Vec<_>>().first().unwrap().to_owned();
+            let release_date_raw = track_element
+                .select(&selector)
+                .next()
+                .unwrap()
+                .text()
+                .collect::<Vec<_>>()
+                .first()
+                .unwrap()
+                .to_owned();
             let release_date_clean = release_date_raw.replace("Pre-order for ", "");
             let release_date = release_date_clean.trim().to_owned();
 
             // Art
             selector = Selector::parse("div.thumb img").unwrap();
-            let art_url = track_element.select(&selector).next().unwrap().attr("src").map(String::from);
+            let art_url = track_element
+                .select(&selector)
+                .next()
+                .unwrap()
+                .attr("src")
+                .map(String::from);
 
             // Create track
             tracks.push(Track {
                 platform: "traxsource".to_string(),
-                version, artists, bpm, key, title, url,
+                version,
+                artists,
+                bpm,
+                key,
+                title,
+                url,
                 album_artists: vec![],
                 label: Some(label.to_string()),
                 release_date: NaiveDate::parse_from_str(&release_date, "%Y-%m-%d").ok(),
@@ -122,10 +159,8 @@ impl Traxsource {
     // Tracks in search don't have album name and art
     pub fn extend_track_traxsource(&self, track: &mut Track, album_meta: bool, album_art: bool) -> Result<(), Error> {
         // Fetch
-        let data = self.client.get(&track.url)
-            .send()?
-            .text()?;
-        
+        let data = self.client.get(&track.url).send()?.text()?;
+
         // Minify and parse
         let data = String::from_utf8(minify_html::minify(data.as_bytes(), &minify_html::Cfg::new()))?;
         let document = Html::parse_document(&data);
@@ -142,10 +177,12 @@ impl Traxsource {
         track.release_id = Some(release_id[..release_id.find("/").unwrap()].to_string());
 
         // Album metadata
-        if !album_meta { 
+        if !album_meta {
             return Ok(());
         }
-        let data = self.client.get(format!("https://www.traxsource.com{}", album_url))
+        let data = self
+            .client
+            .get(format!("https://www.traxsource.com{}", album_url))
             .send()?
             .text()?;
         // Minify and parse
@@ -192,7 +229,11 @@ impl Traxsource {
 
         // Pre fetch album art since traxsource changed something
         if album_art {
-            self.client.get(art_url).header("Referer", "https://www.traxsource.com/").send().ok();
+            self.client
+                .get(art_url)
+                .header("Referer", "https://www.traxsource.com/")
+                .send()
+                .ok();
         }
 
         Ok(())
@@ -209,15 +250,19 @@ impl AutotaggerSource for Traxsource {
 
     fn extend_track(&mut self, track: &mut Track, config: &TaggerConfig) -> Result<(), Error> {
         Self::extend_track_traxsource(
-            &self, 
-            track, 
-            config.any_tag_enabled(&supported_tags!(CatalogNumber, TrackNumber, AlbumArt, TrackTotal, AlbumArtist)),
-            config.tag_enabled(SupportedTag::AlbumArt)    
+            &self,
+            track,
+            config.any_tag_enabled(&supported_tags!(
+                CatalogNumber,
+                TrackNumber,
+                AlbumArt,
+                TrackTotal,
+                AlbumArtist
+            )),
+            config.tag_enabled(SupportedTag::AlbumArt),
         )?;
         Ok(())
     }
-
-    
 }
 
 #[derive(Debug, Clone)]
@@ -242,7 +287,26 @@ impl AutotaggerSourceBuilder for TraxsourceBuilder {
             version: "1.0.0".to_string(),
             custom_options: Default::default(),
             requires_auth: false,
-            supported_tags: supported_tags!(Version, Artist, BPM, Key, Title, URL, Label, ReleaseDate, Genre, TrackId, Duration, Album, ReleaseId, CatalogNumber, AlbumArtist, TrackNumber, TrackTotal, AlbumArt)
+            supported_tags: supported_tags!(
+                Version,
+                Artist,
+                BPM,
+                Key,
+                Title,
+                URL,
+                Label,
+                ReleaseDate,
+                Genre,
+                TrackId,
+                Duration,
+                Album,
+                ReleaseId,
+                CatalogNumber,
+                AlbumArtist,
+                TrackNumber,
+                TrackTotal,
+                AlbumArt
+            ),
         }
     }
 }

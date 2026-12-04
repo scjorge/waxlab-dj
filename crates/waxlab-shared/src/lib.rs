@@ -1,31 +1,36 @@
-#[macro_use] extern crate log;
-#[macro_use] extern crate anyhow;
+#[macro_use]
+extern crate log;
+#[macro_use]
+extern crate anyhow;
 
 pub mod sys;
 
-use std::collections::HashMap;
-use std::io::{Write, BufReader};
-use std::sync::{Arc, Mutex};
-use std::sync::atomic::{AtomicU64, Ordering};
-use std::time::{Duration, SystemTime};
 use anyhow::Error;
-use std::path::{Path, PathBuf};
-use std::fs::{File, OpenOptions};
 use backtrace::Backtrace;
 use chrono::{DateTime, Local, NaiveDate};
-use directories::ProjectDirs;
-use fern::Dispatch;
-use fern::colors::{ColoredLevelConfig, Color};
-use log::LevelFilter;
-use serde::{Serialize, Deserialize};
-use serde_json::Value;
 use crossterm::style::Stylize;
+use directories::ProjectDirs;
+use fern::colors::{Color, ColoredLevelConfig};
+use fern::Dispatch;
+use log::LevelFilter;
+use serde::{Deserialize, Serialize};
+use serde_json::Value;
+use std::collections::HashMap;
+use std::fs::{File, OpenOptions};
+use std::io::{BufReader, Write};
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, SystemTime};
 
 /// Get timestamp macro
 #[macro_export]
 macro_rules! timestamp {
     () => {
-        std::time::SystemTime::now().duration_since(std::time::SystemTime::UNIX_EPOCH).unwrap().as_millis()
+        std::time::SystemTime::now()
+            .duration_since(std::time::SystemTime::UNIX_EPOCH)
+            .unwrap()
+            .as_millis()
     };
 }
 
@@ -61,7 +66,11 @@ impl DailyLogWriter {
     fn new(log_dir: PathBuf) -> Result<Self, std::io::Error> {
         let current_date = Local::now().date_naive();
         let file = Self::open_for_date(&log_dir, current_date)?;
-        Ok(Self { log_dir, current_date, file })
+        Ok(Self {
+            log_dir,
+            current_date,
+            file,
+        })
     }
 }
 
@@ -87,7 +96,9 @@ impl Write for DailyLogWriter {
 pub fn cleanup_old_files(dir: &Path, max_age_days: i64) {
     let Ok(entries) = std::fs::read_dir(dir) else { return };
     let max_age = Duration::from_secs((max_age_days.max(0) as u64) * 24 * 60 * 60);
-    let Some(cutoff) = SystemTime::now().checked_sub(max_age) else { return };
+    let Some(cutoff) = SystemTime::now().checked_sub(max_age) else {
+        return;
+    };
 
     for entry in entries.flatten() {
         let path = entry.path();
@@ -153,7 +164,11 @@ pub fn setup() {
         .info(Color::Green)
         .warn(Color::Yellow)
         .error(Color::Red);
-    let level = if cfg!(debug_assertions) { LevelFilter::Debug } else { LevelFilter::Info };
+    let level = if cfg!(debug_assertions) {
+        LevelFilter::Debug
+    } else {
+        LevelFilter::Info
+    };
 
     Dispatch::new()
         .level(LevelFilter::Warn)
@@ -187,7 +202,7 @@ pub fn setup() {
                         message
                     ))
                 })
-                .chain(std::io::stdout())
+                .chain(std::io::stdout()),
         )
         // Log file
         .chain(
@@ -201,7 +216,7 @@ pub fn setup() {
                         message
                     ))
                 })
-                .chain(Box::new(DailyLogWriter::new(log_dir).unwrap()) as Box<dyn Write + Send>)
+                .chain(Box::new(DailyLogWriter::new(log_dir).unwrap()) as Box<dyn Write + Send>),
         )
         .apply()
         .unwrap();
@@ -224,7 +239,7 @@ pub fn setup() {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Settings {
     pub ui: Value,
-    pub version: Option<i32>
+    pub version: Option<i32>,
 }
 
 impl Settings {
@@ -232,7 +247,7 @@ impl Settings {
     pub fn from_ui(ui: &Value) -> Settings {
         Settings {
             ui: ui.to_owned(),
-            version: Some(2)
+            version: Some(2),
         }
     }
 
@@ -257,7 +272,7 @@ impl Settings {
     pub fn devtools(&self) -> bool {
         self.ui["devtools"].as_bool().unwrap_or(false)
     }
-    
+
     /// Save settings to file atomically
     pub fn save(&self) -> Result<(), Error> {
         let path = Settings::get_path()?;
@@ -337,7 +352,10 @@ impl Settings {
     /// Get settings path (`<app_data>/config/settings.json`)
     fn get_path() -> Result<String, Error> {
         let path = Settings::migrate_legacy_config_file("settings.json")?;
-        Ok(path.to_str().ok_or(anyhow!("Error converting path to string!"))?.to_string())
+        Ok(path
+            .to_str()
+            .ok_or(anyhow!("Error converting path to string!"))?
+            .to_string())
     }
 }
 
@@ -355,10 +373,7 @@ pub fn write_atomic(path: &Path, bytes: &[u8]) -> Result<(), Error> {
     let tmp_path = path.with_file_name(format!(".{}.{}.{}.tmp", base, std::process::id(), seq));
 
     let write_res = (|| -> Result<(), Error> {
-        let mut file = OpenOptions::new()
-            .write(true)
-            .create_new(true)
-            .open(&tmp_path)?;
+        let mut file = OpenOptions::new().write(true).create_new(true).open(&tmp_path)?;
         file.write_all(bytes)?;
         file.sync_all()?;
         Ok(())
@@ -398,15 +413,18 @@ fn copy_dir_recursive(src: &std::path::Path, dst: &std::path::Path) -> Result<()
     Ok(())
 }
 
-
 /// Capitalize every word
 /// https://stackoverflow.com/questions/38406793/why-is-capitalizing-the-first-letter-of-a-string-so-convoluted-in-rust/38406885#38406885
 pub fn capitalize(input: &str) -> String {
-    input.split(" ").map(|w| {
-        let mut c = w.trim().chars();
-        match c.next() {
-            None => String::new(),
-            Some(f) => f.to_uppercase().collect::<String>() + c.as_str()
-        }
-    }).collect::<Vec<_>>().join(" ")
+    input
+        .split(" ")
+        .map(|w| {
+            let mut c = w.trim().chars();
+            match c.next() {
+                None => String::new(),
+                Some(f) => f.to_uppercase().collect::<String>() + c.as_str(),
+            }
+        })
+        .collect::<Vec<_>>()
+        .join(" ")
 }
