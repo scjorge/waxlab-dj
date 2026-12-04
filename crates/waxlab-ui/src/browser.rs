@@ -4,6 +4,7 @@ use dunce::canonicalize;
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 use walkdir::WalkDir;
+use waxlab_fs::{Conflict, Transfer};
 
 use waxlab_playlist::{get_files_from_playlist_file, PLAYLIST_EXTENSIONS};
 use waxlab_tag::EXTENSIONS;
@@ -333,201 +334,97 @@ impl ExplorerOps {
         Ok((canon, entries))
     }
 
+    // File operations: all of them go through `waxlab-fs` (refactor 1.12), which keeps the
+    // invariants (atomic replace, folders merged, symlinks kept, same-file detection).
+
     pub fn unique_dest_path(dst_dir: &Path, name: &str) -> PathBuf {
-        let candidate = dst_dir.join(name);
-        let is_dir = candidate.is_dir();
-        waxlab_transfer::fs_utils::unique_dest_path_typed(dst_dir, name, is_dir)
+        let is_dir = dst_dir.join(name).is_dir();
+        waxlab_fs::unique_dest_path(waxlab_fs::real(), dst_dir, name, is_dir)
     }
 
-    fn copy_recursive(src: &Path, dst: &Path) -> Result<(), Error> {
-        let meta = std::fs::symlink_metadata(src)?;
-        if meta.file_type().is_symlink() {
-            return Ok(());
-        }
-        if meta.is_dir() {
-            std::fs::create_dir_all(dst)?;
-            for entry in std::fs::read_dir(src)? {
-                let entry = entry?;
-                let child_src = entry.path();
-                let child_dst = dst.join(entry.file_name());
-                Self::copy_recursive(&child_src, &child_dst)?;
-            }
+    fn conflict(overwrite: bool) -> Conflict {
+        if overwrite {
+            Conflict::Replace
         } else {
-            if let Some(parent) = dst.parent() {
-                std::fs::create_dir_all(parent)?;
-            }
-            std::fs::copy(src, dst)?;
+            Conflict::KeepBoth
         }
-        Ok(())
     }
 
+    fn source_name(src: &Path) -> Result<&str, Error> {
+        src.file_name()
+            .and_then(|s| s.to_str())
+            .ok_or_else(|| anyhow!("Invalid source filename: {}", src.display()))
+    }
+
+    fn pair(src: &Path, t: &Transfer) -> Option<(String, String)> {
+        // Only the item was skipped (same file, nothing to do): no pair to report
+        if t.files == 0 && t.replaced == 0 && t.skipped > 0 {
+            return None;
+        }
+        Some((src.to_string_lossy().to_string(), t.dest.to_string_lossy().to_string()))
+    }
+
+    /// Copy into `dst_dir`. `overwrite`: merge folders and replace files atomically; otherwise
+    /// the incoming item gets a free name (`song (copy).mp3`).
     pub fn copy_entries(sources: &[PathBuf], dst_dir: &Path, overwrite: bool) -> Result<Vec<(String, String)>, Error> {
         if !dst_dir.is_dir() {
             return Err(anyhow!("Destination is not a directory: {}", dst_dir.display()));
         }
         let mut pairs = Vec::new();
-        for src in sources {
-            if !src.exists() {
-                continue;
-            }
-            let name = src
-                .file_name()
-                .and_then(|s| s.to_str())
-                .ok_or_else(|| anyhow!("Invalid source filename: {}", src.display()))?;
-            if src.is_dir() && dst_dir.starts_with(src) {
-                return Err(anyhow!("Cannot copy a folder into itself: {}", src.display()));
-            }
-            let dst = if overwrite && dst_dir.join(name) != *src {
-                dst_dir.join(name)
-            } else {
-                Self::unique_dest_path(dst_dir, name)
-            };
-            if dst == *src {
-                continue;
-            }
-            Self::copy_recursive(src, &dst)?;
-            pairs.push((src.to_string_lossy().to_string(), dst.to_string_lossy().to_string()));
+        for src in sources.iter().filter(|p| p.symlink_metadata().is_ok()) {
+            let name = Self::source_name(src)?;
+            let t = waxlab_fs::copy(waxlab_fs::real(), src, &dst_dir.join(name), Self::conflict(overwrite))?;
+            pairs.extend(Self::pair(src, &t));
         }
         Ok(pairs)
     }
 
+    /// Move into `dst_dir`. `overwrite`: merge folders (never deleting the destination first, A1)
+    /// and replace files atomically; otherwise the incoming item gets a free name.
     pub fn move_entries(sources: &[PathBuf], dst_dir: &Path, overwrite: bool) -> Result<Vec<(String, String)>, Error> {
         if !dst_dir.is_dir() {
             return Err(anyhow!("Destination is not a directory: {}", dst_dir.display()));
         }
         let mut pairs = Vec::new();
-        for src in sources {
-            if !src.exists() {
-                continue;
-            }
-            let name = src
-                .file_name()
-                .and_then(|s| s.to_str())
-                .ok_or_else(|| anyhow!("Invalid source filename: {}", src.display()))?;
-            if src.is_dir() && dst_dir.starts_with(src) {
-                return Err(anyhow!("Cannot move a folder into itself: {}", src.display()));
-            }
-            let dst = if overwrite {
-                dst_dir.join(name)
-            } else {
-                Self::unique_dest_path(dst_dir, name)
-            };
-            if dst == *src {
-                continue;
-            }
-            if overwrite && dst.exists() {
-                if dst.is_dir() {
-                    std::fs::remove_dir_all(&dst)?;
-                } else {
-                    std::fs::remove_file(&dst)?;
-                }
-            }
-            if std::fs::rename(src, &dst).is_err() {
-                Self::copy_recursive(src, &dst)?;
-                if src.is_dir() {
-                    std::fs::remove_dir_all(src)?;
-                } else {
-                    std::fs::remove_file(src)?;
-                }
-            }
-            pairs.push((src.to_string_lossy().to_string(), dst.to_string_lossy().to_string()));
+        for src in sources.iter().filter(|p| p.symlink_metadata().is_ok()) {
+            let name = Self::source_name(src)?;
+            let t = waxlab_fs::move_(waxlab_fs::real(), src, &dst_dir.join(name), Self::conflict(overwrite))?;
+            pairs.extend(Self::pair(src, &t));
         }
         Ok(pairs)
     }
 
     pub fn delete_entries(paths: &[PathBuf], permanent: bool) -> Result<Vec<String>, Error> {
-        let existing: Vec<PathBuf> = paths.iter().filter(|p| p.exists()).cloned().collect();
+        let existing: Vec<PathBuf> = paths.iter().filter(|p| p.symlink_metadata().is_ok()).cloned().collect();
         if existing.is_empty() {
             return Ok(Vec::new());
         }
         if permanent {
             for p in &existing {
-                if p.is_dir() {
-                    std::fs::remove_dir_all(p)?;
-                } else {
-                    std::fs::remove_file(p)?;
-                }
+                waxlab_fs::delete_permanently(waxlab_fs::real(), p)?;
             }
         } else {
-            trash::delete_all(&existing).map_err(|e| anyhow!("Trash error: {e}"))?;
+            waxlab_fs::trash(waxlab_fs::real(), &existing)?;
         }
         Ok(existing.into_iter().map(|p| p.to_string_lossy().to_string()).collect())
     }
 
+    /// Rename in place; never overwrites, applies case-only changes (R-015)
     pub fn rename_entry(path: &Path, new_name: &str) -> Result<(String, String), Error> {
-        let trimmed = new_name.trim();
-        if trimmed.is_empty() || trimmed.contains('/') || trimmed.contains('\\') {
-            return Err(anyhow!("Invalid name: {new_name}"));
-        }
-        let parent = path.parent().ok_or_else(|| anyhow!("No parent directory"))?;
-        let dst = parent.join(trimmed);
-        if dst == path {
-            return Ok((path.to_string_lossy().to_string(), dst.to_string_lossy().to_string()));
-        }
-        // On case-insensitive volumes (APFS/HFS+/exFAT/NTFS defaults) "track.mp3" -> "Track.mp3"
-        // resolves to the same file; that is a case-only rename, not a conflict.
-        if dst.exists() && !Self::is_same_entry(path, &dst) {
-            return Err(anyhow!("Target already exists: {}", dst.display()));
-        }
-        if dst.exists() {
-            // Case-only rename (R-015): some filesystems (exFAT, SMB shares, Wine) treat a direct
-            // rename as a no-op, so go through a temporary name
-            let tmp = parent.join(format!(".wl-case-{}-{trimmed}", std::process::id()));
-            std::fs::rename(path, &tmp)?;
-            if let Err(e) = std::fs::rename(&tmp, &dst) {
-                let _ = std::fs::rename(&tmp, path);
-                return Err(e.into());
-            }
-            return Ok((path.to_string_lossy().to_string(), dst.to_string_lossy().to_string()));
-        }
-        std::fs::rename(path, &dst)?;
+        let dst = waxlab_fs::rename(waxlab_fs::real(), path, new_name)?;
         Ok((path.to_string_lossy().to_string(), dst.to_string_lossy().to_string()))
     }
 
-    fn is_same_entry(a: &Path, b: &Path) -> bool {
-        #[cfg(unix)]
-        {
-            use std::os::unix::fs::MetadataExt;
-            match (std::fs::symlink_metadata(a), std::fs::symlink_metadata(b)) {
-                (Ok(ma), Ok(mb)) => ma.dev() == mb.dev() && ma.ino() == mb.ino(),
-                _ => false,
-            }
-        }
-        #[cfg(not(unix))]
-        {
-            match (canonicalize(a), canonicalize(b)) {
-                (Ok(ca), Ok(cb)) => ca.to_string_lossy().to_lowercase() == cb.to_string_lossy().to_lowercase(),
-                _ => false,
-            }
-        }
-    }
-
     pub fn create_dir(parent: &Path, name: &str) -> Result<PathBuf, Error> {
-        let trimmed = name.trim();
-        if trimmed.is_empty() || trimmed.contains('/') || trimmed.contains('\\') {
-            return Err(anyhow!("Invalid folder name: {name}"));
-        }
-        let target = parent.join(trimmed);
-        if target.exists() {
-            return Err(anyhow!("Folder already exists: {}", target.display()));
-        }
-        std::fs::create_dir_all(&target)?;
-        Ok(target)
+        Ok(waxlab_fs::create_dir(waxlab_fs::real(), parent, name)?)
     }
 
+    /// Copy next to the source with a free name
     pub fn duplicate_entries(sources: &[PathBuf]) -> Result<Vec<(String, String)>, Error> {
         let mut pairs = Vec::new();
-        for src in sources {
-            if !src.exists() {
-                continue;
-            }
-            let Some(parent) = src.parent() else { continue };
-            let Some(name) = src.file_name().and_then(|s| s.to_str()) else {
-                continue;
-            };
-            let dst = Self::unique_dest_path(parent, name);
-            Self::copy_recursive(src, &dst)?;
-            pairs.push((src.to_string_lossy().to_string(), dst.to_string_lossy().to_string()));
+        for src in sources.iter().filter(|p| p.symlink_metadata().is_ok()) {
+            let t = waxlab_fs::copy(waxlab_fs::real(), src, src, Conflict::KeepBoth)?;
+            pairs.extend(Self::pair(src, &t));
         }
         Ok(pairs)
     }

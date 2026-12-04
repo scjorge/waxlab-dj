@@ -1,8 +1,8 @@
 //! Characterization tests of the Explorer file operations (`waxlab_ui::browser::ExplorerOps`).
 //!
-//! They freeze the current behavior before the move to `waxlab-fs` (refactor phase 1). Known bugs
-//! are written as tests of the CORRECT behavior and marked `#[ignore = "<id> — Fase 1"]`; phase 1
-//! removes the ignore when it fixes them (docs/refactor/regressoes.md).
+//! They froze the behavior before the move to `waxlab-fs` (refactor phase 1). The data-loss bugs
+//! A1, A2 and A4 were written as tests of the correct behavior and are fixed since 1.12
+//! (docs/refactor/regressoes.md).
 //!
 //! Deleting to the trash is not exercised here: it would move files into the real user trash.
 
@@ -186,12 +186,11 @@ fn duplicate_creates_copy_suffix_next_to_source() {
     assert_eq!(d.names(), vec!["song (copy 2).mp3", "song (copy).mp3", "song.mp3"]);
 }
 
-// ---------- known bugs (correct behavior; fixed in phase 1) ----------
+// ---------- regressions A1, A2, A4 (fixed in phase 1.12 through waxlab-fs) ----------
 
 /// A1: moving a folder with "overwrite" deletes the whole existing destination folder first,
 /// losing files that only existed there. Folders must be merged.
 #[test]
-#[ignore = "A1 — Fase 1"]
 fn a1_move_folder_with_overwrite_merges_instead_of_deleting_destination() {
     let d = TestDir::new("exp_a1");
     write(&d.join("src/Album/01.mp3"), "new 01");
@@ -206,7 +205,6 @@ fn a1_move_folder_with_overwrite_merges_instead_of_deleting_destination() {
 /// across drives then deletes them with the source.
 #[cfg(unix)]
 #[test]
-#[ignore = "A2 — Fase 1"]
 fn a2_copying_a_folder_keeps_symlinks() {
     let d = TestDir::new("exp_a2");
     write(&d.join("src/Album/01.mp3"), "1");
@@ -222,7 +220,6 @@ fn a2_copying_a_folder_keeps_symlinks() {
 /// A4 (copy): the same file spelled with another case is treated as a different destination, and
 /// copying a file over itself with "overwrite" truncates it.
 #[test]
-#[ignore = "A4 — Fase 1"]
 fn a4_copy_onto_itself_through_other_case_keeps_content() {
     let d = TestDir::new("exp_a4_copy");
     if !case_insensitive(d.path()) {
@@ -236,7 +233,6 @@ fn a4_copy_onto_itself_through_other_case_keeps_content() {
 /// A4 (move): moving a file onto itself through another spelling with "overwrite" deletes the
 /// "destination" — which is the source — before renaming.
 #[test]
-#[ignore = "A4 — Fase 1"]
 fn a4_move_onto_itself_through_other_case_keeps_the_file() {
     let d = TestDir::new("exp_a4_move");
     if !case_insensitive(d.path()) {

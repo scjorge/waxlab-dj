@@ -3,7 +3,7 @@ extern crate log;
 #[macro_use]
 extern crate anyhow;
 
-pub mod sys;
+pub use waxlab_fs::sys; // temporary re-export (refactor 1.1), removed in 1.21
 
 use anyhow::Error;
 use backtrace::Backtrace;

@@ -14,9 +14,8 @@ crossterm = "0.29"
 serde_json = "1.0"
 directories = "6.0"
 lazy_static = "1.5"
+waxlab-fs = { path = "../waxlab-fs" }
 
 fern = { version = "0.7", features = ["colored"] }
 serde = { version = "1.0", features = ["derive"] }
 
-[target.'cfg(windows)'.dependencies]
-windows-sys = { version = "0.59", features = ["Win32_Storage_FileSystem", "Win32_Foundation"] }

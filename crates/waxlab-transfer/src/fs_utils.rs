@@ -56,30 +56,9 @@ pub fn sanitize_fat_rel_path(rel: &Path) -> (PathBuf, bool) {
     (out, changed)
 }
 
+/// Free destination name (`name (copy).ext`, `name (copy 2)`…); lives in `waxlab-fs` since 1.10
 pub fn unique_dest_path_typed(dst_dir: &Path, name: &str, is_dir: bool) -> PathBuf {
-    let candidate = dst_dir.join(name);
-    if !candidate.exists() {
-        return candidate;
-    }
-    let p = Path::new(name);
-    let stem = p.file_stem().and_then(|s| s.to_str()).unwrap_or(name);
-    let ext = p.extension().and_then(|s| s.to_str());
-    for idx in 1..10000 {
-        let suffix = if idx == 1 {
-            " (copy)".to_string()
-        } else {
-            format!(" (copy {idx})")
-        };
-        let new_name = match ext {
-            Some(e) if !is_dir => format!("{stem}{suffix}.{e}"),
-            _ => format!("{name}{suffix}"),
-        };
-        let next = dst_dir.join(new_name);
-        if !next.exists() {
-            return next;
-        }
-    }
-    dst_dir.join(format!("{name}_{}", std::process::id()))
+    waxlab_fs::unique_dest_path(waxlab_fs::real(), dst_dir, name, is_dir)
 }
 
 pub fn short_job_tag(job_id: &str) -> &str {

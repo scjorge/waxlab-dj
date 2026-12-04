@@ -1,0 +1,555 @@
+//! Safe operations, written once over the `FileSystem` port.
+//!
+//! Invariants kept by every function here (docs/refactor/01-arquitetura-alvo.md):
+//! 1. at any instant the original is intact **or** the complete result exists;
+//! 2. a destination is only replaced atomically, by a complete and flushed new file;
+//! 3. folders are merged, never deleted to make room;
+//! 4. identity is real (`same_file`): a file is never copied or moved onto itself;
+//! 5. across drives a source file is removed only after its copy is verified and flushed;
+//! 6. symlinks are copied/moved as symlinks; hard links are copied as independent files;
+//! 7. temporaries are hidden (`.<name>.wltmp-…`) and removed on error.
+
+use crate::error::{FsError, FsResult};
+use crate::fs::FileSystem;
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
+
+/// What to do when the destination already exists
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Conflict {
+    /// Keep what is there: existing files are left untouched (folders are still merged, only
+    /// the missing files are added)
+    Skip,
+    /// Merge folders; replace existing files atomically
+    Replace,
+    /// Give the incoming item a free name: `song (copy).mp3`, `Album (copy 2)`
+    KeepBoth,
+}
+
+/// Result of a copy or move
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Transfer {
+    /// Final path of the top-level item (differs from the requested one with `KeepBoth`)
+    pub dest: PathBuf,
+    /// Files / symlinks written at the destination
+    pub files: u64,
+    /// Existing destination files that were replaced
+    pub replaced: u64,
+    /// Items left alone (conflict `Skip`, or source and destination being the same file)
+    pub skipped: u64,
+    pub bytes: u64,
+}
+
+impl Transfer {
+    fn new(dest: &Path) -> Transfer {
+        Transfer {
+            dest: dest.to_path_buf(),
+            ..Default::default()
+        }
+    }
+
+    /// Nothing was written (everything skipped or already in place)
+    pub fn is_noop(&self) -> bool {
+        self.files == 0 && self.replaced == 0
+    }
+}
+
+// ---------------------------------------------------------------------------------------------
+// Names and temporaries
+// ---------------------------------------------------------------------------------------------
+
+/// Marker inside the name of every temporary created here
+const TEMP_MARKER: &str = ".wltmp-";
+
+/// A temporary created by this crate (hidden, `.<name>.wltmp-<pid>-<n>`)
+pub fn is_temp_name(name: &str) -> bool {
+    name.starts_with('.') && name.contains(TEMP_MARKER)
+}
+
+/// A free hidden temporary path next to `target` (same directory = same volume, so the final
+/// rename is atomic)
+pub fn temp_path_for(target: &Path) -> FsResult<PathBuf> {
+    static COUNTER: AtomicU64 = AtomicU64::new(0);
+    let dir = parent_of(target)?;
+    let name = file_name_of(target)?;
+    // Keep the whole name under the usual 255-byte limit
+    let mut short = name.as_str();
+    while short.len() > 180 {
+        let mut cut = short.len() - 1;
+        while !short.is_char_boundary(cut) {
+            cut -= 1;
+        }
+        short = &short[..cut];
+    }
+    let n = COUNTER.fetch_add(1, Ordering::Relaxed);
+    Ok(dir.join(format!(".{short}{TEMP_MARKER}{}-{n}", std::process::id())))
+}
+
+fn parent_of(p: &Path) -> FsResult<&Path> {
+    match p.parent() {
+        Some(d) if !d.as_os_str().is_empty() => Ok(d),
+        Some(_) => Ok(Path::new(".")),
+        None => Err(FsError::Invalid(format!("no parent directory: {}", p.display()))),
+    }
+}
+
+fn file_name_of(p: &Path) -> FsResult<String> {
+    p.file_name()
+        .map(|n| n.to_string_lossy().to_string())
+        .ok_or_else(|| FsError::Invalid(format!("no file name: {}", p.display())))
+}
+
+/// Validate a single name typed by the user (rename, new folder)
+pub fn validate_name(name: &str) -> FsResult<&str> {
+    let t = name.trim();
+    if t.is_empty() || t == "." || t == ".." || t.contains(['/', '\\', '\0']) {
+        return Err(FsError::Invalid(format!("invalid name: {name:?}")));
+    }
+    Ok(t)
+}
+
+fn exists(fs: &dyn FileSystem, p: &Path) -> bool {
+    fs.symlink_metadata(p).is_ok()
+}
+
+/// `dst_dir/name`, or the first free `name (copy)`, `name (copy 2)`… (the extension is kept for
+/// files). On case-insensitive disks `Song.mp3` and `song.mp3` collide, as the disk says.
+pub fn unique_dest_path(fs: &dyn FileSystem, dst_dir: &Path, name: &str, is_dir: bool) -> PathBuf {
+    let candidate = dst_dir.join(name);
+    if !exists(fs, &candidate) {
+        return candidate;
+    }
+    let p = Path::new(name);
+    let stem = p.file_stem().and_then(|s| s.to_str()).unwrap_or(name);
+    let ext = p.extension().and_then(|s| s.to_str());
+    for idx in 1..10_000 {
+        let suffix = if idx == 1 {
+            " (copy)".to_string()
+        } else {
+            format!(" (copy {idx})")
+        };
+        let new_name = match ext {
+            Some(e) if !is_dir => format!("{stem}{suffix}.{e}"),
+            _ => format!("{name}{suffix}"),
+        };
+        let next = dst_dir.join(new_name);
+        if !exists(fs, &next) {
+            return next;
+        }
+    }
+    dst_dir.join(format!("{name}_{}", std::process::id()))
+}
+
+/// `inner` is `outer` or lies inside it (resolving case-insensitive spellings and symlinks)
+fn is_inside(fs: &dyn FileSystem, inner: &Path, outer: &Path) -> bool {
+    inner.ancestors().any(|a| a == outer || fs.same_file(a, outer))
+}
+
+fn remove_temp(fs: &dyn FileSystem, tmp: &Path) {
+    if exists(fs, tmp) {
+        if let Err(e) = fs.remove_file(tmp) {
+            log::warn!("could not remove temporary {}: {e}", tmp.display());
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------------------------
+// Writing
+// ---------------------------------------------------------------------------------------------
+
+/// Write `data` to `path` atomically: hidden temp → flush → rename over → flush the folder.
+/// Meant for app data (settings, indexes); a symlink at `path` is replaced by a regular file.
+pub fn write_atomic(fs: &dyn FileSystem, path: &Path, data: &[u8]) -> FsResult<()> {
+    let tmp = temp_path_for(path)?;
+    let r = fs
+        .write_new(&tmp, data)
+        .and_then(|_| fs.sync_file(&tmp))
+        .and_then(|_| fs.rename(&tmp, path));
+    if let Err(e) = r {
+        remove_temp(fs, &tmp);
+        return Err(e);
+    }
+    let _ = fs.sync_dir(parent_of(path)?);
+    Ok(())
+}
+
+/// Copy one file to `to` through a verified, flushed temporary; replaces `to` atomically if it
+/// exists. Returns the bytes copied.
+fn copy_file_atomic(fs: &dyn FileSystem, from: &Path, to: &Path) -> FsResult<u64> {
+    let tmp = temp_path_for(to)?;
+    let r = (|| {
+        // The byte count reported by the OS copy is not trusted (Wine reports 0): the verified size is
+        fs.copy_file_new(from, &tmp)?;
+        let expected = fs.metadata(from)?.len();
+        let got = fs.metadata(&tmp)?.len();
+        if got != expected {
+            return Err(FsError::Io {
+                path: to.to_path_buf(),
+                source: std::io::Error::other(format!("copy incomplete: {got} of {expected} bytes")),
+            });
+        }
+        fs.sync_file(&tmp)?;
+        fs.rename(&tmp, to)?;
+        Ok(got)
+    })();
+    match r {
+        Ok(n) => {
+            let _ = fs.sync_dir(parent_of(to)?);
+            Ok(n)
+        }
+        Err(e) => {
+            remove_temp(fs, &tmp);
+            Err(e)
+        }
+    }
+}
+
+/// Recreate the symlink `from` at `to` (replacing a file or link there atomically)
+fn copy_symlink(fs: &dyn FileSystem, from: &Path, to: &Path) -> FsResult<()> {
+    let target = fs.read_link(from)?;
+    let target_is_dir = fs.metadata(from).map(|m| m.is_dir()).unwrap_or(false);
+    let tmp = temp_path_for(to)?;
+    let r = fs
+        .symlink(&target, &tmp, target_is_dir)
+        .and_then(|_| fs.rename(&tmp, to));
+    if let Err(e) = r {
+        remove_temp(fs, &tmp);
+        return Err(e);
+    }
+    let _ = fs.sync_dir(parent_of(to)?);
+    Ok(())
+}
+
+// ---------------------------------------------------------------------------------------------
+// Copy
+// ---------------------------------------------------------------------------------------------
+
+enum Resolved {
+    Go(PathBuf),
+    Skip,
+}
+
+/// Where an incoming item goes when `to` may exist
+fn resolve(fs: &dyn FileSystem, from: &Path, to: &Path, is_dir: bool, conflict: Conflict) -> Resolved {
+    let Ok(existing) = fs.symlink_metadata(to) else {
+        return Resolved::Go(to.to_path_buf());
+    };
+    match conflict {
+        Conflict::KeepBoth => match (to.parent(), to.file_name()) {
+            (Some(dir), Some(name)) => Resolved::Go(unique_dest_path(fs, dir, &name.to_string_lossy(), is_dir)),
+            _ => Resolved::Skip,
+        },
+        // Never write a file onto itself (A4: another spelling on a case-insensitive disk)
+        _ if fs.same_file(from, to) => Resolved::Skip,
+        Conflict::Replace => Resolved::Go(to.to_path_buf()),
+        // Folders are merged even with Skip: only the existing files are left alone
+        Conflict::Skip if is_dir && existing.is_dir() => Resolved::Go(to.to_path_buf()),
+        Conflict::Skip => Resolved::Skip,
+    }
+}
+
+/// Copy a file, folder or symlink to `to` (the final path, not the parent folder).
+///
+/// Folders are copied recursively and merged into an existing folder; `conflict` decides about
+/// existing files. Copying a folder into itself is refused.
+pub fn copy(fs: &dyn FileSystem, from: &Path, to: &Path, conflict: Conflict) -> FsResult<Transfer> {
+    let meta = fs.symlink_metadata(from)?;
+    let mut out = Transfer::new(to);
+    match resolve(fs, from, to, meta.is_dir(), conflict) {
+        Resolved::Skip => out.skipped += 1,
+        Resolved::Go(dest) => {
+            if meta.is_dir() && is_inside(fs, &dest, from) {
+                return Err(FsError::Invalid(format!(
+                    "cannot copy a folder into itself: {}",
+                    from.display()
+                )));
+            }
+            out.dest = dest.clone();
+            copy_tree(fs, from, &dest, conflict, &mut out)?;
+        }
+    }
+    Ok(out)
+}
+
+fn copy_tree(fs: &dyn FileSystem, from: &Path, to: &Path, conflict: Conflict, out: &mut Transfer) -> FsResult<()> {
+    let meta = fs.symlink_metadata(from)?;
+    let existing = fs.symlink_metadata(to).ok();
+    let dest_is_real_dir = existing.as_ref().is_some_and(|m| m.is_dir());
+    if meta.is_dir() {
+        match &existing {
+            None => fs.create_dir(to)?,
+            Some(_) if dest_is_real_dir => {}
+            Some(_) => {
+                return Err(FsError::Conflict {
+                    path: to.to_path_buf(),
+                    reason: "a file exists where the folder would go".into(),
+                })
+            }
+        }
+        let mut children = fs.read_dir(from)?;
+        children.sort();
+        for child in children {
+            let name = file_name_of(&child)?;
+            if is_temp_name(&name) {
+                continue;
+            }
+            let child_is_dir = fs.symlink_metadata(&child)?.is_dir();
+            match resolve(fs, &child, &to.join(&name), child_is_dir, conflict) {
+                Resolved::Skip => out.skipped += 1,
+                Resolved::Go(dest) => copy_tree(fs, &child, &dest, conflict, out)?,
+            }
+        }
+        return Ok(());
+    }
+    if dest_is_real_dir {
+        return Err(FsError::Conflict {
+            path: to.to_path_buf(),
+            reason: "a folder exists where the file would go".into(),
+        });
+    }
+    if meta.file_type().is_symlink() {
+        copy_symlink(fs, from, to)?;
+    } else {
+        out.bytes += copy_file_atomic(fs, from, to)?;
+    }
+    out.files += 1;
+    if existing.is_some() {
+        out.replaced += 1;
+    }
+    Ok(())
+}
+
+// ---------------------------------------------------------------------------------------------
+// Move
+// ---------------------------------------------------------------------------------------------
+
+/// Move a file, folder or symlink to `to` (the final path).
+///
+/// - same volume: rename; an existing file is replaced atomically, an existing folder merged;
+/// - across volumes: per file copy → verify → flush → remove the source (never the other way);
+/// - the same file under another spelling: a case-only rename (or nothing to do);
+/// - moving a folder into itself is refused.
+pub fn move_(fs: &dyn FileSystem, from: &Path, to: &Path, conflict: Conflict) -> FsResult<Transfer> {
+    let meta = fs.symlink_metadata(from)?;
+    let mut out = Transfer::new(to);
+    if exists(fs, to) && (from == to || fs.same_file(from, to)) {
+        if from.file_name() != to.file_name() {
+            rename_case_only(fs, from, to)?;
+            out.files += 1;
+        } else {
+            out.skipped += 1;
+        }
+        return Ok(out);
+    }
+    if meta.is_dir() && is_inside(fs, to, from) {
+        return Err(FsError::Invalid(format!(
+            "cannot move a folder into itself: {}",
+            from.display()
+        )));
+    }
+    match resolve(fs, from, to, meta.is_dir(), conflict) {
+        Resolved::Skip => out.skipped += 1,
+        Resolved::Go(dest) => {
+            out.dest = dest.clone();
+            move_tree(fs, from, &dest, conflict, false, &mut out)?;
+        }
+    }
+    Ok(out)
+}
+
+fn move_tree(
+    fs: &dyn FileSystem,
+    from: &Path,
+    to: &Path,
+    conflict: Conflict,
+    cross_device: bool,
+    out: &mut Transfer,
+) -> FsResult<()> {
+    let meta = fs.symlink_metadata(from)?;
+    let existing = fs.symlink_metadata(to).ok();
+    let dest_is_real_dir = existing.as_ref().is_some_and(|m| m.is_dir());
+
+    if meta.is_dir() {
+        if existing.is_some() && !dest_is_real_dir {
+            return Err(FsError::Conflict {
+                path: to.to_path_buf(),
+                reason: "a file exists where the folder would go".into(),
+            });
+        }
+        if existing.is_none() && !cross_device {
+            match fs.rename(from, to) {
+                Ok(()) => {
+                    sync_parents(fs, from, to);
+                    out.files += 1;
+                    return Ok(());
+                }
+                Err(FsError::CrossDevice(_)) => return move_tree(fs, from, to, conflict, true, out),
+                Err(e) => return Err(e),
+            }
+        }
+        // Merge (or rebuild on the other drive) entry by entry
+        if existing.is_none() {
+            fs.create_dir(to)?;
+        }
+        let mut children = fs.read_dir(from)?;
+        children.sort();
+        for child in children {
+            let name = file_name_of(&child)?;
+            let child_is_dir = fs.symlink_metadata(&child)?.is_dir();
+            match resolve(fs, &child, &to.join(&name), child_is_dir, conflict) {
+                Resolved::Skip => out.skipped += 1,
+                Resolved::Go(dest) => move_tree(fs, &child, &dest, conflict, cross_device, out)?,
+            }
+        }
+        // Only an emptied source folder goes away; skipped items keep it
+        if fs.read_dir(from)?.is_empty() {
+            fs.remove_dir(from)?;
+            let _ = fs.sync_dir(parent_of(from)?);
+        }
+        return Ok(());
+    }
+
+    if dest_is_real_dir {
+        return Err(FsError::Conflict {
+            path: to.to_path_buf(),
+            reason: "a folder exists where the file would go".into(),
+        });
+    }
+    if !cross_device {
+        match fs.rename(from, to) {
+            Ok(()) => {
+                sync_parents(fs, from, to);
+                out.files += 1;
+                if existing.is_some() {
+                    out.replaced += 1;
+                }
+                return Ok(());
+            }
+            Err(FsError::CrossDevice(_)) => {}
+            Err(e) => return Err(e),
+        }
+    }
+    // Other drive: the source goes only after the copy is complete and flushed
+    if meta.file_type().is_symlink() {
+        copy_symlink(fs, from, to)?;
+    } else {
+        out.bytes += copy_file_atomic(fs, from, to)?;
+    }
+    fs.remove_file(from)?;
+    let _ = fs.sync_dir(parent_of(from)?);
+    out.files += 1;
+    if existing.is_some() {
+        out.replaced += 1;
+    }
+    Ok(())
+}
+
+fn sync_parents(fs: &dyn FileSystem, from: &Path, to: &Path) {
+    if let Ok(d) = parent_of(to) {
+        let _ = fs.sync_dir(d);
+    }
+    if let Ok(d) = parent_of(from) {
+        if Some(d) != to.parent() {
+            let _ = fs.sync_dir(d);
+        }
+    }
+}
+
+/// `song.mp3` → `Song.mp3` on a disk where both spell the same file. Some filesystems (exFAT,
+/// SMB shares, Wine) ignore a direct rename, so it goes through a hidden temporary name.
+fn rename_case_only(fs: &dyn FileSystem, from: &Path, to: &Path) -> FsResult<()> {
+    let tmp = temp_path_for(from)?;
+    fs.rename(from, &tmp)?;
+    if let Err(e) = fs.rename(&tmp, to) {
+        if let Err(back) = fs.rename(&tmp, from) {
+            log::error!("case rename: {} left at {} ({back})", from.display(), tmp.display());
+        }
+        return Err(e);
+    }
+    let _ = fs.sync_dir(parent_of(to)?);
+    Ok(())
+}
+
+// ---------------------------------------------------------------------------------------------
+// Rename, create, delete
+// ---------------------------------------------------------------------------------------------
+
+/// Rename `path` to `new_name` in the same folder. Never overwrites: an existing different entry
+/// is an `AlreadyExists` error; a case-only change of the same entry is applied.
+pub fn rename(fs: &dyn FileSystem, path: &Path, new_name: &str) -> FsResult<PathBuf> {
+    let name = validate_name(new_name)?;
+    let dst = parent_of(path)?.join(name);
+    if dst == path {
+        return Ok(dst);
+    }
+    fs.symlink_metadata(path)?;
+    if exists(fs, &dst) {
+        if fs.same_file(path, &dst) && !is_distinct_link(fs, path, &dst) {
+            rename_case_only(fs, path, &dst)?;
+            return Ok(dst);
+        }
+        return Err(FsError::AlreadyExists(dst));
+    }
+    fs.rename(path, &dst)?;
+    let _ = fs.sync_dir(parent_of(&dst)?);
+    Ok(dst)
+}
+
+/// `same_file` follows symlinks: a link and its target are distinct entries
+fn is_distinct_link(fs: &dyn FileSystem, a: &Path, b: &Path) -> bool {
+    let link = |p: &Path| {
+        fs.symlink_metadata(p)
+            .map(|m| m.file_type().is_symlink())
+            .unwrap_or(false)
+    };
+    link(a) != link(b)
+}
+
+/// Create the folder `parent/name`; refuses invalid names and existing entries
+pub fn create_dir(fs: &dyn FileSystem, parent: &Path, name: &str) -> FsResult<PathBuf> {
+    let target = parent.join(validate_name(name)?);
+    if exists(fs, &target) {
+        return Err(FsError::AlreadyExists(target));
+    }
+    fs.create_dir(&target)?;
+    let _ = fs.sync_dir(parent);
+    Ok(target)
+}
+
+/// Create `p` and its missing parents
+pub fn create_dir_all(fs: &dyn FileSystem, p: &Path) -> FsResult<()> {
+    match fs.symlink_metadata(p) {
+        Ok(m) if m.is_dir() => return Ok(()),
+        Ok(_) => return Err(FsError::AlreadyExists(p.to_path_buf())),
+        Err(_) => {}
+    }
+    if let Some(parent) = p.parent().filter(|d| !d.as_os_str().is_empty()) {
+        create_dir_all(fs, parent)?;
+    }
+    match fs.create_dir(p) {
+        Err(FsError::AlreadyExists(_)) if fs.metadata(p).is_ok_and(|m| m.is_dir()) => Ok(()),
+        r => r,
+    }
+}
+
+/// Delete permanently (no trash). Folders recursively; symlinks are removed, never followed.
+pub fn delete_permanently(fs: &dyn FileSystem, path: &Path) -> FsResult<()> {
+    let meta = fs.symlink_metadata(path)?;
+    if meta.is_dir() {
+        for child in fs.read_dir(path)? {
+            delete_permanently(fs, &child)?;
+        }
+        fs.remove_dir(path)?;
+    } else {
+        fs.remove_file(path)?;
+    }
+    if let Ok(d) = parent_of(path) {
+        let _ = fs.sync_dir(d);
+    }
+    Ok(())
+}
+
+/// Move to the system trash / recycle bin
+pub fn trash(fs: &dyn FileSystem, paths: &[PathBuf]) -> FsResult<()> {
+    fs.trash(paths)
+}

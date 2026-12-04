@@ -104,7 +104,8 @@ run_windows() {
             --message-format=json 2>/dev/null \
             | grep -o "\"executable\":\"[^\"]*\.exe\"" | cut -d\" -f4 > /tmp/test-exes.txt
         apt-get update -qq && apt-get install -y -qq --no-install-recommends wine64 > /dev/null
-        export WINEDEBUG=-all WINEPREFIX=/tmp/wineprefix
+        # UTF-8 locale: without it Wine cannot convert non-ASCII file names (e.g. "ç")
+        export WINEDEBUG=-all WINEPREFIX=/tmp/wineprefix LANG=C.UTF-8 LC_ALL=C.UTF-8
         cd /tmp
         /usr/lib/wine/wine64 wineboot > /dev/null 2>&1 || true
         REL=/src/target/docker-windows/x86_64-pc-windows-msvc/release

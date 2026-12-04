@@ -6258,6 +6258,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "waxlab-fs"
+version = "0.0.0"
+dependencies = [
+ "log",
+ "tempfile",
+ "thiserror 2.0.12",
+ "trash",
+ "windows-sys 0.59.0",
+]
+
+[[package]]
 name = "waxlab-loudness"
 version = "0.1.0"
 dependencies = [
@@ -6356,7 +6367,7 @@ dependencies = [
  "log",
  "serde",
  "serde_json",
- "windows-sys 0.59.0",
+ "waxlab-fs",
 ]
 
 [[package]]
@@ -6440,6 +6451,7 @@ dependencies = [
  "trash",
  "uuid",
  "walkdir",
+ "waxlab-fs",
  "waxlab-shared",
  "windows-sys 0.59.0",
 ]
@@ -6477,6 +6489,7 @@ dependencies = [
  "uuid",
  "walkdir",
  "waxlab-autotag",
+ "waxlab-fs",
  "waxlab-loudness",
  "waxlab-platforms",
  "waxlab-player",

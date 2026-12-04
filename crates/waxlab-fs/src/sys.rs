@@ -6,10 +6,38 @@ use std::sync::OnceLock;
 
 /// Flush a file's data to stable storage.
 ///
+/// Unix: fsync works on a read-only handle, so read-only files (copied from a locked card, mode
+/// 0444) can be flushed too.
+///
 /// Windows' FlushFileBuffers needs a handle with write access: `File::open(..).sync_all()`
-/// fails there with "Access is denied", so the file is opened writable (never truncated).
+/// fails there with "Access is denied", so the file is opened writable (never truncated). A file
+/// with the read-only attribute gets it cleared for the flush and restored afterwards.
 pub fn sync_file(path: impl AsRef<Path>) -> std::io::Result<()> {
-    std::fs::OpenOptions::new().write(true).open(path)?.sync_all()
+    let path = path.as_ref();
+    #[cfg(not(windows))]
+    {
+        std::fs::File::open(path)?.sync_all()
+    }
+    #[cfg(windows)]
+    {
+        let open_write = || std::fs::OpenOptions::new().write(true).open(path);
+        match open_write() {
+            Ok(f) => f.sync_all(),
+            Err(e) if e.kind() == std::io::ErrorKind::PermissionDenied => {
+                let mut perms = std::fs::metadata(path)?.permissions();
+                if !perms.readonly() {
+                    return Err(e);
+                }
+                perms.set_readonly(false);
+                std::fs::set_permissions(path, perms.clone())?;
+                let r = open_write().and_then(|f| f.sync_all());
+                perms.set_readonly(true);
+                let _ = std::fs::set_permissions(path, perms);
+                r
+            }
+            Err(e) => Err(e),
+        }
+    }
 }
 
 /// Persist renames/creations inside `dir` (Unix). Windows can't open directories for flushing
@@ -194,6 +222,25 @@ mod tests {
         // Must not truncate
         assert_eq!(std::fs::read(&p).unwrap(), b"abc");
         sync_dir(p.parent().unwrap());
+        std::fs::remove_file(&p).unwrap();
+    }
+
+    #[test]
+    fn sync_file_works_on_read_only_file() {
+        let p = std::env::temp_dir().join(format!("wl_sync_ro_{}.bin", std::process::id()));
+        std::fs::write(&p, b"abc").unwrap();
+        let mut perms = std::fs::metadata(&p).unwrap().permissions();
+        perms.set_readonly(true);
+        std::fs::set_permissions(&p, perms.clone()).unwrap();
+        sync_file(&p).unwrap();
+        assert!(
+            std::fs::metadata(&p).unwrap().permissions().readonly(),
+            "read-only kept"
+        );
+        assert_eq!(std::fs::read(&p).unwrap(), b"abc");
+        #[allow(clippy::permissions_set_readonly_false)]
+        perms.set_readonly(false);
+        std::fs::set_permissions(&p, perms).unwrap();
         std::fs::remove_file(&p).unwrap();
     }
 

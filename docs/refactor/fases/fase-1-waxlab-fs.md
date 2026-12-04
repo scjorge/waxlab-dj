@@ -1,6 +1,6 @@
 # Fase 1 — Camada de arquivos `waxlab-fs`
 
-**Status:** ⬜ · **Tamanho:** G · **Depende de:** Fase 0
+**Status:** 🔄 · **Tamanho:** G · **Depende de:** Fase 0
 
 ## Objetivo
 
@@ -19,16 +19,16 @@ disco do app. É a fase que materializa a premissa do produto. Ver
 
 ### 1.A Fundação
 
-- [ ] **1.1 Criar o crate** `crates/waxlab-fs` e mover para ele `waxlab_shared::sys`
+- [x] **1.1 Criar o crate** `crates/waxlab-fs` e mover para ele `waxlab_shared::sys`
       (`sync_file`, `sync_dir`, `same_file`, `command`, `find_bin`, `ffmpeg`), mantendo reexport
       temporário em `waxlab-shared` para não quebrar chamadores.
-- [ ] **1.2 `FsError` tipado** (`thiserror`): `NotFound`, `AlreadyExists`, `PermissionDenied`,
+- [x] **1.2 `FsError` tipado** (`thiserror`): `NotFound`, `AlreadyExists`, `PermissionDenied`,
       `InUse` (Windows sharing violation / EBUSY), `NoSpace` (ENOSPC / ERROR_DISK_FULL),
       `CrossDevice`, `Conflict`, `Cancelled`, `Io(io::Error)`; conversão de `io::Error` por SO;
       mensagem amigável (`user_message()`) em PT/EN via chave i18n.
-- [ ] **1.3 Trait `FileSystem` + `RealFs`** (assinaturas em ADR antes de implementar). Operações de
+- [x] **1.3 Trait `FileSystem` + `RealFs`** (assinaturas em ADR antes de implementar). Operações de
       leitura (`metadata`, `read_dir`, `open_read`, `exists`) e as operações seguras abaixo.
-- [ ] **1.4 `FaultFs`**: decorador com roteiro de falhas (`fail_on(op, nth, erro)`,
+- [x] **1.4 `FaultFs`**: decorador com roteiro de falhas (`fail_on(op, nth, erro)`,
       `crash_after(step)` que interrompe sem limpeza) e registro das operações executadas.
 
 ### 1.B Operações seguras (cada uma com testes de contrato + falha + propriedade)
@@ -43,13 +43,13 @@ disco do app. É a fase que materializa a premissa do produto. Ver
       `renamer::copy_atomic` e reaproveita o melhor de `transfer::copy_single_file_atomic`,
       incluindo progresso e cancelamento). Pasta: recursiva, **mescla** por padrão, política de
       conflito (`Skip | Replace | KeepBoth`), symlinks copiados como symlinks.
-- [ ] **1.8 `move_(from, to, opts)`** — mesmo volume: rename (com o passo duplo para mudança só de
+- [x] **1.8 `move_(from, to, opts)`** — mesmo volume: rename (com o passo duplo para mudança só de
       caixa); volumes diferentes: `copy` + verificação (tamanho; hash opcional) + `sync` +
       remoção da origem **por último**. Conflito com destino existente: substituição atômica
       (arquivo) ou mescla (pasta) — **nunca apagar o destino antes**.
 - [ ] **1.9 `trash(path)` / `delete_permanently(path)`** — wrapper do crate `trash` com fallback e
       erro claro quando a lixeira não existe (pendrive FAT, rede).
-- [ ] **1.10 `unique_dest_path`** — mover de `waxlab-transfer::fs_utils` e usar `same_file` e
+- [x] **1.10 `unique_dest_path`** — mover de `waxlab-transfer::fs_utils` e usar `same_file` e
       comparação sem distinção de maiúsculas em macOS/Windows.
 - [ ] **1.11 Nomes válidos multiplataforma** — `sanitize_component(name)`: caracteres proibidos,
       controle, nomes reservados (`CON`, `NUL`, `COM1`…), ponto/espaço final, limite de 255 bytes;
@@ -58,7 +58,7 @@ disco do app. É a fase que materializa a premissa do produto. Ver
 
 ### 1.C Migração (uma tarefa por chamador; cada uma com teste de caracterização da Fase 0 passando)
 
-- [ ] **1.12 Explorer** (`waxlab-ui/src/browser.rs`): `copy_entries`, `move_entries`,
+- [x] **1.12 Explorer** (`waxlab-ui/src/browser.rs`): `copy_entries`, `move_entries`,
       `delete_entries`, rename, mkdir, duplicate → `waxlab-fs`. **Corrige A1, A2, A3, A4**: remover
       os `#[ignore]` dos testes de caracterização.
 - [ ] **1.13 Transfer** (`waxlab-transfer/src/engine.rs`, `fs_utils.rs`): usar `copy`/`move_`;
@@ -89,7 +89,7 @@ disco do app. É a fase que materializa a premissa do produto. Ver
 - [ ] Para cada operação segura: teste percorrendo todos os pontos de falha confirma a invariante
       "original intacto **ou** resultado completo".
 - [ ] Testes de propriedade de mover/copiar (conteúdo preservado) e de nomes válidos.
-- [ ] A1–A4 corrigidos, com testes de regressão (atualizar [regressoes.md](../regressoes.md)).
+- [x] A1–A4 corrigidos, com testes de regressão (atualizar [regressoes.md](../regressoes.md)).
 - [ ] Cobertura de `waxlab-fs` ≥ 90%.
 - [ ] Teste manual: copiar/mover pasta grande entre disco interno e pendrive exFAT, removendo o
       pendrive no meio (macOS e Windows reais) — nada perdido.
@@ -104,4 +104,46 @@ disco do app. É a fase que materializa a premissa do produto. Ver
 
 ## Notas de execução
 
-—
+- 2026-12-04 — **1.1–1.4, 1.8, 1.10, 1.12 concluídas.**
+  - **1.1:** `crates/waxlab-fs` criado; `sys` foi movido para lá, e `waxlab-shared` reexporta
+    (`pub use waxlab_fs::sys`) até a 1.21. O `waxlab-fs` não depende de crate interno; o
+    `waxlab-shared` depende dele (ver ADR 004).
+    `sys::sync_file` no Unix passou a usar um handle só de leitura, porque o fsync não exige
+    escrita. No Windows, um arquivo somente leitura tem o atributo removido durante o flush e
+    restaurado depois. Antes, copiar um arquivo 0444 (de um cartão travado) falhava no flush.
+  - **1.2:** `FsError` classifica códigos do Unix (EBUSY, ETXTBSY, EXDEV, ENOSPC, EDQUOT) e do
+    Windows (32/33 em uso, 17 outro drive, 39/112 disco cheio). Cada variante tem uma
+    `i18n_key()` (`fs.error.*`); as traduções no front entram na Fase 4.
+  - **1.3:** [ADR 004](../decisoes/004-porta-filesystem-primitivas.md) decide que o trait tem só
+    primitivas e que as operações seguras são código único em `ops.rs`.
+  - **1.4:** `FaultFs` com `fail_step`, `fail_on`, `crash_after` e `log`.
+  - **Testes:**
+    - `tests/contract.rs`: 19 casos, rodados contra `RealFs` e `FaultFs` transparente;
+    - `tests/faults.rs`: varredura de falha e queda em todos os passos de `write_atomic`, copiar
+      com substituição (A3), mesclar pasta copiando ou movendo (A1), mover arquivo ou pasta no
+      mesmo drive e entre drives (simulado com `CrossesDevices` no 1º rename), e rename só de caixa;
+    - propriedade: 25 árvores aleatórias, com gerador determinístico (sem `proptest`, porque o
+      build é offline).
+  - **1.8:** `move_` nunca apaga o destino antes. Entre drives, a origem de cada arquivo só sai
+    depois da cópia verificada (tamanho) e sincronizada. O mesmo arquivo com outra grafia vira
+    no-op ou rename só de caixa (A4).
+  - **1.12:** o Explorer (`copy_entries`, `move_entries`, `delete_entries`, `rename_entry`,
+    `create_dir`, `duplicate_entries`) usa só `waxlab-fs`; `copy_recursive` e `is_same_entry` foram
+    removidos. Os testes A1, A2 e A4 perderam o `#[ignore]` e passam. A3 fica coberto pela
+    varredura de falhas do `copy`.
+  - **Mudança de comportamento** (correção de bug, vai no changelog):
+    - "sobrescrever" agora mescla pastas;
+    - mover um item para a própria pasta não cria mais `song (copy).mp3`, é no-op;
+    - symlinks são copiados como symlinks.
+  - **Surpresas nos 3 SOs:**
+    - sob Wine, `std::fs::copy` devolve 0 bytes copiados, embora copie o conteúdo. A contagem de
+      bytes agora vem do tamanho verificado do temporário;
+    - o Wine sem locale UTF-8 não cria nomes não ASCII (`ç`): o `test-all.sh` exporta
+      `LANG=C.UTF-8`.
+  - **Parcial:**
+    - 1.5: `write_atomic` existe; falta migrar `waxlab_shared::write_atomic`, `write_json_atomic`
+      e `loudness/apply.rs`;
+    - 1.7: `copy` com mescla, conflitos e symlinks pronto; falta progresso e cancelamento, que
+      entram com a 1.13 (transfer);
+    - 1.9: `trash` e `delete_permanently` prontos; falta o erro claro quando o volume não tem
+      lixeira.
