@@ -86,6 +86,7 @@ sistemas. Sem isso, refatorar é andar no escuro.
   - Primeiro teste de frontend: `src/scripts/camelot.spec.ts` (6 testes). Ele revelou que
     `semitonesBetweenCamelot` documentava o intervalo como -6..+5, mas retorna -5..+6 (trítono = +6);
     comentário corrigido.
+- 2026-12-04 — 0.5: `scripts/test-all.sh [mac|linux|windows|all] [-p crate] [--skip-ui]` criado (validação em andamento).
 - 2026-12-04 — 0.9 concluída: `CLAUDE.md` criado na raiz junto com este guia.
 
 Comandos Docker validados em 2026-12-04 (Linux tests + Windows build/tests sob Wine):
