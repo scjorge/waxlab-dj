@@ -354,6 +354,9 @@ function toggleDualPane() {
         if (!rightTab.path) {
             const fallback = getActiveTab('left').path || $1t.settings.value.path;
             $1t.explorer.openInActiveTab('right', fallback || undefined);
+        } else if (!rightTab.loading && (rightTab.dirty || rightTab.entries.length === 0)) {
+            rightTab.dirty = false;
+            $1t.explorer.refreshTab('right', rightTab.id);
         }
     }
 }
@@ -431,6 +434,15 @@ onMounted(() => {
     const leftTab = getActiveTab('left');
     if (!leftTab.path) {
         $1t.explorer.openInActiveTab('left', $1t.settings.value.path || undefined);
+    }
+    // Tabs restored from the saved session (or marked dirty by file operations) load when shown
+    const panesToShow: ('left' | 'right')[] = explorerState.value.dualPane ? ['left', 'right'] : ['left'];
+    for (const pid of panesToShow) {
+        const tab = getActiveTab(pid);
+        if (tab.path && !tab.loading && (tab.dirty || tab.entries.length === 0)) {
+            tab.dirty = false;
+            $1t.explorer.refreshTab(pid, tab.id);
+        }
     }
     window.addEventListener('keydown', onKeyDown);
 });

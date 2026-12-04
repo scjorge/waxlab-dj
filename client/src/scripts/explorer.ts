@@ -1,4 +1,4 @@
-import { ref } from 'vue';
+import { markRaw, ref, watch } from 'vue';
 import { Notify } from 'quasar';
 import { transferState } from './transfers';
 
@@ -47,6 +47,8 @@ export interface ExplorerTab {
     sortDesc: boolean;
     selected: string[];
     dirty?: boolean;
+    /// Sequence of the latest list request; older responses are ignored
+    reqSeq?: number;
 }
 
 export interface ExplorerPane {
@@ -88,24 +90,63 @@ function makeTab(initialPath = ''): ExplorerTab {
     };
 }
 
+// ---- Session persistence: open tabs survive closing the app, a crash or a power cut ----
+const SESSION_KEY = 'waxlab_explorer_session_v1';
+
+interface SavedTab { path: string; sortBy: ExplorerTab['sortBy']; sortDesc: boolean }
+interface SavedPane { tabs: SavedTab[]; activeIndex: number }
+interface SavedSession {
+    left: SavedPane;
+    right: SavedPane;
+    activePaneId: 'left' | 'right';
+    dualPane: boolean;
+    showHidden: boolean;
+    audioOnly: boolean;
+}
+
+function loadSession(): SavedSession | null {
+    try {
+        const raw = localStorage.getItem(SESSION_KEY);
+        if (!raw) return null;
+        const data = JSON.parse(raw);
+        if (!data || !data.left || !Array.isArray(data.left.tabs)) return null;
+        return data as SavedSession;
+    } catch {
+        // Corrupt/partial entry (e.g. power loss mid-write): start clean instead of failing
+        return null;
+    }
+}
+
+const SORT_KEYS: ExplorerTab['sortBy'][] = ['name', 'size', 'date', 'ext'];
+function restorePane(id: 'left' | 'right', saved?: SavedPane) {
+    const tabs = (saved?.tabs || [])
+        .filter(t => t && typeof t.path === 'string')
+        .slice(0, 30)
+        .map(t => {
+            const tab = makeTab(t.path);
+            tab.sortBy = SORT_KEYS.includes(t.sortBy) ? t.sortBy : 'name';
+            tab.sortDesc = !!t.sortDesc;
+            // Restored tabs list their folder lazily, when shown
+            tab.dirty = !!t.path;
+            return tab;
+        });
+    if (tabs.length === 0) tabs.push(makeTab());
+    const idx = Math.max(0, Math.min(tabs.length - 1, Number(saved?.activeIndex) || 0));
+    return { id, tabs, activeTabId: tabs[idx].id };
+}
+
+const savedSession = loadSession();
+
 export const explorerState = ref({
     panes: {
-        left: {
-            id: 'left' as const,
-            tabs: [makeTab()],
-            activeTabId: 'tab-1',
-        },
-        right: {
-            id: 'right' as const,
-            tabs: [makeTab()],
-            activeTabId: 'tab-2',
-        },
+        left: restorePane('left', savedSession?.left) as ExplorerPane & { id: 'left' },
+        right: restorePane('right', savedSession?.right) as ExplorerPane & { id: 'right' },
     },
     picker: makeTab(),
-    activePaneId: 'left' as 'left' | 'right',
-    dualPane: false,
-    showHidden: false,
-    audioOnly: false,
+    activePaneId: (savedSession?.activePaneId === 'right' ? 'right' : 'left') as 'left' | 'right',
+    dualPane: !!savedSession?.dualPane,
+    showHidden: !!savedSession?.showHidden,
+    audioOnly: !!savedSession?.audioOnly,
     clipboard: null as ExplorerClipboard | null,
     dragPayload: null as { paneId: 'left' | 'right'; paths: string[] } | null,
     dragCursor: null as { x: number; y: number; count: number; copy: boolean } | null,
@@ -117,6 +158,41 @@ export const explorerState = ref({
     revealTick: 0,
     missingSamples: [] as string[],
 });
+
+function snapshotSession(): string {
+    const st = explorerState.value;
+    const pane = (p: ExplorerPane): SavedPane => ({
+        tabs: p.tabs.map(t => ({ path: t.path, sortBy: t.sortBy, sortDesc: t.sortDesc })),
+        activeIndex: Math.max(0, p.tabs.findIndex(t => t.id === p.activeTabId)),
+    });
+    const data: SavedSession = {
+        left: pane(st.panes.left),
+        right: pane(st.panes.right),
+        activePaneId: st.activePaneId,
+        dualPane: st.dualPane,
+        showHidden: st.showHidden,
+        audioOnly: st.audioOnly,
+    };
+    return JSON.stringify(data);
+}
+
+let sessionSaveTimer: number | undefined;
+function persistSessionNow() {
+    if (sessionSaveTimer) {
+        window.clearTimeout(sessionSaveTimer);
+        sessionSaveTimer = undefined;
+    }
+    try { localStorage.setItem(SESSION_KEY, snapshotSession()); } catch {}
+}
+// Only the small session shape is watched (not the entry lists), and writes are debounced
+watch(snapshotSession, () => {
+    if (sessionSaveTimer) window.clearTimeout(sessionSaveTimer);
+    sessionSaveTimer = window.setTimeout(persistSessionNow, 400);
+});
+if (typeof window !== 'undefined') {
+    window.addEventListener('beforeunload', persistSessionNow);
+    window.addEventListener('pagehide', persistSessionNow);
+}
 
 export function getActiveTab(paneId: 'left' | 'right'): ExplorerTab {
     const pane = explorerState.value.panes[paneId];
@@ -170,6 +246,7 @@ export function useExplorerActions(send: (action: string, params?: any) => void,
         }
         tab.loading = true;
         tab.selected = [];
+        tab.reqSeq = (tab.reqSeq || 0) + 1;
         if (path && pushHistory) {
             if (tab.history[tab.historyIndex] !== path) {
                 tab.history = tab.history.slice(0, tab.historyIndex + 1);
@@ -180,7 +257,7 @@ export function useExplorerActions(send: (action: string, params?: any) => void,
         send('explorerList', {
             path: path || undefined,
             showHidden: explorerState.value.showHidden,
-            paneId: paneKey,
+            paneId: `${paneKey}#${tab.reqSeq}`,
         });
     }
 
@@ -419,7 +496,8 @@ export function useExplorerActions(send: (action: string, params?: any) => void,
         }
 
         if (json.action === 'explorerList') {
-            const rawId: string = json.paneId || '';
+            const [rawId, seqPart] = String(json.paneId || '').split('#');
+            const seq = seqPart ? Number(seqPart) : undefined;
             let tab: ExplorerTab | undefined;
             if (rawId.startsWith('picker:')) {
                 tab = explorerState.value.picker;
@@ -430,10 +508,29 @@ export function useExplorerActions(send: (action: string, params?: any) => void,
                 tab = pane.tabs.find(t => t.id === tabPart) || getActiveTab(paneId);
             }
             if (!tab) return;
+            // A slow folder (sleeping drive, network share) answering after the user already
+            // navigated elsewhere must not overwrite the newer listing
+            if (seq !== undefined && tab.reqSeq !== undefined && seq !== tab.reqSeq) return;
             tab.loading = false;
+            if (json.error) {
+                Notify.create({
+                    message: `Explorer: ${json.error}`,
+                    color: 'warning',
+                    textColor: 'black',
+                    position: 'top-right',
+                    timeout: 3500,
+                });
+                // Keep showing the last good listing; drop a failed history step
+                if (tab.historyIndex > 0 && tab.history[tab.historyIndex] === json.path && tab.path !== json.path) {
+                    tab.history.splice(tab.historyIndex, 1);
+                    tab.historyIndex -= 1;
+                }
+                return;
+            }
             tab.path = json.path || tab.path;
             tab.title = folderTitle(tab.path);
-            tab.entries = Array.isArray(json.entries) ? json.entries : [];
+            // Entries are read-only data: skip deep reactivity (big folders have tens of thousands)
+            tab.entries = markRaw(Array.isArray(json.entries) ? json.entries : []);
             if (tab.history.length === 0 && tab.path) {
                 tab.history = [tab.path];
                 tab.historyIndex = 0;

@@ -213,17 +213,22 @@ impl TagImpl for ID3Tag {
         }
 
         // Write
-        match self.format {
-            ID3AudioFormat::MP3 => {
-                Encoder::new()
-                    .version(version)
-                    .padding(2048)
-                    .write_to_path(&self.tag, path)?;
-            },
-            ID3AudioFormat::AIFF => self.tag.write_to_path(path, version)?,
-            ID3AudioFormat::WAV => crate::wav::write_wav(path, self.tag.clone(), version)?,
-        }
-        
+        let format = self.format.clone();
+        let tag = &self.tag;
+        crate::safe_rewrite(path, |tmp| {
+            match format {
+                ID3AudioFormat::MP3 => {
+                    Encoder::new()
+                        .version(version)
+                        .padding(2048)
+                        .write_to_path(tag, tmp)?;
+                },
+                ID3AudioFormat::AIFF => tag.write_to_path(tmp, version)?,
+                ID3AudioFormat::WAV => crate::wav::write_wav(tmp, tag.clone(), version)?,
+            }
+            Ok(())
+        })?;
+
         Ok(())
     }
 
@@ -385,6 +390,10 @@ impl TagImpl for ID3Tag {
         }
         if field == Field::DiscNumber {
             return self.tag.disc().map(|v| vec![v.to_string()]);
+        }
+        if field == Field::Genre {
+            // Old taggers store ID3v1 genre indices ("(15)", "(7)Hip-Hop", "17"): show names
+            return self.get_raw(field.id3()).map(|vals| vals.into_iter().map(|v| resolve_id3v1_genre(&v)).collect());
         }
 
         self.get_raw(field.id3())
@@ -660,5 +669,48 @@ impl From<ID3Comment> for Lyrics {
             description: c.description,
             text: c.text
         }
+    }
+}
+
+/// Resolve ID3v1 numeric genre references to names, leaving plain genres untouched.
+/// Read-side only: the file keeps whatever it stores.
+pub fn resolve_id3v1_genre(value: &str) -> String {
+    let v = value.trim();
+    let candidate = if !v.is_empty() && v.len() <= 3 && v.chars().all(|c| c.is_ascii_digit()) {
+        format!("({v})")
+    } else if v.starts_with('(') && !v.starts_with("((") {
+        // "(7)Hip-Hop": the text after the index is the refinement, prefer it
+        if let Some(close) = v.find(')') {
+            let rest = v[close + 1..].trim();
+            if !rest.is_empty() && !rest.starts_with('(') && v[1..close].chars().all(|c| c.is_ascii_digit()) {
+                return rest.to_string();
+            }
+        }
+        v.to_string()
+    } else {
+        return value.to_string();
+    };
+    let mut t = id3::Tag::new();
+    t.set_genre(candidate.clone());
+    match t.genre_parsed() {
+        // parse_tcon leaves unknown indices as "(N)": keep the original then
+        Some(parsed) if parsed != candidate && !parsed.trim().is_empty() => parsed.trim().to_string(),
+        _ => value.to_string(),
+    }
+}
+
+#[cfg(test)]
+mod genre_tests {
+    use super::resolve_id3v1_genre as r;
+    #[test]
+    fn id3v1_genres() {
+        assert_eq!(r("(15)"), "Rap");
+        assert_eq!(r("(7)"), "Hip-Hop");
+        assert_eq!(r("17"), "Rock");
+        assert_eq!(r("(7)Hip-Hop"), "Hip-Hop");
+        assert_eq!(r("Funk"), "Funk");
+        assert_eq!(r("2010"), "2010");
+        assert_eq!(r("(999)"), "(999)");
+        assert_eq!(r("(Live)"), "(Live)");
     }
 }

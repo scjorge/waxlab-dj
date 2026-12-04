@@ -303,89 +303,25 @@
                 no-caps
                 size='sm'
                 color='grey-4'
-                icon='mdi-tag-multiple'
-                class='q-px-xs text-weight-bold'
-                style='font-size: 11px;'
-                label='Auto Tag'
+                icon='mdi-toolbox-outline'
+                icon-right='mdi-menu-down'
+                class='q-px-xs'
                 :disable='toolsTargetPaths.length === 0 || $1t.lock.value.locked'
-                @click='runToolAutoTag'
             >
-                <q-tooltip>Start Auto Tag for {{ toolsTargetPaths.length }} track(s)</q-tooltip>
-            </q-btn>
-            <q-btn
-                dense
-                outline
-                no-caps
-                size='sm'
-                color='grey-4'
-                icon='mdi-file-edit-outline'
-                class='q-px-xs text-weight-bold'
-                style='font-size: 11px;'
-                label='Auto Rename'
-                :disable='toolsTargetPaths.length === 0 || $1t.lock.value.locked'
-                @click='openAutoRenameDialog(toolsTargetPaths)'
-            >
-                <q-tooltip>Rename {{ toolsTargetPaths.length }} track(s)</q-tooltip>
-            </q-btn>
-            <q-btn
-                dense
-                outline
-                no-caps
-                size='sm'
-                color='grey-4'
-                icon='mdi-volume-high'
-                class='q-px-xs text-weight-bold'
-                style='font-size: 11px;'
-                label='Loudness'
-                :disable='toolsTargetPaths.length === 0 || $1t.lock.value.locked'
-                @click='openLoudnessDialog(toolsTargetPaths)'
-            >
-                <q-tooltip>Analyze / normalize loudness for {{ toolsTargetPaths.length }} track(s)</q-tooltip>
-            </q-btn>
-            <q-btn
-                dense
-                outline
-                no-caps
-                size='sm'
-                color='grey-4'
-                icon='mdi-swap-horizontal'
-                class='q-px-xs text-weight-bold'
-                style='font-size: 11px;'
-                :label='t("nav.converter")'
-                :disable='toolsTargetPaths.length === 0 || $1t.lock.value.locked'
-                @click='runToolConvert'
-            >
-                <q-tooltip>{{ toolsTargetPaths.length === 1 ? t('qt.convert.title') : t('qt.cvModal.desc', { count: toolsTargetPaths.length }) }}</q-tooltip>
-            </q-btn>
-            <q-btn
-                dense
-                outline
-                no-caps
-                size='sm'
-                color='grey-4'
-                icon='mdi-sine-wave'
-                class='q-px-xs text-weight-bold'
-                style='font-size: 11px;'
-                :label='t("nav.analyzer")'
-                :disable='toolsTargetPaths.length === 0 || $1t.lock.value.locked'
-                @click='openAnalyzerDialog(toolsTargetPaths)'
-            >
-                <q-tooltip>{{ t('qt.anModal.desc', { count: toolsTargetPaths.length }) }}</q-tooltip>
-            </q-btn>
-            <q-btn
-                dense
-                outline
-                no-caps
-                size='sm'
-                color='grey-4'
-                icon='mdi-wrench-check'
-                class='q-px-xs text-weight-bold'
-                style='font-size: 11px;'
-                :label='t("nav.repair")'
-                :disable='toolsTargetPaths.length === 0 || $1t.lock.value.locked'
-                @click='openRepairDialog(toolsTargetPaths)'
-            >
-                <q-tooltip>{{ t('qt.rpModal.desc', { count: toolsTargetPaths.length }) }}</q-tooltip>
+                <q-tooltip>{{ t('qt.batchActions') }} ({{ toolsTargetPaths.length }})</q-tooltip>
+                <q-menu anchor='bottom left' self='top left' class='bg-darker'>
+                    <q-list dense style='min-width: 210px;'>
+                        <q-item v-for='tool in batchTools' :key='tool.label' clickable v-close-popup @click='tool.run'>
+                            <q-item-section avatar style='min-width: 28px;'>
+                                <q-icon :name='tool.icon' size='xs' />
+                            </q-item-section>
+                            <q-item-section>
+                                <q-item-label>{{ tool.label }}</q-item-label>
+                                <q-item-label caption class='text-grey-6'>{{ tool.desc }}</q-item-label>
+                            </q-item-section>
+                        </q-item>
+                    </q-list>
+                </q-menu>
             </q-btn>
             <q-btn
                 dense
@@ -909,7 +845,7 @@
                 <template v-else>
                     <q-btn flat color='grey-5' :label="t('common.close')" v-close-popup />
                     <q-btn flat color='grey-3' icon='mdi-magnify-scan' :label="t('repair.scan')" @click='startRepairFiltered(true)' />
-                    <q-btn flat color='primary' icon='mdi-wrench-check' :label="t('repair.scanAndFix')" @click='startRepairFiltered(false)' />
+                    <q-btn flat color='primary' icon='mdi-auto-fix' :label="t('repair.scanAndFix')" @click='startRepairFiltered(false)' />
                 </template>
             </q-card-actions>
         </q-card>
@@ -1058,6 +994,18 @@ const $q = useQuasar();
 const router = useRouter();
 const { t } = useI18n();
 const toolsBatch = ref(false);
+// Batch tools shown in the single Tools dropdown of the batch bar
+const batchTools = computed(() => {
+    const n = toolsTargetPaths.value.length;
+    return [
+        { label: 'Auto Tag', icon: 'mdi-tag-multiple', desc: `Start Auto Tag for ${n} track(s)`, run: () => runToolAutoTag() },
+        { label: 'Auto Rename', icon: 'mdi-file-edit-outline', desc: `Rename ${n} track(s)`, run: () => openAutoRenameDialog(toolsTargetPaths.value) },
+        { label: 'Loudness', icon: 'mdi-volume-high', desc: `Analyze / normalize loudness for ${n} track(s)`, run: () => openLoudnessDialog(toolsTargetPaths.value) },
+        { label: t('nav.converter'), icon: 'mdi-swap-horizontal', desc: n === 1 ? t('qt.convert.title') : t('qt.cvModal.desc', { count: n }), run: () => runToolConvert() },
+        { label: t('nav.analyzer'), icon: 'mdi-sine-wave', desc: t('qt.anModal.desc', { count: n }), run: () => openAnalyzerDialog(toolsTargetPaths.value) },
+        { label: t('nav.repair'), icon: 'mdi-auto-fix', desc: t('qt.rpModal.desc', { count: n }), run: () => openRepairDialog(toolsTargetPaths.value) },
+    ];
+});
 const onlyUnanalyzed = ref(false);
 const analyzedPathSet = computed(() => {
     const s = new Set<string>();
@@ -1890,6 +1838,7 @@ function startAnalyzerFiltered() {
     analyzerTotal.value = targetFiles.length;
     analyzerDoneCount.value = 0;
     let analyzerFailed = 0;
+    let firstAnalyzerError = '';
 
     $1t.onAnalyzerEvent = (json: any) => {
         if (json.action === 'analyzerStart') {
@@ -1899,6 +1848,11 @@ function startAnalyzerFiltered() {
             analyzerDoneCount.value += 1;
             if (json.status?.state === 'failed' || json.status?.similarityStatus?.startsWith('failed')) {
                 analyzerFailed += 1;
+                if (!firstAnalyzerError) {
+                    const name = String(json.status?.path || '').split(/[\\/]/).pop();
+                    const err = json.status?.error || json.status?.similarityStatus || '';
+                    firstAnalyzerError = err ? `${name}: ${err}` : String(name || '');
+                }
             }
         } else if (json.action === 'analyzerDone') {
             analyzing.value = false;
@@ -1910,10 +1864,11 @@ function startAnalyzerFiltered() {
                     : analyzerFailed > 0
                         ? `${t('analyzer.done')} (${analyzerFailed} failed)`
                         : t('analyzer.done'),
+                caption: analyzerFailed > 0 ? firstAnalyzerError : undefined,
                 color: stopped || analyzerFailed > 0 ? 'warning' : 'positive',
                 textColor: 'black',
                 position: 'top-right',
-                timeout: 3000,
+                timeout: analyzerFailed > 0 ? 8000 : 3000,
             });
             if (!analyzerConfig.value.dryRun && analyzerDoneCount.value > 0) {
                 reloadQuickTagKeepingSelection(targetFiles);

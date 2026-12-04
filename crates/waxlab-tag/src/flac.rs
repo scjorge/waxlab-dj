@@ -86,8 +86,8 @@ impl FLACTag {
 impl TagImpl for FLACTag {
     // Save to path
     fn save_file(&mut self, path: &Path) -> Result<(), Error> {
-        self.tag.write_to_path(path)?;
-        Ok(())
+        let tag = &mut self.tag;
+        crate::safe_rewrite(path, |tmp| { tag.write_to_path(tmp)?; Ok(()) })
     }
 
     // If separator is set, all values are written to single tag, separated by commas for compatibility reasons

@@ -4,7 +4,7 @@
 use anyhow::Error;
 use ebur128::{EbuR128, Mode};
 use waxlab_player::AudioSources;
-use waxlab_tag::{AudioFileFormat, Tag, EXTENSIONS};
+use waxlab_tag::{AudioFileFormat, Tag};
 use serde::{Serialize, Deserialize};
 use std::collections::{BTreeMap, VecDeque};
 use std::path::{Path, PathBuf};
@@ -218,10 +218,7 @@ impl Loudness {
             .filter_map(|e| e.ok())
             .filter(|e| e.file_type().is_file())
             .map(|e| e.into_path())
-            .filter(|p| {
-                let ext = p.extension().map(|e| e.to_string_lossy().to_lowercase()).unwrap_or_default();
-                EXTENSIONS.contains(&ext.as_str())
-            })
+            .filter(|p| waxlab_tag::is_supported_audio_path(p))
             .collect()
     }
 

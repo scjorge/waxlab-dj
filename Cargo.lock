@@ -6439,6 +6439,7 @@ dependencies = [
  "base64 0.22.1",
  "directories",
  "dunce",
+ "futures-util",
  "hound",
  "image",
  "include_dir",

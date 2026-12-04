@@ -482,7 +482,7 @@ function toggleDashFilter(f: DashFilter) {
 const dashAnalyzedPct = computed(() => {
     const d = state.dashboard;
     if (!d || d.totalTracks === 0) return 0;
-    return Math.round((d.analyzedCount / d.totalTracks) * 100);
+    return Math.round((d.analyzedCount / d.totalTracks) * 1000) / 10;
 });
 const dashLosslessPct = computed(() => {
     const d = state.dashboard;
@@ -1077,6 +1077,10 @@ onMounted(() => {
     window.addEventListener('resize', updateLibHeight);
     window.addEventListener('keydown', onLibraryKeyDown, true);
     loadLibraryDashboard();
+    // Folder counters and the header count come from the track list: load it if not loaded yet
+    if (state.tracks.length === 0 && !state.loading) {
+        loadLibraryTracks();
+    }
     $1t.onPlayerTrackEnded = () => {
         if (!playbackOpt($1t.settings.value, 'autoPlayNext')) return false;
         const list = filteredTracks.value;

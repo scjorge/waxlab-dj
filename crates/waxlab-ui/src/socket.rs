@@ -115,11 +115,7 @@ fn resolve_m3u_audio_files(path: &Path) -> Vec<PathBuf> {
         Ok(list) => list
             .into_iter()
             .filter(|f| {
-                f.is_file()
-                    && f.extension()
-                        .and_then(|e| e.to_str())
-                        .map(|e| waxlab_tag::EXTENSIONS.iter().any(|ext| e.eq_ignore_ascii_case(ext)))
-                        .unwrap_or(false)
+                f.is_file() && waxlab_tag::is_supported_audio_path(f)
             })
             .collect(),
         Err(e) => {
@@ -207,6 +203,7 @@ enum Action {
     #[serde(rename_all = "camelCase")]
     ConvertAudio { path: PathBuf, format: String, delete_original: bool },
     EditPickFile,
+    PickImageFile,
     EditLoad { path: PathBuf },
     #[serde(rename_all = "camelCase")]
     EditAnalyzeKey { path: PathBuf, clip_id: String },
@@ -853,6 +850,50 @@ async fn handle_message(text: &str, websocket: &mut WebSocket, context: &mut Soc
                 send_socket(websocket, json!({
                     "action": "editFilePicked",
                     "path": picked
+                })).await.ok();
+            }
+        },
+        // Native picker for cover art (drag & drop into the webview is disabled)
+        Action::PickImageFile => {
+            use std::sync::atomic::{AtomicBool, Ordering};
+            static PICKING_IMAGE: AtomicBool = AtomicBool::new(false);
+            if PICKING_IMAGE.compare_exchange(false, true, Ordering::SeqCst, Ordering::SeqCst).is_ok() {
+                let result = tokio::task::spawn_blocking(|| -> Result<Option<String>, String> {
+                    let Some(path) = tinyfiledialogs::open_file_dialog(
+                        "Escolher imagem",
+                        "",
+                        Some((&["*.jpg", "*.jpeg", "*.png", "*.webp", "*.gif", "*.bmp", "*.tif", "*.tiff", "*.heic"], "Imagens")),
+                    ) else {
+                        return Ok(None);
+                    };
+                    let ext = Path::new(&path).extension().and_then(|e| e.to_str()).unwrap_or("").to_lowercase();
+                    let mime = match ext.as_str() {
+                        "jpg" | "jpeg" => "image/jpeg",
+                        "png" => "image/png",
+                        "webp" => "image/webp",
+                        "gif" => "image/gif",
+                        "bmp" => "image/bmp",
+                        "tif" | "tiff" => "image/tiff",
+                        "heic" => "image/heic",
+                        _ => return Err("Formato de imagem não suportado".to_string()),
+                    };
+                    let len = std::fs::metadata(&path).map_err(|e| e.to_string())?.len();
+                    if len > 30 * 1024 * 1024 {
+                        return Err("Imagem muito grande (máx. 30 MB)".to_string());
+                    }
+                    let bytes = std::fs::read(&path).map_err(|e| e.to_string())?;
+                    use base64::Engine;
+                    Ok(Some(format!("data:{};base64,{}", mime, base64::engine::general_purpose::STANDARD.encode(bytes))))
+                }).await.unwrap_or_else(|e| Err(e.to_string()));
+                PICKING_IMAGE.store(false, Ordering::SeqCst);
+                let (data, error) = match result {
+                    Ok(d) => (d, None),
+                    Err(e) => (None, Some(e)),
+                };
+                send_socket(websocket, json!({
+                    "action": "imageFilePicked",
+                    "data": data,
+                    "error": error
                 })).await.ok();
             }
         },
@@ -1551,6 +1592,14 @@ async fn handle_message(text: &str, websocket: &mut WebSocket, context: &mut Soc
                 let (async_tx, mut async_rx) = tokio::sync::mpsc::unbounded_channel();
                 tokio::task::spawn_blocking(move || {
                     for status in rx {
+                        // Keep Library/Playlists/QuickTag cache in sync with what AutoTag wrote
+                        if matches!(status.status.status, waxlab_autotag::TaggingState::Ok) {
+                            let p = status.status.path.clone();
+                            let _ = crate::similarity::db::with_db(|db| {
+                                db.on_track_tags_updated(&p);
+                                Ok(())
+                            });
+                        }
                         if async_tx.send(status).is_err() {
                             break;
                         }
@@ -2374,7 +2423,7 @@ async fn handle_message(text: &str, websocket: &mut WebSocket, context: &mut Soc
                     Ok(db.list_library_tracks(
                         query.as_deref().unwrap_or(""),
                         only_unanalyzed.unwrap_or(false),
-                        limit.unwrap_or(50000),
+                        limit.unwrap_or(1_000_000),
                     ))
                 })
             }).await?;
@@ -2490,9 +2539,10 @@ async fn handle_message(text: &str, websocket: &mut WebSocket, context: &mut Soc
             LIBRARY_SCAN_CANCELLED.store(false, std::sync::atomic::Ordering::Relaxed);
             let tx = context.bg_tx.clone();
             tokio::spawn(async move {
-                use waxlab_tag::{Field, Tag};
-
-                let existing_paths = crate::similarity::db::with_db(|db| Ok(db.list_all_indexed_paths())).unwrap_or_default();
+                let existing_paths = std::sync::Arc::new(
+                    crate::similarity::db::with_db(|db| Ok(db.list_all_indexed_paths())).unwrap_or_default(),
+                );
+                let existing_ref = existing_paths.clone();
                 let notify = library_scan_notify();
 
                 // Stage 1: Discover audio files without holding DB lock
@@ -2536,7 +2586,17 @@ async fn handle_message(text: &str, websocket: &mut WebSocket, context: &mut Soc
                             for entry in entries.flatten() {
                                 let p = entry.path();
                                 let name = entry.file_name().to_string_lossy().to_string();
-                                if name.starts_with('.') { continue; }
+                                if name.starts_with('.') {
+                                    // Stale leftover of a tag write interrupted by crash/power loss
+                                    // (original file is intact): reclaim the space.
+                                    if waxlab_tag::is_safe_rewrite_temp(&name) {
+                                        let stale = entry.metadata().and_then(|m| m.modified()).ok()
+                                            .and_then(|t| t.elapsed().ok())
+                                            .map_or(false, |age| age.as_secs() > 3600);
+                                        if stale { let _ = std::fs::remove_file(&p); }
+                                    }
+                                    continue;
+                                }
                                 if p.is_dir() {
                                     let p_str = p.to_string_lossy().to_string();
                                     if crate::similarity::is_path_in_library(&p_str) {
@@ -2547,8 +2607,14 @@ async fn handle_message(text: &str, websocket: &mut WebSocket, context: &mut Soc
                                 let ext = p.extension().and_then(|s| s.to_str()).unwrap_or("");
                                 if crate::similarity::db::is_library_audio_ext(ext) {
                                     let p_str = p.to_string_lossy().to_string();
-                                    if !existing_paths.contains(&p_str) {
-                                        files.push((fi, root_str.clone(), p));
+                                    match existing_paths.get(&p_str) {
+                                        None => files.push((fi, root_str.clone(), p)),
+                                        Some(&(size, mtime)) => {
+                                            // Already indexed: re-read only if it changed on disk
+                                            if crate::similarity::identity::get_file_stat(&p) != (size, mtime) {
+                                                files.push((fi, root_str.clone(), p));
+                                            }
+                                        }
                                     }
                                 }
                             }
@@ -2564,6 +2630,7 @@ async fn handle_message(text: &str, websocket: &mut WebSocket, context: &mut Soc
 
                 let total_files = files.len();
                 let mut total_added = 0usize;
+                let mut total_updated = 0usize;
                 let mut loaded = 0usize;
                 let mut cancelled = disc_cancelled || LIBRARY_SCAN_CANCELLED.load(std::sync::atomic::Ordering::Relaxed);
 
@@ -2588,46 +2655,7 @@ async fn handle_message(text: &str, websocket: &mut WebSocket, context: &mut Soc
                                 if LIBRARY_SCAN_CANCELLED.load(std::sync::atomic::Ordering::Relaxed) {
                                     break;
                                 }
-                                let mut artist = String::new();
-                                let mut title = p.file_stem().and_then(|s| s.to_str()).unwrap_or("").to_string();
-                                let mut album = String::new();
-                                let mut genre = String::new();
-                                let mut bpm: Option<f32> = None;
-                                let mut key: Option<String> = None;
-
-                                if let Ok(tag_file) = Tag::load_file(&p, false) {
-                                    let t = tag_file.tag();
-                                    let first = |f: Field| -> Option<String> {
-                                        t.get_field(f)
-                                            .and_then(|v| v.into_iter().find(|s| !s.trim().is_empty()))
-                                            .map(|s| s.replace('\0', "").trim().to_string())
-                                    };
-                                    if let Some(a) = first(Field::Artist) { artist = a; }
-                                    if let Some(tt) = first(Field::Title) { title = tt; }
-                                    if let Some(al) = first(Field::Album) { album = al; }
-                                    if let Some(g) = first(Field::Genre) { genre = g; }
-                                    if let Some(b_str) = first(Field::BPM) {
-                                        if let Ok(b) = b_str.parse::<f32>() {
-                                            if b > 0.0 { bpm = Some(b); }
-                                        }
-                                    }
-                                    if let Some(ks) = first(Field::Key) { key = Some(ks); }
-                                }
-
-                                let (file_size, mtime_sec) = crate::similarity::identity::get_file_stat(&p);
-                                let fast_hash = crate::similarity::identity::compute_partial_fast_hash(&p, file_size).unwrap_or_default();
-                                parsed.push(crate::similarity::db::ScannedTrackInput {
-                                    path: p,
-                                    artist,
-                                    title,
-                                    album,
-                                    genre,
-                                    bpm,
-                                    key,
-                                    file_size,
-                                    mtime_sec,
-                                    fast_hash,
-                                });
+                                parsed.push(crate::similarity::db::read_scanned_track(&p));
                             }
                             parsed
                         });
@@ -2647,8 +2675,14 @@ async fn handle_message(text: &str, websocket: &mut WebSocket, context: &mut Soc
                         if let Some(parsed) = parsed_opt {
                             loaded += parsed.len();
                             if !parsed.is_empty() {
-                                let added_now = crate::similarity::db::with_db(|db| Ok(db.insert_library_batch(&parsed))).unwrap_or(0);
+                                let (fresh, changed): (Vec<_>, Vec<_>) = parsed
+                                    .into_iter()
+                                    .partition(|t| !existing_ref.contains_key(t.path.to_string_lossy().as_ref()));
+                                let (added_now, updated_now) = crate::similarity::db::with_db(|db| {
+                                    Ok((db.insert_library_batch(&fresh), db.update_library_batch(&changed)))
+                                }).unwrap_or((0, 0));
                                 total_added += added_now;
+                                total_updated += updated_now;
                             }
                         } else {
                             // Chunk timed out on a bad file: skip chunk and keep going
@@ -2670,7 +2704,7 @@ async fn handle_message(text: &str, websocket: &mut WebSocket, context: &mut Soc
                     }
                 }
 
-                let list_res = crate::similarity::db::with_db(|db| Ok(db.list_library_tracks("", false, 50000)));
+                let list_res = crate::similarity::db::with_db(|db| Ok(db.list_library_tracks("", false, 1_000_000)));
                 match list_res {
                     Ok(data) => {
                         let _ = tx.send(json!({
@@ -2678,6 +2712,7 @@ async fn handle_message(text: &str, websocket: &mut WebSocket, context: &mut Soc
                             "ok": true,
                             "cancelled": cancelled,
                             "added": total_added,
+                            "updated": total_updated,
                             "data": data
                         }));
                     },
@@ -4069,24 +4104,36 @@ async fn handle_message(text: &str, websocket: &mut WebSocket, context: &mut Soc
         },
         Action::ExplorerList { path, show_hidden, pane_id } => {
             let target = path.map(PathBuf::from);
+            let requested = target.clone();
             let show = show_hidden.unwrap_or(false);
-            let res = tokio::task::spawn_blocking(move || ExplorerOps::list_dir(target, show)).await?;
-            match res {
-                Ok((resolved, entries)) => {
-                    send_socket(websocket, json!({
+            // Listing a huge folder or a sleeping external drive can take seconds: do it off the
+            // socket loop so the rest of the app (player, other panes, transfers) stays responsive.
+            let tx = context.bg_tx.clone();
+            tokio::spawn(async move {
+                let res = tokio::task::spawn_blocking(move || ExplorerOps::list_dir(target, show)).await;
+                let msg = match res {
+                    Ok(Ok((resolved, entries))) => json!({
                         "action": "explorerList",
                         "paneId": pane_id,
                         "path": resolved,
                         "entries": entries,
-                    })).await.ok();
-                }
-                Err(e) => {
-                    send_socket(websocket, json!({
-                        "action": "error",
-                        "message": e.to_string(),
-                    })).await.ok();
-                }
-            }
+                    }),
+                    // Answer the pane even on failure so it never stays stuck in "loading"
+                    Ok(Err(e)) => json!({
+                        "action": "explorerList",
+                        "paneId": pane_id,
+                        "path": requested,
+                        "error": e.to_string(),
+                    }),
+                    Err(e) => json!({
+                        "action": "explorerList",
+                        "paneId": pane_id,
+                        "path": requested,
+                        "error": e.to_string(),
+                    }),
+                };
+                let _ = tx.send(msg);
+            });
         },
         Action::ExplorerCopy { sources, dest_dir, overwrite, pane_id, conflict_policy, verify_checksum, sanitize_fat_names } => {
             let policy = conflict_policy.unwrap_or_else(|| {
@@ -4386,8 +4433,15 @@ async fn handle_message(text: &str, websocket: &mut WebSocket, context: &mut Soc
         },
         // Apply the tags from manual tagger
         Action::ManualTagApply { matches, path, config } => {
+            let sync_path = path.clone();
             match waxlab_autotag::manual_tagger_apply(matches, path, &config) {
                 Ok(_) => {
+                    let _ = tokio::task::spawn_blocking(move || {
+                        crate::similarity::db::with_db(|db| {
+                            db.on_track_tags_updated(&sync_path);
+                            Ok(())
+                        })
+                    }).await;
                     send_socket(websocket, json!({
                         "action": "manualTagApplied",
                         "status": "ok"

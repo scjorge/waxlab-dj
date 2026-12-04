@@ -379,7 +379,7 @@
                 size='xs'
                 icon='mdi-minus'
                 color='grey-4'
-                :disable='!hasTrack || pitchSemitones <= -12'
+                :disable='!hasTrack || streamMode || pitchSemitones <= -12'
                 @click='shiftKeySemitones(-1)'
             />
             <span class='text-caption monospace text-grey-4' style='width: 30px; text-align: center; font-size: 11px; font-variant-numeric: tabular-nums;'>
@@ -392,7 +392,7 @@
                 size='xs'
                 icon='mdi-plus'
                 color='grey-4'
-                :disable='!hasTrack || pitchSemitones >= 12'
+                :disable='!hasTrack || streamMode || pitchSemitones >= 12'
                 @click='shiftKeySemitones(1)'
             />
             <q-btn
@@ -430,6 +430,10 @@
             />
             <div v-if='decoding' class='dj-wave-loading text-caption text-grey-5'>
                 Analyzing waveform...
+            </div>
+            <div v-if='streamMode' class='dj-stream-badge'>
+                STREAM
+                <q-tooltip>{{ t('player.streamBadge') }}</q-tooltip>
             </div>
         </div>
     </div>
@@ -556,6 +560,10 @@ const waveTheme = ref<WaveThemeId>((localStorage.getItem(WAVE_THEME_KEY) as Wave
 function toggleKeepPitch() {
     keepPitch.value = !keepPitch.value;
     try { localStorage.setItem(KEEP_PITCH_KEY, String(keepPitch.value)); } catch {}
+    if (streamMode.value) {
+        if (mediaEl) setMediaPreservesPitch(mediaEl, keepPitch.value);
+        return;
+    }
     if (!keepPitch.value) {
         ++stretchSeq;
         if (stretchTimer) { clearTimeout(stretchTimer); stretchTimer = undefined; }
@@ -648,8 +656,165 @@ let hasSavedGridOffset = false;
 let rafId: number | undefined;
 let tapTimes: number[] = [];
 
-const bufferCache = new Map<string, { buf: AudioBuffer; wave: RgbWaveData; autoBpm: number }>();
-const stretchCache = new Map<string, AudioBuffer>();
+// ---- Streaming mode -------------------------------------------------------------------------
+// Long tracks (or every track, with Settings > Player > "always stream") play the original file
+// through an <audio> element instead of being decoded whole into memory (~21 MB per minute).
+// Scratch audio and semitone key shifting need the decoded buffer, so they are off in this mode.
+const STREAM_AUTO_MIN_SEC = 20 * 60;
+const streamMode = ref(false);
+let mediaEl: HTMLAudioElement | null = null;
+let streamWaveDuration = false;
+
+function getMediaEl(): HTMLAudioElement {
+    if (!mediaEl) {
+        mediaEl = new Audio();
+        mediaEl.preload = 'auto';
+        mediaEl.addEventListener('ended', () => {
+            if (streamMode.value && $1t.player.value.playing) handleTrackEnded();
+        });
+    }
+    return mediaEl;
+}
+
+function releaseMedia() {
+    if (!mediaEl) return;
+    mediaEl.onerror = null;
+    mediaEl.onloadedmetadata = null;
+    try { mediaEl.pause(); } catch {}
+    if (mediaEl.getAttribute('src')) {
+        mediaEl.removeAttribute('src');
+        try { mediaEl.load(); } catch {}
+    }
+}
+
+function setMediaPreservesPitch(el: HTMLAudioElement, on: boolean) {
+    el.preservesPitch = on;
+    (el as any).webkitPreservesPitch = on;
+}
+
+/// Shared end-of-track handling (buffer source and <audio>)
+function handleTrackEnded() {
+    cancelClockWatch?.();
+    cancelClockWatch = null;
+    sourceNode = null;
+    $1t.player.value.playing = false;
+    currentSec.value = 0;
+    $1t.player.value.position = 0;
+    if ($1t.onPlayerTrackEnded && $1t.onPlayerTrackEnded()) {
+        return;
+    }
+    if (playbackOpt($1t.settings.value, 'autoPlayNext')) {
+        $1t.player.value.wasPlaying = true;
+        $1t.onQuickTagEvent('changeTrack', { offset: 1 });
+    }
+}
+
+async function shouldStream(path: string): Promise<{ stream: boolean; durationSec: number }> {
+    if (!isLocalTrackPath(path)) return { stream: false, durationSec: 0 };
+    try {
+        const resp = await fetch(`${httpUrl()}/audio_info?path=${encodeURIComponent(path)}`);
+        if (!resp.ok) return { stream: false, durationSec: 0 };
+        const info = await resp.json();
+        const dur = typeof info?.durationMs === 'number' ? info.durationMs / 1000 : 0;
+        if (!info?.mime || getMediaEl().canPlayType(info.mime) === '') return { stream: false, durationSec: dur };
+        const always = !!$1t.settings.value.alwaysStream;
+        return { stream: always || dur > STREAM_AUTO_MIN_SEC, durationSec: dur };
+    } catch {
+        return { stream: false, durationSec: 0 };
+    }
+}
+
+function parseServerWave(arr: ArrayBuffer): RgbWaveData | null {
+    if (arr.byteLength < 8) return null;
+    const view = new DataView(arr);
+    const bucketsPerSec = view.getFloat32(0, true);
+    const count = view.getUint32(4, true);
+    if (!(bucketsPerSec > 0) || arr.byteLength < 8 + count * 3) return null;
+    const bytes = new Uint8Array(arr, 8, count * 3);
+    const low = new Float32Array(count);
+    const mid = new Float32Array(count);
+    const high = new Float32Array(count);
+    for (let i = 0, j = 0; i < count; i++, j += 3) {
+        low[i] = bytes[j] / 255;
+        mid[i] = bytes[j + 1] / 255;
+        high[i] = bytes[j + 2] / 255;
+    }
+    return { low, mid, high, bucketsPerSec };
+}
+
+function setTrackDuration(sec: number) {
+    durationSec.value = sec;
+    $1t.player.value.duration = Math.round(sec * 1000);
+}
+
+async function loadStreamed(path: string, seq: number, headerDurationSec: number) {
+    streamMode.value = true;
+    streamWaveDuration = false;
+    const el = getMediaEl();
+    setMediaPreservesPitch(el, keepPitch.value);
+    el.playbackRate = 1 + pitchPct.value / 100;
+    el.volume = Math.max(0, Math.min(1, $1t.player.value.volume ?? 0.5));
+    el.onerror = () => {
+        // Format the webview cannot play after all: fall back to the decoded path
+        if (seq !== loadSeq || !streamMode.value) return;
+        streamMode.value = false;
+        releaseMedia();
+        loadBuffered(path, seq);
+    };
+    el.onloadedmetadata = () => {
+        if (seq !== loadSeq || streamWaveDuration) return;
+        if (Number.isFinite(el.duration) && el.duration > 0) setTrackDuration(el.duration);
+    };
+    el.src = `${httpUrl()}/audio_file?path=${encodeURIComponent(path)}`;
+    el.load();
+    detectedBpm.value = 0;
+    setTrackDuration(headerDurationSec);
+    drawAll();
+    if (pendingAutoPlay) enginePlay();
+
+    // Waveform is computed by the backend while the track already plays
+    try {
+        const resp = await fetch(`${httpUrl()}/waveform?path=${encodeURIComponent(path)}`);
+        if (resp.status !== 200 || seq !== loadSeq) return;
+        const wave = parseServerWave(await resp.arrayBuffer());
+        if (!wave || seq !== loadSeq) return;
+        activeWave = wave;
+        // Decoded length beats header duration (broken VBR headers report hours for 30 min files)
+        const realDur = wave.low.length / wave.bucketsPerSec;
+        if (realDur > 1) {
+            streamWaveDuration = true;
+            setTrackDuration(realDur);
+        }
+        if (!hasSavedGridOffset && baseBpm.value > 0) {
+            gridOffsetSec.value = estimateGridPhase(wave, baseBpm.value);
+        }
+        drawAll();
+    } catch {
+        // Playback keeps working without a waveform
+    } finally {
+        if (seq === loadSeq) decoding.value = false;
+    }
+}
+
+function startStreamAt(offsetSec: number) {
+    const el = mediaEl;
+    if (!el) return;
+    let clamped = Math.max(0, Math.min(Math.max(0, durationSec.value - 0.05), offsetSec));
+    const hasValidLoop = loopActive.value && loopStartSec.value !== null && loopEndSec.value !== null && loopEndSec.value > loopStartSec.value + 0.02;
+    if (hasValidLoop && (clamped < loopStartSec.value! || clamped >= loopEndSec.value!)) {
+        clamped = loopStartSec.value!;
+    }
+    try { el.currentTime = clamped; } catch {}
+    currentSec.value = clamped;
+    $1t.player.value.position = Math.round(clamped * 1000);
+    $1t.player.value.playing = true;
+    const myPath = loadedPath;
+    el.play().then(() => markAudioStart()).catch(() => {
+        if (loadedPath === myPath && streamMode.value) $1t.player.value.playing = false;
+    });
+}
+
+// No decoded-track cache: only the loaded track (and its time-stretched copy) stays in memory.
 
 function teardownIdleAudioCtx() {
     if ($1t.player.value.playing || isScrubbing) return;
@@ -721,6 +886,7 @@ const displayedKey = computed(() => {
 const displayedKeyLabel = computed(() => formatCamelotWithNote(displayedKey.value).label);
 
 function shiftKeySemitones(delta: number) {
+    if (streamMode.value) return;
     pitchSemitones.value = Math.max(-12, Math.min(12, pitchSemitones.value + delta));
     if (sourceNode && audioCtx && $1t.player.value.playing) {
         sourceNode.detune.setValueAtTime(pitchSemitones.value * 100, audioCtx.currentTime);
@@ -744,6 +910,13 @@ function resetKey() {
 }
 
 function selectCamelotKey(k: string) {
+    if (streamMode.value) {
+        // No transposition while streaming: only relabel the key
+        customKey.value = k;
+        pitchSemitones.value = 0;
+        saveDeckMeta();
+        return;
+    }
     const target = parseCamelot(k);
     const origRaw = activeQtTrack.value?.key ?? '';
     const orig = origRaw ? parseCamelot(origRaw) : null;
@@ -958,7 +1131,9 @@ function computeRgbWave(buf: AudioBuffer): RgbWaveData {
         mid[b] = Math.min(1, mid[b] * scale * 1.45);
         high[b] = Math.min(1, high[b] * scale * 1.65);
     }
-    return { low, mid, high, bucketsPerSec };
+    // Real bucket rate: step is floored, so at 44.1 kHz it is 44100/183 = 240.98/s, not 240.
+    // Using the nominal 240 made the scrolling waveform drift ~0.4% behind the audio.
+    return { low, mid, high, bucketsPerSec: sr / step };
 }
 
 function estimateBpm(buf: AudioBuffer): number {
@@ -1058,18 +1233,6 @@ function scheduleKeepPitchStretch() {
         return;
     }
 
-    const cacheKey = `${path}|${rate.toFixed(4)}`;
-    const cached = stretchCache.get(cacheKey);
-    if (cached) {
-        stretchedBuffer = cached;
-        stretchedRate = rate;
-        stretchedForPath = path;
-        if ($1t.player.value.playing) {
-            startSourceAt(getLivePositionSec());
-        }
-        return;
-    }
-
     stretchTimer = window.setTimeout(async () => {
         if (seq !== stretchSeq || path !== loadedPath || !keepPitch.value) return;
         try {
@@ -1082,11 +1245,6 @@ function scheduleKeepPitchStretch() {
                 return audioCtx!;
             });
             if (seq !== stretchSeq || path !== loadedPath || !keepPitch.value) return;
-            stretchCache.set(cacheKey, buf);
-            if (stretchCache.size > 8) {
-                const firstKey = stretchCache.keys().next().value;
-                if (firstKey) stretchCache.delete(firstKey);
-            }
             stretchedBuffer = buf;
             stretchedRate = rate;
             stretchedForPath = path;
@@ -1100,6 +1258,9 @@ function scheduleKeepPitchStretch() {
 }
 
 function stopSource() {
+    if (mediaEl && !mediaEl.paused) {
+        try { mediaEl.pause(); } catch {}
+    }
     markAudioStop();
     cancelClockWatch?.();
     cancelClockWatch = null;
@@ -1112,9 +1273,15 @@ function stopSource() {
 }
 
 function getLivePositionSec(): number {
+    if (streamMode.value) {
+        if (!mediaEl || !$1t.player.value.playing) return currentSec.value;
+        return Math.max(0, Math.min(durationSec.value, mediaEl.currentTime));
+    }
     if (!sourceNode || !$1t.player.value.playing || !audioCtx) return currentSec.value;
     const rate = 1 + pitchPct.value / 100;
-    const elapsed = (audioCtx.currentTime - startCtxTime) * rate;
+    // currentTime is when samples enter the graph; what is heard lags by the output latency.
+    const latency = (audioCtx.outputLatency || 0) + (audioCtx.baseLatency || 0);
+    const elapsed = Math.max(0, audioCtx.currentTime - startCtxTime - latency) * rate;
     let pos = startOffsetSec + elapsed;
     if (loopActive.value && loopStartSec.value !== null && loopEndSec.value !== null && loopEndSec.value > loopStartSec.value) {
         const len = loopEndSec.value - loopStartSec.value;
@@ -1126,6 +1293,11 @@ function getLivePositionSec(): number {
 }
 
 async function startSourceAt(offsetSec: number, forceRecreate = false, stallRetries = 2) {
+    if (streamMode.value) {
+        ++playStartSeq;
+        startStreamAt(offsetSec);
+        return;
+    }
     if (!activeBuffer) return;
     const myStartSeq = ++playStartSeq;
     cancelClockWatch?.();
@@ -1164,19 +1336,7 @@ async function startSourceAt(offsetSec: number, forceRecreate = false, stallRetr
 
     src.onended = () => {
         if (sourceNode !== src) return;
-        cancelClockWatch?.();
-        cancelClockWatch = null;
-        sourceNode = null;
-        $1t.player.value.playing = false;
-        currentSec.value = 0;
-        $1t.player.value.position = 0;
-        if ($1t.onPlayerTrackEnded && $1t.onPlayerTrackEnded()) {
-            return;
-        }
-        if (playbackOpt($1t.settings.value, 'autoPlayNext')) {
-            $1t.player.value.wasPlaying = true;
-            $1t.onQuickTagEvent('changeTrack', { offset: 1 });
-        }
+        handleTrackEnded();
     };
 
     const now = ctx.currentTime;
@@ -1202,6 +1362,12 @@ async function startSourceAt(offsetSec: number, forceRecreate = false, stallRetr
 
 function enginePlay() {
     $1t.onLocalAudioPlay();
+    if (streamMode.value) {
+        pendingAutoPlay = false;
+        const pos = currentSec.value >= durationSec.value - 0.05 ? 0 : currentSec.value;
+        startSourceAt(pos);
+        return;
+    }
     if (!activeBuffer) {
         if (decoding.value) pendingAutoPlay = true;
         return;
@@ -1233,6 +1399,7 @@ function engineSeek(posMs: number, allowPlayOnSeek = true) {
 }
 
 function engineSetVolume(vol: number) {
+    if (mediaEl) mediaEl.volume = Math.max(0, Math.min(1, vol));
     if (gainNode && audioCtx) {
         gainNode.gain.setValueAtTime(Math.max(0, Math.min(1, vol)), audioCtx.currentTime);
     }
@@ -1248,6 +1415,13 @@ function engineStop() {
     $1t.player.value.wasPlaying = false;
     activeBuffer = null;
     activeWave = null;
+    stretchedBuffer = null;
+    stretchedRate = 1;
+    ++stretchSeq;
+    activeReverseBuffer = null;
+    reverseBufferFor = null;
+    releaseMedia();
+    streamMode.value = false;
     loadedPath = '';
     durationSec.value = 0;
     currentSec.value = 0;
@@ -1268,6 +1442,10 @@ async function engineLoadTrack(path: string) {
     const shouldAutoPlay = playbackOpt($1t.settings.value, 'continuePlayback') && (pendingAutoPlay || $1t.player.value.wasPlaying || $1t.player.value.playing);
     pendingAutoPlay = shouldAutoPlay;
     stopSource();
+    stopScratchAudio(true);
+    // The reversed copy (scratch) belongs to the previous track; don't keep it alive
+    activeReverseBuffer = null;
+    reverseBufferFor = null;
     $1t.player.value.playing = false;
     $1t.player.value.wasPlaying = false;
     loadedPath = path;
@@ -1293,31 +1471,29 @@ async function engineLoadTrack(path: string) {
     }
     $1t.player.value.updateCurrentHistoryMeta($1t.player.value.title, $1t.player.value.artists);
 
-    const cached = bufferCache.get(path);
     stretchedBuffer = null;
     stretchedRate = 1;
     ++stretchSeq;
     if (stretchTimer) { clearTimeout(stretchTimer); stretchTimer = undefined; }
-    if (cached) {
-        activeBuffer = cached.buf;
-        activeWave = cached.wave;
-        detectedBpm.value = cached.autoBpm;
-        durationSec.value = cached.buf.duration;
-        $1t.player.value.duration = Math.round(cached.buf.duration * 1000);
-        if (!hasSavedGridOffset) {
-            const bpmForGrid = baseBpm.value > 0 ? baseBpm.value : cached.autoBpm;
-            gridOffsetSec.value = estimateGridPhase(cached.wave, bpmForGrid);
-        }
-        drawAll();
-        if (pendingAutoPlay) enginePlay();
-        return;
-    }
 
+    releaseMedia();
+    streamMode.value = false;
     decoding.value = true;
     activeBuffer = null;
     activeWave = null;
     drawAll();
 
+    const mode = await shouldStream(path);
+    if (seq !== loadSeq) return;
+    if (mode.stream) {
+        await loadStreamed(path, seq, mode.durationSec);
+        return;
+    }
+    await loadBuffered(path, seq);
+}
+
+async function loadBuffered(path: string, seq: number) {
+    decoding.value = true;
     try {
         const resp = await fetch(`${httpUrl()}/audio?path=${encodeURIComponent(path)}`);
         if (!resp.ok || seq !== loadSeq) return;
@@ -1330,11 +1506,6 @@ async function engineLoadTrack(path: string) {
         if (seq !== loadSeq) return;
         const wave = computeRgbWave(buf);
         const autoBpm = estimateBpm(buf);
-        bufferCache.set(path, { buf, wave, autoBpm });
-        if (bufferCache.size > 16) {
-            const firstKey = bufferCache.keys().next().value;
-            if (firstKey) bufferCache.delete(firstKey);
-        }
         activeBuffer = buf;
         activeWave = wave;
         detectedBpm.value = autoBpm;
@@ -1551,6 +1722,10 @@ function tapBpm() {
 function setPitch(pct: number) {
     const clamped = Math.max(-pitchRange.value, Math.min(pitchRange.value, Math.round(pct * 10) / 10));
     pitchPct.value = clamped;
+    if (streamMode.value) {
+        if (mediaEl) mediaEl.playbackRate = 1 + clamped / 100;
+        return;
+    }
     if (sourceNode && audioCtx && $1t.player.value.playing) {
         const cur = getLivePositionSec();
         startOffsetSec = cur;
@@ -1690,9 +1865,11 @@ function onScrollMouseDown(e: MouseEvent) {
     if (wasPlaying) {
         enginePause();
     }
-    ensureCtx().then(() => {
-        if (activeBuffer) getReverseBuffer(activeBuffer);
-    });
+    if (!streamMode.value) {
+        ensureCtx().then(() => {
+            if (activeBuffer) getReverseBuffer(activeBuffer);
+        });
+    }
 
     const onMove = (ev: MouseEvent) => {
         const dx = ev.clientX - startX;
@@ -1967,7 +2144,12 @@ function startRenderLoop() {
         if (isScrubbing) {
             updateScratchAudio();
         } else if ($1t.player.value.playing) {
-            const pos = getLivePositionSec();
+            let pos = getLivePositionSec();
+            if (streamMode.value && mediaEl && loopActive.value && loopStartSec.value !== null && loopEndSec.value !== null
+                && loopEndSec.value > loopStartSec.value + 0.02 && pos >= loopEndSec.value) {
+                try { mediaEl.currentTime = loopStartSec.value; } catch {}
+                pos = loopStartSec.value;
+            }
             currentSec.value = pos;
             $1t.player.value.position = Math.round(pos * 1000);
         }
@@ -2050,6 +2232,8 @@ onUnmounted(() => {
     if (rafId) cancelAnimationFrame(rafId);
     stopScratchAudio(true);
     stopSource();
+    releaseMedia();
+    mediaEl = null;
     if ($1t.player.value._djEngine) {
         $1t.player.value._djEngine = undefined;
     }
@@ -2057,6 +2241,20 @@ onUnmounted(() => {
 </script>
 
 <style scoped>
+.dj-stream-badge {
+    position: absolute;
+    top: 3px;
+    right: 6px;
+    font-size: 9px;
+    font-weight: 700;
+    letter-spacing: 0.5px;
+    color: #00d2bf;
+    border: 1px solid rgba(0, 210, 191, 0.45);
+    border-radius: 3px;
+    padding: 0 4px;
+    background: rgba(0, 0, 0, 0.45);
+    cursor: default;
+}
 .dj-deck {
     background: #141518;
     border-top: 1px solid rgba(255, 255, 255, 0.08);

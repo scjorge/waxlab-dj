@@ -828,23 +828,28 @@ const breadcrumbs = computed(() => {
     return out;
 });
 
+// One collator for all comparisons: per-comparison toLowerCase()+localeCompare() allocates
+// two strings each time and was the main cost of sorting folders with tens of thousands of files.
+const nameCollator = new Intl.Collator(undefined, { sensitivity: 'base', numeric: true });
+
 const sortedEntries = computed(() => {
     const tab = activeTab.value;
     const q = tab.filter.trim().toLowerCase();
     let list = explorerState.value.audioOnly
         ? tab.entries.filter(e => e.dir || e.isAudio)
-        : [...tab.entries];
+        : tab.entries.slice();
     if (q) {
         list = list.filter(e => e.filename.toLowerCase().includes(q));
     }
 
     const dirMult = tab.sortDesc ? -1 : 1;
+    const by = tab.sortBy;
     list.sort((a, b) => {
         if (a.dir !== b.dir) return a.dir ? -1 : 1;
-        if (tab.sortBy === 'size') return (a.size - b.size) * dirMult;
-        if (tab.sortBy === 'date') return (a.mtimeSec - b.mtimeSec) * dirMult;
-        if (tab.sortBy === 'ext') return a.ext.localeCompare(b.ext) * dirMult;
-        return a.filename.toLowerCase().localeCompare(b.filename.toLowerCase()) * dirMult;
+        if (by === 'size') return (a.size - b.size) * dirMult;
+        if (by === 'date') return (a.mtimeSec - b.mtimeSec) * dirMult;
+        if (by === 'ext') return nameCollator.compare(a.ext, b.ext) * dirMult;
+        return nameCollator.compare(a.filename, b.filename) * dirMult;
     });
     return list;
 });
@@ -947,8 +952,10 @@ function toggleHidden() {
     if (explorerState.value.dualPane) $1t.explorer.refreshTab('right');
 }
 
+// Set lookup: with "select all" on a big folder, includes() made every visible row O(n)
+const selectedSet = computed(() => new Set(activeTab.value.selected));
 function isSelected(path: string): boolean {
-    return activeTab.value.selected.includes(path);
+    return selectedSet.value.has(path);
 }
 
 function isCut(path: string): boolean {

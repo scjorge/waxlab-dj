@@ -28,6 +28,7 @@ pub mod tageditor;
 pub mod analyzer;
 pub mod similarity;
 pub mod stems;
+pub mod streaming;
 
 static CLIENT_DIR: Dir<'_> = include_dir!("$CARGO_MANIFEST_DIR/../../client/dist");
 
@@ -50,6 +51,9 @@ fn start_async_runtime(context: StartContext) -> Result<(), Error> {
             .route("/thumb", get(get_thumb))
             .route("/audio", get(get_audio))
             .route("/audio_stretch", get(get_audio_stretch))
+            .route("/audio_info", get(streaming::get_audio_info))
+            .route("/audio_file", get(streaming::get_audio_file))
+            .route("/waveform", get(streaming::get_waveform))
             .route("/spectrogram", get(get_spectrogram))
             .route("/ws", get(get_ws))
             .route("/spotify", get(get_spotify_callback))

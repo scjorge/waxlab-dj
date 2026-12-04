@@ -274,6 +274,9 @@ const messages: Record<AppLocale, Record<string, string>> = {
 
         // Common
         'common.cancel': 'Cancel',
+        'tagEditor.chooseImage': 'Choose image…',
+        'tagEditor.replaceImage': 'Replace',
+        'tagEditor.noImage': 'No image chosen',
         'common.confirm': 'Confirm',
         'exit.unsavedTitle': 'Unsaved changes',
         'exit.unsavedMsg': 'Do you want to save pending changes before exiting?',
@@ -1046,6 +1049,9 @@ const messages: Record<AppLocale, Record<string, string>> = {
         'settings.gen.continuePlayback': 'Continue playback when switching to a different track',
         'settings.gen.playOnSeek': 'Start/continue playback after seeking',
         'settings.gen.autoPlayNext': 'Go to next track when playback ends',
+        'settings.gen.alwaysStream': 'Always stream tracks (saves RAM)',
+        'settings.gen.alwaysStreamHint': 'Tracks longer than 20 minutes always stream. With this on, every track streams from disk instead of being loaded into memory; scratch audio and key shifting (semitones) are unavailable while streaming.',
+        'player.streamBadge': 'Streaming from disk to save memory. Scratch audio and key shifting are unavailable for this track.',
         'settings.gen.jkNavigation': 'Use H, J, K, L keys to navigate (H = left, J = down, K = up, L = right)',
         'settings.gen.robustExplorer': 'Use Robust Explorer (tabs & file manager) in Library sidebar',
         'settings.gen.id3v24': 'Use ID3v2.4 for MP3 and AIFF',
@@ -1479,6 +1485,9 @@ const messages: Record<AppLocale, Record<string, string>> = {
 
         // Common
         'common.cancel': 'Cancelar',
+        'tagEditor.chooseImage': 'Escolher imagem…',
+        'tagEditor.replaceImage': 'Trocar',
+        'tagEditor.noImage': 'Nenhuma imagem escolhida',
         'common.confirm': 'Confirmar',
         'exit.unsavedTitle': 'Alterações não salvas',
         'exit.unsavedMsg': 'Deseja salvar as alterações pendentes antes de sair?',
@@ -2251,6 +2260,9 @@ const messages: Record<AppLocale, Record<string, string>> = {
         'settings.gen.continuePlayback': 'Continuar reprodução ao trocar de faixa',
         'settings.gen.playOnSeek': 'Iniciar/continuar reprodução ao avançar na barra',
         'settings.gen.autoPlayNext': 'Ir para a próxima faixa ao terminar',
+        'settings.gen.alwaysStream': 'Sempre usar streaming (economiza RAM)',
+        'settings.gen.alwaysStreamHint': 'Faixas com mais de 20 minutos sempre usam streaming. Com esta opção, todas as faixas tocam direto do disco em vez de serem carregadas na memória; o som do scratch e a mudança de tom (semitons) ficam indisponíveis no streaming.',
+        'player.streamBadge': 'Tocando direto do disco para economizar memória. Som do scratch e mudança de tom ficam indisponíveis nesta faixa.',
         'settings.gen.jkNavigation': 'Usar teclas H, J, K e L para navegar (H = esquerda, J = baixo, K = cima, L = direita)',
         'settings.gen.robustExplorer': 'Usar Explorer Robusto (abas e gerenciador) na barra lateral da Biblioteca',
         'settings.gen.id3v24': 'Usar ID3v2.4 para MP3 e AIFF',

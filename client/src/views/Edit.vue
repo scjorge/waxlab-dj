@@ -281,10 +281,10 @@
                 <q-tooltip>{{ t('edit.loop') }}</q-tooltip>
             </q-btn>
             <div class='edit-lcd monospace q-px-sm q-py-xs' :class='{ "edit-lcd-hours": showHours }'>
-                <span class='edit-lcd-time text-white'>{{ fmtTime(playheadSec, showHours) }}</span>
+                <span ref='lcdTimeEl' class='edit-lcd-time text-white'></span>
                 <span class='edit-lcd-sep text-grey-6'>/</span>
                 <span class='edit-lcd-time edit-lcd-total text-grey-5'>{{ fmtTime(arrangementEndSec, showHours) }}</span>
-                <span class='edit-lcd-bar text-grey-3'>{{ fmtBarBeat(playheadSec) }}</span>
+                <span ref='lcdBarEl' class='edit-lcd-bar text-grey-3'></span>
             </div>
         </div>
 
@@ -296,36 +296,35 @@
             <q-btn dense flat round size='xs' color='grey-3' icon='mdi-redo' :disable='redoStack.length === 0' @click='redo'>
                 <q-tooltip>{{ t('edit.redo') }}</q-tooltip>
             </q-btn>
-            <q-btn dense flat no-caps size='sm' color='grey-3' icon='mdi-select-all' :label='t("edit.selectAll")' :disable='allClips.length === 0' @click='selectAllClips'>
+            <q-btn dense flat round size='xs' color='grey-3' icon='mdi-select-all' :disable='allClips.length === 0' @click='selectAllClips'>
                 <q-tooltip>{{ t('edit.selectAll') }} (Cmd/Ctrl+A)</q-tooltip>
             </q-btn>
-            <q-btn dense flat no-caps size='sm' color='grey-3' icon='mdi-content-copy' :label='t("edit.copy")' :disable='!canCopyOrCut' @click='copySelection'>
+            <q-btn dense flat round size='xs' color='grey-3' icon='mdi-content-copy' :disable='!canCopyOrCut' @click='copySelection'>
                 <q-tooltip>{{ t('edit.copy') }} (Cmd/Ctrl+C)</q-tooltip>
             </q-btn>
-            <q-btn dense flat no-caps size='sm' color='grey-3' icon='mdi-content-cut' :label='t("edit.cut")' :disable='!canCopyOrCut' @click='cutSelection'>
+            <q-btn dense flat round size='xs' color='grey-3' icon='mdi-content-cut' :disable='!canCopyOrCut' @click='cutSelection'>
                 <q-tooltip>{{ t('edit.cut') }} (Cmd/Ctrl+X)</q-tooltip>
             </q-btn>
-            <q-btn dense flat no-caps size='sm' color='grey-3' icon='mdi-content-paste' :label='t("edit.paste")' :disable='clipboardClips.length === 0' @click='pasteClipboard'>
+            <q-btn dense flat round size='xs' color='grey-3' icon='mdi-content-paste' :disable='clipboardClips.length === 0' @click='pasteClipboard'>
                 <q-tooltip>{{ t('edit.paste') }} (Cmd/Ctrl+V)</q-tooltip>
             </q-btn>
-            <q-btn dense flat no-caps size='sm' color='grey-3' icon='mdi-content-duplicate' :label='t("edit.dup")' :disable='!selectedClip' @click='duplicateSelectedClip'>
+            <q-btn dense flat round size='xs' color='grey-3' icon='mdi-content-duplicate' :disable='!selectedClip' @click='duplicateSelectedClip'>
                 <q-tooltip>{{ t('edit.dup') }} (Cmd/Ctrl+D)</q-tooltip>
             </q-btn>
-            <q-btn dense flat no-caps size='sm' color='grey-3' icon='mdi-arrow-split-vertical' :label='t("edit.split")' :disable='!canSplit' @click='splitAtPlayheadOrSelection'>
+            <q-btn dense flat round size='xs' color='grey-3' icon='mdi-arrow-split-vertical' :disable='!canSplit' @click='splitAtPlayheadOrSelection'>
                 <q-tooltip>{{ t('edit.split') }} (Cmd/Ctrl+E)</q-tooltip>
             </q-btn>
             <q-btn
                 dense
                 flat
-                no-caps
-                size='sm'
+                round
+                size='xs'
                 :color='editStemsJob?.running ? "primary" : "grey-3"'
                 :icon='editStemsJob?.running ? undefined : "mdi-layers-triple"'
-                :label='t("stems.title")'
                 :disable='!canRunEditStems'
             >
-                <q-spinner v-if='editStemsJob?.running' size='14px' color='primary' class='q-mr-xs' />
-                <q-tooltip>{{ selectedClipIds.length === 1 && selectedClip ? t('stems.separate') : t('stems.editSelectClip') }}</q-tooltip>
+                <q-spinner v-if='editStemsJob?.running' size='14px' color='primary' />
+                <q-tooltip>{{ t('stems.title') }} · {{ selectedClipIds.length === 1 && selectedClip ? t('stems.separate') : t('stems.editSelectClip') }}</q-tooltip>
                 <q-menu dark style='background: #181a1f; border: 1px solid rgba(255,255,255,0.12); min-width: 280px;'>
                     <q-list dense>
                         <q-item
@@ -1366,7 +1365,7 @@
 </template>
 
 <script lang='ts' setup>
-import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue';
+import { computed, nextTick, onMounted, onUnmounted, ref, watch, watchEffect } from 'vue';
 import { useQuasar } from 'quasar';
 import { get1t } from '../scripts/onetagger';
 import { httpUrl } from '../scripts/utils';
@@ -2331,6 +2330,17 @@ const canSplit = computed(() => {
 
 const showHours = computed(() => arrangementEndSec.value >= 3600 || playheadSec.value >= 3600);
 
+// The playhead changes every frame while playing. Writing the LCD text directly keeps
+// that from re-rendering the whole (very large) Edit template 60x per second.
+const lcdTimeEl = ref<HTMLSpanElement | null>(null);
+const lcdBarEl = ref<HTMLSpanElement | null>(null);
+watchEffect(() => {
+    const timeText = fmtTime(playheadSec.value, showHours.value);
+    const barText = fmtBarBeat(playheadSec.value);
+    if (lcdTimeEl.value && lcdTimeEl.value.textContent !== timeText) lcdTimeEl.value.textContent = timeText;
+    if (lcdBarEl.value && lcdBarEl.value.textContent !== barText) lcdBarEl.value.textContent = barText;
+}, { flush: 'post' });
+
 function fmtTime(sec: number, forceHours = false) {
     if (!Number.isFinite(sec) || sec < 0) sec = 0;
     const totalSec = Math.floor(sec);
@@ -2413,8 +2423,7 @@ const unregisterEditAudioReset = registerAudioResetHandler(() => {
     }
 });
 
-const MAX_BUFFER_CACHE_BYTES = 550 * 1024 * 1024;
-const MAX_STRETCH_CACHE_BYTES = 250 * 1024 * 1024;
+const DECODE_CONCURRENCY = 2;
 const PEAK_BINS = 4096;
 const peaksCache = new Map<string, { peaks: Float32Array; bins: number; duration: number }>();
 
@@ -2442,28 +2451,59 @@ function buildPeaks(buf: AudioBuffer): { peaks: Float32Array; bins: number; dura
     return { peaks, bins, duration: buf.duration };
 }
 
-function audioBufferBytes(buf: AudioBuffer): number {
-    return buf.length * Math.max(1, buf.numberOfChannels) * 4;
+function stretchKeyFor(c: DawClip): string | undefined {
+    const ratio = clipTempoRatio(c);
+    const st = c.pitchSemitones || 0;
+    if ((c.preservePitch && Math.abs(ratio - 1) > 0.002) || st !== 0) {
+        return `${c.path}|${ratio.toFixed(4)}|${st}`;
+    }
+    return undefined;
 }
 
-function cachePutBounded(cache: Map<string, AudioBuffer>, key: string, buf: AudioBuffer, maxBytes: number) {
-    if (cache.has(key)) cache.delete(key);
-    cache.set(key, buf);
-    let total = 0;
-    for (const b of cache.values()) total += audioBufferBytes(b);
-    while (total > maxBytes && cache.size > 2) {
-        const oldest = cache.entries().next().value as [string, AudioBuffer] | undefined;
-        if (!oldest) break;
-        total -= audioBufferBytes(oldest[1]);
-        cache.delete(oldest[0]);
+// Playback needs the full decoded PCM of every clip in the project, so a byte-capped LRU
+// only made playback re-decode (or skip) evicted files. Instead keep exactly what the
+// current clips reference and drop everything else (deleted clips, old tempo/pitch
+// variants, closed projects). Peaks are tiny and kept for waveform drawing.
+function pruneEditAudioCaches() {
+    const usedPaths = new Set<string>();
+    const usedStretch = new Set<string>();
+    for (const c of clips.value) {
+        usedPaths.add(c.path);
+        const key = stretchKeyFor(c);
+        if (key) usedStretch.add(key);
+    }
+    for (const key of Array.from(bufferCache.keys())) {
+        if (!usedPaths.has(key)) bufferCache.delete(key);
+    }
+    // Peaks are a few KB each: also keep them for clips that undo/redo can bring back
+    const peakPaths = new Set(usedPaths);
+    for (const snap of [...undoStack.value, ...redoStack.value]) {
+        for (const c of snap.clips || []) peakPaths.add(c.path);
+    }
+    for (const key of Array.from(peaksCache.keys())) {
+        if (!peakPaths.has(key)) peaksCache.delete(key);
+    }
+    for (const key of Array.from(stretchCache.keys())) {
+        if (!usedStretch.has(key)) stretchCache.delete(key);
     }
 }
 
+let pruneTimer: number | undefined;
+function schedulePruneEditAudioCaches() {
+    if (pruneTimer) window.clearTimeout(pruneTimer);
+    pruneTimer = window.setTimeout(() => {
+        pruneTimer = undefined;
+        pruneEditAudioCaches();
+    }, 1500);
+}
+
+// Bumped when the editor releases its audio; decodes started before that must not refill caches.
+let audioCacheEpoch = 0;
+
 async function decodePath(path: string): Promise<AudioBuffer> {
+    const epoch = audioCacheEpoch;
     const cached = bufferCache.get(path);
     if (cached) {
-        bufferCache.delete(path);
-        bufferCache.set(path, cached);
         if (!peaksCache.has(path)) {
             peaksCache.set(path, buildPeaks(cached));
         }
@@ -2473,10 +2513,11 @@ async function decodePath(path: string): Promise<AudioBuffer> {
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     const arr = await res.arrayBuffer();
     const buf = await decodeAudioDataSafe(arr, () => ensureEditCtx());
+    if (epoch !== audioCacheEpoch) return buf;
     if (!peaksCache.has(path)) {
         peaksCache.set(path, buildPeaks(buf));
     }
-    cachePutBounded(bufferCache, path, buf, MAX_BUFFER_CACHE_BYTES);
+    bufferCache.set(path, buf);
     return buf;
 }
 
@@ -3119,6 +3160,7 @@ async function decodeStretchedPath(path: string, ratio: number, semitones = 0): 
     const existing = stretchPromises.get(key);
     if (existing) return existing;
 
+    const epoch = audioCacheEpoch;
     const p = (async () => {
         const ctx = await ensureEditCtx();
         decodingCount.value += 1;
@@ -3127,7 +3169,7 @@ async function decodeStretchedPath(path: string, ratio: number, semitones = 0): 
             if (!res.ok) throw new Error(`HTTP ${res.status}`);
             const arr = await res.arrayBuffer();
             const buf = await ctx.decodeAudioData(arr);
-            cachePutBounded(stretchCache, key, buf, MAX_STRETCH_CACHE_BYTES);
+            if (epoch === audioCacheEpoch) stretchCache.set(key, buf);
             return buf;
         } finally {
             decodingCount.value = Math.max(0, decodingCount.value - 1);
@@ -3348,6 +3390,11 @@ function stopSourcesOnly() {
     }
     fxNodes = [];
     lastMetronomeBeat = -1;
+    if (staticLayer) {
+        staticLayer.width = 0;
+        staticLayer.height = 0;
+        staticLayer = null;
+    }
     for (const nodes of trackMixNodes.values()) {
         nodes.gain.disconnect();
         nodes.pan.disconnect();
@@ -3380,7 +3427,7 @@ function tick() {
     }
     scheduleMetronome(cur);
     playheadSec.value = cur;
-    draw();
+    renderPlaybackFrame();
     rafId = requestAnimationFrame(tick);
 }
 
@@ -3929,7 +3976,72 @@ function onCanvasMouseUp() {
     dragOrigClips = [];
 }
 
+// draw() is called from many handlers (often several times per input event), so it only
+// schedules one render per animation frame. During playback, tick() reuses a cached copy
+// of everything except the playhead instead of repainting all lanes and waveforms.
+let drawRaf: number | undefined;
+let staticDirty = true;
+let staticLayer: HTMLCanvasElement | null = null;
+let playFrameCount = 0;
+const PLAY_FULL_REDRAW_EVERY = 15;
+
 function draw() {
+    staticDirty = true;
+    if (drawRaf !== undefined) return;
+    drawRaf = requestAnimationFrame(() => {
+        drawRaf = undefined;
+        renderCanvas();
+    });
+}
+
+function cancelScheduledDraw() {
+    if (drawRaf !== undefined) {
+        cancelAnimationFrame(drawRaf);
+        drawRaf = undefined;
+    }
+}
+
+/// Render for one playback frame: full repaint only when something else changed
+function renderPlaybackFrame() {
+    const canvas = canvasRef.value;
+    const wrap = canvasWrap.value;
+    playFrameCount++;
+    if (!canvas || !wrap || staticDirty || !staticLayer
+        || staticLayer.width !== canvas.width || staticLayer.height !== canvas.height
+        || playFrameCount % PLAY_FULL_REDRAW_EVERY === 0) {
+        cancelScheduledDraw();
+        renderCanvas();
+        return;
+    }
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+    const dpr = window.devicePixelRatio || 1;
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.drawImage(staticLayer, 0, 0);
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    drawPlayhead(ctx, canvas.width / dpr, canvas.height / dpr);
+}
+
+function drawPlayhead(ctx: CanvasRenderingContext2D, w: number, h: number) {
+    const px = xFromSec(playheadSec.value, w);
+    ctx.strokeStyle = '#ffffff';
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.moveTo(px, 0);
+    ctx.lineTo(px, h);
+    ctx.stroke();
+    ctx.fillStyle = '#ffffff';
+    ctx.beginPath();
+    ctx.moveTo(px - 5, 0);
+    ctx.lineTo(px + 5, 0);
+    ctx.lineTo(px, 8);
+    ctx.closePath();
+    ctx.fill();
+    ctx.lineWidth = 1;
+}
+
+function renderCanvas() {
+    staticDirty = false;
     const canvas = canvasRef.value;
     const wrap = canvasWrap.value;
     if (!canvas || !wrap) return;
@@ -4326,22 +4438,22 @@ function draw() {
     ctx.closePath();
     ctx.fill();
 
-    // Playhead
-    const px = xFromSec(playheadSec.value, w);
-    ctx.strokeStyle = '#ffffff';
-    ctx.lineWidth = 1.5;
-    ctx.beginPath();
-    ctx.moveTo(px, 0);
-    ctx.lineTo(px, h);
-    ctx.stroke();
-    ctx.fillStyle = '#ffffff';
-    ctx.beginPath();
-    ctx.moveTo(px - 5, 0);
-    ctx.lineTo(px + 5, 0);
-    ctx.lineTo(px, 8);
-    ctx.closePath();
-    ctx.fill();
-    ctx.lineWidth = 1;
+    // Keep a copy of everything but the playhead for cheap playback frames
+    if (playing.value) {
+        if (!staticLayer) staticLayer = document.createElement('canvas');
+        if (staticLayer.width !== canvas.width || staticLayer.height !== canvas.height) {
+            staticLayer.width = canvas.width;
+            staticLayer.height = canvas.height;
+        }
+        const sctx = staticLayer.getContext('2d');
+        if (sctx) {
+            sctx.setTransform(1, 0, 0, 1, 0, 0);
+            sctx.clearRect(0, 0, staticLayer.width, staticLayer.height);
+            sctx.drawImage(canvas, 0, 0);
+        }
+    }
+
+    drawPlayhead(ctx, w, h);
 }
 
 function exportMixdown() {
@@ -4606,18 +4718,38 @@ function moveProjectToFolder(projectId: string, folderId: string) {
 }
 
 function clearEditAudioCaches() {
+    audioCacheEpoch += 1;
     bufferCache.clear();
     stretchCache.clear();
     stretchPromises.clear();
     peaksCache.clear();
 }
 
+/** Free everything a loaded project holds (decoded audio, stretch copies, peaks, history,
+ *  audio graph and context) so going back to the project list returns the memory. */
+function releaseEditorResources() {
+    stopPlayback();
+    clearEditAudioCaches();
+    if (pruneTimer) {
+        window.clearTimeout(pruneTimer);
+        pruneTimer = undefined;
+    }
+    undoStack.value = [];
+    redoStack.value = [];
+    reverbIr = undefined;
+    trackMixNodes.clear();
+    if (audioCtx) {
+        const old = audioCtx;
+        audioCtx = undefined;
+        old.close().catch(() => {});
+    }
+}
+
 function closeProjectToHub() {
     if (currentProjectId.value) {
         saveCurrentProject();
     }
-    stopPlayback();
-    clearEditAudioCaches();
+    releaseEditorResources();
     $1t.editProjectId.value = undefined;
     currentProjectId.value = undefined;
     currentProjectName.value = '';
@@ -4751,6 +4883,7 @@ async function applyLoadedProject(proj: any) {
     if (currentProjectId.value && currentProjectId.value !== proj.id) {
         saveEditViewState();
     }
+    const switchingProject = !!currentProjectId.value && currentProjectId.value !== proj.id;
     stopPlayback();
     suppressAutoSave = true;
     $1t.editProjectId.value = proj.id;
@@ -4775,7 +4908,6 @@ async function applyLoadedProject(proj: any) {
         })
         : [];
 
-    const switchingProject = currentProjectId.value && currentProjectId.value !== proj.id;
     if (switchingProject) {
         clearEditAudioCaches();
     }
@@ -4811,11 +4943,21 @@ async function applyLoadedProject(proj: any) {
 
     const uniquePaths = Array.from(new Set(clips.value.map(c => c.path)));
     if (uniquePaths.length > 0) {
+        // Decode a few files at a time: decoding everything at once stacks every
+        // compressed download and decoder working buffer in memory simultaneously.
         decodingCount.value += uniquePaths.length;
-        await Promise.all(uniquePaths.map(async (p) => {
-            try { await decodePath(p); } catch {}
-            decodingCount.value = Math.max(0, decodingCount.value - 1);
-        }));
+        const queue = uniquePaths.slice();
+        const openedId = proj.id;
+        const worker = async () => {
+            while (queue.length > 0) {
+                const p = queue.shift()!;
+                try {
+                    if (currentProjectId.value === openedId) await decodePath(p);
+                } catch {}
+                decodingCount.value = Math.max(0, decodingCount.value - 1);
+            }
+        };
+        await Promise.all(Array.from({ length: Math.min(DECODE_CONCURRENCY, queue.length) }, worker));
     }
     suppressAutoSave = false;
     if (saved && typeof saved.viewStart === 'number' && typeof saved.viewEnd === 'number' && saved.viewEnd > saved.viewStart) {
@@ -4845,6 +4987,10 @@ async function applyLoadedProject(proj: any) {
 watch([tracks, clips, bpm, gridDiv, snapToGrid, loop], () => {
     scheduleAutoSave();
 }, { deep: true });
+
+watch(() => clips.value.map(c => stretchKeyFor(c) ?? c.path).join('\n'), () => {
+    schedulePruneEditAudioCaches();
+});
 
 watch([bpm, gridDiv], () => {
     if (Number(bpm.value) > 0) draw();
@@ -4954,6 +5100,13 @@ onMounted(() => {
 
 onUnmounted(() => {
     unregisterEditAudioReset();
+    // The global socket handler would otherwise keep this whole component scope alive
+    $1t.onEditEvent = () => {};
+    cancelScheduledDraw();
+    if (pruneTimer) {
+        window.clearTimeout(pruneTimer);
+        pruneTimer = undefined;
+    }
     if (tapPulseTimer) {
         window.clearTimeout(tapPulseTimer);
         tapPulseTimer = undefined;

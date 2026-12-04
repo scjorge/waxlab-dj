@@ -369,6 +369,8 @@ mod tests {
                 analyze_similarity: true,
                 force_reanalyze_similarity: true,
                 use_discogs_effnet: true,
+                save_genre_from_model: false,
+                overwrite_genre: false,
             };
             let res = crate::analyzer::analyze_file(real_path, &cfg);
             assert!(res.error.is_none(), "error: {:?}", res.error);

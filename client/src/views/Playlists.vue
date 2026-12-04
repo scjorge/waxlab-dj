@@ -363,6 +363,10 @@
                                 <th class="text-left pl-th-sortable" style="width: 48px;" @click="sortBy = 'manual'">
                                     <span>#</span>
                                 </th>
+                                <th class="text-center pl-th-sortable" style="width: 30px;" @click="toggleSort('status')">
+                                    <q-icon name="mdi-check-circle-outline" size="14px" :color="sortBy === 'status' ? 'primary' : 'grey-5'" />
+                                    <q-tooltip>Status</q-tooltip>
+                                </th>
                                 <th class="text-left pl-th-resizable pl-th-sortable" :style="{ width: colWidths.title + 'px' }" @click="toggleSort('title')">
                                     <span class="ellipsis">{{ t('playlists.colTitle') }}</span>
                                     <q-icon v-if="sortBy === 'title'" :name="sortDir === 'asc' ? 'mdi-arrow-up' : 'mdi-arrow-down'" size="12px" color="primary" class="q-ml-xs" />
@@ -460,6 +464,15 @@
                                     />
                                     <span>{{ idx + 1 }}</span>
                                 </div>
+                            </td>
+                            <td class="text-center">
+                                <q-icon
+                                    :name="isTrackAnalyzed(track) ? 'mdi-check-circle' : 'mdi-circle-outline'"
+                                    size="15px"
+                                    :color="isTrackAnalyzed(track) ? 'primary' : 'grey-7'"
+                                >
+                                    <q-tooltip>{{ isTrackAnalyzed(track) ? 'Analisada' : 'Não analisada' }}</q-tooltip>
+                                </q-icon>
                             </td>
                             <td>
                                 <div class="row items-center no-wrap" style="gap: 8px; min-width: 0;">
@@ -579,7 +592,7 @@
                                                     <q-item-section>{{ t('nav.analyzer') }}</q-item-section>
                                                 </q-item>
                                                 <q-item clickable v-close-popup="2" @click="runToolFromPlaylist('repair', track)">
-                                                    <q-item-section avatar style="min-width: 28px;"><q-icon name="mdi-wrench-check" size="xs" /></q-item-section>
+                                                    <q-item-section avatar style="min-width: 28px;"><q-icon name="mdi-auto-fix" size="xs" /></q-item-section>
                                                     <q-item-section>{{ t('nav.repair') }}</q-item-section>
                                                 </q-item>
                                             </q-list>
@@ -779,6 +792,7 @@ import { keyColor, PLACEHOLDER_IMG } from '../scripts/quicktag';
 import { httpUrl } from '../scripts/utils';
 import { parseCamelot } from '../scripts/camelot';
 import { PlaylistNode, PlaylistTrackItem, playlistState } from '../scripts/playlists';
+import { analyzedPaths, loadAnalyzedPaths, recentlyAnalyzedPaths, registerLibraryEvents } from '../scripts/library';
 import { addTracksToDiscoverySeeds, DiscoveryTrackSummary, setDiscoveryJourneyTrack } from '../scripts/discovery';
 import PlaylistTreePanel from '../components/PlaylistTreePanel.vue';
 import PlaylistAddMenu from '../components/PlaylistAddMenu.vue';
@@ -945,12 +959,17 @@ function toggleHighlightSimilarity() {
     }
 }
 
+/// Same source of truth as the Tag status column: DB flag + paths analyzed (restored on startup / this session)
+function isTrackAnalyzed(tr: PlaylistTrackItem): boolean {
+    return Boolean(tr.analyzed) || analyzedPaths.has(tr.path) || recentlyAnalyzedPaths.has(tr.path);
+}
+
 // Sorting
-type SortCol = 'manual' | 'similarity' | ResizableCol;
+type SortCol = 'manual' | 'similarity' | 'status' | ResizableCol;
 const sortBy = ref<SortCol>('manual');
 const sortDir = ref<'asc' | 'desc'>('asc');
 
-function toggleSort(col: ResizableCol) {
+function toggleSort(col: ResizableCol | 'status') {
     if (sortBy.value !== col) {
         sortBy.value = col;
         sortDir.value = 'asc';
@@ -1057,6 +1076,8 @@ const displayedTracks = computed(() => {
                 return (a.comments || '').localeCompare(b.comments || '', undefined, { sensitivity: 'base' }) * dir;
             case 'duration':
                 return ((a.durationSec || 0) - (b.durationSec || 0)) * dir;
+            case 'status':
+                return (Number(isTrackAnalyzed(a)) - Number(isTrackAnalyzed(b))) * dir;
             case 'similarity': {
                 const playingPath = $1t.player.value.path;
                 const aPlaying = Boolean(playingPath && a.path === playingPath);
@@ -1939,6 +1960,10 @@ function updatePlaylistsHeight() {
 }
 
 onMounted(() => {
+    if (analyzedPaths.size === 0) {
+        registerLibraryEvents();
+        loadAnalyzedPaths();
+    }
     playbackScope.value = 'playlist';
     playlistDrop.handler = onExplorerDrop;
     updatePlaylistsHeight();

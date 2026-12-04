@@ -36,7 +36,7 @@
                         color='primary'
                         text-color='black'
                         class='q-px-lg text-weight-bold'
-                        icon='mdi-wrench-check'
+                        icon='mdi-auto-fix'
                         :label='needsFixPaths.length > 0 ? t("repair.fixDetected", { count: needsFixPaths.length }) : t("repair.scanAndFix")'
                         :disable='!repairState.path'
                         @click='startFix'

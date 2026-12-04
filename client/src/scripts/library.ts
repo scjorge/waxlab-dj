@@ -1,4 +1,4 @@
-import { reactive } from 'vue';
+import { markRaw, reactive, shallowReactive } from 'vue';
 import { Notify } from 'quasar';
 import { get1t } from './onetagger';
 
@@ -79,6 +79,30 @@ function normPath(p: string): string {
     return p.trim().replace(/\\/g, '/').replace(/\/+$/, '');
 }
 
+/// Library can hold tens of thousands of tracks: keep the array reactive (add/replace/remove
+/// trigger updates) but the track objects raw, so filters/sorts don't pay proxy + dependency
+/// tracking per field. Always change a track through `patchLibraryTracks` (replaces the object).
+export function setLibraryTracks(list: LibraryTrackItem[]) {
+    libraryState.tracks = shallowReactive(list.map(t => markRaw(t)));
+}
+
+export function patchLibraryTracks(
+    match: (tr: LibraryTrackItem) => boolean,
+    patch: (tr: LibraryTrackItem) => Partial<LibraryTrackItem> | null,
+): number {
+    const arr = libraryState.tracks;
+    let n = 0;
+    for (let i = 0; i < arr.length; i++) {
+        const tr = arr[i];
+        if (!match(tr)) continue;
+        const p = patch(tr);
+        if (!p) continue;
+        arr[i] = markRaw({ ...tr, ...p });
+        n++;
+    }
+    return n;
+}
+
 export const recentlyAnalyzedPaths = reactive(new Set<string>());
 export const analyzedPaths = reactive(new Set<string>());
 
@@ -89,12 +113,8 @@ export function markTrackAnalyzed(filePath: string) {
     recentlyAnalyzedPaths.add(np);
     analyzedPaths.add(filePath);
     analyzedPaths.add(np);
-    for (const tr of libraryState.tracks) {
-        if (normPath(tr.path) === np && !tr.analyzed) {
-            tr.analyzed = true;
-            libraryState.analyzedCount += 1;
-        }
-    }
+    const n = patchLibraryTracks(tr => !tr.analyzed && normPath(tr.path) === np, () => ({ analyzed: true }));
+    libraryState.analyzedCount += n;
 }
 
 export function loadAnalyzedPaths() {
@@ -244,7 +264,7 @@ export function loadLibraryTracks() {
     $1t.send('libraryGetTracks', {
         query: '',
         onlyUnanalyzed: false,
-        limit: 50000,
+        limit: 1000000,
     });
 }
 
@@ -287,7 +307,7 @@ export function registerLibraryEvents() {
             libraryState.scanning = false;
             libraryState.scanningRoots = [];
             if (json.ok && json.data) {
-                libraryState.tracks = json.data.tracks || [];
+                setLibraryTracks(json.data.tracks || []);
                 libraryState.totalCount = json.data.totalCount || 0;
                 libraryState.analyzedCount = json.data.analyzedCount || 0;
                 for (const tr of libraryState.tracks) {

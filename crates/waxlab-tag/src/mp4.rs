@@ -120,8 +120,8 @@ impl MP4Tag {
 
 impl TagImpl for MP4Tag {
     fn save_file(&mut self, path: &Path) -> Result<(), Error> {
-        self.tag.write_to_path(path)?;
-        Ok(())
+        let tag = &self.tag;
+        crate::safe_rewrite(path, |tmp| { tag.write_to_path(tmp)?; Ok(()) })
     }
 
     fn set_separator(&mut self, separator: &str) {

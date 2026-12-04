@@ -372,7 +372,16 @@
                     :label='t("settings.gen.autoPlayNext")'
                     class='checkbox'
                     @update:model-value='$1t.saveSettings(false)'
+                ></q-checkbox><br>
+                <q-checkbox
+                    v-model='$1t.settings.value.alwaysStream'
+                    :label='t("settings.gen.alwaysStream")'
+                    class='checkbox'
+                    @update:model-value='$1t.saveSettings(false)'
                 ></q-checkbox>
+                <div class='text-caption text-grey-6 text-left q-ml-xl' style='max-width: 520px; margin-top: -4px;'>
+                    {{ t('settings.gen.alwaysStreamHint') }}
+                </div>
                         
                 <!-- Color picker -->
                 <div class='text-uppercase text-primary text-subtitle2 text-bold q-mt-lg q-mb-sm text-left'>{{ t('settings.language') }}</div>

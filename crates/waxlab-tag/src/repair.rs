@@ -156,6 +156,9 @@ fn remux_with_ffmpeg(path: &Path, ffmpeg: &Path) -> Result<(), String> {
         let _ = std::fs::remove_file(&tmp_path);
         return Err("ffmpeg output unexpectedly small".to_string());
     }
+    if let Ok(f) = std::fs::File::open(&tmp_path) {
+        let _ = f.sync_all();
+    }
     std::fs::rename(&tmp_path, path).map_err(|e| {
         let _ = std::fs::remove_file(&tmp_path);
         format!("replace failed: {e}")
@@ -268,7 +271,7 @@ pub fn probe_and_repair_file(
 
                 if modified {
                     let ver = tag.version();
-                    if let Err(e) = tag.write_to_path(path, ver) {
+                    if let Err(e) = crate::safe_rewrite(path, |tmp| { tag.write_to_path(tmp, ver)?; Ok(()) }) {
                         return RepairFileResult {
                             path: path.to_path_buf(),
                             state: "failed".to_string(),

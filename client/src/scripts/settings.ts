@@ -18,6 +18,8 @@ class Settings {
     nonNativeBrowser: boolean = false;
     playOnSeek: boolean = true;
     autoPlayNext: boolean = true;
+    /// Player: stream every track instead of decoding it into memory (long tracks always stream)
+    alwaysStream: boolean = false;
     jkNavigation: boolean = false;
     robustExplorer: boolean = false;
     externalAudioPlayer: boolean = false;
