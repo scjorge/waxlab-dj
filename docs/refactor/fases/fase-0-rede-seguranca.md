@@ -45,7 +45,7 @@ sistemas. Sem isso, refatorar é andar no escuro.
 - [x] **0.7 Fixtures de áudio** — módulo `test_support` (crate `waxlab-test-support`, só
       `dev-dependency`) que gera via ffmpeg: seno WAV/FLAC/MP3/M4A/OGG/Opus/AIFF, com e sem tags,
       com capa, extensão maiúscula, nome com acentos/emoji/espaços.
-- [ ] **0.8 Testes de caracterização** dos fluxos que serão refatorados nas próximas fases
+- [x] **0.8 Testes de caracterização** dos fluxos que serão refatorados nas próximas fases
       (comportamento atual congelado): Explorer copiar/mover/apagar/renomear, Converter, Loudness,
       Renamer, salvar tag. Bugs conhecidos (A1–A4) entram como testes `#[ignore = "A1 — Fase 1"]`.
 - [x] **0.9 `CLAUDE.md`** na raiz apontando para este guia e para as regras permanentes.
@@ -100,6 +100,19 @@ sistemas. Sem isso, refatorar é andar no escuro.
   Achado: **o ffmpeg do Homebrew não tem `libvorbis`** → o preset "ogg" do Converter falha nessas
   instalações (A8, registrado em `regressoes.md`, tratado na Fase 2). A fixture cai para o encoder
   `vorbis` nativo.
+- 2026-12-04 — 0.8 concluída:
+  - `crates/waxlab-ui/tests/explorer_characterization.rs`: 15 testes do comportamento atual do
+    Explorer (copiar, conflitos com "(copy)", sobrescrever, pasta recursiva, pasta dentro de si,
+    mover, apagar permanente, renomear com validação e só a caixa, criar pasta, duplicar). Lixeira
+    não é testada (moveria arquivos para a lixeira real do usuário) — fica para o `FaultFs`.
+  - Bugs como testes do comportamento correto, `#[ignore]`: A1, A2, A4 (cópia e movimentação).
+    **Rodados com `--ignored`, os 4 falham hoje no macOS**: copiar um arquivo sobre si mesmo por
+    outra grafia o deixa com 0 bytes; mover nas mesmas condições o apaga; mover pasta com
+    sobrescrever apaga arquivos que só existiam no destino; symlinks somem na cópia.
+    A3 (cópia truncada após queda) depende do `FaultFs` (Fase 1.4).
+  - Renamer: `copy_mode_keeps_source_and_respects_overwrite` e `stop_before_start_renames_nothing`.
+  - Já cobertos antes: salvar tag em 6 formatos (`waxlab-tag/tests/safe_rewrite.rs`), Converter (3),
+    Loudness (10).
 - 2026-12-04 — 0.9 concluída: `CLAUDE.md` criado na raiz junto com este guia.
 
 Comandos Docker validados em 2026-12-04 (Linux tests + Windows build/tests sob Wine):

@@ -21,10 +21,10 @@ Status: ✅ coberto por teste · ⚠️ corrigido sem teste automatizado · ❌ 
 | R-012 | 2026-12 | Energia | 40 de 66 faixas saturavam em 1.0 | Faixas calibradas com sinal sintético | `waxlab-ui::similarity::embedding::energy_tests` | ✅ |
 | R-013 | 2026-12 | Converter (UI) | Lista virtual mostrava 0 linhas | `shallowRef` mutado no lugar | — (frontend sem testes; Fase 6) | ⚠️ |
 | R-014 | 2026-12 | Tag (UI) | Loudness lia `json.track` em vez de `json.status.track` | Contrato front/back não tipado | — (Fase 4) | ⚠️ |
-| A1 | 2026-12-04 | Explorer | Mover com "sobrescrever" apaga o destino (pasta inteira) antes de mover | `remove_dir_all` antes do `rename` | — | ❌ Fase 1 |
-| A2 | 2026-12-04 | Explorer | Mover entre drives perde symlinks | `copy_recursive` pula symlinks, depois `remove_dir_all(src)` | — | ❌ Fase 1 |
-| A3 | 2026-12-04 | Explorer | Copiar com "sobrescrever" pode deixar arquivo truncado | `std::fs::copy` direto sobre o destino | — | ❌ Fase 1 |
+| A1 | 2026-12-04 | Explorer | Mover com "sobrescrever" apaga o destino (pasta inteira) antes de mover — **confirmado: arquivo só do destino é apagado** | `remove_dir_all` antes do `rename` | `explorer_characterization::a1_move_folder_with_overwrite_merges_instead_of_deleting_destination` (`#[ignore]` até a correção) | ❌ Fase 1 |
+| A2 | 2026-12-04 | Explorer | Copiar pasta (e mover entre drives) perde symlinks — **confirmado** | `copy_recursive` pula symlinks, depois `remove_dir_all(src)` | `explorer_characterization::a2_copying_a_folder_keeps_symlinks` (`#[ignore]`) | ❌ Fase 1 |
+| A3 | 2026-12-04 | Explorer | Copiar com "sobrescrever" pode deixar arquivo truncado | `std::fs::copy` direto sobre o destino | — (precisa do `FaultFs`, Fase 1.4) | ❌ Fase 1 |
 | A8 | 2026-12-04 | Converter | Preset "ogg" usa `libvorbis`, ausente no ffmpeg do Homebrew (e outros builds): converter para OGG falha | Preset fixo sem fallback para o encoder `vorbis` nativo | — | ❌ Fase 2 |
-| A4 | 2026-12-04 | Explorer | Comparações de caminho ignoram disco sem distinção de maiúsculas | `dst == src` exato | — | ❌ Fase 1 |
+| A4 | 2026-12-04 | Explorer | Mesmo arquivo com outra grafia tratado como destino diferente — **confirmado no macOS: copiar com sobrescrever zera o arquivo (0 bytes); mover com sobrescrever apaga o arquivo** | `dst == src` exato | `explorer_characterization::a4_copy_onto_itself_through_other_case_keeps_content`, `a4_move_onto_itself_through_other_case_keeps_the_file` (`#[ignore]`) | ❌ Fase 1 |
 
 Ao mover um item ⚠️ para ✅, preencha a coluna **Teste**.

@@ -340,6 +340,50 @@ mod rename_tests {
     }
 
     #[test]
+    fn copy_mode_keeps_source_and_respects_overwrite() {
+        let d = tmpdir("copymode");
+        let a = d.join("a.mp3");
+        std::fs::write(&a, b"aaa").unwrap();
+        let exists = d.join("exists.mp3");
+        std::fs::write(&exists, b"old").unwrap();
+        let pairs = vec![(a.clone(), d.join("sub/copy.mp3")), (a.clone(), exists.clone())];
+        let mut r = Renamer::new(TemplateParser::parse("%title%"));
+        // Without overwrite: new copy made, existing destination untouched
+        let out = r.rename_with(&pairs, &cfg(true, false), || false, |_| {});
+        assert_eq!(out[0].state, RenameState::Done);
+        assert_eq!(out[1].state, RenameState::Skipped);
+        assert_eq!(std::fs::read(&a).unwrap(), b"aaa");
+        assert_eq!(std::fs::read(d.join("sub/copy.mp3")).unwrap(), b"aaa");
+        assert_eq!(std::fs::read(&exists).unwrap(), b"old");
+        // With overwrite: destination replaced, source still there, no temp left behind
+        let out = r.rename_with(&pairs[1..], &cfg(true, true), || false, |_| {});
+        assert_eq!(out[0].state, RenameState::Done);
+        assert_eq!(std::fs::read(&exists).unwrap(), b"aaa");
+        assert!(a.exists());
+        let hidden = std::fs::read_dir(&d)
+            .unwrap()
+            .flatten()
+            .filter(|e| e.file_name().to_string_lossy().starts_with('.'))
+            .count();
+        assert_eq!(hidden, 0);
+    }
+
+    #[test]
+    fn stop_before_start_renames_nothing() {
+        let d = tmpdir("stopped");
+        let a = d.join("a.mp3");
+        std::fs::write(&a, b"aaa").unwrap();
+        let mut r = Renamer::new(TemplateParser::parse("%title%"));
+        let out = r.rename_with(&[(a.clone(), d.join("b.mp3"))], &cfg(false, false), || true, |_| {});
+        assert!(
+            out.iter().all(|o| o.state != RenameState::Done),
+            "{:?}",
+            out.iter().map(|o| &o.state).collect::<Vec<_>>()
+        );
+        assert!(a.exists() && !d.join("b.mp3").exists());
+    }
+
+    #[test]
     fn case_only_rename_applies() {
         let d = tmpdir("case");
         let a = d.join("song.mp3");
