@@ -17,7 +17,7 @@ ffmpeg — com cancelamento, processo oculto, saída temporária segura e erros 
 ## Tarefas
 
 - [x] **2.1 Criar `crates/waxlab-media`** e mover `find_bin`/`ffmpeg()`/`command()` de `waxlab-fs::sys`.
-- [ ] **2.2 Registro de formatos** (`formats.rs`), dados puros e testados:
+- [x] **2.2 Registro de formatos** (`formats.rs`), dados puros e testados:
   - `AudioFormat { id, extensions, mime, tag_family, lossless, native_decode }`;
   - `SUPPORTED_EXTENSIONS` único — substitui `waxlab-tag::EXTENSIONS`, `waxlab-ui::lib.rs::EXTS`,
     a lista de `similarity/db.rs` e o `native_mime` de `streaming.rs`;
@@ -63,3 +63,9 @@ ffmpeg — com cancelamento, processo oculto, saída temporária segura e erros 
   reexportados na raiz. Os chamadores (player, loudness, ui, stream, tag, test-support) passaram
   a usar `waxlab_media::*`. O `waxlab-media` depende do `waxlab-fs`, que vai cuidar da saída
   temporária do transcoder; o contrário não acontece.
+- 2026-12-04 — **2.2 concluída.** `waxlab_media::formats::FORMATS` é a única tabela; decisões e
+  mudanças visíveis em [ADR 005](../decisoes/005-registro-de-formatos.md). As cinco listas antigas
+  viraram duas visões: `is_supported` (tocar, converter, analisar, listar) e `is_taggable` (tags).
+  Saíram `waxlab_tag::EXTENSIONS`, o `EXTS` do Converter, a lista da similaridade e o `match` de
+  MIME do streaming. O player passou a usar `native_decode`: aac e wma, que davam erro, agora
+  tocam via ffmpeg. `alac` deixou de ser tratado como extensão.

@@ -7,7 +7,6 @@ use walkdir::WalkDir;
 use waxlab_fs::{Conflict, Transfer};
 
 use waxlab_playlist::{get_files_from_playlist_file, PLAYLIST_EXTENSIONS};
-use waxlab_tag::EXTENSIONS;
 
 pub struct FileBrowser {
     playlists: bool,
@@ -122,8 +121,9 @@ impl FileBrowser {
                 if !self.files || path.extension().is_none() {
                     return None;
                 }
-                let extension = path.extension().unwrap().to_str()?.to_lowercase();
-                if !EXTENSIONS.iter().any(|e| *e == extension) {
+                // Tag browser: only files whose tags can be edited
+                let extension = path.extension().unwrap().to_str()?;
+                if !waxlab_media::formats::is_taggable(extension) {
                     return None;
                 }
             }
@@ -308,7 +308,7 @@ impl ExplorerOps {
                     .unwrap_or_default()
             };
             let playlist = !dir && PLAYLIST_EXTENSIONS.iter().any(|e| filename.to_lowercase().ends_with(e));
-            let is_audio = !dir && !ext.is_empty() && EXTENSIONS.iter().any(|e| *e == ext);
+            let is_audio = !dir && waxlab_media::formats::is_supported(&ext);
             let mtime_sec = meta
                 .modified()
                 .ok()

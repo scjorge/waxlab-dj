@@ -31,9 +31,6 @@ pub mod vorbis;
 #[cfg(feature = "tag")]
 mod wav;
 
-// Supported extensions
-pub static EXTENSIONS: [&'static str; 10] = ["mp3", "flac", "aif", "aiff", "m4a", "wav", "ogg", "opus", "spx", "oga"];
-
 /// macOS stores extended attributes of files on exFAT/FAT/SMB drives in hidden `._<name>`
 /// "AppleDouble" companions. They carry the audio extension but contain no audio.
 pub fn is_appledouble(path: &std::path::Path) -> bool {
@@ -41,13 +38,13 @@ pub fn is_appledouble(path: &std::path::Path) -> bool {
         .map_or(false, |n| n.to_string_lossy().starts_with("._"))
 }
 
-/// Supported audio extension and not an AppleDouble companion file
+/// Audio file whose tags can be read and written (`waxlab_media::formats`), and not an
+/// AppleDouble companion file
 pub fn is_supported_audio_path(path: &std::path::Path) -> bool {
     !is_appledouble(path)
-        && path.extension().map_or(false, |e| {
-            let e = e.to_string_lossy().to_ascii_lowercase();
-            EXTENSIONS.iter().any(|x| *x == e)
-        })
+        && path
+            .extension()
+            .is_some_and(|e| waxlab_media::formats::is_taggable(&e.to_string_lossy()))
 }
 
 #[cfg(feature = "tag")]
@@ -280,15 +277,15 @@ pub enum AudioFileFormat {
 impl AudioFileFormat {
     // Recognize format from extension
     pub fn from_extension(ext: &str) -> Option<AudioFileFormat> {
-        match &ext.to_lowercase()[..] {
-            "flac" => Some(AudioFileFormat::FLAC),
-            "aiff" | "aif" => Some(AudioFileFormat::AIFF),
-            "mp3" => Some(AudioFileFormat::MP3),
-            "m4a" | "mp4" => Some(AudioFileFormat::MP4),
-            "wav" => Some(AudioFileFormat::WAV),
-            "ogg" | "opus" | "spx" | "oga" => Some(AudioFileFormat::OGG),
-            _ => None,
-        }
+        use waxlab_media::formats::TagFamily;
+        Some(match waxlab_media::formats::by_extension(ext)?.tag_family? {
+            TagFamily::Flac => AudioFileFormat::FLAC,
+            TagFamily::Aiff => AudioFileFormat::AIFF,
+            TagFamily::Id3 => AudioFileFormat::MP3,
+            TagFamily::Mp4 => AudioFileFormat::MP4,
+            TagFamily::Wav => AudioFileFormat::WAV,
+            TagFamily::Ogg => AudioFileFormat::OGG,
+        })
     }
 }
 

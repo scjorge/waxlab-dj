@@ -338,7 +338,6 @@ where
     F: FnMut(usize, &std::path::Path),
 {
     use std::sync::atomic::Ordering;
-    const EXTS: &[&str] = &["mp3", "flac", "wav", "aiff", "aif", "m4a", "ogg", "opus", "aac", "wma"];
     let mut files = Vec::new();
     let walker = if subfolders {
         walkdir::WalkDir::new(path)
@@ -361,7 +360,7 @@ where
             }
         } else if entry.file_type().is_file() {
             if let Some(ext) = entry.path().extension().and_then(|e| e.to_str()) {
-                if EXTS.iter().any(|x| x.eq_ignore_ascii_case(ext)) {
+                if waxlab_media::formats::is_supported(ext) {
                     files.push(entry.path().to_path_buf());
                     if last_emit.elapsed() >= std::time::Duration::from_millis(200) {
                         let parent = entry.path().parent().unwrap_or(path);

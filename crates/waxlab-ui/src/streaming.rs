@@ -28,17 +28,11 @@ pub struct PathQuery {
 /// Mime type the webview can play natively, by extension.
 fn native_mime(path: &str) -> Option<&'static str> {
     let ext = Path::new(path).extension()?.to_str()?.to_ascii_lowercase();
-    Some(match ext.as_str() {
-        "mp3" => "audio/mpeg",
-        "wav" => "audio/wav",
-        "aif" | "aiff" => "audio/aiff",
-        "flac" => "audio/flac",
-        "m4a" | "mp4" | "alac" => "audio/mp4",
-        "aac" => "audio/aac",
-        "ogg" | "oga" | "opus" => "audio/ogg",
-        "webm" => "audio/webm",
-        _ => return None,
-    })
+    // webm only comes from stream previews: not a library format
+    if ext == "webm" {
+        return Some("audio/webm");
+    }
+    Some(waxlab_media::formats::by_extension(&ext)?.mime)
 }
 
 /// Duration (from headers, fast) and the mime the client should check with canPlayType.

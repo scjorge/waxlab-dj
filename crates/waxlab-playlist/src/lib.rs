@@ -9,7 +9,6 @@ use serde::{Deserialize, Serialize};
 use std::fs::File;
 use std::io::prelude::*;
 use std::path::{Path, PathBuf};
-use waxlab_tag::EXTENSIONS;
 
 pub const PLAYLIST_EXTENSIONS: [&str; 2] = ["m3u", "m3u8"];
 
@@ -36,11 +35,7 @@ impl UIPlaylist {
         // Filter extensions
         let out = files
             .iter()
-            .filter(|f| {
-                EXTENSIONS
-                    .iter()
-                    .any(|e| f.extension().unwrap_or_default().to_ascii_lowercase() == *e)
-            })
+            .filter(|f| waxlab_media::formats::by_path(f).is_some())
             .map(PathBuf::from)
             .collect();
         Ok(out)

@@ -2303,10 +2303,7 @@ pub struct LibraryDashboardStats {
 }
 
 fn is_audio_ext(ext: &str) -> bool {
-    matches!(
-        ext.to_ascii_lowercase().as_str(),
-        "mp3" | "flac" | "wav" | "aiff" | "aif" | "m4a" | "ogg" | "opus" | "aac" | "alac"
-    )
+    waxlab_media::formats::is_supported(ext)
 }
 
 #[derive(Debug, Clone, Default)]

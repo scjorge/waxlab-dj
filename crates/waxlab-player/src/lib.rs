@@ -286,8 +286,9 @@ impl AudioSources {
             .extension()
             .ok_or(anyhow!("Missing extension"))?
             .to_ascii_lowercase();
-        // Opus / Speex: the native OGG decoder is Vorbis only
-        if p == "opus" || p == "spx" {
+        let format = waxlab_media::formats::by_extension(&p.to_string_lossy());
+        // No native decoder (Opus/Speex: the OGG decoder is Vorbis only; AAC, WMA): ffmpeg
+        if format.is_some_and(|f| !f.native_decode) {
             return Ok(Box::new(ffmpeg::FfmpegSource::new(path)?));
         }
         match Self::native(path, &p) {
@@ -299,19 +300,7 @@ impl AudioSources {
                     .map(|f| Box::new(f) as Box<dyn AudioSource + Send + 'static>)
                     .map_err(|fe| anyhow!("{e} (ffmpeg fallback: {fe})")),
             },
-            Err(e)
-                if p != "mp3"
-                    && p != "flac"
-                    && p != "wav"
-                    && p != "aif"
-                    && p != "aiff"
-                    && p != "m4a"
-                    && p != "mp4"
-                    && p != "ogg"
-                    && p != "oga" =>
-            {
-                Err(e)
-            }
+            Err(e) if format.is_none() => Err(e),
             Err(e) => ffmpeg::FfmpegSource::new(path)
                 .map(|f| Box::new(f) as Box<dyn AudioSource + Send + 'static>)
                 .map_err(|fe| anyhow!("{e} (ffmpeg fallback: {fe})")),

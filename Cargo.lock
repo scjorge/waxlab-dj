@@ -6347,6 +6347,7 @@ dependencies = [
  "log",
  "serde",
  "urlencoding",
+ "waxlab-media",
  "waxlab-tag",
 ]
 
