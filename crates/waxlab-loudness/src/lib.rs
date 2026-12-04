@@ -169,11 +169,6 @@ impl TrackLoudness {
     }
 }
 
-/// ffmpeg binary, if installed (used to decode formats the native decoders can't read)
-fn find_ffmpeg() -> Option<&'static str> {
-    waxlab_media::ffmpeg()
-}
-
 /// Status sent for every processed track
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -530,36 +525,18 @@ impl Loudness {
     /// (so the measurement matches the native path) and feed EBU R128 while reading
     fn analyze_with_ffmpeg(path: &Path, stop: &waxlab_tag::StopToken) -> Result<Measurement, Error> {
         use std::io::Read;
-        let ffmpeg = find_ffmpeg().ok_or_else(|| anyhow!("ffmpeg not found"))?;
-        let mut child = waxlab_media::command(ffmpeg)
-            .args(["-v", "error", "-nostdin", "-i"])
-            .arg(path)
-            .args([
-                "-vn",
-                "-map_metadata",
-                "-1",
-                "-fflags",
-                "+bitexact",
-                "-f",
-                "wav",
-                "-acodec",
-                "pcm_s16le",
-                "-",
-            ])
-            .stdin(std::process::Stdio::null())
-            .stdout(std::process::Stdio::piped())
-            .stderr(std::process::Stdio::piped())
-            .spawn()?;
-        let stderr = child.stderr.take();
-        let err_reader = std::thread::spawn(move || {
-            let mut buf = String::new();
-            if let Some(mut e) = stderr {
-                let _ = e.read_to_string(&mut buf);
-            }
-            buf
-        });
-        let mut out =
-            std::io::BufReader::with_capacity(1 << 16, child.stdout.take().ok_or_else(|| anyhow!("No ffmpeg stdout"))?);
+        let job = waxlab_media::FfmpegJob::new().input(path).args([
+            "-vn",
+            "-map_metadata",
+            "-1",
+            "-fflags",
+            "+bitexact",
+            "-f",
+            "wav",
+            "-acodec",
+            "pcm_s16le",
+        ]);
+        let mut out = std::io::BufReader::with_capacity(1 << 16, waxlab_media::stream(&job)?);
         let result = (|| -> Result<Measurement, Error> {
             let mut riff = [0u8; 12];
             out.read_exact(&mut riff)?;
@@ -608,16 +585,20 @@ impl Loudness {
             }
             Self::finish_measurement(ebu, channels)
         })();
-        if result.is_err() {
-            let _ = child.kill();
-        }
-        let status = child.wait()?;
-        let err = err_reader.join().unwrap_or_default();
+        let stream = out.into_inner();
         match result {
-            Ok(m) if status.success() => Ok(m),
-            Ok(_) => Err(anyhow!("ffmpeg failed: {}", err.trim())),
-            Err(e) if !err.trim().is_empty() && !stop.is_stopped() => Err(anyhow!("{e}: {}", err.trim())),
-            Err(e) => Err(e),
+            Ok(m) => {
+                stream.finish()?;
+                Ok(m)
+            }
+            Err(e) => {
+                let err = stream.abort();
+                if !err.trim().is_empty() && !stop.is_stopped() {
+                    Err(anyhow!("{e}: {}", err.trim()))
+                } else {
+                    Err(e)
+                }
+            }
         }
     }
 

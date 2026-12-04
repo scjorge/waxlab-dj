@@ -245,6 +245,79 @@ pub fn capture(job: &FfmpegJob, ctl: &Control) -> MediaResult<Vec<u8>> {
     Ok(out)
 }
 
+/// Start `job` writing to stdout (`pipe:1` is appended) and read it as it comes (large decodes
+/// that are processed on the fly). Dropping the stream kills ffmpeg.
+pub fn stream(job: &FfmpegJob) -> MediaResult<FfmpegStream> {
+    let bin = crate::ffmpeg().ok_or(MediaError::FfmpegMissing)?;
+    let mut cmd = crate::command(bin);
+    cmd.args(["-hide_banner", "-nostdin", "-loglevel", "error"])
+        .args(job.as_args())
+        .arg("pipe:1")
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped());
+    let mut guard = ChildGuard(Some(cmd.spawn()?));
+    let stdout = guard.child().stdout.take().expect("piped stdout");
+    let stderr = guard.child().stderr.take().expect("piped stderr");
+    let err = std::thread::spawn(move || stderr_tail(stderr));
+    Ok(FfmpegStream {
+        stdout,
+        guard,
+        err: Some(err),
+    })
+}
+
+pub struct FfmpegStream {
+    stdout: std::process::ChildStdout,
+    guard: ChildGuard,
+    err: Option<std::thread::JoinHandle<String>>,
+}
+
+impl Read for FfmpegStream {
+    fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
+        self.stdout.read(buf)
+    }
+}
+
+impl FfmpegStream {
+    /// Wait for ffmpeg to end (after reading everything); its error, with stderr, if it failed
+    pub fn finish(mut self) -> MediaResult<()> {
+        let status = self.guard.child().wait()?;
+        let tail = self.err.take().and_then(|h| h.join().ok()).unwrap_or_default();
+        if status.success() {
+            Ok(())
+        } else {
+            Err(MediaError::Ffmpeg {
+                detail: if tail.trim().is_empty() {
+                    format!("exit status {status}")
+                } else {
+                    tail
+                },
+            })
+        }
+    }
+
+    /// Stop ffmpeg now (reading failed or was cancelled); returns what it printed on stderr
+    pub fn abort(mut self) -> String {
+        let child = self.guard.child();
+        let _ = child.kill();
+        let _ = child.wait();
+        self.err.take().and_then(|h| h.join().ok()).unwrap_or_default()
+    }
+}
+
+/// The last lines ffmpeg printed on stderr
+fn stderr_tail(stderr: impl Read) -> String {
+    let mut tail = VecDeque::new();
+    for line in BufReader::new(stderr).lines().map_while(Result::ok) {
+        if tail.len() == 12 {
+            tail.pop_front();
+        }
+        tail.push_back(line);
+    }
+    Vec::from(tail).join("\n")
+}
+
 fn run(bin: &OsStr, args: &[OsString], ctl: &Control, capture: bool) -> MediaResult<Vec<u8>> {
     let progress = if capture { None } else { ctl.progress };
     let mut cmd = crate::command(bin);
@@ -268,18 +341,7 @@ fn run(bin: &OsStr, args: &[OsString], ctl: &Control, capture: bool) -> MediaRes
     let stderr = guard.child().stderr.take();
 
     std::thread::scope(|s| {
-        let err_tail = s.spawn(move || {
-            let mut tail = VecDeque::new();
-            if let Some(e) = stderr {
-                for line in BufReader::new(e).lines().map_while(Result::ok) {
-                    if tail.len() == 12 {
-                        tail.pop_front();
-                    }
-                    tail.push_back(line);
-                }
-            }
-            Vec::from(tail).join("\n")
-        });
+        let err_tail = s.spawn(move || stderr.map(stderr_tail).unwrap_or_default());
         let captured = s.spawn(move || {
             let mut buf = Vec::new();
             let Some(mut out) = stdout else { return buf };
