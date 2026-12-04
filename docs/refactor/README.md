@@ -16,7 +16,7 @@ Legenda: ⬜ não iniciada · 🔄 em andamento · ✅ concluída · ⏸️ paus
 |---|---|---|---|---|---|
 | 0 | [Rede de segurança](fases/fase-0-rede-seguranca.md) | P | ✅ | 9/9 tarefas · CI verde nos 3 SOs | 2026-12-04 (`dede8d2`) |
 | 1 | [Camada de arquivos `waxlab-fs`](fases/fase-1-waxlab-fs.md) | G | 🔄 | 21/21 tarefas · 3 SOs verdes · falta cobertura no CI; teste com pendrive na Fase 7 | — |
-| 2 | [Mídia `waxlab-media`](fases/fase-2-waxlab-media.md) | M | 🔄 | 3/7 tarefas (A8 corrigido) | — |
+| 2 | [Mídia `waxlab-media`](fases/fase-2-waxlab-media.md) | M | 🔄 | 5/7 tarefas (A8 corrigido) | — |
 | 3 | [Casos de uso e handlers](fases/fase-3-casos-de-uso.md) | G | ⬜ | 0% | — |
 | 4 | [Contrato tipado front ↔ back](fases/fase-4-contrato-tipado.md) | M | ⬜ | 0% | — |
 | 5 | [Erros e concorrência](fases/fase-5-erros-concorrencia.md) | M | ⬜ | 0% | — |

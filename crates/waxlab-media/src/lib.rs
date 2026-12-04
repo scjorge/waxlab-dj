@@ -6,9 +6,13 @@
 //! - `transcode`: the `Transcoder` port, `FfmpegTranscoder` and `FakeTranscoder`.
 
 pub mod error;
+pub mod fake;
 pub mod formats;
 pub mod presets;
 pub mod process;
+pub mod transcode;
 
 pub use error::{MediaError, MediaResult};
+pub use fake::FakeTranscoder;
 pub use process::{command, ffmpeg, ffmpeg_for_test, find_bin};
+pub use transcode::{run_ffmpeg, Control, FfmpegJob, FfmpegTranscoder, PcmSpec, PcmStream, Probe, Transcoder};
