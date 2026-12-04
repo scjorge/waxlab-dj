@@ -97,7 +97,7 @@ jobs:
     - name: Install cargo-llvm-cov
       uses: taiki-e/install-action@cargo-llvm-cov
     - name: Coverage
-      run: cargo llvm-cov -p waxlab-fs --summary-only --fail-under-lines 90
+      run: cargo llvm-cov -p waxlab-fs --summary-only --show-missing-lines --fail-under-lines 90
 
   client-checks:
     name: Client (typecheck, lint, unit tests)

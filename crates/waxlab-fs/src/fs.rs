@@ -206,3 +206,50 @@ impl FileSystem for RealFs {
         })
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The fallback used when a full copy fails on broken extended attributes (exFAT `._` files)
+    #[test]
+    fn bytes_only_copy_keeps_content_and_permissions_and_never_overwrites() {
+        let d = std::env::temp_dir().join(format!("wl_bytes_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(&d).unwrap();
+        let (a, b) = (d.join("a.bin"), d.join("b.bin"));
+        std::fs::write(&a, b"content").unwrap();
+        let mut perms = std::fs::metadata(&a).unwrap().permissions();
+        perms.set_readonly(true);
+        std::fs::set_permissions(&a, perms).unwrap();
+        assert_eq!(copy_bytes_only(&a, &b).unwrap(), 7);
+        assert_eq!(std::fs::read(&b).unwrap(), b"content");
+        assert!(std::fs::metadata(&b).unwrap().permissions().readonly());
+        assert!(copy_bytes_only(&a, &b).is_err(), "existing destination refused");
+        for p in [&a, &b] {
+            let mut perms = std::fs::metadata(p).unwrap().permissions();
+            #[allow(clippy::permissions_set_readonly_false)]
+            perms.set_readonly(false);
+            std::fs::set_permissions(p, perms).unwrap();
+        }
+        std::fs::remove_dir_all(&d).unwrap();
+    }
+
+    #[test]
+    fn copy_file_new_refuses_an_existing_destination_and_reports_a_missing_source() {
+        let d = std::env::temp_dir().join(format!("wl_cfn_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(&d).unwrap();
+        let (a, b) = (d.join("a"), d.join("b"));
+        std::fs::write(&a, b"a").unwrap();
+        std::fs::write(&b, b"b").unwrap();
+        assert!(matches!(RealFs.copy_file_new(&a, &b), Err(FsError::AlreadyExists(_))));
+        assert!(matches!(
+            RealFs.copy_file_new(&d.join("missing"), &d.join("c")),
+            Err(FsError::NotFound(_))
+        ));
+        assert_eq!(std::fs::read(&b).unwrap(), b"b");
+        RealFs.trash(&[]).unwrap();
+        std::fs::remove_dir_all(&d).unwrap();
+    }
+}
