@@ -12,7 +12,7 @@
 use crate::error::{FsError, FsResult};
 use crate::fs::FileSystem;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 
 /// What to do when the destination already exists
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -367,11 +367,43 @@ fn resolve(fs: &dyn FileSystem, from: &Path, to: &Path, is_dir: bool, conflict: 
     }
 }
 
+/// Optional cancellation and progress for long copies/moves.
+///
+/// Cancellation is checked **between** files, never in the middle of one: every destination
+/// file is then complete or absent, and (for a move) every source file still exists or its
+/// copy is complete. The operation returns `FsError::Cancelled`.
+#[derive(Clone, Copy, Default)]
+pub struct Control<'a> {
+    /// Set to true (from any thread) to stop before the next file
+    pub cancel: Option<&'a AtomicBool>,
+    /// Called after each file is written at the destination: (destination path, bytes)
+    pub progress: Option<&'a (dyn Fn(&Path, u64) + Sync)>,
+}
+
+impl Control<'_> {
+    fn check(&self) -> FsResult<()> {
+        match self.cancel {
+            Some(c) if c.load(Ordering::SeqCst) => Err(FsError::Cancelled),
+            _ => Ok(()),
+        }
+    }
+    fn report(&self, dest: &Path, bytes: u64) {
+        if let Some(f) = self.progress {
+            f(dest, bytes);
+        }
+    }
+}
+
 /// Copy a file, folder or symlink to `to` (the final path, not the parent folder).
 ///
 /// Folders are copied recursively and merged into an existing folder; `conflict` decides about
 /// existing files. Copying a folder into itself is refused.
 pub fn copy(fs: &dyn FileSystem, from: &Path, to: &Path, conflict: Conflict) -> FsResult<Transfer> {
+    copy_with(fs, from, to, conflict, &Control::default())
+}
+
+/// [`copy`] with cancellation and progress
+pub fn copy_with(fs: &dyn FileSystem, from: &Path, to: &Path, conflict: Conflict, ctl: &Control) -> FsResult<Transfer> {
     let meta = fs.symlink_metadata(from)?;
     let mut out = Transfer::new(to);
     match resolve(fs, from, to, meta.is_dir(), conflict) {
@@ -384,13 +416,20 @@ pub fn copy(fs: &dyn FileSystem, from: &Path, to: &Path, conflict: Conflict) -> 
                 )));
             }
             out.dest = dest.clone();
-            copy_tree(fs, from, &dest, conflict, &mut out)?;
+            copy_tree(fs, from, &dest, conflict, ctl, &mut out)?;
         }
     }
     Ok(out)
 }
 
-fn copy_tree(fs: &dyn FileSystem, from: &Path, to: &Path, conflict: Conflict, out: &mut Transfer) -> FsResult<()> {
+fn copy_tree(
+    fs: &dyn FileSystem,
+    from: &Path,
+    to: &Path,
+    conflict: Conflict,
+    ctl: &Control,
+    out: &mut Transfer,
+) -> FsResult<()> {
     let meta = fs.symlink_metadata(from)?;
     let existing = fs.symlink_metadata(to).ok();
     let dest_is_real_dir = existing.as_ref().is_some_and(|m| m.is_dir());
@@ -415,7 +454,7 @@ fn copy_tree(fs: &dyn FileSystem, from: &Path, to: &Path, conflict: Conflict, ou
             let child_is_dir = fs.symlink_metadata(&child)?.is_dir();
             match resolve(fs, &child, &to.join(&name), child_is_dir, conflict) {
                 Resolved::Skip => out.skipped += 1,
-                Resolved::Go(dest) => copy_tree(fs, &child, &dest, conflict, out)?,
+                Resolved::Go(dest) => copy_tree(fs, &child, &dest, conflict, ctl, out)?,
             }
         }
         return Ok(());
@@ -426,15 +465,19 @@ fn copy_tree(fs: &dyn FileSystem, from: &Path, to: &Path, conflict: Conflict, ou
             reason: "a folder exists where the file would go".into(),
         });
     }
-    if meta.file_type().is_symlink() {
+    ctl.check()?;
+    let bytes = if meta.file_type().is_symlink() {
         copy_symlink(fs, from, to)?;
+        0
     } else {
-        out.bytes += copy_file_atomic(fs, from, to)?;
-    }
+        copy_file_atomic(fs, from, to)?
+    };
+    out.bytes += bytes;
     out.files += 1;
     if existing.is_some() {
         out.replaced += 1;
     }
+    ctl.report(to, bytes);
     Ok(())
 }
 
@@ -449,6 +492,11 @@ fn copy_tree(fs: &dyn FileSystem, from: &Path, to: &Path, conflict: Conflict, ou
 /// - the same file under another spelling: a case-only rename (or nothing to do);
 /// - moving a folder into itself is refused.
 pub fn move_(fs: &dyn FileSystem, from: &Path, to: &Path, conflict: Conflict) -> FsResult<Transfer> {
+    move_with(fs, from, to, conflict, &Control::default())
+}
+
+/// [`move_`] with cancellation and progress
+pub fn move_with(fs: &dyn FileSystem, from: &Path, to: &Path, conflict: Conflict, ctl: &Control) -> FsResult<Transfer> {
     let meta = fs.symlink_metadata(from)?;
     let mut out = Transfer::new(to);
     if exists(fs, to) && (from == to || fs.same_file(from, to)) {
@@ -470,7 +518,7 @@ pub fn move_(fs: &dyn FileSystem, from: &Path, to: &Path, conflict: Conflict) ->
         Resolved::Skip => out.skipped += 1,
         Resolved::Go(dest) => {
             out.dest = dest.clone();
-            move_tree(fs, from, &dest, conflict, false, &mut out)?;
+            move_tree(fs, from, &dest, conflict, false, ctl, &mut out)?;
         }
     }
     Ok(out)
@@ -482,6 +530,7 @@ fn move_tree(
     to: &Path,
     conflict: Conflict,
     cross_device: bool,
+    ctl: &Control,
     out: &mut Transfer,
 ) -> FsResult<()> {
     let meta = fs.symlink_metadata(from)?;
@@ -496,13 +545,15 @@ fn move_tree(
             });
         }
         if existing.is_none() && !cross_device {
+            ctl.check()?;
             match fs.rename(from, to) {
                 Ok(()) => {
                     sync_parents(fs, from, to);
                     out.files += 1;
+                    ctl.report(to, 0);
                     return Ok(());
                 }
-                Err(FsError::CrossDevice(_)) => return move_tree(fs, from, to, conflict, true, out),
+                Err(FsError::CrossDevice(_)) => return move_tree(fs, from, to, conflict, true, ctl, out),
                 Err(e) => return Err(e),
             }
         }
@@ -517,7 +568,7 @@ fn move_tree(
             let child_is_dir = fs.symlink_metadata(&child)?.is_dir();
             match resolve(fs, &child, &to.join(&name), child_is_dir, conflict) {
                 Resolved::Skip => out.skipped += 1,
-                Resolved::Go(dest) => move_tree(fs, &child, &dest, conflict, cross_device, out)?,
+                Resolved::Go(dest) => move_tree(fs, &child, &dest, conflict, cross_device, ctl, out)?,
             }
         }
         // Only an emptied source folder goes away; skipped items keep it
@@ -534,6 +585,7 @@ fn move_tree(
             reason: "a folder exists where the file would go".into(),
         });
     }
+    ctl.check()?;
     if !cross_device {
         match fs.rename(from, to) {
             Ok(()) => {
@@ -542,6 +594,7 @@ fn move_tree(
                 if existing.is_some() {
                     out.replaced += 1;
                 }
+                ctl.report(to, if meta.file_type().is_symlink() { 0 } else { meta.len() });
                 return Ok(());
             }
             Err(FsError::CrossDevice(_)) => {}
@@ -549,17 +602,20 @@ fn move_tree(
         }
     }
     // Other drive: the source goes only after the copy is complete and flushed
-    if meta.file_type().is_symlink() {
+    let bytes = if meta.file_type().is_symlink() {
         copy_symlink(fs, from, to)?;
+        0
     } else {
-        out.bytes += copy_file_atomic(fs, from, to)?;
-    }
+        copy_file_atomic(fs, from, to)?
+    };
     fs.remove_file(from)?;
     let _ = fs.sync_dir(parent_of(from)?);
+    out.bytes += bytes;
     out.files += 1;
     if existing.is_some() {
         out.replaced += 1;
     }
+    ctl.report(to, bytes);
     Ok(())
 }
 

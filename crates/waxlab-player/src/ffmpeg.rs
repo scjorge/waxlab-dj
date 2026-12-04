@@ -16,7 +16,7 @@ const RATE: u32 = 48000;
 
 /// ffmpeg binary, if installed
 pub fn find_ffmpeg() -> Option<&'static str> {
-    waxlab_shared::sys::ffmpeg()
+    waxlab_fs::sys::ffmpeg()
 }
 
 pub struct FfmpegSource {
@@ -40,7 +40,7 @@ impl FfmpegSource {
         let (duration, channels) = match probed {
             Some((d, ch)) if !d.is_zero() => (d, ch.unwrap_or(2)),
             _ => {
-                let out = waxlab_shared::sys::command(ffmpeg)
+                let out = waxlab_fs::sys::command(ffmpeg)
                     .args(["-hide_banner", "-nostdin", "-i"])
                     .arg(&path)
                     .stdin(Stdio::null())
@@ -84,7 +84,7 @@ impl AudioSource for FfmpegSource {
     /// ffmpeg seeks itself (-ss before -i): no decoding of everything before the position
     fn get_source_from(&self, pos_ms: u64) -> Result<Box<dyn Source<Item = i16> + Send>, Error> {
         let ffmpeg = find_ffmpeg().ok_or_else(|| anyhow!("ffmpeg not found"))?;
-        let mut cmd = waxlab_shared::sys::command(ffmpeg);
+        let mut cmd = waxlab_fs::sys::command(ffmpeg);
         cmd.args(["-v", "error", "-nostdin"]);
         if pos_ms > 0 {
             cmd.arg("-ss").arg(format!("{:.3}", pos_ms as f64 / 1000.0));
@@ -150,7 +150,7 @@ mod tests {
 
     #[test]
     fn decodes_opus_and_seeks() {
-        let Some(ff) = waxlab_shared::sys::ffmpeg_for_test("decodes_opus_and_seeks") else {
+        let Some(ff) = waxlab_fs::sys::ffmpeg_for_test("decodes_opus_and_seeks") else {
             return;
         };
         let dir = std::env::temp_dir().join(format!("wl_player_ff_{}", std::process::id()));
@@ -192,7 +192,7 @@ mod tests {
 
     #[test]
     fn ogg_holding_opus_falls_back_to_ffmpeg() {
-        let Some(ff) = waxlab_shared::sys::ffmpeg_for_test("ogg_holding_opus_falls_back_to_ffmpeg") else {
+        let Some(ff) = waxlab_fs::sys::ffmpeg_for_test("ogg_holding_opus_falls_back_to_ffmpeg") else {
             return;
         };
         let dir = std::env::temp_dir().join(format!("wl_player_ogg_{}", std::process::id()));

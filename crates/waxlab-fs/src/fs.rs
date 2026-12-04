@@ -186,9 +186,23 @@ impl FileSystem for RealFs {
         if paths.is_empty() {
             return Ok(());
         }
-        trash::delete_all(paths).map_err(|e| FsError::Io {
+        for p in paths {
+            if std::fs::symlink_metadata(p).is_err() {
+                return Err(FsError::NotFound(p.clone()));
+            }
+            // Windows "deletes" to the trash on drives without a recycle bin (USB sticks, memory
+            // cards, network shares) by erasing the file for good: refuse before touching it
+            #[cfg(windows)]
+            if let Some(reason) = crate::sys::windows_no_recycle_bin(p) {
+                return Err(FsError::TrashUnavailable {
+                    path: p.clone(),
+                    reason: reason.into(),
+                });
+            }
+        }
+        trash::delete_all(paths).map_err(|e| FsError::TrashUnavailable {
             path: paths[0].clone(),
-            source: std::io::Error::other(format!("trash: {e}")),
+            reason: e.to_string(),
         })
     }
 }

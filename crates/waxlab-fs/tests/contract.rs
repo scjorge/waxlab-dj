@@ -416,3 +416,86 @@ fn remove_temp_file_refuses_anything_but_temporaries() {
         assert!(!p.exists());
     }
 }
+
+// ---- 1.9: trash refuses clearly, before touching anything ----
+
+#[test]
+fn trash_of_a_missing_path_is_not_found_and_moves_nothing() {
+    let d = tmp();
+    let keep = write(&d.path().join("keep.mp3"), "k");
+    let missing = d.path().join("missing.mp3");
+    // `keep` is listed first: a partial trash would move it before failing on `missing`
+    let r = waxlab_fs::trash(&RealFs, &[keep.clone(), missing]);
+    assert!(matches!(r, Err(waxlab_fs::FsError::NotFound(_))), "{r:?}");
+    assert_eq!(read(&keep), "k");
+}
+
+#[cfg(windows)]
+#[test]
+fn local_disk_has_a_recycle_bin() {
+    let d = tmp();
+    assert_eq!(waxlab_fs::sys::windows_no_recycle_bin(d.path()), None);
+}
+
+// ---- write_via_temp: base of edit export (R-017), mixdown (R-018) and downloads (R-020) ----
+
+/// R-017: a failing producer (ffmpeg error, Stop) over an existing file left it destroyed
+#[test]
+fn write_via_temp_failure_leaves_the_existing_file_and_no_temporary() {
+    let d = tmp();
+    let target = write(&d.path().join("mix.wav"), "original");
+    let r: Result<(), FsError> = waxlab_fs::write_via_temp(&RealFs, &target, |tmp| {
+        assert!(
+            tmp.to_string_lossy().ends_with(".wav"),
+            "temp keeps the extension: {tmp:?}"
+        );
+        fs::write(tmp, "half").unwrap();
+        Err(FsError::Cancelled)
+    });
+    assert!(matches!(r, Err(FsError::Cancelled)));
+    assert_eq!(read(&target), "original");
+    assert_eq!(all_names(d.path()), vec!["mix.wav"]);
+}
+
+#[test]
+fn write_via_temp_success_replaces_atomically() {
+    let d = tmp();
+    let target = write(&d.path().join("mix.wav"), "original");
+    let r: Result<(), FsError> = waxlab_fs::write_via_temp(&RealFs, &target, |tmp| {
+        fs::write(tmp, "new").unwrap();
+        Ok(())
+    });
+    r.unwrap();
+    assert_eq!(read(&target), "new");
+    assert_eq!(all_names(d.path()), vec!["mix.wav"]);
+}
+
+/// R-020: a download that produced nothing (cut connection) replaced the file with 0 bytes
+#[test]
+fn write_via_temp_refuses_an_empty_result() {
+    let d = tmp();
+    let target = write(&d.path().join("song.mp3"), "previous");
+    let r: Result<(), FsError> = waxlab_fs::write_via_temp(&RealFs, &target, |tmp| {
+        fs::write(tmp, "").unwrap();
+        Ok(())
+    });
+    assert!(r.is_err());
+    assert_eq!(read(&target), "previous");
+    assert_eq!(all_names(d.path()), vec!["song.mp3"]);
+    let fresh = d.path().join("new.mp3");
+    let r: Result<(), FsError> = waxlab_fs::write_via_temp(&RealFs, &fresh, |_| Ok(()));
+    assert!(r.is_err(), "producer that wrote nothing at all");
+    assert!(!fresh.exists());
+}
+
+/// R-018: a mixdown named like an existing file overwrote it
+#[test]
+fn unique_dest_path_never_returns_a_taken_name() {
+    let d = tmp();
+    let taken = write(&d.path().join("Mix.wav"), "a");
+    write(&d.path().join("Mix (copy).wav"), "b");
+    let free = waxlab_fs::unique_dest_path(&RealFs, d.path(), "Mix.wav", false);
+    assert!(!free.exists(), "{free:?}");
+    assert_eq!(free.parent(), taken.parent());
+    assert!(free.to_string_lossy().ends_with(".wav"));
+}

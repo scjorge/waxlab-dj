@@ -1051,8 +1051,8 @@ pub fn import_m3u(
 mod tests {
     use super::*;
     use rusqlite::Connection;
-    use std::fs;
     use std::collections::HashMap;
+    use std::fs;
 
     fn make_test_db() -> (PathBuf, SimilarityDb) {
         let tmp = std::env::temp_dir().join(format!("waxlab_pl_test_{}", Uuid::new_v4()));

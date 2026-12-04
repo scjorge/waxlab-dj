@@ -79,9 +79,25 @@ jobs:
       shell: bash
       run: cd client && pnpm install --no-frozen-lockfile && pnpm run build
 
+    - name: File-operation lock (no disk changes outside waxlab-fs, per OS)
+      shell: bash
+      run: |
+        rustup component add clippy
+        cargo clippy --workspace --release --lib --bins -- -A clippy::all -D clippy::disallowed_methods
+
     - name: Tests
       shell: bash
       run: cargo test --workspace --release
+
+  fs-coverage:
+    name: waxlab-fs coverage (>= 90% lines)
+    runs-on: ubuntu-24.04
+    steps:
+    - uses: actions/checkout@v4
+    - name: Install cargo-llvm-cov
+      uses: taiki-e/install-action@cargo-llvm-cov
+    - name: Coverage
+      run: cargo llvm-cov -p waxlab-fs --summary-only --fail-under-lines 90
 
   client-checks:
     name: Client (typecheck, lint, unit tests)

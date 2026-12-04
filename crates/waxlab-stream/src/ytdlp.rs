@@ -108,7 +108,7 @@ pub fn ensure_and_update() -> Result<(), Error> {
         return Ok(());
     }
 
-    let output = waxlab_shared::sys::command(&path).arg("-U").output()?;
+    let output = waxlab_fs::sys::command(&path).arg("-U").output()?;
     if output.status.success() {
         let stdout = String::from_utf8_lossy(&output.stdout);
         debug!("yt-dlp update check: {}", stdout.trim());
@@ -126,7 +126,7 @@ pub fn ytdlp_version() -> Result<Option<String>, Error> {
     if !path.exists() {
         return Ok(None);
     }
-    let output = waxlab_shared::sys::command(&path).arg("--version").output()?;
+    let output = waxlab_fs::sys::command(&path).arg("--version").output()?;
     if !output.status.success() {
         return Ok(None);
     }
@@ -144,14 +144,14 @@ pub fn update_now() -> Result<Option<String>, Error> {
     if !path.exists() {
         download_latest_binary(&path)?;
     } else {
-        let output = waxlab_shared::sys::command(&path).arg("-U").output()?;
+        let output = waxlab_fs::sys::command(&path).arg("-U").output()?;
         if !output.status.success() {
             let stderr = String::from_utf8_lossy(&output.stderr);
             return Err(anyhow!("yt-dlp update failed ({}): {}", output.status, stderr.trim()));
         }
     }
     let _ = waxlab_fs::write_atomic(waxlab_fs::real(), &stamp, now_secs().to_string().as_bytes());
-    let ver_out = waxlab_shared::sys::command(&path).arg("--version").output()?;
+    let ver_out = waxlab_fs::sys::command(&path).arg("--version").output()?;
     let v = String::from_utf8_lossy(&ver_out.stdout).trim().to_string();
     Ok(if v.is_empty() { None } else { Some(v) })
 }

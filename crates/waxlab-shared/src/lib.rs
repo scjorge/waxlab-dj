@@ -3,8 +3,6 @@ extern crate log;
 #[macro_use]
 extern crate anyhow;
 
-pub use waxlab_fs::sys; // temporary re-export (refactor 1.1), removed in 1.21
-
 use anyhow::Error;
 use backtrace::Backtrace;
 use chrono::{DateTime, Local, NaiveDate};
@@ -259,7 +257,12 @@ impl Settings {
         // v1.0 are not compatible with 1.1, create backup
         if settings.version.unwrap_or(1) == 1 {
             let new_path = format!("{}-1.0.bak", &path);
-            waxlab_fs::move_(waxlab_fs::real(), Path::new(&path), Path::new(&new_path), waxlab_fs::Conflict::KeepBoth)?;
+            waxlab_fs::move_(
+                waxlab_fs::real(),
+                Path::new(&path),
+                Path::new(&new_path),
+                waxlab_fs::Conflict::KeepBoth,
+            )?;
             info!("Backup of settings created: {}", new_path);
             return Settings::load();
         }

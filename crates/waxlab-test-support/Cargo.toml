@@ -7,4 +7,5 @@ description = "Test-only helpers: generated audio fixtures and isolated temp dir
 
 [dependencies]
 waxlab-shared = { path = "../waxlab-shared" }
+waxlab-fs = { path = "../waxlab-fs" }
 tempfile = "3"

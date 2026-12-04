@@ -144,7 +144,7 @@ pub(crate) fn reveal_in_explorer(path: &std::path::Path) {
 }
 
 pub(crate) fn find_ffmpeg() -> Option<String> {
-    waxlab_shared::sys::ffmpeg().map(String::from)
+    waxlab_fs::sys::ffmpeg().map(String::from)
 }
 
 pub(crate) fn copy_tags_and_art(src_path: &std::path::Path, dst_path: &std::path::Path) -> Result<(), Error> {
@@ -439,7 +439,7 @@ pub(crate) fn convert_audio_with_config(
 
     let desired_output = dest_dir.join(format!("{stem}.{ext}"));
     // Same file under another spelling counts too ("Track.MP3" -> "Track.mp3" on macOS/Windows)
-    let replacing_self = waxlab_shared::sys::same_file(&desired_output, path);
+    let replacing_self = waxlab_fs::sys::same_file(&desired_output, path);
     // Converter workers run in parallel: an output name claimed by another worker counts as taken,
     // so two inputs with the same stem (a.flac + a.wav) can never write the same file.
     let mut reserved = CONVERT_OUTPUTS.lock().unwrap_or_else(|e| e.into_inner());
@@ -477,7 +477,7 @@ pub(crate) fn convert_audio_with_config(
     // mid-conversion leaves the original untouched and never a half-written file under the real
     // name (stale temps are reclaimed by the library scan).
     waxlab_fs::write_via_temp(fs, &output, |tmp_output| -> Result<(), Error> {
-        let mut cmd = waxlab_shared::sys::command(ffmpeg);
+        let mut cmd = waxlab_fs::sys::command(ffmpeg);
         cmd.arg("-y").arg("-v").arg("error").arg("-nostdin").arg("-i").arg(path);
         if config.copy_tags {
             cmd.arg("-map_metadata").arg("0");
@@ -588,7 +588,7 @@ async fn get_spectrogram(Query(GetSpectrogramQuery { path, scale }): Query<GetSp
     let result = tokio::task::spawn_blocking(move || -> Result<Vec<u8>, String> {
         let ffmpeg = find_ffmpeg().ok_or_else(|| "ffmpeg not found".to_string())?;
         let filter = format!("showspectrumpic=s=1200x560:mode=combined:color=intensity:legend=1:scale={scale}");
-        let out = waxlab_shared::sys::command(ffmpeg)
+        let out = waxlab_fs::sys::command(ffmpeg)
             .args([
                 "-v",
                 "error",
@@ -708,7 +708,7 @@ async fn get_audio_stretch(
             append_atempo_chain(&mut chain, r);
         }
 
-        match waxlab_shared::sys::command(ffmpeg)
+        match waxlab_fs::sys::command(ffmpeg)
             .arg("-y")
             .arg("-v")
             .arg("error")
@@ -868,7 +868,7 @@ mod converter_tests {
 
     #[test]
     fn parallel_workers_never_share_an_output() {
-        if waxlab_shared::sys::ffmpeg_for_test("parallel_workers_never_share_an_output").is_none() {
+        if waxlab_fs::sys::ffmpeg_for_test("parallel_workers_never_share_an_output").is_none() {
             return;
         }
         let d = std::env::temp_dir().join(format!("wl_conv_par_{}", std::process::id()));
@@ -900,7 +900,7 @@ mod converter_tests {
 
     #[test]
     fn uppercase_extension_with_delete_keeps_the_output() {
-        if waxlab_shared::sys::ffmpeg_for_test("uppercase_extension_with_delete_keeps_the_output").is_none() {
+        if waxlab_fs::sys::ffmpeg_for_test("uppercase_extension_with_delete_keeps_the_output").is_none() {
             return;
         }
         let d = std::env::temp_dir().join(format!("wl_conv_case_{}", std::process::id()));
@@ -928,7 +928,7 @@ mod converter_tests {
 
     #[test]
     fn converts_via_temp_and_replaces_in_place() {
-        if waxlab_shared::sys::ffmpeg_for_test("converts_via_temp_and_replaces_in_place").is_none() {
+        if waxlab_fs::sys::ffmpeg_for_test("converts_via_temp_and_replaces_in_place").is_none() {
             return;
         }
         let d = std::env::temp_dir().join(format!("wl_conv_{}", std::process::id()));

@@ -36,15 +36,27 @@ impl Renamer {
         info: &AudioFileInfo,
         config: &RenamerConfig,
     ) -> PathBuf {
-        let mut name = self.template.evaluate(info, config);
-        while name.starts_with("/") {
-            name = name[1..].to_string()
-        }
-        if cfg!(windows) {
-            name = name.replace("/", "\\");
-        }
+        let name = self.template.evaluate(info, config);
+        // "/" in the template creates subfolders; every part must be a valid name on every OS
+        // (reserved names, trailing dots/spaces, length: waxlab_fs::sanitize_component, R-006).
+        // An empty file name stays empty so `rename_one` refuses it (R-007).
+        let mut parts: Vec<String> = name
+            .split(['/', '\\'])
+            .filter(|p| !p.trim().is_empty())
+            .map(|p| waxlab_fs::sanitize_component(p, ""))
+            .filter(|p| !p.is_empty())
+            .collect();
+        let stem = if name.ends_with(['/', '\\']) {
+            String::new()
+        } else {
+            parts.pop().unwrap_or_default()
+        };
         let ext = info.path.extension().unwrap_or_default().to_string_lossy();
-        output_dir.as_ref().join(format!("{name}.{ext}"))
+        let mut path = output_dir.as_ref().to_path_buf();
+        for dir in parts {
+            path.push(dir);
+        }
+        path.join(format!("{stem}.{ext}"))
     }
 
     /// Generate names - output: [(from, to),...]

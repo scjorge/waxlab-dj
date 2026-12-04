@@ -33,13 +33,13 @@ disco do app. É a fase que materializa a premissa do produto. Ver
 
 ### 1.B Operações seguras (cada uma com testes de contrato + falha + propriedade)
 
-- [ ] **1.5 `write_atomic(path, bytes)`** — temp oculto no mesmo diretório → escrita → `sync_file`
+- [x] **1.5 `write_atomic(path, bytes)`** — temp oculto no mesmo diretório → escrita → `sync_file`
       → rename → `sync_dir`. Substitui `waxlab_shared::write_atomic`, `write_json_atomic`,
       `waxlab-loudness/apply.rs::write_atomic`.
-- [ ] **1.6 `rewrite_in_place(path, f)`** — base do `safe_rewrite` atual (clone APFS/btrfs ou cópia
+- [x] **1.6 `rewrite_in_place(path, f)`** — base do `safe_rewrite` atual (clone APFS/btrfs ou cópia
       com metadados, `f` altera o temp, fsync, rename, preserva symlink, trata hard link e
       AppleDouble `._` em exFAT). `waxlab-tag::safe_rewrite` passa a delegar.
-- [ ] **1.7 `copy(from, to, opts)`** — arquivo: temp + fsync + rename (substitui
+- [x] **1.7 `copy(from, to, opts)`** — arquivo: temp + fsync + rename (substitui
       `renamer::copy_atomic` e reaproveita o melhor de `transfer::copy_single_file_atomic`,
       incluindo progresso e cancelamento). Pasta: recursiva, **mescla** por padrão, política de
       conflito (`Skip | Replace | KeepBoth`), symlinks copiados como symlinks.
@@ -47,11 +47,11 @@ disco do app. É a fase que materializa a premissa do produto. Ver
       caixa); volumes diferentes: `copy` + verificação (tamanho; hash opcional) + `sync` +
       remoção da origem **por último**. Conflito com destino existente: substituição atômica
       (arquivo) ou mescla (pasta) — **nunca apagar o destino antes**.
-- [ ] **1.9 `trash(path)` / `delete_permanently(path)`** — wrapper do crate `trash` com fallback e
+- [x] **1.9 `trash(path)` / `delete_permanently(path)`** — wrapper do crate `trash` com fallback e
       erro claro quando a lixeira não existe (pendrive FAT, rede).
 - [x] **1.10 `unique_dest_path`** — mover de `waxlab-transfer::fs_utils` e usar `same_file` e
       comparação sem distinção de maiúsculas em macOS/Windows.
-- [ ] **1.11 Nomes válidos multiplataforma** — `sanitize_component(name)`: caracteres proibidos,
+- [x] **1.11 Nomes válidos multiplataforma** — `sanitize_component(name)`: caracteres proibidos,
       controle, nomes reservados (`CON`, `NUL`, `COM1`…), ponto/espaço final, limite de 255 bytes;
       teste de propriedade (R-006). Unificar com `transfer::sanitize_fat_component` e
       `stream::sanitize_filename`.
@@ -61,38 +61,38 @@ disco do app. É a fase que materializa a premissa do produto. Ver
 - [x] **1.12 Explorer** (`waxlab-ui/src/browser.rs`): `copy_entries`, `move_entries`,
       `delete_entries`, rename, mkdir, duplicate → `waxlab-fs`. **Corrige A1, A2, A3, A4**: remover
       os `#[ignore]` dos testes de caracterização.
-- [ ] **1.13 Transfer** (`waxlab-transfer/src/engine.rs`, `fs_utils.rs`): usar `copy`/`move_`;
+- [x] **1.13 Transfer** (`waxlab-transfer/src/engine.rs`, `fs_utils.rs`): usar `copy`/`move_`;
       manter o modelo de fila/retomada; `light_sync`/`durability_barrier` viram detalhe do `RealFs`.
-- [ ] **1.14 Tags** (`waxlab-tag/src/lib.rs::safe_rewrite`, `repair.rs`).
-- [ ] **1.15 Renamer** (`waxlab-renamer/src/lib.rs::rename_one`, `copy_atomic`).
-- [ ] **1.16 Converter** (`waxlab-ui/src/lib.rs::convert_audio_with_config`) e export do Edit
+- [x] **1.14 Tags** (`waxlab-tag/src/lib.rs::safe_rewrite`, `repair.rs`).
+- [x] **1.15 Renamer** (`waxlab-renamer/src/lib.rs::rename_one`, `copy_atomic`).
+- [x] **1.16 Converter** (`waxlab-ui/src/lib.rs::convert_audio_with_config`) e export do Edit
       (`socket.rs` `.edit-tmp`).
-- [ ] **1.17 Loudness** (backup `.wltmp-bak`, `apply.rs`).
-- [ ] **1.18 Stems** (`stems.rs::write_stereo_wav_atomic`), embeddings
+- [x] **1.17 Loudness** (backup `.wltmp-bak`, `apply.rs`).
+- [x] **1.18 Stems** (`stems.rs::write_stereo_wav_atomic`), embeddings
       (`similarity/embedding.rs::save_embedding_atomic`), índice (`similarity/search.rs`),
       `similarity/db.rs::save_atomic`.
-- [ ] **1.19 Autotag** (`waxlab-autotag/src/lib.rs::move_file`), downloads (`waxlab-stream`),
+- [x] **1.19 Autotag** (`waxlab-autotag/src/lib.rs::move_file`), downloads (`waxlab-stream`),
       settings (`waxlab-shared`), projetos do Edit (`EditSaveProject`/`EditDeleteProject`…).
 
 ### 1.D Trava
 
-- [ ] **1.20 `clippy.toml` `disallowed-methods`**: `std::fs::{rename, remove_file, remove_dir,
+- [x] **1.20 `clippy.toml` `disallowed-methods`**: `std::fs::{rename, remove_file, remove_dir,
       remove_dir_all, copy, write}`, `std::fs::File::create`, `trash::delete` — permitidos só em
       `waxlab-fs` (via `#[allow]` local). Exceções justificadas (ex.: escrita em diretório temporário
       próprio) documentadas com comentário `// fs-exempt: motivo`.
-- [ ] **1.21 Remover** os reexports temporários e as implementações antigas.
+- [x] **1.21 Remover** os reexports temporários e as implementações antigas.
 
 ## Critérios de pronto
 
-- [ ] Nenhum uso de métodos proibidos fora de `waxlab-fs` (clippy bloqueando, `-D warnings` neste lint).
-- [ ] Bateria de contrato passa contra `RealFs` e `FaultFs` nos 3 SOs.
-- [ ] Para cada operação segura: teste percorrendo todos os pontos de falha confirma a invariante
+- [x] Nenhum uso de métodos proibidos fora de `waxlab-fs` (clippy bloqueando, `-D warnings` neste lint).
+- [x] Bateria de contrato passa contra `RealFs` e `FaultFs` nos 3 SOs.
+- [x] Para cada operação segura: teste percorrendo todos os pontos de falha confirma a invariante
       "original intacto **ou** resultado completo".
-- [ ] Testes de propriedade de mover/copiar (conteúdo preservado) e de nomes válidos.
+- [x] Testes de propriedade de mover/copiar (conteúdo preservado) e de nomes válidos.
 - [x] A1–A4 corrigidos, com testes de regressão (atualizar [regressoes.md](../regressoes.md)).
 - [ ] Cobertura de `waxlab-fs` ≥ 90%.
 - [ ] Teste manual: copiar/mover pasta grande entre disco interno e pendrive exFAT, removendo o
-      pendrive no meio (macOS e Windows reais) — nada perdido.
+      pendrive no meio (macOS e Windows reais) — nada perdido. *(Adiado para a Fase 7.)*
 
 ## Riscos e rollback
 
@@ -140,10 +140,41 @@ disco do app. É a fase que materializa a premissa do produto. Ver
       bytes agora vem do tamanho verificado do temporário;
     - o Wine sem locale UTF-8 não cria nomes não ASCII (`ç`): o `test-all.sh` exporta
       `LANG=C.UTF-8`.
-  - **Parcial:**
-    - 1.5: `write_atomic` existe; falta migrar `waxlab_shared::write_atomic`, `write_json_atomic`
-      e `loudness/apply.rs`;
-    - 1.7: `copy` com mescla, conflitos e symlinks pronto; falta progresso e cancelamento, que
-      entram com a 1.13 (transfer);
-    - 1.9: `trash` e `delete_permanently` prontos; falta o erro claro quando o volume não tem
-      lixeira.
+- 2026-12-04 — **1.5–1.7, 1.9, 1.11, 1.13–1.21 concluídas.**
+  - **Migração (1.13–1.19):** commits `477efd5` (tags, repair, renamer, loudness), `cfcef6e`
+    (converter, export/mixdown do Edit, projetos, stems, similaridade), `25dc340` (settings, logs,
+    autotag, downloads, yt-dlp) e `48990bb` (transfer). Duas operações novas sustentam a
+    migração:
+    - `write_via_temp(target, produce)`: um produtor externo (ffmpeg, download, render) grava num
+      temporário oculto com a mesma extensão; resultado vazio é recusado, e o destino só é
+      trocado de forma atômica no fim;
+    - `rewrite_in_place(path, f)`: base do `safe_rewrite` das tags.
+  - **Bugs encontrados e corrigidos na migração** (todos em [regressoes.md](../regressoes.md)):
+    R-017 (export do Edit), R-018 (mixdown sobrescrevia), R-019 (intermediário do rename de caixa
+    era descartável), R-020 (download truncado), R-021/R-022/R-023 (transfer).
+  - **1.7:** `copy_with` e `move_with` aceitam `Control { cancel, progress }`. O cancelamento é
+    checado **entre** arquivos: cada arquivo do destino está completo ou ausente, e, num mover,
+    cada arquivo continua na origem ou já está completo no destino. O progresso é por arquivo; o
+    transfer mantém o seu progresso por bytes. Teste: `faults::{copy_with_cancels_between_files,
+    move_with_cancels_between_files_across_drives}`.
+  - **1.9:** `trash` confere antes que todos os caminhos existem (nada vai para a lixeira se
+    algum faltar) e devolve `FsError::TrashUnavailable` quando o sistema recusa. No Windows,
+    recusa de antemão em drive removível ou de rede: ali o "mover para a lixeira" apagaria de vez
+    (R-024). Confirmação com pendrive real na Fase 7.
+  - **1.11:** `sanitize_component` (caracteres proibidos, controle, nomes reservados, ponto/espaço
+    final, 255 bytes preservando a extensão, idempotente) substitui
+    `transfer::sanitize_fat_component` e `stream::sanitize_filename`. O renamer sanitiza cada parte
+    do nome gerado (R-006).
+  - **1.20:** `clippy.toml` proíbe `std::fs::{rename, remove_file, remove_dir, remove_dir_all, copy,
+    write, create_dir, create_dir_all}`, `File::create` e `trash::{delete, delete_all}`. A trava
+    roda no CI e no `scripts/test-all.sh` para macOS, Linux e Windows (`cargo xwin clippy`). As
+    exceções têm `#[allow]` com comentário `fs-exempt` (auto-update, WAV gravado em temp próprio).
+    Atenção: o clippy guarda cache e não reavalia quando só o `clippy.toml` muda; para conferir,
+    toque os fontes.
+  - **1.21:** o reexport `waxlab_shared::sys` saiu; `copy_atomic`, `copy_recursive`,
+    `is_same_entry` e os contadores de temporário próprios foram removidos.
+  - **Cobertura:** não dá para medir localmente (o LLVM do Rust é mais novo que o do Xcode, e o
+    build é offline). O job `fs-coverage` do CI roda `cargo llvm-cov -p waxlab-fs
+    --fail-under-lines 90`.
+  - **Pendente para fechar a fase:** o teste manual com pendrive (remover no meio da cópia em
+    macOS e Windows reais) fica para a Fase 7, que é a validação real.

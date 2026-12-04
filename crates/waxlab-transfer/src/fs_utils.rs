@@ -23,21 +23,9 @@ pub fn is_fat32(fs_type: &str) -> bool {
     upper == "FAT32" || upper == "MSDOS" || upper == "VFAT" || upper == "FAT"
 }
 
+/// Valid name on FAT/exFAT (and every OS): delegates to `waxlab_fs::sanitize_component`
 pub fn sanitize_fat_component(name: &str) -> String {
-    let mut out = String::with_capacity(name.len());
-    for ch in name.chars() {
-        match ch {
-            '<' | '>' | ':' | '"' | '/' | '\\' | '|' | '?' | '*' => out.push('_'),
-            c if (c as u32) < 32 => {}
-            c => out.push(c),
-        }
-    }
-    let trimmed = out.trim_end_matches([' ', '.']).to_string();
-    if trimmed.is_empty() {
-        "_".to_string()
-    } else {
-        trimmed
-    }
+    waxlab_fs::sanitize_component(name, "_")
 }
 
 pub fn sanitize_fat_rel_path(rel: &Path) -> (PathBuf, bool) {

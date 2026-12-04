@@ -105,6 +105,26 @@ fn win_file_id(p: &Path) -> Option<(u32, u64)> {
     ))
 }
 
+/// Why the drive holding `p` has no recycle bin (removable or network drive), or None when it
+/// has one. Unknown drive types count as having one: `trash` then reports its own error.
+#[cfg(windows)]
+pub fn windows_no_recycle_bin(p: &Path) -> Option<&'static str> {
+    use std::os::windows::ffi::OsStrExt;
+    use windows_sys::Win32::Storage::FileSystem::{GetDriveTypeW, GetVolumePathNameW};
+    const DRIVE_REMOVABLE: u32 = 2;
+    const DRIVE_REMOTE: u32 = 4;
+    let wide: Vec<u16> = p.as_os_str().encode_wide().chain(Some(0)).collect();
+    let mut root = [0u16; 1024];
+    if unsafe { GetVolumePathNameW(wide.as_ptr(), root.as_mut_ptr(), root.len() as u32) } == 0 {
+        return None;
+    }
+    match unsafe { GetDriveTypeW(root.as_ptr()) } {
+        DRIVE_REMOVABLE => Some("removable drive"),
+        DRIVE_REMOTE => Some("network drive"),
+        _ => None,
+    }
+}
+
 /// `Command` for a background helper process. On Windows the app is a GUI program, so every
 /// console child (ffmpeg, cmd...) would flash its own console window: suppress it.
 pub fn command(program: impl AsRef<std::ffi::OsStr>) -> Command {

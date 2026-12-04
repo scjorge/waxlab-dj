@@ -6322,6 +6322,7 @@ dependencies = [
  "mp4parse 0.17.0",
  "pacmog",
  "rodio",
+ "waxlab-fs",
  "waxlab-shared",
 ]
 
@@ -6435,6 +6436,7 @@ name = "waxlab-test-support"
 version = "0.0.0"
 dependencies = [
  "tempfile",
+ "waxlab-fs",
  "waxlab-shared",
 ]
 

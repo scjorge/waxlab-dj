@@ -60,7 +60,7 @@ run_mac() {
             export SDKROOT
         fi
     fi
-    (cd "$ROOT" && cargo test $PKG_ARGS --release)
+    (cd "$ROOT" && cargo clippy --workspace --release --lib --bins -- -A clippy::all -D clippy::disallowed_methods && cargo test $PKG_ARGS --release)
 }
 
 docker_run() {
@@ -86,6 +86,9 @@ run_linux() {
         set -euo pipefail
         apt-get update -qq && apt-get install -y -qq --no-install-recommends ffmpeg > /dev/null
         export WL_REQUIRE_FFMPEG=1 CARGO_TARGET_DIR=/src/target/docker-linux
+        rustup component add clippy > /dev/null 2>&1 || true
+        # File-operation lock (refactor 1.20): no disk changes outside waxlab-fs
+        cargo clippy --workspace --release --lib --bins -- -A clippy::all -D clippy::disallowed_methods
         cargo test $WL_PKG_ARGS --release
     '
 }
@@ -100,6 +103,9 @@ run_windows() {
             cargo xwin check -p waxlab-shared --target x86_64-pc-windows-msvc > /dev/null
         fi
         ln -sf directml.lib "$UM_LIB/DirectML.lib"; ln -sf pathcch.lib "$UM_LIB/PathCch.lib"
+        rustup component add clippy > /dev/null 2>&1 || true
+        # File-operation lock on Windows-only code paths too
+        cargo xwin clippy --workspace --release --target x86_64-pc-windows-msvc --lib --bins -- -A clippy::all -D clippy::disallowed_methods
         cargo xwin test --no-run $WL_PKG_ARGS --release --target x86_64-pc-windows-msvc \
             --message-format=json 2>/dev/null \
             | grep -o "\"executable\":\"[^\"]*\.exe\"" | cut -d\" -f4 > /tmp/test-exes.txt

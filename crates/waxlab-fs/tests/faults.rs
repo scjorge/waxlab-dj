@@ -292,3 +292,68 @@ fn rewrite_in_place_is_all_or_nothing() {
         false,
     );
 }
+
+// ---- 1.7: cancellation between files, progress per file ----
+
+fn cancel_after_two(op: &str) {
+    use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+    let d = common::tmp();
+    let src = d.path().join("src");
+    let mut rng = common::Lcg(7);
+    let total = common::random_tree(&src, &mut rng, 2);
+    common::write(&src.join("extra1.mp3"), "e1");
+    common::write(&src.join("extra2.mp3"), "e2");
+    common::write(&src.join("extra3.mp3"), "e3");
+    let (before, _) = common::snapshot(&src);
+    let dst = d.path().join("dst");
+    // Force the per-file path for the move: a cross-drive rename
+    let fs = FaultFs::new(RealFs);
+    let fs = if op == "move" {
+        fs.fail_on(Op::Rename, 1, ErrorKind::CrossesDevices)
+    } else {
+        fs
+    };
+    let cancel = AtomicBool::new(false);
+    let seen = AtomicUsize::new(0);
+    let progress = |p: &std::path::Path, _bytes: u64| {
+        assert!(p.exists(), "reported file exists: {p:?}");
+        if seen.fetch_add(1, Ordering::SeqCst) + 1 == 2 {
+            cancel.store(true, Ordering::SeqCst);
+        }
+    };
+    let ctl = waxlab_fs::Control {
+        cancel: Some(&cancel),
+        progress: Some(&progress),
+    };
+    let r = if op == "copy" {
+        waxlab_fs::copy_with(&fs, &src, &dst, waxlab_fs::Conflict::Replace, &ctl)
+    } else {
+        waxlab_fs::move_with(&fs, &src, &dst, waxlab_fs::Conflict::Replace, &ctl)
+    };
+    assert!(matches!(r, Err(waxlab_fs::FsError::Cancelled)), "{op}: {r:?}");
+    assert_eq!(seen.load(Ordering::SeqCst), 2, "{op}: stopped right after the 2nd file");
+    let (copied, temps_dst) = common::snapshot(&dst);
+    let (left, temps_src) = common::snapshot(&src);
+    assert!(temps_dst.is_empty() && temps_src.is_empty(), "{op}: no temporaries");
+    assert_eq!(copied.len(), 2, "{op}: exactly two files done");
+    // Every file is complete at the destination or still at the source (or both, for copy)
+    for (rel, content) in &before {
+        let at_dst = copied.get(rel);
+        let at_src = left.get(rel);
+        assert!(at_dst.is_some() || at_src.is_some(), "{op}: {rel} lost");
+        for got in [at_dst, at_src].into_iter().flatten() {
+            assert_eq!(got, content, "{op}: {rel} intact");
+        }
+    }
+    assert!(total > 0);
+}
+
+#[test]
+fn copy_with_cancels_between_files() {
+    cancel_after_two("copy");
+}
+
+#[test]
+fn move_with_cancels_between_files_across_drives() {
+    cancel_after_two("move");
+}

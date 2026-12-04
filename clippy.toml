@@ -1,4 +1,19 @@
-# Clippy configuration. Rules tighten phase by phase (docs/refactor/README.md):
-# phase 1 adds disallowed-methods for disk-mutating std::fs calls outside waxlab-fs,
-# phase 2 adds std::process::Command::new outside waxlab-media.
+# Clippy configuration. Rules tighten phase by phase (docs/refactor/README.md).
 too-many-lines-threshold = 80
+
+# Phase 1 (ADR 002): every disk change goes through waxlab-fs. These calls are only allowed inside
+# waxlab-fs; anywhere else an exception needs `#[allow(clippy::disallowed_methods)]` plus a
+# `// fs-exempt: <reason>` comment. Checked in CI on library/binary code (tests may set up files).
+disallowed-methods = [
+    { path = "std::fs::rename", reason = "use waxlab_fs::move_ / waxlab_fs::rename" },
+    { path = "std::fs::remove_file", reason = "use waxlab_fs::delete_permanently / remove_temp_file" },
+    { path = "std::fs::remove_dir", reason = "use waxlab-fs" },
+    { path = "std::fs::remove_dir_all", reason = "use waxlab_fs::delete_permanently" },
+    { path = "std::fs::copy", reason = "use waxlab_fs::copy (verified temp + atomic rename)" },
+    { path = "std::fs::write", reason = "use waxlab_fs::write_atomic" },
+    { path = "std::fs::create_dir", reason = "use waxlab_fs::create_dir" },
+    { path = "std::fs::create_dir_all", reason = "use waxlab_fs::create_dir_all" },
+    { path = "std::fs::File::create", reason = "use waxlab_fs::write_atomic / write_via_temp" },
+    { path = "trash::delete", reason = "use waxlab_fs::trash" },
+    { path = "trash::delete_all", reason = "use waxlab_fs::trash" },
+]

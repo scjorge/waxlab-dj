@@ -28,6 +28,10 @@ pub enum FsError {
     Invalid(String),
     #[error("cancelled")]
     Cancelled,
+    /// The drive has no trash / recycle bin (USB stick on Windows, network share...) or the
+    /// system refused to move the item there. Nothing was deleted.
+    #[error("this drive has no trash, nothing was deleted ({reason}): {path}")]
+    TrashUnavailable { path: PathBuf, reason: String },
     #[error("{path}: {source}")]
     Io { path: PathBuf, source: io::Error },
 }
@@ -64,6 +68,7 @@ impl FsError {
             FsError::Conflict { .. } => "fs.error.conflict",
             FsError::Invalid(_) => "fs.error.invalid",
             FsError::Cancelled => "fs.error.cancelled",
+            FsError::TrashUnavailable { .. } => "fs.error.trash_unavailable",
             FsError::Io { .. } => "fs.error.io",
         }
     }
