@@ -629,7 +629,7 @@ impl Tidal {
                     if let Some(ffmpeg) = crate::download::find_bin("ffmpeg") {
                         let dest = crate::download::unique_path(dest_dir, stem, "flac");
                         let res = waxlab_fs::write_via_temp(waxlab_fs::real(), &dest, |tmp| -> Result<(), Error> {
-                            let out = waxlab_fs::sys::command(&ffmpeg)
+                            let out = waxlab_media::command(&ffmpeg)
                                 .args(["-y", "-i"])
                                 .arg(&tmp_mp4)
                                 .args(["-vn", "-c:a", "flac"])

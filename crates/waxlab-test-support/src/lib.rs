@@ -11,9 +11,9 @@ use std::process::Command;
 
 pub use tempfile;
 
-/// ffmpeg for tests, see `waxlab_fs::sys::ffmpeg_for_test`
+/// ffmpeg for tests, see `waxlab_media::ffmpeg_for_test`
 pub fn ffmpeg(test: &str) -> Option<&'static str> {
-    waxlab_fs::sys::ffmpeg_for_test(test)
+    waxlab_media::ffmpeg_for_test(test)
 }
 
 /// Temporary directory for one test

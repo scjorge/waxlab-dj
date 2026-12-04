@@ -1,6 +1,6 @@
 # Fase 2 — Mídia `waxlab-media`
 
-**Status:** ⬜ · **Tamanho:** M · **Depende de:** Fase 1
+**Status:** 🔄 · **Tamanho:** M · **Depende de:** Fase 1
 
 ## Objetivo
 
@@ -16,7 +16,7 @@ ffmpeg — com cancelamento, processo oculto, saída temporária segura e erros 
 
 ## Tarefas
 
-- [ ] **2.1 Criar `crates/waxlab-media`** e mover `find_bin`/`ffmpeg()`/`command()` de `waxlab-fs::sys`.
+- [x] **2.1 Criar `crates/waxlab-media`** e mover `find_bin`/`ffmpeg()`/`command()` de `waxlab-fs::sys`.
 - [ ] **2.2 Registro de formatos** (`formats.rs`), dados puros e testados:
   - `AudioFormat { id, extensions, mime, tag_family, lossless, native_decode }`;
   - `SUPPORTED_EXTENSIONS` único — substitui `waxlab-tag::EXTENSIONS`, `waxlab-ui::lib.rs::EXTS`,
@@ -58,4 +58,8 @@ ffmpeg — com cancelamento, processo oculto, saída temporária segura e erros 
 
 ## Notas de execução
 
-—
+- 2026-12-04 — **2.1 concluída.** `crates/waxlab-media` criado. `command`, `find_bin`,
+  `ffmpeg` e `ffmpeg_for_test` saíram de `waxlab-fs::sys` e estão em `waxlab_media::process`,
+  reexportados na raiz. Os chamadores (player, loudness, ui, stream, tag, test-support) passaram
+  a usar `waxlab_media::*`. O `waxlab-media` depende do `waxlab-fs`, que vai cuidar da saída
+  temporária do transcoder; o contrário não acontece.

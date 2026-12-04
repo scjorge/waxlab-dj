@@ -8,6 +8,7 @@ edition = "2021"
 [dependencies]
 waxlab-shared = { path = "../waxlab-shared" }
 waxlab-fs = { path = "../waxlab-fs" }
+waxlab-media = { path = "../waxlab-media" }
 log = "0.4"
 alac = "0.5"
 hound = "3.5"

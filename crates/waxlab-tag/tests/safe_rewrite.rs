@@ -4,7 +4,7 @@ use std::process::Command;
 use waxlab_tag::{Field, Tag};
 
 fn ffmpeg(test: &str) -> Option<&'static str> {
-    waxlab_fs::sys::ffmpeg_for_test(test)
+    waxlab_media::ffmpeg_for_test(test)
 }
 
 fn pcm_md5(ff: &str, p: &Path) -> String {

@@ -248,7 +248,7 @@ fn linux_dev_uuid_map() -> std::collections::HashMap<PathBuf, String> {
 
 #[cfg(target_os = "windows")]
 fn windows_volume_serial(drive_no_slash: &str) -> Option<String> {
-    let out = waxlab_fs::sys::command("cmd")
+    let out = waxlab_media::command("cmd")
         .args(["/C", "vol", drive_no_slash])
         .output()
         .ok()?;

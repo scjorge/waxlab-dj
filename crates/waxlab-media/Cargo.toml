@@ -1,0 +1,13 @@
+[package]
+name = "waxlab-media"
+version = "0.0.0"
+edition = "2021"
+description = "Audio formats, encoding presets and the only gateway to ffmpeg (refactor phase 2)"
+
+[dependencies]
+log = "0.4"
+thiserror = "2"
+waxlab-fs = { path = "../waxlab-fs" }
+
+[dev-dependencies]
+tempfile = "3"

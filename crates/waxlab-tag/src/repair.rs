@@ -131,7 +131,7 @@ fn remux_with_ffmpeg(path: &Path, ffmpeg: &Path) -> Result<(), String> {
     let ext = path.extension().and_then(|e| e.to_str()).unwrap_or("mp3").to_string();
     // ffmpeg writes a new file next to the original; waxlab-fs flushes and swaps it in atomically
     waxlab_fs::write_via_temp(waxlab_fs::real(), path, |tmp| -> Result<(), anyhow::Error> {
-        let mut cmd = waxlab_fs::sys::command(ffmpeg);
+        let mut cmd = waxlab_media::command(ffmpeg);
         cmd.args(["-y", "-v", "error", "-i"])
             .arg(path)
             .args(["-c", "copy", "-map_metadata", "0"]);

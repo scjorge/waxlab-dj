@@ -6284,9 +6284,20 @@ dependencies = [
  "serde",
  "walkdir",
  "waxlab-fs",
+ "waxlab-media",
  "waxlab-player",
  "waxlab-shared",
  "waxlab-tag",
+]
+
+[[package]]
+name = "waxlab-media"
+version = "0.0.0"
+dependencies = [
+ "log",
+ "tempfile",
+ "thiserror 2.0.12",
+ "waxlab-fs",
 ]
 
 [[package]]
@@ -6323,6 +6334,7 @@ dependencies = [
  "pacmog",
  "rodio",
  "waxlab-fs",
+ "waxlab-media",
  "waxlab-shared",
 ]
 
@@ -6392,6 +6404,7 @@ dependencies = [
  "strsim",
  "urlencoding",
  "waxlab-fs",
+ "waxlab-media",
  "waxlab-shared",
  "waxlab-tag",
  "waxlab-tagger",
@@ -6413,6 +6426,7 @@ dependencies = [
  "riff",
  "serde",
  "waxlab-fs",
+ "waxlab-media",
  "waxlab-shared",
 ]
 
@@ -6437,6 +6451,7 @@ version = "0.0.0"
 dependencies = [
  "tempfile",
  "waxlab-fs",
+ "waxlab-media",
  "waxlab-shared",
 ]
 
@@ -6498,6 +6513,7 @@ dependencies = [
  "waxlab-autotag",
  "waxlab-fs",
  "waxlab-loudness",
+ "waxlab-media",
  "waxlab-platforms",
  "waxlab-player",
  "waxlab-playlist",

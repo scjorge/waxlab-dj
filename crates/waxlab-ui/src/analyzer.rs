@@ -238,7 +238,7 @@ fn decode_mono_22k(path: &Path, stop: &waxlab_tag::StopToken) -> Result<Vec<f32>
     use std::time::{Duration, Instant};
 
     let ffmpeg = crate::find_ffmpeg().ok_or_else(|| anyhow!("ffmpeg not found"))?;
-    let mut child = waxlab_fs::sys::command(ffmpeg)
+    let mut child = waxlab_media::command(ffmpeg)
         .args(["-v", "error", "-i"])
         .arg(path)
         .args(["-vn", "-ac", "1", "-ar", "22050", "-f", "f32le", "pipe:1"])

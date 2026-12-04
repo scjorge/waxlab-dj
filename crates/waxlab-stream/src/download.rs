@@ -318,7 +318,7 @@ pub(crate) fn download_http_segments(urls: &[String], dest: &Path) -> Result<(),
 }
 
 pub(crate) fn find_bin(name: &str) -> Option<String> {
-    waxlab_fs::sys::find_bin(name)
+    waxlab_media::find_bin(name)
 }
 
 fn next_unique_stem(dir: &Path, stem: &str) -> String {
@@ -339,7 +339,7 @@ fn download_with_ytdlp(target: &str, dir: &Path, stem: &str) -> Result<PathBuf, 
     let ytdlp_bin = ytdlp::ensure_ytdlp()?;
     let unique_stem = next_unique_stem(dir, stem);
     let out_tpl = dir.join(format!("{unique_stem}.%(ext)s"));
-    let out = waxlab_fs::sys::command(&ytdlp_bin)
+    let out = waxlab_media::command(&ytdlp_bin)
         .args([
             "--no-playlist",
             "--no-warnings",
@@ -437,7 +437,7 @@ pub fn download_track(
                 };
                 let dest = unique_path(&dir, &stem, ext);
                 waxlab_fs::write_via_temp(waxlab_fs::real(), &dest, |tmp| -> Result<(), Error> {
-                    let out = waxlab_fs::sys::command(&ffmpeg)
+                    let out = waxlab_media::command(&ffmpeg)
                         .args(["-y", "-i", &url, "-c", "copy"])
                         .arg(tmp)
                         .output()?;

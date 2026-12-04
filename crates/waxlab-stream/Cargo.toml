@@ -21,5 +21,6 @@ reqwest = { version = "0.12", features = ["json", "blocking", "rustls-tls"], def
 
 waxlab-shared = { path = "../waxlab-shared" }
 waxlab-fs = { path = "../waxlab-fs" }
+waxlab-media = { path = "../waxlab-media" }
 waxlab-tag = { path = "../waxlab-tag" }
 waxlab-tagger = { path = "../waxlab-tagger" }

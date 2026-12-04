@@ -171,7 +171,7 @@ impl TrackLoudness {
 
 /// ffmpeg binary, if installed (used to decode formats the native decoders can't read)
 fn find_ffmpeg() -> Option<&'static str> {
-    waxlab_fs::sys::ffmpeg()
+    waxlab_media::ffmpeg()
 }
 
 /// Status sent for every processed track
@@ -531,7 +531,7 @@ impl Loudness {
     fn analyze_with_ffmpeg(path: &Path, stop: &waxlab_tag::StopToken) -> Result<Measurement, Error> {
         use std::io::Read;
         let ffmpeg = find_ffmpeg().ok_or_else(|| anyhow!("ffmpeg not found"))?;
-        let mut child = waxlab_fs::sys::command(ffmpeg)
+        let mut child = waxlab_media::command(ffmpeg)
             .args(["-v", "error", "-nostdin", "-i"])
             .arg(path)
             .args([
@@ -764,7 +764,7 @@ mod tests {
     /// Write stereo 1 kHz sine at given dBFS into a temp WAV
     #[test]
     fn opus_measured_via_ffmpeg_matches_wav() {
-        let Some(ff) = waxlab_fs::sys::ffmpeg_for_test("opus_measured_via_ffmpeg_matches_wav") else {
+        let Some(ff) = waxlab_media::ffmpeg_for_test("opus_measured_via_ffmpeg_matches_wav") else {
             return;
         };
         let wav = sine_wav("opus_src.wav", -20.0, 4);

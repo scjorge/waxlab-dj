@@ -1383,7 +1383,7 @@ async fn handle_message(text: &str, websocket: &mut WebSocket, context: &mut Soc
                 }
 
                 waxlab_fs::write_via_temp(waxlab_fs::real(), &final_out, |write_target| -> Result<(), Error> {
-                    let mut cmd = waxlab_fs::sys::command(ffmpeg);
+                    let mut cmd = waxlab_media::command(ffmpeg);
                     cmd.arg("-y")
                         .arg("-v")
                         .arg("error")
@@ -1542,7 +1542,7 @@ async fn handle_message(text: &str, websocket: &mut WebSocket, context: &mut Soc
             let result = tokio::task::spawn_blocking(move || -> Result<PathBuf, Error> {
                 let ffmpeg = crate::find_ffmpeg().ok_or_else(|| anyhow!("ffmpeg not found"))?;
                 waxlab_fs::write_via_temp(waxlab_fs::real(), &out_path, |write_target| -> Result<(), Error> {
-                    let mut cmd = waxlab_fs::sys::command(ffmpeg);
+                    let mut cmd = waxlab_media::command(ffmpeg);
                     cmd.arg("-y").arg("-v").arg("error");
 
                     let mut filter_parts = Vec::new();
@@ -6057,7 +6057,7 @@ fn perform_self_update(url: &str) -> anyhow::Result<()> {
             src = new_exe.display(),
             dst = current_exe.display()
         );
-        waxlab_fs::sys::command("cmd").args(["/C", &cmd]).spawn()?;
+        waxlab_media::command("cmd").args(["/C", &cmd]).spawn()?;
         return Ok(());
     }
 

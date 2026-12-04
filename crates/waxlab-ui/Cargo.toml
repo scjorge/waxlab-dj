@@ -37,6 +37,7 @@ reqwest = { version = "0.12", features = ["blocking", "rustls-tls"], default-fea
 waxlab-tag = { path = "../waxlab-tag" }
 waxlab-shared = { path = "../waxlab-shared" }
 waxlab-fs = { path = "../waxlab-fs" }
+waxlab-media = { path = "../waxlab-media" }
 waxlab-tagger = { path = "../waxlab-tagger" }
 waxlab-player = { path = "../waxlab-player" }
 waxlab-loudness = { path = "../waxlab-loudness" }
