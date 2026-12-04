@@ -38,11 +38,11 @@ sistemas. Sem isso, refatorar é andar no escuro.
       Linux via Docker e compilação + testes sob Wine para Windows, reaproveitando a imagem
       `waxlabdj-builder:amd64` e os volumes de cache do `scripts/build.sh`. (Comandos validados
       em 2026-12-04; ver Notas.)
-- [ ] **0.6 Harness de testes de protocolo** — `crates/waxlab-ui/tests/common/mod.rs`:
+- [x] **0.6 Harness de testes de protocolo** — `crates/waxlab-ui/tests/common/mod.rs`:
   - sobe o servidor axum em porta livre com `HOME`/config em `TempDir`;
   - cliente websocket com `send(action)` e `expect(event, timeout)`;
   - primeiro teste: `PlayerLoad` de um `.opus` gerado + `/audio_info` + `/waveform`.
-- [ ] **0.7 Fixtures de áudio** — módulo `test_support` (crate `waxlab-test-support`, só
+- [x] **0.7 Fixtures de áudio** — módulo `test_support` (crate `waxlab-test-support`, só
       `dev-dependency`) que gera via ffmpeg: seno WAV/FLAC/MP3/M4A/OGG/Opus/AIFF, com e sem tags,
       com capa, extensão maiúscula, nome com acentos/emoji/espaços.
 - [ ] **0.8 Testes de caracterização** dos fluxos que serão refatorados nas próximas fases
@@ -87,6 +87,19 @@ sistemas. Sem isso, refatorar é andar no escuro.
     `semitonesBetweenCamelot` documentava o intervalo como -6..+5, mas retorna -5..+6 (trítono = +6);
     comentário corrigido.
 - 2026-12-04 — 0.5: `scripts/test-all.sh [mac|linux|windows|all] [-p crate] [--skip-ui]` criado (validação em andamento).
+- 2026-12-04 — 0.6 concluída: `waxlab_ui::build_router()` extraído de `start_async_runtime` (sem
+  mudança de comportamento). Nova variável `WAXLAB_DATA_DIR` em `Settings::get_folder()` — necessária
+  porque no Windows a pasta de dados não segue `HOME`. Harness em `crates/waxlab-ui/tests/common/mod.rs`
+  (`TestServer` em porta livre, `WsClient::send/next/expect`). Primeiros testes em
+  `tests/protocol_audio.rs`: `/audio_info`, `/audio`, `/waveform`, `/peaks` com `.opus`; arquivo
+  inexistente → 404 sem derrubar o servidor; `waveform` por websocket; e
+  `app_data_is_isolated_from_the_user` (prova que a pasta de dados é a temporária). O player abre o
+  dispositivo de áudio só quando toca, então os testes rodam em CI sem placa de som.
+- 2026-12-04 — 0.7 concluída: crate `waxlab-test-support` (só dev-dependency): `TestDir`, `Fixture`
+  (WAV/AIFF/FLAC/MP3/M4A/OGG/Opus, tags, nomes Unicode e extensão maiúscula) gerados via ffmpeg.
+  Achado: **o ffmpeg do Homebrew não tem `libvorbis`** → o preset "ogg" do Converter falha nessas
+  instalações (A8, registrado em `regressoes.md`, tratado na Fase 2). A fixture cai para o encoder
+  `vorbis` nativo.
 - 2026-12-04 — 0.9 concluída: `CLAUDE.md` criado na raiz junto com este guia.
 
 Comandos Docker validados em 2026-12-04 (Linux tests + Windows build/tests sob Wine):

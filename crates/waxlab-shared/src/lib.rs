@@ -287,6 +287,14 @@ impl Settings {
             return Ok(PathBuf::from(dir));
         }
 
+        // Explicit override (tests and portable setups). On Windows the default location doesn't
+        // follow HOME, so this is the only way to keep tests away from the user's real data.
+        if let Some(dir) = std::env::var_os("WAXLAB_DATA_DIR").filter(|d| !d.is_empty()) {
+            let dir = PathBuf::from(dir);
+            std::fs::create_dir_all(&dir)?;
+            return Ok(dir);
+        }
+
         let root = ProjectDirs::from("com", "WaxLabDJ", "WaxLab DJ").ok_or(anyhow!("Error getting dir!"))?;
         let new_dir = root.preference_dir();
         if !new_dir.exists() {

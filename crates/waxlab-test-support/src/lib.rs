@@ -1,0 +1,209 @@
+//! Test-only helpers shared by every crate (use as a `dev-dependency`).
+//!
+//! - [`TestDir`]: temporary directory removed on drop; never inside the user's data.
+//! - [`Fixture`]: audio files generated with ffmpeg on the fly (no binary fixtures in git).
+//!
+//! Tests needing ffmpeg go through [`ffmpeg`], which prints a visible `SKIP` when it's missing and
+//! fails when `WL_REQUIRE_FFMPEG=1` (CI).
+
+use std::path::{Path, PathBuf};
+use std::process::Command;
+
+pub use tempfile;
+
+/// ffmpeg for tests, see `waxlab_shared::sys::ffmpeg_for_test`
+pub fn ffmpeg(test: &str) -> Option<&'static str> {
+    waxlab_shared::sys::ffmpeg_for_test(test)
+}
+
+/// Temporary directory for one test
+pub struct TestDir(tempfile::TempDir);
+
+impl TestDir {
+    pub fn new(prefix: &str) -> TestDir {
+        TestDir(
+            tempfile::Builder::new()
+                .prefix(&format!("wl_{prefix}_"))
+                .tempdir()
+                .expect("temp dir"),
+        )
+    }
+    pub fn path(&self) -> &Path {
+        self.0.path()
+    }
+    pub fn join(&self, p: impl AsRef<Path>) -> PathBuf {
+        self.0.path().join(p)
+    }
+    /// Names of the entries directly inside the directory, sorted
+    pub fn names(&self) -> Vec<String> {
+        list_names(self.path())
+    }
+}
+
+/// Sorted entry names of `dir`
+pub fn list_names(dir: &Path) -> Vec<String> {
+    let mut v: Vec<String> = std::fs::read_dir(dir)
+        .map(|rd| {
+            rd.filter_map(|e| e.ok())
+                .map(|e| e.file_name().to_string_lossy().to_string())
+                .collect()
+        })
+        .unwrap_or_default();
+    v.sort();
+    v
+}
+
+/// Audio container/codec of a generated fixture
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Format {
+    Wav,
+    Aiff,
+    Flac,
+    Mp3,
+    M4a,
+    Ogg,
+    Opus,
+}
+
+impl Format {
+    pub const ALL: [Format; 7] = [
+        Format::Wav,
+        Format::Aiff,
+        Format::Flac,
+        Format::Mp3,
+        Format::M4a,
+        Format::Ogg,
+        Format::Opus,
+    ];
+
+    pub fn ext(self) -> &'static str {
+        match self {
+            Format::Wav => "wav",
+            Format::Aiff => "aiff",
+            Format::Flac => "flac",
+            Format::Mp3 => "mp3",
+            Format::M4a => "m4a",
+            Format::Ogg => "ogg",
+            Format::Opus => "opus",
+        }
+    }
+
+    fn codec_args(self) -> &'static [&'static str] {
+        match self {
+            Format::Wav => &["-c:a", "pcm_s16le"],
+            Format::Aiff => &["-c:a", "pcm_s16be"],
+            Format::Flac => &["-c:a", "flac"],
+            Format::Mp3 => &["-c:a", "libmp3lame", "-b:a", "192k", "-id3v2_version", "3"],
+            Format::M4a => &["-c:a", "aac", "-b:a", "128k"],
+            Format::Ogg => &["-c:a", "libvorbis", "-q:a", "4"],
+            Format::Opus => &["-c:a", "libopus", "-b:a", "96k"],
+        }
+    }
+}
+
+/// Builder for a generated audio file
+#[derive(Debug, Clone)]
+pub struct Fixture {
+    format: Format,
+    seconds: f32,
+    frequency: u32,
+    channels: u8,
+    tags: Vec<(String, String)>,
+    name: Option<String>,
+}
+
+impl Fixture {
+    pub fn new(format: Format) -> Fixture {
+        Fixture {
+            format,
+            seconds: 1.0,
+            frequency: 440,
+            channels: 2,
+            tags: vec![],
+            name: None,
+        }
+    }
+    pub fn seconds(mut self, s: f32) -> Self {
+        self.seconds = s;
+        self
+    }
+    pub fn frequency(mut self, hz: u32) -> Self {
+        self.frequency = hz;
+        self
+    }
+    pub fn mono(mut self) -> Self {
+        self.channels = 1;
+        self
+    }
+    /// ffmpeg metadata key (`title`, `artist`, `album`, `genre`, `date`, `track`…)
+    pub fn tag(mut self, key: &str, value: &str) -> Self {
+        self.tags.push((key.to_string(), value.to_string()));
+        self
+    }
+    /// File name including extension (default `sine.<ext>`); may use any case/unicode
+    pub fn name(mut self, name: &str) -> Self {
+        self.name = Some(name.to_string());
+        self
+    }
+
+    /// Generate into `dir`. None (with SKIP) when ffmpeg is missing locally.
+    pub fn write(&self, dir: &Path) -> Option<PathBuf> {
+        let ff = ffmpeg("fixture")?;
+        let name = self
+            .name
+            .clone()
+            .unwrap_or_else(|| format!("sine.{}", self.format.ext()));
+        let out = dir.join(name);
+        // ffmpeg picks the muxer from the extension: give it the real one when the name differs
+        let muxer = match self.format {
+            Format::Wav => "wav",
+            Format::Aiff => "aiff",
+            Format::Flac => "flac",
+            Format::Mp3 => "mp3",
+            Format::M4a => "ipod",
+            Format::Ogg | Format::Opus => "ogg",
+        };
+        let run = |codec: &[&str]| {
+            let mut cmd = Command::new(ff);
+            cmd.args(["-v", "error", "-y", "-f", "lavfi", "-i"])
+                .arg(format!(
+                    "sine=frequency={}:duration={}:sample_rate=48000",
+                    self.frequency, self.seconds
+                ))
+                .args(["-ac", &self.channels.to_string()])
+                .args(codec);
+            for (k, v) in &self.tags {
+                cmd.arg("-metadata").arg(format!("{k}={v}"));
+            }
+            cmd.args(["-f", muxer]).arg(&out);
+            cmd.status().map(|s| s.success()).unwrap_or(false)
+        };
+        // Some ffmpeg builds (eg. Homebrew) lack libvorbis: use the built-in encoder
+        let ok = run(self.format.codec_args())
+            || (self.format == Format::Ogg && run(&["-c:a", "vorbis", "-strict", "-2", "-ac", "2"]));
+        assert!(ok, "ffmpeg failed generating {out:?}");
+        Some(out)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn generates_every_format_with_tags_and_unusual_names() {
+        let dir = TestDir::new("fixtures");
+        for f in Format::ALL {
+            let Some(p) = Fixture::new(f).tag("title", "Título ✓").write(dir.path()) else {
+                return;
+            };
+            assert!(std::fs::metadata(&p).unwrap().len() > 100, "{p:?}");
+        }
+        let odd = Fixture::new(Format::Mp3)
+            .name("Ação – Faixa 01 🎧.MP3")
+            .write(dir.path())
+            .unwrap();
+        assert!(odd.exists());
+        assert_eq!(dir.names().len(), Format::ALL.len() + 1);
+    }
+}

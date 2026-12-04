@@ -24,6 +24,7 @@ Status: ✅ coberto por teste · ⚠️ corrigido sem teste automatizado · ❌ 
 | A1 | 2026-12-04 | Explorer | Mover com "sobrescrever" apaga o destino (pasta inteira) antes de mover | `remove_dir_all` antes do `rename` | — | ❌ Fase 1 |
 | A2 | 2026-12-04 | Explorer | Mover entre drives perde symlinks | `copy_recursive` pula symlinks, depois `remove_dir_all(src)` | — | ❌ Fase 1 |
 | A3 | 2026-12-04 | Explorer | Copiar com "sobrescrever" pode deixar arquivo truncado | `std::fs::copy` direto sobre o destino | — | ❌ Fase 1 |
+| A8 | 2026-12-04 | Converter | Preset "ogg" usa `libvorbis`, ausente no ffmpeg do Homebrew (e outros builds): converter para OGG falha | Preset fixo sem fallback para o encoder `vorbis` nativo | — | ❌ Fase 2 |
 | A4 | 2026-12-04 | Explorer | Comparações de caminho ignoram disco sem distinção de maiúsculas | `dst == src` exato | — | ❌ Fase 1 |
 
 Ao mover um item ⚠️ para ✅, preencha a coluna **Teste**.

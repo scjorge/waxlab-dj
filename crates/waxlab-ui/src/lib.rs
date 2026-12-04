@@ -46,26 +46,30 @@ pub struct StartContext {
     pub browser: bool,
 }
 
+/// HTTP + websocket routes of the app (also used by the protocol tests)
+pub fn build_router(context: StartContext) -> Router {
+    Router::new()
+        .route("/thumb", get(get_thumb))
+        .route("/audio", get(get_audio))
+        .route("/audio_stretch", get(get_audio_stretch))
+        .route("/audio_info", get(streaming::get_audio_info))
+        .route("/audio_file", get(streaming::get_audio_file))
+        .route("/waveform", get(streaming::get_waveform))
+        .route("/peaks", get(streaming::get_peaks))
+        .route("/spectrogram", get(get_spectrogram))
+        .route("/ws", get(get_ws))
+        .route("/spotify", get(get_spotify_callback))
+        .route("/oauth/{platform}", get(get_oauth_callback))
+        .route("/{*path}", get(get_static_file))
+        .route("/", get(get_static_file))
+        .with_state(context)
+}
+
 fn start_async_runtime(context: StartContext) -> Result<(), Error> {
     waxlab_stream::ytdlp::update_in_background();
     let expose = context.expose;
     Builder::new_multi_thread().enable_all().build()?.block_on(async move {
-        // Register routes
-        let app = Router::new()
-            .route("/thumb", get(get_thumb))
-            .route("/audio", get(get_audio))
-            .route("/audio_stretch", get(get_audio_stretch))
-            .route("/audio_info", get(streaming::get_audio_info))
-            .route("/audio_file", get(streaming::get_audio_file))
-            .route("/waveform", get(streaming::get_waveform))
-            .route("/peaks", get(streaming::get_peaks))
-            .route("/spectrogram", get(get_spectrogram))
-            .route("/ws", get(get_ws))
-            .route("/spotify", get(get_spotify_callback))
-            .route("/oauth/{platform}", get(get_oauth_callback))
-            .route("/{*path}", get(get_static_file))
-            .route("/", get(get_static_file))
-            .with_state(context);
+        let app = build_router(context);
 
         // Start http server
         let host = match expose {

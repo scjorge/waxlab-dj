@@ -26,6 +26,8 @@ ffmpeg — com cancelamento, processo oculto, saída temporária segura e erros 
       `flac`, `wav`, `aiff`, `m4a_256`, `ogg`, `opus`, e "mesmo formato da origem". Substitui
       `format_ffmpeg_args` (`waxlab-ui/src/lib.rs`) e as duas tabelas de `socket.rs`
       (ConvertAudio e Edit). Teste: todo preset gera arquivo decodificável.
+      **Presets precisam de fallback por encoder disponível** (`ffmpeg -encoders`): ex. `ogg` usa
+      `libvorbis` e cai para `vorbis -strict -2` (A8: o ffmpeg do Homebrew não tem `libvorbis`).
 - [ ] **2.4 `Transcoder` / `FfmpegTranscoder`**:
   - `transcode(job, cancel, progress)`: saída em temp do `waxlab-fs`, mata o processo no
     cancelamento (inclusive no `Drop`), lê progresso (`-progress pipe:1`), erro com as últimas

@@ -6415,6 +6415,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "waxlab-test-support"
+version = "0.0.0"
+dependencies = [
+ "tempfile",
+ "waxlab-shared",
+]
+
+[[package]]
 name = "waxlab-transfer"
 version = "0.1.0"
 dependencies = [
@@ -6463,6 +6471,7 @@ dependencies = [
  "sysinfo",
  "tinyfiledialogs",
  "tokio",
+ "tokio-tungstenite",
  "trash",
  "urlencoding",
  "uuid",
@@ -6477,6 +6486,7 @@ dependencies = [
  "waxlab-stream",
  "waxlab-tag",
  "waxlab-tagger",
+ "waxlab-test-support",
  "waxlab-transfer",
  "webbrowser",
 ]

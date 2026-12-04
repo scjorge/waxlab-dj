@@ -14,7 +14,8 @@ members = [
     "crates/waxlab-platforms",
     "crates/waxlab-loudness",
     "crates/waxlab-stream",
-    "crates/waxlab-transfer"
+    "crates/waxlab-transfer",
+    "crates/waxlab-test-support"
 ]
 
 # Workaround for MacOS
