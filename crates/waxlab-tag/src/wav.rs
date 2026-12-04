@@ -133,7 +133,8 @@ pub(crate) fn write_wav(path: impl AsRef<Path>, tag: Tag, version: Version) -> R
     }
     let list_chunk = ChunkContents::Children(LIST_ID.clone(), INFO_ID.clone(), list_data);
 
-    // Write to file
+    // Write to file. fs-exempt: `path` is the temporary handed out by `safe_rewrite`
+    #[allow(clippy::disallowed_methods)]
     let mut file = BufWriter::new(File::create(path)?);
     riff_chunk.write(&mut file)?;
     list_chunk.write(&mut file)?;

@@ -132,92 +132,15 @@ impl Tag {
     }
 }
 
-#[cfg(feature = "tag")]
-static SAFE_REWRITE_SEQ: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
-
-/// Crash/power-loss safe in-place rewrite of an audio file.
-///
-/// The original file is cloned (APFS/btrfs clone = instant, otherwise a real copy) to a hidden
-/// temp file in the same directory, `write` modifies that copy, the copy is flushed to stable
-/// storage and then atomically renamed over the original. At any instant the path holds either
-/// the complete old file or the complete new file, never a half-written one.
+/// Crash/power-loss safe in-place rewrite of an audio file: `write` edits a hidden clone that
+/// is then flushed and renamed over the original, so the path always holds the complete old or
+/// the complete new file. Implemented by `waxlab_fs::rewrite_in_place` (refactor 1.6 / 1.14).
 #[cfg(feature = "tag")]
 pub fn safe_rewrite<F>(path: &Path, write: F) -> Result<(), Error>
 where
     F: FnOnce(&Path) -> Result<(), Error>,
 {
-    // Operate on the real file so symlinks stay symlinks
-    let target = std::fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf());
-    let meta = std::fs::metadata(&target)?;
-
-    // Hard-linked files can't be replaced by rename without splitting the link: keep old behavior
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::MetadataExt;
-        if meta.nlink() > 1 {
-            return write(&target);
-        }
-    }
-    let _ = &meta;
-
-    let stem = target
-        .file_stem()
-        .map(|s| s.to_string_lossy().to_string())
-        .unwrap_or_default();
-    let ext = target
-        .extension()
-        .map(|s| s.to_string_lossy().to_string())
-        .unwrap_or_default();
-    let seq = SAFE_REWRITE_SEQ.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-    // Keep the real extension: format detection in several writers relies on it
-    let tmp = target.with_file_name(format!(".{stem}.wltmp{}-{seq}.{ext}", std::process::id()));
-
-    let result = (|| -> Result<(), Error> {
-        copy_for_rewrite(&target, &tmp)?;
-        write(&tmp)?;
-        waxlab_shared::sys::sync_file(&tmp)?;
-        std::fs::rename(&tmp, &target)?;
-        Ok(())
-    })();
-    if let Err(e) = result {
-        let _ = std::fs::remove_file(&tmp);
-        return Err(e);
-    }
-    // Persist the rename itself
-    if let Some(dir) = target.parent() {
-        waxlab_shared::sys::sync_dir(dir);
-    }
-    Ok(())
-}
-
-/// Clone/copy `src` to `tmp` keeping metadata when possible. Full copies also carry extended
-/// attributes, and on exFAT/FAT drives those live in `._name` AppleDouble files that are often
-/// broken (copied from Windows, half-deleted...). A broken one makes the whole copy fail with
-/// "Attribute not found", so fall back to copying just the bytes + permissions: the audio and
-/// its tags are what matter, a broken Finder attribute blob is not worth refusing the save.
-#[cfg(feature = "tag")]
-fn copy_for_rewrite(src: &Path, tmp: &Path) -> std::io::Result<()> {
-    match std::fs::copy(src, tmp) {
-        Ok(_) => Ok(()),
-        Err(e) => {
-            warn!("Full copy of {src:?} failed ({e}), retrying without extended attributes");
-            let _ = std::fs::remove_file(tmp);
-            #[cfg(target_os = "macos")]
-            {
-                // AppleDouble companion of the temp file, if the failed copy left one
-                if let (Some(dir), Some(name)) = (tmp.parent(), tmp.file_name()) {
-                    let _ = std::fs::remove_file(dir.join(format!("._{}", name.to_string_lossy())));
-                }
-            }
-            let mut input = std::fs::File::open(src)?;
-            let mut output = std::fs::OpenOptions::new().write(true).create_new(true).open(tmp)?;
-            std::io::copy(&mut input, &mut output)?;
-            if let Ok(meta) = std::fs::metadata(src) {
-                let _ = std::fs::set_permissions(tmp, meta.permissions());
-            }
-            Ok(())
-        }
-    }
+    waxlab_fs::rewrite_in_place(waxlab_fs::real(), path, write)
 }
 
 /// Stop switch for a long running job. Every run gets its own [`StopToken`] from [`StopSignal::begin`],
@@ -274,11 +197,12 @@ impl StopToken {
 /// the temp is renamed over it (tag writes, loudness, repair remux, converter output).
 /// Safe to ignore in scanners and to delete once stale.
 pub fn is_safe_rewrite_temp(name: &str) -> bool {
-    name.starts_with('.')
-        && (name.contains(".wltmp")
-            || name.contains(".wlconv.")
-            || name.contains(".waxlab_repair.")
-            || name.ends_with(".onetagger-tmp"))
+    waxlab_fs::is_temp_name(name)
+        || name.starts_with('.')
+            && (name.contains(".wltmp")
+                || name.contains(".wlconv.")
+                || name.contains(".waxlab_repair.")
+                || name.ends_with(".onetagger-tmp"))
 }
 
 #[cfg(feature = "tag")]

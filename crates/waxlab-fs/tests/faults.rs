@@ -269,3 +269,24 @@ fn rename_case_only_crash_leaves_a_recoverable_temporary() {
         "the file exists under its name or its temporary"
     );
 }
+
+#[test]
+fn rewrite_in_place_is_all_or_nothing() {
+    sweep(
+        "rewrite_in_place",
+        |d| {
+            write(&d.join("song.mp3"), "audio old tags");
+        },
+        |fs, d| {
+            waxlab_fs::rewrite_in_place::<waxlab_fs::FsError>(fs, &d.join("song.mp3"), |tmp| {
+                std::fs::write(tmp, "audio new tags").unwrap();
+                Ok(())
+            })
+        },
+        |_, after, _| {
+            let v = get(after, "song.mp3");
+            assert!(v == Some("audio old tags") || v == Some("audio new tags"), "got {v:?}");
+        },
+        false,
+    );
+}

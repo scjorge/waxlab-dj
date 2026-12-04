@@ -342,3 +342,58 @@ fn property_copy_then_move_preserves_random_trees() {
         assert!(!d.path().join("copy").exists());
     }
 }
+
+// ---------- rewrite_in_place ----------
+
+#[test]
+fn rewrite_in_place_edits_through_a_temp_with_the_same_extension() {
+    let d = tmp();
+    let f = write(&d.path().join("Track 01.flac"), "audio+old tags");
+    let mut seen = None;
+    waxlab_fs::rewrite_in_place::<FsError>(&RealFs, &f, |tmp| {
+        seen = Some(tmp.to_path_buf());
+        assert_eq!(
+            tmp.extension().unwrap(),
+            "flac",
+            "writers detect the format by extension"
+        );
+        assert!(waxlab_fs::is_temp_name(&tmp.file_name().unwrap().to_string_lossy()));
+        fs::write(tmp, "audio+new tags").unwrap();
+        Ok(())
+    })
+    .unwrap();
+    assert_eq!(read(&f), "audio+new tags");
+    assert!(!seen.unwrap().exists());
+    assert!(snapshot(d.path()).1.is_empty());
+}
+
+#[test]
+fn rewrite_in_place_error_leaves_the_original_untouched() {
+    let d = tmp();
+    let f = write(&d.path().join("a.mp3"), "original");
+    let r = waxlab_fs::rewrite_in_place(&RealFs, &f, |tmp| {
+        fs::write(tmp, "half written").unwrap();
+        Err(FsError::Invalid("writer failed".into()))
+    });
+    assert!(r.is_err());
+    assert_eq!(read(&f), "original");
+    assert!(snapshot(d.path()).1.is_empty(), "temporary removed");
+}
+
+#[cfg(unix)]
+#[test]
+fn rewrite_in_place_keeps_symlinks_as_links() {
+    let d = tmp();
+    let real = write(&d.path().join("real/a.mp3"), "old");
+    std::os::unix::fs::symlink(&real, d.path().join("link.mp3")).unwrap();
+    waxlab_fs::rewrite_in_place::<FsError>(&RealFs, &d.path().join("link.mp3"), |tmp| {
+        fs::write(tmp, "new").unwrap();
+        Ok(())
+    })
+    .unwrap();
+    assert!(fs::symlink_metadata(d.path().join("link.mp3"))
+        .unwrap()
+        .file_type()
+        .is_symlink());
+    assert_eq!(read(&real), "new");
+}

@@ -128,42 +128,33 @@ fn strict_lofty_probe(path: &Path) -> Result<(), String> {
 }
 
 fn remux_with_ffmpeg(path: &Path, ffmpeg: &Path) -> Result<(), String> {
-    let parent = path.parent().ok_or_else(|| "Missing parent dir".to_string())?;
-    let ext = path.extension().and_then(|e| e.to_str()).unwrap_or("mp3");
-    let stem = path.file_stem().and_then(|s| s.to_str()).unwrap_or("track");
-    let tmp_name = format!(".{stem}.waxlab_repair.{ext}");
-    let tmp_path = parent.join(tmp_name);
-
-    let mut cmd = waxlab_shared::sys::command(ffmpeg);
-    cmd.args(["-y", "-v", "error", "-i"])
-        .arg(path)
-        .args(["-c", "copy", "-map_metadata", "0"]);
-    if ext.eq_ignore_ascii_case("mp3") {
-        cmd.args(["-id3v2_version", "4"]);
-    }
-    cmd.arg(&tmp_path);
-
-    let output = cmd.output().map_err(|e| format!("ffmpeg spawn failed: {e}"))?;
-    if !output.status.success() {
-        let _ = std::fs::remove_file(&tmp_path);
-        let err = String::from_utf8_lossy(&output.stderr).trim().to_string();
-        return Err(if err.is_empty() {
-            "ffmpeg failed".to_string()
-        } else {
-            err
-        });
-    }
-    let meta = std::fs::metadata(&tmp_path).map_err(|e| format!("ffmpeg output missing: {e}"))?;
-    if meta.len() < 128 {
-        let _ = std::fs::remove_file(&tmp_path);
-        return Err("ffmpeg output unexpectedly small".to_string());
-    }
-    let _ = waxlab_shared::sys::sync_file(&tmp_path);
-    std::fs::rename(&tmp_path, path).map_err(|e| {
-        let _ = std::fs::remove_file(&tmp_path);
-        format!("replace failed: {e}")
-    })?;
-    Ok(())
+    let ext = path.extension().and_then(|e| e.to_str()).unwrap_or("mp3").to_string();
+    // ffmpeg writes a new file next to the original; waxlab-fs flushes and swaps it in atomically
+    waxlab_fs::write_via_temp(waxlab_fs::real(), path, |tmp| -> Result<(), anyhow::Error> {
+        let mut cmd = waxlab_shared::sys::command(ffmpeg);
+        cmd.args(["-y", "-v", "error", "-i"])
+            .arg(path)
+            .args(["-c", "copy", "-map_metadata", "0"]);
+        if ext.eq_ignore_ascii_case("mp3") {
+            cmd.args(["-id3v2_version", "4"]);
+        }
+        cmd.arg(tmp);
+        let output = cmd.output().map_err(|e| anyhow::anyhow!("ffmpeg spawn failed: {e}"))?;
+        if !output.status.success() {
+            let err = String::from_utf8_lossy(&output.stderr).trim().to_string();
+            anyhow::bail!(if err.is_empty() {
+                "ffmpeg failed".to_string()
+            } else {
+                err
+            });
+        }
+        let len = std::fs::metadata(tmp).map(|m| m.len()).unwrap_or(0);
+        if len < 128 {
+            anyhow::bail!("ffmpeg output unexpectedly small");
+        }
+        Ok(())
+    })
+    .map_err(|e| e.to_string())
 }
 
 pub fn probe_and_repair_file(path: &Path, fix: bool, ffmpeg_path: Option<&Path>) -> RepairFileResult {

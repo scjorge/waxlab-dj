@@ -144,6 +144,9 @@ impl<F: FileSystem> FileSystem for FaultFs<F> {
     fn read_link(&self, p: &Path) -> FsResult<PathBuf> {
         self.inner.read_link(p)
     }
+    fn canonicalize(&self, p: &Path) -> FsResult<PathBuf> {
+        self.inner.canonicalize(p)
+    }
     fn same_file(&self, a: &Path, b: &Path) -> bool {
         self.inner.same_file(a, b)
     }

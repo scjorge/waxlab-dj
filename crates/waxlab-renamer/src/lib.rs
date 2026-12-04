@@ -8,6 +8,7 @@ extern crate lazy_static;
 use anyhow::Error;
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
+use waxlab_fs::{Conflict, FileSystem};
 use waxlab_tagger::AudioFileInfo;
 
 pub mod ac;
@@ -159,71 +160,36 @@ impl Renamer {
                 to.file_name().unwrap_or_default()
             ));
         }
+        let fs = waxlab_fs::real();
+        let exists = to.symlink_metadata().is_ok();
         // Only the letter case changes ("song.mp3" -> "Song.mp3"): on case-insensitive disks
-        // (Windows, macOS) `to` "exists" because it IS the source. Plain rename does it.
-        if to.exists() && waxlab_shared::sys::same_file(from, to) {
-            // Two steps through a temp name: some filesystems (exFAT, SMB shares, Wine) treat
-            // a direct case-only rename as a no-op
-            let dir = to.parent().ok_or_else(|| anyhow!("Invalid destination"))?;
-            let tmp = dir.join(format!(
-                ".wl-case-{}-{}",
-                std::process::id(),
-                to.file_name().unwrap_or_default().to_string_lossy()
-            ));
-            std::fs::rename(from, &tmp)?;
-            if let Err(e) = std::fs::rename(&tmp, to) {
-                let _ = std::fs::rename(&tmp, from);
-                return Err(e.into());
+        // `to` "exists" because it IS the source. waxlab-fs does the case-only rename (or nothing
+        // when only a folder spelling differs) and never treats it as an overwrite.
+        if exists && fs.same_file(from, to) {
+            let t = waxlab_fs::move_(fs, from, to, Conflict::Replace)?;
+            if !t.is_noop() {
+                info!("Renamed (case): {to:?}");
             }
-            info!("Renamed (case): {to:?}");
-            return Ok(true);
+            return Ok(!t.is_noop());
         }
         // Don't overwrite
-        if !config.overwrite && to.exists() {
+        if !config.overwrite && exists {
             info!("File exists, skipping: {to:?}");
             return Ok(false);
         }
         if let Some(parent) = to.parent() {
-            std::fs::create_dir_all(parent)?;
+            waxlab_fs::create_dir_all(fs, parent)?;
         }
+        // Copy: verified temp + flush + atomic rename. Move: rename on the same drive; across
+        // drives copy → verify → flush → remove the source last (refactor 1.15)
         if config.copy {
-            Self::copy_atomic(from, to)?;
+            waxlab_fs::copy(fs, from, to, Conflict::Replace)?;
             info!("Copied: {to:?}");
-            return Ok(true);
+        } else {
+            waxlab_fs::move_(fs, from, to, Conflict::Replace)?;
+            info!("Moved: {to:?}");
         }
-        if std::fs::rename(from, to).is_ok() {
-            info!("Renamed: {to:?}");
-            return Ok(true);
-        }
-        // Different filesystem: copy (atomically) then delete the source
-        info!("Renaming failed, might be different FS, trying to copy.");
-        Self::copy_atomic(from, to)?;
-        if let Err(e) = std::fs::remove_file(from) {
-            warn!("Failed deleting {from:?}: {e}");
-        }
-        info!("Moved: {to:?}");
         Ok(true)
-    }
-
-    /// Copy into a hidden temp next to the destination, fsync, then rename into place:
-    /// a crash/power loss never leaves a half copied file under the real name
-    /// (the temp matches `waxlab_tag::is_safe_rewrite_temp`, so the library scan reclaims it).
-    fn copy_atomic(from: &Path, to: &Path) -> Result<(), Error> {
-        let dir = to.parent().ok_or_else(|| anyhow!("Invalid destination"))?;
-        let stem = to.file_stem().unwrap_or_default().to_string_lossy();
-        let ext = to.extension().unwrap_or_default().to_string_lossy();
-        let tmp = dir.join(format!(".{stem}.wltmp-mv{}.{ext}", std::process::id()));
-        let res = (|| -> Result<(), Error> {
-            std::fs::copy(from, &tmp)?;
-            waxlab_shared::sys::sync_file(&tmp)?;
-            std::fs::rename(&tmp, to)?;
-            waxlab_shared::sys::sync_dir(dir);
-            Ok(())
-        })();
-        if res.is_err() {
-            let _ = std::fs::remove_file(&tmp);
-        }
-        res
     }
 
     /// Generate html from the syntax highlighting

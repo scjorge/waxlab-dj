@@ -5,6 +5,7 @@ edition = "2021"
 
 [dependencies]
 waxlab-shared = { path = "../waxlab-shared" }
+waxlab-fs = { path = "../waxlab-fs" }
 log = "0.4"
 anyhow = "1.0"
 walkdir = "2.5"

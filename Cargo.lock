@@ -6282,6 +6282,7 @@ dependencies = [
  "log",
  "serde",
  "walkdir",
+ "waxlab-fs",
  "waxlab-player",
  "waxlab-shared",
  "waxlab-tag",
@@ -6348,6 +6349,7 @@ dependencies = [
  "regex",
  "serde",
  "titlecase",
+ "waxlab-fs",
  "waxlab-shared",
  "waxlab-tag",
  "waxlab-tagger",
@@ -6407,6 +6409,7 @@ dependencies = [
  "once_cell",
  "riff",
  "serde",
+ "waxlab-fs",
  "waxlab-shared",
 ]
 

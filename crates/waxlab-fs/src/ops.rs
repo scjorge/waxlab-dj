@@ -220,6 +220,104 @@ fn copy_symlink(fs: &dyn FileSystem, from: &Path, to: &Path) -> FsResult<()> {
     Ok(())
 }
 
+/// Crash-safe in-place rewrite of a user file (tag writes, loudness gain, repair remux).
+///
+/// The file is cloned (APFS/btrfs: instant; otherwise a real copy) to a hidden temporary in the
+/// same folder that **keeps the extension** (format detection in writers relies on it), `edit`
+/// changes the temporary, which is flushed and renamed over the original. At any instant the path
+/// holds the complete old file or the complete new one.
+///
+/// - a symlink is resolved first: the real file is rewritten, the link stays a link;
+/// - a hard-linked file (Unix, more than one link) is edited in place, since replacing it by
+///   rename would split the link (documented trade-off, unchanged from `safe_rewrite`).
+pub fn rewrite_in_place<E: From<FsError>>(
+    fs: &dyn FileSystem,
+    path: &Path,
+    edit: impl FnOnce(&Path) -> Result<(), E>,
+) -> Result<(), E> {
+    let target = fs.canonicalize(path).unwrap_or_else(|_| path.to_path_buf());
+    let meta = fs.metadata(&target)?;
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::MetadataExt;
+        if meta.nlink() > 1 {
+            return edit(&target);
+        }
+    }
+    let _ = &meta;
+    let tmp = temp_path_keeping_ext(&target)?;
+    let result = (|| -> Result<(), E> {
+        fs.copy_file_new(&target, &tmp)?;
+        edit(&tmp)?;
+        fs.sync_file(&tmp)?;
+        fs.rename(&tmp, &target)?;
+        Ok(())
+    })();
+    if result.is_err() {
+        remove_temp(fs, &tmp);
+        return result;
+    }
+    let _ = fs.sync_dir(parent_of(&target)?);
+    Ok(())
+}
+
+/// Produce a brand-new file for `target` (ffmpeg output, converted audio, rendered stems):
+/// `produce` writes the hidden temporary (same extension as `target`), which must end up
+/// non-empty; it is then flushed and renamed over `target` (created or replaced atomically).
+/// On any error the temporary is removed and `target` is untouched.
+pub fn write_via_temp<E: From<FsError>>(
+    fs: &dyn FileSystem,
+    target: &Path,
+    produce: impl FnOnce(&Path) -> Result<(), E>,
+) -> Result<(), E> {
+    let tmp = temp_path_keeping_ext(target)?;
+    let result = (|| -> Result<(), E> {
+        produce(&tmp)?;
+        let len = fs.metadata(&tmp)?.len();
+        if len == 0 {
+            return Err(FsError::Io {
+                path: target.to_path_buf(),
+                source: std::io::Error::other("produced file is empty"),
+            }
+            .into());
+        }
+        fs.sync_file(&tmp)?;
+        fs.rename(&tmp, target)?;
+        Ok(())
+    })();
+    if result.is_err() {
+        remove_temp(fs, &tmp);
+        return result;
+    }
+    let _ = fs.sync_dir(parent_of(target)?);
+    Ok(())
+}
+
+/// Like `temp_path_for` but ending with the target's extension: `.<stem>.wltmp-<pid>-<n>.<ext>`
+pub fn temp_path_keeping_ext(target: &Path) -> FsResult<PathBuf> {
+    let plain = temp_path_for(target)?;
+    match target.extension() {
+        Some(ext) => {
+            let stem = target
+                .file_stem()
+                .map(|s| s.to_string_lossy().to_string())
+                .unwrap_or_default();
+            let tag = plain.file_name().unwrap().to_string_lossy().to_string();
+            let suffix = &tag[tag.find(TEMP_MARKER).unwrap_or(0)..];
+            let mut short = stem.as_str();
+            while short.len() > 170 {
+                let mut cut = short.len() - 1;
+                while !short.is_char_boundary(cut) {
+                    cut -= 1;
+                }
+                short = &short[..cut];
+            }
+            Ok(plain.with_file_name(format!(".{short}{suffix}.{}", ext.to_string_lossy())))
+        }
+        None => Ok(plain),
+    }
+}
+
 // ---------------------------------------------------------------------------------------------
 // Copy
 // ---------------------------------------------------------------------------------------------

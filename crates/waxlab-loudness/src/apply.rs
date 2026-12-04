@@ -6,9 +6,7 @@
 //! - Opus: adjusts the header output gain, audio packets are untouched
 
 use anyhow::Error;
-use std::fs::File;
-use std::io::Write;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 /// Gain of one MP3 `global_gain` step: 20 * log10(2^(1/4))
 pub const MP3_STEP_DB: f64 = 1.5051499783199058;
@@ -74,22 +72,11 @@ fn extension(path: &Path) -> String {
         .unwrap_or_default()
 }
 
-/// Write into temp file next to the original, then rename, so the original is never half written
+/// Replace the file's content atomically (waxlab-fs: hidden temp, flush, rename). A symlink is
+/// resolved first so the link stays a link and the real file gets the new content.
 fn write_atomic(path: &Path, data: &[u8]) -> Result<(), Error> {
-    let mut tmp = PathBuf::from(path);
-    tmp.set_file_name(format!(
-        ".{}.onetagger-tmp",
-        path.file_name().unwrap_or_default().to_string_lossy()
-    ));
-    {
-        let mut file = File::create(&tmp)?;
-        file.write_all(data)?;
-        file.sync_all()?;
-    }
-    if let Err(e) = std::fs::rename(&tmp, path) {
-        std::fs::remove_file(&tmp).ok();
-        return Err(e.into());
-    }
+    let target = std::fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf());
+    waxlab_fs::write_atomic(waxlab_fs::real(), &target, data)?;
     Ok(())
 }
 
@@ -671,7 +658,7 @@ mod tests {
     use flacenc::component::BitRepr;
     use flacenc::error::Verify;
 
-    fn temp(name: &str) -> PathBuf {
+    fn temp(name: &str) -> std::path::PathBuf {
         let dir = std::env::temp_dir().join("onetagger-apply-tests");
         std::fs::create_dir_all(&dir).unwrap();
         dir.join(name)

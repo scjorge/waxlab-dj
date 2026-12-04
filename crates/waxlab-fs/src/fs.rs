@@ -17,6 +17,8 @@ pub trait FileSystem: Send + Sync {
     /// Children of a directory (full paths, unsorted)
     fn read_dir(&self, p: &Path) -> FsResult<Vec<PathBuf>>;
     fn read_link(&self, p: &Path) -> FsResult<PathBuf>;
+    /// Absolute path with symlinks resolved
+    fn canonicalize(&self, p: &Path) -> FsResult<PathBuf>;
     /// Both paths name the same existing file (inode / Windows file index)
     fn same_file(&self, a: &Path, b: &Path) -> bool;
 
@@ -46,6 +48,17 @@ pub trait FileSystem: Send + Sync {
 #[derive(Debug, Default, Clone, Copy)]
 pub struct RealFs;
 
+/// Copy only the content and the permissions into the new file `to`
+fn copy_bytes_only(from: &Path, to: &Path) -> std::io::Result<u64> {
+    let mut input = std::fs::File::open(from)?;
+    let mut output = std::fs::OpenOptions::new().write(true).create_new(true).open(to)?;
+    let n = std::io::copy(&mut input, &mut output)?;
+    if let Ok(meta) = std::fs::metadata(from) {
+        let _ = std::fs::set_permissions(to, meta.permissions());
+    }
+    Ok(n)
+}
+
 fn io_at<T>(r: std::io::Result<T>, p: &Path) -> FsResult<T> {
     r.map_err(|e| FsError::from_io(e, p))
 }
@@ -71,6 +84,10 @@ impl FileSystem for RealFs {
         io_at(std::fs::read_link(p), p)
     }
 
+    fn canonicalize(&self, p: &Path) -> FsResult<PathBuf> {
+        io_at(std::fs::canonicalize(p), p)
+    }
+
     fn same_file(&self, a: &Path, b: &Path) -> bool {
         crate::sys::same_file(a, b)
     }
@@ -83,14 +100,23 @@ impl FileSystem for RealFs {
         if std::fs::symlink_metadata(to).is_ok() {
             return Err(FsError::AlreadyExists(to.to_path_buf()));
         }
-        let n = std::fs::copy(from, to).map_err(|e| {
-            let at = if e.kind() == std::io::ErrorKind::NotFound {
-                from
-            } else {
-                to
-            };
-            FsError::from_io(e, at)
-        })?;
+        let n = match std::fs::copy(from, to) {
+            Ok(n) => n,
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Err(FsError::from_io(e, from)),
+            // A full copy also carries extended attributes, and on exFAT/FAT drives those live in
+            // `._name` AppleDouble files that are often broken (copied from Windows,
+            // half-deleted...): the copy then fails with "Attribute not found". The audio is
+            // what matters: retry with just the bytes and permissions.
+            Err(e) => {
+                log::warn!("full copy of {from:?} failed ({e}), retrying without extended attributes");
+                let _ = std::fs::remove_file(to);
+                #[cfg(target_os = "macos")]
+                if let (Some(dir), Some(name)) = (to.parent(), to.file_name()) {
+                    let _ = std::fs::remove_file(dir.join(format!("._{}", name.to_string_lossy())));
+                }
+                io_at(copy_bytes_only(from, to), to)?
+            }
+        };
         // Keep the modification time: DJ software and file managers sort by it
         if let Ok(mtime) = std::fs::metadata(from).and_then(|m| m.modified()) {
             if let Ok(f) = std::fs::OpenOptions::new().write(true).open(to) {

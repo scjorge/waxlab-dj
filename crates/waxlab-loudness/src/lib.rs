@@ -690,19 +690,11 @@ impl Loudness {
             .unwrap_or(Path::new(path.file_name().unwrap_or_default()));
         let target = root.join(BACKUP_FOLDER).join(relative);
         if !target.exists() {
-            let dir = target.parent().unwrap_or(root);
-            std::fs::create_dir_all(dir)?;
-            // Copy to a temp and rename: a crash mid-copy must never leave a truncated file that
-            // a later run would take as a valid backup
-            let name = target.file_name().and_then(|n| n.to_str()).unwrap_or("backup");
-            let tmp = dir.join(format!(".{name}.wltmp-bak{}", std::process::id()));
-            let res = std::fs::copy(path, &tmp)
-                .and_then(|_| waxlab_shared::sys::sync_file(&tmp))
-                .and_then(|_| std::fs::rename(&tmp, &target));
-            if let Err(e) = res {
-                let _ = std::fs::remove_file(&tmp);
-                return Err(e.into());
-            }
+            let fs = waxlab_fs::real();
+            waxlab_fs::create_dir_all(fs, target.parent().unwrap_or(root))?;
+            // Verified temp + flush + rename (waxlab-fs): a crash mid-copy never leaves a truncated
+            // file that a later run would take as a valid backup
+            waxlab_fs::copy(fs, path, &target, waxlab_fs::Conflict::Skip)?;
         }
         Ok(())
     }
