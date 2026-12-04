@@ -282,37 +282,6 @@ pub(crate) struct ConverterConfig {
     pub original_action: String,
 }
 
-fn format_ffmpeg_args(format: &str) -> Result<(&'static str, Vec<&'static str>), Error> {
-    match format {
-        "mp3_320" => Ok((
-            "mp3",
-            vec!["-vn", "-c:a", "libmp3lame", "-b:a", "320k", "-id3v2_version", "3"],
-        )),
-        "mp3_256" => Ok((
-            "mp3",
-            vec!["-vn", "-c:a", "libmp3lame", "-b:a", "256k", "-id3v2_version", "3"],
-        )),
-        "mp3_192" => Ok((
-            "mp3",
-            vec!["-vn", "-c:a", "libmp3lame", "-b:a", "192k", "-id3v2_version", "3"],
-        )),
-        "mp3_v0" => Ok((
-            "mp3",
-            vec!["-vn", "-c:a", "libmp3lame", "-q:a", "0", "-id3v2_version", "3"],
-        )),
-        "flac" => Ok(("flac", vec!["-vn", "-c:a", "flac"])),
-        "wav" => Ok(("wav", vec!["-vn", "-c:a", "pcm_s16le"])),
-        "wav_24" => Ok(("wav", vec!["-vn", "-c:a", "pcm_s24le"])),
-        "aiff" => Ok(("aiff", vec!["-vn", "-c:a", "pcm_s16be"])),
-        "aiff_24" => Ok(("aiff", vec!["-vn", "-c:a", "pcm_s24be"])),
-        "m4a_256" => Ok(("m4a", vec!["-vn", "-c:a", "aac", "-b:a", "256k"])),
-        "m4a_320" => Ok(("m4a", vec!["-vn", "-c:a", "aac", "-b:a", "320k"])),
-        "ogg" => Ok(("ogg", vec!["-vn", "-c:a", "libvorbis", "-q:a", "8"])),
-        "opus" => Ok(("opus", vec!["-vn", "-c:a", "libopus", "-b:a", "192k"])),
-        other => Err(anyhow!("Unsupported target format: {other}")),
-    }
-}
-
 pub(crate) fn is_hidden_or_system_entry(entry: &walkdir::DirEntry) -> bool {
     if entry.depth() == 0 {
         return false;
@@ -398,7 +367,8 @@ pub(crate) fn convert_audio_with_config(
     stop: Option<&waxlab_tag::StopToken>,
 ) -> Result<(std::path::PathBuf, bool), Error> {
     let ffmpeg = find_ffmpeg().ok_or_else(|| anyhow!("ffmpeg not found"))?;
-    let (ext, args) = format_ffmpeg_args(&config.format)?;
+    let src_ext = path.extension().and_then(|e| e.to_str()).unwrap_or_default();
+    let waxlab_media::presets::Encoding { ext, args, .. } = waxlab_media::presets::resolve(&config.format, src_ext)?;
 
     let same_ext = path
         .extension()
@@ -923,6 +893,27 @@ mod converter_tests {
         // The library scan reclaims stale converter temps only if the name matches
         assert!(waxlab_tag::is_safe_rewrite_temp(".song.wlconv.123-4.mp3"));
         assert!(waxlab_tag::is_safe_rewrite_temp(".song.mp3.wltmp-bak99"));
+    }
+
+    #[test]
+    fn a8_converts_to_ogg_and_opus_on_any_ffmpeg_build() {
+        // A8: the "ogg" preset was fixed to libvorbis, missing from Homebrew's ffmpeg
+        if waxlab_media::ffmpeg_for_test("a8_converts_to_ogg_and_opus_on_any_ffmpeg_build").is_none() {
+            return;
+        }
+        let d = std::env::temp_dir().join(format!("wl_conv_a8_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(&d).unwrap();
+        let wav = sine(&d, "a.wav", 1);
+        for (preset, ext) in [("ogg", "ogg"), ("opus", "opus")] {
+            let (out, skipped) = convert_audio_with_config(&wav, &cfg(preset, false, "keep"), None, None)
+                .unwrap_or_else(|e| panic!("{preset}: {e}"));
+            assert!(!skipped);
+            assert_eq!(out, d.join(format!("a.{ext}")));
+            assert!(std::fs::metadata(&out).unwrap().len() > 0);
+        }
+        assert_eq!(hidden(&d), 0);
+        let _ = std::fs::remove_dir_all(&d);
     }
 
     #[test]

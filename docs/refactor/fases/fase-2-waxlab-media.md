@@ -22,7 +22,7 @@ ffmpeg — com cancelamento, processo oculto, saída temporária segura e erros 
   - `SUPPORTED_EXTENSIONS` único — substitui `waxlab-tag::EXTENSIONS`, `waxlab-ui::lib.rs::EXTS`,
     a lista de `similarity/db.rs` e o `native_mime` de `streaming.rs`;
   - decidir e documentar (ADR) a lista final (hoje divergem em `wma`, `alac`, `opus`, `aac`).
-- [ ] **2.3 Presets de codificação** (`presets.rs`): `mp3_320`, `mp3_256`, `mp3_192`, `mp3_v0`,
+- [x] **2.3 Presets de codificação** (`presets.rs`): `mp3_320`, `mp3_256`, `mp3_192`, `mp3_v0`,
       `flac`, `wav`, `aiff`, `m4a_256`, `ogg`, `opus`, e "mesmo formato da origem". Substitui
       `format_ffmpeg_args` (`waxlab-ui/src/lib.rs`) e as duas tabelas de `socket.rs`
       (ConvertAudio e Edit). Teste: todo preset gera arquivo decodificável.
@@ -69,3 +69,17 @@ ffmpeg — com cancelamento, processo oculto, saída temporária segura e erros 
   Saíram `waxlab_tag::EXTENSIONS`, o `EXTS` do Converter, a lista da similaridade e o `match` de
   MIME do streaming. O player passou a usar `native_decode`: aac e wma, que davam erro, agora
   tocam via ffmpeg. `alac` deixou de ser tratado como extensão.
+- 2026-12-04 — **2.3 concluída.** `waxlab_media::presets::PRESETS` substitui `format_ffmpeg_args`
+  e as duas tabelas do `socket.rs` (ConvertAudio e export do Edit). Cada preset lista encoders em
+  ordem de preferência, e vale o primeiro que o ffmpeg instalado tem (`ffmpeg -encoders`, lido
+  uma vez por processo):
+  - `ogg`: `libvorbis`, senão `vorbis -strict -2 -ac 2` (o nativo só aceita estéreo e ignora a
+    qualidade). **Corrige A8**;
+  - `opus`: `libopus`, senão `opus -strict -2 -ar 48000`;
+  - encoder ausente vira `MediaError::EncoderMissing` com a lista tentada.
+  - "Mesmo formato" (`same_as_source`) mantém o formato; o que o app não sabe gravar de volta (aac,
+    wma, spx) vira WAV, sem segunda perda. Antes, no ConvertAudio, opus também virava WAV; agora
+    fica opus.
+  - Testes: `presets_real.rs` codifica com cada preset e com cada encoder de fallback presente,
+    decodifica de volta e confere a duração (±50 ms); `a8_converts_to_ogg_and_opus_on_any_ffmpeg_build`
+    no Converter. Com o ffmpeg do Homebrew (sem `libvorbis`), o preset OGG falhava antes.

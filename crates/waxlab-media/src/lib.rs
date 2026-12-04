@@ -5,7 +5,10 @@
 //! - `presets`: encoding presets, with a fallback when an encoder is missing;
 //! - `transcode`: the `Transcoder` port, `FfmpegTranscoder` and `FakeTranscoder`.
 
+pub mod error;
 pub mod formats;
+pub mod presets;
 pub mod process;
 
+pub use error::{MediaError, MediaResult};
 pub use process::{command, ffmpeg, ffmpeg_for_test, find_bin};

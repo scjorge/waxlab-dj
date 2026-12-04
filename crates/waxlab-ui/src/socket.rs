@@ -1311,35 +1311,10 @@ async fn handle_message(text: &str, websocket: &mut WebSocket, context: &mut Soc
                     .and_then(|e| e.to_str())
                     .unwrap_or("wav")
                     .to_lowercase();
-                let target_fmt = if format == "same" {
-                    match src_ext.as_str() {
-                        "mp3" => "mp3_320",
-                        "flac" => "flac",
-                        "wav" => "wav",
-                        "aiff" | "aif" => "aiff",
-                        "m4a" | "mp4" => "m4a_256",
-                        "ogg" => "ogg",
-                        _ => "wav",
-                    }
-                } else {
-                    format.as_str()
-                };
-                let (ext, codec_args): (&str, Vec<&str>) = match target_fmt {
-                    "mp3_320" => (
-                        "mp3",
-                        vec!["-vn", "-c:a", "libmp3lame", "-b:a", "320k", "-id3v2_version", "3"],
-                    ),
-                    "mp3_v0" => (
-                        "mp3",
-                        vec!["-vn", "-c:a", "libmp3lame", "-q:a", "0", "-id3v2_version", "3"],
-                    ),
-                    "flac" => ("flac", vec!["-vn", "-c:a", "flac"]),
-                    "m4a_256" => ("m4a", vec!["-vn", "-c:a", "aac", "-b:a", "256k"]),
-                    "wav" => ("wav", vec!["-vn", "-c:a", "pcm_s16le"]),
-                    "aiff" => ("aiff", vec!["-vn", "-c:a", "pcm_s16be"]),
-                    "ogg" => ("ogg", vec!["-vn", "-c:a", "libvorbis", "-q:a", "8"]),
-                    other => return Err(anyhow!("Unsupported format: {other}")),
-                };
+                // "same" keeps the source format (waxlab_media::presets::same_as_source)
+                let waxlab_media::presets::Encoding {
+                    ext, args: codec_args, ..
+                } = waxlab_media::presets::resolve(&format, &src_ext)?;
 
                 let parent = path.parent().ok_or_else(|| anyhow!("Invalid file path"))?;
                 let stem = path
@@ -1471,21 +1446,13 @@ async fn handle_message(text: &str, websocket: &mut WebSocket, context: &mut Soc
                 return Ok(());
             }
 
-            let (ext, codec_args): (&str, Vec<&str>) = match format.as_str() {
-                "mp3_320" => (
-                    "mp3",
-                    vec!["-vn", "-c:a", "libmp3lame", "-b:a", "320k", "-id3v2_version", "3"],
-                ),
-                "mp3_v0" => (
-                    "mp3",
-                    vec!["-vn", "-c:a", "libmp3lame", "-q:a", "0", "-id3v2_version", "3"],
-                ),
-                "flac" => ("flac", vec!["-vn", "-c:a", "flac"]),
-                "m4a_256" => ("m4a", vec!["-vn", "-c:a", "aac", "-b:a", "256k"]),
-                "wav" => ("wav", vec!["-vn", "-c:a", "pcm_s16le"]),
-                "aiff" => ("aiff", vec!["-vn", "-c:a", "pcm_s16be"]),
-                _ => ("wav", vec!["-vn", "-c:a", "pcm_s16le"]),
-            };
+            // Unknown ids keep the old behaviour: WAV
+            let preset = waxlab_media::presets::preset(&format)
+                .or_else(|| waxlab_media::presets::preset("wav"))
+                .ok_or_else(|| anyhow!("wav preset missing"))?;
+            let waxlab_media::presets::Encoding {
+                ext, args: codec_args, ..
+            } = preset.resolve()?;
 
             let resolved_dir = output_dir
                 .as_deref()
