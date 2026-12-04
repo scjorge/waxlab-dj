@@ -76,7 +76,7 @@ docker_run() {
         -v onetagger-cargo-git:/usr/local/cargo/git \
         -v waxlab-xwin-cache:/usr/local/xwin-cache \
         -v waxlab-ort-cache:/root/.cache/ort.pyke.io \
-        -e XWIN_ARCH=x86_64 -e WL_PKG_ARGS="$PKG_ARGS" \
+        -e XWIN_ARCH=x86_64 -e WL_PKG_ARGS="$PKG_ARGS" -e WL_HOST_ARCH="$(uname -m)" \
         "$IMAGE" bash -c "$1"
 }
 
@@ -106,11 +106,31 @@ run_windows() {
         apt-get update -qq && apt-get install -y -qq --no-install-recommends wine64 > /dev/null
         export WINEDEBUG=-all WINEPREFIX=/tmp/wineprefix
         cd /tmp
+        /usr/lib/wine/wine64 wineboot > /dev/null 2>&1 || true
+        REL=/src/target/docker-windows/x86_64-pc-windows-msvc/release
+        # Tests that cannot run under Wine on an emulated x86 (Docker on Apple Silicon / Rosetta):
+        # spawning a child process crashes the emulator ("invalid gdt selector"). They run on the
+        # real Windows CI runner.
+        SKIPS=()
+        if [ "${WL_HOST_ARCH:-}" = "arm64" ]; then
+            SKIPS=(--skip test_ipc_worker_end_to_end)
+            echo "NOTE: emulated x86 on arm64: skipping ${SKIPS[*]} (runs on the Windows CI)"
+        fi
         status=0
         while read -r exe; do
             [ -n "$exe" ] || continue
             echo "--- $(basename "$exe")"
-            if ! /usr/lib/wine/wine64 "$exe" --test-threads=1; then status=1; fi
+            # Test executables live in subfolders: put the runtime DLLs (DirectML, onnxruntime)
+            # next to them, as the app bundle does
+            cp -n "$REL"/*.dll "$(dirname "$exe")/" 2> /dev/null || true
+            set +e
+            /usr/lib/wine/wine64 "$exe" --test-threads=1 "${SKIPS[@]}"
+            rc=$?
+            set -e
+            if [ $rc -eq 53 ]; then
+                echo "ERROR: $(basename "$exe") did not start (missing DLL, exit 53)"
+            fi
+            [ $rc -eq 0 ] || status=1
         done < /tmp/test-exes.txt
         exit $status
     '
