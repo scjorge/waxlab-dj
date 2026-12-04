@@ -366,7 +366,6 @@ pub(crate) fn convert_audio_with_config(
     base_dir: Option<&std::path::Path>,
     stop: Option<&waxlab_tag::StopToken>,
 ) -> Result<(std::path::PathBuf, bool), Error> {
-    let ffmpeg = find_ffmpeg().ok_or_else(|| anyhow!("ffmpeg not found"))?;
     let src_ext = path.extension().and_then(|e| e.to_str()).unwrap_or_default();
     let waxlab_media::presets::Encoding { ext, args, .. } = waxlab_media::presets::resolve(&config.format, src_ext)?;
 
@@ -445,60 +444,25 @@ pub(crate) fn convert_audio_with_config(
     // flushed and renamed over the final name once complete. A crash/power loss or Stop
     // mid-conversion leaves the original untouched and never a half-written file under the real
     // name (stale temps are reclaimed by the library scan).
-    waxlab_fs::write_via_temp(fs, &output, |tmp_output| -> Result<(), Error> {
-        let mut cmd = waxlab_media::command(ffmpeg);
-        cmd.arg("-y").arg("-v").arg("error").arg("-nostdin").arg("-i").arg(path);
-        if config.copy_tags {
-            cmd.arg("-map_metadata").arg("0");
-        }
-        for a in args {
-            cmd.arg(a);
-        }
-        if let Some(sr) = config.sample_rate {
-            cmd.arg("-ar").arg(sr.to_string());
-        }
-        if let Some(ch) = config.channels {
-            cmd.arg("-ac").arg(ch.to_string());
-        }
-        cmd.arg(tmp_output);
-
-        // Run ffmpeg as a child so Stop can kill it mid-file instead of waiting for it to finish
-        cmd.stdin(std::process::Stdio::null())
-            .stdout(std::process::Stdio::null())
-            .stderr(std::process::Stdio::piped());
-        let mut child = cmd.spawn()?;
-        let stderr_reader = child.stderr.take().map(|mut err| {
-            std::thread::spawn(move || {
-                let mut buf = String::new();
-                let _ = std::io::Read::read_to_string(&mut err, &mut buf);
-                buf
-            })
-        });
-        let status = loop {
-            if stop.map_or(false, |s| s.is_stopped()) {
-                let _ = child.kill();
-                let _ = child.wait();
-                return Err(anyhow!("Stopped"));
-            }
-            match child.try_wait() {
-                Ok(Some(status)) => break status,
-                Ok(None) => std::thread::sleep(std::time::Duration::from_millis(100)),
-                Err(e) => {
-                    let _ = child.kill();
-                    let _ = child.wait();
-                    return Err(e.into());
-                }
-            }
-        };
-        let stderr = stderr_reader.and_then(|h| h.join().ok()).unwrap_or_default();
-        if !status.success() {
-            let err = stderr.trim().to_string();
-            return Err(anyhow!(if err.is_empty() {
-                "ffmpeg conversion failed".to_string()
-            } else {
-                err
-            }));
-        }
+    let mut job = waxlab_media::FfmpegJob::new().input(path);
+    if config.copy_tags {
+        job = job.args(["-map_metadata", "0"]);
+    }
+    job = job.args(args.iter());
+    if let Some(sr) = config.sample_rate {
+        job = job.arg("-ar").arg(sr.to_string());
+    }
+    if let Some(ch) = config.channels {
+        job = job.arg("-ac").arg(ch.to_string());
+    }
+    // Stop kills ffmpeg mid-file instead of waiting for it to finish
+    let cancel = || stop.is_some_and(|s| s.is_stopped());
+    let ctl = waxlab_media::Control {
+        cancel: Some(&cancel),
+        progress: None,
+    };
+    use waxlab_media::Transcoder;
+    waxlab_media::FfmpegTranscoder::default().transcode_with(&job, &output, &ctl, &|tmp_output| {
         if config.copy_tags {
             if let Err(e) = copy_tags_and_art(path, tmp_output) {
                 warn!("Failed copying tags/artwork during conversion {path:?} -> {output:?}: {e}");

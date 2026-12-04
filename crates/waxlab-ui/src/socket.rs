@@ -1305,7 +1305,6 @@ async fn handle_message(text: &str, websocket: &mut WebSocket, context: &mut Soc
             overwrite,
         } => {
             let result = tokio::task::spawn_blocking(move || -> Result<PathBuf, Error> {
-                let ffmpeg = crate::find_ffmpeg().ok_or_else(|| anyhow!("ffmpeg not found"))?;
                 let src_ext = path
                     .extension()
                     .and_then(|e| e.to_str())
@@ -1357,42 +1356,33 @@ async fn handle_message(text: &str, websocket: &mut WebSocket, context: &mut Soc
                     filters.push("loudnorm=I=-14:TP=-1.0:LRA=11".to_string());
                 }
 
-                waxlab_fs::write_via_temp(waxlab_fs::real(), &final_out, |write_target| -> Result<(), Error> {
-                    let mut cmd = waxlab_media::command(ffmpeg);
-                    cmd.arg("-y")
-                        .arg("-v")
-                        .arg("error")
-                        .arg("-ss")
-                        .arg(format!("{:.4}", start_sec.max(0.0)))
-                        .arg("-to")
-                        .arg(format!("{:.4}", end_sec.max(0.05)))
-                        .arg("-i")
-                        .arg(&path)
-                        .arg("-map_metadata")
-                        .arg("0");
-                    if !filters.is_empty() {
-                        cmd.arg("-af").arg(filters.join(","));
-                    }
-                    for a in codec_args {
-                        cmd.arg(a);
-                    }
-                    cmd.arg(write_target);
-
-                    let out = cmd.output()?;
-                    if !out.status.success() {
-                        let err = String::from_utf8_lossy(&out.stderr).trim().to_string();
-                        return Err(anyhow!(if err.is_empty() {
-                            "ffmpeg export failed".to_string()
-                        } else {
-                            err
-                        }));
-                    }
-
-                    if let Err(e) = crate::copy_tags_and_art(&path, write_target) {
-                        warn!("Failed copying tags/art on edit export: {e}");
-                    }
-                    Ok(())
-                })?;
+                let mut job = waxlab_media::FfmpegJob::new()
+                    .input_with(
+                        [
+                            "-ss".to_string(),
+                            format!("{:.4}", start_sec.max(0.0)),
+                            "-to".to_string(),
+                            format!("{:.4}", end_sec.max(0.05)),
+                        ],
+                        &path,
+                    )
+                    .args(["-map_metadata", "0"]);
+                if !filters.is_empty() {
+                    job = job.arg("-af").arg(filters.join(","));
+                }
+                job = job.args(codec_args.iter());
+                use waxlab_media::Transcoder;
+                waxlab_media::FfmpegTranscoder::default().transcode_with(
+                    &job,
+                    &final_out,
+                    &waxlab_media::Control::default(),
+                    &|write_target| {
+                        if let Err(e) = crate::copy_tags_and_art(&path, write_target) {
+                            warn!("Failed copying tags/art on edit export: {e}");
+                        }
+                        Ok(())
+                    },
+                )?;
                 Ok(final_out)
             })
             .await
@@ -1507,16 +1497,14 @@ async fn handle_message(text: &str, websocket: &mut WebSocket, context: &mut Soc
                 waxlab_fs::unique_dest_path(waxlab_fs::real(), &resolved_dir, &format!("{final_stem}.{ext}"), false);
 
             let result = tokio::task::spawn_blocking(move || -> Result<PathBuf, Error> {
-                let ffmpeg = crate::find_ffmpeg().ok_or_else(|| anyhow!("ffmpeg not found"))?;
-                waxlab_fs::write_via_temp(waxlab_fs::real(), &out_path, |write_target| -> Result<(), Error> {
-                    let mut cmd = waxlab_media::command(ffmpeg);
-                    cmd.arg("-y").arg("-v").arg("error");
+                {
+                    let mut job = waxlab_media::FfmpegJob::new();
 
                     let mut filter_parts = Vec::new();
                     let mut mix_inputs = String::new();
 
                     for (i, c) in clips.iter().enumerate() {
-                        cmd.arg("-i").arg(&c.path);
+                        job = job.input(&c.path);
                         let ratio = c.tempo_ratio.clamp(0.25, 4.0);
                         let dur = ((c.trim_end - c.trim_start) / ratio).max(0.05);
                         let mut chain = format!(
@@ -1618,26 +1606,18 @@ async fn handle_message(text: &str, websocket: &mut WebSocket, context: &mut Soc
                     };
                     filter_parts.push(std::mem::take(&mut mix_chain));
 
-                    cmd.arg("-filter_complex")
+                    job = job
+                        .arg("-filter_complex")
                         .arg(filter_parts.join(";"))
-                        .arg("-map")
-                        .arg("[out]");
-                    for a in codec_args {
-                        cmd.arg(a);
-                    }
-                    cmd.arg(write_target);
-
-                    let out = cmd.output()?;
-                    if !out.status.success() {
-                        let err = String::from_utf8_lossy(&out.stderr).trim().to_string();
-                        return Err(anyhow!(if err.is_empty() {
-                            "ffmpeg mixdown failed".to_string()
-                        } else {
-                            err
-                        }));
-                    }
-                    Ok(())
-                })?;
+                        .args(["-map", "[out]"])
+                        .args(codec_args.iter());
+                    use waxlab_media::Transcoder;
+                    waxlab_media::FfmpegTranscoder::default().transcode(
+                        &job,
+                        &out_path,
+                        &waxlab_media::Control::default(),
+                    )?;
+                }
                 Ok(out_path)
             })
             .await
