@@ -1,6 +1,6 @@
 # Fase 2 — Mídia `waxlab-media`
 
-**Status:** 🔄 · **Tamanho:** M · **Depende de:** Fase 1
+**Status:** ✅ · **Tamanho:** M · **Depende de:** Fase 1
 
 ## Objetivo
 
@@ -35,20 +35,21 @@ ffmpeg — com cancelamento, processo oculto, saída temporária segura e erros 
   - `decode_pcm(path, spec, from_ms)`: stream PCM com `-ss` (usado por player, analyzer, loudness,
     waveform);
   - `probe(path)`: duração/canais/taxa.
-- [ ] **2.5 Migrar chamadores**: converter e ConvertAudio, Edit (export/mixdown), analyzer
+- [x] **2.5 Migrar chamadores**: converter e ConvertAudio, Edit (export/mixdown), analyzer
       (`decode_mono_22k`), loudness (`analyze_with_ffmpeg`), player (`ffmpeg.rs`), repair, stems,
       stream (`download.rs`, `tidal.rs`), espectrograma.
 - [x] **2.6 Transcoder falso** (`FakeTranscoder`) para testes de casos de uso sem ffmpeg.
-- [ ] **2.7 Trava**: `disallowed-methods` para `std::process::Command::new` fora de `waxlab-media`
+- [x] **2.7 Trava**: `disallowed-methods` para `std::process::Command::new` fora de `waxlab-media`
       e dos pontos de SO justificados (abrir pasta, `caffeinate`, `diskutil`, self-update).
 
 ## Critérios de pronto
 
-- [ ] Uma única lista de extensões e uma única tabela de presets no código.
-- [ ] Nenhum `Command::new` para ffmpeg fora de `waxlab-media` (clippy bloqueando).
+- [x] Uma única lista de extensões e uma única tabela de presets no código.
+- [x] Nenhum `Command::new` para ffmpeg fora de `waxlab-media` (clippy bloqueando).
 - [x] Teste: para cada formato suportado, gerar → decodificar → duração correta (±50 ms).
 - [x] Teste: cancelar no meio não deixa processo vivo nem arquivo parcial.
-- [ ] Testes de casos de uso usam `FakeTranscoder` (rodam sem ffmpeg).
+- [ ] Testes de casos de uso usam `FakeTranscoder` (rodam sem ffmpeg). *(O `FakeTranscoder` existe e
+      tem teste; os casos de uso nascem na Fase 3, tarefa "testes com `FaultFs` + `FakeTranscoder`".)*
 
 ## Riscos e rollback
 
@@ -105,3 +106,22 @@ ffmpeg — com cancelamento, processo oculto, saída temporária segura e erros 
     - PCM a partir de 500 ms com a duração certa.
   - Os critérios "gerar → decodificar → duração" e "cancelar sem processo vivo nem arquivo
     parcial" estão cobertos.
+- 2026-12-04 — **2.5 e 2.7 concluídas; fase fechada.**
+  - **2.5:** todos os pontos que rodavam o ffmpeg passam pelo `waxlab-media`, em commits
+    separados:
+    - Converter, export e mixdown do Edit, repair (remux), SoundCloud HLS e TIDAL DASH→FLAC:
+      `FfmpegTranscoder::transcode(_with)`, sempre com saída atômica;
+    - analyzer, stems, espectrograma e time-stretch: `capture` (stdout inteiro). Os timeouts de
+      35 s e 120 s viraram prazo dentro do `Control::cancel`;
+    - loudness: `stream`, que lê enquanto decodifica, mata o processo no `Drop` e devolve o
+      stderr em `finish`/`abort`;
+    - player: `probe` + `decode_pcm`. aac e wma, que davam erro, agora tocam (R-025).
+  - **2.7:** o `clippy.toml` proíbe `std::process::Command::new` fora do `waxlab-media`. As
+    ferramentas de SO (abrir pasta/Explorer, `caffeinate`, `systemd-inhibit`, `diskutil`, `df`,
+    `mount`, notificações, self-update, worker do transfer) usam `waxlab_media::command`, que
+    também esconde o console no Windows.
+    Como `command` é público, o `tests/no_direct_ffmpeg.rs` varre os fontes e falha se algum crate
+    rodar o ffmpeg por conta própria (`command(ffmpeg)`, `find_bin("ffmpeg")`…).
+  - **Fora do escopo, de propósito:** o yt-dlp grava o próprio arquivo. É um processo externo que
+    usa `.part` e renomeia no fim; o app só procura o resultado.
+  - **Critério de casos de uso com `FakeTranscoder`:** depende da Fase 3, onde está previsto.

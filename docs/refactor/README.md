@@ -15,15 +15,15 @@ Legenda: ⬜ não iniciada · 🔄 em andamento · ✅ concluída · ⏸️ paus
 | Fase | Nome | Tamanho | Status | Progresso | Concluída em (commit) |
 |---|---|---|---|---|---|
 | 0 | [Rede de segurança](fases/fase-0-rede-seguranca.md) | P | ✅ | 9/9 tarefas · CI verde nos 3 SOs | 2026-12-04 (`dede8d2`) |
-| 1 | [Camada de arquivos `waxlab-fs`](fases/fase-1-waxlab-fs.md) | G | 🔄 | 21/21 tarefas · 3 SOs verdes · falta cobertura no CI; teste com pendrive na Fase 7 | — |
-| 2 | [Mídia `waxlab-media`](fases/fase-2-waxlab-media.md) | M | 🔄 | 5/7 tarefas (A8 corrigido) | — |
+| 1 | [Camada de arquivos `waxlab-fs`](fases/fase-1-waxlab-fs.md) | G | ✅ | 21/21 tarefas · 3 SOs + cobertura ≥ 90% (teste com pendrive no 7.3) | 2026-12-04 (`bee160b`) |
+| 2 | [Mídia `waxlab-media`](fases/fase-2-waxlab-media.md) | M | ✅ | 7/7 tarefas · A8 corrigido (casos de uso com `FakeTranscoder` na Fase 3) | 2026-12-04 (`72b25a6`) |
 | 3 | [Casos de uso e handlers](fases/fase-3-casos-de-uso.md) | G | ⬜ | 0% | — |
 | 4 | [Contrato tipado front ↔ back](fases/fase-4-contrato-tipado.md) | M | ⬜ | 0% | — |
 | 5 | [Erros e concorrência](fases/fase-5-erros-concorrencia.md) | M | ⬜ | 0% | — |
 | 6 | [Frontend](fases/fase-6-frontend.md) | G | ⬜ | 0% | — |
 | 7 | [Validação real](fases/fase-7-validacao.md) | P | ⬜ | 0% | — |
 
-**Fase atual:** 2 — Mídia `waxlab-media` (a Fase 1 aguarda só a cobertura no CI; o teste com pendrive fica na Fase 7)
+**Fase atual:** 3 — Casos de uso e handlers (Fases 0–2 concluídas)
 **Novas features:** liberadas após as Fases 0–2, sempre construídas sobre as camadas novas.
 
 ## Como usar este guia

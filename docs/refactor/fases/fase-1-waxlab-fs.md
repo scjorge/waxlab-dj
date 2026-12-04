@@ -1,6 +1,6 @@
 # Fase 1 — Camada de arquivos `waxlab-fs`
 
-**Status:** 🔄 · **Tamanho:** G · **Depende de:** Fase 0
+**Status:** ✅ · **Tamanho:** G · **Depende de:** Fase 0
 
 ## Objetivo
 
@@ -90,9 +90,9 @@ disco do app. É a fase que materializa a premissa do produto. Ver
       "original intacto **ou** resultado completo".
 - [x] Testes de propriedade de mover/copiar (conteúdo preservado) e de nomes válidos.
 - [x] A1–A4 corrigidos, com testes de regressão (atualizar [regressoes.md](../regressoes.md)).
-- [ ] Cobertura de `waxlab-fs` ≥ 90%.
+- [x] Cobertura de `waxlab-fs` ≥ 90%.
 - [ ] Teste manual: copiar/mover pasta grande entre disco interno e pendrive exFAT, removendo o
-      pendrive no meio (macOS e Windows reais) — nada perdido. *(Adiado para a Fase 7.)*
+      pendrive no meio (macOS e Windows reais) — nada perdido. *(Transferido para o checklist 7.3.)*
 
 ## Riscos e rollback
 
@@ -178,3 +178,9 @@ disco do app. É a fase que materializa a premissa do produto. Ver
     --fail-under-lines 90`.
   - **Pendente para fechar a fase:** o teste manual com pendrive (remover no meio da cópia em
     macOS e Windows reais) fica para a Fase 7, que é a validação real.
+- 2026-12-04 — **Fase fechada.** A cobertura de linhas do `waxlab-fs` no CI (Linux) está acima de
+  90%: foi de 83,8% para 90,2% com `tests/edges.rs` (erros, nomes inválidos, conflitos, nomes longos,
+  cópia curta detectada, symlink entre drives) e testes do `RealFs`. As linhas ainda descobertas
+  no Linux são, quase todas, o rename só de caixa: o disco do Linux diferencia maiúsculas, e esse
+  caminho é exercitado no macOS e no Windows. O teste manual com pendrive foi transferido para o
+  checklist 7.3 (Fase 7), que já previa remover o pendrive no meio de uma movimentação.

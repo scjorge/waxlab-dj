@@ -45,5 +45,9 @@ fn ffmpeg_is_only_spawned_inside_waxlab_media() {
             }
         }
     }
-    assert!(offenders.is_empty(), "ffmpeg spawned outside waxlab-media:\n{}", offenders.join("\n"));
+    assert!(
+        offenders.is_empty(),
+        "ffmpeg spawned outside waxlab-media:\n{}",
+        offenders.join("\n")
+    );
 }
