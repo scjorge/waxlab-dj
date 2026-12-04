@@ -1,13 +1,13 @@
 <template>
     <q-card>
         <q-card-section>
-            <div class='text-h6'>Add new album art</div>
+            <div class='text-h6'>{{ t('tagEditor.addArtTitle') }}</div>
         </q-card-section>
         <q-card-section>
             <q-select
                 filled
                 dense
-                label='Type'
+                :label='t("tagEditor.type")'
                 :options='types'
                 v-model='type'
                 popup-content-class='no-shadow'
@@ -15,28 +15,28 @@
             <q-input
                 filled
                 dense
-                label='Description'
+                :label='t("tagEditor.description")'
                 v-model='description'
                 class='q-mt-sm'
             ></q-input>
             <div
-                style='height: 200px; width: 200px; border: 1px dashed rgba(255,255,255,0.2); border-radius: 6px;'
+                style='height: 200px; width: 200px; border: 1px dashed rgba(255,255,255,0.2); border-radius: var(--radius-md);'
                 class='justify-center text-center row items-center q-mt-md clickable'
                 @click='choose'
             >
                 <q-img v-if='image' :src='image' style='height: 200px;'></q-img>
                 <span class='text-grey-7 text-body2' v-if='!image'>{{ t('tagEditor.noImage') }}</span>
             </div>
-            <q-btn dense push color='primary' text-color='black' icon='mdi-image-search-outline' class='rounded-borders q-px-md q-mt-sm text-weight-medium' :loading='picking' @click='choose'>
+            <q-btn dense unelevated color='primary' text-color='black' icon='mdi-image-search-outline' class='rounded-borders q-px-md q-mt-sm text-weight-medium' :loading='picking' @click='choose'>
                 {{ t('tagEditor.chooseImage') }}
             </q-btn>
         </q-card-section>
         <q-card-section class='justify-around row'>
             <q-btn color='red' @click='$emit("close")'>
-                Cancel
+                {{ t('common.cancel') }}
             </q-btn>
             <q-btn v-if='type && image' color='primary' @click='add'>
-                Add
+                {{ t('tagEditor.add') }}
             </q-btn>
         </q-card-section>
     </q-card>

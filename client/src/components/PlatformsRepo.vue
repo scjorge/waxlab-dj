@@ -46,7 +46,7 @@
                         <br>
                         <!-- Info -->
                         <span class="text-grey-5">{{ t('repo.author') }} {{ platform.author }}</span>
-                        <div class='text-grey-8 text-bold monospace text-left' style='font-size: 10px;'>
+                        <div class='text-grey-8 text-bold monospace text-left' style='font-size: var(--fs-2xs);'>
                             {{platform.id}}@{{platform.version}}
                         </div>
                         <div class='text-red text-bold' v-if='!Object.values(platform.versions).includes($1t.info.value.customPlatformCompat)'>
@@ -130,7 +130,7 @@ function iconUrl(id: string) {
 // Install the selected platform
 function installPlatform(platform: RepoPlatform, version: string) {
     $q.dialog({
-        title: 'Installing',
+        title: t('notify.installing'),
         progress: {
             color: 'primary',
         },

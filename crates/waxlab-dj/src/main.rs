@@ -198,6 +198,9 @@ pub fn start_webview() -> Result<(), Error> {
             if message.body() == "exit" {
                 proxy.send_event(CustomWindowEvent::Exit).ok();
             }
+            if message.body() == "gc" {
+                proxy.send_event(CustomWindowEvent::CollectGarbage).ok();
+            }
         });
 
     // Windows webview2 does NOT support custom DnD, janky workaround
@@ -281,6 +284,11 @@ pub fn start_webview() -> Result<(), Error> {
             Event::UserEvent(CustomWindowEvent::SystemWake) => {
                 let _ = webview.evaluate_script("window.dispatchEvent(new Event('waxlab-system-wake'))");
             },
+            // The UI dropped large audio buffers: reclaim them now instead of whenever JSC gets to it
+            Event::UserEvent(CustomWindowEvent::CollectGarbage) => {
+                #[cfg(target_os = "macos")]
+                collect_webview_garbage(&webview);
+            },
             // Open devtools
             Event::UserEvent(CustomWindowEvent::DevTools) => {
                 webview.open_devtools();
@@ -295,6 +303,29 @@ pub fn start_webview() -> Result<(), Error> {
 
     });
 
+}
+
+/// WebKit frees dropped AudioBuffers (hundreds of MB in the Edit view) only when JSC runs a
+/// full collection, which on an idle page can take minutes. Ask the web process for one.
+#[cfg(target_os = "macos")]
+fn collect_webview_garbage(webview: &wry::WebView) {
+    use objc2::rc::Retained;
+    use objc2::runtime::{AnyObject, Bool};
+    use objc2::{msg_send, sel};
+    use wry::WebViewExtMacOS;
+    unsafe {
+        let wv = webview.webview();
+        let wv: &AnyObject = &*(Retained::as_ptr(&wv) as *const AnyObject);
+        let config: *mut AnyObject = msg_send![wv, configuration];
+        let Some(config) = config.as_ref() else { return };
+        let pool: *mut AnyObject = msg_send![config, processPool];
+        let Some(pool) = pool.as_ref() else { return };
+        // Private SPI: guard with respondsToSelector so a WebKit without it is a no-op
+        let supported: Bool = msg_send![pool, respondsToSelector: sel!(_garbageCollectJavaScriptObjectsForTesting)];
+        if supported.as_bool() {
+            let _: () = msg_send![pool, _garbageCollectJavaScriptObjectsForTesting];
+        }
+    }
 }
 
 #[cfg(target_os = "macos")]
@@ -356,6 +387,7 @@ fn setup_macos_audio_guards(
 enum CustomWindowEvent {
     DropFolder(PathBuf),
     SystemWake,
+    CollectGarbage,
     DevTools,
     Exit
 }

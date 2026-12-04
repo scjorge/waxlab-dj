@@ -13,7 +13,7 @@
                     :disable='!trackPath'
                     @click='trackPath && togglePlay(trackPath)'
                 >
-                    <q-tooltip>{{ isPlaying(trackPath || "") ? 'Pause' : 'Play' }}</q-tooltip>
+                    <q-tooltip>{{ isPlaying(trackPath || "") ? t('common.pause') : t('common.play') }}</q-tooltip>
                 </q-btn>
                 <div style='min-width: 0;'>
                     <div class='text-subtitle1 text-bold text-primary ellipsis'>

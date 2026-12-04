@@ -23,6 +23,6 @@ const { token, params, type } = defineProps({
 
 <style>
 .renamer-token > * {
-    font-family: monospace !important;
+    font-family: var(--font-mono) !important;
 }
 </style>

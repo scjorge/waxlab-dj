@@ -124,7 +124,7 @@
             </div>
 
             <div class='col overflow-auto q-pr-xs' style='min-height: 0;'>
-                <div class='column no-wrap' style='gap: 14px;'>
+                <div class='column no-wrap' style='gap: var(--space-5);'>
                 <!-- WaxLab DJ -->
                 <div>
                     <div class='text-caption text-grey-6 text-uppercase q-mb-xs'>{{ t('explorer.oneTagger') }}</div>
@@ -228,7 +228,7 @@
                                 :color='drv.readOnly ? "amber-9" : "grey-8"'
                                 :text-color='drv.readOnly ? "white" : "grey-3"'
                                 class='q-ml-xs'
-                                style='font-size: 9px;'
+                                style='font-size: var(--fs-2xs);'
                             >
                                 {{ drv.fsType }}{{ drv.readOnly ? ' · RO' : '' }}
                             </q-badge>
@@ -241,7 +241,7 @@
                                 size='5px'
                                 rounded
                             />
-                            <div class='text-grey-3 monospace q-mt-xs' style='font-size: 11.5px;'>
+                            <div class='text-grey-3 monospace q-mt-xs' style='font-size: var(--fs-sm);'>
                                 <span class='text-weight-bold text-white'>{{ formatBytes(drv.freeBytes) }}</span> {{ t('exp.freeOf') }} {{ formatBytes(drv.totalBytes) }}
                             </div>
                         </div>
@@ -467,7 +467,7 @@ onUnmounted(() => {
     overflow: hidden;
     background: #141518;
     border: 1px solid rgba(255, 255, 255, 0.06);
-    border-radius: 6px;
+    border-radius: var(--radius-md);
     transition: width 0.15s ease;
 }
 .exp-sidebar-collapsed {

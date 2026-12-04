@@ -1,5 +1,6 @@
 import { markRaw, ref, watch } from 'vue';
 import { Notify } from 'quasar';
+import { t } from './i18n';
 import { transferState } from './transfers';
 
 export interface ExplorerEntry {
@@ -485,7 +486,7 @@ export function useExplorerActions(send: (action: string, params?: any) => void,
             }
             if ((json.action === 'similarityRootRelinked' || json.action === 'similarityMissingRelocated') && (json.updated ?? 0) > 0) {
                 Notify.create({
-                    message: `SQLite: ${json.updated} faixa(s) religada(s)`,
+                    message: t('notify.relinked', { count: json.updated }),
                     color: 'primary',
                     textColor: 'black',
                     position: 'top-right',
@@ -514,7 +515,7 @@ export function useExplorerActions(send: (action: string, params?: any) => void,
             tab.loading = false;
             if (json.error) {
                 Notify.create({
-                    message: `Explorer: ${json.error}`,
+                    message: t('notify.explorerError', { error: json.error }),
                     color: 'warning',
                     textColor: 'black',
                     position: 'top-right',
@@ -561,7 +562,7 @@ export function useExplorerActions(send: (action: string, params?: any) => void,
             const count = pairs.length || deleted.length || (json.createdPath ? 1 : 0);
             if (count > 0) {
                 Notify.create({
-                    message: `Explorer: ${op} (${count}) · SQLite synced`,
+                    message: t('notify.explorerSynced', { op: (t(`transfer.op.${op}`) !== `transfer.op.${op}` ? t(`transfer.op.${op}`) : op), count }),
                     color: 'primary',
                     textColor: 'black',
                     position: 'top-right',

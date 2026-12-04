@@ -48,7 +48,7 @@
                             <div v-if='!dense' class='text-subtitle2 q-ml-sm text-left text-grey-6'>
                                 <span v-html='platformDesc(platform.platform)'></span>
                             </div>
-                            <div v-if='!platform.builtIn' class='text-grey-8 q-pl-sm text-bold monospace text-left' style='font-size: 10px;'>
+                            <div v-if='!platform.builtIn' class='text-grey-8 q-pl-sm text-bold monospace text-left' style='font-size: var(--fs-2xs);'>
                                 [{{platform.platform.id}}@{{platform.platform.version}}]
                             </div>
                         </q-card-section>
@@ -148,6 +148,6 @@ onMounted(() => {
     color: #000;
 }
 .text-subtitle3 {
-    font-size: 12px;
+    font-size: var(--fs-sm);
 }
 </style>

@@ -243,7 +243,7 @@
                 <div class='q-mb-lg' style='margin-bottom: 29px;'></div>                
                 <div v-for='(tag, i) in $1t.settings.value.quickTag.custom' :key='"tag"+i'>
                     <div class='row'>
-                        <div class='text-subtitle1 text-bold q-mb-sm' style='margin-top: 4px;' v-if='!customQTEdit[i]'>{{tag.name}}</div>
+                        <div class='text-subtitle1 text-bold q-mb-sm' style='margin-top: var(--space-2);' v-if='!customQTEdit[i]'>{{tag.name}}</div>
                         <q-input dense filled v-if='customQTEdit[i]' v-model='$1t.settings.value.quickTag.custom[i].name'></q-input>
                         <div class='q-mx-md mt-2'>
                             <q-btn
@@ -305,7 +305,7 @@
                     <div class='q-mb-sm text-uppercase text-primary text-subtitle2 q-my-lg col-4'>{{ t('settings.qt.addSection') }}</div>
                     <q-input v-model='newCustomQT' filled :label='t("settings.qt.name")' class='q-mt-sm col-7 q-pr-md'></q-input>
                     <div class='q-mt-md col-1'>
-                        <q-btn round flat icon='mdi-plus' size='md' color='primary' @click='addCustomQT'></q-btn>
+                        <q-btn round flat icon='mdi-plus' color='primary' @click='addCustomQT'></q-btn>
                     </div>
                 </div>
             </div>
@@ -338,7 +338,7 @@
                 
                 <!-- Open settings folder -->
                 <div class='text-center q-mb-xl'>
-                <q-btn dense push
+                <q-btn dense unelevated
                     color='primary'
                     class='rounded-borders q-px-md q-mt-xs text-weight-medium text-black'
                     @click='$1t.send("openSettingsFolder")'
@@ -354,7 +354,7 @@
                     class='checkbox'
                 ></q-checkbox>     
 
-                <div class='text-uppercase text-primary text-subtitle2 text-bold q-mt-lg q-mb-xs text-left'>Player</div>
+                <div class='text-uppercase text-primary text-subtitle2 text-bold q-mt-lg q-mb-xs text-left'>{{ t('common.player') }}</div>
                 <q-checkbox
                     v-model='$1t.settings.value.continuePlayback'
                     :label='t("settings.gen.continuePlayback")'
@@ -425,13 +425,13 @@
                         <div class='col ellipsis q-pr-sm'>
                             <div class='row items-center no-wrap q-gutter-x-xs'>
                                 <span class='text-caption text-weight-bold text-grey-2 ellipsis'>{{ root.label || root.rootId }}</span>
-                                <q-badge dense :color='root.mounted ? "primary" : "amber-9"' :text-color='root.mounted ? "black" : "white"' style='font-size: 9px;'>
+                                <q-badge dense :color='root.mounted ? "primary" : "amber-9"' :text-color='root.mounted ? "black" : "white"' style='font-size: var(--fs-2xs);'>
                                     {{ root.mounted ? 'ONLINE' : 'OFFLINE' }}
                                 </q-badge>
                                 <span class='text-caption text-grey-5 monospace'>{{ root.trackCount }} {{ t('exp.items') }}</span>
                                 <span v-if='root.missingCount > 0' class='text-caption text-amber-4 monospace'>({{ root.missingCount }} missing)</span>
                             </div>
-                            <div class='text-caption text-grey-6 ellipsis monospace' style='font-size: 10px;'>{{ root.lastMountPath || root.rootId }}</div>
+                            <div class='text-caption text-grey-6 ellipsis monospace' style='font-size: var(--fs-2xs);'>{{ root.lastMountPath || root.rootId }}</div>
                         </div>
                         <q-btn flat dense no-caps size='xs' color='primary' icon='mdi-link-variant' :label='t("settings.roots.relink")' @click='promptRelinkRoot(root.rootId, root.lastMountPath)' />
                     </div>
@@ -439,7 +439,7 @@
                     <div v-if='explorerState.missingSamples.length > 0' class='q-mt-sm'>
                         <div class='text-caption text-amber-4 text-weight-bold q-mb-xs'>{{ t('settings.roots.missingTitle') }}</div>
                         <div v-for='mp in explorerState.missingSamples.slice(0, 5)' :key='mp' class='row items-center justify-between no-wrap q-py-xs'>
-                            <span class='col text-caption text-grey-5 ellipsis monospace' style='font-size: 10px;'>{{ mp }}</span>
+                            <span class='col text-caption text-grey-5 ellipsis monospace' style='font-size: var(--fs-2xs);'>{{ mp }}</span>
                             <q-btn flat dense no-caps size='xs' color='primary' icon='mdi-folder-search-outline' :label='t("settings.roots.locate")' @click='promptRelocateMissing(mp)' />
                         </div>
                     </div>

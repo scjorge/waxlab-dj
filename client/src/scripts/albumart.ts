@@ -1,5 +1,5 @@
 import { Notify } from 'quasar';
-import { get1t } from './onetagger';
+import { ref } from 'vue';
 
 export interface PickedCover {
     /** base64 without the data: prefix */
@@ -20,16 +20,22 @@ function loadImage(src: string): Promise<HTMLImageElement> {
     });
 }
 
-/** Let the user choose a cover image with the native picker. Formats other than JPEG/PNG are
+/** State of the in-app image picker dialog (ImagePickerDialog.vue, mounted in App.vue). */
+export const imagePicker = ref<{ open: boolean; resolve?: (dataUrl: string | null) => void }>({ open: false });
+
+/** Open the in-app image picker (WaxLab explorer); resolves with a data URL, or null if cancelled. */
+function openImagePicker(): Promise<string | null> {
+    imagePicker.value.resolve?.(null);
+    return new Promise((resolve) => {
+        imagePicker.value = { open: true, resolve };
+    });
+}
+
+/** Let the user choose a cover image with the in-app explorer. Formats other than JPEG/PNG are
  *  converted to JPEG, since DJ software and most players only read those from tags. */
 export async function pickCoverImage(): Promise<PickedCover | null> {
-    const res = await get1t().pickImageFile();
-    if (res.error) {
-        Notify.create({ message: res.error, color: 'negative', position: 'top-right', timeout: 4000 });
-        return null;
-    }
-    if (!res.data) return null;
-    let dataUrl = res.data;
+    let dataUrl = await openImagePicker();
+    if (!dataUrl) return null;
     try {
         let img = await loadImage(dataUrl);
         let mime = dataUrl.substring(5, dataUrl.indexOf(';'));

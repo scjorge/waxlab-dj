@@ -553,9 +553,12 @@ class OneTagger {
             case 'convertAudioDone':
                 this.onConvertAudioDone(json);
                 break;
-            case 'imageFilePicked': {
-                const resolve = this.imagePickResolver;
-                this.imagePickResolver = undefined;
+            case 'imageFileRead': {
+                // Only the latest request matters (the picker previews as the selection moves)
+                if (json.path !== this.imageReadPath) break;
+                const resolve = this.imageReadResolver;
+                this.imageReadResolver = undefined;
+                this.imageReadPath = undefined;
                 resolve?.({ data: json.data ?? null, error: json.error ?? null });
                 break;
             }
@@ -935,15 +938,17 @@ class OneTagger {
         this.send('browser', {url});
     }
 
-    imagePickResolver?: (r: { data: string | null; error: string | null }) => void;
+    imageReadResolver?: (r: { data: string | null; error: string | null }) => void;
+    imageReadPath?: string;
 
-    /** Open the native file picker for an image; resolves with a data URL (null if cancelled). */
-    pickImageFile(): Promise<{ data: string | null; error: string | null }> {
-        // A new request supersedes one still waiting (the backend ignores re-entrant opens)
-        this.imagePickResolver?.({ data: null, error: null });
+    /** Read an image file chosen in the in-app picker; resolves with a data URL. A newer
+     *  request supersedes one still waiting (resolved with no data). */
+    readImageFile(path: string): Promise<{ data: string | null; error: string | null }> {
+        this.imageReadResolver?.({ data: null, error: null });
         return new Promise((resolve) => {
-            this.imagePickResolver = resolve;
-            this.send('pickImageFile');
+            this.imageReadResolver = resolve;
+            this.imageReadPath = path;
+            this.send('readImageFile', { path });
         });
     }
 
@@ -1138,7 +1143,7 @@ class OneTagger {
         const currentPath = this.settings.value.path;
         if (!playlist && currentPath && libraryState.scanning && libraryState.scanningRoots.some(r => pathsOverlap(r, currentPath))) {
             Notify.create({
-                message: 'A Biblioteca já está escaneando esta pasta',
+                message: t('notify.libraryScanningFolder'),
                 color: 'warning',
                 textColor: 'black',
                 position: 'top-right',

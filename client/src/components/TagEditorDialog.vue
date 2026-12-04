@@ -5,8 +5,8 @@
         <!-- Header -->
         <div class='row items-center no-wrap q-px-md q-py-sm te-dialog-header'>
             <q-icon name='mdi-pencil' color='primary' class='q-mr-sm'></q-icon>
-            <div class='col ellipsis text-subtitle2 text-grey-4 monospace'>{{file?.filename ?? 'Loading…'}}</div>
-            <q-badge v-if='changes.length' color='primary' text-color='black' class='q-mx-sm'>Unsaved changes</q-badge>
+            <div class='col ellipsis text-subtitle1 text-weight-medium text-grey-3'>{{file?.filename ?? t('tagEditor.loading')}}</div>
+            <q-badge v-if='changes.length' color='primary' text-color='black' class='q-mx-sm'>{{ t('tagEditor.unsaved') }}</q-badge>
             <q-btn flat round dense icon='mdi-close' @click='close'></q-btn>
         </div>
 
@@ -45,7 +45,7 @@
 
             <!-- Add new tag -->
             <div class='row q-mt-lg' style='margin-top: 40px;'>
-                <div class='col-3 q-pt-sm text-weight-medium text-grey-4 text-body2'>Add new text tag</div>
+                <div class='col-3 q-pt-sm text-weight-medium text-grey-4 text-body2'>{{ t('tagEditor.addTextTag') }}</div>
                 <TagField tageditor class='col-8' dense :format='tagFormat!' @update:model-value='newTag = $event'></TagField>
                 <div class='col-1 q-pl-md q-pt-xs'>
                     <q-btn round dense flat @click='addNewTag'>
@@ -57,7 +57,7 @@
 
             <!-- Album art -->
             <div class='text-uppercase text-primary text-weight-medium'>
-                Album art
+                {{ t('tagEditor.albumArt') }}
                 <q-btn round flat class='q-mb-xs q-ml-sm' @click='addAlbumArtDialog = true'>
                     <q-icon name='mdi-plus' color='primary'></q-icon>
                 </q-btn>
@@ -77,7 +77,7 @@
             <div v-if='file.id3'>
                 <!-- Comments -->
                 <div class='text-uppercase text-primary text-weight-medium'>
-                    Comments <span class="text-grey-4 monospace text-caption q-pl-xs">COMM</span>
+                    {{ t('tagEditor.comments') }} <span class="text-grey-4 monospace text-caption q-pl-xs">COMM</span>
                     <q-btn round flat class='q-mb-xs q-ml-sm' @click='addID3Comment'>
                         <q-icon name='mdi-plus' color='primary'></q-icon>
                     </q-btn>
@@ -87,7 +87,7 @@
                         <q-input
                             filled
                             dense
-                            label='Language'
+                            :label='t("tagEditor.language")'
                             class='col-2'
                             v-model='file.id3.comments[i].lang'
                             maxlength='3'
@@ -96,7 +96,7 @@
                         <q-input
                             filled
                             dense
-                            label='Description'
+                            :label='t("tagEditor.description")'
                             class='col-4 q-pl-sm'
                             v-model='file.id3.comments[i].description'
                             @change='id3CommentsChange'
@@ -104,7 +104,7 @@
                         <q-input
                             filled
                             dense
-                            label='Text'
+                            :label='t("tagEditor.text")'
                             class='col-5 q-pl-sm'
                             v-model='file.id3.comments[i].text'
                             @change='id3CommentsChange'
@@ -119,7 +119,7 @@
 
                 <!-- Unsynchronized lyrics -->
                 <div class='text-uppercase text-primary text-weight-medium'>
-                    Unsynchronized lyrics <span class="text-grey-4 monospace text-caption q-pl-xs">USLT</span>
+                    {{ t('tagEditor.lyrics') }} <span class="text-grey-4 monospace text-caption q-pl-xs">USLT</span>
                     <q-btn round flat class='q-mb-xs q-ml-sm' @click='addID3USLT'>
                         <q-icon name='mdi-plus' color='primary'></q-icon>
                     </q-btn>
@@ -130,7 +130,7 @@
                             <q-input
                                 filled
                                 dense
-                                label='Language'
+                                :label='t("tagEditor.language")'
                                 class='col-3'
                                 v-model='file.id3.unsync_lyrics[i].lang'
                                 maxlength='3'
@@ -139,7 +139,7 @@
                             <q-input
                                 filled
                                 dense
-                                label='Description'
+                                :label='t("tagEditor.description")'
                                 class='col-8 q-pl-md'
                                 v-model='file.id3.unsync_lyrics[i].description'
                                 @change='id3USLTChange'
@@ -153,7 +153,7 @@
                         <q-input
                             filled
                             dense
-                            label='Text'
+                            :label='t("tagEditor.text")'
                             v-model='file.id3.unsync_lyrics[i].text'
                             type='textarea'
                             class='q-pt-sm q-pb-sm'
@@ -165,7 +165,7 @@
                 <!-- Popularimeter -->
                 <div>
                     <div class='text-uppercase text-primary text-weight-medium'>
-                        Popularimeter <span class="text-grey-4 monospace text-caption q-pl-xs">POPM</span>
+                        {{ t('tagEditor.popularimeter') }} <span class="text-grey-4 monospace text-caption q-pl-xs">POPM</span>
                         <q-btn v-if='!file.id3.popularimeter' round flat class='q-mb-xs q-ml-sm' @click='addPOPM'>
                             <q-icon name='mdi-plus' color='primary'></q-icon>
                         </q-btn>
@@ -174,7 +174,7 @@
                         <q-input
                             filled
                             dense
-                            label='Email'
+                            :label='t("tagEditor.email")'
                             class='col-4'
                             v-model='file.id3.popularimeter.email'
                             @change='id3POPMChange'
@@ -183,7 +183,7 @@
                             filled
                             dense
                             type='number'
-                            label='Play count'
+                            :label='t("tagEditor.playCount")'
                             class='col-3 q-pl-sm'
                             v-model='file.id3.popularimeter.counter'
                             maxlength='9'
@@ -212,21 +212,21 @@
                 <!-- ID3v2.4 -->
                 <div class='q-mt-lg text-center'>
                     <div class='text-subtitle2 text-bold text-primary custom-margin'>
-                        OPTIONS
+                        {{ t('tagEditor.options') }}
                     </div>
                 </div>
                 <div class='column flex-center'>
-                    <q-toggle label='Use ID3v2.4' left-label style='width: 160px;' class='justify-between' v-model='id3v24'></q-toggle>
+                    <q-toggle :label='t("tagEditor.useId3v24")' left-label style='width: 160px;' class='justify-between' v-model='id3v24'></q-toggle>
                 </div>
             </div>
         </div>
 
         <!-- Save -->
         <div v-if='file' class='row justify-end items-center q-px-md q-py-sm te-dialog-footer'>
-            <span class='text-caption text-grey-6 q-mr-auto'>Ctrl/⌘ + S saves</span>
-            <q-btn flat color='grey-4' label='Close' class='q-mr-sm' @click='close'></q-btn>
-            <q-btn push color='primary' text-color='black' class='text-weight-medium q-mr-sm' label='Save' @click='save()'></q-btn>
-            <q-btn push color='primary' text-color='black' class='text-weight-medium' label='Save & close' @click='save(true)'></q-btn>
+            <span class='text-caption text-grey-6 q-mr-auto'>{{ t('tagEditor.saveHint', { key: isMac ? '⌘' : 'Ctrl' }) }}</span>
+            <q-btn flat color='grey-4' :label='t("common.close")' class='q-mr-sm' @click='close'></q-btn>
+            <q-btn unelevated color='primary' text-color='black' class='text-weight-medium q-mr-sm' :label='t("common.save")' @click='save()'></q-btn>
+            <q-btn unelevated color='primary' text-color='black' class='text-weight-medium' :label='t("tagEditor.saveClose")' @click='save(true)'></q-btn>
         </div>
     </q-card>
 
@@ -250,6 +250,7 @@ import { ABSTRACTIONS } from '../scripts/tags';
 import { computed, onBeforeUnmount, ref, watch } from 'vue';
 import { get1t } from '../scripts/onetagger';
 import { useQuasar } from 'quasar';
+import { useI18n } from '../scripts/i18n';
 
 const props = defineProps<{ path?: string }>();
 /// saved: tags were written, the track should be reloaded
@@ -257,6 +258,8 @@ const emit = defineEmits<{ exit: [saved: boolean] }>();
 
 const $1t = get1t();
 const $q = useQuasar();
+const { t } = useI18n();
+const isMac = computed(() => $1t.info.value.os == 'macos');
 const file = ref<any>(undefined);
 const changes = ref<any[]>([]);
 const newTag = ref<any>(undefined);
@@ -300,7 +303,7 @@ function addNewTag() {
     if (!newTag.value) return;
     if (file.value.tags[newTag.value]) {
         $q.notify({
-            message: "Tag already exists!",
+            message: t('tagEditor.exists'),
             timeout: 2000,
             position: 'top-right'
         });
@@ -499,10 +502,10 @@ function close() {
         return;
     }
     $q.dialog({
-        title: 'Unsaved changes',
-        message: 'Save the changes to this file before closing?',
-        ok: { label: 'Save', color: 'primary', textColor: 'black' },
-        cancel: { label: 'Discard', color: 'red', flat: true },
+        title: t('tagEditor.unsaved'),
+        message: t('tagEditor.unsavedMessage'),
+        ok: { label: t('common.save'), color: 'primary', textColor: 'black' },
+        cancel: { label: t('tagEditor.discard'), color: 'red', flat: true },
         persistent: true,
     }).onOk(() => save(true)).onCancel(() => emit('exit', saved));
 }
@@ -526,7 +529,7 @@ function wsCallback(e: any) {
         case 'tagEditorSave':
             saved = true;
             $q.notify({
-                message: 'Tags written!',
+                message: t('tagEditor.written'),
                 timeout: 4000,
                 position: 'top-right'
             });

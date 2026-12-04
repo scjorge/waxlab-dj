@@ -54,6 +54,7 @@ fn start_async_runtime(context: StartContext) -> Result<(), Error> {
             .route("/audio_info", get(streaming::get_audio_info))
             .route("/audio_file", get(streaming::get_audio_file))
             .route("/waveform", get(streaming::get_waveform))
+            .route("/peaks", get(streaming::get_peaks))
             .route("/spectrogram", get(get_spectrogram))
             .route("/ws", get(get_ws))
             .route("/spotify", get(get_spotify_callback))

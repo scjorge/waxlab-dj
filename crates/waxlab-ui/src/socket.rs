@@ -203,7 +203,7 @@ enum Action {
     #[serde(rename_all = "camelCase")]
     ConvertAudio { path: PathBuf, format: String, delete_original: bool },
     EditPickFile,
-    PickImageFile,
+    ReadImageFile { path: String },
     EditLoad { path: PathBuf },
     #[serde(rename_all = "camelCase")]
     EditAnalyzeKey { path: PathBuf, clip_id: String },
@@ -854,48 +854,22 @@ async fn handle_message(text: &str, websocket: &mut WebSocket, context: &mut Soc
             }
         },
         // Native picker for cover art (drag & drop into the webview is disabled)
-        Action::PickImageFile => {
-            use std::sync::atomic::{AtomicBool, Ordering};
-            static PICKING_IMAGE: AtomicBool = AtomicBool::new(false);
-            if PICKING_IMAGE.compare_exchange(false, true, Ordering::SeqCst, Ordering::SeqCst).is_ok() {
-                let result = tokio::task::spawn_blocking(|| -> Result<Option<String>, String> {
-                    let Some(path) = tinyfiledialogs::open_file_dialog(
-                        "Escolher imagem",
-                        "",
-                        Some((&["*.jpg", "*.jpeg", "*.png", "*.webp", "*.gif", "*.bmp", "*.tif", "*.tiff", "*.heic"], "Imagens")),
-                    ) else {
-                        return Ok(None);
-                    };
-                    let ext = Path::new(&path).extension().and_then(|e| e.to_str()).unwrap_or("").to_lowercase();
-                    let mime = match ext.as_str() {
-                        "jpg" | "jpeg" => "image/jpeg",
-                        "png" => "image/png",
-                        "webp" => "image/webp",
-                        "gif" => "image/gif",
-                        "bmp" => "image/bmp",
-                        "tif" | "tiff" => "image/tiff",
-                        "heic" => "image/heic",
-                        _ => return Err("Formato de imagem não suportado".to_string()),
-                    };
-                    let len = std::fs::metadata(&path).map_err(|e| e.to_string())?.len();
-                    if len > 30 * 1024 * 1024 {
-                        return Err("Imagem muito grande (máx. 30 MB)".to_string());
-                    }
-                    let bytes = std::fs::read(&path).map_err(|e| e.to_string())?;
-                    use base64::Engine;
-                    Ok(Some(format!("data:{};base64,{}", mime, base64::engine::general_purpose::STANDARD.encode(bytes))))
-                }).await.unwrap_or_else(|e| Err(e.to_string()));
-                PICKING_IMAGE.store(false, Ordering::SeqCst);
-                let (data, error) = match result {
-                    Ok(d) => (d, None),
-                    Err(e) => (None, Some(e)),
-                };
-                send_socket(websocket, json!({
-                    "action": "imageFilePicked",
-                    "data": data,
-                    "error": error
-                })).await.ok();
-            }
+        // Cover art chosen in the in-app image picker (the native Finder dialog is not used)
+        Action::ReadImageFile { path } => {
+            let p = path.clone();
+            let result = tokio::task::spawn_blocking(move || read_image_data_url(Path::new(&p)))
+                .await
+                .unwrap_or_else(|e| Err(e.to_string()));
+            let (data, error) = match result {
+                Ok(d) => (Some(d), None),
+                Err(e) => (None, Some(e)),
+            };
+            send_socket(websocket, json!({
+                "action": "imageFileRead",
+                "path": path,
+                "data": data,
+                "error": error
+            })).await.ok();
         },
         Action::EditLoad { path } => {
             let p = path.clone();
@@ -4487,6 +4461,28 @@ async fn handle_message(text: &str, websocket: &mut WebSocket, context: &mut Soc
     }
    
     Ok(())
+}
+
+/// Read an image file as a data URL for the tag editor's cover art (max 30 MB).
+fn read_image_data_url(path: &Path) -> Result<String, String> {
+    let ext = path.extension().and_then(|e| e.to_str()).unwrap_or("").to_lowercase();
+    let mime = match ext.as_str() {
+        "jpg" | "jpeg" => "image/jpeg",
+        "png" => "image/png",
+        "webp" => "image/webp",
+        "gif" => "image/gif",
+        "bmp" => "image/bmp",
+        "tif" | "tiff" => "image/tiff",
+        "heic" => "image/heic",
+        _ => return Err("Formato de imagem não suportado".to_string()),
+    };
+    let len = std::fs::metadata(path).map_err(|e| e.to_string())?.len();
+    if len > 30 * 1024 * 1024 {
+        return Err("Imagem muito grande (máx. 30 MB)".to_string());
+    }
+    let bytes = std::fs::read(path).map_err(|e| e.to_string())?;
+    use base64::Engine;
+    Ok(format!("data:{};base64,{}", mime, base64::engine::general_purpose::STANDARD.encode(bytes)))
 }
 
 fn edit_projects_root() -> Result<PathBuf, Error> {

@@ -13,7 +13,7 @@
         
         <div class='q-pt-lg text-subtitle1 text-bold text-grey-4'>WaxLab DJ · {{ t('home.version') }} {{$1t.info.value.version}}</div>
         <div class='q-pt-xs q-pb-sm text-caption text-grey-6'>
-            DJ Preparation, Tagging & Audio Suite
+            {{ t('home.tagline') }}
         </div>
 
         <div class="getting-started-cards q-px-lg q-pb-xl">
@@ -51,7 +51,7 @@
                                     </div>
                                 </q-card-section>
                                 <q-card-actions class='q-px-md q-pb-md q-pt-none'>
-                                    <q-btn dense push color='primary' class='rounded-borders q-px-sm text-black text-weight-medium text-caption' @click='help(card.route)'>
+                                    <q-btn dense unelevated color='primary' class='rounded-borders q-px-sm text-black text-weight-medium text-caption' @click='help(card.route)'>
                                         {{ t('home.readMore') }}
                                     </q-btn>
                                 </q-card-actions>
@@ -81,7 +81,7 @@ const cards = [
     { title: 'LOUDNESS', icon: 'mdi-volume-high', descKey: 'home.lnDesc', route: 'loudness' },
     { title: 'CONVERTER', icon: 'mdi-swap-horizontal', descKey: 'home.cvDesc', route: 'converter' },
     { title: 'ANALYZER', icon: 'mdi-sine-wave', descKey: 'home.anDesc', route: 'analyzer' },
-    { title: 'BIBLIOTECA', icon: 'mdi-flash', descKey: 'home.qtDesc', route: 'library' },
+    { title: 'TAG', icon: 'mdi-flash', descKey: 'home.qtDesc', route: 'tag' },
     { title: 'EDIT', icon: 'mdi-content-cut', descKey: 'home.edDesc', route: 'edit' },
     { title: 'STREAM', icon: 'mdi-music-note-plus', descKey: 'home.stDesc', route: 'stream' },
 ];

@@ -294,3 +294,105 @@ pub async fn get_waveform(Query(PathQuery { path }): Query<PathQuery>) -> Respon
         Err(_) => StatusCode::INTERNAL_SERVER_ERROR.into_response(),
     }
 }
+
+/// Peaks drawn by the Edit view, at a fixed rate so zooming in stays detailed.
+const PEAK_BINS_PER_SEC: usize = 150;
+/// Total bytes of peaks kept (a 5 min track is ~135 KB).
+const PEAK_CACHE_BYTES: usize = 48 * 1024 * 1024;
+static PEAK_CACHE: OnceLock<Mutex<VecDeque<(String, Arc<Vec<u8>>)>>> = OnceLock::new();
+
+/// Per-bin min/max/RMS of the mono downmix, decoded with constant memory.
+/// Output: f32 LE duration (s), u32 LE bins, f32 LE bins per second, then
+/// bins × [min i8, max i8, rms u8].
+fn compute_peaks(path: &str) -> Result<Vec<u8>, String> {
+    let source = AudioSources::from_path(path).map_err(|e| e.to_string())?;
+    let decoder = source.get_source().map_err(|e| e.to_string())?;
+    let channels = decoder.channels().max(1) as usize;
+    let sr = decoder.sample_rate().max(1) as usize;
+    let frames_per_bin = (sr / PEAK_BINS_PER_SEC).max(1);
+    let est = (source.duration() as usize / 1000 + 4) * (sr / frames_per_bin);
+    let mut out = Vec::with_capacity(12 + est.min(8_000_000) * 3);
+    out.extend_from_slice(&[0u8; 12]);
+    let q = |v: f32| (v.clamp(-1.0, 1.0) * 127.0).round() as i8 as u8;
+    let (mut mn, mut mx, mut sq) = (1f32, -1f32, 0f32);
+    let mut in_bin = 0usize;
+    let mut frames = 0usize;
+    let mut bins = 0u32;
+    let mut ch = 0usize;
+    let mut acc = 0f32;
+    let push = |out: &mut Vec<u8>, mn: f32, mx: f32, sq: f32, n: usize| {
+        let (mn, mx) = if mn > mx { (0.0, 0.0) } else { (mn, mx) };
+        out.push(q(mn));
+        out.push(q(mx));
+        out.push(((sq / n.max(1) as f32).sqrt().clamp(0.0, 1.0) * 255.0).round() as u8);
+    };
+    for sample in decoder {
+        acc += sample as f32 / 32768.0;
+        ch += 1;
+        if ch < channels {
+            continue;
+        }
+        let x = acc / channels as f32;
+        acc = 0.0;
+        ch = 0;
+        mn = mn.min(x);
+        mx = mx.max(x);
+        sq += x * x;
+        frames += 1;
+        in_bin += 1;
+        if in_bin >= frames_per_bin {
+            push(&mut out, mn, mx, sq, in_bin);
+            bins += 1;
+            mn = 1.0;
+            mx = -1.0;
+            sq = 0.0;
+            in_bin = 0;
+        }
+    }
+    if in_bin > 0 {
+        push(&mut out, mn, mx, sq, in_bin);
+        bins += 1;
+    }
+    if frames == 0 {
+        return Err("empty audio".into());
+    }
+    out[0..4].copy_from_slice(&((frames as f64 / sr as f64) as f32).to_le_bytes());
+    out[4..8].copy_from_slice(&bins.to_le_bytes());
+    out[8..12].copy_from_slice(&((sr as f32) / frames_per_bin as f32).to_le_bytes());
+    Ok(out)
+}
+
+pub async fn get_peaks(Query(PathQuery { path }): Query<PathQuery>) -> Response {
+    let res = tokio::task::spawn_blocking(move || -> Result<Arc<Vec<u8>>, String> {
+        let cache = PEAK_CACHE.get_or_init(|| Mutex::new(VecDeque::new()));
+        let key = wave_cache_key(&path);
+        if let Ok(c) = cache.lock() {
+            if let Some((_, data)) = c.iter().find(|(k, _)| *k == key) {
+                return Ok(data.clone());
+            }
+        }
+        let data = Arc::new(compute_peaks(&path)?);
+        if let Ok(mut c) = cache.lock() {
+            c.retain(|(k, _)| *k != key);
+            c.push_back((key, data.clone()));
+            while c.len() > 1 && c.iter().map(|(_, d)| d.len()).sum::<usize>() > PEAK_CACHE_BYTES {
+                c.pop_front();
+            }
+        }
+        Ok(data)
+    })
+    .await;
+    match res {
+        Ok(Ok(data)) => (
+            StatusCode::OK,
+            [(CONTENT_TYPE, "application/octet-stream")],
+            data.as_ref().clone(),
+        )
+            .into_response(),
+        Ok(Err(e)) => {
+            warn!("Peaks failed: {e}");
+            (StatusCode::NOT_FOUND, e).into_response()
+        }
+        Err(_) => StatusCode::INTERNAL_SERVER_ERROR.into_response(),
+    }
+}

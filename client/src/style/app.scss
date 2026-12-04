@@ -1,4 +1,5 @@
 @import 'quasar.scss';
+@import 'tokens.scss';
 
 @font-face {
     font-family: Dosis;
@@ -52,7 +53,7 @@
 }
 
 * {
-    font-family: Dosis !important;
+    font-family: var(--font-ui) !important;
     user-select: none;
 }
 
@@ -84,7 +85,7 @@
 .q-card.bg-dark {
     background: #141518 !important;
     border: 1px solid rgba(255, 255, 255, 0.08);
-    border-radius: 8px;
+    border-radius: var(--radius-md);
 }
 
 .q-menu {
@@ -96,14 +97,14 @@
     background: #141518 !important;
     color: #f3f4f6 !important;
     border: 1px solid rgba(255, 255, 255, 0.12);
-    border-radius: 6px !important;
+    border-radius: var(--radius-md) !important;
     box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45) !important;
 }
 
 .dj-pill-group {
     background: rgba(255, 255, 255, 0.04);
     border: 1px solid rgba(255, 255, 255, 0.08);
-    border-radius: 6px;
+    border-radius: var(--radius-md);
     padding: 2px 6px;
 }
 
@@ -113,7 +114,7 @@
 
 .q-field__control {
     background-color: rgba(255, 255, 255, 0.04) !important;
-    border-radius: 5px;
+    border-radius: var(--radius-sm);
 }
 
 // Checkbox fix
@@ -137,7 +138,7 @@
 }
 
 .q-tooltip {
-    font-size: 13px !important;
+    font-size: var(--fs-sm) !important;
 }
 
 // Card shadow fix
@@ -166,7 +167,7 @@ input[type="search"] {
 
 .monospace,
 .monospace span {
-    font-family: 'SF Mono', ui-monospace, Menlo, Monaco, Consolas, 'Liberation Mono', monospace !important;
+    font-family: var(--font-mono) !important;
     font-variant-numeric: tabular-nums;
 }
 
@@ -181,35 +182,35 @@ input[type="search"] {
 /* Renamer syntax higlighting colors */
 .__renamer_syntax_text {
     color: #9e9e9e;
-    font-family: monospace !important;
+    font-family: var(--font-mono) !important;
 }
 .__renamer_syntax_operator {
     color: #78909c;
-    font-family: monospace !important;
+    font-family: var(--font-mono) !important;
 }
 .__renamer_syntax_string {
     color: #4caf50;
-    font-family: monospace !important;
+    font-family: var(--font-mono) !important;
 }
 .__renamer_syntax_number {
     color: #ff5722;
-    font-family: monospace !important;
+    font-family: var(--font-mono) !important;
 }
 .__renamer_syntax_function {
     color: #2196f3;
-    font-family: monospace !important;
+    font-family: var(--font-mono) !important;
 }
 .__renamer_syntax_property {
     color: #cfd8dc;
-    font-family: monospace !important;
+    font-family: var(--font-mono) !important;
 }
 .__renamer_syntax_variable {
     color: #cfd8dc;
-    font-family: monospace !important;
+    font-family: var(--font-mono) !important;
 }
 
 code {
-    font-family: monospace !important;
+    font-family: var(--font-mono) !important;
     font-size: 85%;
 }
 
@@ -225,11 +226,11 @@ code {
 
 ::-webkit-scrollbar-track {
     background-color: rgba(0, 0, 0, 0.25);
-    border-radius: 5px;
+    border-radius: var(--radius-sm);
 }
 
 ::-webkit-scrollbar-thumb {
-    border-radius: 5px;
+    border-radius: var(--radius-sm);
     background-color: rgba(255, 255, 255, 0.14);
 }
 
@@ -261,3 +262,9 @@ code {
 .qt-thin-bpm { width: var(--qt-w-bpm, 44px); }
 .qt-thin-key { width: var(--qt-w-key, 44px); }
 .qt-thin-custom { min-width: 120px; }
+
+/* Buttons use sentence case ("Salvar e fechar"), never ALL CAPS.
+   Navigation tabs and section headings stay uppercase. */
+.q-btn {
+    text-transform: none;
+}

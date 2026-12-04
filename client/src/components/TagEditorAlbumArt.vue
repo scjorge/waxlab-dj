@@ -12,10 +12,10 @@
         <div class='text-caption'>{{image.description}}</div>
         <div class='text-subtitle3 text-grey-6 monospace'>{{image.mime}} {{image.width}}x{{image.height}}</div>
         <div class='row q-gutter-sm q-mt-xs'>
-            <q-btn dense push color='primary' text-color='black' icon='mdi-image-edit-outline' class='rounded-borders q-px-md text-weight-medium' :loading='picking' @click='replaceFromPicker'>
+            <q-btn dense unelevated color='primary' text-color='black' icon='mdi-image-edit-outline' class='rounded-borders q-px-md text-weight-medium' :loading='picking' @click='replaceFromPicker'>
                 {{ t('tagEditor.replaceImage') }}
             </q-btn>
-            <q-btn dense push color='red' class='rounded-borders q-px-md text-weight-medium' @click='emit("remove")'>Remove</q-btn>
+            <q-btn dense unelevated color='red' class='rounded-borders q-px-md text-weight-medium' @click='emit("remove")'>{{ t('tagEditor.remove') }}</q-btn>
         </div>
     </div>
 </template>

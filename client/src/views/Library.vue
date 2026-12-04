@@ -62,7 +62,7 @@
                                 </q-btn>
                             </div>
                             <div class="row items-center justify-between q-mt-xs q-pl-md" @click.stop>
-                                <span class="text-caption text-grey-5 monospace" style="font-size: 11px;">
+                                <span class="text-caption text-grey-5 monospace" style="font-size: var(--fs-xs);">
                                     {{ rootStatsMap[r]?.total ?? 0 }} {{ t('library.tracksCount') }}
                                     <span v-if="(rootStatsMap[r]?.total ?? 0) > 0" class="text-teal-3">
                                         ({{ rootStatsMap[r]?.analyzed ?? 0 }})
@@ -176,7 +176,7 @@
                     />
                     <q-btn
                         outline dense no-caps size="sm" color="primary" icon="mdi-tag-multiple"
-                        label="Abrir Biblioteca no Tag"
+                        :label="t('library.openInTag')"
                         @click="$1t.loadLibraryTracksInQuickTag(); router.push('/tag')"
                     />
                     <q-btn
@@ -197,7 +197,7 @@
                     <q-spinner-dots v-if="state.scanProgress.stage === 'scanning'" size="14px" color="primary" class="q-mr-xs" />
                     <q-icon v-else name="mdi-database-import-outline" size="14px" class="q-mr-xs text-primary" />
                     <span class="text-primary text-weight-bold q-mr-xs">
-                        {{ state.scanProgress.stage === 'scanning' ? 'Etapa 1/2 · Descobrindo arquivos:' : `Etapa 2/2 · Indexando (${state.scanProgress.folderIndex}/${state.scanProgress.totalFolders}):` }}
+                        {{ state.scanProgress.stage === 'scanning' ? t('library.scanStep1') : t('library.scanStep2', { i: state.scanProgress.folderIndex, n: state.scanProgress.totalFolders }) }}
                     </span>
                     <span class="text-weight-medium text-grey-2 ellipsis">
                         {{ folderLabel(state.scanProgress.currentSubdir || state.scanProgress.folder) }}
@@ -207,7 +207,7 @@
                 <div class="row items-center no-wrap q-gutter-xs" style="flex-shrink: 0;">
                     <span class="monospace text-primary">
                         <template v-if="state.scanProgress.stage === 'scanning'">
-                            {{ state.scanProgress.dirsScanned }} pastas · {{ state.scanProgress.total }} faixas
+                            {{ t('scan.foldersTracksFull', { dirs: state.scanProgress.dirsScanned, total: state.scanProgress.total }) }}
                         </template>
                         <template v-else>
                             {{ state.scanProgress.loaded }} / {{ state.scanProgress.total }}
@@ -265,7 +265,7 @@
         <div v-else class="col scroll q-pa-md">
             <div v-if="state.dashboardLoading && !state.dashboard" class="row items-center q-gutter-sm q-pa-md text-caption text-grey-5">
                 <q-spinner-dots color="primary" size="20px" />
-                <span>Calculando estatísticas...</span>
+                <span>{{ t('library.dash.computing') }}</span>
             </div>
             <div v-else-if="!state.dashboard || state.dashboard.totalTracks === 0" class="column flex-center text-grey-5 q-pa-xl">
                 <q-icon name="mdi-music-off" size="52px" class="q-mb-sm text-grey-7" />
@@ -276,12 +276,12 @@
                     @click="syncLibrarySettingsAndScan(true)"
                 />
             </div>
-            <div v-else class="lib-dashboard column" style="gap: 10px;">
+            <div v-else class="lib-dashboard column" style="gap: var(--space-4);">
                 <!-- Row 1: Acervo & Analisadas on the same line -->
                 <div class="lib-dash-grid-2">
                     <div class="lib-dash-card">
-                        <div class="lib-dash-label">Acervo</div>
-                        <div class="lib-dash-value monospace ellipsis">{{ state.dashboard.totalTracks }} <span class="lib-dash-unit">faixas</span></div>
+                        <div class="lib-dash-label">{{ t('library.dash.collection') }}</div>
+                        <div class="lib-dash-value monospace ellipsis">{{ state.dashboard.totalTracks }} <span class="lib-dash-unit">{{ t('common.tracks') }}</span></div>
                         <div class="lib-dash-sub monospace ellipsis">
                             {{ fmtHours(state.dashboard.totalDurationSec) }} · {{ fmtBytes(state.dashboard.totalSizeBytes) }}
                         </div>
@@ -289,7 +289,7 @@
 
                     <div class="lib-dash-card column justify-center">
                         <div class="row items-center justify-between no-wrap">
-                            <span class="lib-dash-label">Analisadas</span>
+                            <span class="lib-dash-label">{{ t('library.dash.analyzed') }}</span>
                             <span class="text-caption text-primary text-bold monospace">{{ fmtPct(dashAnalyzedPct) }}</span>
                         </div>
                         <div class="lib-dash-value monospace ellipsis">
@@ -303,28 +303,28 @@
 
                 <!-- Row 2: Pendências -->
                 <div class="lib-dash-card">
-                    <div class="lib-dash-label q-mb-xs">Pendências</div>
-                    <div class="row wrap" style="gap: 6px;">
+                    <div class="lib-dash-label q-mb-xs">{{ t('library.dash.pending') }}</div>
+                    <div class="row wrap" style="gap: var(--space-3);">
                         <span v-if="state.dashboard.missingGenreCount > 0" class="lib-dash-pill">
-                            Sem gênero <b>{{ state.dashboard.missingGenreCount }}</b>
+                            {{ t('library.dash.noGenre') }} <b>{{ state.dashboard.missingGenreCount }}</b>
                         </span>
                         <span v-if="state.dashboard.missingBpmCount > 0" class="lib-dash-pill">
-                            Sem BPM <b>{{ state.dashboard.missingBpmCount }}</b>
+                            {{ t('library.dash.noBpm') }} <b>{{ state.dashboard.missingBpmCount }}</b>
                         </span>
                         <span v-if="state.dashboard.missingKeyCount > 0" class="lib-dash-pill">
-                            Sem Key <b>{{ state.dashboard.missingKeyCount }}</b>
+                            {{ t('library.dash.noKey') }} <b>{{ state.dashboard.missingKeyCount }}</b>
                         </span>
                         <span v-if="state.dashboard.missingCount > 0" class="lib-dash-pill lib-dash-pill-danger">
-                            Ausentes <b>{{ state.dashboard.missingCount }}</b>
+                            {{ t('library.dash.missing') }} <b>{{ state.dashboard.missingCount }}</b>
                         </span>
                         <span v-if="state.dashboard.duplicateHashCount > 0" class="lib-dash-pill lib-dash-pill-warn">
-                            Duplicadas <b>{{ state.dashboard.duplicateHashCount }}</b>
+                            {{ t('library.dash.duplicates') }} <b>{{ state.dashboard.duplicateHashCount }}</b>
                         </span>
                         <span
                             v-if="!state.dashboard.missingGenreCount && !state.dashboard.missingBpmCount && !state.dashboard.missingKeyCount && !state.dashboard.missingCount && !state.dashboard.duplicateHashCount"
                             class="text-caption text-teal-4"
                         >
-                            Tudo preenchido
+                            {{ t('library.dash.allFilled') }}
                         </span>
                     </div>
                 </div>
@@ -332,11 +332,11 @@
                 <!-- Row 3: Qualidade / Formatos (barras separadas) -->
                 <div class="lib-dash-card">
                     <div class="row items-center justify-between no-wrap q-mb-sm">
-                        <span class="lib-dash-label">Qualidade / Formatos</span>
+                        <span class="lib-dash-label">{{ t('library.dash.formats') }}</span>
                         <span class="text-caption text-blue-3 text-bold monospace">{{ fmtPct(dashLosslessPct) }} Lossless</span>
                     </div>
-                    <div v-if="state.dashboard.formats.length === 0" class="text-caption text-grey-6">Nenhum formato registrado</div>
-                    <div v-else class="column" style="gap: 6px;">
+                    <div v-if="state.dashboard.formats.length === 0" class="text-caption text-grey-6">{{ t('library.dash.noFormats') }}</div>
+                    <div v-else class="column" style="gap: var(--space-3);">
                         <div v-for="f in state.dashboard.formats" :key="f.label" class="row items-center no-wrap q-gutter-x-sm lib-dash-bar-row">
                             <span class="text-caption text-grey-3 monospace ellipsis lib-dash-row-name">{{ f.label }}</span>
                             <div class="col lib-dash-track">
@@ -349,9 +349,9 @@
 
                 <!-- Row 4: Top Gêneros -->
                 <div class="lib-dash-card">
-                    <div class="lib-dash-label q-mb-sm">Top Gêneros</div>
-                    <div v-if="state.dashboard.genres.length === 0" class="text-caption text-grey-6">Nenhum gênero registrado</div>
-                    <div v-else class="column" style="gap: 6px;">
+                    <div class="lib-dash-label q-mb-sm">{{ t('library.dash.topGenres') }}</div>
+                    <div v-if="state.dashboard.genres.length === 0" class="text-caption text-grey-6">{{ t('library.dash.noGenres') }}</div>
+                    <div v-else class="column" style="gap: var(--space-3);">
                         <div v-for="g in state.dashboard.genres" :key="g.label" class="row items-center no-wrap q-gutter-x-sm lib-dash-bar-row">
                             <span class="text-caption text-grey-3 ellipsis lib-dash-row-name">{{ g.label }}</span>
                             <div class="col lib-dash-track">
@@ -364,8 +364,8 @@
 
                 <!-- Row 5: BPM & Tonalidades -->
                 <div class="lib-dash-card">
-                    <div class="lib-dash-label q-mb-sm">BPM &amp; Tonalidades</div>
-                    <div class="column q-mb-sm" style="gap: 6px;">
+                    <div class="lib-dash-label q-mb-sm">{{ t('library.dash.bpmKeys') }}</div>
+                    <div class="column q-mb-sm" style="gap: var(--space-3);">
                         <div v-for="b in state.dashboard.bpmBuckets" :key="b.label" class="row items-center no-wrap q-gutter-x-sm lib-dash-bar-row">
                             <span class="text-caption text-grey-3 monospace ellipsis lib-dash-row-name">{{ b.label }}</span>
                             <div class="col lib-dash-track">
@@ -374,8 +374,8 @@
                             <span class="text-caption text-grey-4 monospace lib-dash-row-val">{{ fmtPct(b.percent) }} · {{ b.count }}</span>
                         </div>
                     </div>
-                    <div v-if="state.dashboard.topKeys.length > 0" class="row items-center wrap q-mt-xs" style="gap: 6px;">
-                        <span class="text-caption text-grey-5" style="font-size: 11px;">Top Keys:</span>
+                    <div v-if="state.dashboard.topKeys.length > 0" class="row items-center wrap q-mt-xs" style="gap: var(--space-3);">
+                        <span class="text-caption text-grey-5" style="font-size: var(--fs-xs);">{{ t('library.dash.topKeys') }}</span>
                         <span v-for="k in state.dashboard.topKeys" :key="k.label" class="lib-dash-pill monospace">
                             <span class="text-weight-bold" :style="keyColor(k.label)">{{ k.label }}</span>
                             <b class="text-grey-4">{{ k.count }}</b>
@@ -1198,7 +1198,7 @@ onUnmounted(() => {
 .lib-art {
     width: 28px;
     height: 28px;
-    border-radius: 3px;
+    border-radius: var(--radius-sm);
     object-fit: cover;
     flex-shrink: 0;
     background: rgba(255, 255, 255, 0.06);
@@ -1208,7 +1208,7 @@ onUnmounted(() => {
     width: 100%;
     background: rgba(18, 20, 26, 0.9);
     border: 1px solid rgba(255, 255, 255, 0.08);
-    border-radius: 8px;
+    border-radius: var(--radius-md);
     padding: 12px 14px;
 }
 .lib-dash-row-name {
@@ -1225,12 +1225,12 @@ onUnmounted(() => {
 .lib-dash-grid-4 {
     display: grid;
     grid-template-columns: repeat(4, minmax(0, 1fr));
-    gap: 8px;
+    gap: var(--space-3);
 }
 .lib-dash-grid-2 {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 8px;
+    gap: var(--space-3);
 }
 @media (max-width: 960px) {
     .lib-dash-grid-4 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -1239,69 +1239,69 @@ onUnmounted(() => {
 .lib-dash-card {
     background: rgba(255, 255, 255, 0.03);
     border: 1px solid rgba(255, 255, 255, 0.07);
-    border-radius: 6px;
+    border-radius: var(--radius-md);
     padding: 8px 10px;
 }
 .lib-dash-label {
-    font-size: 11px;
+    font-size: var(--fs-xs);
     font-weight: 600;
     letter-spacing: 0.03em;
     text-transform: uppercase;
     color: #8f96a3;
 }
 .lib-dash-value {
-    font-size: 16px;
+    font-size: var(--fs-lg);
     font-weight: 700;
     color: #f3f5f8;
     line-height: 1.25;
     margin-top: 2px;
 }
 .lib-dash-unit {
-    font-size: 11px;
+    font-size: var(--fs-xs);
     font-weight: 500;
     color: #8f96a3;
 }
 .lib-dash-sub {
-    font-size: 11px;
+    font-size: var(--fs-xs);
     color: #8f96a3;
     margin-top: 2px;
 }
 .lib-dash-track {
     height: 6px;
     background: rgba(255, 255, 255, 0.08);
-    border-radius: 999px;
+    border-radius: var(--radius-pill);
     overflow: hidden;
 }
 .lib-dash-segbar {
     display: flex;
     height: 6px;
-    border-radius: 999px;
+    border-radius: var(--radius-pill);
     overflow: hidden;
     background: rgba(255, 255, 255, 0.08);
 }
 .lib-dash-fill-teal {
     height: 100%;
-    border-radius: 999px;
+    border-radius: var(--radius-pill);
     background: linear-gradient(90deg, #00d2bf, #00a896);
 }
 .lib-dash-fill-amber {
     height: 100%;
-    border-radius: 999px;
+    border-radius: var(--radius-pill);
     background: linear-gradient(90deg, #ffb300, #ff8f00);
 }
 .lib-dash-fill-blue {
     height: 100%;
-    border-radius: 999px;
+    border-radius: var(--radius-pill);
     background: linear-gradient(90deg, #42a5f5, #1e88e5);
 }
 .lib-dash-pill {
     display: inline-flex;
     align-items: center;
-    gap: 4px;
+    gap: var(--space-2);
     padding: 2px 7px;
-    font-size: 11px;
+    font-size: var(--fs-xs);
     line-height: 1.4;
-    border-radius: 4px;
+    border-radius: var(--radius-sm);
     border: 1px solid rgba(255, 255, 255, 0.12);
     background: rgba(255, 255, 255, 0.04);
     color: #cfd5df;
@@ -1328,7 +1328,7 @@ onUnmounted(() => {
 }
 .lib-dash-bar-row {
     padding: 2px 6px;
-    border-radius: 4px;
+    border-radius: var(--radius-sm);
     transition: background 0.12s ease;
 }
 .lib-dash-bar-row:hover {

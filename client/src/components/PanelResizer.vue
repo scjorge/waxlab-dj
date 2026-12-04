@@ -5,7 +5,7 @@
     @pointerdown='start'
 >
     <q-btn round dense unelevated size='xs' color='dark' text-color='grey-4' class='panel-resizer-btn' :icon='icon' @pointerdown.stop @click='toggle'>
-        <q-tooltip>{{panel.hidden ? 'Show panel' : 'Hide panel (drag the edge to resize)'}}</q-tooltip>
+        <q-tooltip>{{ panel.hidden ? t('panel.show') : t('panel.hide') }}</q-tooltip>
     </q-btn>
 </div>
 </template>
@@ -13,6 +13,8 @@
 <script lang='ts' setup>
 import { computed, ref } from 'vue';
 import { get1t } from '../scripts/onetagger';
+import { useI18n } from '../scripts/i18n';
+const { t } = useI18n();
 import type { SidePanel } from '../scripts/settings';
 
 const props = withDefaults(defineProps<{

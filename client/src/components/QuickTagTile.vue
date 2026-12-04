@@ -198,16 +198,16 @@ const art = computed(() => `${httpUrl()}/thumb?path=${encodeURIComponent(track.v
     position: absolute;
     width: 5px;
     height: 104px;
-    border-radius: 4px;
+    border-radius: var(--radius-sm);
 }
 .qt-tile-chip {
     cursor: pointer;
-    font-size: 13px;
+    font-size: var(--fs-sm);
 }
 
 .qt-tile-chip div {
     color: #E0E0E0;
-    font-size: 13px;
+    font-size: var(--fs-sm);
 }
 
 .qt-tile-chip .q-icon {

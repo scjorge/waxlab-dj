@@ -68,9 +68,9 @@
 
     <!-- Convenience toggles -->
     <div class='row justify-center q-mb-xs'>
-        <q-btn push dense color='primary' class='rounded-borders q-mx-sm q-px-sm q-mt-md text-black text-weight-medium text-caption' @click='toggleTags("enableAll")'>{{ t('at.enableAll') }}</q-btn>
-        <q-btn push dense color='primary' class='rounded-borders q-mx-sm q-px-sm q-mt-md text-black text-weight-medium text-caption' @click='toggleTags("disableAll")'>{{ t('at.disableAll') }}</q-btn>
-        <q-btn push dense color='primary' class='rounded-borders q-mx-sm q-px-sm q-mt-md text-black text-weight-medium text-caption' @click='toggleTags("toggle")'>{{ t('at.toggleTags') }}</q-btn>
+        <q-btn unelevated dense color='primary' class='rounded-borders q-mx-sm q-px-sm q-mt-md text-black text-weight-medium text-caption' @click='toggleTags("enableAll")'>{{ t('at.enableAll') }}</q-btn>
+        <q-btn unelevated dense color='primary' class='rounded-borders q-mx-sm q-px-sm q-mt-md text-black text-weight-medium text-caption' @click='toggleTags("disableAll")'>{{ t('at.disableAll') }}</q-btn>
+        <q-btn unelevated dense color='primary' class='rounded-borders q-mx-sm q-px-sm q-mt-md text-black text-weight-medium text-caption' @click='toggleTags("toggle")'>{{ t('at.toggleTags') }}</q-btn>
     </div>
     <br>
 </div>
@@ -163,7 +163,7 @@ function toggleTags(mode: string) {
 
 .keybind-icon {
     padding: 4px;
-    border-radius: 2px;
+    border-radius: var(--radius-sm);
     background: #262828;
     margin-bottom: 4px;
     margin-left: 4px;

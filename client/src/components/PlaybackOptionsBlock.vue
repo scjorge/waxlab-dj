@@ -1,5 +1,5 @@
 <template>
-    <div class='row items-center no-wrap dj-pill-group' style='gap: 2px;'>
+    <div class='row items-center no-wrap dj-pill-group' style='gap: var(--space-1);'>
         <q-btn
             v-if='autosave'
             flat dense round size='sm'

@@ -1,7 +1,7 @@
 <template>
     <div class='side-exp column no-wrap' style='min-height: 0; overflow: hidden;'>
         <!-- Nav bar -->
-        <div class='side-exp-nav row items-center no-wrap q-px-xs q-py-xs' style='gap: 2px; flex-shrink: 0;'>
+        <div class='side-exp-nav row items-center no-wrap q-px-xs q-py-xs' style='gap: var(--space-1); flex-shrink: 0;'>
             <q-btn flat dense round size='xs' icon='mdi-arrow-left' color='grey-4' :disable='specialView === "none" && tab.historyIndex <= 0' @click='goBack'>
                 <q-tooltip>{{ t('exp.back') }}</q-tooltip>
             </q-btn>
@@ -14,7 +14,7 @@
             <q-btn flat dense round size='xs' icon='mdi-refresh' color='grey-4' :loading='tab.loading || (specialView === "library" && libraryState.loading)' @click='refresh'>
                 <q-tooltip>{{ t('exp.refresh') }}</q-tooltip>
             </q-btn>
-            <span class='col text-caption text-grey-3 ellipsis q-px-xs' style='min-width: 0; font-size: 11px;'>
+            <span class='col text-caption text-grey-3 ellipsis q-px-xs' style='min-width: 0; font-size: var(--fs-xs);'>
                 {{ headerLabel }}
                 <q-tooltip v-if='tab.path || specialView !== "none"'>{{ specialView !== "none" ? headerLabel : tab.path }}</q-tooltip>
             </span>
@@ -38,9 +38,9 @@
 
         <!-- Home / Places -->
         <div v-if='!tab.path && specialView === "none"' class='col side-exp-scroll q-pa-xs'>
-            <div class='column no-wrap' style='gap: 10px;'>
+            <div class='column no-wrap' style='gap: var(--space-4);'>
                 <div>
-                    <div class='text-caption text-grey-6 text-uppercase q-px-xs q-mb-xs' style='font-size: 10px;'>{{ t('explorer.oneTagger') }}</div>
+                    <div class='text-caption text-grey-6 text-uppercase q-px-xs q-mb-xs' style='font-size: var(--fs-2xs);'>{{ t('explorer.oneTagger') }}</div>
                     <div class='side-exp-item row items-center no-wrap clickable q-px-xs q-py-xs rounded-borders' @click='openLibrary'>
                         <q-icon name='mdi-bookshelf' size='15px' color='primary' class='q-mr-xs' />
                         <span class='col text-caption text-grey-3 ellipsis'>{{ t('nav.library') }}</span>
@@ -60,7 +60,7 @@
                 </div>
 
                 <div>
-                    <div class='text-caption text-grey-6 text-uppercase q-px-xs q-mb-xs' style='font-size: 10px;'>{{ t('explorer.quickAccess') }}</div>
+                    <div class='text-caption text-grey-6 text-uppercase q-px-xs q-mb-xs' style='font-size: var(--fs-2xs);'>{{ t('explorer.quickAccess') }}</div>
                     <div v-if='systemDirs.music' class='side-exp-item row items-center no-wrap clickable q-px-xs q-py-xs rounded-borders' @click='openDir(systemDirs.music)'>
                         <q-icon name='mdi-folder-music' size='15px' color='primary' class='q-mr-xs' />
                         <span class='col text-caption text-grey-3 ellipsis'>{{ t('explorer.music') }}</span>
@@ -81,7 +81,7 @@
 
                 <div v-if='explorerState.externalStorages.length > 0'>
                     <div class='row items-center justify-between q-px-xs q-mb-xs'>
-                        <span class='text-caption text-grey-6 text-uppercase' style='font-size: 10px;'>{{ t('explorer.externalStorage') }}</span>
+                        <span class='text-caption text-grey-6 text-uppercase' style='font-size: var(--fs-2xs);'>{{ t('explorer.externalStorage') }}</span>
                         <q-btn flat dense round size='xs' icon='mdi-refresh' color='grey-6' @click='$1t.send("externalStorages")' />
                     </div>
                     <div v-for='drv in explorerState.externalStorages' :key='drv.path' class='side-exp-item row items-center no-wrap clickable q-px-xs q-py-xs rounded-borders' @click='openDir(drv.path)'>
@@ -91,7 +91,7 @@
                 </div>
 
                 <div v-if='favorites.length > 0'>
-                    <div class='text-caption text-grey-6 text-uppercase q-px-xs q-mb-xs' style='font-size: 10px;'>{{ t('explorer.favorites') }}</div>
+                    <div class='text-caption text-grey-6 text-uppercase q-px-xs q-mb-xs' style='font-size: var(--fs-2xs);'>{{ t('explorer.favorites') }}</div>
                     <div v-for='fav in favorites' :key='fav' class='side-exp-item row items-center no-wrap clickable q-px-xs q-py-xs rounded-borders' @click='openDir(fav)'>
                         <q-icon name='mdi-star' size='15px' color='amber' class='q-mr-xs' />
                         <span class='col text-caption text-grey-3 ellipsis'>{{ filenameOf(fav) }}</span>
@@ -370,7 +370,7 @@ onBeforeUnmount(() => {
 .side-exp-filter :deep(.q-field__control) {
     min-height: 28px;
     height: 28px;
-    font-size: 12px;
+    font-size: var(--fs-sm);
 }
 .side-exp-scroll {
     overflow-y: auto;
@@ -380,7 +380,7 @@ onBeforeUnmount(() => {
 }
 .side-exp-item {
     height: 30px;
-    border-radius: 4px;
+    border-radius: var(--radius-sm);
     overflow: hidden;
 }
 .side-exp-item:hover {

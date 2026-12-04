@@ -1,5 +1,6 @@
 import { markRaw, reactive, shallowReactive } from 'vue';
 import { Notify } from 'quasar';
+import { t } from './i18n';
 import { get1t } from './onetagger';
 
 export interface LibraryTrackItem {
@@ -171,7 +172,7 @@ export function syncLibrarySettingsAndScan(scan = false) {
         const conflict = activeQtJobs.find((j: any) => roots.some((r: string) => pathsOverlap(r, j.path || '')));
         if (conflict) {
             Notify.create({
-                message: `Esta pasta já está sendo escaneada no Tag (${conflict.folderName || conflict.path})`,
+                message: t('notify.tagScanningFolder', { name: conflict.folderName || conflict.path }),
                 color: 'warning',
                 textColor: 'black',
                 position: 'top-right',

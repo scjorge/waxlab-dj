@@ -1,5 +1,6 @@
 import { ref } from 'vue';
 import { Notify } from 'quasar';
+import { t } from './i18n';
 import { get1t } from './onetagger';
 import { onStreamPlayerEvent, onStreamTidalEvent, onStreamAudioEvent } from './streamplayer';
 
@@ -447,7 +448,7 @@ function onStreamEvent(json: any) {
                 get1t().saveSettings(false);
             }
             const fileName = String(json.path ?? '').split(/[/\\]/).pop() || json.path;
-            Notify.create({ message: `Downloaded: ${fileName}`, color: 'positive', timeout: 3000, position: 'top-right' });
+            Notify.create({ message: t('notify.downloaded', { name: fileName }), color: 'positive', timeout: 3000, position: 'top-right' });
             break;
         }
         case 'streamError':
