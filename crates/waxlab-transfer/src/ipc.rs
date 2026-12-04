@@ -319,7 +319,7 @@ pub fn run_worker(app_data_dir: Option<PathBuf>, sync_cb: Option<SyncCallback>) 
         {
             let sock = socket_path(&base_dir);
             if sock.exists() {
-                let _ = std::fs::remove_file(&sock);
+                let _ = waxlab_fs::FileSystem::remove_file(waxlab_fs::real(), &sock);
             }
             let listener = tokio::net::UnixListener::bind(&sock)?;
             info!("Transfer worker listening on {}", sock.display());
@@ -341,7 +341,7 @@ pub fn run_worker(app_data_dir: Option<PathBuf>, sync_cb: Option<SyncCallback>) 
                     }
                 }
             }
-            let _ = std::fs::remove_file(&sock);
+            let _ = waxlab_fs::FileSystem::remove_file(waxlab_fs::real(), &sock);
         }
 
         #[cfg(windows)]

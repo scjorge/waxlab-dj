@@ -86,7 +86,7 @@ pub fn cleanup_part_files_under(root: &Path, job_id: &str) {
     }
     for entry in WalkDir::new(root).into_iter().flatten() {
         if entry.file_type().is_file() && is_job_part_file(entry.path(), job_id) {
-            let _ = fs::remove_file(entry.path());
+            let _ = waxlab_fs::delete_permanently(waxlab_fs::real(), &entry.path());
         }
     }
 }
@@ -611,7 +611,7 @@ pub struct WorkerLockGuard {
 
 /// Kernel-enforced non-blocking single-instance lock for the detached transfer worker.
 pub fn acquire_worker_lock(app_data_dir: &Path) -> Result<Option<WorkerLockGuard>, Error> {
-    fs::create_dir_all(app_data_dir)?;
+    waxlab_fs::create_dir_all(waxlab_fs::real(), app_data_dir)?;
     let lock_path = app_data_dir.join("transfer.lock");
 
     #[cfg(unix)]

@@ -23,6 +23,30 @@ use crate::types::{
     ConflictPolicy, CreateJobRequest, ItemStatus, JobStatus, SyncBatch, TransferJobSummary, TransferOp, WorkerEvent,
 };
 
+/// Disk changes of the engine go through waxlab-fs primitives (refactor 1.13). The queue, resume
+/// and batched durability model stay here; the primitives give typed errors and one audit point.
+mod wfs {
+    use std::path::Path;
+    use waxlab_fs::{FileSystem, FsResult};
+
+    pub fn remove_file(p: impl AsRef<Path>) -> FsResult<()> {
+        waxlab_fs::real().remove_file(p.as_ref())
+    }
+    /// Only removes an empty folder
+    pub fn remove_dir(p: impl AsRef<Path>) -> FsResult<()> {
+        waxlab_fs::real().remove_dir(p.as_ref())
+    }
+    pub fn rename(from: impl AsRef<Path>, to: impl AsRef<Path>) -> FsResult<()> {
+        waxlab_fs::real().rename(from.as_ref(), to.as_ref())
+    }
+    pub fn create_dir_all(p: impl AsRef<Path>) -> FsResult<()> {
+        waxlab_fs::create_dir_all(waxlab_fs::real(), p.as_ref())
+    }
+    pub fn trash(p: &Path) -> FsResult<()> {
+        waxlab_fs::trash(waxlab_fs::real(), &[p.to_path_buf()])
+    }
+}
+
 const CHUNK_SIZE: usize = 2 * 1024 * 1024; // 2 MiB
 const SYNC_DATA_MIN_BYTES: u64 = 512 * 1024; // 512 KiB: every audio track gets sync_data(); tiny files batch-sync
 const COPYING_MARK_MIN_BYTES: u64 = 4 * 1024 * 1024; // 4 MiB: skip extra DB write before small files
@@ -924,8 +948,12 @@ impl TransferEngine {
                     let cand = dest_dir.join(name);
                     if cand.exists() && !is_dir {
                         let smeta = fs::metadata(&src)?;
-                        if files_look_identical(&cand, smeta.len(), mtime_secs(&smeta)) {
-                            let _ = fs::remove_file(&src);
+                        // Same size and date is not proof: the source is only dropped when the
+                        // content is byte-identical (R-022)
+                        if files_look_identical(&cand, smeta.len(), mtime_secs(&smeta))
+                            && crate::verify_files_equal(&src, &cand).unwrap_or(false)
+                        {
+                            waxlab_fs::delete_permanently(waxlab_fs::real(), &src)?;
                             summary.skipped_files += 1;
                             continue;
                         }
@@ -940,22 +968,17 @@ impl TransferEngine {
             if dst == src {
                 continue;
             }
-            if summary.options.conflict_policy == ConflictPolicy::Overwrite && dst.exists() {
-                let backup = unique_dest_path_typed(dest_dir, &format!(".{name}.waxlab.bak"), is_dir);
-                fs::rename(&dst, &backup)?;
-                if let Err(e) = fs::rename(&src, &dst) {
-                    let _ = fs::rename(&backup, &dst);
-                    return Err(e.into());
+            // waxlab-fs: an existing file is replaced atomically, an existing folder is merged —
+            // never renamed away and deleted (R-021)
+            let conflict = if summary.options.conflict_policy == ConflictPolicy::Overwrite {
+                if dst.is_file() {
+                    clear_readonly_if_windows(&dst);
                 }
-                if backup.is_dir() {
-                    let _ = fs::remove_dir_all(&backup);
-                } else {
-                    clear_readonly_if_windows(&backup);
-                    let _ = fs::remove_file(&backup);
-                }
+                waxlab_fs::Conflict::Replace
             } else {
-                fs::rename(&src, &dst)?;
-            }
+                waxlab_fs::Conflict::KeepBoth
+            };
+            waxlab_fs::move_(waxlab_fs::real(), &src, &dst, conflict)?;
 
             let sz = if !is_dir {
                 fs::metadata(&dst).map(|m| m.len()).unwrap_or(0)
@@ -1121,7 +1144,7 @@ impl TransferEngine {
                         if !valid {
                             // Interrupted before FAT32 flushed file or size truncated -> remove truncated target & recopy
                             if dst.exists() {
-                                let _ = fs::remove_file(dst);
+                                let _ = wfs::remove_file(dst);
                             }
                             status_updates.push((item.id, ItemStatus::Pending));
                             continue;
@@ -1143,7 +1166,7 @@ impl TransferEngine {
                                     "Discarding unverified destination left by an interrupted copy: {}",
                                     dst.display()
                                 );
-                                let _ = fs::remove_file(dst);
+                                let _ = wfs::remove_file(dst);
                                 if item.status == ItemStatus::Copying {
                                     status_updates.push((item.id, ItemStatus::Pending));
                                 }
@@ -1225,7 +1248,7 @@ impl TransferEngine {
                 self.mark_paused(summary);
                 return;
             }
-            match fs::create_dir_all(&item.dst_path) {
+            match wfs::create_dir_all(&item.dst_path) {
                 Ok(_) => {
                     if let Ok(mut db) = self.db.lock() {
                         let _ = db.update_item_status(item.id, ItemStatus::Done, None);
@@ -1483,12 +1506,12 @@ impl TransferEngine {
                     continue;
                 }
                 clear_readonly_if_windows(Path::new(&item.src_path));
-                match fs::remove_file(&item.src_path) {
+                match wfs::remove_file(&item.src_path) {
                     // Already gone: removed before a crash lost the DB update
                     Ok(_) => {
                         let _ = self.update_item(item.id, ItemStatus::Done, None);
                     }
-                    Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+                    Err(e) if e.is_not_found() => {
                         let _ = self.update_item(item.id, ItemStatus::Done, None);
                     }
                     Err(e) => {
@@ -1502,7 +1525,7 @@ impl TransferEngine {
             let mut dirs: Vec<&TransferItemRow> = current_items.iter().filter(|i| i.is_dir).collect();
             dirs.sort_by(|a, b| b.src_path.len().cmp(&a.src_path.len()));
             for dir_item in dirs {
-                let _ = fs::remove_dir(&dir_item.src_path);
+                let _ = wfs::remove_dir(&dir_item.src_path);
             }
         }
 
@@ -1565,19 +1588,19 @@ impl TransferEngine {
 
             let res: Result<(), Error> = if summary.op == TransferOp::Delete {
                 if p.exists() {
-                    trash::delete(p).map_err(|e| anyhow!("Trash error: {e}"))
+                    wfs::trash(p).map_err(|e| anyhow!("Trash error: {e}"))
                 } else {
                     Ok(())
                 }
             } else if item.is_dir {
                 if p.exists() {
-                    fs::remove_dir(p).map_err(|e| e.into())
+                    wfs::remove_dir(p).map_err(|e| e.into())
                 } else {
                     Ok(())
                 }
             } else if p.exists() {
                 clear_readonly_if_windows(p);
-                fs::remove_file(p).map_err(|e| e.into())
+                wfs::remove_file(p).map_err(|e| e.into())
             } else {
                 Ok(())
             };
@@ -1633,12 +1656,12 @@ impl TransferEngine {
         on_progress: &mut F,
     ) -> Result<FileCopyOutcome, Error> {
         if let Some(parent) = dst.parent() {
-            fs::create_dir_all(parent)?;
+            wfs::create_dir_all(parent)?;
         }
 
         let part = part_path_for(dst, job_id);
         if part.exists() {
-            let _ = fs::remove_file(&part);
+            let _ = wfs::remove_file(&part);
         }
 
         // Fast APFS copy-on-write clone when on same device and checksum isn't requested
@@ -1646,8 +1669,8 @@ impl TransferEngine {
             if let Ok(f) = OpenOptions::new().write(true).open(&part) {
                 apply_mtime(&f, item.mtime_sec);
             }
-            if let Err(e) = fs::rename(&part, dst) {
-                let _ = fs::remove_file(&part);
+            if let Err(e) = wfs::rename(&part, dst) {
+                let _ = wfs::remove_file(&part);
                 return Err(e.into());
             }
             on_progress(item.size);
@@ -1669,12 +1692,12 @@ impl TransferEngine {
         loop {
             if ctrl.cancelled.load(Ordering::SeqCst) {
                 drop(writer);
-                let _ = fs::remove_file(&part);
+                let _ = wfs::remove_file(&part);
                 return Ok(FileCopyOutcome::Cancelled);
             }
             if ctrl.paused.load(Ordering::SeqCst) {
                 drop(writer);
-                let _ = fs::remove_file(&part);
+                let _ = wfs::remove_file(&part);
                 return Ok(FileCopyOutcome::Paused);
             }
 
@@ -1687,7 +1710,7 @@ impl TransferEngine {
             }
             if let Err(e) = writer.write_all(&buf[..n]) {
                 drop(writer);
-                let _ = fs::remove_file(&part);
+                let _ = wfs::remove_file(&part);
                 return Err(e.into());
             }
             copied = copied.saturating_add(n as u64);
@@ -1712,7 +1735,7 @@ impl TransferEngine {
             loop {
                 if ctrl.cancelled.load(Ordering::SeqCst) {
                     drop(writer);
-                    let _ = fs::remove_file(&part);
+                    let _ = wfs::remove_file(&part);
                     return Ok(FileCopyOutcome::Cancelled);
                 }
                 let n = writer.read(buf)?;
@@ -1724,7 +1747,7 @@ impl TransferEngine {
             let actual = dst_hasher.finalize();
             if actual != expected {
                 drop(writer);
-                let _ = fs::remove_file(&part);
+                let _ = wfs::remove_file(&part);
                 return Err(anyhow!("Checksum mismatch after writing {}", dst.display()));
             }
         }
@@ -1735,8 +1758,8 @@ impl TransferEngine {
         if dst.exists() {
             clear_readonly_if_windows(dst);
         }
-        if let Err(e) = fs::rename(&part, dst) {
-            let _ = fs::remove_file(&part);
+        if let Err(e) = wfs::rename(&part, dst) {
+            let _ = wfs::remove_file(&part);
             return Err(e.into());
         }
 
@@ -1790,20 +1813,26 @@ impl TransferEngine {
                 cleanup_part_files_under(dest_dir, job_id);
             }
             if cleanup_partial {
+                let fs_real = waxlab_fs::real();
                 for item in items.iter().filter(|i| !i.is_dir && !i.dst_path.is_empty()) {
                     let dst = Path::new(&item.dst_path);
+                    let src = Path::new(&item.src_path);
                     if dst.exists() && is_job_part_file(dst, job_id) {
-                        let _ = fs::remove_file(dst);
+                        let _ = waxlab_fs::delete_permanently(fs_real, dst);
                     } else if dst.exists()
                         && matches!(item.status, ItemStatus::Done | ItemStatus::Copied | ItemStatus::Copying)
+                        // Only while the source still exists: in a move the destination of a Done
+                        // item is the only copy left (R-023)
+                        && src.is_file()
+                        && !waxlab_fs::FileSystem::same_file(fs_real, src, dst)
                     {
-                        let _ = fs::remove_file(dst);
+                        let _ = waxlab_fs::delete_permanently(fs_real, dst);
                     }
                 }
                 let mut dirs: Vec<&TransferItemRow> = items.iter().filter(|i| i.is_dir).collect();
                 dirs.sort_by(|a, b| b.dst_path.len().cmp(&a.dst_path.len()));
                 for d in dirs {
-                    let _ = fs::remove_dir(&d.dst_path);
+                    let _ = wfs::remove_dir(&d.dst_path);
                 }
             }
         }

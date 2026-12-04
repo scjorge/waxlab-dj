@@ -1,6 +1,5 @@
 use anyhow::{anyhow, Error};
 use rusqlite::{params, Connection, OptionalExtension};
-use std::fs;
 use std::path::{Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
 use waxlab_shared::Settings;
@@ -57,7 +56,7 @@ impl TransferDb {
 
     pub fn open_at(app_data_dir: &Path) -> Result<Self, Error> {
         let db_dir = app_data_dir.join("database");
-        fs::create_dir_all(&db_dir)?;
+        waxlab_fs::create_dir_all(waxlab_fs::real(), &db_dir)?;
         let db_path = db_dir.join("transfers.db");
         let conn = Connection::open(&db_path)?;
 
