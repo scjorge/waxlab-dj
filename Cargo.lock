@@ -6225,6 +6225,7 @@ dependencies = [
  "tao",
  "urlencoding",
  "waxlab-autotag",
+ "waxlab-media",
  "waxlab-platforms",
  "waxlab-player",
  "waxlab-playlist",
@@ -6475,6 +6476,7 @@ dependencies = [
  "uuid",
  "walkdir",
  "waxlab-fs",
+ "waxlab-media",
  "waxlab-shared",
  "windows-sys 0.59.0",
 ]

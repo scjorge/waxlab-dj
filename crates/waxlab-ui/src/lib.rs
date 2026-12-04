@@ -138,7 +138,7 @@ struct GetSpectrogramQuery {
 #[cfg(windows)]
 pub(crate) fn reveal_in_explorer(path: &std::path::Path) {
     use std::os::windows::process::CommandExt;
-    let _ = std::process::Command::new("explorer")
+    let _ = waxlab_media::command("explorer")
         .raw_arg(format!("/select,\"{}\"", path.display()))
         .spawn();
 }

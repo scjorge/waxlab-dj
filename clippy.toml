@@ -16,4 +16,7 @@ disallowed-methods = [
     { path = "std::fs::File::create", reason = "use waxlab_fs::write_atomic / write_via_temp" },
     { path = "trash::delete", reason = "use waxlab_fs::trash" },
     { path = "trash::delete_all", reason = "use waxlab_fs::trash" },
+    # Phase 2 (task 2.7): child processes start through waxlab_media::command (hidden console on
+    # Windows); ffmpeg only through waxlab_media's Transcoder / capture / stream
+    { path = "std::process::Command::new", reason = "use waxlab_media::command (ffmpeg: waxlab_media::Transcoder)" },
 ]

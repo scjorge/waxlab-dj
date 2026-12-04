@@ -1126,7 +1126,7 @@ async fn handle_message(text: &str, websocket: &mut WebSocket, context: &mut Soc
         Action::RevealFile { path } => {
             #[cfg(target_os = "macos")]
             {
-                std::process::Command::new("open").arg("-R").arg(&path).spawn().ok();
+                waxlab_media::command("open").arg("-R").arg(&path).spawn().ok();
             }
             #[cfg(target_os = "windows")]
             {
@@ -2345,7 +2345,7 @@ async fn handle_message(text: &str, websocket: &mut WebSocket, context: &mut Soc
             tokio::spawn(async move {
                 // Prevent macOS idle sleep during long separation
                 #[cfg(target_os = "macos")]
-                let mut sleep_guard = std::process::Command::new("caffeinate")
+                let mut sleep_guard = waxlab_media::command("caffeinate")
                     .args(["-i", "-w", &std::process::id().to_string()])
                     .spawn()
                     .ok();
@@ -2496,7 +2496,7 @@ async fn handle_message(text: &str, websocket: &mut WebSocket, context: &mut Soc
                 }));
                 // Prevent macOS idle sleep during long batch analysis (400GB+ HDDs)
                 #[cfg(target_os = "macos")]
-                let mut sleep_guard = std::process::Command::new("caffeinate")
+                let mut sleep_guard = waxlab_media::command("caffeinate")
                     .args(["-i", "-w", &std::process::id().to_string()])
                     .spawn()
                     .ok();
@@ -5552,7 +5552,7 @@ async fn handle_message(text: &str, websocket: &mut WebSocket, context: &mut Soc
         Action::ExplorerReveal { path } => {
             #[cfg(target_os = "macos")]
             {
-                let _ = std::process::Command::new("open").arg("-R").arg(&path).spawn();
+                let _ = waxlab_media::command("open").arg("-R").arg(&path).spawn();
             }
             #[cfg(target_os = "windows")]
             {
@@ -5960,7 +5960,7 @@ fn perform_self_update(url: &str) -> anyhow::Result<()> {
 
         let extract_dir = tmp_dir.join("extracted");
         std::fs::create_dir_all(&extract_dir)?;
-        let status = std::process::Command::new("/usr/bin/unzip")
+        let status = waxlab_media::command("/usr/bin/unzip")
             .args(["-o", "-q"])
             .arg(&zip_path)
             .arg("-d")
@@ -5987,7 +5987,7 @@ fn perform_self_update(url: &str) -> anyhow::Result<()> {
             src = new_app.display(),
             dst = target_app.display()
         );
-        std::process::Command::new("/bin/sh").args(["-c", &script]).spawn()?;
+        waxlab_media::command("/bin/sh").args(["-c", &script]).spawn()?;
         return Ok(());
     }
 
@@ -6017,7 +6017,7 @@ fn perform_self_update(url: &str) -> anyhow::Result<()> {
 
         let extract_dir = tmp_dir.join("extracted");
         std::fs::create_dir_all(&extract_dir)?;
-        let status = std::process::Command::new("tar")
+        let status = waxlab_media::command("tar")
             .args(["zxf"])
             .arg(&tgz_path)
             .arg("-C")
@@ -6036,7 +6036,7 @@ fn perform_self_update(url: &str) -> anyhow::Result<()> {
             src = new_bin.display(),
             dst = current_exe.display()
         );
-        std::process::Command::new("/bin/sh").args(["-c", &script]).spawn()?;
+        waxlab_media::command("/bin/sh").args(["-c", &script]).spawn()?;
         return Ok(());
     }
 
@@ -6051,7 +6051,7 @@ fn list_external_storages() -> Vec<serde_json::Value> {
     {
         // Read mount flags (fs type + read-only) once for all /Volumes entries
         let mut mount_info: std::collections::HashMap<String, (String, bool)> = std::collections::HashMap::new();
-        if let Ok(m_out) = std::process::Command::new("mount").output() {
+        if let Ok(m_out) = waxlab_media::command("mount").output() {
             let text = String::from_utf8_lossy(&m_out.stdout);
             for line in text.lines() {
                 if let Some(on_idx) = line.find(" on ") {
@@ -6177,7 +6177,7 @@ fn list_external_storages() -> Vec<serde_json::Value> {
 
 #[cfg(target_os = "linux")]
 fn linux_df_info(path: &str) -> (String, u64, u64) {
-    if let Ok(out) = std::process::Command::new("df").args(["-kT", path]).output() {
+    if let Ok(out) = waxlab_media::command("df").args(["-kT", path]).output() {
         let text = String::from_utf8_lossy(&out.stdout);
         if let Some(line) = text.lines().nth(1) {
             let cols: Vec<&str> = line.split_whitespace().collect();
@@ -6194,7 +6194,7 @@ fn linux_df_info(path: &str) -> (String, u64, u64) {
 
 #[cfg(target_os = "macos")]
 fn df_space_bytes(path: &str) -> (u64, u64) {
-    if let Ok(out) = std::process::Command::new("df").args(["-k", path]).output() {
+    if let Ok(out) = waxlab_media::command("df").args(["-k", path]).output() {
         let text = String::from_utf8_lossy(&out.stdout);
         if let Some(line) = text.lines().nth(1) {
             let cols: Vec<&str> = line.split_whitespace().collect();

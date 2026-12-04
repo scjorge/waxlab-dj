@@ -208,7 +208,7 @@ fn detect_volume_roots() -> Vec<DetectedRoot> {
 
 #[cfg(target_os = "macos")]
 fn macos_volume_uuid(mount_path: &str) -> Option<String> {
-    let out = std::process::Command::new("diskutil")
+    let out = waxlab_media::command("diskutil")
         .args(["info", mount_path])
         .output()
         .ok()?;

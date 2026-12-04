@@ -4,7 +4,7 @@ use std::fs::{self, File, OpenOptions};
 use std::path::{Path, PathBuf};
 #[cfg(any(target_os = "macos", target_os = "linux"))]
 use std::process::Child;
-use std::process::{Command, Stdio};
+use std::process::Stdio;
 use std::time::{SystemTime, UNIX_EPOCH};
 use walkdir::WalkDir;
 
@@ -483,7 +483,7 @@ impl SleepInhibitor {
         #[cfg(target_os = "macos")]
         {
             let pid = std::process::id().to_string();
-            let child = Command::new("caffeinate")
+            let child = waxlab_media::command("caffeinate")
                 .args(["-i", "-w", &pid])
                 .stdin(Stdio::null())
                 .stdout(Stdio::null())
@@ -495,7 +495,7 @@ impl SleepInhibitor {
         #[cfg(target_os = "linux")]
         {
             use std::os::unix::process::CommandExt;
-            let mut cmd = Command::new("systemd-inhibit");
+            let mut cmd = waxlab_media::command("systemd-inhibit");
             cmd.args([
                 "--what=idle",
                 "--who=WaxLab DJ",
@@ -571,7 +571,7 @@ pub fn send_os_notification(title: &str, body: &str) {
         let escaped_title = title.replace('\\', "\\\\").replace('"', "\\\"");
         let escaped_body = body.replace('\\', "\\\\").replace('"', "\\\"");
         let script = format!("display notification \"{escaped_body}\" with title \"{escaped_title}\"");
-        let _ = Command::new("osascript")
+        let _ = waxlab_media::command("osascript")
             .args(["-e", &script])
             .stdin(Stdio::null())
             .stdout(Stdio::null())
@@ -580,7 +580,7 @@ pub fn send_os_notification(title: &str, body: &str) {
     }
     #[cfg(target_os = "linux")]
     {
-        let _ = Command::new("notify-send")
+        let _ = waxlab_media::command("notify-send")
             .args([title, body])
             .stdin(Stdio::null())
             .stdout(Stdio::null())
@@ -662,7 +662,7 @@ pub fn is_worker_lock_held(app_data_dir: &Path) -> bool {
 
 pub fn spawn_detached_worker() -> Result<(), Error> {
     let exe = std::env::current_exe().map_err(|e| anyhow!("Failed resolving current_exe: {e}"))?;
-    let mut cmd = Command::new(&exe);
+    let mut cmd = waxlab_media::command(&exe);
     cmd.arg("--transfer-worker")
         .stdin(Stdio::null())
         .stdout(Stdio::null())

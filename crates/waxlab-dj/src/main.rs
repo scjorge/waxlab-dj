@@ -109,10 +109,9 @@ struct Cli {
 #[cfg(target_os = "macos")]
 fn old_macos_warning() -> Result<(), Error> {
     use native_dialog::DialogBuilder;
-    use std::process::Command;
 
     // Get version
-    let output = Command::new("sw_vers").arg("-productVersion").output()?.stdout;
+    let output = waxlab_media::command("sw_vers").arg("-productVersion").output()?.stdout;
     let version = String::from_utf8(output)?;
     // Show warning
     if version.starts_with("10.") && !version.contains("10.15") {
@@ -123,7 +122,7 @@ fn old_macos_warning() -> Result<(), Error> {
             .show()?;
 
         if server_version {
-            Command::new("osascript")
+            waxlab_media::command("osascript")
                 .arg("-e")
                 .arg(format!(
                     "tell application \"Terminal\" to do script \"{} --server --browser\"",

@@ -7,7 +7,6 @@
 //! fails when `WL_REQUIRE_FFMPEG=1` (CI).
 
 use std::path::{Path, PathBuf};
-use std::process::Command;
 
 pub use tempfile;
 
@@ -164,19 +163,22 @@ impl Fixture {
             Format::Ogg | Format::Opus => "ogg",
         };
         let run = |codec: &[&str]| {
-            let mut cmd = Command::new(ff);
-            cmd.args(["-v", "error", "-y", "-f", "lavfi", "-i"])
-                .arg(format!(
-                    "sine=frequency={}:duration={}:sample_rate=48000",
-                    self.frequency, self.seconds
-                ))
+            let mut job = waxlab_media::FfmpegJob::new()
+                .input_with(
+                    ["-f", "lavfi"],
+                    format!(
+                        "sine=frequency={}:duration={}:sample_rate=48000",
+                        self.frequency, self.seconds
+                    ),
+                )
                 .args(["-ac", &self.channels.to_string()])
                 .args(codec);
             for (k, v) in &self.tags {
-                cmd.arg("-metadata").arg(format!("{k}={v}"));
+                job = job.arg("-metadata").arg(format!("{k}={v}"));
             }
-            cmd.args(["-f", muxer]).arg(&out);
-            cmd.status().map(|s| s.success()).unwrap_or(false)
+            let mut args = job.args(["-f", muxer]).as_args().to_vec();
+            args.push(out.clone().into_os_string());
+            waxlab_media::run_ffmpeg(ff.as_ref(), &args, &waxlab_media::Control::default()).is_ok()
         };
         // Some ffmpeg builds (eg. Homebrew) lack libvorbis: use the built-in encoder
         let ok = run(self.format.codec_args())
