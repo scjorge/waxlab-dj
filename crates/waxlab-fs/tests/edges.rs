@@ -255,3 +255,103 @@ fn transfer_counts_are_reported() {
     assert_eq!((t.files, t.skipped), (0, 2));
     assert!(t.is_noop());
 }
+
+/// A disk whose copies come out short (failing USB stick, full card that lies)
+struct ShortCopies(RealFs);
+
+impl waxlab_fs::FileSystem for ShortCopies {
+    fn symlink_metadata(&self, p: &Path) -> waxlab_fs::FsResult<std::fs::Metadata> {
+        self.0.symlink_metadata(p)
+    }
+    fn metadata(&self, p: &Path) -> waxlab_fs::FsResult<std::fs::Metadata> {
+        self.0.metadata(p)
+    }
+    fn read_dir(&self, p: &Path) -> waxlab_fs::FsResult<Vec<std::path::PathBuf>> {
+        self.0.read_dir(p)
+    }
+    fn read_link(&self, p: &Path) -> waxlab_fs::FsResult<std::path::PathBuf> {
+        self.0.read_link(p)
+    }
+    fn canonicalize(&self, p: &Path) -> waxlab_fs::FsResult<std::path::PathBuf> {
+        self.0.canonicalize(p)
+    }
+    fn same_file(&self, a: &Path, b: &Path) -> bool {
+        self.0.same_file(a, b)
+    }
+    fn create_dir(&self, p: &Path) -> waxlab_fs::FsResult<()> {
+        self.0.create_dir(p)
+    }
+    fn copy_file_new(&self, from: &Path, to: &Path) -> waxlab_fs::FsResult<u64> {
+        let data = std::fs::read(from).unwrap();
+        self.0.write_new(to, &data[..data.len() / 2])?;
+        Ok(data.len() as u64)
+    }
+    fn write_new(&self, p: &Path, data: &[u8]) -> waxlab_fs::FsResult<()> {
+        self.0.write_new(p, data)
+    }
+    fn sync_file(&self, p: &Path) -> waxlab_fs::FsResult<()> {
+        self.0.sync_file(p)
+    }
+    fn sync_dir(&self, p: &Path) -> waxlab_fs::FsResult<()> {
+        self.0.sync_dir(p)
+    }
+    fn rename(&self, from: &Path, to: &Path) -> waxlab_fs::FsResult<()> {
+        // Every rename crosses drives, so moves copy
+        if from
+            .file_name()
+            .is_some_and(|n| waxlab_fs::is_temp_name(&n.to_string_lossy()))
+        {
+            self.0.rename(from, to)
+        } else {
+            Err(FsError::CrossDevice(to.to_path_buf()))
+        }
+    }
+    fn remove_file(&self, p: &Path) -> waxlab_fs::FsResult<()> {
+        self.0.remove_file(p)
+    }
+    fn remove_dir(&self, p: &Path) -> waxlab_fs::FsResult<()> {
+        self.0.remove_dir(p)
+    }
+    fn symlink(&self, target: &Path, link: &Path, target_is_dir: bool) -> waxlab_fs::FsResult<()> {
+        self.0.symlink(target, link, target_is_dir)
+    }
+    fn trash(&self, paths: &[std::path::PathBuf]) -> waxlab_fs::FsResult<()> {
+        self.0.trash(paths)
+    }
+}
+
+#[test]
+fn a_short_copy_is_detected_and_neither_side_is_lost() {
+    let d = tmp();
+    let src = write(&d.path().join("a.mp3"), "0123456789");
+    let dst = write(&d.path().join("b.mp3"), "old");
+    let fs = ShortCopies(RealFs);
+    let err = waxlab_fs::copy(&fs, &src, &dst, Conflict::Replace).unwrap_err();
+    assert!(err.to_string().contains("incomplete"), "{err}");
+    let err = waxlab_fs::move_(&fs, &src, &dst, Conflict::Replace).unwrap_err();
+    assert!(err.to_string().contains("incomplete"), "{err}");
+    assert_eq!(read(&src), "0123456789", "source kept");
+    assert_eq!(read(&dst), "old", "destination kept");
+    assert_eq!(all_names(d.path()), ["a.mp3", "b.mp3"], "no temporary left");
+}
+
+#[cfg(unix)]
+#[test]
+fn moving_across_drives_replaces_files_and_recreates_symlinks() {
+    let d = tmp();
+    let fs = waxlab_fs::FaultFs::new(RealFs).fail_on(waxlab_fs::Op::Rename, 1, ErrorKind::CrossesDevices);
+    let src = write(&d.path().join("a.mp3"), "new");
+    let dst = write(&d.path().join("b.mp3"), "old");
+    let t = waxlab_fs::move_(&fs, &src, &dst, Conflict::Replace).unwrap();
+    assert_eq!((t.files, t.replaced), (1, 1));
+    assert_eq!(read(&dst), "new");
+    assert!(!src.exists());
+
+    let fs = waxlab_fs::FaultFs::new(RealFs).fail_on(waxlab_fs::Op::Rename, 1, ErrorKind::CrossesDevices);
+    let link = d.path().join("link");
+    std::os::unix::fs::symlink("b.mp3", &link).unwrap();
+    let moved = d.path().join("link2");
+    waxlab_fs::move_(&fs, &link, &moved, Conflict::Replace).unwrap();
+    assert_eq!(std::fs::read_link(&moved).unwrap(), Path::new("b.mp3"));
+    assert!(std::fs::symlink_metadata(&link).is_err());
+}
