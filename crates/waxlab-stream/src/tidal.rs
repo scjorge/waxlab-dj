@@ -626,20 +626,17 @@ impl Tidal {
                 let tmp_mp4 = waxlab_fs::ops::temp_path_keeping_ext(&dest_dir.join(format!("{stem}.mp4")))?;
                 crate::download::download_http_segments(&segs, &tmp_mp4)?;
                 if is_flac {
-                    if let Some(ffmpeg) = crate::download::find_bin("ffmpeg") {
+                    if waxlab_media::ffmpeg().is_some() {
                         let dest = crate::download::unique_path(dest_dir, stem, "flac");
-                        let res = waxlab_fs::write_via_temp(waxlab_fs::real(), &dest, |tmp| -> Result<(), Error> {
-                            let out = waxlab_media::command(&ffmpeg)
-                                .args(["-y", "-i"])
-                                .arg(&tmp_mp4)
-                                .args(["-vn", "-c:a", "flac"])
-                                .arg(tmp)
-                                .output()?;
-                            if !out.status.success() {
-                                return Err(anyhow!("{}", String::from_utf8_lossy(&out.stderr)));
-                            }
-                            Ok(())
-                        });
+                        let job = waxlab_media::FfmpegJob::new()
+                            .input(&tmp_mp4)
+                            .args(["-vn", "-c:a", "flac"]);
+                        use waxlab_media::Transcoder;
+                        let res = waxlab_media::FfmpegTranscoder::default().transcode(
+                            &job,
+                            &dest,
+                            &waxlab_media::Control::default(),
+                        );
                         match res {
                             Ok(()) => {
                                 let _ = waxlab_fs::remove_temp_file(waxlab_fs::real(), &tmp_mp4);

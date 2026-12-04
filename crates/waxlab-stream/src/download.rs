@@ -317,10 +317,6 @@ pub(crate) fn download_http_segments(urls: &[String], dest: &Path) -> Result<(),
     })
 }
 
-pub(crate) fn find_bin(name: &str) -> Option<String> {
-    waxlab_media::find_bin(name)
-}
-
 fn next_unique_stem(dir: &Path, stem: &str) -> String {
     let mut candidate = stem.to_string();
     for i in 1..1000 {
@@ -426,8 +422,11 @@ pub fn download_track(
                 download_http_file(&url, &dest, None)?;
                 (dest, meta)
             } else {
-                let ffmpeg = find_bin("ffmpeg")
-                    .ok_or_else(|| anyhow!("SoundCloud track only provides HLS stream and ffmpeg was not found"))?;
+                if waxlab_media::ffmpeg().is_none() {
+                    return Err(anyhow!(
+                        "SoundCloud track only provides HLS stream and ffmpeg was not found"
+                    ));
+                }
                 let ext = if url.contains("opus") {
                     "opus"
                 } else if url.contains("aac") {
@@ -436,20 +435,11 @@ pub fn download_track(
                     "mp3"
                 };
                 let dest = unique_path(&dir, &stem, ext);
-                waxlab_fs::write_via_temp(waxlab_fs::real(), &dest, |tmp| -> Result<(), Error> {
-                    let out = waxlab_media::command(&ffmpeg)
-                        .args(["-y", "-i", &url, "-c", "copy"])
-                        .arg(tmp)
-                        .output()?;
-                    if !out.status.success() {
-                        let err = String::from_utf8_lossy(&out.stderr);
-                        return Err(anyhow!(
-                            "ffmpeg failed downloading SoundCloud HLS: {}",
-                            err.chars().take(200).collect::<String>()
-                        ));
-                    }
-                    Ok(())
-                })?;
+                let job = waxlab_media::FfmpegJob::new().input(&url).args(["-c", "copy"]);
+                use waxlab_media::Transcoder;
+                waxlab_media::FfmpegTranscoder::default()
+                    .transcode(&job, &dest, &waxlab_media::Control::default())
+                    .map_err(|e| anyhow!("ffmpeg failed downloading SoundCloud HLS: {e}"))?;
                 (dest, meta)
             }
         }
