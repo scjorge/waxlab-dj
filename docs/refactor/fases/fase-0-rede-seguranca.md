@@ -18,7 +18,7 @@ sistemas. Sem isso, refatorar é andar no escuro.
 - [x] **0.1 Consolidar o ponto de partida.** As mudanças de 2026-12-04 (~40 arquivos) entram em
       commits temáticos (fallback ffmpeg no player, robustez multiplataforma, energia v2, etc.).
       Criar a tag `refactor-baseline` para referência.
-- [x] **0.2 CI de testes** — `.github/workflows/ci.yml`, matriz `windows-2022`, `macos-14`,
+- [x] **0.2 CI de testes** — `.github/workflows/ci.yml`, matriz `windows-2022`, `macos-latest`,
       `ubuntu-24.04`:
   - instalar ffmpeg (`choco install ffmpeg -y`, `brew install ffmpeg`, `apt-get install -y ffmpeg`);
   - dependências Linux iguais ao `build.yml` (`libasound2-dev`, `libwebkit2gtk-4.1-dev`, …);
