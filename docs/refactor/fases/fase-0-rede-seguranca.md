@@ -1,6 +1,6 @@
 # Fase 0 — Rede de segurança
 
-**Status:** 🔄 · **Tamanho:** P · **Depende de:** —
+**Status:** ✅ · **Tamanho:** P · **Depende de:** —
 
 ## Objetivo
 
@@ -52,7 +52,7 @@ sistemas. Sem isso, refatorar é andar no escuro.
 
 ## Critérios de pronto
 
-- [ ] Todo push/PR roda testes nos 3 SOs, com ffmpeg, e falha se algo quebrar. *(workflow pronto; falta a primeira execução no GitHub, que depende de push)*
+- [x] Todo push/PR roda testes nos 3 SOs, com ffmpeg, e falha se algo quebrar. *(1ª execução verde: run 47422286020, commit `dede8d2`)*
 - [x] `cargo fmt --check` limpo; contagem de avisos do clippy registrada.
 - [x] `npm run lint` e `npm run test` existem no client (mesmo que com poucos testes).
 - [x] Harness de protocolo com pelo menos 1 teste passando nos 3 SOs.
@@ -140,3 +140,9 @@ docker run --rm --platform linux/amd64 -v "$PWD":/src \
 ```
 
 Observação: sob Wine o ffmpeg do Windows não está presente, então testes de ffmpeg pulam lá.
+
+- 2026-12-04 — **Fase 0 concluída.** Primeira execução do CI no GitHub (run 47422286020, commit
+  `dede8d2`): testes verdes em `ubuntu-24.04`, `macos-latest` e `windows-2022`; client verde.
+  Ajustes de ambiente: `macos-14` não é mais aceito pelo GitHub (trocado por `macos-latest`); um
+  runner Ubuntu subiu sem o repositório do Ubuntu no apt (só o da Microsoft) e o passo de
+  dependências passou a recriá-lo quando falta.

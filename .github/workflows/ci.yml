@@ -44,6 +44,11 @@ jobs:
     - name: Linux dependencies
       if: runner.os == 'Linux'
       run: |
+        # Some runner images come up without the Ubuntu archive configured (only the Microsoft
+        # repo): add it back so apt can find the packages
+        if ! grep -rqs "archive.ubuntu.com" /etc/apt/sources.list /etc/apt/sources.list.d/; then
+          printf 'Types: deb\nURIs: http://archive.ubuntu.com/ubuntu\nSuites: noble noble-updates noble-security\nComponents: main universe\nSigned-By: /usr/share/keyrings/ubuntu-archive-keyring.gpg\n' | sudo tee /etc/apt/sources.list.d/ubuntu-fallback.sources
+        fi
         sudo apt-get update
         sudo apt-get install -y lld autogen libasound2-dev pkg-config make libssl-dev gcc g++ curl wget git libwebkit2gtk-4.1-dev ffmpeg
 
@@ -105,6 +110,11 @@ jobs:
     - uses: actions/checkout@v4
     - name: Linux dependencies
       run: |
+        # Some runner images come up without the Ubuntu archive configured (only the Microsoft
+        # repo): add it back so apt can find the packages
+        if ! grep -rqs "archive.ubuntu.com" /etc/apt/sources.list /etc/apt/sources.list.d/; then
+          printf 'Types: deb\nURIs: http://archive.ubuntu.com/ubuntu\nSuites: noble noble-updates noble-security\nComponents: main universe\nSigned-By: /usr/share/keyrings/ubuntu-archive-keyring.gpg\n' | sudo tee /etc/apt/sources.list.d/ubuntu-fallback.sources
+        fi
         sudo apt-get update
         sudo apt-get install -y libasound2-dev pkg-config libssl-dev libwebkit2gtk-4.1-dev
     - uses: actions/setup-node@v4

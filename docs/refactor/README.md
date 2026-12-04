@@ -14,7 +14,7 @@ Legenda: ⬜ não iniciada · 🔄 em andamento · ✅ concluída · ⏸️ paus
 
 | Fase | Nome | Tamanho | Status | Progresso | Concluída em (commit) |
 |---|---|---|---|---|---|
-| 0 | [Rede de segurança](fases/fase-0-rede-seguranca.md) | P | 🔄 | 9/9 tarefas · falta 1ª execução do CI | — |
+| 0 | [Rede de segurança](fases/fase-0-rede-seguranca.md) | P | ✅ | 9/9 tarefas · CI verde nos 3 SOs | 2026-12-04 (`dede8d2`) |
 | 1 | [Camada de arquivos `waxlab-fs`](fases/fase-1-waxlab-fs.md) | G | ⬜ | 0% | — |
 | 2 | [Mídia `waxlab-media`](fases/fase-2-waxlab-media.md) | M | ⬜ | 0% | — |
 | 3 | [Casos de uso e handlers](fases/fase-3-casos-de-uso.md) | G | ⬜ | 0% | — |
@@ -23,7 +23,7 @@ Legenda: ⬜ não iniciada · 🔄 em andamento · ✅ concluída · ⏸️ paus
 | 6 | [Frontend](fases/fase-6-frontend.md) | G | ⬜ | 0% | — |
 | 7 | [Validação real](fases/fase-7-validacao.md) | P | ⬜ | 0% | — |
 
-**Fase atual:** 0 — Rede de segurança
+**Fase atual:** 1 — Camada de arquivos `waxlab-fs`
 **Novas features:** liberadas após as Fases 0–2, sempre construídas sobre as camadas novas.
 
 ## Como usar este guia
