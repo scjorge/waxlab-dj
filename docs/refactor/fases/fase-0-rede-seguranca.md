@@ -34,7 +34,7 @@ sistemas. Sem isso, refatorar é andar no escuro.
     ainda); registrar a contagem inicial de avisos em Notas.
   - `client/`: ESLint (flat config, plugin vue + typescript) e scripts `lint`, `test` no
     `package.json`.
-- [ ] **0.5 Script local multiplataforma** — `scripts/test-all.sh`: testes no macOS nativo, no
+- [x] **0.5 Script local multiplataforma** — `scripts/test-all.sh`: testes no macOS nativo, no
       Linux via Docker e compilação + testes sob Wine para Windows, reaproveitando a imagem
       `waxlabdj-builder:amd64` e os volumes de cache do `scripts/build.sh`. (Comandos validados
       em 2026-12-04; ver Notas.)
@@ -52,11 +52,11 @@ sistemas. Sem isso, refatorar é andar no escuro.
 
 ## Critérios de pronto
 
-- [ ] Todo push/PR roda testes nos 3 SOs, com ffmpeg, e falha se algo quebrar.
-- [ ] `cargo fmt --check` limpo; contagem de avisos do clippy registrada.
-- [ ] `npm run lint` e `npm run test` existem no client (mesmo que com poucos testes).
-- [ ] Harness de protocolo com pelo menos 1 teste passando nos 3 SOs.
-- [ ] Testes de caracterização cobrindo Explorer, Converter, Loudness, Renamer e salvar tag.
+- [ ] Todo push/PR roda testes nos 3 SOs, com ffmpeg, e falha se algo quebrar. *(workflow pronto; falta a primeira execução no GitHub, que depende de push)*
+- [x] `cargo fmt --check` limpo; contagem de avisos do clippy registrada.
+- [x] `npm run lint` e `npm run test` existem no client (mesmo que com poucos testes).
+- [x] Harness de protocolo com pelo menos 1 teste passando nos 3 SOs.
+- [x] Testes de caracterização cobrindo Explorer, Converter, Loudness, Renamer e salvar tag.
 
 ## Riscos e rollback
 
@@ -86,7 +86,15 @@ sistemas. Sem isso, refatorar é andar no escuro.
   - Primeiro teste de frontend: `src/scripts/camelot.spec.ts` (6 testes). Ele revelou que
     `semitonesBetweenCamelot` documentava o intervalo como -6..+5, mas retorna -5..+6 (trítono = +6);
     comentário corrigido.
-- 2026-12-04 — 0.5: `scripts/test-all.sh [mac|linux|windows|all] [-p crate] [--skip-ui]` criado (validação em andamento).
+- 2026-12-04 — 0.5 concluída: `scripts/test-all.sh [mac|linux|windows|all] [-p crate] [--skip-ui]`.
+  Validado: **mac OK, linux OK, windows OK**. Ajustes que a validação exigiu:
+  - os executáveis de teste do Windows ficam em subpastas e não achavam `DirectML.dll` (saída 53):
+    o script copia as DLLs de runtime para junto deles;
+  - sob emulação x86 no Apple Silicon (Docker + Rosetta + Wine), 2 testes derrubam o emulador
+    ("rosetta error: invalid gdt selector"): `test_ipc_worker_end_to_end` e
+    `missing_file_is_an_error_not_a_crash`. São pulados **só** nesse caso, com aviso; rodam no CI
+    Windows real. Alternativa local: desligar "Use Rosetta" no Docker Desktop (usa QEMU).
+  - Wine revelou R-015: renomear só a caixa no Explorer era no-op em alguns FS (corrigido).
 - 2026-12-04 — 0.6 concluída: `waxlab_ui::build_router()` extraído de `start_async_runtime` (sem
   mudança de comportamento). Nova variável `WAXLAB_DATA_DIR` em `Settings::get_folder()` — necessária
   porque no Windows a pasta de dados não segue `HOME`. Harness em `crates/waxlab-ui/tests/common/mod.rs`

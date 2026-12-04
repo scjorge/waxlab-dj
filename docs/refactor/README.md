@@ -14,7 +14,7 @@ Legenda: ⬜ não iniciada · 🔄 em andamento · ✅ concluída · ⏸️ paus
 
 | Fase | Nome | Tamanho | Status | Progresso | Concluída em (commit) |
 |---|---|---|---|---|---|
-| 0 | [Rede de segurança](fases/fase-0-rede-seguranca.md) | P | 🔄 | 8/9 | — |
+| 0 | [Rede de segurança](fases/fase-0-rede-seguranca.md) | P | 🔄 | 9/9 tarefas · falta 1ª execução do CI | — |
 | 1 | [Camada de arquivos `waxlab-fs`](fases/fase-1-waxlab-fs.md) | G | ⬜ | 0% | — |
 | 2 | [Mídia `waxlab-media`](fases/fase-2-waxlab-media.md) | M | ⬜ | 0% | — |
 | 3 | [Casos de uso e handlers](fases/fase-3-casos-de-uso.md) | G | ⬜ | 0% | — |
