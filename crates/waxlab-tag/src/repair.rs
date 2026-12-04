@@ -130,31 +130,27 @@ fn strict_lofty_probe(path: &Path) -> Result<(), String> {
 fn remux_with_ffmpeg(path: &Path, ffmpeg: &Path) -> Result<(), String> {
     let ext = path.extension().and_then(|e| e.to_str()).unwrap_or("mp3").to_string();
     // ffmpeg writes a new file next to the original; waxlab-fs flushes and swaps it in atomically
-    waxlab_fs::write_via_temp(waxlab_fs::real(), path, |tmp| -> Result<(), anyhow::Error> {
-        let mut cmd = waxlab_media::command(ffmpeg);
-        cmd.args(["-y", "-v", "error", "-i"])
-            .arg(path)
-            .args(["-c", "copy", "-map_metadata", "0"]);
-        if ext.eq_ignore_ascii_case("mp3") {
-            cmd.args(["-id3v2_version", "4"]);
-        }
-        cmd.arg(tmp);
-        let output = cmd.output().map_err(|e| anyhow::anyhow!("ffmpeg spawn failed: {e}"))?;
-        if !output.status.success() {
-            let err = String::from_utf8_lossy(&output.stderr).trim().to_string();
-            anyhow::bail!(if err.is_empty() {
-                "ffmpeg failed".to_string()
-            } else {
-                err
-            });
-        }
-        let len = std::fs::metadata(tmp).map(|m| m.len()).unwrap_or(0);
-        if len < 128 {
-            anyhow::bail!("ffmpeg output unexpectedly small");
-        }
-        Ok(())
-    })
-    .map_err(|e| e.to_string())
+    let mut job = waxlab_media::FfmpegJob::new()
+        .input(path)
+        .args(["-c", "copy", "-map_metadata", "0"]);
+    if ext.eq_ignore_ascii_case("mp3") {
+        job = job.args(["-id3v2_version", "4"]);
+    }
+    let transcoder = waxlab_media::FfmpegTranscoder {
+        ffmpeg: Some(ffmpeg.to_path_buf()),
+    };
+    use waxlab_media::Transcoder;
+    transcoder
+        .transcode_with(&job, path, &waxlab_media::Control::default(), &|tmp| {
+            let len = std::fs::metadata(tmp).map(|m| m.len()).unwrap_or(0);
+            if len < 128 {
+                return Err(waxlab_media::MediaError::Ffmpeg {
+                    detail: "output unexpectedly small".into(),
+                });
+            }
+            Ok(())
+        })
+        .map_err(|e| e.to_string())
 }
 
 pub fn probe_and_repair_file(path: &Path, fix: bool, ffmpeg_path: Option<&Path>) -> RepairFileResult {
@@ -423,5 +419,38 @@ pub fn probe_and_repair_file(path: &Path, fix: bool, ffmpeg_path: Option<&Path>)
                 error: Some("ffmpeg não encontrado para reconstruir container".to_string()),
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn remux_rewrites_through_a_temporary_and_keeps_the_audio() {
+        let Some(ff) = waxlab_media::ffmpeg_for_test("remux_rewrites_through_a_temporary") else {
+            return;
+        };
+        let d = std::env::temp_dir().join(format!("wl_remux_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        waxlab_fs::create_dir_all(waxlab_fs::real(), &d).unwrap();
+        let mp3 = d.join("a.mp3");
+        let enc = waxlab_media::presets::preset("mp3_192").unwrap().resolve().unwrap();
+        use waxlab_media::Transcoder;
+        let t = waxlab_media::FfmpegTranscoder::default();
+        let job = waxlab_media::FfmpegJob::new()
+            .input_with(["-f", "lavfi"], "sine=frequency=440:duration=1")
+            .encoding(&enc);
+        t.transcode(&job, &mp3, &waxlab_media::Control::default()).unwrap();
+        remux_with_ffmpeg(&mp3, Path::new(ff)).unwrap();
+        let p = t.probe(&mp3).unwrap();
+        assert!((p.duration_ms.unwrap() as i64 - 1000).abs() < 80, "{p:?}");
+        assert_eq!(std::fs::read_dir(&d).unwrap().count(), 1, "no temporary left");
+        // A broken input fails and stays as it was
+        let bad = d.join("bad.mp3");
+        waxlab_fs::write_atomic(waxlab_fs::real(), &bad, b"garbage").unwrap();
+        assert!(remux_with_ffmpeg(&bad, Path::new(ff)).is_err());
+        assert_eq!(std::fs::read(&bad).unwrap(), b"garbage");
+        waxlab_fs::delete_permanently(waxlab_fs::real(), &d).unwrap();
     }
 }
