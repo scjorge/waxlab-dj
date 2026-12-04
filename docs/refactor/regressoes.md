@@ -1,0 +1,29 @@
+# Registro de regressões
+
+Cada bug encontrado recebe um ID, a causa e o teste que impede que ele volte. Testes de regressão
+levam um comentário com o ID (`// R-007`).
+
+Status: ✅ coberto por teste · ⚠️ corrigido sem teste automatizado · ❌ aberto
+
+| ID | Data | Área | Bug | Causa | Teste | Status |
+|---|---|---|---|---|---|---|
+| R-001 | 2026-12-04 | Arquivos (Windows) | Salvar tags, Converter, backup do Loudness, Renamer (copiar/mover entre drives) e Repair falhavam sempre no Windows com "Acesso negado" | `File::open(p)?.sync_all()`: `FlushFileBuffers` exige handle com escrita | `waxlab-shared::sys::tests::sync_file_works_on_existing_file`; `waxlab-tag/tests/safe_rewrite.rs` (rodados sob Wine) | ✅ |
+| R-002 | 2026-12-04 | Processos (Windows) | Cada chamada a ffmpeg/cmd/yt-dlp abria uma janela de console | App GUI sem `CREATE_NO_WINDOW` | — (comportamento visual) | ⚠️ |
+| R-003 | 2026-12-04 | Converter | Reconverter `Track.MP3` → mp3 com "apagar original" apagava a saída em macOS/Windows | Comparação de caminho exata em disco sem distinção de maiúsculas | `waxlab-ui::converter_tests::uppercase_extension_with_delete_keeps_the_output` | ✅ |
+| R-004 | 2026-12-04 | Renamer | Renomear só a caixa (`song` → `Song`) era ignorado em macOS/Windows | `to.exists()` verdadeiro para o próprio arquivo; rename direto é no-op em alguns FS | `waxlab-renamer::rename_tests::case_only_rename_applies` (Mac, Linux, Windows/Wine) | ✅ |
+| R-005 | 2026-12-04 | Explorer (Windows) | "Mostrar no Explorer" falhava com caminhos com espaços | Aspas do argumento `/select,` geradas pela std | — | ⚠️ |
+| R-006 | 2026-12-04 | Renamer (Windows) | Tags com tab/quebra de linha geravam nome inválido | Caracteres de controle não removidos | — (coberto na Fase 1, propriedade de nomes) | ⚠️ |
+| R-007 | 2026-12 | Renamer | Template com tags ausentes gerava `" - .mp3"` e renomeava | Nome sem caractere alfanumérico aceito | `waxlab-renamer::rename_tests::empty_rendered_name_is_refused` | ✅ |
+| R-008 | 2026-12 | Converter | Dois arquivos com o mesmo nome base (`a.flac` + `a.wav`) em paralelo gravavam a mesma saída | Sem reserva de saída entre workers | `waxlab-ui::converter_tests::parallel_workers_never_share_an_output` | ✅ |
+| R-009 | 2026-12 | Converter | Parar deixava temporário/saída parcial | Sem temp + rename e sem matar o ffmpeg | `waxlab-ui::converter_tests::converts_via_temp_and_replaces_in_place` | ✅ |
+| R-010 | 2026-12 | Player | `.opus` e `.ogg` com Opus não tocavam | Decodificador nativo só Vorbis | `waxlab-player::ffmpeg::tests::{decodes_opus_and_seeks, ogg_holding_opus_falls_back_to_ffmpeg}` | ✅ |
+| R-011 | 2026-12 | Loudness | `.opus` não era medido | Sem fallback ffmpeg | `waxlab-loudness::tests::opus_measured_via_ffmpeg_matches_wav` | ✅ |
+| R-012 | 2026-12 | Energia | 40 de 66 faixas saturavam em 1.0 | Faixas calibradas com sinal sintético | `waxlab-ui::similarity::embedding::energy_tests` | ✅ |
+| R-013 | 2026-12 | Converter (UI) | Lista virtual mostrava 0 linhas | `shallowRef` mutado no lugar | — (frontend sem testes; Fase 6) | ⚠️ |
+| R-014 | 2026-12 | Tag (UI) | Loudness lia `json.track` em vez de `json.status.track` | Contrato front/back não tipado | — (Fase 4) | ⚠️ |
+| A1 | 2026-12-04 | Explorer | Mover com "sobrescrever" apaga o destino (pasta inteira) antes de mover | `remove_dir_all` antes do `rename` | — | ❌ Fase 1 |
+| A2 | 2026-12-04 | Explorer | Mover entre drives perde symlinks | `copy_recursive` pula symlinks, depois `remove_dir_all(src)` | — | ❌ Fase 1 |
+| A3 | 2026-12-04 | Explorer | Copiar com "sobrescrever" pode deixar arquivo truncado | `std::fs::copy` direto sobre o destino | — | ❌ Fase 1 |
+| A4 | 2026-12-04 | Explorer | Comparações de caminho ignoram disco sem distinção de maiúsculas | `dst == src` exato | — | ❌ Fase 1 |
+
+Ao mover um item ⚠️ para ✅, preencha a coluna **Teste**.

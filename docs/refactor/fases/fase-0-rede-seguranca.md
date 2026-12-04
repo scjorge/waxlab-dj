@@ -1,0 +1,88 @@
+# Fase 0 — Rede de segurança
+
+**Status:** 🔄 · **Tamanho:** P · **Depende de:** —
+
+## Objetivo
+
+Antes de mexer na arquitetura, garantir que qualquer quebra seja detectada automaticamente nos três
+sistemas. Sem isso, refatorar é andar no escuro.
+
+## Escopo
+
+- Entra: CI com testes em Windows/macOS/Linux, ferramentas de qualidade, harness de testes de
+  protocolo, fixtures de áudio, consolidação do trabalho pendente.
+- Não entra: mudanças de arquitetura ou de comportamento.
+
+## Tarefas
+
+- [x] **0.1 Consolidar o ponto de partida.** As mudanças de 2026-12-04 (~40 arquivos) entram em
+      commits temáticos (fallback ffmpeg no player, robustez multiplataforma, energia v2, etc.).
+      Criar a tag `refactor-baseline` para referência.
+- [ ] **0.2 CI de testes** — `.github/workflows/ci.yml`, matriz `windows-2022`, `macos-14`,
+      `ubuntu-24.04`:
+  - instalar ffmpeg (`choco install ffmpeg -y`, `brew install ffmpeg`, `apt-get install -y ffmpeg`);
+  - dependências Linux iguais ao `build.yml` (`libasound2-dev`, `libwebkit2gtk-4.1-dev`, …);
+  - build do client antes (o frontend é embutido no binário);
+  - `cargo test --workspace --release`;
+  - cache de `~/.cargo` e `target/`.
+- [ ] **0.3 Testes ignorados/condicionais visíveis.** Testes que pulam sem ffmpeg passam a imprimir
+      `SKIP: ffmpeg ausente`; no CI, uma variável `WL_REQUIRE_FFMPEG=1` transforma o pulo em falha.
+- [ ] **0.4 Ferramentas de qualidade.**
+  - `rustfmt.toml` (padrão do projeto) e um commit só de `cargo fmt --all` (isolado, para não
+    poluir revisões).
+  - `clippy.toml` + job `cargo clippy --workspace --all-targets` como **aviso** (não bloqueia
+    ainda); registrar a contagem inicial de avisos em Notas.
+  - `client/`: ESLint (flat config, plugin vue + typescript) e scripts `lint`, `test` no
+    `package.json`.
+- [ ] **0.5 Script local multiplataforma** — `scripts/test-all.sh`: testes no macOS nativo, no
+      Linux via Docker e compilação + testes sob Wine para Windows, reaproveitando a imagem
+      `waxlabdj-builder:amd64` e os volumes de cache do `scripts/build.sh`. (Comandos validados
+      em 2026-12-04; ver Notas.)
+- [ ] **0.6 Harness de testes de protocolo** — `crates/waxlab-ui/tests/common/mod.rs`:
+  - sobe o servidor axum em porta livre com `HOME`/config em `TempDir`;
+  - cliente websocket com `send(action)` e `expect(event, timeout)`;
+  - primeiro teste: `PlayerLoad` de um `.opus` gerado + `/audio_info` + `/waveform`.
+- [ ] **0.7 Fixtures de áudio** — módulo `test_support` (crate `waxlab-test-support`, só
+      `dev-dependency`) que gera via ffmpeg: seno WAV/FLAC/MP3/M4A/OGG/Opus/AIFF, com e sem tags,
+      com capa, extensão maiúscula, nome com acentos/emoji/espaços.
+- [ ] **0.8 Testes de caracterização** dos fluxos que serão refatorados nas próximas fases
+      (comportamento atual congelado): Explorer copiar/mover/apagar/renomear, Converter, Loudness,
+      Renamer, salvar tag. Bugs conhecidos (A1–A4) entram como testes `#[ignore = "A1 — Fase 1"]`.
+- [x] **0.9 `CLAUDE.md`** na raiz apontando para este guia e para as regras permanentes.
+
+## Critérios de pronto
+
+- [ ] Todo push/PR roda testes nos 3 SOs, com ffmpeg, e falha se algo quebrar.
+- [ ] `cargo fmt --check` limpo; contagem de avisos do clippy registrada.
+- [ ] `npm run lint` e `npm run test` existem no client (mesmo que com poucos testes).
+- [ ] Harness de protocolo com pelo menos 1 teste passando nos 3 SOs.
+- [ ] Testes de caracterização cobrindo Explorer, Converter, Loudness, Renamer e salvar tag.
+
+## Riscos e rollback
+
+- Runner do macOS no GitHub é mais lento/caro: limitar a `push` na `master` e PRs.
+- Testes instáveis (timing): proibido `sleep` fixo; usar espera por condição com timeout.
+- Rollback: o workflow é independente do `build.yml`; basta desativá-lo.
+
+## Notas de execução
+
+- 2026-12-04 — 0.1 concluída: o trabalho pendente foi commitado pelo usuário em `39385c3` ("verify things", 43 arquivos) na branch `refact`; tag `refactor-baseline` aponta para ele. A divisão em commits temáticos não foi feita (o commit já existia).
+- 2026-12-04 — 0.9 concluída: `CLAUDE.md` criado na raiz junto com este guia.
+
+Comandos Docker validados em 2026-12-04 (Linux tests + Windows build/tests sob Wine):
+
+```bash
+# Linux x86_64 (testes reais com ffmpeg)
+docker run --rm --platform linux/amd64 -v "$PWD":/src \
+  -v onetagger-cargo-registry:/usr/local/cargo/registry -v onetagger-cargo-git:/usr/local/cargo/git \
+  waxlabdj-builder:amd64 bash -c 'apt-get update -qq && apt-get install -y -qq ffmpeg >/dev/null;
+  CARGO_TARGET_DIR=/src/target/docker-linux cargo test --release -p <crates>'
+
+# Windows: compilar testes com cargo-xwin e rodar sob Wine
+#   CARGO_TARGET_DIR=/src/target/docker-windows CL="-D_WIN32_WINNT=0x0A00" \
+#   cargo xwin test --no-run --release --target x86_64-pc-windows-msvc -p <crates>
+#   apt-get install -y wine64; WINEDEBUG=-all /usr/lib/wine/wine64 <exe> --test-threads=1
+#   (os .exe ficam em target/docker-windows/x86_64-pc-windows-msvc/release/build/<crate>/*/out/)
+```
+
+Observação: sob Wine o ffmpeg do Windows não está presente, então testes de ffmpeg pulam lá.
