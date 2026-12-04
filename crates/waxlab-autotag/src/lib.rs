@@ -18,8 +18,6 @@ use regex::Regex;
 use reqwest::StatusCode;
 use serde::{Deserialize, Serialize};
 use std::default::Default;
-use std::fs::File;
-use std::io::prelude::*;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
@@ -477,7 +475,7 @@ impl TrackImpl for Track {
                     .generate_lrc(Some(&self), config.enhanced_lrc)
                 {
                     info!("Writing LRC");
-                    match std::fs::write(&path, lrc) {
+                    match waxlab_fs::write_atomic(waxlab_fs::real(), &path, lrc.as_bytes()) {
                         Ok(_) => {}
                         Err(e) => warn!("Failed writing .LRC file to {:?} {}", path, e),
                     }
@@ -493,7 +491,7 @@ impl TrackImpl for Track {
             match AudioFileInfo::load_file(&path, None, None) {
                 Ok(info) => {
                     let cover_path = get_cover_path(&info, path.as_ref().parent().unwrap(), config);
-                    match std::fs::write(&cover_path, cover_data) {
+                    match waxlab_fs::write_atomic(waxlab_fs::real(), &cover_path, &cover_data) {
                         Ok(_) => debug!("Cover written to: {}", cover_path.display()),
                         Err(e) => error!("Failed to write cover file: {e}"),
                     }
@@ -1087,25 +1085,15 @@ impl Tagger {
         waxlab_shared::cleanup_old_files(&folder, waxlab_shared::LOG_RETENTION_DAYS);
         let failed_file = folder.join(format!("failed-{}.m3u", time));
         let success_file = folder.join(format!("success-{}.m3u", time));
-        {
-            let mut file = File::create(&failed_file)?;
-            file.write_all(
-                failed_paths
-                    .iter()
-                    .filter_map(|f| dunce::canonicalize(f).ok().map(|p| p.to_string_lossy().to_string()))
-                    .collect::<Vec<_>>()
-                    .join("\r\n")
-                    .as_bytes(),
-            )?;
-        }
-        {
-            let mut file = File::create(&success_file)?;
-            let files: Vec<String> = successful_paths
+        let m3u = |paths: &[PathBuf]| {
+            paths
                 .iter()
                 .filter_map(|f| dunce::canonicalize(f).ok().map(|p| p.to_string_lossy().to_string()))
-                .collect();
-            file.write_all(files.join("\r\n").as_bytes())?;
-        }
+                .collect::<Vec<_>>()
+                .join("\r\n")
+        };
+        waxlab_fs::write_atomic(waxlab_fs::real(), &failed_file, m3u(&failed_paths).as_bytes())?;
+        waxlab_fs::write_atomic(waxlab_fs::real(), &success_file, m3u(&successful_paths).as_bytes())?;
 
         // Run command
         let (failed_file, success_file) = (
@@ -1547,19 +1535,11 @@ impl Tagger {
         // Generate path
         let target_dir = Path::new(target.as_ref());
         let filename = Path::new(source.as_ref()).file_name().unwrap();
-        std::fs::create_dir_all(&target_dir).ok();
+        waxlab_fs::create_dir_all(waxlab_fs::real(), target_dir).ok();
         let target = Path::new(&target_dir).join(filename);
-        if target.exists() {
-            return Ok(target);
-        }
-        // Try to rename, if fails copy
-        match std::fs::rename(source.as_ref(), &target) {
-            Ok(_) => return Ok(target),
-            Err(_) => {}
-        }
-        std::fs::copy(source.as_ref(), &target)?;
-        std::fs::remove_file(source.as_ref())?;
-
+        // Existing target: left alone (unchanged behavior). Otherwise rename, or across drives
+        // copy -> verify -> flush -> remove the source last (waxlab-fs)
+        waxlab_fs::move_(waxlab_fs::real(), source.as_ref(), &target, waxlab_fs::Conflict::Skip)?;
         Ok(target)
     }
 }

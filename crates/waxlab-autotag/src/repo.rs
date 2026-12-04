@@ -1,7 +1,6 @@
 use anyhow::Error;
 use serde_json::Value;
 #[cfg(feature = "custom-platforms")]
-use std::fs::File;
 #[cfg(feature = "custom-platforms")]
 use std::io::BufWriter;
 #[cfg(feature = "custom-platforms")]
@@ -55,10 +54,15 @@ pub fn install_platform(id: &str, version: &str, is_native: bool) -> Result<(), 
 
     // Download native
     if is_native {
-        std::io::copy(
-            &mut reqwest::blocking::get(format!("{DOWNLOAD_URL}/{name}"))?,
-            &mut BufWriter::new(File::create(path)?),
-        )?;
+        waxlab_fs::write_via_temp(waxlab_fs::real(), &path, |tmp| -> Result<(), Error> {
+            let mut out = BufWriter::new(std::fs::OpenOptions::new().write(true).create_new(true).open(tmp)?);
+            std::io::copy(
+                &mut reqwest::blocking::get(format!("{DOWNLOAD_URL}/{name}"))?.error_for_status()?,
+                &mut out,
+            )?;
+            std::io::Write::flush(&mut out)?;
+            Ok(())
+        })?;
         return Ok(());
     }
 

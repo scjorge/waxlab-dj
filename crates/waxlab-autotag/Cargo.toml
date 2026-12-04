@@ -38,5 +38,6 @@ waxlab-tag = { path = "../waxlab-tag" }
 waxlab-tagger = { path = "../waxlab-tagger" }
 waxlab-player = { path = "../waxlab-player" }
 waxlab-shared = { path = "../waxlab-shared" }
+waxlab-fs = { path = "../waxlab-fs" }
 waxlab-renamer = { path = "../waxlab-renamer" }
 waxlab-platforms = { path = "../waxlab-platforms" }

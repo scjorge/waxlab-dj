@@ -228,7 +228,7 @@ fn default_download_dir() -> Result<PathBuf, Error> {
             .join("Music")
             .join("waxlab")
             .join("stream_downloads");
-        let _ = std::fs::create_dir_all(&dl);
+        let _ = waxlab_fs::create_dir_all(waxlab_fs::real(), &dl);
         return Ok(dl);
     }
     waxlab_shared::Settings::get_folder()
@@ -296,29 +296,35 @@ pub(crate) fn download_http_file(url: &str, dest: &Path, user_agent: Option<&str
     if !resp.status().is_success() {
         return Err(anyhow!("Download server returned HTTP {}", resp.status()));
     }
-    let mut file = std::fs::File::create(dest)?;
-    std::io::copy(&mut resp, &mut file)?;
-    file.flush()?;
-    Ok(())
+    // Downloaded into a temp: a dropped connection never leaves a truncated track under the
+    // final name (R-020)
+    waxlab_fs::write_via_temp(waxlab_fs::real(), dest, |tmp| -> Result<(), Error> {
+        let mut file = std::fs::OpenOptions::new().write(true).create_new(true).open(tmp)?;
+        std::io::copy(&mut resp, &mut file)?;
+        file.flush()?;
+        Ok(())
+    })
 }
 
 pub(crate) fn download_http_segments(urls: &[String], dest: &Path) -> Result<(), Error> {
     let client = reqwest::blocking::Client::builder()
         .timeout(Duration::from_secs(60))
         .build()?;
-    let mut file = std::fs::File::create(dest)?;
-    for url in urls {
-        let mut resp = client
-            .get(url)
-            .send()
-            .map_err(|e| anyhow!("Segment download failed: {}", crate::network_error(&e)))?;
-        if !resp.status().is_success() {
-            return Err(anyhow!("Segment server returned HTTP {}", resp.status()));
+    waxlab_fs::write_via_temp(waxlab_fs::real(), dest, |tmp| -> Result<(), Error> {
+        let mut file = std::fs::OpenOptions::new().write(true).create_new(true).open(tmp)?;
+        for url in urls {
+            let mut resp = client
+                .get(url)
+                .send()
+                .map_err(|e| anyhow!("Segment download failed: {}", crate::network_error(&e)))?;
+            if !resp.status().is_success() {
+                return Err(anyhow!("Segment server returned HTTP {}", resp.status()));
+            }
+            std::io::copy(&mut resp, &mut file)?;
         }
-        std::io::copy(&mut resp, &mut file)?;
-    }
-    file.flush()?;
-    Ok(())
+        file.flush()?;
+        Ok(())
+    })
 }
 
 pub(crate) fn find_bin(name: &str) -> Option<String> {
@@ -382,7 +388,7 @@ pub fn download_track(
     } else {
         PathBuf::from(output_dir.trim())
     };
-    std::fs::create_dir_all(&dir)?;
+    waxlab_fs::create_dir_all(waxlab_fs::real(), &dir)?;
 
     let stem = render_template(template, track);
     let session = Session::new(track.platform)?;
@@ -440,17 +446,20 @@ pub fn download_track(
                     "mp3"
                 };
                 let dest = unique_path(&dir, &stem, ext);
-                let out = waxlab_shared::sys::command(ffmpeg)
-                    .args(["-y", "-i", &url, "-c", "copy"])
-                    .arg(&dest)
-                    .output()?;
-                if !out.status.success() {
-                    let err = String::from_utf8_lossy(&out.stderr);
-                    return Err(anyhow!(
-                        "ffmpeg failed downloading SoundCloud HLS: {}",
-                        err.chars().take(200).collect::<String>()
-                    ));
-                }
+                waxlab_fs::write_via_temp(waxlab_fs::real(), &dest, |tmp| -> Result<(), Error> {
+                    let out = waxlab_shared::sys::command(&ffmpeg)
+                        .args(["-y", "-i", &url, "-c", "copy"])
+                        .arg(tmp)
+                        .output()?;
+                    if !out.status.success() {
+                        let err = String::from_utf8_lossy(&out.stderr);
+                        return Err(anyhow!(
+                            "ffmpeg failed downloading SoundCloud HLS: {}",
+                            err.chars().take(200).collect::<String>()
+                        ));
+                    }
+                    Ok(())
+                })?;
                 (dest, meta)
             }
         }
@@ -458,10 +467,9 @@ pub fn download_track(
             let mut downloaded = None;
             if let Ok(Some((url, ext, ua))) = youtube::resolve_audio_url(&track.id) {
                 let dest = unique_path(&dir, &stem, &ext);
+                // A failed attempt leaves nothing behind (temp removed by waxlab-fs)
                 if download_http_file(&url, &dest, Some(ua)).is_ok() {
                     downloaded = Some(dest);
-                } else {
-                    let _ = std::fs::remove_file(&dest);
                 }
             }
             let dest = match downloaded {

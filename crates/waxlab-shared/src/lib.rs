@@ -19,7 +19,6 @@ use std::collections::HashMap;
 use std::fs::{File, OpenOptions};
 use std::io::{BufReader, Write};
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, SystemTime};
 
@@ -109,7 +108,7 @@ pub fn cleanup_old_files(dir: &Path, max_age_days: i64) {
         let modified = meta.modified().or_else(|_| meta.created());
         if let Ok(ts) = modified {
             if ts < cutoff {
-                let _ = std::fs::remove_file(path);
+                let _ = waxlab_fs::delete_permanently(waxlab_fs::real(), &path);
             }
         }
     }
@@ -127,7 +126,7 @@ fn migrate_legacy_log_layout(base_dir: &Path, log_dir: &Path, runs_dir: &Path) {
         if target.exists() {
             target = log_dir.join(format!("waxlab-dj-{}-legacy.log", date_str));
         }
-        let _ = std::fs::rename(&legacy_log, &target);
+        let _ = waxlab_fs::move_(waxlab_fs::real(), &legacy_log, &target, waxlab_fs::Conflict::Skip);
     }
 
     let legacy_runs = base_dir.join("runs");
@@ -137,11 +136,12 @@ fn migrate_legacy_log_layout(base_dir: &Path, log_dir: &Path, runs_dir: &Path) {
                 let src = entry.path();
                 let dst = runs_dir.join(entry.file_name());
                 if !dst.exists() {
-                    let _ = std::fs::rename(&src, &dst);
+                    let _ = waxlab_fs::move_(waxlab_fs::real(), &src, &dst, waxlab_fs::Conflict::Skip);
                 }
             }
         }
-        let _ = std::fs::remove_dir(&legacy_runs);
+        // Only when empty (entries skipped above stay)
+        let _ = waxlab_fs::FileSystem::remove_dir(waxlab_fs::real(), &legacy_runs);
     }
 }
 
@@ -259,9 +259,8 @@ impl Settings {
         // v1.0 are not compatible with 1.1, create backup
         if settings.version.unwrap_or(1) == 1 {
             let new_path = format!("{}-1.0.bak", &path);
-            std::fs::copy(&path, &new_path)?;
+            waxlab_fs::move_(waxlab_fs::real(), Path::new(&path), Path::new(&new_path), waxlab_fs::Conflict::KeepBoth)?;
             info!("Backup of settings created: {}", new_path);
-            std::fs::remove_file(&path)?;
             return Settings::load();
         }
 
@@ -291,7 +290,7 @@ impl Settings {
         // follow HOME, so this is the only way to keep tests away from the user's real data.
         if let Some(dir) = std::env::var_os("WAXLAB_DATA_DIR").filter(|d| !d.is_empty()) {
             let dir = PathBuf::from(dir);
-            std::fs::create_dir_all(&dir)?;
+            waxlab_fs::create_dir_all(waxlab_fs::real(), &dir)?;
             return Ok(dir);
         }
 
@@ -306,7 +305,7 @@ impl Settings {
                 }
             }
             if !new_dir.exists() {
-                std::fs::create_dir_all(new_dir)?;
+                waxlab_fs::create_dir_all(waxlab_fs::real(), new_dir)?;
             }
         }
         Ok(new_dir.to_owned())
@@ -315,9 +314,7 @@ impl Settings {
     /// Get config folder (`<app_data>/config`)
     pub fn get_config_folder() -> Result<PathBuf, Error> {
         let dir = Settings::get_folder()?.join("config");
-        if !dir.exists() {
-            std::fs::create_dir_all(&dir)?;
-        }
+        waxlab_fs::create_dir_all(waxlab_fs::real(), &dir)?;
         Ok(dir)
     }
 
@@ -327,7 +324,7 @@ impl Settings {
         if !target.exists() {
             let legacy = Settings::get_folder()?.join(filename);
             if legacy.is_file() {
-                let _ = std::fs::rename(&legacy, &target);
+                let _ = waxlab_fs::move_(waxlab_fs::real(), &legacy, &target, waxlab_fs::Conflict::Skip);
             }
         }
         Ok(target)
@@ -336,9 +333,7 @@ impl Settings {
     /// Get log folder (`<app_data>/log`)
     pub fn get_log_folder() -> Result<PathBuf, Error> {
         let dir = Settings::get_folder()?.join("log");
-        if !dir.exists() {
-            std::fs::create_dir_all(&dir)?;
-        }
+        waxlab_fs::create_dir_all(waxlab_fs::real(), &dir)?;
         Ok(dir)
     }
 
@@ -351,9 +346,7 @@ impl Settings {
     /// Get runs folder (`<app_data>/log/runs`)
     pub fn get_runs_folder() -> Result<PathBuf, Error> {
         let dir = Settings::get_log_folder()?.join("runs");
-        if !dir.exists() {
-            std::fs::create_dir_all(&dir)?;
-        }
+        waxlab_fs::create_dir_all(waxlab_fs::real(), &dir)?;
         Ok(dir)
     }
 
@@ -367,35 +360,12 @@ impl Settings {
     }
 }
 
-static ATOMIC_TMP_COUNTER: AtomicU64 = AtomicU64::new(0);
-
-/// Atomically write bytes to `path` via a temp file in the same directory + `sync_all` + `rename`
+/// Atomically write bytes to `path` (temp + flush + rename, via waxlab-fs); creates the parent
 pub fn write_atomic(path: &Path, bytes: &[u8]) -> Result<(), Error> {
-    if let Some(parent) = path.parent() {
-        if !parent.as_os_str().is_empty() && !parent.exists() {
-            std::fs::create_dir_all(parent)?;
-        }
+    if let Some(parent) = path.parent().filter(|p| !p.as_os_str().is_empty()) {
+        waxlab_fs::create_dir_all(waxlab_fs::real(), parent)?;
     }
-    let seq = ATOMIC_TMP_COUNTER.fetch_add(1, Ordering::Relaxed);
-    let base = path.file_name().and_then(|n| n.to_str()).unwrap_or("file");
-    let tmp_path = path.with_file_name(format!(".{}.{}.{}.tmp", base, std::process::id(), seq));
-
-    let write_res = (|| -> Result<(), Error> {
-        let mut file = OpenOptions::new().write(true).create_new(true).open(&tmp_path)?;
-        file.write_all(bytes)?;
-        file.sync_all()?;
-        Ok(())
-    })();
-
-    if let Err(e) = write_res {
-        let _ = std::fs::remove_file(&tmp_path);
-        return Err(e);
-    }
-
-    if let Err(e) = std::fs::rename(&tmp_path, path) {
-        let _ = std::fs::remove_file(&tmp_path);
-        return Err(e.into());
-    }
+    waxlab_fs::write_atomic(waxlab_fs::real(), path, bytes)?;
     Ok(())
 }
 
@@ -405,19 +375,9 @@ pub fn write_json_atomic<T: Serialize + ?Sized>(path: &Path, value: &T) -> Resul
     write_atomic(path, json.as_bytes())
 }
 
-/// Recursively copy directory contents for safe data migration
+/// Copy a directory for data migration: merged, existing files kept (waxlab-fs)
 fn copy_dir_recursive(src: &std::path::Path, dst: &std::path::Path) -> Result<(), Error> {
-    std::fs::create_dir_all(dst)?;
-    for entry in std::fs::read_dir(src)? {
-        let entry = entry?;
-        let ty = entry.file_type()?;
-        let dst_path = dst.join(entry.file_name());
-        if ty.is_dir() {
-            copy_dir_recursive(&entry.path(), &dst_path)?;
-        } else if !dst_path.exists() {
-            std::fs::copy(entry.path(), dst_path)?;
-        }
-    }
+    waxlab_fs::copy(waxlab_fs::real(), src, dst, waxlab_fs::Conflict::Skip)?;
     Ok(())
 }
 

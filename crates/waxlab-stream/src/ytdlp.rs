@@ -26,7 +26,7 @@ fn platform_asset() -> (&'static str, &'static str) {
 
 fn bin_dir() -> Result<PathBuf, Error> {
     let dir = Settings::get_folder()?.join("bin");
-    std::fs::create_dir_all(&dir)?;
+    waxlab_fs::create_dir_all(waxlab_fs::real(), &dir)?;
     Ok(dir)
 }
 
@@ -59,22 +59,19 @@ fn download_latest_binary(dest: &Path) -> Result<(), Error> {
         return Err(anyhow!("Failed to download yt-dlp (HTTP {})", resp.status()));
     }
 
-    let tmp = dest.with_extension("tmp");
-    {
-        let mut file = std::fs::File::create(&tmp)?;
+    waxlab_fs::write_via_temp(waxlab_fs::real(), dest, |tmp| -> Result<(), Error> {
+        let mut file = std::fs::OpenOptions::new().write(true).create_new(true).open(tmp)?;
         std::io::copy(&mut resp, &mut file)?;
         file.flush()?;
-    }
-
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt;
-        let mut perms = std::fs::metadata(&tmp)?.permissions();
-        perms.set_mode(0o755);
-        std::fs::set_permissions(&tmp, perms)?;
-    }
-
-    std::fs::rename(&tmp, dest)?;
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let mut perms = std::fs::metadata(tmp)?.permissions();
+            perms.set_mode(0o755);
+            std::fs::set_permissions(tmp, perms)?;
+        }
+        Ok(())
+    })?;
     info!("yt-dlp installed at {}", dest.display());
     Ok(())
 }
@@ -99,7 +96,7 @@ pub fn ensure_and_update() -> Result<(), Error> {
 
     if !path.exists() {
         download_latest_binary(&path)?;
-        let _ = std::fs::write(&stamp, now_secs().to_string());
+        let _ = waxlab_fs::write_atomic(waxlab_fs::real(), &stamp, now_secs().to_string().as_bytes());
         return Ok(());
     }
 
@@ -119,7 +116,7 @@ pub fn ensure_and_update() -> Result<(), Error> {
         let stderr = String::from_utf8_lossy(&output.stderr);
         warn!("yt-dlp self-update returned {}: {}", output.status, stderr.trim());
     }
-    let _ = std::fs::write(&stamp, now_secs().to_string());
+    let _ = waxlab_fs::write_atomic(waxlab_fs::real(), &stamp, now_secs().to_string().as_bytes());
     Ok(())
 }
 
@@ -153,7 +150,7 @@ pub fn update_now() -> Result<Option<String>, Error> {
             return Err(anyhow!("yt-dlp update failed ({}): {}", output.status, stderr.trim()));
         }
     }
-    let _ = std::fs::write(&stamp, now_secs().to_string());
+    let _ = waxlab_fs::write_atomic(waxlab_fs::real(), &stamp, now_secs().to_string().as_bytes());
     let ver_out = waxlab_shared::sys::command(&path).arg("--version").output()?;
     let v = String::from_utf8_lossy(&ver_out.stdout).trim().to_string();
     Ok(if v.is_empty() { None } else { Some(v) })

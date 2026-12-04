@@ -622,32 +622,40 @@ impl Tidal {
             let is_flac = codecs.to_lowercase().contains("flac");
             info!("TIDAL DASH codecs={codecs}");
             if let Some(segs) = parse_dash_segments(&manifest_text) {
-                let tmp_mp4 = dest_dir.join(format!(".{stem}.{}.tmp.mp4", crate::now()));
-                let dl_res = crate::download::download_http_segments(&segs, &tmp_mp4);
-                if let Err(e) = dl_res {
-                    let _ = std::fs::remove_file(&tmp_mp4);
-                    return Err(e);
-                }
+                // Segments are joined into a recognizable waxlab-fs temporary (cleaned on error)
+                let tmp_mp4 = waxlab_fs::ops::temp_path_keeping_ext(&dest_dir.join(format!("{stem}.mp4")))?;
+                crate::download::download_http_segments(&segs, &tmp_mp4)?;
                 if is_flac {
                     if let Some(ffmpeg) = crate::download::find_bin("ffmpeg") {
                         let dest = crate::download::unique_path(dest_dir, stem, "flac");
-                        let out = waxlab_shared::sys::command(ffmpeg)
-                            .args(["-y", "-i"])
-                            .arg(&tmp_mp4)
-                            .args(["-vn", "-c:a", "flac"])
-                            .arg(&dest)
-                            .output()?;
-                        let _ = std::fs::remove_file(&tmp_mp4);
-                        if out.status.success() {
-                            return Ok(dest);
+                        let res = waxlab_fs::write_via_temp(waxlab_fs::real(), &dest, |tmp| -> Result<(), Error> {
+                            let out = waxlab_shared::sys::command(&ffmpeg)
+                                .args(["-y", "-i"])
+                                .arg(&tmp_mp4)
+                                .args(["-vn", "-c:a", "flac"])
+                                .arg(tmp)
+                                .output()?;
+                            if !out.status.success() {
+                                return Err(anyhow!("{}", String::from_utf8_lossy(&out.stderr)));
+                            }
+                            Ok(())
+                        });
+                        match res {
+                            Ok(()) => {
+                                let _ = waxlab_fs::remove_temp_file(waxlab_fs::real(), &tmp_mp4);
+                                return Ok(dest);
+                            }
+                            Err(e) => warn!("ffmpeg DASH->FLAC failed: {e}"),
                         }
-                        warn!("ffmpeg DASH->FLAC failed: {}", String::from_utf8_lossy(&out.stderr));
                     } else {
                         warn!("ffmpeg not found for TIDAL DASH FLAC conversion");
                     }
                 }
                 let dest = crate::download::unique_path(dest_dir, stem, "m4a");
-                std::fs::rename(&tmp_mp4, &dest)?;
+                if let Err(e) = waxlab_fs::move_(waxlab_fs::real(), &tmp_mp4, &dest, waxlab_fs::Conflict::KeepBoth) {
+                    let _ = waxlab_fs::remove_temp_file(waxlab_fs::real(), &tmp_mp4);
+                    return Err(e.into());
+                }
                 return Ok(dest);
             }
             let info = parse_dash_manifest(&manifest_text, resolved_id, resolved_quality);

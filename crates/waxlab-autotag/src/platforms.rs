@@ -108,9 +108,7 @@ impl AutotaggerPlatforms {
     #[cfg(feature = "custom-platforms")]
     fn platforms_dir() -> Result<PathBuf, Error> {
         let folder = Settings::get_folder()?.join("platforms");
-        if !folder.exists() {
-            std::fs::create_dir(&folder)?;
-        }
+        waxlab_fs::create_dir_all(waxlab_fs::real(), &folder)?;
         Ok(folder)
     }
 
