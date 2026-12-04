@@ -264,6 +264,9 @@ pub struct BeatsourceConfig {
 
 
 #[test]
+
+
+#[ignore = "live network: run with --ignored"]
 /// Make sure it doesn't panic / response format ok
 fn test_beatsource() {
     let token_manager = BeatsourceTokenManager::new();

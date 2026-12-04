@@ -3,10 +3,8 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 use waxlab_tag::{Field, Tag};
 
-fn ffmpeg() -> Option<&'static str> {
-    ["/opt/homebrew/bin/ffmpeg", "/usr/local/bin/ffmpeg", "/usr/bin/ffmpeg"]
-        .into_iter()
-        .find(|p| Path::new(p).exists())
+fn ffmpeg(test: &str) -> Option<&'static str> {
+    waxlab_shared::sys::ffmpeg_for_test(test)
 }
 
 fn pcm_md5(ff: &str, p: &Path) -> String {
@@ -27,7 +25,7 @@ fn tmpdir(name: &str) -> PathBuf {
 
 #[test]
 fn tag_save_is_atomic_and_preserves_audio() {
-    let Some(ff) = ffmpeg() else { eprintln!("ffmpeg missing, skipping"); return; };
+    let Some(ff) = ffmpeg("tag_save_is_atomic_and_preserves_audio") else { return; };
     let dir = tmpdir("main");
     let cases: &[(&str, &[&str])] = &[
         ("mp3", &["-c:a", "libmp3lame", "-b:a", "128k"]),

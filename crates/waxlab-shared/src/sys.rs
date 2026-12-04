@@ -130,6 +130,21 @@ pub fn ffmpeg() -> Option<&'static str> {
     FOUND.get_or_init(|| find_bin("ffmpeg")).as_deref()
 }
 
+/// ffmpeg for tests. Missing: prints a visible `SKIP` and returns None, or panics when
+/// `WL_REQUIRE_FFMPEG=1` (CI), so a test can never pass silently without running.
+pub fn ffmpeg_for_test(test: &str) -> Option<&'static str> {
+    match ffmpeg() {
+        Some(f) => Some(f),
+        None if std::env::var("WL_REQUIRE_FFMPEG").map(|v| v == "1").unwrap_or(false) => {
+            panic!("{test}: ffmpeg is required (WL_REQUIRE_FFMPEG=1) but was not found")
+        }
+        None => {
+            eprintln!("SKIP {test}: ffmpeg not found");
+            None
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

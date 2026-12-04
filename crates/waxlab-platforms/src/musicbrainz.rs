@@ -307,8 +307,10 @@ impl AutotaggerSourceBuilder for MusicBrainzBuilder {
 
 
 /// Test if API works properly
+#[cfg(test)]
 mod tests {
     #[test]
+    #[ignore = "live network: run with --ignored"]
     pub fn test_search_serialization() {
         let m = super::MusicBrainz::new();
         m.search("marting garrix animals").expect("Search 1 failed");
@@ -318,6 +320,8 @@ mod tests {
     }
 
     #[test]
+
+    #[ignore = "live network: run with --ignored"]
     pub fn text_full_release_serialization() {
         let m = super::MusicBrainz::new();
         let results = m.search("illenium needed you").expect("Search failed!");

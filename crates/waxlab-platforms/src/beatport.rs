@@ -510,6 +510,8 @@ struct BeatportConfig {
 }
 
 #[test]
+
+#[ignore = "live network: run with --ignored"]
 fn test_album() {
     let mut builder = BeatportBuilder::new();
     let mut config = TaggerConfig::default();
@@ -521,6 +523,8 @@ fn test_album() {
 }
 
 #[test]
+
+#[ignore = "live network: run with --ignored"]
 fn test_search() {
     let bp = Beatport::new(Arc::new(Mutex::new(None)));
     let res = bp.search("Daft Punk Around the World", 1, 5).unwrap();

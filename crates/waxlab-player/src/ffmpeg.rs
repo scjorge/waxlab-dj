@@ -127,7 +127,7 @@ mod tests {
 
     #[test]
     fn decodes_opus_and_seeks() {
-        let Some(ff) = find_ffmpeg() else { return };
+        let Some(ff) = waxlab_shared::sys::ffmpeg_for_test("decodes_opus_and_seeks") else { return };
         let dir = std::env::temp_dir().join(format!("wl_player_ff_{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         let opus = dir.join("t.opus");
@@ -151,7 +151,7 @@ mod tests {
 
     #[test]
     fn ogg_holding_opus_falls_back_to_ffmpeg() {
-        let Some(ff) = find_ffmpeg() else { return };
+        let Some(ff) = waxlab_shared::sys::ffmpeg_for_test("ogg_holding_opus_falls_back_to_ffmpeg") else { return };
         let dir = std::env::temp_dir().join(format!("wl_player_ogg_{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         let ogg = dir.join("opus-inside.ogg");

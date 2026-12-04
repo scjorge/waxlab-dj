@@ -233,6 +233,9 @@ impl BandcampPublisherSmall {
 
 
 #[test]
+
+
+#[ignore = "live network: run with --ignored"]
 fn test_bandcamp() {
     let b = Bandcamp::new();
     let results = b.search_tracks("mr kill myself").unwrap();

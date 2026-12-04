@@ -186,6 +186,8 @@ mod tests {
     use super::*;
 
     #[test]
+
+    #[ignore = "live network: run with --ignored"]
     fn test_itunes_search() {
         let mut itunes = ITunes::new();
         let res = itunes.search("Daft Punk Around the World").unwrap();

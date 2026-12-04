@@ -690,7 +690,7 @@ mod tests {
     /// Write stereo 1 kHz sine at given dBFS into a temp WAV
     #[test]
     fn opus_measured_via_ffmpeg_matches_wav() {
-        let Some(ff) = find_ffmpeg() else { return };
+        let Some(ff) = waxlab_shared::sys::ffmpeg_for_test("opus_measured_via_ffmpeg_matches_wav") else { return };
         let wav = sine_wav("opus_src.wav", -20.0, 4);
         let opus = wav.with_file_name("opus_src.opus");
         assert!(std::process::Command::new(ff).args(["-v", "error", "-y", "-i"]).arg(&wav)

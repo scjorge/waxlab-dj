@@ -1,0 +1,122 @@
+name: CI
+on:
+  push:
+    branches: [ main, master, refact ]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+  # Tests that need ffmpeg fail instead of skipping (see docs/refactor/fases/fase-0-rede-seguranca.md, 0.3)
+  WL_REQUIRE_FFMPEG: "1"
+
+jobs:
+  rust-tests:
+    name: Tests (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ ubuntu-24.04, macos-14, windows-2022 ]
+    runs-on: ${{ matrix.os }}
+
+    steps:
+    - name: Checkout
+      uses: actions/checkout@v4
+
+    - name: Rust Cache
+      uses: actions/cache@v4
+      with:
+        path: |
+          ~/.cargo/bin/
+          ~/.cargo/registry/index/
+          ~/.cargo/registry/cache/
+          ~/.cargo/git/db/
+          target/
+        key: ci-${{ runner.os }}-cargo-${{ hashFiles('**/Cargo.lock') }}
+        restore-keys: ci-${{ runner.os }}-cargo-
+
+    - name: Linux dependencies
+      if: runner.os == 'Linux'
+      run: |
+        sudo apt-get update
+        sudo apt-get install -y lld autogen libasound2-dev pkg-config make libssl-dev gcc g++ curl wget git libwebkit2gtk-4.1-dev ffmpeg
+
+    - name: macOS dependencies
+      if: runner.os == 'macOS'
+      run: brew install ffmpeg
+
+    - name: Windows dependencies
+      if: runner.os == 'Windows'
+      run: choco install ffmpeg -y --no-progress
+
+    - name: ffmpeg version
+      shell: bash
+      run: ffmpeg -version | head -1
+
+    - name: Install NodeJS
+      uses: actions/setup-node@v4
+      with:
+        node-version: 20
+
+    - name: Install pnpm
+      uses: pnpm/action-setup@v4
+      with:
+        version: 12
+
+    # The UI is embedded into the binary, so it must exist before cargo builds waxlab-ui
+    - name: Build client
+      shell: bash
+      run: cd client && pnpm install --no-frozen-lockfile && pnpm run build
+
+    - name: Tests
+      shell: bash
+      run: cargo test --workspace --release
+
+  client-checks:
+    name: Client (typecheck, lint, unit tests)
+    runs-on: ubuntu-24.04
+    steps:
+    - uses: actions/checkout@v4
+    - uses: actions/setup-node@v4
+      with:
+        node-version: 20
+    - uses: pnpm/action-setup@v4
+      with:
+        version: 12
+    - name: Install
+      run: cd client && pnpm install --no-frozen-lockfile
+    - name: Typecheck
+      run: cd client && npx vue-tsc --noEmit -p .
+    - name: Lint (warning only until the baseline is cleaned)
+      run: cd client && pnpm run lint || echo "::warning::ESLint reported problems"
+    - name: Unit tests
+      run: cd client && pnpm run test
+
+  rust-quality:
+    name: Format & clippy (report)
+    runs-on: ubuntu-24.04
+    steps:
+    - uses: actions/checkout@v4
+    - name: Linux dependencies
+      run: |
+        sudo apt-get update
+        sudo apt-get install -y libasound2-dev pkg-config libssl-dev libwebkit2gtk-4.1-dev
+    - uses: actions/setup-node@v4
+      with:
+        node-version: 20
+    - uses: pnpm/action-setup@v4
+      with:
+        version: 12
+    - name: Build client
+      run: cd client && pnpm install --no-frozen-lockfile && pnpm run build
+    - name: rustfmt
+      run: cargo fmt --all --check
+    # Report only for now: the baseline count lives in docs/refactor/fases/fase-0-rede-seguranca.md
+    - name: clippy
+      run: cargo clippy --workspace --all-targets || echo "::warning::clippy reported problems"

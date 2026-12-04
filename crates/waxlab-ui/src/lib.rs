@@ -720,7 +720,7 @@ mod converter_tests {
 
     #[test]
     fn parallel_workers_never_share_an_output() {
-        if find_ffmpeg().is_none() { return; }
+        if waxlab_shared::sys::ffmpeg_for_test("parallel_workers_never_share_an_output").is_none() { return; }
         let d = std::env::temp_dir().join(format!("wl_conv_par_{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&d);
         std::fs::create_dir_all(&d).unwrap();
@@ -739,7 +739,7 @@ mod converter_tests {
 
     #[test]
     fn uppercase_extension_with_delete_keeps_the_output() {
-        if find_ffmpeg().is_none() { return; }
+        if waxlab_shared::sys::ffmpeg_for_test("uppercase_extension_with_delete_keeps_the_output").is_none() { return; }
         let d = std::env::temp_dir().join(format!("wl_conv_case_{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&d);
         std::fs::create_dir_all(&d).unwrap();
@@ -765,7 +765,7 @@ mod converter_tests {
 
     #[test]
     fn converts_via_temp_and_replaces_in_place() {
-        if find_ffmpeg().is_none() { return; }
+        if waxlab_shared::sys::ffmpeg_for_test("converts_via_temp_and_replaces_in_place").is_none() { return; }
         let d = std::env::temp_dir().join(format!("wl_conv_{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&d);
         std::fs::create_dir_all(&d).unwrap();

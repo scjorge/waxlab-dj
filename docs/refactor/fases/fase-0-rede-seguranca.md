@@ -18,14 +18,14 @@ sistemas. Sem isso, refatorar é andar no escuro.
 - [x] **0.1 Consolidar o ponto de partida.** As mudanças de 2026-12-04 (~40 arquivos) entram em
       commits temáticos (fallback ffmpeg no player, robustez multiplataforma, energia v2, etc.).
       Criar a tag `refactor-baseline` para referência.
-- [ ] **0.2 CI de testes** — `.github/workflows/ci.yml`, matriz `windows-2022`, `macos-14`,
+- [x] **0.2 CI de testes** — `.github/workflows/ci.yml`, matriz `windows-2022`, `macos-14`,
       `ubuntu-24.04`:
   - instalar ffmpeg (`choco install ffmpeg -y`, `brew install ffmpeg`, `apt-get install -y ffmpeg`);
   - dependências Linux iguais ao `build.yml` (`libasound2-dev`, `libwebkit2gtk-4.1-dev`, …);
   - build do client antes (o frontend é embutido no binário);
   - `cargo test --workspace --release`;
   - cache de `~/.cargo` e `target/`.
-- [ ] **0.3 Testes ignorados/condicionais visíveis.** Testes que pulam sem ffmpeg passam a imprimir
+- [x] **0.3 Testes ignorados/condicionais visíveis.** Testes que pulam sem ffmpeg passam a imprimir
       `SKIP: ffmpeg ausente`; no CI, uma variável `WL_REQUIRE_FFMPEG=1` transforma o pulo em falha.
 - [ ] **0.4 Ferramentas de qualidade.**
   - `rustfmt.toml` (padrão do projeto) e um commit só de `cargo fmt --all` (isolado, para não
@@ -67,6 +67,8 @@ sistemas. Sem isso, refatorar é andar no escuro.
 ## Notas de execução
 
 - 2026-12-04 — 0.1 concluída: o trabalho pendente foi commitado pelo usuário em `39385c3` ("verify things", 43 arquivos) na branch `refact`; tag `refactor-baseline` aponta para ele. A divisão em commits temáticos não foi feita (o commit já existia).
+- 2026-12-04 — 0.2 concluída: `.github/workflows/ci.yml` com 3 jobs: testes Rust em ubuntu-24.04/macos-14/windows-2022 (ffmpeg via apt/brew/choco, client buildado antes), checagens do client (vue-tsc, lint, vitest) e qualidade Rust (fmt bloqueante, clippy como relatório). Os 7 testes de `waxlab-platforms` acessavam sites ao vivo (Beatsource/Beatport/Bandcamp/iTunes/MusicBrainz; 166 s, instáveis) e passaram a `#[ignore = "live network"]` (rodar com `--ignored`). `cargo test --workspace` verde no macOS. **Ainda não executado no GitHub** (depende de push).
+- 2026-12-04 — 0.3 concluída: `waxlab_shared::sys::ffmpeg_for_test(nome)` imprime `SKIP` quando falta ffmpeg e entra em pânico com `WL_REQUIRE_FFMPEG=1` (definido no CI). Aplicado em loudness, player, converter e `waxlab-tag/tests/safe_rewrite.rs` (que antes só procurava caminhos Unix e pularia em silêncio no Windows).
 - 2026-12-04 — 0.9 concluída: `CLAUDE.md` criado na raiz junto com este guia.
 
 Comandos Docker validados em 2026-12-04 (Linux tests + Windows build/tests sob Wine):
