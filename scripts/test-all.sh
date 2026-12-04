@@ -113,7 +113,7 @@ run_windows() {
         # real Windows CI runner.
         SKIPS=()
         if [ "${WL_HOST_ARCH:-}" = "arm64" ]; then
-            SKIPS=(--skip test_ipc_worker_end_to_end)
+            SKIPS=(--skip test_ipc_worker_end_to_end --skip missing_file_is_an_error_not_a_crash)
             echo "NOTE: emulated x86 on arm64: skipping ${SKIPS[*]} (runs on the Windows CI)"
         fi
         status=0

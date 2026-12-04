@@ -469,6 +469,17 @@ impl ExplorerOps {
         if dst.exists() && !Self::is_same_entry(path, &dst) {
             return Err(anyhow!("Target already exists: {}", dst.display()));
         }
+        if dst.exists() {
+            // Case-only rename (R-015): some filesystems (exFAT, SMB shares, Wine) treat a direct
+            // rename as a no-op, so go through a temporary name
+            let tmp = parent.join(format!(".wl-case-{}-{trimmed}", std::process::id()));
+            std::fs::rename(path, &tmp)?;
+            if let Err(e) = std::fs::rename(&tmp, &dst) {
+                let _ = std::fs::rename(&tmp, path);
+                return Err(e.into());
+            }
+            return Ok((path.to_string_lossy().to_string(), dst.to_string_lossy().to_string()));
+        }
         std::fs::rename(path, &dst)?;
         Ok((path.to_string_lossy().to_string(), dst.to_string_lossy().to_string()))
     }

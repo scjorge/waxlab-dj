@@ -21,6 +21,7 @@ Status: ✅ coberto por teste · ⚠️ corrigido sem teste automatizado · ❌ 
 | R-012 | 2026-12 | Energia | 40 de 66 faixas saturavam em 1.0 | Faixas calibradas com sinal sintético | `waxlab-ui::similarity::embedding::energy_tests` | ✅ |
 | R-013 | 2026-12 | Converter (UI) | Lista virtual mostrava 0 linhas | `shallowRef` mutado no lugar | — (frontend sem testes; Fase 6) | ⚠️ |
 | R-014 | 2026-12 | Tag (UI) | Loudness lia `json.track` em vez de `json.status.track` | Contrato front/back não tipado | — (Fase 4) | ⚠️ |
+| R-015 | 2026-12-04 | Explorer | Renomear só a caixa no Explorer era ignorado em exFAT/SMB/Wine (mesma classe de R-004, numa cópia separada da lógica) | Rename direto é no-op nesses FS | `explorer_characterization::rename_case_only_changes_the_name` (Mac, Linux, Windows/Wine) | ✅ |
 | A1 | 2026-12-04 | Explorer | Mover com "sobrescrever" apaga o destino (pasta inteira) antes de mover — **confirmado: arquivo só do destino é apagado** | `remove_dir_all` antes do `rename` | `explorer_characterization::a1_move_folder_with_overwrite_merges_instead_of_deleting_destination` (`#[ignore]` até a correção) | ❌ Fase 1 |
 | A2 | 2026-12-04 | Explorer | Copiar pasta (e mover entre drives) perde symlinks — **confirmado** | `copy_recursive` pula symlinks, depois `remove_dir_all(src)` | `explorer_characterization::a2_copying_a_folder_keeps_symlinks` (`#[ignore]`) | ❌ Fase 1 |
 | A3 | 2026-12-04 | Explorer | Copiar com "sobrescrever" pode deixar arquivo truncado | `std::fs::copy` direto sobre o destino | — (precisa do `FaultFs`, Fase 1.4) | ❌ Fase 1 |
