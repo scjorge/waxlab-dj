@@ -771,7 +771,7 @@ pub fn rebuild_index() -> Result<SimilarityStats, Error> {
         db.refresh_file_availability()?;
 
         let index_dir = db.base_dir.join("index");
-        fs::create_dir_all(&index_dir)?;
+        waxlab_fs::create_dir_all(waxlab_fs::real(), &index_dir)?;
 
         for (m_name, m_ver, m_dim) in [
             (EFFNET_MODEL_NAME, EFFNET_MODEL_VERSION, EFFNET_DIM),
@@ -784,7 +784,6 @@ pub fn rebuild_index() -> Result<SimilarityStats, Error> {
                 }
             }
             let idx_path = index_dir.join(format!("{m_name}_{m_ver}.idx"));
-            let tmp_idx = index_dir.join(format!("{m_name}_{m_ver}.idx.tmp"));
             let mut buf = Vec::with_capacity(8 + valid_entries.len() * (36 + m_dim * 4));
             buf.extend_from_slice(&(valid_entries.len() as u32).to_le_bytes());
             buf.extend_from_slice(&(m_dim as u32).to_le_bytes());
@@ -796,8 +795,7 @@ pub fn rebuild_index() -> Result<SimilarityStats, Error> {
                     buf.extend_from_slice(&v.to_le_bytes());
                 }
             }
-            fs::write(&tmp_idx, buf)?;
-            fs::rename(&tmp_idx, &idx_path)?;
+            waxlab_fs::write_atomic(waxlab_fs::real(), &idx_path, &buf)?;
         }
 
         Ok(())

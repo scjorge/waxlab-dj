@@ -886,10 +886,10 @@ impl InitData {
         let default_stream_dir = music_dir.as_ref().map(|m| m.join("waxlab").join("stream_downloads"));
         let default_edits_dir = music_dir.as_ref().map(|m| m.join("waxlab").join("edits"));
         if let Some(ref d) = default_stream_dir {
-            let _ = std::fs::create_dir_all(d);
+            let _ = waxlab_fs::create_dir_all(waxlab_fs::real(), d);
         }
         if let Some(ref d) = default_edits_dir {
-            let _ = std::fs::create_dir_all(d);
+            let _ = waxlab_fs::create_dir_all(waxlab_fs::real(), d);
         }
         let system_dirs = SystemDirs {
             music: music_dir,
@@ -1347,9 +1347,10 @@ async fn handle_message(text: &str, websocket: &mut WebSocket, context: &mut Soc
                     .and_then(|s| s.to_str())
                     .ok_or_else(|| anyhow!("Invalid file name"))?;
 
-                let (final_out, tmp_out) = if overwrite && src_ext == ext {
-                    let tmp = parent.join(format!(".{stem}.edit-tmp.{ext}"));
-                    (path.clone(), Some(tmp))
+                // Every output goes through a temp swapped in atomically (waxlab-fs, R-017): a
+                // failed ffmpeg never leaves a half file nor destroys the one being replaced
+                let final_out = if overwrite && src_ext == ext {
+                    path.clone()
                 } else {
                     let mut out = parent.join(format!("{stem} (edit).{ext}"));
                     if out.exists() && !overwrite {
@@ -1361,9 +1362,8 @@ async fn handle_message(text: &str, websocket: &mut WebSocket, context: &mut Soc
                             }
                         }
                     }
-                    (out, None)
+                    out
                 };
-                let write_target = tmp_out.as_ref().unwrap_or(&final_out);
 
                 let clip_dur = (end_sec - start_sec).max(0.05);
                 let mut filters: Vec<String> = Vec::new();
@@ -1382,45 +1382,42 @@ async fn handle_message(text: &str, websocket: &mut WebSocket, context: &mut Soc
                     filters.push("loudnorm=I=-14:TP=-1.0:LRA=11".to_string());
                 }
 
-                let mut cmd = waxlab_shared::sys::command(ffmpeg);
-                cmd.arg("-y")
-                    .arg("-v")
-                    .arg("error")
-                    .arg("-ss")
-                    .arg(format!("{:.4}", start_sec.max(0.0)))
-                    .arg("-to")
-                    .arg(format!("{:.4}", end_sec.max(0.05)))
-                    .arg("-i")
-                    .arg(&path)
-                    .arg("-map_metadata")
-                    .arg("0");
-                if !filters.is_empty() {
-                    cmd.arg("-af").arg(filters.join(","));
-                }
-                for a in codec_args {
-                    cmd.arg(a);
-                }
-                cmd.arg(write_target);
-
-                let out = cmd.output()?;
-                if !out.status.success() {
-                    if let Some(t) = &tmp_out {
-                        let _ = std::fs::remove_file(t);
+                waxlab_fs::write_via_temp(waxlab_fs::real(), &final_out, |write_target| -> Result<(), Error> {
+                    let mut cmd = waxlab_shared::sys::command(ffmpeg);
+                    cmd.arg("-y")
+                        .arg("-v")
+                        .arg("error")
+                        .arg("-ss")
+                        .arg(format!("{:.4}", start_sec.max(0.0)))
+                        .arg("-to")
+                        .arg(format!("{:.4}", end_sec.max(0.05)))
+                        .arg("-i")
+                        .arg(&path)
+                        .arg("-map_metadata")
+                        .arg("0");
+                    if !filters.is_empty() {
+                        cmd.arg("-af").arg(filters.join(","));
                     }
-                    let err = String::from_utf8_lossy(&out.stderr).trim().to_string();
-                    return Err(anyhow!(if err.is_empty() {
-                        "ffmpeg export failed".to_string()
-                    } else {
-                        err
-                    }));
-                }
+                    for a in codec_args {
+                        cmd.arg(a);
+                    }
+                    cmd.arg(write_target);
 
-                if let Err(e) = crate::copy_tags_and_art(&path, write_target) {
-                    warn!("Failed copying tags/art on edit export: {e}");
-                }
-                if let Some(t) = tmp_out {
-                    std::fs::rename(&t, &final_out)?;
-                }
+                    let out = cmd.output()?;
+                    if !out.status.success() {
+                        let err = String::from_utf8_lossy(&out.stderr).trim().to_string();
+                        return Err(anyhow!(if err.is_empty() {
+                            "ffmpeg export failed".to_string()
+                        } else {
+                            err
+                        }));
+                    }
+
+                    if let Err(e) = crate::copy_tags_and_art(&path, write_target) {
+                        warn!("Failed copying tags/art on edit export: {e}");
+                    }
+                    Ok(())
+                })?;
                 Ok(final_out)
             })
             .await
@@ -1507,7 +1504,7 @@ async fn handle_message(text: &str, websocket: &mut WebSocket, context: &mut Soc
                 })
                 .unwrap_or_else(|| clips[0].path.parent().map(|p| p.to_path_buf()).unwrap_or_default());
 
-            if let Err(e) = std::fs::create_dir_all(&resolved_dir) {
+            if let Err(e) = waxlab_fs::create_dir_all(waxlab_fs::real(), &resolved_dir) {
                 send_socket(
                     websocket,
                     json!({
@@ -1538,137 +1535,142 @@ async fn handle_message(text: &str, websocket: &mut WebSocket, context: &mut Soc
                 .collect();
             let clean_name = clean_name.trim_end_matches(&format!(".{ext}")).trim();
             let final_stem = if clean_name.is_empty() { "mixdown" } else { clean_name };
-            let out_path = resolved_dir.join(format!("{final_stem}.{ext}"));
+            // Never overwrite an existing file (R-018): a taken name gets " (copy)", " (copy 2)"…
+            let out_path =
+                waxlab_fs::unique_dest_path(waxlab_fs::real(), &resolved_dir, &format!("{final_stem}.{ext}"), false);
 
             let result = tokio::task::spawn_blocking(move || -> Result<PathBuf, Error> {
                 let ffmpeg = crate::find_ffmpeg().ok_or_else(|| anyhow!("ffmpeg not found"))?;
-                let mut cmd = waxlab_shared::sys::command(ffmpeg);
-                cmd.arg("-y").arg("-v").arg("error");
+                waxlab_fs::write_via_temp(waxlab_fs::real(), &out_path, |write_target| -> Result<(), Error> {
+                    let mut cmd = waxlab_shared::sys::command(ffmpeg);
+                    cmd.arg("-y").arg("-v").arg("error");
 
-                let mut filter_parts = Vec::new();
-                let mut mix_inputs = String::new();
+                    let mut filter_parts = Vec::new();
+                    let mut mix_inputs = String::new();
 
-                for (i, c) in clips.iter().enumerate() {
-                    cmd.arg("-i").arg(&c.path);
-                    let ratio = c.tempo_ratio.clamp(0.25, 4.0);
-                    let dur = ((c.trim_end - c.trim_start) / ratio).max(0.05);
-                    let mut chain = format!(
-                        "[{i}:a]atrim=start={:.4}:end={:.4},asetpts=PTS-STARTPTS",
-                        c.trim_start.max(0.0),
-                        c.trim_end.max(0.05)
-                    );
-                    let st = c.pitch_semitones.clamp(-12, 12);
-                    if st != 0 {
-                        let p = 2.0f64.powf(st as f64 / 12.0);
-                        let rate_mult = if c.preserve_pitch { p } else { ratio * p };
-                        let tempo_comp = if c.preserve_pitch { ratio / p } else { 1.0 / p };
-                        chain.push_str(&format!(
-                            ",aresample=44100,asetrate=44100*{rate_mult:.6},aresample=44100"
-                        ));
-                        crate::append_atempo_chain(&mut chain, tempo_comp);
-                    } else if (ratio - 1.0).abs() > 0.002 {
-                        if c.preserve_pitch {
-                            crate::append_atempo_chain(&mut chain, ratio);
-                        } else {
-                            chain.push_str(&format!(",aresample=44100,asetrate=44100*{ratio:.5},aresample=44100"));
+                    for (i, c) in clips.iter().enumerate() {
+                        cmd.arg("-i").arg(&c.path);
+                        let ratio = c.tempo_ratio.clamp(0.25, 4.0);
+                        let dur = ((c.trim_end - c.trim_start) / ratio).max(0.05);
+                        let mut chain = format!(
+                            "[{i}:a]atrim=start={:.4}:end={:.4},asetpts=PTS-STARTPTS",
+                            c.trim_start.max(0.0),
+                            c.trim_end.max(0.05)
+                        );
+                        let st = c.pitch_semitones.clamp(-12, 12);
+                        if st != 0 {
+                            let p = 2.0f64.powf(st as f64 / 12.0);
+                            let rate_mult = if c.preserve_pitch { p } else { ratio * p };
+                            let tempo_comp = if c.preserve_pitch { ratio / p } else { 1.0 / p };
+                            chain.push_str(&format!(
+                                ",aresample=44100,asetrate=44100*{rate_mult:.6},aresample=44100"
+                            ));
+                            crate::append_atempo_chain(&mut chain, tempo_comp);
+                        } else if (ratio - 1.0).abs() > 0.002 {
+                            if c.preserve_pitch {
+                                crate::append_atempo_chain(&mut chain, ratio);
+                            } else {
+                                chain.push_str(&format!(",aresample=44100,asetrate=44100*{ratio:.5},aresample=44100"));
+                            }
                         }
+                        if c.hpf_hz > 25.0 {
+                            chain.push_str(&format!(",highpass=f={:.1}", c.hpf_hz.clamp(20.0, 4000.0)));
+                        }
+                        if c.lpf_hz > 100.0 && c.lpf_hz < 19500.0 {
+                            chain.push_str(&format!(",lowpass=f={:.1}", c.lpf_hz.clamp(200.0, 20000.0)));
+                        }
+                        if c.eq_low_db.abs() > 0.1 {
+                            chain.push_str(&format!(",bass=g={:.2}:f=200", c.eq_low_db.clamp(-12.0, 12.0)));
+                        }
+                        if c.eq_mid_db.abs() > 0.1 {
+                            chain.push_str(&format!(
+                                ",equalizer=f=1000:t=q:w=0.9:g={:.2}",
+                                c.eq_mid_db.clamp(-12.0, 12.0)
+                            ));
+                        }
+                        if c.eq_high_db.abs() > 0.1 {
+                            chain.push_str(&format!(",treble=g={:.2}:f=3500", c.eq_high_db.clamp(-12.0, 12.0)));
+                        }
+                        if c.comp {
+                            chain.push_str(",acompressor=threshold=-18dB:ratio=4:attack=5:release=80");
+                        }
+                        if c.delay_mix > 0.02 {
+                            let d_ms = c.delay_ms.clamp(60.0, 900.0);
+                            let decay = (0.35 * c.delay_mix.clamp(0.0, 0.9)).clamp(0.05, 0.7);
+                            chain.push_str(&format!(",aecho=0.85:0.8:{d_ms:.0}:{decay:.2}"));
+                        }
+                        if c.reverb_mix > 0.02 {
+                            let d1 = (0.42 * c.reverb_mix.clamp(0.0, 0.9)).clamp(0.05, 0.6);
+                            let d2 = (0.30 * c.reverb_mix.clamp(0.0, 0.9)).clamp(0.04, 0.5);
+                            let d3 = (0.20 * c.reverb_mix.clamp(0.0, 0.9)).clamp(0.03, 0.4);
+                            chain.push_str(&format!(",aecho=0.85:0.88:55|115|205:{d1:.2}|{d2:.2}|{d3:.2}"));
+                        }
+                        if c.normalize {
+                            let target_i = c.loudness_lufs.clamp(-30.0, -5.0);
+                            chain.push_str(&format!(",loudnorm=I={target_i:.1}:TP=-1.0:LRA=11"));
+                        }
+                        if c.gain_db.abs() > 0.05 {
+                            chain.push_str(&format!(",volume={:.2}dB", c.gain_db));
+                        }
+                        if c.pan.abs() > 0.02 {
+                            let p = c.pan.clamp(-1.0, 1.0);
+                            let l = ((1.0 - p) * 0.5).clamp(0.0, 1.0) * 2.0_f64.min(2.0);
+                            let r = ((1.0 + p) * 0.5).clamp(0.0, 1.0) * 2.0_f64.min(2.0);
+                            chain.push_str(&format!(",pan=stereo|c0={l:.3}*c0|c1={r:.3}*c1"));
+                        }
+                        if c.fade_in > 0.01 {
+                            let d = c.fade_in.min(dur);
+                            chain.push_str(&format!(",afade=t=in:st=0:d={d:.3}"));
+                        }
+                        if c.fade_out > 0.01 && dur > c.fade_out {
+                            let st = (dur - c.fade_out).max(0.0);
+                            chain.push_str(&format!(",afade=t=out:st={st:.3}:d={:.3}", c.fade_out));
+                        }
+                        let delay_ms = (c.timeline_start.max(0.0) * 1000.0).round() as u64;
+                        if delay_ms > 0 {
+                            chain.push_str(&format!(",adelay={delay_ms}|{delay_ms}"));
+                        }
+                        chain.push_str(&format!("[c{i}]"));
+                        filter_parts.push(chain);
+                        mix_inputs.push_str(&format!("[c{i}]"));
                     }
-                    if c.hpf_hz > 25.0 {
-                        chain.push_str(&format!(",highpass=f={:.1}", c.hpf_hz.clamp(20.0, 4000.0)));
-                    }
-                    if c.lpf_hz > 100.0 && c.lpf_hz < 19500.0 {
-                        chain.push_str(&format!(",lowpass=f={:.1}", c.lpf_hz.clamp(200.0, 20000.0)));
-                    }
-                    if c.eq_low_db.abs() > 0.1 {
-                        chain.push_str(&format!(",bass=g={:.2}:f=200", c.eq_low_db.clamp(-12.0, 12.0)));
-                    }
-                    if c.eq_mid_db.abs() > 0.1 {
-                        chain.push_str(&format!(
-                            ",equalizer=f=1000:t=q:w=0.9:g={:.2}",
-                            c.eq_mid_db.clamp(-12.0, 12.0)
-                        ));
-                    }
-                    if c.eq_high_db.abs() > 0.1 {
-                        chain.push_str(&format!(",treble=g={:.2}:f=3500", c.eq_high_db.clamp(-12.0, 12.0)));
-                    }
-                    if c.comp {
-                        chain.push_str(",acompressor=threshold=-18dB:ratio=4:attack=5:release=80");
-                    }
-                    if c.delay_mix > 0.02 {
-                        let d_ms = c.delay_ms.clamp(60.0, 900.0);
-                        let decay = (0.35 * c.delay_mix.clamp(0.0, 0.9)).clamp(0.05, 0.7);
-                        chain.push_str(&format!(",aecho=0.85:0.8:{d_ms:.0}:{decay:.2}"));
-                    }
-                    if c.reverb_mix > 0.02 {
-                        let d1 = (0.42 * c.reverb_mix.clamp(0.0, 0.9)).clamp(0.05, 0.6);
-                        let d2 = (0.30 * c.reverb_mix.clamp(0.0, 0.9)).clamp(0.04, 0.5);
-                        let d3 = (0.20 * c.reverb_mix.clamp(0.0, 0.9)).clamp(0.03, 0.4);
-                        chain.push_str(&format!(",aecho=0.85:0.88:55|115|205:{d1:.2}|{d2:.2}|{d3:.2}"));
-                    }
-                    if c.normalize {
-                        let target_i = c.loudness_lufs.clamp(-30.0, -5.0);
-                        chain.push_str(&format!(",loudnorm=I={target_i:.1}:TP=-1.0:LRA=11"));
-                    }
-                    if c.gain_db.abs() > 0.05 {
-                        chain.push_str(&format!(",volume={:.2}dB", c.gain_db));
-                    }
-                    if c.pan.abs() > 0.02 {
-                        let p = c.pan.clamp(-1.0, 1.0);
-                        let l = ((1.0 - p) * 0.5).clamp(0.0, 1.0) * 2.0_f64.min(2.0);
-                        let r = ((1.0 + p) * 0.5).clamp(0.0, 1.0) * 2.0_f64.min(2.0);
-                        chain.push_str(&format!(",pan=stereo|c0={l:.3}*c0|c1={r:.3}*c1"));
-                    }
-                    if c.fade_in > 0.01 {
-                        let d = c.fade_in.min(dur);
-                        chain.push_str(&format!(",afade=t=in:st=0:d={d:.3}"));
-                    }
-                    if c.fade_out > 0.01 && dur > c.fade_out {
-                        let st = (dur - c.fade_out).max(0.0);
-                        chain.push_str(&format!(",afade=t=out:st={st:.3}:d={:.3}", c.fade_out));
-                    }
-                    let delay_ms = (c.timeline_start.max(0.0) * 1000.0).round() as u64;
-                    if delay_ms > 0 {
-                        chain.push_str(&format!(",adelay={delay_ms}|{delay_ms}"));
-                    }
-                    chain.push_str(&format!("[c{i}]"));
-                    filter_parts.push(chain);
-                    mix_inputs.push_str(&format!("[c{i}]"));
-                }
 
-                let mut mix_chain = if clips.len() == 1 {
-                    if normalize {
-                        "[c0]loudnorm=I=-14:TP=-1.0:LRA=11[out]".to_string()
+                    let mut mix_chain = if clips.len() == 1 {
+                        if normalize {
+                            "[c0]loudnorm=I=-14:TP=-1.0:LRA=11[out]".to_string()
+                        } else {
+                            "[c0]anull[out]".to_string()
+                        }
                     } else {
-                        "[c0]anull[out]".to_string()
-                    }
-                } else {
-                    let mut m = format!("{mix_inputs}amix=inputs={}:duration=longest:normalize=0", clips.len());
-                    if normalize {
-                        m.push_str(",loudnorm=I=-14:TP=-1.0:LRA=11");
-                    }
-                    m.push_str("[out]");
-                    m
-                };
-                filter_parts.push(std::mem::take(&mut mix_chain));
+                        let mut m = format!("{mix_inputs}amix=inputs={}:duration=longest:normalize=0", clips.len());
+                        if normalize {
+                            m.push_str(",loudnorm=I=-14:TP=-1.0:LRA=11");
+                        }
+                        m.push_str("[out]");
+                        m
+                    };
+                    filter_parts.push(std::mem::take(&mut mix_chain));
 
-                cmd.arg("-filter_complex")
-                    .arg(filter_parts.join(";"))
-                    .arg("-map")
-                    .arg("[out]");
-                for a in codec_args {
-                    cmd.arg(a);
-                }
-                cmd.arg(&out_path);
+                    cmd.arg("-filter_complex")
+                        .arg(filter_parts.join(";"))
+                        .arg("-map")
+                        .arg("[out]");
+                    for a in codec_args {
+                        cmd.arg(a);
+                    }
+                    cmd.arg(write_target);
 
-                let out = cmd.output()?;
-                if !out.status.success() {
-                    let err = String::from_utf8_lossy(&out.stderr).trim().to_string();
-                    return Err(anyhow!(if err.is_empty() {
-                        "ffmpeg mixdown failed".to_string()
-                    } else {
-                        err
-                    }));
-                }
+                    let out = cmd.output()?;
+                    if !out.status.success() {
+                        let err = String::from_utf8_lossy(&out.stderr).trim().to_string();
+                        return Err(anyhow!(if err.is_empty() {
+                            "ffmpeg mixdown failed".to_string()
+                        } else {
+                            err
+                        }));
+                    }
+                    Ok(())
+                })?;
                 Ok(out_path)
             })
             .await
@@ -1737,9 +1739,9 @@ async fn handle_message(text: &str, websocket: &mut WebSocket, context: &mut Soc
                 format!("{}_{now}", &slug[..slug.len().min(28)])
             };
             let proj_dir = root.join(&id);
-            std::fs::create_dir_all(&proj_dir)?;
+            waxlab_fs::create_dir_all(waxlab_fs::real(), &proj_dir)?;
             if copy_audio {
-                std::fs::create_dir_all(proj_dir.join("audio"))?;
+                waxlab_fs::create_dir_all(waxlab_fs::real(), &proj_dir.join("audio"))?;
             }
             let project = json!({
                 "id": id,
@@ -1797,7 +1799,7 @@ async fn handle_message(text: &str, websocket: &mut WebSocket, context: &mut Soc
                 obj.insert("updatedAt".to_string(), json!(now));
             }
             let proj_dir = edit_projects_root()?.join(&id);
-            std::fs::create_dir_all(&proj_dir)?;
+            waxlab_fs::create_dir_all(waxlab_fs::real(), &proj_dir)?;
             waxlab_shared::write_json_atomic(&proj_dir.join("project.json"), &project)?;
             let _ = upsert_edit_project_index(&project);
             send_socket(
@@ -1844,7 +1846,7 @@ async fn handle_message(text: &str, websocket: &mut WebSocket, context: &mut Soc
         Action::EditDeleteProject { id } => {
             let proj_dir = edit_projects_root()?.join(&id);
             if proj_dir.exists() {
-                std::fs::remove_dir_all(&proj_dir)?;
+                waxlab_fs::delete_permanently(waxlab_fs::real(), &proj_dir)?;
             }
             let _ = delete_edit_project_index(&id);
             let projects = list_edit_projects()?;
@@ -1866,7 +1868,7 @@ async fn handle_message(text: &str, websocket: &mut WebSocket, context: &mut Soc
             let original = path.to_string_lossy().to_string();
             let final_path = if copy_audio {
                 let audio_dir = edit_projects_root()?.join(&project_id).join("audio");
-                std::fs::create_dir_all(&audio_dir)?;
+                waxlab_fs::create_dir_all(waxlab_fs::real(), &audio_dir)?;
                 if path.starts_with(&audio_dir) {
                     path.clone()
                 } else {
@@ -1894,7 +1896,7 @@ async fn handle_message(text: &str, websocket: &mut WebSocket, context: &mut Soc
                         }
                     }
                     if !dest.exists() {
-                        std::fs::copy(&path, &dest)?;
+                        waxlab_fs::copy(waxlab_fs::real(), &path, &dest, waxlab_fs::Conflict::Skip)?;
                     }
                     dest
                 }
@@ -1913,7 +1915,8 @@ async fn handle_message(text: &str, websocket: &mut WebSocket, context: &mut Soc
             .ok();
         }
         Action::DeleteFiles { paths } => {
-            trash::delete_all(&paths)?;
+            let to_trash: Vec<PathBuf> = paths.iter().map(PathBuf::from).collect();
+            waxlab_fs::trash(waxlab_fs::real(), &to_trash)?;
             let del_paths = paths.clone();
             let _ = tokio::task::spawn_blocking(move || {
                 let _ = crate::similarity::db::with_db(|db| {
@@ -2021,7 +2024,7 @@ async fn handle_message(text: &str, websocket: &mut WebSocket, context: &mut Soc
                 &["m3u", "m3u8"],
                 "Save playlist",
             ) {
-                std::fs::write(&path, playlist)?;
+                waxlab_fs::write_atomic(waxlab_fs::real(), Path::new(&path), playlist.as_bytes())?;
                 send_socket(
                     websocket,
                     json!({
@@ -3367,7 +3370,7 @@ async fn handle_message(text: &str, websocket: &mut WebSocket, context: &mut Soc
                                             .and_then(|t| t.elapsed().ok())
                                             .map_or(false, |age| age.as_secs() > 3600);
                                         if stale {
-                                            let _ = std::fs::remove_file(&p);
+                                            let _ = waxlab_fs::remove_temp_file(waxlab_fs::real(), &p);
                                         }
                                     }
                                     continue;
@@ -5860,7 +5863,7 @@ fn read_image_data_url(path: &Path) -> Result<String, String> {
 
 fn edit_projects_root() -> Result<PathBuf, Error> {
     let dir = Settings::get_folder()?.join("edit_projects");
-    std::fs::create_dir_all(&dir)?;
+    waxlab_fs::create_dir_all(waxlab_fs::real(), &dir)?;
     Ok(dir)
 }
 
@@ -5985,6 +5988,9 @@ fn list_edit_projects() -> Result<Vec<Value>, Error> {
     Ok(out)
 }
 
+/// fs-exempt: works only inside its own folder in the system temp dir, then hands over to a
+/// shell script that swaps the app bundle/executable after the app exits
+#[allow(clippy::disallowed_methods)]
 fn perform_self_update(url: &str) -> anyhow::Result<()> {
     let tmp_dir = std::env::temp_dir().join("waxlab_dj_update");
     if tmp_dir.exists() {

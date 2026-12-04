@@ -197,12 +197,7 @@ impl StopToken {
 /// the temp is renamed over it (tag writes, loudness, repair remux, converter output).
 /// Safe to ignore in scanners and to delete once stale.
 pub fn is_safe_rewrite_temp(name: &str) -> bool {
-    waxlab_fs::is_temp_name(name)
-        || name.starts_with('.')
-            && (name.contains(".wltmp")
-                || name.contains(".wlconv.")
-                || name.contains(".waxlab_repair.")
-                || name.ends_with(".onetagger-tmp"))
+    waxlab_fs::is_leftover_temp(name)
 }
 
 #[cfg(feature = "tag")]

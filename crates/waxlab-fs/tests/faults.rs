@@ -262,12 +262,14 @@ fn rename_case_only_crash_leaves_a_recoverable_temporary() {
     write(&d.path().join("song.mp3"), "x");
     let fs = FaultFs::new(RealFs).crash_after(1);
     assert!(waxlab_fs::rename(&fs, &d.path().join("song.mp3"), "Song.mp3").is_err());
-    let (files, temps) = snapshot(d.path());
-    assert_eq!(
-        files.len() + temps.len(),
-        1,
-        "the file exists under its name or its temporary"
-    );
+    // The file now lives only under the intermediate name: it must exist and must NOT look like
+    // a disposable temporary, or the library scan would delete it (R-019)
+    let names = common::all_names(d.path());
+    assert_eq!(names.len(), 1, "{names:?}");
+    assert!(names[0].contains(".wlcase-"), "{names:?}");
+    assert!(!waxlab_fs::is_leftover_temp(&names[0]));
+    assert!(!waxlab_fs::remove_temp_file(&RealFs, &d.path().join(&names[0])).unwrap());
+    assert!(d.path().join(&names[0]).exists());
 }
 
 #[test]

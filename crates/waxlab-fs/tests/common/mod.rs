@@ -91,3 +91,14 @@ pub fn random_tree(root: &Path, rng: &mut Lcg, depth: u32) -> usize {
     }
     count
 }
+
+/// Every entry name directly inside `dir`
+pub fn all_names(dir: &Path) -> Vec<String> {
+    let mut v: Vec<String> = fs::read_dir(dir)
+        .unwrap()
+        .flatten()
+        .map(|e| e.file_name().to_string_lossy().to_string())
+        .collect();
+    v.sort();
+    v
+}

@@ -99,8 +99,8 @@ impl SimilarityDb {
         let settings_dir = Settings::get_folder()?;
         let base_dir = settings_dir.join("similarity");
         let db_dir = settings_dir.join("database");
-        fs::create_dir_all(&base_dir)?;
-        fs::create_dir_all(&db_dir)?;
+        waxlab_fs::create_dir_all(waxlab_fs::real(), &base_dir)?;
+        waxlab_fs::create_dir_all(waxlab_fs::real(), &db_dir)?;
         let db_path = db_dir.join("library.db");
         let conn = Connection::open(&db_path)?;
 
@@ -1251,7 +1251,7 @@ impl SimilarityDb {
             {
                 if let Ok(rows) = stmt.query_map(params![tid], |r| r.get::<_, String>(0)) {
                     for emb_p in rows.flatten() {
-                        let _ = fs::remove_file(self.resolve_embedding_path(&emb_p));
+                        let _ = waxlab_fs::delete_permanently(waxlab_fs::real(), &self.resolve_embedding_path(&emb_p));
                     }
                 }
             }

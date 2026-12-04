@@ -85,6 +85,27 @@ pub fn temp_path_for(target: &Path) -> FsResult<PathBuf> {
     Ok(dir.join(format!(".{short}{TEMP_MARKER}{}-{n}", std::process::id())))
 }
 
+/// Marker of the intermediate name of a case-only rename: **not** a disposable temporary
+pub const CASE_MARKER: &str = ".wlcase-";
+
+fn case_temp_path(from: &Path) -> FsResult<PathBuf> {
+    let plain = temp_path_for(from)?;
+    let name = plain
+        .file_name()
+        .unwrap()
+        .to_string_lossy()
+        .replacen(TEMP_MARKER, CASE_MARKER, 1);
+    Ok(plain.with_file_name(name))
+}
+
+/// A leftover temporary that is safe to delete: the original stayed intact while it was written
+/// (this crate's `.wltmp-` names and the patterns used before waxlab-fs)
+pub fn is_leftover_temp(name: &str) -> bool {
+    is_temp_name(name)
+        || name.ends_with(".onetagger-tmp")
+        || name.starts_with('.') && LEGACY_TEMP_MARKERS.iter().any(|m| name.contains(m))
+}
+
 fn parent_of(p: &Path) -> FsResult<&Path> {
     match p.parent() {
         Some(d) if !d.as_os_str().is_empty() => Ok(d),
@@ -555,8 +576,11 @@ fn sync_parents(fs: &dyn FileSystem, from: &Path, to: &Path) {
 
 /// `song.mp3` → `Song.mp3` on a disk where both spell the same file. Some filesystems (exFAT,
 /// SMB shares, Wine) ignore a direct rename, so it goes through a hidden temporary name.
+///
+/// The intermediate name holds the user's **only** copy between the two renames, so it uses its
+/// own marker (`CASE_MARKER`), which is never treated as a disposable temporary.
 fn rename_case_only(fs: &dyn FileSystem, from: &Path, to: &Path) -> FsResult<()> {
-    let tmp = temp_path_for(from)?;
+    let tmp = case_temp_path(from)?;
     fs.rename(from, &tmp)?;
     if let Err(e) = fs.rename(&tmp, to) {
         if let Err(back) = fs.rename(&tmp, from) {
@@ -646,6 +670,24 @@ pub fn delete_permanently(fs: &dyn FileSystem, path: &Path) -> FsResult<()> {
     }
     Ok(())
 }
+
+/// Remove a leftover temporary of this app (`is_leftover_temp`). Refuses any other name, so a scanner can never delete user files.
+/// Returns false when the name is not a temporary.
+pub fn remove_temp_file(fs: &dyn FileSystem, p: &Path) -> FsResult<bool> {
+    let name = file_name_of(p)?;
+    if !is_leftover_temp(&name) {
+        return Ok(false);
+    }
+    if !fs.symlink_metadata(p)?.is_file() {
+        return Ok(false);
+    }
+    fs.remove_file(p)?;
+    Ok(true)
+}
+
+/// Temporary name patterns used before waxlab-fs (still found on users' drives)
+/// (never the case-rename intermediates `.wl-case-` / `.wlcase-`, which hold the real file)
+pub const LEGACY_TEMP_MARKERS: &[&str] = &[".wltmp", ".wlconv.", ".waxlab_repair.", ".edit-tmp."];
 
 /// Move to the system trash / recycle bin
 pub fn trash(fs: &dyn FileSystem, paths: &[PathBuf]) -> FsResult<()> {

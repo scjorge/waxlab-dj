@@ -2,7 +2,6 @@ use anyhow::{anyhow, Error};
 use rusqlite::{params, types::Value, OptionalExtension};
 use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet};
-use std::fs;
 use std::path::{Path, PathBuf};
 use uuid::Uuid;
 use waxlab_tag::{Field, Tag};
@@ -914,9 +913,9 @@ pub fn export_m3u_db(db: &SimilarityDb, node_id: &str, dest_path: &Path) -> Resu
         out.push_str(&format!("#EXTINF:{dur},{label}\n{}\n", t.path));
     }
     if let Some(parent) = dest_path.parent() {
-        fs::create_dir_all(parent)?;
+        waxlab_fs::create_dir_all(waxlab_fs::real(), parent)?;
     }
-    fs::write(dest_path, out.as_bytes())?;
+    waxlab_fs::write_atomic(waxlab_fs::real(), dest_path.as_ref(), out.as_bytes())?;
     Ok(tracks.len())
 }
 
@@ -1052,6 +1051,7 @@ pub fn import_m3u(
 mod tests {
     use super::*;
     use rusqlite::Connection;
+    use std::fs;
     use std::collections::HashMap;
 
     fn make_test_db() -> (PathBuf, SimilarityDb) {

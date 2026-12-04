@@ -397,3 +397,22 @@ fn rewrite_in_place_keeps_symlinks_as_links() {
         .is_symlink());
     assert_eq!(read(&real), "new");
 }
+
+#[test]
+fn remove_temp_file_refuses_anything_but_temporaries() {
+    let d = tmp();
+    let user = write(&d.path().join("song.mp3"), "x");
+    let hidden_user = write(&d.path().join(".hidden.mp3"), "x");
+    let case = write(&d.path().join(".song.mp3.wlcase-1-0"), "only copy");
+    let old_case = write(&d.path().join(".wl-case-1-Song.mp3"), "only copy");
+    let tmp1 = write(&d.path().join(".song.mp3.wltmp-1-0"), "partial");
+    let legacy = write(&d.path().join(".song.wlconv.1-2.mp3"), "partial");
+    for p in [&user, &hidden_user, &case, &old_case] {
+        assert!(!waxlab_fs::remove_temp_file(&RealFs, p).unwrap(), "{p:?}");
+        assert!(p.exists());
+    }
+    for p in [&tmp1, &legacy] {
+        assert!(waxlab_fs::remove_temp_file(&RealFs, p).unwrap(), "{p:?}");
+        assert!(!p.exists());
+    }
+}

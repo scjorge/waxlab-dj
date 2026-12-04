@@ -14,8 +14,8 @@ pub use error::{FsError, FsResult};
 pub use fault::{FaultFs, Op};
 pub use fs::{FileSystem, RealFs};
 pub use ops::{
-    copy, create_dir, create_dir_all, delete_permanently, is_temp_name, move_, rename, rewrite_in_place, trash,
-    unique_dest_path, validate_name, write_atomic, write_via_temp, Conflict, Transfer,
+    copy, create_dir, create_dir_all, delete_permanently, is_leftover_temp, is_temp_name, move_, remove_temp_file,
+    rename, rewrite_in_place, trash, unique_dest_path, validate_name, write_atomic, write_via_temp, Conflict, Transfer,
 };
 
 /// The real disk, for callers that don't inject a `FileSystem`

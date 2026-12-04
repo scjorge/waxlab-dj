@@ -391,16 +391,14 @@ pub fn save_embedding_atomic(
     let dir = base_dir
         .join("embeddings")
         .join(format!("{model_name}_{model_version}"));
-    fs::create_dir_all(&dir)?;
+    waxlab_fs::create_dir_all(waxlab_fs::real(), &dir)?;
     let final_path = dir.join(format!("{track_id}.bin"));
-    let tmp_path = dir.join(format!("{track_id}.bin.tmp"));
 
     let mut bytes = Vec::with_capacity(embedding.len() * 4);
     for &v in embedding {
         bytes.extend_from_slice(&v.to_le_bytes());
     }
-    fs::write(&tmp_path, &bytes)?;
-    fs::rename(&tmp_path, &final_path)?;
+    waxlab_fs::write_atomic(waxlab_fs::real(), &final_path, &bytes)?;
     Ok(final_path)
 }
 

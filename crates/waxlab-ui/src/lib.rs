@@ -22,6 +22,7 @@ use std::net::SocketAddr;
 use std::time::Duration;
 use tokio::net::TcpListener;
 use tokio::runtime::Builder;
+use waxlab_fs::FileSystem;
 use waxlab_player::AudioSources;
 use waxlab_shared::{PORT, WEBSERVER_CALLBACKS};
 
@@ -379,7 +380,6 @@ where
 /// Output paths currently being written by a converter worker
 static CONVERT_OUTPUTS: std::sync::Mutex<std::collections::BTreeSet<std::path::PathBuf>> =
     std::sync::Mutex::new(std::collections::BTreeSet::new());
-static CONVERT_TMP_SEQ: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
 
 /// Releases a claimed converter output path when the conversion ends (success or not)
 struct OutputClaim(std::path::PathBuf);
@@ -434,7 +434,8 @@ pub(crate) fn convert_audio_with_config(
         }
         None => orig_parent.to_path_buf(),
     };
-    std::fs::create_dir_all(&dest_dir)?;
+    let fs = waxlab_fs::real();
+    waxlab_fs::create_dir_all(fs, &dest_dir)?;
 
     let desired_output = dest_dir.join(format!("{stem}.{ext}"));
     // Same file under another spelling counts too ("Track.MP3" -> "Track.mp3" on macOS/Windows)
@@ -471,101 +472,76 @@ pub(crate) fn convert_audio_with_config(
     drop(reserved);
     let _claim = OutputClaim(output.clone());
 
-    // ffmpeg writes into a hidden temp next to the output; it is only renamed over the final
-    // name once complete. A crash/power loss mid-conversion leaves the original untouched and
-    // never a half-written file under the real name (stale temps are reclaimed by the library scan).
-    let out_stem = output.file_stem().and_then(|s| s.to_str()).unwrap_or(stem);
-    let tmp_seq = CONVERT_TMP_SEQ.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-    let tmp_output = dest_dir.join(format!(".{out_stem}.wlconv.{}-{tmp_seq}.{ext}", std::process::id()));
-    let _ = std::fs::remove_file(&tmp_output);
-
-    let mut cmd = waxlab_shared::sys::command(ffmpeg);
-    cmd.arg("-y").arg("-v").arg("error").arg("-nostdin").arg("-i").arg(path);
-    if config.copy_tags {
-        cmd.arg("-map_metadata").arg("0");
-    }
-    for a in args {
-        cmd.arg(a);
-    }
-    if let Some(sr) = config.sample_rate {
-        cmd.arg("-ar").arg(sr.to_string());
-    }
-    if let Some(ch) = config.channels {
-        cmd.arg("-ac").arg(ch.to_string());
-    }
-    cmd.arg(&tmp_output);
-
-    // Run ffmpeg as a child so Stop can kill it mid-file instead of waiting for it to finish
-    cmd.stdin(std::process::Stdio::null())
-        .stdout(std::process::Stdio::null())
-        .stderr(std::process::Stdio::piped());
-    let mut child = match cmd.spawn() {
-        Ok(c) => c,
-        Err(e) => return Err(e.into()),
-    };
-    let stderr_reader = child.stderr.take().map(|mut err| {
-        std::thread::spawn(move || {
-            let mut buf = String::new();
-            let _ = std::io::Read::read_to_string(&mut err, &mut buf);
-            buf
-        })
-    });
-    let status = loop {
-        if stop.map_or(false, |s| s.is_stopped()) {
-            let _ = child.kill();
-            let _ = child.wait();
-            let _ = std::fs::remove_file(&tmp_output);
-            return Err(anyhow!("Stopped"));
+    // ffmpeg writes a hidden temp next to the output (waxlab-fs `write_via_temp`), which is only
+    // flushed and renamed over the final name once complete. A crash/power loss or Stop
+    // mid-conversion leaves the original untouched and never a half-written file under the real
+    // name (stale temps are reclaimed by the library scan).
+    waxlab_fs::write_via_temp(fs, &output, |tmp_output| -> Result<(), Error> {
+        let mut cmd = waxlab_shared::sys::command(ffmpeg);
+        cmd.arg("-y").arg("-v").arg("error").arg("-nostdin").arg("-i").arg(path);
+        if config.copy_tags {
+            cmd.arg("-map_metadata").arg("0");
         }
-        match child.try_wait() {
-            Ok(Some(status)) => break status,
-            Ok(None) => std::thread::sleep(std::time::Duration::from_millis(100)),
-            Err(e) => {
+        for a in args {
+            cmd.arg(a);
+        }
+        if let Some(sr) = config.sample_rate {
+            cmd.arg("-ar").arg(sr.to_string());
+        }
+        if let Some(ch) = config.channels {
+            cmd.arg("-ac").arg(ch.to_string());
+        }
+        cmd.arg(tmp_output);
+
+        // Run ffmpeg as a child so Stop can kill it mid-file instead of waiting for it to finish
+        cmd.stdin(std::process::Stdio::null())
+            .stdout(std::process::Stdio::null())
+            .stderr(std::process::Stdio::piped());
+        let mut child = cmd.spawn()?;
+        let stderr_reader = child.stderr.take().map(|mut err| {
+            std::thread::spawn(move || {
+                let mut buf = String::new();
+                let _ = std::io::Read::read_to_string(&mut err, &mut buf);
+                buf
+            })
+        });
+        let status = loop {
+            if stop.map_or(false, |s| s.is_stopped()) {
                 let _ = child.kill();
-                let _ = std::fs::remove_file(&tmp_output);
-                return Err(e.into());
+                let _ = child.wait();
+                return Err(anyhow!("Stopped"));
+            }
+            match child.try_wait() {
+                Ok(Some(status)) => break status,
+                Ok(None) => std::thread::sleep(std::time::Duration::from_millis(100)),
+                Err(e) => {
+                    let _ = child.kill();
+                    let _ = child.wait();
+                    return Err(e.into());
+                }
+            }
+        };
+        let stderr = stderr_reader.and_then(|h| h.join().ok()).unwrap_or_default();
+        if !status.success() {
+            let err = stderr.trim().to_string();
+            return Err(anyhow!(if err.is_empty() {
+                "ffmpeg conversion failed".to_string()
+            } else {
+                err
+            }));
+        }
+        if config.copy_tags {
+            if let Err(e) = copy_tags_and_art(path, tmp_output) {
+                warn!("Failed copying tags/artwork during conversion {path:?} -> {output:?}: {e}");
             }
         }
-    };
-    let stderr = stderr_reader.and_then(|h| h.join().ok()).unwrap_or_default();
-    if !status.success() {
-        let _ = std::fs::remove_file(&tmp_output);
-        let err = stderr.trim().to_string();
-        return Err(anyhow!(if err.is_empty() {
-            "ffmpeg conversion failed".to_string()
-        } else {
-            err
-        }));
-    }
+        Ok(())
+    })?;
 
-    if config.copy_tags {
-        if let Err(e) = copy_tags_and_art(path, &tmp_output) {
-            warn!(
-                "Failed copying tags/artwork during conversion {:?} -> {:?}: {e}",
-                path, output
-            );
-        }
-    }
-
-    // Make the data durable before it replaces anything
-    if let Err(e) = waxlab_shared::sys::sync_file(&tmp_output) {
-        let _ = std::fs::remove_file(&tmp_output);
-        return Err(e.into());
-    }
-    if let Err(e) = std::fs::rename(&tmp_output, &output) {
-        let _ = std::fs::remove_file(&tmp_output);
-        return Err(e.into());
-    }
-    waxlab_shared::sys::sync_dir(&dest_dir);
-
-    if !waxlab_shared::sys::same_file(&output, path) {
+    if !fs.same_file(&output, path) {
         match config.original_action.as_str() {
-            "trash" => {
-                trash::delete(path)?;
-            }
-            "delete" => {
-                std::fs::remove_file(path)?;
-            }
+            "trash" => waxlab_fs::trash(fs, &[path.to_path_buf()])?,
+            "delete" => waxlab_fs::delete_permanently(fs, path)?,
             _ => {}
         }
     }

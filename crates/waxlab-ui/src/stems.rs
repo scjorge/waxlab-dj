@@ -209,17 +209,13 @@ pub fn find_model(model_id: &str) -> Result<&'static StemModelSpec, Error> {
 
 pub fn models_dir() -> Result<PathBuf, Error> {
     let dir = Settings::get_folder()?.join("models");
-    if !dir.exists() {
-        std::fs::create_dir_all(&dir)?;
-    }
+    waxlab_fs::create_dir_all(waxlab_fs::real(), &dir)?;
     Ok(dir)
 }
 
 pub fn stems_cache_dir() -> Result<PathBuf, Error> {
     let dir = Settings::get_folder()?.join("stems_cache");
-    if !dir.exists() {
-        std::fs::create_dir_all(&dir)?;
-    }
+    waxlab_fs::create_dir_all(waxlab_fs::real(), &dir)?;
     Ok(dir)
 }
 
@@ -326,16 +322,9 @@ fn download_with_verify(
     let mut resp = client.get(url).send()?.error_for_status()?;
     let total = resp.content_length().unwrap_or(expected_bytes);
 
-    let parent = dest.parent().ok_or_else(|| anyhow!("Invalid model path"))?;
-    let tmp = parent.join(format!(
-        ".{}.{}.part",
-        dest.file_name().and_then(|s| s.to_str()).unwrap_or("model"),
-        std::process::id()
-    ));
-    let _ = std::fs::remove_file(&tmp);
-
-    let dl_res = (|| -> Result<(), Error> {
-        let mut out = OpenOptions::new().write(true).create(true).truncate(true).open(&tmp)?;
+    // Downloaded into a waxlab-fs temp, swapped in only once complete and SHA-256 verified
+    waxlab_fs::write_via_temp(waxlab_fs::real(), dest, |tmp| -> Result<(), Error> {
+        let mut out = OpenOptions::new().write(true).create_new(true).open(tmp)?;
         let mut hasher = Sha256::new();
         let mut buf = vec![0u8; 64 * 1024];
         let mut downloaded: u64 = 0;
@@ -380,18 +369,7 @@ fn download_with_verify(
             ));
         }
         Ok(())
-    })();
-
-    if let Err(e) = dl_res {
-        let _ = std::fs::remove_file(&tmp);
-        return Err(e);
-    }
-
-    if let Err(e) = std::fs::rename(&tmp, dest) {
-        let _ = std::fs::remove_file(&tmp);
-        return Err(e.into());
-    }
-    Ok(())
+    })
 }
 
 pub fn ensure_model_downloaded(
@@ -408,7 +386,7 @@ pub fn ensure_model_downloaded(
                 }
             }
             warn!("Cached model {} failed SHA-256 check, re-downloading", spec.filename);
-            let _ = std::fs::remove_file(&dest);
+            let _ = waxlab_fs::delete_permanently(waxlab_fs::real(), &dest);
         }
     }
 
@@ -506,25 +484,16 @@ fn decode_stereo_44k1(path: &Path) -> Result<[Vec<f32>; 2], Error> {
 
 fn write_stereo_wav_atomic(path: &Path, left: &[f32], right: &[f32]) -> Result<(), Error> {
     if let Some(parent) = path.parent() {
-        if !parent.exists() {
-            std::fs::create_dir_all(parent)?;
-        }
+        waxlab_fs::create_dir_all(waxlab_fs::real(), parent)?;
     }
-    let tmp = path.with_file_name(format!(
-        ".{}.{}.tmp",
-        path.file_name().and_then(|s| s.to_str()).unwrap_or("stem"),
-        std::process::id()
-    ));
-    let _ = std::fs::remove_file(&tmp);
-
-    let write_res = (|| -> Result<(), Error> {
+    waxlab_fs::write_via_temp(waxlab_fs::real(), path, |tmp| -> Result<(), Error> {
         let spec = hound::WavSpec {
             channels: 2,
             sample_rate: STEM_SAMPLE_RATE as u32,
             bits_per_sample: 16,
             sample_format: hound::SampleFormat::Int,
         };
-        let mut writer = hound::WavWriter::create(&tmp, spec)?;
+        let mut writer = hound::WavWriter::create(tmp, spec)?;
         let n = left.len().min(right.len());
         for i in 0..n {
             let l = (left[i].clamp(-1.0, 1.0) * 32767.0).round() as i16;
@@ -534,18 +503,7 @@ fn write_stereo_wav_atomic(path: &Path, left: &[f32], right: &[f32]) -> Result<(
         }
         writer.finalize()?;
         Ok(())
-    })();
-
-    if let Err(e) = write_res {
-        let _ = std::fs::remove_file(&tmp);
-        return Err(e);
-    }
-
-    if let Err(e) = std::fs::rename(&tmp, path) {
-        let _ = std::fs::remove_file(&tmp);
-        return Err(e.into());
-    }
-    Ok(())
+    })
 }
 
 fn build_cpu_session(env: &ort::environment::Environment, model_path: &Path, threads: usize) -> Result<Session, Error> {
@@ -599,7 +557,7 @@ fn build_gpu_session(
             .with_compute_units(ort::ep::coreml::ComputeUnits::All);
         if let Ok(base) = models_dir() {
             let cache_dir = base.join("coreml_cache").join(model_id);
-            if std::fs::create_dir_all(&cache_dir).is_ok() {
+            if waxlab_fs::create_dir_all(waxlab_fs::real(), &cache_dir).is_ok() {
                 coreml = coreml.with_model_cache_dir(cache_dir.to_string_lossy());
             }
         }
@@ -1182,7 +1140,7 @@ pub fn separate_track(
     });
 
     let out_dir = cache_dir_for(audio_path, model_id)?;
-    std::fs::create_dir_all(&out_dir)?;
+    waxlab_fs::create_dir_all(waxlab_fs::real(), &out_dir)?;
 
     let mut result = Vec::with_capacity(stems.len());
     for (stem_name, [left, right]) in stems {
