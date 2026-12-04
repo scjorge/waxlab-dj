@@ -227,14 +227,34 @@ impl Drop for ChildGuard {
 
 /// Run ffmpeg with `args` (ending with the output) under `ctl`. The single place that runs it.
 pub fn run_ffmpeg(bin: &OsStr, args: &[OsString], ctl: &Control) -> MediaResult<()> {
+    run(bin, args, ctl, false).map(|_| ())
+}
+
+/// Run `job` writing to stdout (`pipe:1` is appended) and return everything it wrote: decoded
+/// PCM for analysis, a rendered image... Cancel (or a deadline in `ctl.cancel`) kills it.
+pub fn capture(job: &FfmpegJob, ctl: &Control) -> MediaResult<Vec<u8>> {
+    let bin = crate::ffmpeg().ok_or(MediaError::FfmpegMissing)?;
+    let mut args = job.as_args().to_vec();
+    args.push("pipe:1".into());
+    let out = run(OsStr::new(bin), &args, ctl, true)?;
+    if out.is_empty() {
+        return Err(MediaError::Ffmpeg {
+            detail: "no output".into(),
+        });
+    }
+    Ok(out)
+}
+
+fn run(bin: &OsStr, args: &[OsString], ctl: &Control, capture: bool) -> MediaResult<Vec<u8>> {
+    let progress = if capture { None } else { ctl.progress };
     let mut cmd = crate::command(bin);
     cmd.args(["-hide_banner", "-nostdin", "-y", "-loglevel", "error"]);
-    if ctl.progress.is_some() {
+    if progress.is_some() {
         cmd.args(["-progress", "pipe:1", "-nostats"]);
     }
     cmd.args(args)
         .stdin(Stdio::null())
-        .stdout(if ctl.progress.is_some() {
+        .stdout(if progress.is_some() || capture {
             Stdio::piped()
         } else {
             Stdio::null()
@@ -260,21 +280,29 @@ pub fn run_ffmpeg(bin: &OsStr, args: &[OsString], ctl: &Control) -> MediaResult<
             }
             Vec::from(tail).join("\n")
         });
-        if let (Some(out), Some(progress)) = (stdout, ctl.progress) {
-            s.spawn(move || {
-                for line in BufReader::new(out).lines().map_while(Result::ok) {
-                    // out_time_us (and the misnamed out_time_ms) are microseconds
-                    if let Some(v) = line
-                        .strip_prefix("out_time_us=")
-                        .or_else(|| line.strip_prefix("out_time_ms="))
-                    {
-                        if let Ok(us) = v.trim().parse::<u64>() {
-                            progress(Duration::from_micros(us));
+        let captured = s.spawn(move || {
+            let mut buf = Vec::new();
+            let Some(mut out) = stdout else { return buf };
+            match progress {
+                None => {
+                    let _ = out.read_to_end(&mut buf);
+                }
+                Some(progress) => {
+                    for line in BufReader::new(out).lines().map_while(Result::ok) {
+                        // out_time_us (and the misnamed out_time_ms) are microseconds
+                        if let Some(v) = line
+                            .strip_prefix("out_time_us=")
+                            .or_else(|| line.strip_prefix("out_time_ms="))
+                        {
+                            if let Ok(us) = v.trim().parse::<u64>() {
+                                progress(Duration::from_micros(us));
+                            }
                         }
                     }
                 }
-            });
-        }
+            }
+            buf
+        });
         let status = loop {
             if ctl.cancelled() {
                 let child = guard.child();
@@ -284,12 +312,13 @@ pub fn run_ffmpeg(bin: &OsStr, args: &[OsString], ctl: &Control) -> MediaResult<
             }
             match guard.child().try_wait()? {
                 Some(st) => break st,
-                None => std::thread::sleep(Duration::from_millis(40)),
+                None => std::thread::sleep(Duration::from_millis(25)),
             }
         };
         let tail = err_tail.join().unwrap_or_default();
+        let out = captured.join().unwrap_or_default();
         if status.success() {
-            Ok(())
+            Ok(out)
         } else {
             Err(MediaError::Ffmpeg {
                 detail: if tail.trim().is_empty() {

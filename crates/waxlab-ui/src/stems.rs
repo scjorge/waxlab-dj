@@ -3,7 +3,6 @@ use std::f32::consts::PI;
 use std::fs::{File, OpenOptions};
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
-use std::process::Stdio;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::{Duration, Instant, UNIX_EPOCH};
@@ -423,50 +422,20 @@ pub fn ensure_model_downloaded(
 }
 
 fn decode_stereo_44k1(path: &Path) -> Result<[Vec<f32>; 2], Error> {
-    let ffmpeg = crate::find_ffmpeg().ok_or_else(|| anyhow!("ffmpeg not found in PATH"))?;
-    let mut child = waxlab_media::command(ffmpeg)
-        .args(["-v", "error", "-i"])
-        .arg(path)
-        .args(["-vn", "-ac", "2", "-ar", "44100", "-f", "f32le", "pipe:1"])
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .spawn()?;
-
-    let mut stdout = child.stdout.take().ok_or_else(|| anyhow!("No ffmpeg stdout"))?;
-    let mut stderr = child.stderr.take().ok_or_else(|| anyhow!("No ffmpeg stderr"))?;
-
-    let out_handle = std::thread::spawn(move || {
-        let mut buf = Vec::new();
-        let _ = stdout.read_to_end(&mut buf);
-        buf
-    });
-    let err_handle = std::thread::spawn(move || {
-        let mut buf = Vec::new();
-        let _ = stderr.read_to_end(&mut buf);
-        buf
-    });
-
     let deadline = Instant::now() + Duration::from_secs(120);
-    let status = loop {
-        match child.try_wait()? {
-            Some(s) => break s,
-            None => {
-                if Instant::now() >= deadline {
-                    let _ = child.kill();
-                    let _ = child.wait();
-                    return Err(anyhow!("ffmpeg decode timeout (>120s)"));
-                }
-                std::thread::sleep(Duration::from_millis(25));
-            }
-        }
+    let cancel = || Instant::now() >= deadline;
+    let ctl = waxlab_media::Control {
+        cancel: Some(&cancel),
+        progress: None,
     };
-
-    let out_bytes = out_handle.join().unwrap_or_default();
-    let err_bytes = err_handle.join().unwrap_or_default();
-    if !status.success() {
-        let msg = String::from_utf8_lossy(&err_bytes);
-        return Err(anyhow!("ffmpeg decode failed: {}", msg.trim()));
-    }
+    let job = waxlab_media::FfmpegJob::new()
+        .input(path)
+        .args(["-vn", "-ac", "2", "-ar", "44100", "-f", "f32le"]);
+    let out_bytes = match waxlab_media::capture(&job, &ctl) {
+        Ok(b) => b,
+        Err(waxlab_media::MediaError::Cancelled) => return Err(anyhow!("ffmpeg decode timeout (>120s)")),
+        Err(e) => return Err(anyhow!("ffmpeg decode failed: {e}")),
+    };
 
     let n_frames = out_bytes.len() / 8;
     if n_frames == 0 {

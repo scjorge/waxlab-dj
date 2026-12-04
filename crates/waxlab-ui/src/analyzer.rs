@@ -233,63 +233,30 @@ pub fn release_skey_session() {
 pub static ANALYZER_STOP: waxlab_tag::StopSignal = waxlab_tag::StopSignal::new();
 
 fn decode_mono_22k(path: &Path, stop: &waxlab_tag::StopToken) -> Result<Vec<f32>, Error> {
-    use std::io::Read;
-    use std::process::Stdio;
     use std::time::{Duration, Instant};
 
-    let ffmpeg = crate::find_ffmpeg().ok_or_else(|| anyhow!("ffmpeg not found"))?;
-    let mut child = waxlab_media::command(ffmpeg)
-        .args(["-v", "error", "-i"])
-        .arg(path)
-        .args(["-vn", "-ac", "1", "-ar", "22050", "-f", "f32le", "pipe:1"])
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .spawn()?;
-
-    let mut stdout = child.stdout.take().ok_or_else(|| anyhow!("No ffmpeg stdout"))?;
-    let mut stderr = child.stderr.take().ok_or_else(|| anyhow!("No ffmpeg stderr"))?;
-
-    let out_handle = std::thread::spawn(move || {
-        let mut buf = Vec::new();
-        let _ = stdout.read_to_end(&mut buf);
-        buf
-    });
-    let err_handle = std::thread::spawn(move || {
-        let mut buf = Vec::new();
-        let _ = stderr.read_to_end(&mut buf);
-        buf
-    });
-
     let deadline = Instant::now() + Duration::from_secs(35);
-    let status = loop {
-        match child.try_wait()? {
-            Some(s) => break s,
-            None => {
-                if stop.is_stopped() {
-                    let _ = child.kill();
-                    let _ = child.wait();
-                    return Err(anyhow!("Cancelled"));
-                }
-                if Instant::now() >= deadline {
-                    let _ = child.kill();
-                    let _ = child.wait();
-                    return Err(anyhow!("ffmpeg decode timeout (>35s)"));
-                }
-                std::thread::sleep(Duration::from_millis(25));
-            }
+    let timed_out = std::sync::atomic::AtomicBool::new(false);
+    let cancel = || {
+        if Instant::now() >= deadline {
+            timed_out.store(true, std::sync::atomic::Ordering::Relaxed);
         }
+        stop.is_stopped() || timed_out.load(std::sync::atomic::Ordering::Relaxed)
     };
-
-    let out_bytes = out_handle.join().unwrap_or_default();
-    let err_bytes = err_handle.join().unwrap_or_default();
-    if !status.success() || out_bytes.is_empty() {
-        let err = String::from_utf8_lossy(&err_bytes).trim().to_string();
-        return Err(anyhow!(if err.is_empty() {
-            "Failed decoding audio".to_string()
-        } else {
-            err
-        }));
-    }
+    let ctl = waxlab_media::Control {
+        cancel: Some(&cancel),
+        progress: None,
+    };
+    let job = waxlab_media::FfmpegJob::new()
+        .input(path)
+        .args(["-vn", "-ac", "1", "-ar", "22050", "-f", "f32le"]);
+    let out_bytes = match waxlab_media::capture(&job, &ctl) {
+        Ok(b) => b,
+        Err(waxlab_media::MediaError::Cancelled) if timed_out.load(std::sync::atomic::Ordering::Relaxed) => {
+            return Err(anyhow!("ffmpeg decode timeout (>35s)"))
+        }
+        Err(e) => return Err(e.into()),
+    };
     let samples: Vec<f32> = out_bytes
         .chunks_exact(4)
         .map(|b| f32::from_le_bytes([b[0], b[1], b[2], b[3]]))

@@ -519,33 +519,13 @@ async fn get_spectrogram(Query(GetSpectrogramQuery { path, scale }): Query<GetSp
     };
 
     let result = tokio::task::spawn_blocking(move || -> Result<Vec<u8>, String> {
-        let ffmpeg = find_ffmpeg().ok_or_else(|| "ffmpeg not found".to_string())?;
         let filter = format!("showspectrumpic=s=1200x560:mode=combined:color=intensity:legend=1:scale={scale}");
-        let out = waxlab_media::command(ffmpeg)
-            .args([
-                "-v",
-                "error",
-                "-i",
-                &path,
-                "-lavfi",
-                &filter,
-                "-f",
-                "image2pipe",
-                "-vcodec",
-                "png",
-                "-",
-            ])
-            .output()
-            .map_err(|e| format!("Failed running ffmpeg: {e}"))?;
-        if !out.status.success() || out.stdout.is_empty() {
-            let err = String::from_utf8_lossy(&out.stderr).trim().to_string();
-            return Err(if err.is_empty() {
-                "Failed generating spectrogram".to_string()
-            } else {
-                err
-            });
-        }
-        Ok(out.stdout)
+        let job =
+            waxlab_media::FfmpegJob::new()
+                .input(&path)
+                .args(["-lavfi", &filter, "-f", "image2pipe", "-vcodec", "png"]);
+        waxlab_media::capture(&job, &waxlab_media::Control::default())
+            .map_err(|e| format!("Failed generating spectrogram: {e}"))
     })
     .await
     .unwrap_or_else(|e| Err(format!("Task failed: {e}")));
@@ -627,9 +607,6 @@ async fn get_audio_stretch(
     Query(GetAudioStretchQuery { path, ratio, semitones }): Query<GetAudioStretchQuery>,
 ) -> impl IntoResponse {
     let data = tokio::task::spawn_blocking(move || -> Vec<u8> {
-        let Some(ffmpeg) = find_ffmpeg() else {
-            return vec![];
-        };
         let r = ratio.clamp(0.25, 4.0);
         let st = semitones.clamp(-12, 12);
         let mut chain = String::new();
@@ -641,31 +618,14 @@ async fn get_audio_stretch(
             append_atempo_chain(&mut chain, r);
         }
 
-        match waxlab_media::command(ffmpeg)
-            .arg("-y")
-            .arg("-v")
-            .arg("error")
-            .arg("-i")
-            .arg(&path)
-            .arg("-filter:a")
-            .arg(&chain)
-            .arg("-f")
-            .arg("wav")
-            .arg("-c:a")
-            .arg("pcm_s16le")
-            .arg("pipe:1")
-            .output()
-        {
-            Ok(out) if out.status.success() => out.stdout,
-            Ok(out) => {
-                warn!("ffmpeg atempo failed: {}", String::from_utf8_lossy(&out.stderr));
-                vec![]
-            }
-            Err(e) => {
-                warn!("Failed running ffmpeg atempo: {e}");
-                vec![]
-            }
-        }
+        let job =
+            waxlab_media::FfmpegJob::new()
+                .input(&path)
+                .args(["-filter:a", &chain, "-f", "wav", "-c:a", "pcm_s16le"]);
+        waxlab_media::capture(&job, &waxlab_media::Control::default()).unwrap_or_else(|e| {
+            warn!("ffmpeg atempo failed: {e}");
+            vec![]
+        })
     })
     .await
     .unwrap_or_default();

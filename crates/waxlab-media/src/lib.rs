@@ -15,4 +15,4 @@ pub mod transcode;
 pub use error::{MediaError, MediaResult};
 pub use fake::FakeTranscoder;
 pub use process::{command, ffmpeg, ffmpeg_for_test, find_bin};
-pub use transcode::{run_ffmpeg, Control, FfmpegJob, FfmpegTranscoder, PcmSpec, PcmStream, Probe, Transcoder};
+pub use transcode::{capture, run_ffmpeg, Control, FfmpegJob, FfmpegTranscoder, PcmSpec, PcmStream, Probe, Transcoder};
