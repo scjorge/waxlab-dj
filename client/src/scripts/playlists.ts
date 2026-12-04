@@ -278,7 +278,7 @@ export function usePlaylistActions(send: (action: string, params?: any) => void)
                     selectNode(json.node.nodeId);
                 }
                 Notify.create({
-                    message: `Imported ${json.count ?? 0} track(s)`,
+                    message: t('notify.imported', { count: json.count ?? 0 }),
                     color: 'positive',
                     textColor: 'black',
                     position: 'top-right',

@@ -90,6 +90,9 @@ pub struct PlaylistTrackItem {
     pub available: bool,
     pub analyzed: bool,
     pub added_at: i64,
+    /// Item has no library track row, so rating/mood/comments must come from the file itself
+    #[serde(skip)]
+    pub needs_file_tags: bool,
 }
 
 fn read_extra_tags(path: &Path) -> (Option<u8>, String, String) {
@@ -492,7 +495,7 @@ pub fn get_tracks_db(db: &SimilarityDb, node_id: &str) -> Result<Vec<PlaylistTra
 
     if node.kind == "playlist" {
         let mut stmt = db.conn.prepare(
-            "SELECT pi.item_id, pi.playlist_id, pi.position, pi.track_id, pi.root_id, pi.rel_path,
+            "SELECT pi.item_id, pi.playlist_id, pi.position, COALESCE(t.track_id, pi.track_id), pi.root_id, pi.rel_path,
                     pi.filename,
                     COALESCE(NULLIF(t.artist, ''), pi.artist),
                     COALESCE(NULLIF(t.title, ''), pi.title),
@@ -503,9 +506,12 @@ pub fn get_tracks_db(db: &SimilarityDb, node_id: &str) -> Result<Vec<PlaylistTra
                     t.energy,
                     CASE WHEN t.duration_sec IS NOT NULL AND t.duration_sec > 0 THEN t.duration_sec ELSE pi.duration_sec END,
                     pi.added_at,
-                    EXISTS(SELECT 1 FROM audio_analyses aa WHERE aa.track_id = pi.track_id AND aa.status = 'completed') AS is_analyzed
+                    EXISTS(SELECT 1 FROM audio_analyses aa WHERE aa.track_id = t.track_id AND aa.status = 'completed') AS is_analyzed,
+                    t.rating, COALESCE(t.mood, ''), COALESCE(t.comments, ''), t.track_id IS NOT NULL
              FROM playlist_items pi
-             LEFT JOIN tracks t ON t.track_id = pi.track_id AND pi.track_id != ''
+             -- The file at this path is the truth (items added before indexing have no track_id)
+             LEFT JOIN audio_files af ON af.root_id = pi.root_id AND af.rel_path = pi.rel_path
+             LEFT JOIN tracks t ON t.track_id = COALESCE(af.track_id, NULLIF(pi.track_id, ''))
              WHERE pi.playlist_id = ?1
              ORDER BY pi.position ASC, pi.added_at ASC",
         )?;
@@ -532,25 +538,17 @@ pub fn get_tracks_db(db: &SimilarityDb, node_id: &str) -> Result<Vec<PlaylistTra
                 bpm: r.get(11)?,
                 key: r.get(12)?,
                 energy: r.get(13)?,
-                rating: None,
-                mood: String::new(),
-                comments: String::new(),
+                rating: r.get::<_, Option<i64>>(17)?.filter(|&v| v > 0).map(|v| v.min(255) as u8),
+                mood: r.get(18)?,
+                comments: r.get(19)?,
                 duration_sec: r.get(14)?,
                 available,
                 analyzed: r.get::<_, i64>(16).unwrap_or(0) > 0,
                 added_at: r.get(15)?,
+                needs_file_tags: !r.get::<_, bool>(20)?,
             })
         })?;
-        let mut items: Vec<PlaylistTrackItem> = rows.flatten().collect();
-        for item in &mut items {
-            if item.available {
-                let (rating, mood, comments) = read_extra_tags(Path::new(&item.path));
-                item.rating = rating;
-                item.mood = mood;
-                item.comments = comments;
-            }
-        }
-        return Ok(items);
+        return Ok(rows.flatten().collect());
     }
 
     // Smart playlist evaluation against tracks + audio_files
@@ -577,7 +575,8 @@ pub fn get_tracks_db(db: &SimilarityDb, node_id: &str) -> Result<Vec<PlaylistTra
     let sql = format!(
         "SELECT t.track_id, af.root_id, af.rel_path, af.filename,
                 t.artist, t.title, t.album, t.genre, t.bpm, t.key_str, t.energy, t.duration_sec, t.created_at,
-                EXISTS(SELECT 1 FROM audio_analyses aa WHERE aa.track_id = t.track_id AND aa.status = 'completed') AS is_analyzed
+                EXISTS(SELECT 1 FROM audio_analyses aa WHERE aa.track_id = t.track_id AND aa.status = 'completed') AS is_analyzed,
+                t.rating, t.mood, t.comments
          FROM tracks t
          JOIN audio_files af ON af.track_id = t.track_id
          WHERE {where_sql}
@@ -610,13 +609,14 @@ pub fn get_tracks_db(db: &SimilarityDb, node_id: &str) -> Result<Vec<PlaylistTra
             bpm: r.get(8)?,
             key: r.get(9)?,
             energy: r.get(10)?,
-            rating: None,
-            mood: String::new(),
-            comments: String::new(),
+            rating: r.get::<_, Option<i64>>(14)?.filter(|&v| v > 0).map(|v| v.min(255) as u8),
+            mood: r.get(15)?,
+            comments: r.get(16)?,
             duration_sec: r.get(11)?,
             available,
             analyzed: r.get::<_, i64>(13).unwrap_or(0) > 0,
             added_at: r.get(12)?,
+            needs_file_tags: false,
         })
     })?;
     let mut items: Vec<PlaylistTrackItem> = rows
@@ -648,18 +648,29 @@ pub fn get_tracks_db(db: &SimilarityDb, node_id: &str) -> Result<Vec<PlaylistTra
         }
     }
 
-    for item in &mut items {
-        if item.available {
-            let (rating, mood, comments) = read_extra_tags(Path::new(&item.path));
-            item.rating = rating;
-            item.mood = mood;
-            item.comments = comments;
-        }
-    }
     Ok(items)
 }
 
+/// All-or-nothing: one transaction (fast for big drops, and a crash never leaves half a drop)
 pub fn add_tracks_db(
+    db: &mut SimilarityDb,
+    playlist_id: &str,
+    paths: &[PathBuf],
+) -> Result<usize, Error> {
+    db.conn.execute_batch("BEGIN IMMEDIATE")?;
+    match add_tracks_inner(db, playlist_id, paths) {
+        Ok(n) => {
+            db.conn.execute_batch("COMMIT")?;
+            Ok(n)
+        }
+        Err(e) => {
+            let _ = db.conn.execute_batch("ROLLBACK");
+            Err(e)
+        }
+    }
+}
+
+fn add_tracks_inner(
     db: &mut SimilarityDb,
     playlist_id: &str,
     paths: &[PathBuf],
@@ -999,8 +1010,18 @@ pub fn reorder_nodes(parent_id: Option<String>, ordered_node_ids: &[String]) -> 
     })
 }
 
+/// Rating/mood/comments come from the library DB (kept in sync by `on_track_tags_updated`).
+/// Only items that are not in the library are read from disk, and always outside the global
+/// DB lock so a big playlist on a slow drive never stalls the rest of the app.
 pub fn get_tracks(node_id: &str) -> Result<Vec<PlaylistTrackItem>, Error> {
-    with_db(|db| get_tracks_db(db, node_id))
+    let mut items = with_db(|db| get_tracks_db(db, node_id))?;
+    for item in items.iter_mut().filter(|i| i.needs_file_tags && i.available) {
+        let (rating, mood, comments) = read_extra_tags(Path::new(&item.path));
+        item.rating = rating;
+        item.mood = mood;
+        item.comments = comments;
+    }
+    Ok(items)
 }
 
 pub fn add_tracks(playlist_id: &str, paths: &[PathBuf]) -> Result<usize, Error> {
@@ -1059,6 +1080,9 @@ mod tests {
                 bpm REAL,
                 key_str TEXT,
                 energy REAL,
+                mood TEXT NOT NULL DEFAULT '',
+                comments TEXT NOT NULL DEFAULT '',
+                rating INTEGER NOT NULL DEFAULT 0,
                 created_at INTEGER NOT NULL,
                 updated_at INTEGER NOT NULL
             );
@@ -1078,6 +1102,8 @@ mod tests {
                 acoustic_fingerprint TEXT NOT NULL DEFAULT '',
                 availability_status TEXT NOT NULL DEFAULT 'available',
                 last_verified_at INTEGER NOT NULL,
+                meta_size INTEGER NOT NULL DEFAULT -1,
+                meta_mtime INTEGER NOT NULL DEFAULT -1,
                 UNIQUE(root_id, rel_path),
                 FOREIGN KEY(track_id) REFERENCES tracks(track_id) ON DELETE CASCADE
             );
@@ -1133,6 +1159,12 @@ mod tests {
                 added_at INTEGER NOT NULL,
                 external_refs_json TEXT NOT NULL DEFAULT '',
                 FOREIGN KEY(playlist_id) REFERENCES playlist_nodes(node_id) ON DELETE CASCADE
+            );
+            CREATE TABLE qt_cache (
+                path TEXT PRIMARY KEY,
+                mtime_sec INTEGER NOT NULL,
+                file_size INTEGER NOT NULL,
+                track_json TEXT NOT NULL
             );
             CREATE TABLE smart_playlist_order (
                 playlist_id TEXT NOT NULL,
@@ -1233,6 +1265,68 @@ mod tests {
         let (imp_node, imp_cnt) = import_m3u_db(&mut db, &m3u_path, None, Some("Imported".into())).unwrap();
         assert_eq!(imp_cnt, 2);
         assert_eq!(imp_node.item_count, Some(2));
+
+        let _ = fs::remove_dir_all(&tmp);
+    }
+
+    #[test]
+    fn test_playlist_follows_moves_and_library_metadata() {
+        let (tmp, mut db) = make_test_db();
+        let dir = tmp.join("Crate");
+        fs::create_dir_all(&dir).unwrap();
+        let f1 = dir.join("a.mp3");
+        let outside = dir.join("not_in_library.mp3");
+        fs::write(&f1, b"abc").unwrap();
+        fs::write(&outside, b"xyz").unwrap();
+        let spec = crate::similarity::model_spec(true);
+        let m1 = crate::similarity::identity::TrackMetadata {
+            artist: "Old Artist".into(),
+            title: "Song".into(),
+            duration_sec: 200.0,
+            ..Default::default()
+        };
+        db.resolve_identity(&f1, 3, 1, "h1", "fh1", "dh1", "", &m1, 0.7, spec).unwrap();
+        let pl = create_node_db(&mut db, None, "playlist", "Set", "", "", None, "").unwrap();
+        add_tracks_db(&mut db, &pl.node_id, &[f1.clone(), outside.clone()]).unwrap();
+
+        // Library row is the source of truth for rating/mood (no file read under the DB lock)
+        let tid = db.find_track_id_by_path(&f1).unwrap();
+        db.conn.execute("UPDATE tracks SET rating = 4, mood = 'Dark' WHERE track_id = ?1", params![tid]).unwrap();
+        let items = get_tracks_db(&db, &pl.node_id).unwrap();
+        assert_eq!(items[0].rating, Some(4));
+        assert_eq!(items[0].mood, "Dark");
+        assert!(!items[0].needs_file_tags);
+        assert!(items[1].needs_file_tags, "file outside the library must be read from disk");
+
+        // External tag change picked up by the scanner refreshes library + playlist copy
+        let mut scanned = crate::similarity::db::ScannedTrackInput { path: f1.clone(), ..Default::default() };
+        scanned.artist = "New Artist".into();
+        scanned.title = "Song".into();
+        scanned.rating = 5;
+        assert_eq!(db.update_library_batch(&[scanned]), 1);
+        let items = get_tracks_db(&db, &pl.node_id).unwrap();
+        assert_eq!(items[0].artist, "New Artist");
+        assert_eq!(items[0].rating, Some(5));
+        let copy: String = db.conn.query_row(
+            "SELECT artist FROM playlist_items WHERE track_id = ?1", params![tid], |r| r.get(0)).unwrap();
+        assert_eq!(copy, "New Artist");
+
+        // Rename a single file, then move the whole folder: playlist entries follow both
+        let f1_renamed = dir.join("a (edit).mp3");
+        fs::rename(&f1, &f1_renamed).unwrap();
+        db.sync_paths_moved(&[(f1.to_string_lossy().to_string(), f1_renamed.to_string_lossy().to_string())]);
+        let items = get_tracks_db(&db, &pl.node_id).unwrap();
+        assert_eq!(items[0].path, f1_renamed.to_string_lossy());
+        assert!(items[0].available);
+
+        let moved_dir = tmp.join("Moved Crate");
+        fs::rename(&dir, &moved_dir).unwrap();
+        db.sync_paths_moved(&[(dir.to_string_lossy().to_string(), moved_dir.to_string_lossy().to_string())]);
+        let items = get_tracks_db(&db, &pl.node_id).unwrap();
+        assert!(items.iter().all(|i| i.available), "{items:?}");
+        assert_eq!(items[0].path, moved_dir.join("a (edit).mp3").to_string_lossy());
+        assert_eq!(items[1].path, moved_dir.join("not_in_library.mp3").to_string_lossy());
+        assert_eq!(items[0].artist, "New Artist");
 
         let _ = fs::remove_dir_all(&tmp);
     }

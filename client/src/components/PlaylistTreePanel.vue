@@ -160,7 +160,7 @@
                                 class="pl-color-swatch row flex-center"
                                 :class="{ 'pl-color-swatch-active': !nodeDialog.color }"
                                 @click="nodeDialog.color = ''"
-                                title="Default"
+                                :title="t('common.default')"
                             >
                                 <q-icon name="mdi-close" size="12px" color="grey-4" />
                             </button>
@@ -215,9 +215,9 @@
                         <q-input
                             v-if="!['is_empty', 'is_not_empty', 'is_true', 'is_false'].includes(rule.op) && rule.field !== 'analyzed'"
                             v-model="rule.value" dense outlined class="col"
-                            :placeholder="rule.op === 'between' ? 'Min' : t('playlists.value')"
+                            :placeholder="rule.op === 'between' ? t('common.min') : t('playlists.value')"
                         />
-                        <q-input v-if="rule.op === 'between'" v-model="rule.value2" dense outlined style="width: 110px;" placeholder="Max" />
+                        <q-input v-if="rule.op === 'between'" v-model="rule.value2" dense outlined style="width: 110px;" :placeholder="t('common.max')" />
                         <q-btn flat round dense icon="mdi-delete-outline" color="negative" @click="smartDialog.rules.splice(i, 1)" />
                     </div>
 
@@ -252,7 +252,7 @@
 import { computed, onMounted, ref } from 'vue';
 import { useQuasar } from 'quasar';
 import { get1t } from '../scripts/onetagger';
-import { useI18n } from '../scripts/i18n';
+import { useI18n, fieldLabel, opLabel } from '../scripts/i18n';
 import { PlaylistNode, SmartRule, SmartRulesConfig, playlistState } from '../scripts/playlists';
 
 const props = defineProps<{ compact?: boolean; externalDropNodeId?: string | null; focused?: boolean; kbdNav?: boolean }>();
@@ -345,33 +345,27 @@ const folderOptions = computed(() => [
         .map(n => ({ label: n.name, value: n.nodeId })),
 ]);
 
-const smartFieldOptions = [
-    { label: 'BPM', value: 'bpm' },
-    { label: 'Key', value: 'key' },
-    { label: 'Genre', value: 'genre' },
-    { label: 'Artist', value: 'artist' },
-    { label: 'Title', value: 'title' },
-    { label: 'Energy', value: 'energy' },
-    { label: 'Year', value: 'year' },
-    { label: 'Duration (s)', value: 'duration' },
-    { label: 'Analyzed', value: 'analyzed' },
-];
+const smartFieldOptions = computed(() => [
+    ...['bpm', 'key', 'genre', 'artist', 'title', 'energy', 'year'].map(value => ({ label: fieldLabel(value), value })),
+    { label: fieldLabel('durationSec'), value: 'duration' },
+    { label: fieldLabel('analyzed'), value: 'analyzed' },
+]);
 
-const smartSortOptions = [
+const smartSortOptions = computed(() => [
     { label: 'BPM ↑', value: 'bpm_asc' },
     { label: 'BPM ↓', value: 'bpm_desc' },
-    { label: 'Key ↑', value: 'key_asc' },
-    { label: 'Energy ↓', value: 'energy_desc' },
-    { label: 'Artist A-Z', value: 'artist_asc' },
-    { label: 'Title A-Z', value: 'title_asc' },
-    { label: 'Duration ↑', value: 'duration_asc' },
-    { label: 'Recently Updated', value: 'updated_desc' },
-];
+    { label: `${fieldLabel('key')} ↑`, value: 'key_asc' },
+    { label: `${fieldLabel('energy')} ↓`, value: 'energy_desc' },
+    { label: t('pl.sort.az', { field: fieldLabel('artist') }), value: 'artist_asc' },
+    { label: t('pl.sort.az', { field: fieldLabel('title') }), value: 'title_asc' },
+    { label: `${fieldLabel('duration')} ↑`, value: 'duration_asc' },
+    { label: t('pl.sort.updated'), value: 'updated_desc' },
+]);
 
 function opsForField(field: string) {
     if (['bpm', 'year', 'duration', 'energy'].includes(field)) {
         return [
-            { label: 'Between', value: 'between' },
+            { label: opLabel('between'), value: 'between' },
             { label: '>=', value: 'gte' },
             { label: '<=', value: 'lte' },
             { label: '>', value: 'gt' },
@@ -380,15 +374,10 @@ function opsForField(field: string) {
         ];
     }
     if (field === 'analyzed') {
-        return [{ label: 'Yes', value: 'is_true' }, { label: 'No', value: 'is_false' }];
+        return [{ label: t('common.yes'), value: 'is_true' }, { label: t('common.no'), value: 'is_false' }];
     }
     return [
-        { label: 'Contains', value: 'contains' },
-        { label: 'Not contains', value: 'not_contains' },
-        { label: 'Equals', value: 'equals' },
-        { label: 'Starts with', value: 'starts_with' },
-        { label: 'Is empty', value: 'is_empty' },
-        { label: 'Is not empty', value: 'is_not_empty' },
+        ...['contains', 'not_contains', 'equals', 'starts_with', 'is_empty', 'is_not_empty'].map(value => ({ label: opLabel(value), value })),
     ];
 }
 

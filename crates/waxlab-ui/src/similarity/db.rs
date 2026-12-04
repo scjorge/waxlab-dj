@@ -124,6 +124,7 @@ impl SimilarityDb {
             "
             PRAGMA journal_mode = WAL;
             PRAGMA synchronous = NORMAL;
+            PRAGMA checkpoint_fullfsync = ON;
             PRAGMA foreign_keys = ON;
             PRAGMA busy_timeout = 5000;
             PRAGMA cache_size = -64000;
@@ -282,6 +283,34 @@ impl SimilarityDb {
         let _ = conn.execute("ALTER TABLE tracks ADD COLUMN mood TEXT NOT NULL DEFAULT ''", []);
         let _ = conn.execute("ALTER TABLE tracks ADD COLUMN comments TEXT NOT NULL DEFAULT ''", []);
         let _ = conn.execute("ALTER TABLE tracks ADD COLUMN rating INTEGER NOT NULL DEFAULT 0", []);
+        // Stat of the file when its tags were last read into `tracks`. Kept apart from
+        // file_size/mtime_sec (used by the analyzer to skip unchanged audio). -1 = never read
+        // with the full reader, so the next library scan refreshes it once.
+        let _ = conn.execute("ALTER TABLE audio_files ADD COLUMN meta_size INTEGER NOT NULL DEFAULT -1", []);
+        let _ = conn.execute("ALTER TABLE audio_files ADD COLUMN meta_mtime INTEGER NOT NULL DEFAULT -1", []);
+        let _ = conn.execute("CREATE INDEX IF NOT EXISTS idx_playlist_items_track ON playlist_items(track_id)", []);
+        // Data-format migrations. v1: genre reading now resolves ID3v1 indices ("(15)" -> "Rap"):
+        // drop cached Tag-view rows so they are re-read (the library refreshes via meta_* on scan).
+        let user_version: i64 = conn.query_row("PRAGMA user_version", [], |r| r.get(0)).unwrap_or(0);
+        if user_version < 1 {
+            let _ = conn.execute("DELETE FROM qt_cache", []);
+            let _ = conn.execute("UPDATE audio_files SET meta_size = -1, meta_mtime = -1", []);
+            let _ = conn.execute_batch("PRAGMA user_version = 1");
+        }
+        // v2: rewrite stored ID3v1 genre indices ("(15)", "17") to their names.
+        if user_version < 2 {
+            let rows: Vec<String> = conn
+                .prepare("SELECT DISTINCT genre FROM tracks WHERE genre GLOB '(*' OR (genre GLOB '[0-9]*' AND length(genre) <= 3)")
+                .and_then(|mut st| st.query_map([], |r| r.get::<_, String>(0))?.collect())
+                .unwrap_or_default();
+            for old in rows {
+                let new = waxlab_tag::id3::resolve_id3v1_genre(&old);
+                if new != old {
+                    let _ = conn.execute("UPDATE tracks SET genre = ?1 WHERE genre = ?2", params![new, old]);
+                }
+            }
+            let _ = conn.execute_batch("PRAGMA user_version = 2");
+        }
 
         let detected_roots = super::roots::detect_known_roots(None);
         let mut root_mounts = HashMap::new();
@@ -1339,31 +1368,9 @@ impl SimilarityDb {
             .unwrap_or(0.0);
         let meta = super::identity::read_track_metadata(path, duration_sec);
 
-        let mut rating_i64: i64 = 0;
-        let mut mood = String::new();
-        let mut comments = String::new();
-        if let Ok(tag_file) = waxlab_tag::Tag::load_file(path, true) {
-            let t = tag_file.tag();
-            rating_i64 = t.get_rating().unwrap_or(0) as i64;
-            mood = t
-                .get_field(waxlab_tag::Field::Mood)
-                .and_then(|v| v.into_iter().find(|s| !s.trim().is_empty()))
-                .map(|s| s.replace('\0', "").trim().to_string())
-                .unwrap_or_default();
-            for key in ["COMM", "COMMENT", "©cmt", "COMMENTS"] {
-                if let Some(vals) = t.get_raw(key) {
-                    let cleaned: Vec<String> = vals
-                        .into_iter()
-                        .map(|s| s.replace('\0', "").trim().to_string())
-                        .filter(|s| !s.is_empty())
-                        .collect();
-                    if !cleaned.is_empty() {
-                        comments = cleaned.join(", ");
-                        break;
-                    }
-                }
-            }
-        }
+        let (rating_i64, mood, comments) = waxlab_tag::Tag::load_file(path, true)
+            .map(|tf| extract_extra_tags(*tf.tag()))
+            .unwrap_or_default();
 
         let _ = self.conn.execute(
             "UPDATE tracks SET
@@ -1396,11 +1403,13 @@ impl SimilarityDb {
                 &tid,
             ],
         );
+        self.refresh_playlist_copies(&tid);
 
         let (root_id, rel_path) = self.decompose_readonly(path);
         let _ = self.conn.execute(
             "UPDATE audio_files
              SET file_size = ?1, mtime_sec = ?2, last_verified_at = ?3,
+                 meta_size = ?1, meta_mtime = ?2,
                  duration_sec = CASE WHEN ?4 > 0 THEN ?4 ELSE duration_sec END
              WHERE root_id = ?5 AND rel_path = ?6",
             params![size as i64, mtime, now_ts(), duration_sec, root_id, rel_path],
@@ -1737,6 +1746,36 @@ impl SimilarityDb {
                     params![&s_root, &s_rel, &d_root, &d_rel, fname, now],
                 ) {
                     affected += n;
+                }
+            }
+
+            // 1b. Playlist entries follow the file (exact + children if directory). Done
+            // separately from audio_files because playlists may hold files outside the library.
+            {
+                let mut pl_updates: Vec<(String, String)> = Vec::new();
+                // Whole root moved (old_rel empty): every entry of that root matches
+                let sql = "SELECT DISTINCT rel_path FROM playlist_items WHERE root_id = ?1
+                           AND (?2 = '' OR rel_path = ?2 OR substr(rel_path, 1, ?3) = ?2 || '/')";
+                let child_len = old_rel.chars().count() as i64 + 1;
+                if let Ok(mut stmt) = tx.prepare_cached(sql) {
+                    if let Ok(rows) = stmt.query_map(params![old_root, old_rel, child_len], |r| r.get::<_, String>(0)) {
+                        for rel in rows.flatten() {
+                            let dst_rel = if rel == *old_rel {
+                                new_rel.clone()
+                            } else {
+                                let sub = if old_rel.is_empty() { rel.as_str() } else { &rel[old_rel.len() + 1..] };
+                                if new_rel.is_empty() { sub.to_string() } else { format!("{new_rel}/{sub}") }
+                            };
+                            pl_updates.push((rel, dst_rel));
+                        }
+                    }
+                }
+                for (s_rel, d_rel) in pl_updates {
+                    let fname = Path::new(&d_rel).file_name().and_then(|s| s.to_str()).unwrap_or("");
+                    let _ = tx.execute(
+                        "UPDATE playlist_items SET root_id = ?3, rel_path = ?4, filename = ?5 WHERE root_id = ?1 AND rel_path = ?2",
+                        params![old_root, &s_rel, new_root, &d_rel, fname],
+                    );
                 }
             }
 
@@ -2214,18 +2253,81 @@ fn is_audio_ext(ext: &str) -> bool {
     )
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Default)]
 pub struct ScannedTrackInput {
     pub path: PathBuf,
     pub artist: String,
     pub title: String,
     pub album: String,
     pub genre: String,
+    pub year: Option<i32>,
     pub bpm: Option<f32>,
     pub key: Option<String>,
+    pub mood: String,
+    pub comments: String,
+    pub rating: i64,
     pub file_size: u64,
     pub mtime_sec: i64,
     pub fast_hash: String,
+}
+
+/// Rating (1-5), mood and comments exactly as the library stores them
+pub fn extract_extra_tags(t: &dyn waxlab_tag::TagImpl) -> (i64, String, String) {
+    let rating = t.get_rating().unwrap_or(0) as i64;
+    let mood = t
+        .get_field(waxlab_tag::Field::Mood)
+        .and_then(|v| v.into_iter().find(|s| !s.trim().is_empty()))
+        .map(|s| s.replace('\0', "").trim().to_string())
+        .unwrap_or_default();
+    let mut comments = String::new();
+    for key in ["COMM", "COMMENT", "©cmt", "COMMENTS"] {
+        if let Some(vals) = t.get_raw(key) {
+            let cleaned: Vec<String> = vals
+                .into_iter()
+                .map(|s| s.replace('\0', "").trim().to_string())
+                .filter(|s| !s.is_empty())
+                .collect();
+            if !cleaned.is_empty() {
+                comments = cleaned.join(", ");
+                break;
+            }
+        }
+    }
+    (rating, mood, comments)
+}
+
+/// Read everything the library indexes from one file (single tag parse, no DB access).
+pub fn read_scanned_track(p: &Path) -> ScannedTrackInput {
+    use waxlab_tag::{Field, Tag};
+    let mut out = ScannedTrackInput {
+        path: p.to_path_buf(),
+        title: p.file_stem().and_then(|s| s.to_str()).unwrap_or("").to_string(),
+        ..Default::default()
+    };
+    if let Ok(tag_file) = Tag::load_file(p, false) {
+        let t = tag_file.tag();
+        let first = |f: Field| -> Option<String> {
+            t.get_field(f)
+                .and_then(|v| v.into_iter().find(|s| !s.trim().is_empty()))
+                .map(|s| s.replace('\0', "").trim().to_string())
+        };
+        if let Some(a) = first(Field::Artist) { out.artist = a; }
+        if let Some(tt) = first(Field::Title) { out.title = tt; }
+        if let Some(al) = first(Field::Album) { out.album = al; }
+        if let Some(g) = first(Field::Genre) { out.genre = g; }
+        out.bpm = first(Field::BPM).and_then(|b| b.parse::<f32>().ok()).filter(|b| *b > 0.0);
+        out.key = first(Field::Key);
+        out.year = t.get_date().map(|d| d.year);
+        let (rating, mood, comments) = extract_extra_tags(*t);
+        out.rating = rating;
+        out.mood = mood;
+        out.comments = comments;
+    }
+    let (file_size, mtime_sec) = super::identity::get_file_stat(p);
+    out.file_size = file_size;
+    out.mtime_sec = mtime_sec;
+    out.fast_hash = super::identity::compute_partial_fast_hash(p, file_size).unwrap_or_default();
+    out
 }
 
 pub fn is_library_audio_ext(ext: &str) -> bool {
@@ -2233,21 +2335,78 @@ pub fn is_library_audio_ext(ext: &str) -> bool {
 }
 
 impl SimilarityDb {
-    pub fn list_all_indexed_paths(&self) -> std::collections::HashSet<String> {
-        let mut existing = std::collections::HashSet::new();
-        if let Ok(mut stmt) = self.conn.prepare("SELECT root_id, rel_path, filename FROM audio_files") {
+    /// Indexed path -> (file_size, mtime_sec) as last seen, used by the scanner to detect
+    /// files whose tags were changed outside the app.
+    pub fn list_all_indexed_paths(&self) -> HashMap<String, (u64, i64)> {
+        let mut existing = HashMap::new();
+        if let Ok(mut stmt) = self.conn.prepare("SELECT root_id, rel_path, filename, meta_size, meta_mtime FROM audio_files") {
             if let Ok(rows) = stmt.query_map([], |r| {
                 let root_id: String = r.get(0)?;
                 let rel_path: String = r.get(1)?;
                 let filename: String = r.get(2)?;
-                Ok(self.resolve_file_path_str(&root_id, &rel_path, &filename))
+                let size: i64 = r.get(3)?;
+                let mtime: i64 = r.get(4)?;
+                // -1 never matches a real stat -> forces one refresh
+                let size = if size < 0 { u64::MAX } else { size as u64 };
+                Ok((self.resolve_file_path_str(&root_id, &rel_path, &filename), (size, mtime)))
             }) {
-                for p in rows.flatten() {
-                    existing.insert(p);
+                for (p, st) in rows.flatten() {
+                    existing.insert(p, st);
                 }
             }
         }
         existing
+    }
+
+    /// Playlist rows keep a copy of the basic fields as fallback for when the library row
+    /// disappears (file deleted/unmounted): keep that copy current.
+    fn refresh_playlist_copies(&self, tid: &str) {
+        let _ = self.conn.execute(
+            "UPDATE playlist_items SET
+                artist = (SELECT artist FROM tracks WHERE track_id = ?1),
+                title = (SELECT title FROM tracks WHERE track_id = ?1),
+                bpm = (SELECT bpm FROM tracks WHERE track_id = ?1),
+                key_str = (SELECT key_str FROM tracks WHERE track_id = ?1)
+             WHERE track_id = ?1 AND EXISTS(SELECT 1 FROM tracks WHERE track_id = ?1)",
+            params![tid],
+        );
+    }
+
+    /// Refresh metadata of already indexed files that changed on disk (external tag editors,
+    /// re-encodes, files replaced by the Explorer...). One transaction per batch.
+    pub fn update_library_batch(&mut self, items: &[ScannedTrackInput]) -> usize {
+        if items.is_empty() {
+            return 0;
+        }
+        let in_tx = self.conn.execute_batch("BEGIN IMMEDIATE").is_ok();
+        let mut updated = 0usize;
+        let now = now_ts();
+        for item in items {
+            let p_str = item.path.to_string_lossy().to_string();
+            let _ = self.conn.execute("DELETE FROM qt_cache WHERE path = ?1", params![p_str]);
+            let Some(tid) = self.find_track_id_by_path(&item.path) else { continue };
+            let _ = self.conn.execute(
+                "UPDATE tracks SET artist = ?1, title = CASE WHEN ?2 != '' THEN ?2 ELSE title END,
+                    album = ?3, genre = ?4, year = ?5, bpm = ?6, key_str = ?7,
+                    mood = ?8, comments = ?9, rating = ?10, updated_at = ?11
+                 WHERE track_id = ?12",
+                params![item.artist, item.title, item.album, item.genre, item.year, item.bpm, item.key,
+                        item.mood, item.comments, item.rating, now, tid],
+            );
+            self.refresh_playlist_copies(&tid);
+            let (root_id, rel_path) = self.decompose_readonly(&item.path);
+            let _ = self.conn.execute(
+                "UPDATE audio_files SET meta_size = ?1, meta_mtime = ?2,
+                    availability_status = 'available', last_verified_at = ?3
+                 WHERE root_id = ?4 AND rel_path = ?5",
+                params![item.file_size as i64, item.mtime_sec, now, root_id, rel_path],
+            );
+            updated += 1;
+        }
+        if in_tx {
+            let _ = self.conn.execute_batch("COMMIT");
+        }
+        updated
     }
 
     pub fn library_dashboard_stats(&self) -> LibraryDashboardStats {
@@ -2278,7 +2437,8 @@ impl SimilarityDb {
 
         if let Ok(mut stmt) = self.conn.prepare_cached(
             "SELECT t.genre, t.bpm, t.key_str, af.extension, af.file_size, af.duration_sec, t.duration_sec, af.fast_hash, af.availability_status,
-                    CASE WHEN EXISTS(SELECT 1 FROM audio_analyses aa WHERE aa.track_id = t.track_id AND aa.status = 'completed') THEN 1 ELSE 0 END AS analyzed
+                    CASE WHEN EXISTS(SELECT 1 FROM audio_analyses aa WHERE aa.track_id = t.track_id AND aa.status = 'completed') THEN 1 ELSE 0 END AS analyzed,
+                    t.track_id, af.root_id, af.rel_path, af.filename
              FROM audio_files af
              JOIN tracks t ON t.track_id = af.track_id"
         ) {
@@ -2294,11 +2454,34 @@ impl SimilarityDb {
                     r.get::<_, String>(7).unwrap_or_default(),
                     r.get::<_, String>(8).unwrap_or_default(),
                     r.get::<_, i64>(9).unwrap_or(0) > 0,
+                    r.get::<_, String>(10).unwrap_or_default(),
+                    r.get::<_, String>(11).unwrap_or_default(),
+                    r.get::<_, String>(12).unwrap_or_default(),
+                    r.get::<_, String>(13).unwrap_or_default(),
                 ))
             }) {
-                for (genre, bpm, key_str, ext, fsize, af_dur, t_dur, fhash, status, analyzed) in rows.flatten() {
+                // Same scope and unit as the Library list: one entry per track, only inside the
+                // configured library folders (rows from removed roots / analyzed loose files stay
+                // in the DB for identity, but must not inflate the dashboard).
+                let mut seen_tracks: std::collections::HashSet<String> = std::collections::HashSet::new();
+                for (genre, bpm, key_str, ext, fsize, af_dur, t_dur, fhash, status, analyzed, tid, root_id, rel_path, filename) in rows.flatten() {
+                    let resolved = self.resolve_file_path(&root_id, &rel_path);
+                    let path_str = resolved
+                        .as_ref()
+                        .map(|p| p.to_string_lossy().to_string())
+                        .unwrap_or_else(|| self.resolve_file_path_str(&root_id, &rel_path, &filename));
+                    if !crate::similarity::is_path_in_library(&path_str) {
+                        continue;
+                    }
+                    if !fhash.is_empty() {
+                        *hash_counts.entry(fhash).or_insert(0) += 1;
+                    }
+                    if !seen_tracks.insert(tid) {
+                        continue;
+                    }
+                    let _ = status;
                     total_tracks += 1;
-                    if status == "available" {
+                    if matches!(resolved, Some(ref p) if p.exists()) {
                         available_count += 1;
                     } else {
                         missing_count += 1;
@@ -2309,10 +2492,6 @@ impl SimilarityDb {
                     total_size_bytes = total_size_bytes.saturating_add(fsize);
                     let dur = if af_dur > 0.0 { af_dur } else { t_dur.max(0.0) };
                     total_duration_sec += dur;
-
-                    if !fhash.is_empty() {
-                        *hash_counts.entry(fhash).or_insert(0) += 1;
-                    }
 
                     let ext_lc = ext.trim().to_ascii_lowercase();
                     if !ext_lc.is_empty() {
@@ -2330,7 +2509,13 @@ impl SimilarityDb {
                         missing_genre_count += 1;
                     } else {
                         for part in g_trimmed.split(',').map(|s| s.trim()).filter(|s| !s.is_empty()) {
-                            *genre_counts.entry(part.to_string()).or_insert(0) += 1;
+                            // Rows scanned before ID3v1 index resolution may still hold "(15)".
+                            let label = if part.starts_with('(') || part.chars().all(|c| c.is_ascii_digit()) {
+                                waxlab_tag::id3::resolve_id3v1_genre(part)
+                            } else {
+                                part.to_string()
+                            };
+                            *genre_counts.entry(label).or_insert(0) += 1;
                         }
                     }
 
@@ -2447,13 +2632,14 @@ impl SimilarityDb {
             let file_id = Uuid::new_v4().to_string();
 
             let _ = self.conn.execute(
-                "INSERT INTO tracks (track_id, artist, title, album, genre, duration_sec, bpm, key_str, created_at, updated_at)
-                 VALUES (?1, ?2, ?3, ?4, ?5, 0.0, ?6, ?7, ?8, ?8)",
-                params![track_id, item.artist, item.title, item.album, item.genre, item.bpm, item.key, now],
+                "INSERT INTO tracks (track_id, artist, title, album, genre, year, duration_sec, bpm, key_str, mood, comments, rating, created_at, updated_at)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, 0.0, ?7, ?8, ?9, ?10, ?11, ?12, ?12)",
+                params![track_id, item.artist, item.title, item.album, item.genre, item.year, item.bpm, item.key,
+                        item.mood, item.comments, item.rating, now],
             );
             let _ = self.conn.execute(
-                "INSERT INTO audio_files (file_id, track_id, root_id, rel_path, filename, extension, file_size, mtime_sec, duration_sec, fast_hash, availability_status, last_verified_at)
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, 0.0, ?9, 'available', ?10)",
+                "INSERT INTO audio_files (file_id, track_id, root_id, rel_path, filename, extension, file_size, mtime_sec, duration_sec, fast_hash, availability_status, last_verified_at, meta_size, meta_mtime)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, 0.0, ?9, 'available', ?10, ?7, ?8)",
                 params![file_id, track_id, root_id, rel_path, filename, ext, item.file_size as i64, item.mtime_sec, item.fast_hash, now],
             );
             added += 1;
@@ -2556,16 +2742,22 @@ impl SimilarityDb {
         }
     }
 
+    /// Paths of every indexed file whose track has a completed analysis. Read on startup by
+    /// the UI to restore the "analyzed" status column, so it must survive restarts.
     pub fn list_analyzed_paths(&self) -> Vec<String> {
         let Ok(mut stmt) = self.conn.prepare(
-            "SELECT af.real_path
+            "SELECT af.root_id, af.rel_path, af.filename
              FROM audio_files af
-             WHERE af.file_status = 'available'
-               AND EXISTS(SELECT 1 FROM audio_analyses aa WHERE aa.track_id = af.track_id AND aa.status = 'completed')"
+             WHERE EXISTS(SELECT 1 FROM audio_analyses aa WHERE aa.track_id = af.track_id AND aa.status = 'completed')",
         ) else {
             return Vec::new();
         };
-        let Ok(rows) = stmt.query_map([], |r| r.get::<_, String>(0)) else {
+        let Ok(rows) = stmt.query_map([], |r| {
+            let root_id: String = r.get(0)?;
+            let rel_path: String = r.get(1)?;
+            let filename: String = r.get(2)?;
+            Ok(self.resolve_file_path_str(&root_id, &rel_path, &filename))
+        }) else {
             return Vec::new();
         };
         rows.flatten().collect()

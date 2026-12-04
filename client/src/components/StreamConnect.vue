@@ -53,7 +53,7 @@
                 :label='status?.hasApiKey ? t("stream.apiKeySaved") : t("stream.apiKey")'></q-input>
         </div>
         <div class='row items-center q-mt-md q-gutter-sm'>
-            <q-btn push color='primary' class='text-black text-weight-bold' icon='mdi-key' :label='t("stream.saveKey")' :loading='p.saving' :disable='!apiKey.trim()' @click='saveApiKey'></q-btn>
+            <q-btn unelevated color='primary' class='text-black text-weight-bold' icon='mdi-key' :label='t("stream.saveKey")' :loading='p.saving' :disable='!apiKey.trim()' @click='saveApiKey'></q-btn>
             <q-btn v-if='status?.hasApiKey' flat color='grey-4' icon='mdi-delete-outline' :label='t("stream.removeKey")' :disable='p.saving' @click='removeApiKey'></q-btn>
         </div>
     </template>
@@ -61,7 +61,7 @@
     <!-- TIDAL (uses built-in default credentials) -->
     <template v-else-if='platform == "tidal"'>
         <div class='row items-center q-mt-md q-gutter-sm'>
-            <q-btn push color='primary' class='text-black text-weight-bold' icon='mdi-login' :label='t("stream.connectTidal")' :loading='p.loginPending' @click='connect'></q-btn>
+            <q-btn unelevated color='primary' class='text-black text-weight-bold' icon='mdi-login' :label='t("stream.connectTidal")' :loading='p.loginPending' @click='connect'></q-btn>
             <q-btn v-if='p.loginPending' flat color='grey-4' icon='mdi-close' :label='t("common.cancel")' @click='cancelLogin(platform)'></q-btn>
         </div>
     </template>
@@ -72,7 +72,7 @@
             <q-input v-model='clientId' outlined dense label='Client ID' :disable='p.loginPending'></q-input>
         </div>
         <div class='row items-center q-mt-md q-gutter-sm'>
-            <q-btn push color='primary' class='text-black text-weight-bold' icon='mdi-login' :label='t("stream.saveAndConnect")' :loading='p.loginPending' :disable='!clientId.trim()' @click='connect'></q-btn>
+            <q-btn unelevated color='primary' class='text-black text-weight-bold' icon='mdi-login' :label='t("stream.saveAndConnect")' :loading='p.loginPending' :disable='!clientId.trim()' @click='connect'></q-btn>
             <q-btn v-if='p.loginPending' flat color='grey-4' icon='mdi-close' :label='t("common.cancel")' @click='cancelLogin(platform)'></q-btn>
         </div>
     </template>
@@ -312,7 +312,7 @@ function copy(text?: string) {
 .stream-step-number {
     width: 24px;
     height: 24px;
-    border-radius: 12px;
+    border-radius: var(--radius-md);
     background: #262828;
     color: var(--q-primary);
     text-align: center;
@@ -321,12 +321,12 @@ function copy(text?: string) {
 
 .stream-login-wait {
     background: #262828;
-    border-radius: 4px;
+    border-radius: var(--radius-sm);
 }
 
 .stream-code {
     background: #262828;
     padding: 1px 6px;
-    border-radius: 3px;
+    border-radius: var(--radius-sm);
 }
 </style>

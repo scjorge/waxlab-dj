@@ -313,6 +313,108 @@ mod tests {
         let _ = fs::remove_dir_all(&root);
     }
 
+    /// Power loss after the rename but before the data reached the disk leaves a destination with
+    /// the right size and mtime but wrong content. Resume must not trust it. Also a move whose
+    /// source was already deleted (DB update lost) must not be reported as a failure.
+    #[tokio::test]
+    async fn test_power_loss_recovery_rejects_unverified_destination() {
+        let root = temp_dir("power_loss_zeros");
+        let app_data = root.join("app_data");
+        let src_dir = root.join("src");
+        let dst_dir = root.join("dst");
+        fs::create_dir_all(&src_dir).unwrap();
+        fs::create_dir_all(&dst_dir).unwrap();
+
+        let f_zero = src_dir.join("01_zeroed.mp3");
+        let f_gone = src_dir.join("02_source_gone.mp3");
+        fs::write(&f_zero, vec![7u8; 6000]).unwrap();
+        let mtime = 1_700_000_000i64;
+        let set_mtime = |p: &Path| {
+            let f = fs::OpenOptions::new().write(true).open(p).unwrap();
+            f.set_modified(UNIX_EPOCH + Duration::from_secs(mtime as u64)).unwrap();
+        };
+        set_mtime(&f_zero);
+
+        let dst_zero = dst_dir.join("01_zeroed.mp3");
+        let dst_gone = dst_dir.join("02_source_gone.mp3");
+        fs::write(&dst_zero, vec![0u8; 6000]).unwrap(); // right size, wrong bytes
+        set_mtime(&dst_zero);
+        fs::write(&dst_gone, vec![5u8; 3000]).unwrap(); // copied; source already removed
+
+        let job_id = "22222222-3333-4444-5555-666666666666".to_string();
+        {
+            let mut db = TransferDb::open_at(&app_data).unwrap();
+            let now = db::now_ts();
+            db.insert_job(&TransferJobSummary {
+                job_id: job_id.clone(),
+                op: TransferOp::Move,
+                status: JobStatus::Running,
+                sources: vec![f_zero.to_string_lossy().to_string(), f_gone.to_string_lossy().to_string()],
+                dest_dir: dst_dir.to_string_lossy().to_string(),
+                dest_label: "USB".to_string(),
+                pane_id: None,
+                options: TransferJobOptions::default(),
+                total_files: 2,
+                done_files: 1,
+                skipped_files: 0,
+                failed_files: 0,
+                total_bytes: 9000,
+                done_bytes: 3000,
+                speed_bps: 0,
+                eta_sec: None,
+                current_file: None,
+                current_file_bytes: 0,
+                current_file_total_bytes: 0,
+                error_message: None,
+                warnings: Vec::new(),
+                recent_errors: Vec::new(),
+                created_at: now,
+                updated_at: now,
+                started_at: Some(now),
+                finished_at: None,
+                ui_synced: false,
+                can_resume: false,
+                missing_volume: None,
+            })
+            .unwrap();
+            db.replace_items_bulk(
+                &job_id,
+                &[
+                    NewTransferItem {
+                        src_path: f_zero.to_string_lossy().to_string(),
+                        dst_path: dst_zero.to_string_lossy().to_string(),
+                        is_dir: false,
+                        size: 6000,
+                        mtime_sec: mtime,
+                        status: ItemStatus::Pending,
+                    },
+                    NewTransferItem {
+                        src_path: f_gone.to_string_lossy().to_string(),
+                        dst_path: dst_gone.to_string_lossy().to_string(),
+                        is_dir: false,
+                        size: 3000,
+                        mtime_sec: 0,
+                        status: ItemStatus::Copied,
+                    },
+                ],
+            )
+            .unwrap();
+        }
+
+        let mut db = TransferDb::open_at(&app_data).unwrap();
+        db.mark_stale_running_as_interrupted().unwrap();
+        let (engine, _rx) = TransferEngine::new(db, None);
+        engine.resume_job(&job_id).unwrap();
+        let finished = wait_terminal(&engine, &job_id).await;
+        assert_eq!(finished.status, JobStatus::Completed, "{:?}", finished.error_message);
+        assert_eq!(finished.failed_files, 0);
+        assert!(verify_files_equal_bytes(&dst_zero, &[7u8; 6000]), "zeroed destination must be recopied");
+        assert!(verify_files_equal_bytes(&dst_gone, &[5u8; 3000]));
+        assert!(!f_zero.exists());
+
+        let _ = fs::remove_dir_all(&root);
+    }
+
     fn verify_files_equal_bytes(path: &Path, expected: &[u8]) -> bool {
         fs::read(path).map(|b| b == expected).unwrap_or(false)
     }

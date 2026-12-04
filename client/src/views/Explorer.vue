@@ -124,7 +124,7 @@
             </div>
 
             <div class='col overflow-auto q-pr-xs' style='min-height: 0;'>
-                <div class='column no-wrap' style='gap: 14px;'>
+                <div class='column no-wrap' style='gap: var(--space-5);'>
                 <!-- WaxLab DJ -->
                 <div>
                     <div class='text-caption text-grey-6 text-uppercase q-mb-xs'>{{ t('explorer.oneTagger') }}</div>
@@ -228,7 +228,7 @@
                                 :color='drv.readOnly ? "amber-9" : "grey-8"'
                                 :text-color='drv.readOnly ? "white" : "grey-3"'
                                 class='q-ml-xs'
-                                style='font-size: 9px;'
+                                style='font-size: var(--fs-2xs);'
                             >
                                 {{ drv.fsType }}{{ drv.readOnly ? ' · RO' : '' }}
                             </q-badge>
@@ -241,7 +241,7 @@
                                 size='5px'
                                 rounded
                             />
-                            <div class='text-grey-3 monospace q-mt-xs' style='font-size: 11.5px;'>
+                            <div class='text-grey-3 monospace q-mt-xs' style='font-size: var(--fs-sm);'>
                                 <span class='text-weight-bold text-white'>{{ formatBytes(drv.freeBytes) }}</span> {{ t('exp.freeOf') }} {{ formatBytes(drv.totalBytes) }}
                             </div>
                         </div>
@@ -354,6 +354,9 @@ function toggleDualPane() {
         if (!rightTab.path) {
             const fallback = getActiveTab('left').path || $1t.settings.value.path;
             $1t.explorer.openInActiveTab('right', fallback || undefined);
+        } else if (!rightTab.loading && (rightTab.dirty || rightTab.entries.length === 0)) {
+            rightTab.dirty = false;
+            $1t.explorer.refreshTab('right', rightTab.id);
         }
     }
 }
@@ -432,6 +435,15 @@ onMounted(() => {
     if (!leftTab.path) {
         $1t.explorer.openInActiveTab('left', $1t.settings.value.path || undefined);
     }
+    // Tabs restored from the saved session (or marked dirty by file operations) load when shown
+    const panesToShow: ('left' | 'right')[] = explorerState.value.dualPane ? ['left', 'right'] : ['left'];
+    for (const pid of panesToShow) {
+        const tab = getActiveTab(pid);
+        if (tab.path && !tab.loading && (tab.dirty || tab.entries.length === 0)) {
+            tab.dirty = false;
+            $1t.explorer.refreshTab(pid, tab.id);
+        }
+    }
     window.addEventListener('keydown', onKeyDown);
 });
 
@@ -455,7 +467,7 @@ onUnmounted(() => {
     overflow: hidden;
     background: #141518;
     border: 1px solid rgba(255, 255, 255, 0.06);
-    border-radius: 6px;
+    border-radius: var(--radius-md);
     transition: width 0.15s ease;
 }
 .exp-sidebar-collapsed {

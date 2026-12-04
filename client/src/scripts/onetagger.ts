@@ -4,7 +4,7 @@ import { markRaw, ref, Ref } from 'vue';
 import { AutotaggerConfig, AutotaggerPlatform, ConfigCallbackResponse, TaggerStatus } from './autotagger';
 import { Player } from './player';
 import { QTTrack, QuickTag, QuickTagFile } from './quicktag';
-import { libraryState, loadAnalyzedPaths, loadLibraryDashboard, loadLibraryTracks, markTrackAnalyzed, pathsOverlap, registerLibraryEvents } from './library';
+import { libraryState, loadAnalyzedPaths, loadLibraryDashboard, loadLibraryTracks, markTrackAnalyzed, patchLibraryTracks, pathsOverlap, registerLibraryEvents } from './library';
 import { handleRepairSocketEvent } from './repair';
 import { Settings } from './settings';
 import { Keybind, Playlist, Spotify, wsUrl } from './utils';
@@ -504,7 +504,7 @@ class OneTagger {
                 this.libraryStubPaths.delete(json.path);
                 var i = this.quickTag.value.tracks.findIndex((t) => t.path == json.path);
                 if (i != -1) {
-                    this.quickTag.value.tracks[i] = new QTTrack(json.file, this.settings.value.quickTag);
+                    this.quickTag.value.tracks[i] = markRaw(new QTTrack(json.file, this.settings.value.quickTag));
                 } else {
                     // this.onError('quickTagSaved: Invalid track');
                 }
@@ -531,10 +531,7 @@ class OneTagger {
                         if (u?.path && u.durationSec > 0) durMap.set(u.path, u.durationSec);
                     }
                     if (durMap.size > 0) {
-                        for (const tr of libraryState.tracks) {
-                            const d = durMap.get(tr.path);
-                            if (d !== undefined) tr.durationSec = d;
-                        }
+                        patchLibraryTracks(tr => durMap.has(tr.path), tr => ({ durationSec: durMap.get(tr.path)! }));
                         for (const tr of playlistState.value.tracks) {
                             const d = durMap.get(tr.path);
                             if (d !== undefined) tr.durationSec = d;
@@ -556,6 +553,15 @@ class OneTagger {
             case 'convertAudioDone':
                 this.onConvertAudioDone(json);
                 break;
+            case 'imageFileRead': {
+                // Only the latest request matters (the picker previews as the selection moves)
+                if (json.path !== this.imageReadPath) break;
+                const resolve = this.imageReadResolver;
+                this.imageReadResolver = undefined;
+                this.imageReadPath = undefined;
+                resolve?.({ data: json.data ?? null, error: json.error ?? null });
+                break;
+            }
             case 'editFilePicked':
             case 'editLoaded':
             case 'editExportDone':
@@ -932,6 +938,20 @@ class OneTagger {
         this.send('browser', {url});
     }
 
+    imageReadResolver?: (r: { data: string | null; error: string | null }) => void;
+    imageReadPath?: string;
+
+    /** Read an image file chosen in the in-app picker; resolves with a data URL. A newer
+     *  request supersedes one still waiting (resolved with no data). */
+    readImageFile(path: string): Promise<{ data: string | null; error: string | null }> {
+        this.imageReadResolver?.({ data: null, error: null });
+        return new Promise((resolve) => {
+            this.imageReadResolver = resolve;
+            this.imageReadPath = path;
+            this.send('readImageFile', { path });
+        });
+    }
+
     // Open native folder browser
     browse(context: string, path?: string) {
         if (this.settings.value.nonNativeBrowser) {
@@ -1123,7 +1143,7 @@ class OneTagger {
         const currentPath = this.settings.value.path;
         if (!playlist && currentPath && libraryState.scanning && libraryState.scanningRoots.some(r => pathsOverlap(r, currentPath))) {
             Notify.create({
-                message: 'A Biblioteca já está escaneando esta pasta',
+                message: t('notify.libraryScanningFolder'),
                 color: 'warning',
                 textColor: 'black',
                 position: 'top-right',
@@ -1210,21 +1230,19 @@ class OneTagger {
         const album = firstRaw(['TALB', 'ALBUM', '©alb']);
         const rating = typeof file.rating === 'number' && file.rating > 0 ? file.rating : null;
 
-        for (const tr of libraryState.tracks) {
-            if (tr.path === file.path) {
-                tr.title = file.title || tr.title;
-                tr.artist = artistStr;
-                tr.album = album;
-                tr.genre = genreStr;
-                tr.year = file.year ?? null;
-                tr.bpm = file.bpm ?? null;
-                tr.key = file.key ?? null;
-                tr.mood = mood;
-                tr.comments = comments;
-                tr.rating = rating;
-                if (durSec !== undefined) tr.durationSec = durSec;
-            }
-        }
+        patchLibraryTracks(tr => tr.path === file.path, tr => ({
+            title: file.title || tr.title,
+            artist: artistStr,
+            album,
+            genre: genreStr,
+            year: file.year ?? null,
+            bpm: file.bpm ?? null,
+            key: file.key ?? null,
+            mood,
+            comments,
+            rating,
+            ...(durSec !== undefined ? { durationSec: durSec } : {}),
+        }));
         for (const tr of playlistState.value.tracks) {
             if (tr.path === file.path) {
                 tr.title = file.title || tr.title;

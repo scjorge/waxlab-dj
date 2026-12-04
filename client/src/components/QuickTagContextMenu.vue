@@ -68,7 +68,7 @@
                         </q-item>
                         <q-item dense clickable v-close-popup='2' @click='emit("repair")'>
                             <q-item-section avatar>
-                                <q-icon name='mdi-wrench-check'></q-icon>
+                                <q-icon name='mdi-auto-fix'></q-icon>
                             </q-item-section>
                             <q-item-section>{{ t('nav.repair') }}</q-item-section>
                         </q-item>

@@ -18,7 +18,7 @@
                     class='rounded-borders q-mb-xs'
                     @click='selectedFolderId = "all"'
                 >
-                    <q-item-section avatar style='min-width: 26px; padding-right: 6px;'>
+                    <q-item-section avatar style='min-width: 26px; padding-right: var(--space-3);'>
                         <q-icon name='mdi-folder-multiple-outline' size='18px' color='grey-4' />
                     </q-item-section>
                     <q-item-section class='text-caption text-white'>{{ t('edit.allProjects') }}</q-item-section>
@@ -32,7 +32,7 @@
                     class='rounded-borders q-mb-xs'
                     @click='selectedFolderId = "none"'
                 >
-                    <q-item-section avatar style='min-width: 26px; padding-right: 6px;'>
+                    <q-item-section avatar style='min-width: 26px; padding-right: var(--space-3);'>
                         <q-icon name='mdi-folder-outline' size='18px' color='grey-5' />
                     </q-item-section>
                     <q-item-section class='text-caption text-grey-3'>{{ t('edit.noFolder') }}</q-item-section>
@@ -49,12 +49,12 @@
                     class='rounded-borders q-mb-xs'
                     @click='selectedFolderId = folder.id'
                 >
-                    <q-item-section avatar style='min-width: 26px; padding-right: 6px;'>
+                    <q-item-section avatar style='min-width: 26px; padding-right: var(--space-3);'>
                         <q-icon name='mdi-folder' size='18px' color='primary' />
                     </q-item-section>
                     <q-item-section class='text-caption text-white ellipsis'>{{ folder.name }}</q-item-section>
                     <q-item-section side>
-                        <div class='row items-center no-wrap' style='gap: 2px;'>
+                        <div class='row items-center no-wrap' style='gap: var(--space-1);'>
                             <q-btn dense flat round size='xs' icon='mdi-pencil-outline' color='grey-6' @click.stop='renameProjectFolder(folder)' />
                             <q-btn dense flat round size='xs' icon='mdi-close' color='grey-6' @click.stop='deleteProjectFolder(folder)' />
                         </div>
@@ -65,12 +65,12 @@
 
         <!-- Main Projects Area -->
         <div class='col column no-wrap q-pa-md' style='min-width: 0;'>
-            <div class='row items-center justify-between q-mb-md' style='gap: 12px;'>
-                <div class='row items-center' style='gap: 8px;'>
+            <div class='row items-center justify-between q-mb-md' style='gap: var(--space-4);'>
+                <div class='row items-center' style='gap: var(--space-3);'>
                     <q-icon name='mdi-folder-music-outline' color='primary' size='24px' />
                     <span class='text-h6 text-white text-weight-bold'>{{ t('edit.projectsTitle') }}</span>
                 </div>
-                <div class='row items-center no-wrap dj-pill-group' style='gap: 6px; padding: 4px 8px;'>
+                <div class='row items-center no-wrap dj-pill-group' style='gap: var(--space-3); padding: var(--space-2) var(--space-3);'>
                     <q-input
                         v-model='newProjectName'
                         dense
@@ -131,9 +131,9 @@
                         @click='openProjectById(proj.id)'
                     >
                         <div class='row items-start justify-between no-wrap'>
-                            <div class='row items-center no-wrap ellipsis' style='gap: 8px; min-width: 0;'>
+                            <div class='row items-center no-wrap ellipsis' style='gap: var(--space-3); min-width: 0;'>
                                 <q-icon name='mdi-waveform' color='primary' size='22px' />
-                                <div class='column no-wrap ellipsis'>
+                                <div class='column no-wrap ellipsis' style='min-width: 0;'>
                                     <span class='text-subtitle2 text-white text-weight-bold ellipsis'>{{ proj.name }}</span>
                                     <span class='text-caption text-grey-5'>
                                         {{ proj.trackCount }} {{ t('edit.tracksLabel').toLowerCase() }} · {{ proj.clipCount }} {{ t('edit.clipsLabel').toLowerCase() }}
@@ -143,14 +143,14 @@
                         </div>
                         <div class='row items-center justify-between q-mt-sm'>
                             <div class='column no-wrap ellipsis' style='min-width: 0;'>
-                                <span class='text-caption text-grey-5 ellipsis' style='font-size: 11px;'>
+                                <span class='text-caption text-grey-5 ellipsis' style='font-size: var(--fs-xs);'>
                                     {{ getProjectFolderName(proj.id) || t('edit.noFolder') }}
                                 </span>
-                                <span class='text-caption text-grey-6 monospace' style='font-size: 10px;'>
+                                <span class='text-caption text-grey-6 monospace' style='font-size: var(--fs-2xs);'>
                                     {{ fmtProjectDate(proj.updatedAt) }}
                                 </span>
                             </div>
-                            <div class='row items-center no-wrap' style='gap: 2px;' @click.stop>
+                            <div class='row items-center no-wrap' style='gap: var(--space-1);' @click.stop>
                                 <q-btn dense flat round size='xs' icon='mdi-folder-move-outline' color='grey-4'>
                                     <q-tooltip>{{ t('edit.moveToFolder') }}</q-tooltip>
                                     <q-menu dark>
@@ -172,14 +172,14 @@
                 </div>
 
                 <!-- List View -->
-                <div v-else class='column no-wrap' style='gap: 4px;'>
+                <div v-else class='column no-wrap' style='gap: var(--space-2);'>
                     <div
                         v-for='proj in filteredHubProjects'
                         :key='proj.id'
                         class='edit-hub-list-row row items-center justify-between no-wrap'
                         @click='openProjectById(proj.id)'
                     >
-                        <div class='row items-center no-wrap ellipsis' style='gap: 10px; min-width: 0; flex: 1;'>
+                        <div class='row items-center no-wrap ellipsis' style='gap: var(--space-4); min-width: 0; flex: 1;'>
                             <q-icon name='mdi-waveform' color='primary' size='18px' />
                             <span class='text-body2 text-white text-weight-medium ellipsis' style='min-width: 160px; max-width: 280px;'>
                                 {{ proj.name }}
@@ -194,7 +194,7 @@
                                 {{ fmtProjectDate(proj.updatedAt) }}
                             </span>
                         </div>
-                        <div class='row items-center no-wrap' style='gap: 4px;' @click.stop>
+                        <div class='row items-center no-wrap' style='gap: var(--space-2);' @click.stop>
                             <q-btn dense flat round size='xs' icon='mdi-folder-move-outline' color='grey-4'>
                                 <q-tooltip>{{ t('edit.moveToFolder') }}</q-tooltip>
                                 <q-menu dark>
@@ -218,10 +218,18 @@
     </div>
 
     <template v-else>
+    <!-- Project title row -->
+    <div class='edit-project-title row items-center no-wrap q-px-md'>
+        <q-icon name='mdi-music-box-multiple-outline' color='primary' size='18px' class='q-mr-sm' />
+        <span class='text-white text-weight-bold ellipsis'>{{ currentProjectName || t('edit.projects') }}</span>
+        <q-icon v-if='savingProject' name='mdi-content-save-outline' color='amber-5' size='14px' class='q-ml-sm'>
+            <q-tooltip>{{ t('edit.saving') }}</q-tooltip>
+        </q-icon>
+    </div>
     <!-- Pro-DJ style top transport, edit & grid bar -->
-    <div class='edit-toolbar row items-center no-wrap q-px-md q-py-xs' style='gap: 8px; overflow-x: auto;'>
+    <div class='edit-toolbar row items-center no-wrap q-px-md q-py-xs' style='gap: var(--space-3); overflow-x: auto;'>
         <!-- Project & Tracks Pill -->
-        <div class='row items-center no-wrap dj-pill-group' style='gap: 2px; padding: 2px 6px;'>
+        <div class='row items-center no-wrap dj-pill-group' style='gap: var(--space-1); padding: var(--space-1) var(--space-3);'>
             <q-btn
                 dense
                 flat
@@ -229,7 +237,7 @@
                 size='sm'
                 color='grey-3'
                 icon='mdi-folder-music-outline'
-                :label='currentProjectName || t("edit.projects")'
+                :label='t("edit.projects")'
                 @click='closeProjectToHub'
             >
                 <q-tooltip>{{ t('edit.backToProjects') }}</q-tooltip>
@@ -251,7 +259,7 @@
         </div>
 
         <!-- Transport & Time Pill -->
-        <div class='row items-center no-wrap dj-pill-group' style='gap: 4px; padding: 2px 6px;'>
+        <div class='row items-center no-wrap dj-pill-group' style='gap: var(--space-2); padding: var(--space-1) var(--space-3);'>
             <q-btn
                 dense
                 round
@@ -281,51 +289,50 @@
                 <q-tooltip>{{ t('edit.loop') }}</q-tooltip>
             </q-btn>
             <div class='edit-lcd monospace q-px-sm q-py-xs' :class='{ "edit-lcd-hours": showHours }'>
-                <span class='edit-lcd-time text-white'>{{ fmtTime(playheadSec, showHours) }}</span>
+                <span ref='lcdTimeEl' class='edit-lcd-time text-white'></span>
                 <span class='edit-lcd-sep text-grey-6'>/</span>
                 <span class='edit-lcd-time edit-lcd-total text-grey-5'>{{ fmtTime(arrangementEndSec, showHours) }}</span>
-                <span class='edit-lcd-bar text-grey-3'>{{ fmtBarBeat(playheadSec) }}</span>
+                <span ref='lcdBarEl' class='edit-lcd-bar text-grey-3'></span>
             </div>
         </div>
 
         <!-- History & Clip Edit Pill -->
-        <div class='row items-center no-wrap dj-pill-group' style='gap: 2px; padding: 2px 6px;'>
+        <div class='row items-center no-wrap dj-pill-group' style='gap: var(--space-1); padding: var(--space-1) var(--space-3);'>
             <q-btn dense flat round size='xs' color='grey-3' icon='mdi-undo' :disable='undoStack.length === 0' @click='undo'>
                 <q-tooltip>{{ t('edit.undo') }}</q-tooltip>
             </q-btn>
             <q-btn dense flat round size='xs' color='grey-3' icon='mdi-redo' :disable='redoStack.length === 0' @click='redo'>
                 <q-tooltip>{{ t('edit.redo') }}</q-tooltip>
             </q-btn>
-            <q-btn dense flat no-caps size='sm' color='grey-3' icon='mdi-select-all' :label='t("edit.selectAll")' :disable='allClips.length === 0' @click='selectAllClips'>
+            <q-btn dense flat round size='xs' color='grey-3' icon='mdi-select-all' :disable='allClips.length === 0' @click='selectAllClips'>
                 <q-tooltip>{{ t('edit.selectAll') }} (Cmd/Ctrl+A)</q-tooltip>
             </q-btn>
-            <q-btn dense flat no-caps size='sm' color='grey-3' icon='mdi-content-copy' :label='t("edit.copy")' :disable='!canCopyOrCut' @click='copySelection'>
+            <q-btn dense flat round size='xs' color='grey-3' icon='mdi-content-copy' :disable='!canCopyOrCut' @click='copySelection'>
                 <q-tooltip>{{ t('edit.copy') }} (Cmd/Ctrl+C)</q-tooltip>
             </q-btn>
-            <q-btn dense flat no-caps size='sm' color='grey-3' icon='mdi-content-cut' :label='t("edit.cut")' :disable='!canCopyOrCut' @click='cutSelection'>
+            <q-btn dense flat round size='xs' color='grey-3' icon='mdi-content-cut' :disable='!canCopyOrCut' @click='cutSelection'>
                 <q-tooltip>{{ t('edit.cut') }} (Cmd/Ctrl+X)</q-tooltip>
             </q-btn>
-            <q-btn dense flat no-caps size='sm' color='grey-3' icon='mdi-content-paste' :label='t("edit.paste")' :disable='clipboardClips.length === 0' @click='pasteClipboard'>
+            <q-btn dense flat round size='xs' color='grey-3' icon='mdi-content-paste' :disable='clipboardClips.length === 0' @click='pasteClipboard'>
                 <q-tooltip>{{ t('edit.paste') }} (Cmd/Ctrl+V)</q-tooltip>
             </q-btn>
-            <q-btn dense flat no-caps size='sm' color='grey-3' icon='mdi-content-duplicate' :label='t("edit.dup")' :disable='!selectedClip' @click='duplicateSelectedClip'>
+            <q-btn dense flat round size='xs' color='grey-3' icon='mdi-content-duplicate' :disable='!selectedClip' @click='duplicateSelectedClip'>
                 <q-tooltip>{{ t('edit.dup') }} (Cmd/Ctrl+D)</q-tooltip>
             </q-btn>
-            <q-btn dense flat no-caps size='sm' color='grey-3' icon='mdi-arrow-split-vertical' :label='t("edit.split")' :disable='!canSplit' @click='splitAtPlayheadOrSelection'>
+            <q-btn dense flat round size='xs' color='grey-3' icon='mdi-arrow-split-vertical' :disable='!canSplit' @click='splitAtPlayheadOrSelection'>
                 <q-tooltip>{{ t('edit.split') }} (Cmd/Ctrl+E)</q-tooltip>
             </q-btn>
             <q-btn
                 dense
                 flat
-                no-caps
-                size='sm'
+                round
+                size='xs'
                 :color='editStemsJob?.running ? "primary" : "grey-3"'
                 :icon='editStemsJob?.running ? undefined : "mdi-layers-triple"'
-                :label='t("stems.title")'
                 :disable='!canRunEditStems'
             >
-                <q-spinner v-if='editStemsJob?.running' size='14px' color='primary' class='q-mr-xs' />
-                <q-tooltip>{{ selectedClipIds.length === 1 && selectedClip ? t('stems.separate') : t('stems.editSelectClip') }}</q-tooltip>
+                <q-spinner v-if='editStemsJob?.running' size='14px' color='primary' />
+                <q-tooltip>{{ t('stems.title') }} · {{ selectedClipIds.length === 1 && selectedClip ? t('stems.separate') : t('stems.editSelectClip') }}</q-tooltip>
                 <q-menu dark style='background: #181a1f; border: 1px solid rgba(255,255,255,0.12); min-width: 280px;'>
                     <q-list dense>
                         <q-item
@@ -335,7 +342,7 @@
                             v-close-popup
                             @click='startEditStems(m.id)'
                         >
-                            <q-item-section avatar style='min-width: 24px; padding-right: 6px;'>
+                            <q-item-section avatar style='min-width: 24px; padding-right: var(--space-3);'>
                                 <q-icon :name='m.downloaded ? "mdi-check-circle-outline" : "mdi-download-outline"' size='xs' :color='m.downloaded ? "positive" : "amber-5"' />
                             </q-item-section>
                             <q-item-section>
@@ -354,7 +361,7 @@
         <q-space />
 
         <!-- Tempo / Grid Pill -->
-        <div class='row items-center no-wrap dj-pill-group' style='gap: 4px; padding: 2px 6px;'>
+        <div class='row items-center no-wrap dj-pill-group' style='gap: var(--space-2); padding: var(--space-1) var(--space-3);'>
             <q-input
                 v-model.number='bpm'
                 type='number'
@@ -413,7 +420,7 @@
         </div>
 
         <!-- Zoom & Export Pill -->
-        <div class='row items-center no-wrap dj-pill-group' style='gap: 2px; padding: 2px 6px;'>
+        <div class='row items-center no-wrap dj-pill-group' style='gap: var(--space-1); padding: var(--space-1) var(--space-3);'>
             <q-btn dense round flat size='xs' icon='mdi-magnify-minus-outline' color='grey-4' @click='zoomOut' />
             <q-btn dense flat no-caps size='sm' color='grey-4' :label='t("edit.fit")' @click='zoomFit' />
             <q-btn dense round flat size='xs' icon='mdi-magnify-plus-outline' color='grey-4' @click='zoomIn' />
@@ -433,7 +440,7 @@
     </div>
 
     <!-- Stem separation progress bar -->
-    <div v-if='editStemsJob?.running' class='row items-center no-wrap q-px-md q-py-xs bg-darker' style='gap: 10px; border-bottom: 1px solid rgba(255,255,255,0.08);'>
+    <div v-if='editStemsJob?.running' class='row items-center no-wrap q-px-md q-py-xs bg-darker' style='gap: var(--space-4); border-bottom: 1px solid rgba(255,255,255,0.08);'>
         <q-spinner size='14px' color='primary' />
         <span class='text-caption text-grey-3 text-no-wrap'>{{ editStemsProgressLabel }}</span>
         <q-linear-progress
@@ -456,8 +463,8 @@
             :style='{ width: leftPanelWidth + "px", minWidth: leftPanelWidth + "px", maxWidth: leftPanelWidth + "px" }'
         >
             <!-- Top Mode Switcher Corner (34px, aligned with timeline ruler) -->
-            <div class='edit-ruler-corner row items-center justify-between no-wrap q-px-xs' style='gap: 4px;'>
-                <div class='edit-mode-strip col row items-center no-wrap' style='min-width: 0; gap: 2px;'>
+            <div class='edit-ruler-corner row items-center justify-between no-wrap q-px-xs' style='gap: var(--space-2);'>
+                <div class='edit-mode-strip col row items-center no-wrap' style='min-width: 0; gap: var(--space-1);'>
                     <button
                         type='button'
                         class='edit-mode-btn col row items-center justify-center no-wrap'
@@ -466,7 +473,7 @@
                     >
                         <q-icon name='mdi-tune-vertical' size='13px' />
                         <span v-if='leftPanelWidth >= 265' class='ellipsis q-ml-xs'>{{ t('edit.tracksLabel') }} ({{ tracks.length }})</span>
-                        <span v-else class='q-ml-xs monospace' style='font-size: 10px;'>{{ tracks.length }}</span>
+                        <span v-else class='q-ml-xs monospace' style='font-size: var(--fs-2xs);'>{{ tracks.length }}</span>
                         <q-tooltip>{{ t('edit.tracksLabel') }} ({{ tracks.length }})</q-tooltip>
                     </button>
                     <button
@@ -502,7 +509,7 @@
                     :class='{ "edit-track-active": tr.id === activeTrackId }'
                     @click='activeTrackId = tr.id'
                 >
-                    <div class='row items-center justify-between no-wrap' style='width: 100%; max-width: 100%; min-width: 0; overflow: hidden; gap: 4px;'>
+                    <div class='row items-center justify-between no-wrap' style='width: 100%; max-width: 100%; min-width: 0; overflow: hidden; gap: var(--space-2);'>
                         <div class='col row items-center no-wrap' style='min-width: 0; overflow: hidden;'>
                             <div class='edit-track-color' :style='{ background: getTrackVerticalColor(tr) }'></div>
                             <span
@@ -510,7 +517,7 @@
                                 @dblclick.stop='renameTrack(tr)'
                             >
                                 {{ tr.name }}
-                                <q-tooltip>{{ tr.name }} — Double-click to rename</q-tooltip>
+                                <q-tooltip>{{ t('edit.renameTip', { name: tr.name }) }}</q-tooltip>
                             </span>
                             <q-btn dense flat round size='xs' icon='mdi-pencil-outline' color='grey-6' style='flex-shrink: 0;' @click.stop='renameTrack(tr)' />
                         </div>
@@ -555,7 +562,7 @@
                     </div>
 
                     <div class='row items-center q-gutter-xs q-px-xs'>
-                        <span class='text-caption text-grey-5' style='font-size: 10px;'>Vol</span>
+                        <span class='text-caption text-grey-5' style='font-size: var(--fs-2xs);'>Vol</span>
                         <q-slider
                             v-model='tr.volumeDb'
                             :min='-24'
@@ -567,13 +574,13 @@
                             @update:model-value='updateLiveTrackMix(); draw()'
                             @dblclick.stop='tr.volumeDb = 0; updateLiveTrackMix(); draw()'
                         />
-                        <span class='monospace text-grey-4' style='font-size: 10px; width: 38px; text-align: right;'>
+                        <span class='monospace text-grey-4' style='font-size: var(--fs-2xs); width: 38px; text-align: right;'>
                             {{ tr.volumeDb >= 0 ? '+' : '' }}{{ tr.volumeDb.toFixed(0) }}dB
                         </span>
                     </div>
 
                     <div class='row items-center q-gutter-xs q-px-xs'>
-                        <span class='text-caption text-grey-5' style='font-size: 10px;'>Pan</span>
+                        <span class='text-caption text-grey-5' style='font-size: var(--fs-2xs);'>Pan</span>
                         <q-slider
                             v-model='tr.pan'
                             :min='-1'
@@ -585,7 +592,7 @@
                             @update:model-value='updateLiveTrackMix()'
                             @dblclick.stop='tr.pan = 0; updateLiveTrackMix()'
                         />
-                        <span class='monospace text-grey-4' style='font-size: 10px; width: 38px; text-align: right;'>
+                        <span class='monospace text-grey-4' style='font-size: var(--fs-2xs); width: 38px; text-align: right;'>
                             {{ Math.abs(tr.pan) < 0.05 ? 'C' : (tr.pan < 0 ? `${Math.round(-tr.pan * 100)}L` : `${Math.round(tr.pan * 100)}R`) }}
                         </span>
                     </div>
@@ -595,7 +602,7 @@
             <!-- Mode 2: Embedded Explorer -->
             <div v-else-if='leftPanelMode === "explorer"' class='col column no-wrap edit-side-browser' style='min-height: 0; overflow: hidden;'>
                 <!-- Nav bar -->
-                <div class='edit-side-nav row items-center no-wrap q-px-xs q-py-xs' style='gap: 2px; flex-shrink: 0;'>
+                <div class='edit-side-nav row items-center no-wrap q-px-xs q-py-xs' style='gap: var(--space-1); flex-shrink: 0;'>
                     <q-btn flat dense round size='xs' icon='mdi-arrow-left' color='grey-4' :disable='editExpSpecialView === "none" && editExpTab.historyIndex <= 0' @click='editExpGoBack'>
                         <q-tooltip>{{ t('exp.back') }}</q-tooltip>
                     </q-btn>
@@ -608,7 +615,7 @@
                     <q-btn flat dense round size='xs' icon='mdi-refresh' color='grey-4' :loading='editExpTab.loading || (editExpSpecialView === "library" && libraryState.loading)' @click='editExpRefresh'>
                         <q-tooltip>{{ t('exp.refresh') }}</q-tooltip>
                     </q-btn>
-                    <span class='col text-caption text-grey-3 ellipsis q-px-xs' style='min-width: 0; font-size: 11px;'>
+                    <span class='col text-caption text-grey-3 ellipsis q-px-xs' style='min-width: 0; font-size: var(--fs-xs);'>
                         {{ editExpHeaderLabel }}
                         <q-tooltip v-if='editExpTab.path || editExpSpecialView !== "none"'>{{ editExpSpecialView !== "none" ? editExpHeaderLabel : editExpTab.path }}</q-tooltip>
                     </span>
@@ -641,9 +648,9 @@
 
                 <!-- Home / Places -->
                 <div v-if='!editExpTab.path && editExpSpecialView === "none"' class='col edit-tracks-scroll q-pa-xs'>
-                    <div class='column no-wrap' style='gap: 10px;'>
+                    <div class='column no-wrap' style='gap: var(--space-4);'>
                         <div>
-                            <div class='text-caption text-grey-6 text-uppercase q-px-xs q-mb-xs' style='font-size: 10px;'>{{ t('explorer.oneTagger') }}</div>
+                            <div class='text-caption text-grey-6 text-uppercase q-px-xs q-mb-xs' style='font-size: var(--fs-2xs);'>{{ t('explorer.oneTagger') }}</div>
                             <div class='edit-side-item row items-center no-wrap clickable q-px-xs q-py-xs rounded-borders' @click='editExpOpenLibrary'>
                                 <q-icon name='mdi-bookshelf' size='15px' color='primary' class='q-mr-xs' />
                                 <span class='col text-caption text-grey-3 ellipsis'>{{ t('nav.library') }}</span>
@@ -663,7 +670,7 @@
                         </div>
 
                         <div>
-                            <div class='text-caption text-grey-6 text-uppercase q-px-xs q-mb-xs' style='font-size: 10px;'>{{ t('explorer.quickAccess') }}</div>
+                            <div class='text-caption text-grey-6 text-uppercase q-px-xs q-mb-xs' style='font-size: var(--fs-2xs);'>{{ t('explorer.quickAccess') }}</div>
                             <div v-if='editSystemDirs.music' class='edit-side-item row items-center no-wrap clickable q-px-xs q-py-xs rounded-borders' @click='editExpOpenDir(editSystemDirs.music)'>
                                 <q-icon name='mdi-folder-music' size='15px' color='primary' class='q-mr-xs' />
                                 <span class='col text-caption text-grey-3 ellipsis'>{{ t('explorer.music') }}</span>
@@ -684,7 +691,7 @@
 
                         <div v-if='explorerState.externalStorages.length > 0'>
                             <div class='row items-center justify-between q-px-xs q-mb-xs'>
-                                <span class='text-caption text-grey-6 text-uppercase' style='font-size: 10px;'>{{ t('explorer.externalStorage') }}</span>
+                                <span class='text-caption text-grey-6 text-uppercase' style='font-size: var(--fs-2xs);'>{{ t('explorer.externalStorage') }}</span>
                                 <q-btn flat dense round size='xs' icon='mdi-refresh' color='grey-6' @click='$1t.send("externalStorages")' />
                             </div>
                             <div v-for='drv in explorerState.externalStorages' :key='drv.path' class='edit-side-item row items-center no-wrap clickable q-px-xs q-py-xs rounded-borders' @click='editExpOpenDir(drv.path)'>
@@ -694,7 +701,7 @@
                         </div>
 
                         <div v-if='editExpFavorites.length > 0'>
-                            <div class='text-caption text-grey-6 text-uppercase q-px-xs q-mb-xs' style='font-size: 10px;'>{{ t('explorer.favorites') }}</div>
+                            <div class='text-caption text-grey-6 text-uppercase q-px-xs q-mb-xs' style='font-size: var(--fs-2xs);'>{{ t('explorer.favorites') }}</div>
                             <div v-for='fav in editExpFavorites' :key='fav' class='edit-side-item row items-center no-wrap clickable q-px-xs q-py-xs rounded-borders' @click='editExpOpenDir(fav)'>
                                 <q-icon name='mdi-star' size='15px' color='amber' class='q-mr-xs' />
                                 <span class='col text-caption text-grey-3 ellipsis'>{{ filenameOf(fav) }}</span>
@@ -882,7 +889,7 @@
                             style='flex-shrink: 0;'
                         />
                         <span class='col text-caption text-grey-3 ellipsis' style='min-width: 0;'>{{ item.node.name }}</span>
-                        <span v-if='item.node.kind === "playlist" && item.node.itemCount != null' class='text-caption text-grey-6 monospace q-ml-xs' style='font-size: 10px;'>
+                        <span v-if='item.node.kind === "playlist" && item.node.itemCount != null' class='text-caption text-grey-6 monospace q-ml-xs' style='font-size: var(--fs-2xs);'>
                             {{ item.node.itemCount }}
                         </span>
                     </div>
@@ -945,7 +952,7 @@
                                         <span class='text-caption text-grey-2 ellipsis' style='line-height: 15px;'>
                                             {{ track.title || track.filename }}
                                         </span>
-                                        <span class='text-caption text-grey-5 ellipsis' style='font-size: 10px; line-height: 13px;'>
+                                        <span class='text-caption text-grey-5 ellipsis' style='font-size: var(--fs-2xs); line-height: 13px;'>
                                             {{ [track.artist, track.bpm ? `${Math.round(track.bpm)} BPM` : '', track.key || ''].filter(Boolean).join(' · ') || track.filename }}
                                         </span>
                                         <q-tooltip>
@@ -1013,8 +1020,8 @@
     <div class='edit-inspector column no-wrap'>
         <div class='edit-clip-row row items-center no-wrap' :style='{ visibility: selectedClip && selectedClipIds.length <= 1 ? "visible" : "hidden" }'>
             <!-- Identity Pill -->
-            <div class='row items-center no-wrap dj-pill-group' style='gap: 6px; padding: 3px 8px;'>
-                <div class='edit-panel-label text-grey-4' style='margin-right: 2px;'>CLIP</div>
+            <div class='row items-center no-wrap dj-pill-group' style='gap: var(--space-3); padding: var(--space-2) var(--space-3);'>
+                <div class='edit-panel-label text-grey-4' style='margin-right: var(--space-1);'>CLIP</div>
                 <q-btn
                     dense
                     flat
@@ -1044,7 +1051,7 @@
                                 v-close-popup
                                 @click='setSelectedClipColor(undefined)'
                             >
-                                <q-tooltip>Track color</q-tooltip>
+                                <q-tooltip>{{ t('edit.trackColor') }}</q-tooltip>
                             </q-btn>
                         </div>
                     </q-menu>
@@ -1072,7 +1079,7 @@
             </div>
 
             <!-- Timing & Trim Pill -->
-            <div class='row items-center no-wrap dj-pill-group' style='gap: 4px; padding: 2px 6px;'>
+            <div class='row items-center no-wrap dj-pill-group' style='gap: var(--space-2); padding: var(--space-1) var(--space-3);'>
                 <q-input v-model.number='clipModel.timelineStart' type='number' step='0.1' min='0' dense filled :label='t("edit.pos")' :disable='!selectedClip' style='width: 78px;' @update:model-value='draw' />
                 <q-input v-model.number='clipModel.trimStart' type='number' step='0.05' min='0' dense filled :label='t("edit.in")' :disable='!selectedClip' style='width: 78px;' @update:model-value='clampSelectedClip(); draw()' />
                 <q-input v-model.number='clipModel.trimEnd' type='number' step='0.05' min='0.05' dense filled :label='t("edit.out")' :disable='!selectedClip' style='width: 78px;' @update:model-value='clampSelectedClip(); draw()' />
@@ -1081,9 +1088,9 @@
             </div>
 
             <!-- Gain Pill -->
-            <div class='row items-center no-wrap dj-pill-group' style='padding: 2px 8px;'>
+            <div class='row items-center no-wrap dj-pill-group' style='padding: var(--space-1) var(--space-3);'>
                 <div class='column no-wrap' style='width: 96px;'>
-                    <div class='row justify-between text-grey-5' style='font-size: 10px; line-height: 11px;'>
+                    <div class='row justify-between text-grey-5' style='font-size: var(--fs-2xs); line-height: 11px;'>
                         <span>{{ t('edit.gain') }}</span>
                         <span class='monospace text-grey-2'>{{ clipModel.gainDb >= 0 ? '+' : '' }}{{ clipModel.gainDb.toFixed(1) }}dB</span>
                     </div>
@@ -1092,7 +1099,7 @@
             </div>
 
             <!-- Tempo / BPM & Keep Pitch Pill -->
-            <div class='row items-center no-wrap dj-pill-group' style='gap: 4px; padding: 2px 6px;'>
+            <div class='row items-center no-wrap dj-pill-group' style='gap: var(--space-2); padding: var(--space-1) var(--space-3);'>
                 <q-input
                     v-model.number='clipModel.clipBpm'
                     type='number'
@@ -1133,9 +1140,9 @@
             </div>
 
             <!-- Key Transpose & Camelot Wheel Pill -->
-            <div class='row items-center no-wrap dj-pill-group' style='gap: 2px; padding: 2px 6px;'>
+            <div class='row items-center no-wrap dj-pill-group' style='gap: var(--space-1); padding: var(--space-1) var(--space-3);'>
                 <div class='column items-center cursor-pointer' style='width: 72px;' :title='t("edit.clickToChangeKey")'>
-                    <div class='text-grey-6' style='font-size: 9px; line-height: 10px;'>KEY</div>
+                    <div class='text-grey-6 text-uppercase' style='font-size: var(--fs-2xs); line-height: 10px;'>{{ fieldLabel('key') }}</div>
                     <div class='text-caption text-bold monospace ellipsis' style='line-height: 16px; max-width: 72px; white-space: nowrap;' :style='clipCurrentCamelot(clipModel) ? keyColor(clipCurrentCamelot(clipModel)) : { color: "#ffffff" }'>
                         {{ transposedKeyLabel(clipModel) }}
                     </div>
@@ -1186,11 +1193,11 @@
         <!-- Always-visible Per-Clip Effects Rack (Pro-DJ Pill Layout) -->
         <div class='edit-fx-rack row items-center no-wrap' :style='{ visibility: selectedClip ? "visible" : "hidden" }'>
             <!-- Dynamics Pill -->
-            <div class='row items-center no-wrap dj-pill-group' style='gap: 8px; padding: 3px 8px;'>
+            <div class='row items-center no-wrap dj-pill-group' style='gap: var(--space-3); padding: var(--space-2) var(--space-3);'>
                 <div class='edit-panel-label text-grey-4' style='margin-right: 0;'>FX</div>
-                <div class='row items-center no-wrap cursor-pointer' style='gap: 3px;' @click='if (selectedClip) { clipModel.normalize = !clipModel.normalize; onFxUpdate("normalize"); }'>
+                <div class='row items-center no-wrap cursor-pointer' style='gap: var(--space-2);' @click='if (selectedClip) { clipModel.normalize = !clipModel.normalize; onFxUpdate("normalize"); }'>
                     <q-icon :name='clipModel.normalize ? "mdi-checkbox-marked" : "mdi-checkbox-blank-outline"' size='16px' :color='clipModel.normalize ? "primary" : "grey-5"' />
-                    <span class='text-caption text-grey-3' style='font-size: 11px;'>Loudness</span>
+                    <span class='text-caption text-grey-3' style='font-size: var(--fs-xs);'>Loudness</span>
                 </div>
                 <q-input
                     :model-value='clipModel.loudnessLufs ?? -14'
@@ -1205,35 +1212,35 @@
                     style='width: 112px;'
                     @update:model-value='v => { clipModel.loudnessLufs = Number(v); onFxUpdate("loudnessLufs"); }'
                 />
-                <div class='row items-center no-wrap cursor-pointer' style='gap: 3px;' @click='if (selectedClip) { clipModel.comp = !clipModel.comp; onFxUpdate("comp"); }'>
+                <div class='row items-center no-wrap cursor-pointer' style='gap: var(--space-2);' @click='if (selectedClip) { clipModel.comp = !clipModel.comp; onFxUpdate("comp"); }'>
                     <q-icon :name='clipModel.comp ? "mdi-checkbox-marked" : "mdi-checkbox-blank-outline"' size='16px' :color='clipModel.comp ? "primary" : "grey-5"' />
-                    <span class='text-caption text-grey-3' style='font-size: 11px;'>Comp</span>
+                    <span class='text-caption text-grey-3' style='font-size: var(--fs-xs);'>Comp</span>
                 </div>
             </div>
 
             <!-- Filter Pill -->
-            <div class='row items-center no-wrap dj-pill-group' style='gap: 12px; padding: 2px 10px;'>
+            <div class='row items-center no-wrap dj-pill-group' style='gap: var(--space-4); padding: var(--space-1) var(--space-4);'>
                 <div class='edit-fx-knob'>
-                    <div class='row justify-between text-grey-5' style='font-size: 10px; line-height: 11px;'>
+                    <div class='row justify-between text-grey-5' style='font-size: var(--fs-2xs); line-height: 11px;'>
                         <span>HPF</span>
-                        <span class='monospace text-grey-2'>{{ clipModel.hpfHz <= 25 ? 'Off' : `${Math.round(clipModel.hpfHz)}Hz` }}</span>
+                        <span class='monospace text-grey-2'>{{ clipModel.hpfHz <= 25 ? t('common.off') : `${Math.round(clipModel.hpfHz)}Hz` }}</span>
                     </div>
                     <q-slider v-model='clipModel.hpfHz' :min='20' :max='1500' :step='10' dense color='grey-4' :disable='!selectedClip' @change='onFxUpdate("hpfHz")' @dblclick.stop='resetClipFxField("hpfHz", 20)' />
                 </div>
 
                 <div class='edit-fx-knob'>
-                    <div class='row justify-between text-grey-5' style='font-size: 10px; line-height: 11px;'>
+                    <div class='row justify-between text-grey-5' style='font-size: var(--fs-2xs); line-height: 11px;'>
                         <span>LPF</span>
-                        <span class='monospace text-grey-2'>{{ clipModel.lpfHz >= 19500 ? 'Off' : `${(clipModel.lpfHz / 1000).toFixed(1)}k` }}</span>
+                        <span class='monospace text-grey-2'>{{ clipModel.lpfHz >= 19500 ? t('common.off') : `${(clipModel.lpfHz / 1000).toFixed(1)}k` }}</span>
                     </div>
                     <q-slider v-model='clipModel.lpfHz' :min='400' :max='20000' :step='100' dense color='grey-4' :disable='!selectedClip' @change='onFxUpdate("lpfHz")' @dblclick.stop='resetClipFxField("lpfHz", 20000)' />
                 </div>
             </div>
 
             <!-- 3-Band EQ Pill -->
-            <div class='row items-center no-wrap dj-pill-group' style='gap: 12px; padding: 2px 10px;'>
+            <div class='row items-center no-wrap dj-pill-group' style='gap: var(--space-4); padding: var(--space-1) var(--space-4);'>
                 <div class='edit-fx-knob-sm'>
-                    <div class='row justify-between text-grey-5' style='font-size: 10px; line-height: 11px;'>
+                    <div class='row justify-between text-grey-5' style='font-size: var(--fs-2xs); line-height: 11px;'>
                         <span>Low</span>
                         <span class='monospace text-grey-2'>{{ clipModel.eqLowDb >= 0 ? '+' : '' }}{{ clipModel.eqLowDb.toFixed(0) }}dB</span>
                     </div>
@@ -1241,7 +1248,7 @@
                 </div>
 
                 <div class='edit-fx-knob-sm'>
-                    <div class='row justify-between text-grey-5' style='font-size: 10px; line-height: 11px;'>
+                    <div class='row justify-between text-grey-5' style='font-size: var(--fs-2xs); line-height: 11px;'>
                         <span>Mid</span>
                         <span class='monospace text-grey-2'>{{ clipModel.eqMidDb >= 0 ? '+' : '' }}{{ clipModel.eqMidDb.toFixed(0) }}dB</span>
                     </div>
@@ -1249,7 +1256,7 @@
                 </div>
 
                 <div class='edit-fx-knob-sm'>
-                    <div class='row justify-between text-grey-5' style='font-size: 10px; line-height: 11px;'>
+                    <div class='row justify-between text-grey-5' style='font-size: var(--fs-2xs); line-height: 11px;'>
                         <span>High</span>
                         <span class='monospace text-grey-2'>{{ clipModel.eqHighDb >= 0 ? '+' : '' }}{{ clipModel.eqHighDb.toFixed(0) }}dB</span>
                     </div>
@@ -1258,9 +1265,9 @@
             </div>
 
             <!-- Delay & Reverb Pill -->
-            <div class='row items-center no-wrap dj-pill-group' style='gap: 12px; padding: 2px 10px;'>
+            <div class='row items-center no-wrap dj-pill-group' style='gap: var(--space-4); padding: var(--space-1) var(--space-4);'>
                 <div class='edit-fx-knob-sm'>
-                    <div class='row justify-between text-grey-5' style='font-size: 10px; line-height: 11px;'>
+                    <div class='row justify-between text-grey-5' style='font-size: var(--fs-2xs); line-height: 11px;'>
                         <span>Delay</span>
                         <span class='monospace text-grey-2'>{{ Math.round(clipModel.delayMix * 100) }}%</span>
                     </div>
@@ -1268,15 +1275,15 @@
                 </div>
 
                 <div class='edit-fx-knob-sm'>
-                    <div class='row justify-between text-grey-5' style='font-size: 10px; line-height: 11px;'>
-                        <span>Time</span>
+                    <div class='row justify-between text-grey-5' style='font-size: var(--fs-2xs); line-height: 11px;'>
+                        <span>{{ t('edit.fxTime') }}</span>
                         <span class='monospace text-grey-2'>{{ Math.round(clipModel.delayMs) }}ms</span>
                     </div>
                     <q-slider v-model='clipModel.delayMs' :min='80' :max='750' :step='10' dense color='grey-4' :disable='!selectedClip || clipModel.delayMix <= 0.02' @change='onFxUpdate("delayMs")' @dblclick.stop='resetClipFxField("delayMs", 250)' />
                 </div>
 
                 <div class='edit-fx-knob-sm'>
-                    <div class='row justify-between text-grey-5' style='font-size: 10px; line-height: 11px;'>
+                    <div class='row justify-between text-grey-5' style='font-size: var(--fs-2xs); line-height: 11px;'>
                         <span>Reverb</span>
                         <span class='monospace text-grey-2'>{{ Math.round(clipModel.reverbMix * 100) }}%</span>
                     </div>
@@ -1335,7 +1342,7 @@
             <q-card-actions align='right' class='q-px-md q-pb-md'>
                 <q-btn flat no-caps :label='t("common.cancel")' color='grey-5' v-close-popup />
                 <q-btn
-                    push
+                    unelevated
                     no-caps
                     color='primary'
                     text-color='black'
@@ -1358,7 +1365,7 @@
     >
         <q-icon name='mdi-music-note' size='14px' color='primary' class='q-mr-xs' />
         <span class='ellipsis' style='max-width: 220px;'>{{ externalDrag.name }}</span>
-        <span v-if='externalDrag.overCanvas' class='q-ml-xs text-primary monospace' style='font-size: 11px;'>
+        <span v-if='externalDrag.overCanvas' class='q-ml-xs text-primary monospace' style='font-size: var(--fs-xs);'>
             → {{ tracks[externalDrag.targetTrackIdx]?.name || t('edit.newTrackDrop') }} · {{ fmtTime(externalDrag.targetSec) }}
         </span>
     </div>
@@ -1366,12 +1373,12 @@
 </template>
 
 <script lang='ts' setup>
-import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue';
+import { computed, nextTick, onMounted, onUnmounted, ref, watch, watchEffect } from 'vue';
 import { useQuasar } from 'quasar';
 import { get1t } from '../scripts/onetagger';
 import { httpUrl } from '../scripts/utils';
 import { ensureHealthyAudioContext, watchAudioClock, markAudioStart, markAudioStop, registerAudioResetHandler, decodeAudioDataSafe } from '../scripts/audioRecovery';
-import { translateError, useI18n } from '../scripts/i18n';
+import { translateError, useI18n, fieldLabel } from '../scripts/i18n';
 import { keyColor } from '../scripts/quicktag';
 import { semitonesBetweenCamelot, transposeCamelot } from '../scripts/camelot';
 import { detectBpmFromBuffer } from '../scripts/bpm';
@@ -2220,9 +2227,14 @@ const vscrollThumbStyle = computed(() => {
 
 let ignoreNextTrackScroll = false;
 let altKeyDown = false;
+let metaKeyDown = false;
 
+// Alt + scroll (or Cmd + scroll, since PC-layout keyboards on macOS send the
+// "Alt" key as Meta) scrolls the tracks vertically. The keydown-tracked flags
+// cover webviews that drop modifiers from (smoothed) wheel events.
 function isAltScroll(e: WheelEvent): boolean {
-    return e.altKey || altKeyDown || (typeof e.getModifierState === 'function' && e.getModifierState('Alt'));
+    return e.altKey || e.metaKey || altKeyDown || metaKeyDown
+        || (typeof e.getModifierState === 'function' && (e.getModifierState('Alt') || e.getModifierState('Meta')));
 }
 
 function wheelDeltaPx(e: WheelEvent): number {
@@ -2326,6 +2338,17 @@ const canSplit = computed(() => {
 
 const showHours = computed(() => arrangementEndSec.value >= 3600 || playheadSec.value >= 3600);
 
+// The playhead changes every frame while playing. Writing the LCD text directly keeps
+// that from re-rendering the whole (very large) Edit template 60x per second.
+const lcdTimeEl = ref<HTMLSpanElement | null>(null);
+const lcdBarEl = ref<HTMLSpanElement | null>(null);
+watchEffect(() => {
+    const timeText = fmtTime(playheadSec.value, showHours.value);
+    const barText = fmtBarBeat(playheadSec.value);
+    if (lcdTimeEl.value && lcdTimeEl.value.textContent !== timeText) lcdTimeEl.value.textContent = timeText;
+    if (lcdBarEl.value && lcdBarEl.value.textContent !== barText) lcdBarEl.value.textContent = barText;
+}, { flush: 'post' });
+
 function fmtTime(sec: number, forceHours = false) {
     if (!Number.isFinite(sec) || sec < 0) sec = 0;
     const totalSec = Math.floor(sec);
@@ -2408,10 +2431,27 @@ const unregisterEditAudioReset = registerAudioResetHandler(() => {
     }
 });
 
-const MAX_BUFFER_CACHE_BYTES = 550 * 1024 * 1024;
-const MAX_STRETCH_CACHE_BYTES = 250 * 1024 * 1024;
 const PEAK_BINS = 4096;
-const peaksCache = new Map<string, { peaks: Float32Array; bins: number; duration: number }>();
+const shadeCache = new Map<string, string>();
+/** Opaque mix of a #rgb/#rrggbb color toward the clip body tone (t = 0 keeps the color). */
+function shadeColor(color: string, t: number): string {
+    const key = `${color}|${t}`;
+    const hit = shadeCache.get(key);
+    if (hit) return hit;
+    let out = color;
+    const m = /^#([0-9a-f]{3}|[0-9a-f]{6})$/i.exec(color.trim());
+    if (m) {
+        const h = m[1].length === 3 ? m[1].split('').map(ch => ch + ch).join('') : m[1];
+        const bg = [30, 34, 40];
+        const rgb = [0, 2, 4].map((i, j) => Math.round(parseInt(h.slice(i, i + 2), 16) * (1 - t) + bg[j] * t));
+        out = `rgb(${rgb[0]}, ${rgb[1]}, ${rgb[2]})`;
+    }
+    shadeCache.set(key, out);
+    return out;
+}
+
+/** peaks: interleaved min/max per bin; rms: per-bin RMS (backend peaks only). */
+const peaksCache = new Map<string, { peaks: Float32Array; bins: number; duration: number; rms?: Float32Array }>();
 
 function buildPeaks(buf: AudioBuffer): { peaks: Float32Array; bins: number; duration: number } {
     const data = buf.getChannelData(0);
@@ -2437,42 +2477,196 @@ function buildPeaks(buf: AudioBuffer): { peaks: Float32Array; bins: number; dura
     return { peaks, bins, duration: buf.duration };
 }
 
-function audioBufferBytes(buf: AudioBuffer): number {
-    return buf.length * Math.max(1, buf.numberOfChannels) * 4;
+// Decoded PCM (~21 MB per stereo minute) is the Edit view's real memory cost. Waveforms are
+// drawn from backend peaks, and PCM is decoded on demand (clips around the playhead) and kept
+// in an LRU within this budget. Buffers of sounding sources are never evicted.
+const EDIT_AUDIO_BUDGET_BYTES = 300 * 1024 * 1024;
+/** Clips audible within this window must be decoded before playback starts. */
+const PLAY_PREP_AHEAD_SEC = 10;
+/** Clips starting within this window get scheduled on the audio clock. */
+const PLAY_SCHEDULE_AHEAD_SEC = 6;
+/** Clips starting within this window are decoded in the background while playing. */
+const PLAY_DECODE_AHEAD_SEC = 45;
+const PEAK_CONCURRENCY = 3;
+
+let bufferUseStamp = 0;
+const bufferLastUse = new WeakMap<AudioBuffer, number>();
+function markBufferUsed(b: AudioBuffer) {
+    bufferLastUse.set(b, ++bufferUseStamp);
+}
+function bufferBytes(b: AudioBuffer) {
+    return b.length * b.numberOfChannels * 4;
 }
 
-function cachePutBounded(cache: Map<string, AudioBuffer>, key: string, buf: AudioBuffer, maxBytes: number) {
-    if (cache.has(key)) cache.delete(key);
-    cache.set(key, buf);
+/** Over budget, evict least recently used audio, except what is sounding or needed around the
+ *  playhead (so the budget may be exceeded when that window alone needs more). */
+function enforceEditAudioBudget() {
+    const pinned = new Set<AudioBuffer>();
+    for (const s of activeSources) if (s.buffer) pinned.add(s.buffer);
+    const neededKeys = new Set<string>();
+    const ph = playheadSec.value;
+    for (const c of clips.value) {
+        if (!clipOverlaps(c, ph - 1, ph + PLAY_DECODE_AHEAD_SEC)) continue;
+        neededKeys.add(c.path);
+        const key = stretchKeyFor(c);
+        if (key) neededKeys.add(key);
+    }
+    const entries: Array<{ map: Map<string, AudioBuffer>; key: string; buf: AudioBuffer }> = [];
     let total = 0;
-    for (const b of cache.values()) total += audioBufferBytes(b);
-    while (total > maxBytes && cache.size > 2) {
-        const oldest = cache.entries().next().value as [string, AudioBuffer] | undefined;
-        if (!oldest) break;
-        total -= audioBufferBytes(oldest[1]);
-        cache.delete(oldest[0]);
+    for (const map of [bufferCache, stretchCache]) {
+        for (const [key, buf] of map) {
+            total += bufferBytes(buf);
+            if (!pinned.has(buf) && !neededKeys.has(key)) entries.push({ map, key, buf });
+        }
+    }
+    if (total <= EDIT_AUDIO_BUDGET_BYTES) return;
+    entries.sort((a, b) => (bufferLastUse.get(a.buf) || 0) - (bufferLastUse.get(b.buf) || 0));
+    let evicted = 0;
+    for (const e of entries) {
+        if (total <= EDIT_AUDIO_BUDGET_BYTES) break;
+        e.map.delete(e.key);
+        total -= bufferBytes(e.buf);
+        evicted++;
+    }
+    if (evicted > 0) requestWebviewGc();
+}
+
+let gcTimers: number[] = [];
+/** JSC frees dropped AudioBuffers only on a full collection, which an idle page may not run
+ *  for minutes; the desktop shell can trigger one (no-op in a plain browser). A second pass
+ *  catches buffers that stopped source nodes still held during the first one. */
+function requestWebviewGc(delayMs = 1500) {
+    for (const t of gcTimers) window.clearTimeout(t);
+    const send = () => {
+        try { (window as any).ipc?.postMessage('gc'); } catch {}
+    };
+    gcTimers = [window.setTimeout(send, delayMs), window.setTimeout(send, delayMs + 4000)];
+}
+
+const peakPromises = new Map<string, Promise<void>>();
+const peakFailures = new Set<string>();
+/** Waveform peaks computed by the backend, so drawing never needs decoded PCM. */
+function loadPeaks(path: string): Promise<void> {
+    if (peaksCache.has(path) || peakFailures.has(path)) return Promise.resolve();
+    const pending = peakPromises.get(path);
+    if (pending) return pending;
+    const epoch = audioCacheEpoch;
+    const p = (async () => {
+        try {
+            const res = await fetch(`${httpUrl()}/peaks?path=${encodeURIComponent(path)}`);
+            if (!res.ok) throw new Error(`HTTP ${res.status}`);
+            const arr = await res.arrayBuffer();
+            const dv = new DataView(arr);
+            const duration = dv.getFloat32(0, true);
+            const bins = dv.getUint32(4, true);
+            if (bins === 0 || arr.byteLength < 12 + bins * 3) throw new Error('bad peaks');
+            const raw = new Int8Array(arr, 12, bins * 3);
+            const rawU = new Uint8Array(arr, 12, bins * 3);
+            const peaks = new Float32Array(bins * 2);
+            const rms = new Float32Array(bins);
+            for (let b = 0; b < bins; b++) {
+                peaks[b * 2] = raw[b * 3] / 127;
+                peaks[b * 2 + 1] = raw[b * 3 + 1] / 127;
+                rms[b] = rawU[b * 3 + 2] / 255;
+            }
+            if (epoch === audioCacheEpoch) peaksCache.set(path, { peaks, bins, duration, rms });
+        } catch {
+            // Backend could not decode it: the browser decoder builds the peaks instead
+            try {
+                await decodePath(path);
+            } catch {
+                if (epoch === audioCacheEpoch) peakFailures.add(path);
+            }
+        } finally {
+            peakPromises.delete(path);
+        }
+    })();
+    peakPromises.set(path, p);
+    return p;
+}
+
+function stretchKeyFor(c: DawClip): string | undefined {
+    const ratio = clipTempoRatio(c);
+    const st = c.pitchSemitones || 0;
+    if ((c.preservePitch && Math.abs(ratio - 1) > 0.002) || st !== 0) {
+        return `${c.path}|${ratio.toFixed(4)}|${st}`;
+    }
+    return undefined;
+}
+
+// Drop audio no current clip references (deleted clips, old tempo/pitch variants); what is
+// still referenced is bounded by enforceEditAudioBudget. Peaks are tiny and kept for drawing.
+function pruneEditAudioCaches() {
+    const usedPaths = new Set<string>();
+    const usedStretch = new Set<string>();
+    for (const c of clips.value) {
+        usedPaths.add(c.path);
+        const key = stretchKeyFor(c);
+        if (key) usedStretch.add(key);
+    }
+    for (const key of Array.from(bufferCache.keys())) {
+        if (!usedPaths.has(key)) bufferCache.delete(key);
+    }
+    // Peaks are a few KB each: also keep them for clips that undo/redo can bring back
+    const peakPaths = new Set(usedPaths);
+    for (const snap of [...undoStack.value, ...redoStack.value]) {
+        for (const c of snap.clips || []) peakPaths.add(c.path);
+    }
+    for (const key of Array.from(peaksCache.keys())) {
+        if (!peakPaths.has(key)) peaksCache.delete(key);
+    }
+    for (const key of Array.from(stretchCache.keys())) {
+        if (!usedStretch.has(key)) stretchCache.delete(key);
     }
 }
 
-async function decodePath(path: string): Promise<AudioBuffer> {
+let pruneTimer: number | undefined;
+function schedulePruneEditAudioCaches() {
+    if (pruneTimer) window.clearTimeout(pruneTimer);
+    pruneTimer = window.setTimeout(() => {
+        pruneTimer = undefined;
+        pruneEditAudioCaches();
+    }, 1500);
+}
+
+// Bumped when the editor releases its audio; decodes started before that must not refill caches.
+let audioCacheEpoch = 0;
+
+const decodePromises = new Map<string, Promise<AudioBuffer>>();
+
+function decodePath(path: string): Promise<AudioBuffer> {
     const cached = bufferCache.get(path);
     if (cached) {
-        bufferCache.delete(path);
-        bufferCache.set(path, cached);
+        markBufferUsed(cached);
         if (!peaksCache.has(path)) {
             peaksCache.set(path, buildPeaks(cached));
         }
-        return cached;
+        return Promise.resolve(cached);
     }
-    const res = await fetch(`${httpUrl()}/audio?path=${encodeURIComponent(path)}`);
-    if (!res.ok) throw new Error(`HTTP ${res.status}`);
-    const arr = await res.arrayBuffer();
-    const buf = await decodeAudioDataSafe(arr, () => ensureEditCtx());
-    if (!peaksCache.has(path)) {
-        peaksCache.set(path, buildPeaks(buf));
-    }
-    cachePutBounded(bufferCache, path, buf, MAX_BUFFER_CACHE_BYTES);
-    return buf;
+    const pending = decodePromises.get(path);
+    if (pending) return pending;
+    const epoch = audioCacheEpoch;
+    let p: Promise<AudioBuffer> | undefined = undefined;
+    p = (async () => {
+        try {
+            const res = await fetch(`${httpUrl()}/audio?path=${encodeURIComponent(path)}`);
+            if (!res.ok) throw new Error(`HTTP ${res.status}`);
+            const arr = await res.arrayBuffer();
+            const buf = await decodeAudioDataSafe(arr, () => ensureEditCtx());
+            if (epoch !== audioCacheEpoch) return buf;
+            if (!peaksCache.has(path)) {
+                peaksCache.set(path, buildPeaks(buf));
+            }
+            bufferCache.set(path, buf);
+            markBufferUsed(buf);
+            enforceEditAudioBudget();
+            return buf;
+        } finally {
+            if (decodePromises.get(path) === p) decodePromises.delete(path);
+        }
+    })();
+    decodePromises.set(path, p);
+    return p;
 }
 
 function fmtBarBeat(sec: number) {
@@ -3110,10 +3304,14 @@ let playSessionSeq = 0;
 async function decodeStretchedPath(path: string, ratio: number, semitones = 0): Promise<AudioBuffer> {
     const key = `${path}|${ratio.toFixed(4)}|${semitones}`;
     const cached = stretchCache.get(key);
-    if (cached) return cached;
+    if (cached) {
+        markBufferUsed(cached);
+        return cached;
+    }
     const existing = stretchPromises.get(key);
     if (existing) return existing;
 
+    const epoch = audioCacheEpoch;
     const p = (async () => {
         const ctx = await ensureEditCtx();
         decodingCount.value += 1;
@@ -3122,7 +3320,11 @@ async function decodeStretchedPath(path: string, ratio: number, semitones = 0): 
             if (!res.ok) throw new Error(`HTTP ${res.status}`);
             const arr = await res.arrayBuffer();
             const buf = await ctx.decodeAudioData(arr);
-            cachePutBounded(stretchCache, key, buf, MAX_STRETCH_CACHE_BYTES);
+            if (epoch === audioCacheEpoch) {
+                stretchCache.set(key, buf);
+                markBufferUsed(buf);
+                enforceEditAudioBudget();
+            }
             return buf;
         } finally {
             decodingCount.value = Math.max(0, decodingCount.value - 1);
@@ -3131,6 +3333,124 @@ async function decodeStretchedPath(path: string, ratio: number, semitones = 0): 
     })();
     stretchPromises.set(key, p);
     return p;
+}
+
+function clipOverlaps(c: DawClip, t0: number, t1: number) {
+    const start = c.timelineStart;
+    return start + clipTimelineDuration(c) > t0 && start < t1;
+}
+
+/** Decode what a clip plays: its time-stretched copy when it needs one (raw only as fallback). */
+function ensureClipAudio(c: DawClip): Promise<unknown> {
+    const key = stretchKeyFor(c);
+    if (key) {
+        if (stretchCache.has(key)) return Promise.resolve();
+        return decodeStretchedPath(c.path, clipTempoRatio(c), c.pitchSemitones || 0)
+            .catch(() => decodePath(c.path))
+            .catch(() => undefined);
+    }
+    if (bufferCache.has(c.path)) return Promise.resolve();
+    return decodePath(c.path).catch(() => undefined);
+}
+
+const scheduledClipIds = new Set<string>();
+const requestedClipIds = new Set<string>();
+let lastScheduleCheck = 0;
+
+/** Schedule clips starting soon (decoding further ones ahead); `fromTl` is the earliest
+ *  timeline point a late clip may still start from. */
+function scheduleUpcomingClips(ctx: AudioContext, curTl: number, fromTl: number) {
+    for (const c of clips.value) {
+        if (scheduledClipIds.has(c.id)) continue;
+        const start = c.timelineStart;
+        if (start + clipTimelineDuration(c) <= curTl) continue;
+        if (start > curTl + PLAY_SCHEDULE_AHEAD_SEC) {
+            if (start <= curTl + PLAY_DECODE_AHEAD_SEC && !requestedClipIds.has(c.id)) {
+                requestedClipIds.add(c.id);
+                ensureClipAudio(c);
+            }
+            continue;
+        }
+        if (scheduleClip(ctx, c, fromTl)) {
+            scheduledClipIds.add(c.id);
+        } else if (!requestedClipIds.has(c.id)) {
+            requestedClipIds.add(c.id);
+            ensureClipAudio(c);
+        }
+    }
+}
+
+/** WebKit keeps stopped source nodes reachable until their AudioContext closes; dropping the
+ *  node's buffer lets an evicted AudioBuffer actually be freed. */
+function releaseSourceBuffer(s: AudioBufferSourceNode) {
+    try { s.buffer = null; } catch {}
+}
+
+/** Returns false when the clip's audio is not decoded yet. */
+function scheduleClip(ctx: AudioContext, c: DawClip, fromTl: number): boolean {
+    const mix = trackMixNodes.get(c.trackId);
+    if (!mix) return true;
+    const ratio = clipTempoRatio(c);
+    const key = stretchKeyFor(c);
+    const stretchedBuf = key ? stretchCache.get(key) : undefined;
+    const buf = stretchedBuf || bufferCache.get(c.path);
+    if (!buf) return false;
+    markBufferUsed(buf);
+    const usingStretched = !!stretchedBuf;
+
+    const clipLen = clipTimelineDuration(c);
+    const startTl = Math.max(c.timelineStart, fromTl);
+    if (c.timelineStart + clipLen <= startTl) return true;
+    const when = Math.max(ctx.currentTime, playStartCtxTime + (startTl - playStartTimelineSec));
+    const offsetInClip = Math.max(0, startTl - c.timelineStart);
+    const playDur = clipLen - offsetInClip;
+    if (playDur <= 0.01) return true;
+
+    const rawOffset = usingStretched
+        ? (c.trimStart / ratio) + offsetInClip
+        : c.trimStart + offsetInClip * ratio;
+    const bufferOffset = Math.max(0, Math.min(Math.max(0, buf.duration - 0.02), rawOffset));
+    const rawPlayLen = usingStretched ? playDur : playDur * ratio;
+    const playLen = Math.max(0.01, Math.min(buf.duration - bufferOffset, rawPlayLen));
+
+    const src = ctx.createBufferSource();
+    src.buffer = buf;
+    if (!usingStretched && Math.abs(ratio - 1) > 0.002) {
+        src.playbackRate.setValueAtTime(ratio, when);
+    }
+    const clipGain = ctx.createGain();
+    const baseGain = Math.pow(10, Number(c.gainDb) || 0 ? (Number(c.gainDb) / 20) : 0);
+    clipGain.gain.setValueAtTime(baseGain, when);
+
+    if (c.fadeIn > 0.01 && offsetInClip < c.fadeIn) {
+        const frac = offsetInClip / c.fadeIn;
+        clipGain.gain.setValueAtTime(baseGain * frac, when);
+        clipGain.gain.linearRampToValueAtTime(baseGain, when + (c.fadeIn - offsetInClip));
+    }
+    if (c.fadeOut > 0.01) {
+        const fadeOutStartInClip = clipLen - c.fadeOut;
+        if (offsetInClip >= fadeOutStartInClip) {
+            const frac = Math.max(0, (clipLen - offsetInClip) / c.fadeOut);
+            clipGain.gain.setValueAtTime(baseGain * frac, when);
+            clipGain.gain.linearRampToValueAtTime(0, when + playDur);
+        } else {
+            const delay = fadeOutStartInClip - offsetInClip;
+            clipGain.gain.setValueAtTime(baseGain, when + delay);
+            clipGain.gain.linearRampToValueAtTime(0, when + playDur);
+        }
+    }
+
+    src.connect(clipGain);
+    connectClipWithFx(ctx, buf, c, clipGain, mix.gain);
+    // Finished sources stop pinning their buffer, so the budget can evict it
+    src.onended = () => {
+        const i = activeSources.indexOf(src);
+        if (i >= 0) activeSources.splice(i, 1);
+        releaseSourceBuffer(src);
+    };
+    src.start(when, bufferOffset, playLen);
+    activeSources.push(src);
+    return true;
 }
 
 async function startPlayback(forceRecreate = false, stallRetries = 2) {
@@ -3151,23 +3471,19 @@ async function startPlayback(forceRecreate = false, stallRetries = 2) {
         playheadSec.value = 0;
     }
 
-    // Ensure all clip buffers (and any pitch-preserved stretched buffers) are ready
-    const prepTasks: Promise<any>[] = [];
-    for (const c of clips.value) {
-        if (!bufferCache.has(c.path)) {
-            prepTasks.push(decodePath(c.path).catch(() => undefined));
-        }
-        const ratio = clipTempoRatio(c);
-        const st = c.pitchSemitones || 0;
-        if ((c.preservePitch && Math.abs(ratio - 1) > 0.002) || st !== 0) {
-            const key = `${c.path}|${ratio.toFixed(4)}|${st}`;
-            if (!stretchCache.has(key)) {
-                prepTasks.push(decodeStretchedPath(c.path, ratio, st).catch(() => undefined));
-            }
-        }
-    }
+    // Only clips audible in the first seconds must be decoded before starting; the rest is
+    // decoded and scheduled while playing, so memory stays within the budget.
+    const startTl = playheadSec.value;
+    const prepTasks = clips.value
+        .filter(c => clipOverlaps(c, startTl, startTl + PLAY_PREP_AHEAD_SEC))
+        .map(c => ensureClipAudio(c));
     if (prepTasks.length > 0) {
-        await Promise.all(prepTasks);
+        decodingCount.value += 1;
+        try {
+            await Promise.all(prepTasks);
+        } finally {
+            decodingCount.value = Math.max(0, decodingCount.value - 1);
+        }
         if (mySeq !== playSessionSeq) return;
     }
 
@@ -3176,8 +3492,11 @@ async function startPlayback(forceRecreate = false, stallRetries = 2) {
 
     const now = ctx.currentTime;
     playStartCtxTime = now;
-    playStartTimelineSec = playheadSec.value;
+    playStartTimelineSec = startTl;
     playing.value = true;
+    scheduledClipIds.clear();
+    requestedClipIds.clear();
+    lastScheduleCheck = now;
 
     for (const tr of tracks.value) {
         const trGain = ctx.createGain();
@@ -3189,67 +3508,8 @@ async function startPlayback(forceRecreate = false, stallRetries = 2) {
         trGain.connect(trPan);
         trPan.connect(ctx.destination);
         trackMixNodes.set(tr.id, { gain: trGain, pan: trPan });
-
-        const trClips = clips.value.filter(c => c.trackId === tr.id);
-        for (const c of trClips) {
-            const rawBuf = bufferCache.get(c.path);
-            if (!rawBuf) continue;
-            const ratio = clipTempoRatio(c);
-            const clipLen = clipTimelineDuration(c);
-            const clipEnd = c.timelineStart + clipLen;
-            if (clipEnd <= playStartTimelineSec) continue;
-
-            const when = now + Math.max(0, c.timelineStart - playStartTimelineSec);
-            const offsetInClip = Math.max(0, playStartTimelineSec - c.timelineStart);
-            const playDur = clipLen - offsetInClip;
-            if (playDur <= 0.01) continue;
-
-            const st = c.pitchSemitones || 0;
-            const wantsStretch = (c.preservePitch && Math.abs(ratio - 1) > 0.002) || st !== 0;
-            const stretchedKey = `${c.path}|${ratio.toFixed(4)}|${st}`;
-            const stretchedBuf = wantsStretch ? stretchCache.get(stretchedKey) : undefined;
-            const buf = stretchedBuf || rawBuf;
-            const usingStretched = !!stretchedBuf;
-            const rawOffset = usingStretched
-                ? (c.trimStart / ratio) + offsetInClip
-                : c.trimStart + offsetInClip * ratio;
-            const bufferOffset = Math.max(0, Math.min(Math.max(0, buf.duration - 0.02), rawOffset));
-            const rawPlayLen = usingStretched ? playDur : playDur * ratio;
-            const playLen = Math.max(0.01, Math.min(buf.duration - bufferOffset, rawPlayLen));
-
-            const src = ctx.createBufferSource();
-            src.buffer = buf;
-            if (!usingStretched && Math.abs(ratio - 1) > 0.002) {
-                src.playbackRate.setValueAtTime(ratio, when);
-            }
-            const clipGain = ctx.createGain();
-            const baseGain = Math.pow(10, Number(c.gainDb) || 0 ? (Number(c.gainDb) / 20) : 0);
-            clipGain.gain.setValueAtTime(baseGain, when);
-
-            if (c.fadeIn > 0.01 && offsetInClip < c.fadeIn) {
-                const frac = offsetInClip / c.fadeIn;
-                clipGain.gain.setValueAtTime(baseGain * frac, when);
-                clipGain.gain.linearRampToValueAtTime(baseGain, when + (c.fadeIn - offsetInClip));
-            }
-            if (c.fadeOut > 0.01) {
-                const fadeOutStartInClip = clipLen - c.fadeOut;
-                if (offsetInClip >= fadeOutStartInClip) {
-                    const frac = Math.max(0, (clipLen - offsetInClip) / c.fadeOut);
-                    clipGain.gain.setValueAtTime(baseGain * frac, when);
-                    clipGain.gain.linearRampToValueAtTime(0, when + playDur);
-                } else {
-                    const delay = fadeOutStartInClip - offsetInClip;
-                    clipGain.gain.setValueAtTime(baseGain, when + delay);
-                    clipGain.gain.linearRampToValueAtTime(0, when + playDur);
-                }
-            }
-
-            src.connect(clipGain);
-            connectClipWithFx(ctx, buf, c, clipGain, trGain);
-            src.start(when, bufferOffset, playLen);
-            activeSources.push(src);
-        }
     }
+    scheduleUpcomingClips(ctx, startTl, startTl);
 
     markAudioStart();
     tick();
@@ -3331,6 +3591,7 @@ function stopSourcesOnly() {
     for (const s of activeSources) {
         try { s.stop(); } catch {}
         s.disconnect();
+        releaseSourceBuffer(s);
     }
     activeSources = [];
     for (const n of metroNodes) {
@@ -3343,6 +3604,11 @@ function stopSourcesOnly() {
     }
     fxNodes = [];
     lastMetronomeBeat = -1;
+    if (staticLayer) {
+        staticLayer.width = 0;
+        staticLayer.height = 0;
+        staticLayer = null;
+    }
     for (const nodes of trackMixNodes.values()) {
         nodes.gain.disconnect();
         nodes.pan.disconnect();
@@ -3373,9 +3639,13 @@ function tick() {
             }
         }
     }
+    if (audioCtx.currentTime - lastScheduleCheck >= 0.25) {
+        lastScheduleCheck = audioCtx.currentTime;
+        scheduleUpcomingClips(audioCtx, cur, cur + 0.12);
+    }
     scheduleMetronome(cur);
     playheadSec.value = cur;
-    draw();
+    renderPlaybackFrame();
     rafId = requestAnimationFrame(tick);
 }
 
@@ -3924,7 +4194,72 @@ function onCanvasMouseUp() {
     dragOrigClips = [];
 }
 
+// draw() is called from many handlers (often several times per input event), so it only
+// schedules one render per animation frame. During playback, tick() reuses a cached copy
+// of everything except the playhead instead of repainting all lanes and waveforms.
+let drawRaf: number | undefined;
+let staticDirty = true;
+let staticLayer: HTMLCanvasElement | null = null;
+let playFrameCount = 0;
+const PLAY_FULL_REDRAW_EVERY = 15;
+
 function draw() {
+    staticDirty = true;
+    if (drawRaf !== undefined) return;
+    drawRaf = requestAnimationFrame(() => {
+        drawRaf = undefined;
+        renderCanvas();
+    });
+}
+
+function cancelScheduledDraw() {
+    if (drawRaf !== undefined) {
+        cancelAnimationFrame(drawRaf);
+        drawRaf = undefined;
+    }
+}
+
+/// Render for one playback frame: full repaint only when something else changed
+function renderPlaybackFrame() {
+    const canvas = canvasRef.value;
+    const wrap = canvasWrap.value;
+    playFrameCount++;
+    if (!canvas || !wrap || staticDirty || !staticLayer
+        || staticLayer.width !== canvas.width || staticLayer.height !== canvas.height
+        || playFrameCount % PLAY_FULL_REDRAW_EVERY === 0) {
+        cancelScheduledDraw();
+        renderCanvas();
+        return;
+    }
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+    const dpr = window.devicePixelRatio || 1;
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.drawImage(staticLayer, 0, 0);
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    drawPlayhead(ctx, canvas.width / dpr, canvas.height / dpr);
+}
+
+function drawPlayhead(ctx: CanvasRenderingContext2D, w: number, h: number) {
+    const px = xFromSec(playheadSec.value, w);
+    ctx.strokeStyle = '#ffffff';
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.moveTo(px, 0);
+    ctx.lineTo(px, h);
+    ctx.stroke();
+    ctx.fillStyle = '#ffffff';
+    ctx.beginPath();
+    ctx.moveTo(px - 5, 0);
+    ctx.lineTo(px + 5, 0);
+    ctx.lineTo(px, 8);
+    ctx.closePath();
+    ctx.fill();
+    ctx.lineWidth = 1;
+}
+
+function renderCanvas() {
+    staticDirty = false;
     const canvas = canvasRef.value;
     const wrap = canvasWrap.value;
     if (!canvas || !wrap) return;
@@ -4123,6 +4458,9 @@ function draw() {
         // Waveform inside clip (uses lightweight peaksCache so graphics never disappear on AudioBuffer eviction)
         const pk = peaksCache.get(c.path);
         const buf = pk ? undefined : bufferCache.get(c.path);
+        if (!pk && !buf && !peakPromises.has(c.path) && !peakFailures.has(c.path)) {
+            loadPeaks(c.path).then(() => draw());
+        }
         if ((pk || buf) && cw > 2) {
             const gainScale = Math.min(2.2, Math.pow(10, (c.gainDb + tr.volumeDb) / 20));
             const midY = cy + headH + waveH / 2;
@@ -4132,26 +4470,68 @@ function draw() {
             const srcLen = Math.max(0.05, c.trimEnd - c.trimStart);
 
             if (pk && pk.duration > 0) {
-                const { peaks, bins, duration } = pk;
-                for (let px = drawStart; px < drawEnd; px++) {
-                    const frac0 = (px - cx) / Math.max(1, cw);
-                    const frac1 = (px + 1 - cx) / Math.max(1, cw);
-                    const t0 = c.trimStart + frac0 * srcLen;
-                    const t1 = c.trimStart + frac1 * srcLen;
-                    const b0 = Math.max(0, Math.min(bins - 1, Math.floor((t0 / duration) * bins)));
-                    const b1 = Math.max(b0 + 1, Math.min(bins, Math.ceil((t1 / duration) * bins)));
-                    let min = 1;
-                    let max = -1;
-                    for (let b = b0; b < b1; b++) {
-                        const lo = peaks[b * 2];
-                        const hi = peaks[b * 2 + 1];
-                        if (lo < min) min = lo;
-                        if (hi > max) max = hi;
+                const { peaks, bins, duration, rms } = pk;
+                const amp = waveH * 0.44;
+                // One column per device pixel: sharp on Retina instead of 2px-wide steps
+                const dpr = Math.max(1, Math.min(3, Math.round(window.devicePixelRatio || 1)));
+                const colW = 1 / dpr;
+                const n = Math.max(0, Math.ceil((drawEnd - drawStart) * dpr));
+                const mins = new Float32Array(n);
+                const maxs = new Float32Array(n);
+                const rmss = rms ? new Float32Array(n) : undefined;
+                const cwSafe = Math.max(1, cw);
+                for (let k = 0; k < n; k++) {
+                    const x0 = drawStart + k * colW;
+                    const bf0 = ((c.trimStart + ((x0 - cx) / cwSafe) * srcLen) / duration) * bins;
+                    const bf1 = ((c.trimStart + ((x0 + colW - cx) / cwSafe) * srcLen) / duration) * bins;
+                    let min: number;
+                    let max: number;
+                    let r = 0;
+                    if (bf1 - bf0 < 1) {
+                        // Zoomed in past the peak resolution: interpolate instead of drawing steps
+                        const pos = Math.max(0, Math.min(bins - 1, (bf0 + bf1) / 2 - 0.5));
+                        const i0 = Math.floor(pos);
+                        const i1 = Math.min(bins - 1, i0 + 1);
+                        const f = pos - i0;
+                        min = peaks[i0 * 2] + (peaks[i1 * 2] - peaks[i0 * 2]) * f;
+                        max = peaks[i0 * 2 + 1] + (peaks[i1 * 2 + 1] - peaks[i0 * 2 + 1]) * f;
+                        if (rms) r = rms[i0] + (rms[i1] - rms[i0]) * f;
+                    } else {
+                        const b0 = Math.max(0, Math.min(bins - 1, Math.floor(bf0)));
+                        const b1 = Math.max(b0 + 1, Math.min(bins, Math.ceil(bf1)));
+                        min = 1;
+                        max = -1;
+                        let sq = 0;
+                        for (let b = b0; b < b1; b++) {
+                            const lo = peaks[b * 2];
+                            const hi = peaks[b * 2 + 1];
+                            if (lo < min) min = lo;
+                            if (hi > max) max = hi;
+                            if (rms) sq += rms[b] * rms[b];
+                        }
+                        if (min > max) { min = 0; max = 0; }
+                        if (rms) r = Math.sqrt(sq / (b1 - b0));
                     }
-                    if (min > max) { min = 0; max = 0; }
-                    const yt = midY - Math.min(1, max * gainScale) * (waveH * 0.44);
-                    const yb = midY - Math.max(-1, min * gainScale) * (waveH * 0.44);
-                    ctx.fillRect(px, yt, 1, Math.max(1, yb - yt));
+                    mins[k] = min;
+                    maxs[k] = max;
+                    if (rmss) rmss[k] = r;
+                }
+                // Peaks as a darker opaque envelope (the grid must not show through the
+                // waveform), RMS in the full clip color as the body, like a DAW waveform
+                const baseColor = tr.muted ? '#777777' : clipColor;
+                ctx.fillStyle = rmss ? shadeColor(baseColor, 0.45) : baseColor;
+                for (let k = 0; k < n; k++) {
+                    const yt = midY - Math.min(1, maxs[k] * gainScale) * amp;
+                    const yb = midY - Math.max(-1, mins[k] * gainScale) * amp;
+                    ctx.fillRect(drawStart + k * colW, yt, colW, Math.max(colW, yb - yt));
+                }
+                if (rmss) {
+                    ctx.fillStyle = baseColor;
+                    for (let k = 0; k < n; k++) {
+                        const h = Math.min(1, rmss[k] * gainScale * 1.15) * amp;
+                        if (h < 0.25) continue;
+                        ctx.fillRect(drawStart + k * colW, midY - h, colW, h * 2);
+                    }
                 }
             } else if (buf) {
                 const data = buf.getChannelData(0);
@@ -4321,22 +4701,22 @@ function draw() {
     ctx.closePath();
     ctx.fill();
 
-    // Playhead
-    const px = xFromSec(playheadSec.value, w);
-    ctx.strokeStyle = '#ffffff';
-    ctx.lineWidth = 1.5;
-    ctx.beginPath();
-    ctx.moveTo(px, 0);
-    ctx.lineTo(px, h);
-    ctx.stroke();
-    ctx.fillStyle = '#ffffff';
-    ctx.beginPath();
-    ctx.moveTo(px - 5, 0);
-    ctx.lineTo(px + 5, 0);
-    ctx.lineTo(px, 8);
-    ctx.closePath();
-    ctx.fill();
-    ctx.lineWidth = 1;
+    // Keep a copy of everything but the playhead for cheap playback frames
+    if (playing.value) {
+        if (!staticLayer) staticLayer = document.createElement('canvas');
+        if (staticLayer.width !== canvas.width || staticLayer.height !== canvas.height) {
+            staticLayer.width = canvas.width;
+            staticLayer.height = canvas.height;
+        }
+        const sctx = staticLayer.getContext('2d');
+        if (sctx) {
+            sctx.setTransform(1, 0, 0, 1, 0, 0);
+            sctx.clearRect(0, 0, staticLayer.width, staticLayer.height);
+            sctx.drawImage(canvas, 0, 0);
+        }
+    }
+
+    drawPlayhead(ctx, w, h);
 }
 
 function exportMixdown() {
@@ -4400,15 +4780,18 @@ function stepGrid(delta: number) {
 }
 
 function onEditKeyUp(e: KeyboardEvent) {
-    altKeyDown = e.altKey;
+    altKeyDown = e.altKey && e.key !== 'Alt';
+    metaKeyDown = e.metaKey && e.key !== 'Meta';
 }
 
 function onEditWindowBlur() {
     altKeyDown = false;
+    metaKeyDown = false;
 }
 
 function onKeyDown(e: KeyboardEvent) {
     altKeyDown = e.altKey || e.key === 'Alt';
+    metaKeyDown = e.metaKey || e.key === 'Meta';
     if (e.target && ['INPUT', 'TEXTAREA'].includes((e.target as HTMLElement).tagName)) return;
     const mod = e.metaKey || e.ctrlKey;
     if (e.code === 'Space') {
@@ -4598,18 +4981,42 @@ function moveProjectToFolder(projectId: string, folderId: string) {
 }
 
 function clearEditAudioCaches() {
+    audioCacheEpoch += 1;
     bufferCache.clear();
     stretchCache.clear();
     stretchPromises.clear();
+    decodePromises.clear();
+    peakPromises.clear();
+    peakFailures.clear();
     peaksCache.clear();
+}
+
+/** Free everything a loaded project holds (decoded audio, stretch copies, peaks, history,
+ *  audio graph and context) so going back to the project list returns the memory. */
+function releaseEditorResources() {
+    stopPlayback();
+    clearEditAudioCaches();
+    requestWebviewGc(500);
+    if (pruneTimer) {
+        window.clearTimeout(pruneTimer);
+        pruneTimer = undefined;
+    }
+    undoStack.value = [];
+    redoStack.value = [];
+    reverbIr = undefined;
+    trackMixNodes.clear();
+    if (audioCtx) {
+        const old = audioCtx;
+        audioCtx = undefined;
+        old.close().catch(() => {});
+    }
 }
 
 function closeProjectToHub() {
     if (currentProjectId.value) {
         saveCurrentProject();
     }
-    stopPlayback();
-    clearEditAudioCaches();
+    releaseEditorResources();
     $1t.editProjectId.value = undefined;
     currentProjectId.value = undefined;
     currentProjectName.value = '';
@@ -4743,6 +5150,7 @@ async function applyLoadedProject(proj: any) {
     if (currentProjectId.value && currentProjectId.value !== proj.id) {
         saveEditViewState();
     }
+    const switchingProject = !!currentProjectId.value && currentProjectId.value !== proj.id;
     stopPlayback();
     suppressAutoSave = true;
     $1t.editProjectId.value = proj.id;
@@ -4767,7 +5175,6 @@ async function applyLoadedProject(proj: any) {
         })
         : [];
 
-    const switchingProject = currentProjectId.value && currentProjectId.value !== proj.id;
     if (switchingProject) {
         clearEditAudioCaches();
     }
@@ -4803,11 +5210,27 @@ async function applyLoadedProject(proj: any) {
 
     const uniquePaths = Array.from(new Set(clips.value.map(c => c.path)));
     if (uniquePaths.length > 0) {
+        // Only waveform peaks are loaded up front; PCM is decoded on demand (see
+        // enforceEditAudioBudget), starting with what plays right at the playhead.
         decodingCount.value += uniquePaths.length;
-        await Promise.all(uniquePaths.map(async (p) => {
-            try { await decodePath(p); } catch {}
-            decodingCount.value = Math.max(0, decodingCount.value - 1);
-        }));
+        const queue = uniquePaths.slice();
+        const openedId = proj.id;
+        const worker = async () => {
+            while (queue.length > 0) {
+                const p = queue.shift()!;
+                try {
+                    if (currentProjectId.value === openedId) await loadPeaks(p);
+                } catch {}
+                decodingCount.value = Math.max(0, decodingCount.value - 1);
+            }
+        };
+        await Promise.all(Array.from({ length: Math.min(PEAK_CONCURRENCY, queue.length) }, worker));
+        if (currentProjectId.value === openedId) {
+            const ph = playheadSec.value;
+            for (const c of clips.value) {
+                if (clipOverlaps(c, ph, ph + PLAY_PREP_AHEAD_SEC)) ensureClipAudio(c);
+            }
+        }
     }
     suppressAutoSave = false;
     if (saved && typeof saved.viewStart === 'number' && typeof saved.viewEnd === 'number' && saved.viewEnd > saved.viewStart) {
@@ -4837,6 +5260,10 @@ async function applyLoadedProject(proj: any) {
 watch([tracks, clips, bpm, gridDiv, snapToGrid, loop], () => {
     scheduleAutoSave();
 }, { deep: true });
+
+watch(() => clips.value.map(c => stretchKeyFor(c) ?? c.path).join('\n'), () => {
+    schedulePruneEditAudioCaches();
+});
 
 watch([bpm, gridDiv], () => {
     if (Number(bpm.value) > 0) draw();
@@ -4946,6 +5373,13 @@ onMounted(() => {
 
 onUnmounted(() => {
     unregisterEditAudioReset();
+    // The global socket handler would otherwise keep this whole component scope alive
+    $1t.onEditEvent = () => {};
+    cancelScheduledDraw();
+    if (pruneTimer) {
+        window.clearTimeout(pruneTimer);
+        pruneTimer = undefined;
+    }
     if (tapPulseTimer) {
         window.clearTimeout(tapPulseTimer);
         tapPulseTimer = undefined;
@@ -4987,6 +5421,13 @@ onUnmounted(() => {
     background: #121316;
     user-select: none;
 }
+.edit-project-title {
+    min-height: 32px;
+    flex-shrink: 0;
+    background: #141518;
+    font-size: var(--fs-lg);
+    border-bottom: 1px solid rgba(255, 255, 255, 0.05);
+}
 .edit-toolbar {
     background: #141518;
     border-bottom: 1px solid rgba(255, 255, 255, 0.08);
@@ -4994,8 +5435,8 @@ onUnmounted(() => {
 .edit-lcd {
     background: #0e0f12;
     border: 1px solid rgba(255, 255, 255, 0.1);
-    border-radius: 4px;
-    font-size: 13px;
+    border-radius: var(--radius-sm);
+    font-size: var(--fs-sm);
     font-variant-numeric: tabular-nums;
     width: 228px;
     min-width: 228px;
@@ -5044,7 +5485,7 @@ onUnmounted(() => {
 .edit-hscroll-track {
     height: 10px;
     background: #10101044;
-    border-radius: 5px;
+    border-radius: var(--radius-sm);
     cursor: pointer;
 }
 .edit-hscroll-thumb {
@@ -5052,7 +5493,7 @@ onUnmounted(() => {
     top: 1px;
     height: 8px;
     background: #363636;
-    border-radius: 4px;
+    border-radius: var(--radius-sm);
     transition: background 0.12s;
 }
 .edit-hscroll-thumb:hover {
@@ -5066,7 +5507,7 @@ onUnmounted(() => {
 .edit-vscroll-track {
     width: 8px;
     background: #10101044;
-    border-radius: 4px;
+    border-radius: var(--radius-sm);
     cursor: pointer;
 }
 .edit-vscroll-thumb {
@@ -5074,7 +5515,7 @@ onUnmounted(() => {
     left: 1px;
     width: 6px;
     background: #363636;
-    border-radius: 3px;
+    border-radius: var(--radius-sm);
     cursor: pointer;
 }
 .edit-vscroll-thumb:hover {
@@ -5112,10 +5553,10 @@ onUnmounted(() => {
     height: 22px;
     padding: 0 5px;
     border: 1px solid transparent;
-    border-radius: 4px;
+    border-radius: var(--radius-sm);
     background: transparent;
     color: #8f95a3;
-    font-size: 11px;
+    font-size: var(--fs-xs);
     font-weight: 600;
     cursor: pointer;
     min-width: 0;
@@ -5158,7 +5599,7 @@ onUnmounted(() => {
 .edit-track-color {
     width: 4px;
     height: 16px;
-    border-radius: 2px;
+    border-radius: var(--radius-sm);
     flex-shrink: 0;
 }
 .edit-track-name {
@@ -5180,7 +5621,7 @@ onUnmounted(() => {
 .edit-side-filter :deep(.q-field__control) {
     min-height: 28px;
     height: 28px;
-    font-size: 12px;
+    font-size: var(--fs-sm);
 }
 .edit-side-pl-tree {
     max-height: 38%;
@@ -5188,7 +5629,7 @@ onUnmounted(() => {
 }
 .edit-side-item {
     height: 30px;
-    border-radius: 4px;
+    border-radius: var(--radius-sm);
     overflow: hidden;
 }
 .edit-side-item:hover {
@@ -5240,7 +5681,7 @@ onUnmounted(() => {
 .edit-color-swatch {
     width: 20px;
     height: 20px;
-    border-radius: 4px;
+    border-radius: var(--radius-sm);
 }
 .edit-canvas {
     width: 100%;
@@ -5268,13 +5709,15 @@ onUnmounted(() => {
 .edit-hub-grid {
     display: grid;
     grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
-    gap: 12px;
+    gap: var(--space-4);
 }
 .edit-hub-card {
     background: rgba(255, 255, 255, 0.04);
     border: 1px solid rgba(255, 255, 255, 0.08);
-    border-radius: 8px;
-    padding: 12px 14px;
+    border-radius: var(--radius-md);
+    padding: var(--space-4) var(--space-5);
+    min-width: 0;
+    overflow: hidden;
     cursor: pointer;
     transition: background 0.12s ease, border-color 0.12s ease;
 }
@@ -5285,7 +5728,7 @@ onUnmounted(() => {
 .edit-hub-list-row {
     background: rgba(255, 255, 255, 0.03);
     border: 1px solid rgba(255, 255, 255, 0.06);
-    border-radius: 6px;
+    border-radius: var(--radius-md);
     padding: 8px 12px;
     cursor: pointer;
     transition: background 0.12s ease, border-color 0.12s ease;
@@ -5297,21 +5740,21 @@ onUnmounted(() => {
 .dj-pill-group {
     background: rgba(255, 255, 255, 0.04);
     border: 1px solid rgba(255, 255, 255, 0.08);
-    border-radius: 5px;
+    border-radius: var(--radius-sm);
     padding: 1px 4px;
 }
 .edit-clip-row {
     background: #141518;
     border-top: 1px solid rgba(255, 255, 255, 0.08);
     padding: 6px 14px;
-    gap: 8px;
+    gap: var(--space-3);
     overflow-x: auto;
 }
 .edit-fx-rack {
     background: #121316;
     border-top: 1px solid rgba(255, 255, 255, 0.06);
     padding: 6px 14px;
-    gap: 8px;
+    gap: var(--space-3);
     overflow-x: auto;
 }
 .edit-fx-knob {
@@ -5323,11 +5766,11 @@ onUnmounted(() => {
 .edit-panel {
     background: #1c1c1c;
     border: 1px solid #333;
-    border-radius: 4px;
+    border-radius: var(--radius-sm);
     padding: 4px 10px;
 }
 .edit-panel-label {
-    font-size: 10px;
+    font-size: var(--fs-2xs);
     font-weight: 700;
     color: #ff9d00;
     letter-spacing: 0.06em;

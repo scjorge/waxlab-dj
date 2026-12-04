@@ -206,10 +206,10 @@
                 <q-spinner-dots size='14px' color='primary' class='q-mr-xs' />
                 <span v-if='libState.scanning' class='ellipsis text-grey-2'>
                     <strong class='text-primary'>{{ t('nav.library') }}:</strong>
-                    {{ libState.scanProgress.stage === 'scanning' ? 'Etapa 1/2 · ' : `Etapa 2/2 (${libState.scanProgress.folderIndex}/${libState.scanProgress.totalFolders}) · ` }}
+                    {{ libState.scanProgress.stage === 'scanning' ? t('scan.step1') + ' · ' : t('scan.step2', { i: libState.scanProgress.folderIndex, n: libState.scanProgress.totalFolders }) + ' · ' }}
                     {{ (libState.scanProgress.currentSubdir || libState.scanProgress.folder).split(/[\\/]/).filter(Boolean).pop() }}
                     <span class='monospace text-primary q-ml-xs'>
-                        <template v-if='libState.scanProgress.stage === "scanning"'>({{ libState.scanProgress.dirsScanned }} pastas · {{ libState.scanProgress.total }})</template>
+                        <template v-if='libState.scanProgress.stage === "scanning"'>({{ t('scan.foldersTracks', { dirs: libState.scanProgress.dirsScanned, total: libState.scanProgress.total }) }})</template>
                         <template v-else-if='libState.scanProgress.total > 0'>({{ libState.scanProgress.loaded }}/{{ libState.scanProgress.total }})</template>
                     </span>
                 </span>
@@ -317,13 +317,13 @@
                                 <q-icon name='mdi-harddisk' size='16px' color='primary' class='q-mr-xs' />
                                 <span class='text-caption text-grey-2 text-weight-bold ellipsis'>{{ drv.name }}</span>
                             </div>
-                            <q-badge v-if='drv.fsType' dense :color='drv.readOnly ? "amber-9" : "grey-8"' :text-color='drv.readOnly ? "white" : "grey-2"' style='font-size: 10px;'>
+                            <q-badge v-if='drv.fsType' dense :color='drv.readOnly ? "amber-9" : "grey-8"' :text-color='drv.readOnly ? "white" : "grey-2"' style='font-size: var(--fs-2xs);'>
                                 {{ drv.fsType }}{{ drv.readOnly ? ' · RO' : '' }}
                             </q-badge>
                         </div>
                         <div v-if='drv.totalBytes' class='q-mt-xs'>
                             <q-linear-progress :value='(drv.totalBytes - (drv.freeBytes || 0)) / drv.totalBytes' :color='drv.readOnly ? "amber-5" : "primary"' track-color='grey-9' size='5px' rounded />
-                            <div class='text-grey-3 monospace q-mt-xs' style='font-size: 11.5px;'>
+                            <div class='text-grey-3 monospace q-mt-xs' style='font-size: var(--fs-sm);'>
                                 <span class='text-weight-bold text-white'>{{ formatBytes(drv.freeBytes) }}</span> {{ t('exp.freeOf') }} {{ formatBytes(drv.totalBytes) }}
                             </div>
                         </div>
@@ -387,7 +387,7 @@
                         {{ item.filename }}
                     </span>
                     <q-icon v-if='item.readonly && !item.dir' name='mdi-lock-outline' size='12px' color='amber-5' class='q-mr-xs'>
-                        <q-tooltip>Read-only</q-tooltip>
+                        <q-tooltip>{{ t('exp.readOnly') }}</q-tooltip>
                     </q-icon>
                     <q-btn
                         v-if='item.dir'
@@ -828,23 +828,28 @@ const breadcrumbs = computed(() => {
     return out;
 });
 
+// One collator for all comparisons: per-comparison toLowerCase()+localeCompare() allocates
+// two strings each time and was the main cost of sorting folders with tens of thousands of files.
+const nameCollator = new Intl.Collator(undefined, { sensitivity: 'base', numeric: true });
+
 const sortedEntries = computed(() => {
     const tab = activeTab.value;
     const q = tab.filter.trim().toLowerCase();
     let list = explorerState.value.audioOnly
         ? tab.entries.filter(e => e.dir || e.isAudio)
-        : [...tab.entries];
+        : tab.entries.slice();
     if (q) {
         list = list.filter(e => e.filename.toLowerCase().includes(q));
     }
 
     const dirMult = tab.sortDesc ? -1 : 1;
+    const by = tab.sortBy;
     list.sort((a, b) => {
         if (a.dir !== b.dir) return a.dir ? -1 : 1;
-        if (tab.sortBy === 'size') return (a.size - b.size) * dirMult;
-        if (tab.sortBy === 'date') return (a.mtimeSec - b.mtimeSec) * dirMult;
-        if (tab.sortBy === 'ext') return a.ext.localeCompare(b.ext) * dirMult;
-        return a.filename.toLowerCase().localeCompare(b.filename.toLowerCase()) * dirMult;
+        if (by === 'size') return (a.size - b.size) * dirMult;
+        if (by === 'date') return (a.mtimeSec - b.mtimeSec) * dirMult;
+        if (by === 'ext') return nameCollator.compare(a.ext, b.ext) * dirMult;
+        return nameCollator.compare(a.filename, b.filename) * dirMult;
     });
     return list;
 });
@@ -947,8 +952,10 @@ function toggleHidden() {
     if (explorerState.value.dualPane) $1t.explorer.refreshTab('right');
 }
 
+// Set lookup: with "select all" on a big folder, includes() made every visible row O(n)
+const selectedSet = computed(() => new Set(activeTab.value.selected));
 function isSelected(path: string): boolean {
-    return activeTab.value.selected.includes(path);
+    return selectedSet.value.has(path);
 }
 
 function isCut(path: string): boolean {
@@ -1301,7 +1308,7 @@ function onRowMouseDown(item: ExplorerEntry, e: MouseEvent) {
 .exp-pane {
     background: #141518;
     border: 1px solid rgba(255, 255, 255, 0.06);
-    border-radius: 6px;
+    border-radius: var(--radius-md);
     overflow: hidden;
     outline: none;
 }
@@ -1316,7 +1323,7 @@ function onRowMouseDown(item: ExplorerEntry, e: MouseEvent) {
     overflow: hidden;
 }
 .exp-tabs-scroll {
-    gap: 4px;
+    gap: var(--space-2);
     overflow-x: auto;
     overflow-y: hidden !important;
     scrollbar-width: none;
@@ -1381,7 +1388,7 @@ function onRowMouseDown(item: ExplorerEntry, e: MouseEvent) {
 }
 .exp-breadcrumbs {
     background: rgba(255, 255, 255, 0.04);
-    border-radius: 4px;
+    border-radius: var(--radius-sm);
     height: 28px;
     min-width: 0;
 }
@@ -1477,13 +1484,13 @@ function onRowMouseDown(item: ExplorerEntry, e: MouseEvent) {
     pointer-events: none;
     background: var(--q-primary);
     color: #0b0c0e;
-    border-radius: 6px;
+    border-radius: var(--radius-md);
     box-shadow: 0 6px 18px rgba(0, 0, 0, 0.45);
 }
 .exp-home-drives-grid {
     display: grid;
     grid-template-columns: repeat(auto-fill, minmax(210px, 260px));
-    gap: 8px;
+    gap: var(--space-3);
 }
 .exp-home-item {
     max-width: 280px;

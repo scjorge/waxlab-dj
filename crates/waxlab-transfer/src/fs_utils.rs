@@ -1,3 +1,4 @@
+use std::collections::HashSet;
 use std::fs::{self, File, OpenOptions};
 use std::path::{Path, PathBuf};
 #[cfg(any(target_os = "macos", target_os = "linux"))]
@@ -127,6 +128,42 @@ pub fn apply_mtime(file: &File, mtime_sec: i64) {
         let ts = UNIX_EPOCH + std::time::Duration::from_secs(mtime_sec as u64);
         let _ = file.set_modified(ts);
     }
+}
+
+/// Push a written file's data from the OS cache to the device before it is renamed into place.
+/// On macOS std's `sync_data()` issues `F_FULLFSYNC` (a full drive-cache flush per file, which is
+/// very slow for thousands of small files), so plain `fsync` is used there and the drive cache is
+/// flushed once per batch by [`durability_barrier`].
+pub fn light_sync(file: &File) -> std::io::Result<()> {
+    #[cfg(target_os = "macos")]
+    {
+        use std::os::fd::AsRawFd;
+        if unsafe { libc::fsync(file.as_raw_fd()) } != 0 {
+            return Err(std::io::Error::last_os_error());
+        }
+        Ok(())
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        file.sync_data()
+    }
+}
+
+/// Make every file renamed into `dirs` survive a power loss: fsync each directory so the renames
+/// are on disk, which on macOS (`F_FULLFSYNC`) also flushes the drive's write cache holding the
+/// file data pushed by [`light_sync`]. Must run before the DB marks those items done and before
+/// a move deletes its sources. Windows: `sync_data()` (FlushFileBuffers) is already durable and
+/// NTFS journals renames, and directories cannot be opened for flushing without extra flags.
+pub fn durability_barrier(dirs: &mut HashSet<PathBuf>) {
+    #[cfg(unix)]
+    for dir in dirs.iter() {
+        if let Ok(f) = File::open(dir) {
+            if let Err(e) = f.sync_all() {
+                log::warn!("Directory flush failed for {}: {e}", dir.display());
+            }
+        }
+    }
+    dirs.clear();
 }
 
 pub fn files_look_identical(dst: &Path, expected_size: u64, expected_mtime_sec: i64) -> bool {

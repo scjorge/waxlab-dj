@@ -4,7 +4,7 @@
 
     <!-- Title -->
     <q-card-section>
-        <div class='text-subtitle2 q-mb-xs text-bold text-center text-primary'>SEARCH TAG</div>
+        <div class='text-subtitle2 q-mb-xs text-bold text-center text-primary text-uppercase'>{{ t('mt.title') }}</div>
         <div class='monospace text-subtitle2 text-grey-6 text-center'>{{ path }}</div>
     </q-card-section>
 
@@ -27,10 +27,10 @@
                         <span class='text-caption text-weight-medium text-white'>
                             {{
                                 $1t.config.value.enableShazam && $1t.config.value.forceShazam
-                                    ? 'Identifying audio with Shazam...'
+                                    ? t('mt.identifying')
                                     : ($1t.config.value.enableShazam
-                                        ? 'Reading track info (Shazam fallback enabled)...'
-                                        : 'Reading track info...')
+                                        ? t('mt.readingFallback')
+                                        : t('mt.reading'))
                             }}
                         </span>
                     </div>
@@ -47,13 +47,13 @@
                             <q-icon v-else name='mdi-tag-outline' size='18px' color='grey-4' class='q-mr-sm' />
                             <div class='text-caption'>
                                 <span v-if='$1t.manualTag.value.info.usedShazam' class='text-weight-bold text-light-blue-3'>
-                                    Identified via Shazam:
+                                    {{ t('mt.viaShazam') }}
                                 </span>
                                 <span v-else-if='$1t.manualTag.value.info.shazamError' class='text-weight-medium text-amber-4'>
-                                    Shazam didn't match ({{ $1t.manualTag.value.info.shazamError }}) — searching by file tags:
+                                    {{ t('mt.shazamNoMatch', { error: $1t.manualTag.value.info.shazamError }) }}
                                 </span>
                                 <span v-else class='text-weight-medium text-grey-4'>
-                                    Searching by file tags:
+                                    {{ t('mt.byTags') }}
                                 </span>
                                 <span class='text-white q-ml-xs'>
                                     {{ $1t.manualTag.value.info.artists.join(', ') }} - {{ $1t.manualTag.value.info.title }}
@@ -62,7 +62,7 @@
                                     v-if='!$1t.manualTag.value.info.usedShazam && !$1t.manualTag.value.info.shazamError && $1t.manualTag.value.info.shazamEnabled'
                                     class='text-grey-5 q-ml-xs'
                                 >
-                                    (Shazam fallback not needed; enable Force to recognize audio)
+                                    {{ t('mt.fallbackNotNeeded') }}
                                 </span>
                             </div>
                         </div>
@@ -72,8 +72,8 @@
 
                 <!-- Empty results -->
                 <div v-if='$1t.manualTag.value.done && $1t.manualTag.value.matches.length == 0' class='text-center'>
-                    <div class='text-h6 text-grey-4 q-mt-md'>No results!</div>
-                    <div class='text-subtitle2 text-grey-6 q-mt-md'>Try enabling more platforms or correcting <q-badge  outline color='grey-8'><span class='text-uppercase text-grey-4'>Title</span></q-badge> + <q-badge  outline color='grey-8'><span class='text-uppercase text-grey-4'>Artist</span></q-badge> tag</div>
+                    <div class='text-h6 text-grey-4 q-mt-md'>{{ t('mt.noResults') }}</div>
+                    <div class='text-subtitle2 text-grey-6 q-mt-md'>{{ t('mt.tryMore') }} <q-badge outline color='grey-8'><span class='text-uppercase text-grey-4'>{{ fieldLabel('title') }}</span></q-badge> + <q-badge outline color='grey-8'><span class='text-uppercase text-grey-4'>{{ fieldLabel('artist') }}</span></q-badge></div>
                 </div>
 
                 <!-- Matches -->
@@ -95,10 +95,10 @@
                                     round
                                     size='sm'
                                     color='primary'
-                                    style='margin-left: 5px;'
+                                    style='margin-left: var(--space-2);'
                                     @click='togglePreview((match.track as any).custom.preview_url)'
                                 >
-                                    <q-tooltip>{{ playingPreviewUrl == (match.track as any).custom.preview_url ? 'Stop preview' : 'Play preview' }}</q-tooltip>
+                                    <q-tooltip>{{ playingPreviewUrl == (match.track as any).custom.preview_url ? t('mt.stopPreview') : t('mt.playPreview') }}</q-tooltip>
                                 </q-btn>
                                 <!-- Open URL -->
                                 <q-btn 
@@ -107,7 +107,7 @@
                                     round 
                                     size='sm' 
                                     color='grey-7'
-                                    style='margin-left: 5px;'
+                                    style='margin-left: var(--space-2);'
                                     @click='$1t.url(match.track.url)'                                    
                                     v-if='match.track.url'
                                 ></q-btn>
@@ -131,10 +131,10 @@
                             <span class='text-grey-4 text-weight-medium'> {{ match.track.title }}</span>
                             <span class='text-grey-4' v-if='match.track.version'> ({{ match.track.version }})</span>
                         </q-item-label>
-                        <q-item-label class='text-grey-6' v-if='match.track.album'><q-badge  outline color='grey-9'><span class='text-uppercase text-grey-6'>Album</span></q-badge> <span class='text-caption text-weight-medium text-grey-5'>{{ match.track.album }}</span></q-item-label>
+                        <q-item-label class='text-grey-6' v-if='match.track.album'><q-badge  outline color='grey-9'><span class='text-uppercase text-grey-6'>{{ fieldLabel('album') }}</span></q-badge> <span class='text-caption text-weight-medium text-grey-5'>{{ match.track.album }}</span></q-item-label>
                         <q-item-label class='text-grey-6'>
                             <span v-if='match.track.genres.length > 0'>
-                                <q-badge outline color='grey-9' class='q-mr-xs'><span class='text-uppercase text-grey-6'>Genre</span></q-badge>
+                                <q-badge outline color='grey-9' class='q-mr-xs'><span class='text-uppercase text-grey-6'>{{ fieldLabel('genre') }}</span></q-badge>
                                 <span class='text-caption text-weight-bold text-grey-4'>{{ match.track.genres.join(", ") }}</span>
                             </span>
                             <span v-if='match.track.bpm'>
@@ -142,12 +142,12 @@
                                 <span class='text-caption monospace text-weight-medium text-grey-4'>{{ formatBpm(match.track.bpm) }}</span>
                             </span>
                             <span v-if='match.track.key'>
-                                <q-badge outline color='grey-9' class='q-mx-xs'><span class='text-uppercase text-grey-6'>Key</span></q-badge>
+                                <q-badge outline color='grey-9' class='q-mx-xs'><span class='text-uppercase text-grey-6'>{{ fieldLabel('key') }}</span></q-badge>
                                 <span class='text-caption monospace text-weight-medium' :style='keyColor(match.track.key)'>{{ match.track.key }}</span>
                             </span>
                             <br>
                             <span v-if='match.track.release_date || (match.track as any).release_year'>
-                                <q-badge outline color='grey-9' class='q-mr-xs'><span class='text-uppercase text-grey-6'>Release Date</span></q-badge>
+                                <q-badge outline color='grey-9' class='q-mr-xs'><span class='text-uppercase text-grey-6'>{{ fieldLabel('releaseDate') }}</span></q-badge>
                                 <span class='text-caption monospace text-weight-medium text-grey-4'>{{ match.track.release_date ?? (match.track as any).release_year }}</span>
                             </span>
                         </q-item-label>
@@ -157,20 +157,20 @@
 
             <!-- Config -->
             <div v-else>
-                <div class='q-mt-md text-subtitle2 text-bold text-center text-primary'>PLATFORMS</div>
+                <div class='q-mt-md text-subtitle2 text-bold text-center text-primary text-uppercase'>{{ t('mt.platforms') }}</div>
                 <autotagger-platforms dense></autotagger-platforms>
                 <div class='q-px-md q-mb-md'>
-                    <q-card flat class='bg-darker q-px-md q-py-sm' style='border: 1px solid rgba(0, 136, 255, 0.35); border-radius: 6px;'>
+                    <q-card flat class='bg-darker q-px-md q-py-sm' style='border: 1px solid rgba(0, 136, 255, 0.35); border-radius: var(--radius-md);'>
                         <div class='row items-center justify-between no-wrap'>
                             <div class='row items-center no-wrap'>
                                 <img width='22' height='22' class='q-mr-sm' src='../assets/shazam_icon.svg' svg-inline />
                                 <div>
                                     <div class='text-subtitle2 text-bold text-white'>
-                                        Identify with Shazam
-                                        <q-badge v-if='$1t.config.value.enableShazam' color='primary' text-color='black' class='q-ml-xs text-bold'>ON</q-badge>
+                                        {{ t('mt.identify') }}
+                                        <q-badge v-if='$1t.config.value.enableShazam' color='primary' text-color='black' class='q-ml-xs text-bold'>{{ t('common.on') }}</q-badge>
                                     </div>
                                     <div class='text-caption text-grey-5'>
-                                        Use audio fingerprinting when tags are missing (or enable Force to always use Shazam)
+                                        {{ t('mt.identifyDesc') }}
                                     </div>
                                 </div>
                             </div>
@@ -179,7 +179,7 @@
                                     v-model='$1t.config.value.forceShazam'
                                     v-if='$1t.config.value.enableShazam'
                                     color='primary'
-                                    label='Force'
+                                    :label='t("mt.force")'
                                     left-label
                                     class='q-mr-sm text-grey-3'
                                 />
@@ -196,7 +196,7 @@
 
         <!-- Errors -->
         <div v-if='$1t.manualTag.value.errors.length > 0' class='text-center text-red text-body2 q-pt-sm clickable' @click='errorList = true'>
-            Some platforms failed to search.<span class='keybind-icon q-px-sm text-caption text-bold'>CLICK</span> here to see details.
+            {{ t('mt.someFailed') }} <u>{{ t('mt.seeDetails') }}</u>
         </div>
 
     </q-card-section>
@@ -206,7 +206,7 @@
         <q-space></q-space>
         <!-- Cancel / close -->
         <div class='q-px-sm'>
-            <q-btn flat color='red' @click='exit' v-if='!saving'>Close</q-btn>
+            <q-btn flat color='red' @click='exit' v-if='!saving'>{{ t('common.close') }}</q-btn>
         </div>
         <!-- Start tagging -->
         <div class='q-px-sm' v-if='!$1t.manualTag.value.done'>
@@ -216,7 +216,7 @@
                 @click='start' 
                 :disable='$1t.manualTag.value.busy && !$1t.manualTag.value.done' 
                 :loading='$1t.manualTag.value.busy'
-            >Start</q-btn>
+            >{{ t('common.start') }}</q-btn>
         </div>
         <!-- Apply -->
         <div class='q-px-sm' v-if='selected.length > 0'>
@@ -226,7 +226,7 @@
                 @click='apply'
                 :disable='saving'
                 :loading='saving'
-            >Apply</q-btn>
+            >{{ t('common.apply') }}</q-btn>
         </div>
 
     </q-card-section>
@@ -239,7 +239,7 @@
 <q-card style='min-width: 420px;'>
     <!-- Title -->
     <q-card-section>
-        <div class='q-mt-md text-subtitle2 text-bold text-center text-red'>ERRORS</div>
+        <div class='q-mt-md text-subtitle2 text-bold text-center text-red text-uppercase'>{{ t('mt.errors') }}</div>
     </q-card-section>
 
     <!-- Errors -->
@@ -252,7 +252,7 @@
     <!-- Hide -->
     <q-card-section class='row'>
         <q-space></q-space>
-        <q-btn flat color='red' @click='errorList = false'>Close</q-btn>
+        <q-btn flat color='red' @click='errorList = false'>{{ t('common.close') }}</q-btn>
     </q-card-section>
 
 </q-card>
@@ -268,6 +268,7 @@ import { TrackMatch } from '../scripts/manualtag';
 import { get1t } from '../scripts/onetagger';
 import { AutotaggerConfig } from '../scripts/autotagger';
 import { useQuasar } from 'quasar';
+import { useI18n, fieldLabel } from '../scripts/i18n';
 import AutotaggerPlatforms from './AutotaggerPlatforms.vue';
 import AutotaggerTags from './AutotaggerTags.vue';
 import AutotaggerPlatformSpecific from './AutotaggerPlatformSpecific.vue';
@@ -275,6 +276,7 @@ import { PLACEHOLDER_IMG, keyColor } from '../scripts/quicktag';
 
 const $q = useQuasar();
 const $1t = get1t();
+const { t } = useI18n();
 const show = ref(false);
 const emit = defineEmits(['exit']);
 const props = defineProps({
@@ -368,7 +370,7 @@ async function apply() {
     // All ok
     if (response.status == 'ok') {
         $q.notify({
-            message: "Track saved!",
+            message: t('mt.saved'),
             timeout: 3000,
             position: 'top-right'
         });
@@ -376,7 +378,7 @@ async function apply() {
     } else {
         await new Promise((r, _) => {
             $q.dialog({
-                title: 'Failed to save track',
+                title: t('mt.saveFailed'),
                 message: response.error,
                 ok: true,
                 cancel: false
@@ -403,12 +405,12 @@ watch(path!, () => {
     height: 50vh;
     overflow-y: scroll;
     overflow-x: hidden;
-    border-radius: 8px;
+    border-radius: var(--radius-md);
     background-color: #99999910 !important
 }
 .keybind-icon {
     padding: 4px;
-    border-radius: 2px;
+    border-radius: var(--radius-sm);
     background: #262828;
     margin-bottom: 4px;
     margin-left: 4px;

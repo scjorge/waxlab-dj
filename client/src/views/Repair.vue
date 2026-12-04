@@ -22,7 +22,7 @@
             <div class='row justify-center q-gutter-sm q-mt-md q-pb-md'>
                 <template v-if='!repairState.running'>
                     <q-btn
-                        push
+                        unelevated
                         color='grey-8'
                         text-color='white'
                         class='q-px-lg text-weight-bold'
@@ -32,11 +32,11 @@
                         @click='startScan'
                     />
                     <q-btn
-                        push
+                        unelevated
                         color='primary'
                         text-color='black'
                         class='q-px-lg text-weight-bold'
-                        icon='mdi-wrench-check'
+                        icon='mdi-auto-fix'
                         :label='needsFixPaths.length > 0 ? t("repair.fixDetected", { count: needsFixPaths.length }) : t("repair.scanAndFix")'
                         :disable='!repairState.path'
                         @click='startFix'
@@ -44,7 +44,7 @@
                 </template>
                 <q-btn
                     v-else
-                    push
+                    unelevated
                     color='red'
                     class='q-px-lg text-weight-bold'
                     icon='mdi-stop'

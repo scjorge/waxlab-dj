@@ -1,8 +1,8 @@
 <template>
-<div class='dj-deck row items-stretch no-wrap q-px-md q-pt-xs q-pb-xs' style='gap: 10px;'>
+<div class='dj-deck row items-stretch no-wrap q-px-md q-pt-xs q-pb-xs' style='gap: var(--space-4);'>
     <!-- Left Track Info & Actions Block (beside Controls + Waveforms, resizable) -->
     <div class='dj-info-block column justify-between no-wrap q-py-xs' :style='{ width: infoWidth + "px" }'>
-        <div class='row items-center no-wrap' style='gap: 10px; min-width: 0;'>
+        <div class='row items-center no-wrap' style='gap: var(--space-4); min-width: 0;'>
             <q-img
                 :src='art'
                 width='48px'
@@ -16,18 +16,18 @@
                 </template>
             </q-img>
             <div class='column no-wrap' style='min-width: 0; flex: 1;'>
-                <div class='text-caption text-weight-bold text-white ellipsis' style='font-size: 12.5px; line-height: 1.25;'>
-                    {{ $1t.player.value.title || ($1t.player.value.path ? $1t.player.value.path.split(/[\\/]/).pop() : 'No track loaded') }}
+                <div class='text-caption text-weight-bold text-white ellipsis' style='font-size: var(--fs-sm); line-height: 1.25;'>
+                    {{ $1t.player.value.title || ($1t.player.value.path ? $1t.player.value.path.split(/[\\/]/).pop() : t('player.noTrack')) }}
                 </div>
-                <div class='text-caption text-grey-5 ellipsis' style='font-size: 11px; line-height: 1.25;'>
+                <div class='text-caption text-grey-5 ellipsis' style='font-size: var(--fs-xs); line-height: 1.25;'>
                     {{ $1t.player.value.artists?.length ? $1t.player.value.artists.join(', ') : '—' }}
                 </div>
             </div>
         </div>
 
         <!-- Transport: PLAY / Time -->
-        <div class='row items-center justify-start no-wrap q-mt-xs' style='gap: 10px;'>
-            <div class='row items-center no-wrap' style='gap: 6px;'>
+        <div class='row items-center justify-start no-wrap q-mt-xs' style='gap: var(--space-4);'>
+            <div class='row items-center no-wrap' style='gap: var(--space-3);'>
                 <q-btn
                     round
                     unelevated
@@ -47,7 +47,7 @@
                     :color='cuePointSec !== null ? "amber-8" : "grey-9"'
                     :text-color='cuePointSec !== null ? "black" : "grey-4"'
                     class='text-weight-bold q-px-xs'
-                    style='height: 24px; font-size: 11px; letter-spacing: 0.5px;'
+                    style='height: 24px; font-size: var(--fs-xs); letter-spacing: 0.5px;'
                     label='CUE'
                     :disable='!hasTrack'
                     @mousedown.left='onCueMouseDown($event)'
@@ -65,8 +65,8 @@
             </div>
         </div>
 
-        <div class='row items-center justify-between no-wrap q-mt-xs' style='gap: 4px;'>
-            <div class='row items-center no-wrap' style='gap: 2px;'>
+        <div class='row items-center justify-between no-wrap q-mt-xs' style='gap: var(--space-2);'>
+            <div class='row items-center no-wrap' style='gap: var(--space-1);'>
                 <q-btn
                     dense
                     flat
@@ -163,7 +163,7 @@
                                     active-class='text-primary bg-dark'
                                     @click='$1t.player.value.jumpToHistory($1t.player.value.history.length - 1 - idx)'
                                 >
-                                    <q-item-section avatar style='min-width: 22px; padding-right: 6px;'>
+                                    <q-item-section avatar style='min-width: 22px; padding-right: var(--space-3);'>
                                         <q-icon
                                             :name='($1t.player.value.history.length - 1 - idx) === $1t.player.value.historyIndex ? "mdi-volume-high" : "mdi-music-note"'
                                             size='15px'
@@ -172,7 +172,7 @@
                                     </q-item-section>
                                     <q-item-section>
                                         <q-item-label class='text-caption ellipsis'>{{ item.title || item.path.split(/[\\/]/).pop() }}</q-item-label>
-                                        <q-item-label v-if='item.artists?.length' caption class='ellipsis text-grey-5' style='font-size: 10px;'>
+                                        <q-item-label v-if='item.artists?.length' caption class='ellipsis text-grey-5' style='font-size: var(--fs-2xs);'>
                                             {{ item.artists.join(', ') }}
                                         </q-item-label>
                                     </q-item-section>
@@ -184,9 +184,9 @@
             </div>
 
             <!-- Waveform Color + Volume (Right) -->
-            <div class='row items-center no-wrap' style='gap: 6px;'>
+            <div class='row items-center no-wrap' style='gap: var(--space-3);'>
                 <q-btn dense flat round size='xs' icon='mdi-palette' color='grey-4'>
-                    <q-tooltip>Waveform color</q-tooltip>
+                    <q-tooltip>{{ t('player.waveColor') }}</q-tooltip>
                     <q-menu dark anchor='top middle' self='bottom middle'>
                         <q-list dense style='min-width: 140px; background: #181a1f;'>
                             <q-item
@@ -198,7 +198,7 @@
                                 active-class='text-primary'
                                 @click='setWaveTheme(t.id)'
                             >
-                                <q-item-section avatar style='min-width: 22px; padding-right: 6px;'>
+                                <q-item-section avatar style='min-width: 22px; padding-right: var(--space-3);'>
                                     <span class='dj-color-dot' :style='{ background: t.swatch }'></span>
                                 </q-item-section>
                                 <q-item-section class='text-caption'>{{ t.label }}</q-item-section>
@@ -215,9 +215,9 @@
                     :icon='$1t.player.value.volume === 0 ? "mdi-volume-off" : $1t.player.value.volume < 0.5 ? "mdi-volume-medium" : "mdi-volume-high"'
                     color='grey-4'
                 >
-                    <q-tooltip>Volume: {{ Math.round(($1t.player.value.volume || 0) * 100) }}%</q-tooltip>
+                    <q-tooltip>{{ t('player.volumeTip', { v: Math.round(($1t.player.value.volume || 0) * 100) }) }}</q-tooltip>
                     <q-menu dark anchor='top middle' self='bottom middle' style='background: #181a1f; border: 1px solid rgba(255,255,255,0.12); min-width: 0; overflow: hidden;'>
-                        <div class='column items-center' style='padding: 12px 8px; overflow: hidden;'>
+                        <div class='column items-center' style='padding: var(--space-4) var(--space-3); overflow: hidden;'>
                             <q-slider
                                 v-model='$1t.player.value.volume'
                                 vertical
@@ -243,10 +243,10 @@
     <!-- Right Column: Deck Controls + Dual Waveforms -->
     <div class='col column no-wrap' style='min-width: 0;'>
         <!-- Top Deck Controls Row -->
-        <div class='row items-center justify-start no-wrap' style='gap: 10px;'>
+        <div class='row items-center justify-start no-wrap' style='gap: var(--space-4);'>
 
         <!-- 8 Hot Cue Pads -->
-        <div class='row items-center no-wrap' style='gap: 4px;'>
+        <div class='row items-center no-wrap' style='gap: var(--space-2);'>
             <button
                 v-for='(padColor, idx) in HOT_CUE_COLORS'
                 :key='idx'
@@ -268,7 +268,7 @@
         </div>
 
         <!-- Auto-Loop & Manual Loop -->
-        <div class='row items-center no-wrap dj-pill-group' style='gap: 2px;'>
+        <div class='row items-center no-wrap dj-pill-group' style='gap: var(--space-1);'>
             <q-btn dense flat round size='xs' icon='mdi-chevron-left' color='grey-4' :disable='!hasTrack' @click='stepLoopBars(-1)' />
             <q-btn
                 dense
@@ -282,7 +282,7 @@
                 :disable='!hasTrack'
                 @click='toggleAutoLoop'
             >
-                <q-tooltip>Auto-Loop ({{ loopBarsLabel }} bars)</q-tooltip>
+                <q-tooltip>{{ t('player.autoLoop', { n: loopBarsLabel }) }}</q-tooltip>
             </q-btn>
             <q-btn dense flat round size='xs' icon='mdi-chevron-right' color='grey-4' :disable='!hasTrack' @click='stepLoopBars(1)' />
             <q-btn dense flat no-caps size='xs' color='grey-4' label='IN' :disable='!hasTrack' @click='setLoopIn' />
@@ -290,18 +290,18 @@
         </div>
 
         <!-- Tempo / BPM & Beatgrid Cluster -->
-        <div class='row items-center no-wrap dj-pill-group' style='gap: 8px; padding: 2px 8px;'>
+        <div class='row items-center no-wrap dj-pill-group' style='gap: var(--space-3); padding: var(--space-1) var(--space-3);'>
             <div class='column items-end no-wrap monospace' style='min-width: 50px; line-height: 1.1;'>
-                <span class='text-weight-bold text-grey-2' style='font-size: 12px;'>
+                <span class='text-weight-bold text-grey-2' style='font-size: var(--fs-sm);'>
                     {{ effectiveBpm > 0 ? effectiveBpm.toFixed(1) : '--.-' }}
                 </span>
-                <span class='text-grey-5' style='font-size: 9px;'>BPM</span>
+                <span class='text-grey-5' style='font-size: var(--fs-2xs);'>BPM</span>
             </div>
 
             <div class='column no-wrap' style='width: 88px;'>
-                <div class='row items-center justify-between' style='font-size: 10px; line-height: 11px;'>
+                <div class='row items-center justify-between' style='font-size: var(--fs-2xs); line-height: 11px;'>
                     <span class='text-grey-5 cursor-pointer' @click='pitchRange = pitchRange === 8 ? 16 : 8'>±{{ pitchRange }}%</span>
-                    <span class='monospace text-grey-3 cursor-pointer' @click='setPitch(0)' title='Click to reset pitch'>
+                    <span class='monospace text-grey-3 cursor-pointer' @click='setPitch(0)' :title='t("player.resetPitch")'>
                         {{ pitchPct >= 0 ? '+' : '' }}{{ pitchPct.toFixed(1) }}%
                     </span>
                 </div>
@@ -329,15 +329,15 @@
                 <q-tooltip>{{ t('edit.keepPitch') }} ({{ keepPitch ? 'ON' : 'OFF' }})</q-tooltip>
             </q-btn>
 
-            <div class='row items-center no-wrap' style='gap: 1px;'>
+            <div class='row items-center no-wrap' style='gap: var(--space-1);'>
                 <q-btn dense flat round size='xs' icon='mdi-chevron-left' color='grey-4' :disable='!hasTrack' @click='nudgeGrid(-0.01)'>
-                    <q-tooltip>Grid -10ms</q-tooltip>
+                    <q-tooltip>{{ t('player.gridBack') }}</q-tooltip>
                 </q-btn>
                 <q-btn dense flat no-caps size='xs' color='grey-3' label='GRID' :disable='!hasTrack' @click='setGridDownbeat'>
-                    <q-tooltip>Set downbeat at playhead</q-tooltip>
+                    <q-tooltip>{{ t('player.setDownbeat') }}</q-tooltip>
                 </q-btn>
                 <q-btn dense flat round size='xs' icon='mdi-chevron-right' color='grey-4' :disable='!hasTrack' @click='nudgeGrid(0.01)'>
-                    <q-tooltip>Grid +10ms</q-tooltip>
+                    <q-tooltip>{{ t('player.gridFwd') }}</q-tooltip>
                 </q-btn>
                 <q-btn dense flat no-caps size='xs' color='grey-5' label='÷2' :disable='!hasTrack || baseBpm <= 0' @click='scaleBpm(0.5)' />
                 <q-btn dense flat no-caps size='xs' color='grey-5' label='×2' :disable='!hasTrack || baseBpm <= 0' @click='scaleBpm(2)' />
@@ -352,15 +352,15 @@
                     :disable='!hasTrack || (customBpm === undefined && Math.abs(pitchPct) < 0.05)'
                     @click='resetBpmAndPitch'
                 >
-                    <q-tooltip>Restaurar BPM original</q-tooltip>
+                    <q-tooltip>{{ t('player.resetBpm') }}</q-tooltip>
                 </q-btn>
             </div>
         </div>
 
         <!-- Key Transpose & Camelot Wheel Selector (Fixed Width) -->
-        <div class='row items-center no-wrap dj-pill-group' style='gap: 2px; padding: 2px 6px;'>
-            <div class='column items-center cursor-pointer' style='width: 92px;' title='Clique para alterar a tonalidade'>
-                <div class='text-grey-6' style='font-size: 9px; line-height: 10px;'>KEY</div>
+        <div class='row items-center no-wrap dj-pill-group' style='gap: var(--space-1); padding: var(--space-1) var(--space-3);'>
+            <div class='column items-center cursor-pointer' style='width: 92px;' :title='t("player.changeKey")'>
+                <div class='text-grey-6 text-uppercase' style='font-size: var(--fs-2xs); line-height: 10px;'>{{ fieldLabel('key') }}</div>
                 <div class='text-caption text-bold monospace ellipsis' style='line-height: 15px; max-width: 92px; white-space: nowrap;' :style='displayedKey ? keyColor(displayedKey) : { color: "#e5e7eb" }'>
                     {{ displayedKeyLabel || '--' }}
                 </div>
@@ -379,10 +379,10 @@
                 size='xs'
                 icon='mdi-minus'
                 color='grey-4'
-                :disable='!hasTrack || pitchSemitones <= -12'
+                :disable='!hasTrack || streamMode || pitchSemitones <= -12'
                 @click='shiftKeySemitones(-1)'
             />
-            <span class='text-caption monospace text-grey-4' style='width: 30px; text-align: center; font-size: 11px; font-variant-numeric: tabular-nums;'>
+            <span class='text-caption monospace text-grey-4' style='width: 30px; text-align: center; font-size: var(--fs-xs); font-variant-numeric: tabular-nums;'>
                 {{ pitchSemitones > 0 ? `+${pitchSemitones}` : pitchSemitones }}st
             </span>
             <q-btn
@@ -392,7 +392,7 @@
                 size='xs'
                 icon='mdi-plus'
                 color='grey-4'
-                :disable='!hasTrack || pitchSemitones >= 12'
+                :disable='!hasTrack || streamMode || pitchSemitones >= 12'
                 @click='shiftKeySemitones(1)'
             />
             <q-btn
@@ -405,7 +405,7 @@
                 :disable='!hasTrack || (customKey === undefined && pitchSemitones === 0)'
                 @click='resetKey'
             >
-                <q-tooltip>Restaurar Key original</q-tooltip>
+                <q-tooltip>{{ t('player.resetKey') }}</q-tooltip>
             </q-btn>
         </div>
 
@@ -413,7 +413,7 @@
     </div>
 
     <!-- Dual Pro-DJ RGB Waveforms (Full Overview on top + Zoomed Scrolling below) -->
-    <div class='column no-wrap q-mt-xs' style='gap: 3px;'>
+    <div class='column no-wrap q-mt-xs' style='gap: var(--space-2);'>
         <div class='dj-overview-wrap' ref='overviewWrap'>
             <canvas
                 ref='overviewCanvas'
@@ -429,7 +429,11 @@
                 @wheel.prevent='onScrollWheel'
             />
             <div v-if='decoding' class='dj-wave-loading text-caption text-grey-5'>
-                Analyzing waveform...
+                {{ t('player.analyzing') }}
+            </div>
+            <div v-if='streamMode' class='dj-stream-badge'>
+                STREAM
+                <q-tooltip>{{ t('player.streamBadge') }}</q-tooltip>
             </div>
         </div>
     </div>
@@ -446,7 +450,7 @@ import { Notify } from 'quasar';
 import { get1t } from '../scripts/onetagger';
 import { httpUrl } from '../scripts/utils';
 import { ensureHealthyAudioContext, watchAudioClock, markAudioStart, markAudioStop, registerAudioResetHandler, decodeAudioDataSafe } from '../scripts/audioRecovery';
-import { useI18n } from '../scripts/i18n';
+import { useI18n, fieldLabel } from '../scripts/i18n';
 import { PLACEHOLDER_IMG, keyColor } from '../scripts/quicktag';
 import { formatCamelotWithNote, parseCamelot, semitonesBetweenCamelot, transposeCamelot } from '../scripts/camelot';
 import { detectBpmFromBuffer } from '../scripts/bpm';
@@ -556,6 +560,10 @@ const waveTheme = ref<WaveThemeId>((localStorage.getItem(WAVE_THEME_KEY) as Wave
 function toggleKeepPitch() {
     keepPitch.value = !keepPitch.value;
     try { localStorage.setItem(KEEP_PITCH_KEY, String(keepPitch.value)); } catch {}
+    if (streamMode.value) {
+        if (mediaEl) setMediaPreservesPitch(mediaEl, keepPitch.value);
+        return;
+    }
     if (!keepPitch.value) {
         ++stretchSeq;
         if (stretchTimer) { clearTimeout(stretchTimer); stretchTimer = undefined; }
@@ -648,8 +656,165 @@ let hasSavedGridOffset = false;
 let rafId: number | undefined;
 let tapTimes: number[] = [];
 
-const bufferCache = new Map<string, { buf: AudioBuffer; wave: RgbWaveData; autoBpm: number }>();
-const stretchCache = new Map<string, AudioBuffer>();
+// ---- Streaming mode -------------------------------------------------------------------------
+// Long tracks (or every track, with Settings > Player > "always stream") play the original file
+// through an <audio> element instead of being decoded whole into memory (~21 MB per minute).
+// Scratch audio and semitone key shifting need the decoded buffer, so they are off in this mode.
+const STREAM_AUTO_MIN_SEC = 20 * 60;
+const streamMode = ref(false);
+let mediaEl: HTMLAudioElement | null = null;
+let streamWaveDuration = false;
+
+function getMediaEl(): HTMLAudioElement {
+    if (!mediaEl) {
+        mediaEl = new Audio();
+        mediaEl.preload = 'auto';
+        mediaEl.addEventListener('ended', () => {
+            if (streamMode.value && $1t.player.value.playing) handleTrackEnded();
+        });
+    }
+    return mediaEl;
+}
+
+function releaseMedia() {
+    if (!mediaEl) return;
+    mediaEl.onerror = null;
+    mediaEl.onloadedmetadata = null;
+    try { mediaEl.pause(); } catch {}
+    if (mediaEl.getAttribute('src')) {
+        mediaEl.removeAttribute('src');
+        try { mediaEl.load(); } catch {}
+    }
+}
+
+function setMediaPreservesPitch(el: HTMLAudioElement, on: boolean) {
+    el.preservesPitch = on;
+    (el as any).webkitPreservesPitch = on;
+}
+
+/// Shared end-of-track handling (buffer source and <audio>)
+function handleTrackEnded() {
+    cancelClockWatch?.();
+    cancelClockWatch = null;
+    sourceNode = null;
+    $1t.player.value.playing = false;
+    currentSec.value = 0;
+    $1t.player.value.position = 0;
+    if ($1t.onPlayerTrackEnded && $1t.onPlayerTrackEnded()) {
+        return;
+    }
+    if (playbackOpt($1t.settings.value, 'autoPlayNext')) {
+        $1t.player.value.wasPlaying = true;
+        $1t.onQuickTagEvent('changeTrack', { offset: 1 });
+    }
+}
+
+async function shouldStream(path: string): Promise<{ stream: boolean; durationSec: number }> {
+    if (!isLocalTrackPath(path)) return { stream: false, durationSec: 0 };
+    try {
+        const resp = await fetch(`${httpUrl()}/audio_info?path=${encodeURIComponent(path)}`);
+        if (!resp.ok) return { stream: false, durationSec: 0 };
+        const info = await resp.json();
+        const dur = typeof info?.durationMs === 'number' ? info.durationMs / 1000 : 0;
+        if (!info?.mime || getMediaEl().canPlayType(info.mime) === '') return { stream: false, durationSec: dur };
+        const always = !!$1t.settings.value.alwaysStream;
+        return { stream: always || dur > STREAM_AUTO_MIN_SEC, durationSec: dur };
+    } catch {
+        return { stream: false, durationSec: 0 };
+    }
+}
+
+function parseServerWave(arr: ArrayBuffer): RgbWaveData | null {
+    if (arr.byteLength < 8) return null;
+    const view = new DataView(arr);
+    const bucketsPerSec = view.getFloat32(0, true);
+    const count = view.getUint32(4, true);
+    if (!(bucketsPerSec > 0) || arr.byteLength < 8 + count * 3) return null;
+    const bytes = new Uint8Array(arr, 8, count * 3);
+    const low = new Float32Array(count);
+    const mid = new Float32Array(count);
+    const high = new Float32Array(count);
+    for (let i = 0, j = 0; i < count; i++, j += 3) {
+        low[i] = bytes[j] / 255;
+        mid[i] = bytes[j + 1] / 255;
+        high[i] = bytes[j + 2] / 255;
+    }
+    return { low, mid, high, bucketsPerSec };
+}
+
+function setTrackDuration(sec: number) {
+    durationSec.value = sec;
+    $1t.player.value.duration = Math.round(sec * 1000);
+}
+
+async function loadStreamed(path: string, seq: number, headerDurationSec: number) {
+    streamMode.value = true;
+    streamWaveDuration = false;
+    const el = getMediaEl();
+    setMediaPreservesPitch(el, keepPitch.value);
+    el.playbackRate = 1 + pitchPct.value / 100;
+    el.volume = Math.max(0, Math.min(1, $1t.player.value.volume ?? 0.5));
+    el.onerror = () => {
+        // Format the webview cannot play after all: fall back to the decoded path
+        if (seq !== loadSeq || !streamMode.value) return;
+        streamMode.value = false;
+        releaseMedia();
+        loadBuffered(path, seq);
+    };
+    el.onloadedmetadata = () => {
+        if (seq !== loadSeq || streamWaveDuration) return;
+        if (Number.isFinite(el.duration) && el.duration > 0) setTrackDuration(el.duration);
+    };
+    el.src = `${httpUrl()}/audio_file?path=${encodeURIComponent(path)}`;
+    el.load();
+    detectedBpm.value = 0;
+    setTrackDuration(headerDurationSec);
+    drawAll();
+    if (pendingAutoPlay) enginePlay();
+
+    // Waveform is computed by the backend while the track already plays
+    try {
+        const resp = await fetch(`${httpUrl()}/waveform?path=${encodeURIComponent(path)}`);
+        if (resp.status !== 200 || seq !== loadSeq) return;
+        const wave = parseServerWave(await resp.arrayBuffer());
+        if (!wave || seq !== loadSeq) return;
+        activeWave = wave;
+        // Decoded length beats header duration (broken VBR headers report hours for 30 min files)
+        const realDur = wave.low.length / wave.bucketsPerSec;
+        if (realDur > 1) {
+            streamWaveDuration = true;
+            setTrackDuration(realDur);
+        }
+        if (!hasSavedGridOffset && baseBpm.value > 0) {
+            gridOffsetSec.value = estimateGridPhase(wave, baseBpm.value);
+        }
+        drawAll();
+    } catch {
+        // Playback keeps working without a waveform
+    } finally {
+        if (seq === loadSeq) decoding.value = false;
+    }
+}
+
+function startStreamAt(offsetSec: number) {
+    const el = mediaEl;
+    if (!el) return;
+    let clamped = Math.max(0, Math.min(Math.max(0, durationSec.value - 0.05), offsetSec));
+    const hasValidLoop = loopActive.value && loopStartSec.value !== null && loopEndSec.value !== null && loopEndSec.value > loopStartSec.value + 0.02;
+    if (hasValidLoop && (clamped < loopStartSec.value! || clamped >= loopEndSec.value!)) {
+        clamped = loopStartSec.value!;
+    }
+    try { el.currentTime = clamped; } catch {}
+    currentSec.value = clamped;
+    $1t.player.value.position = Math.round(clamped * 1000);
+    $1t.player.value.playing = true;
+    const myPath = loadedPath;
+    el.play().then(() => markAudioStart()).catch(() => {
+        if (loadedPath === myPath && streamMode.value) $1t.player.value.playing = false;
+    });
+}
+
+// No decoded-track cache: only the loaded track (and its time-stretched copy) stays in memory.
 
 function teardownIdleAudioCtx() {
     if ($1t.player.value.playing || isScrubbing) return;
@@ -721,6 +886,7 @@ const displayedKey = computed(() => {
 const displayedKeyLabel = computed(() => formatCamelotWithNote(displayedKey.value).label);
 
 function shiftKeySemitones(delta: number) {
+    if (streamMode.value) return;
     pitchSemitones.value = Math.max(-12, Math.min(12, pitchSemitones.value + delta));
     if (sourceNode && audioCtx && $1t.player.value.playing) {
         sourceNode.detune.setValueAtTime(pitchSemitones.value * 100, audioCtx.currentTime);
@@ -744,6 +910,13 @@ function resetKey() {
 }
 
 function selectCamelotKey(k: string) {
+    if (streamMode.value) {
+        // No transposition while streaming: only relabel the key
+        customKey.value = k;
+        pitchSemitones.value = 0;
+        saveDeckMeta();
+        return;
+    }
     const target = parseCamelot(k);
     const origRaw = activeQtTrack.value?.key ?? '';
     const orig = origRaw ? parseCamelot(origRaw) : null;
@@ -958,7 +1131,9 @@ function computeRgbWave(buf: AudioBuffer): RgbWaveData {
         mid[b] = Math.min(1, mid[b] * scale * 1.45);
         high[b] = Math.min(1, high[b] * scale * 1.65);
     }
-    return { low, mid, high, bucketsPerSec };
+    // Real bucket rate: step is floored, so at 44.1 kHz it is 44100/183 = 240.98/s, not 240.
+    // Using the nominal 240 made the scrolling waveform drift ~0.4% behind the audio.
+    return { low, mid, high, bucketsPerSec: sr / step };
 }
 
 function estimateBpm(buf: AudioBuffer): number {
@@ -1058,18 +1233,6 @@ function scheduleKeepPitchStretch() {
         return;
     }
 
-    const cacheKey = `${path}|${rate.toFixed(4)}`;
-    const cached = stretchCache.get(cacheKey);
-    if (cached) {
-        stretchedBuffer = cached;
-        stretchedRate = rate;
-        stretchedForPath = path;
-        if ($1t.player.value.playing) {
-            startSourceAt(getLivePositionSec());
-        }
-        return;
-    }
-
     stretchTimer = window.setTimeout(async () => {
         if (seq !== stretchSeq || path !== loadedPath || !keepPitch.value) return;
         try {
@@ -1082,11 +1245,6 @@ function scheduleKeepPitchStretch() {
                 return audioCtx!;
             });
             if (seq !== stretchSeq || path !== loadedPath || !keepPitch.value) return;
-            stretchCache.set(cacheKey, buf);
-            if (stretchCache.size > 8) {
-                const firstKey = stretchCache.keys().next().value;
-                if (firstKey) stretchCache.delete(firstKey);
-            }
             stretchedBuffer = buf;
             stretchedRate = rate;
             stretchedForPath = path;
@@ -1100,6 +1258,9 @@ function scheduleKeepPitchStretch() {
 }
 
 function stopSource() {
+    if (mediaEl && !mediaEl.paused) {
+        try { mediaEl.pause(); } catch {}
+    }
     markAudioStop();
     cancelClockWatch?.();
     cancelClockWatch = null;
@@ -1112,9 +1273,15 @@ function stopSource() {
 }
 
 function getLivePositionSec(): number {
+    if (streamMode.value) {
+        if (!mediaEl || !$1t.player.value.playing) return currentSec.value;
+        return Math.max(0, Math.min(durationSec.value, mediaEl.currentTime));
+    }
     if (!sourceNode || !$1t.player.value.playing || !audioCtx) return currentSec.value;
     const rate = 1 + pitchPct.value / 100;
-    const elapsed = (audioCtx.currentTime - startCtxTime) * rate;
+    // currentTime is when samples enter the graph; what is heard lags by the output latency.
+    const latency = (audioCtx.outputLatency || 0) + (audioCtx.baseLatency || 0);
+    const elapsed = Math.max(0, audioCtx.currentTime - startCtxTime - latency) * rate;
     let pos = startOffsetSec + elapsed;
     if (loopActive.value && loopStartSec.value !== null && loopEndSec.value !== null && loopEndSec.value > loopStartSec.value) {
         const len = loopEndSec.value - loopStartSec.value;
@@ -1126,6 +1293,11 @@ function getLivePositionSec(): number {
 }
 
 async function startSourceAt(offsetSec: number, forceRecreate = false, stallRetries = 2) {
+    if (streamMode.value) {
+        ++playStartSeq;
+        startStreamAt(offsetSec);
+        return;
+    }
     if (!activeBuffer) return;
     const myStartSeq = ++playStartSeq;
     cancelClockWatch?.();
@@ -1164,19 +1336,7 @@ async function startSourceAt(offsetSec: number, forceRecreate = false, stallRetr
 
     src.onended = () => {
         if (sourceNode !== src) return;
-        cancelClockWatch?.();
-        cancelClockWatch = null;
-        sourceNode = null;
-        $1t.player.value.playing = false;
-        currentSec.value = 0;
-        $1t.player.value.position = 0;
-        if ($1t.onPlayerTrackEnded && $1t.onPlayerTrackEnded()) {
-            return;
-        }
-        if (playbackOpt($1t.settings.value, 'autoPlayNext')) {
-            $1t.player.value.wasPlaying = true;
-            $1t.onQuickTagEvent('changeTrack', { offset: 1 });
-        }
+        handleTrackEnded();
     };
 
     const now = ctx.currentTime;
@@ -1202,6 +1362,12 @@ async function startSourceAt(offsetSec: number, forceRecreate = false, stallRetr
 
 function enginePlay() {
     $1t.onLocalAudioPlay();
+    if (streamMode.value) {
+        pendingAutoPlay = false;
+        const pos = currentSec.value >= durationSec.value - 0.05 ? 0 : currentSec.value;
+        startSourceAt(pos);
+        return;
+    }
     if (!activeBuffer) {
         if (decoding.value) pendingAutoPlay = true;
         return;
@@ -1233,6 +1399,7 @@ function engineSeek(posMs: number, allowPlayOnSeek = true) {
 }
 
 function engineSetVolume(vol: number) {
+    if (mediaEl) mediaEl.volume = Math.max(0, Math.min(1, vol));
     if (gainNode && audioCtx) {
         gainNode.gain.setValueAtTime(Math.max(0, Math.min(1, vol)), audioCtx.currentTime);
     }
@@ -1248,6 +1415,13 @@ function engineStop() {
     $1t.player.value.wasPlaying = false;
     activeBuffer = null;
     activeWave = null;
+    stretchedBuffer = null;
+    stretchedRate = 1;
+    ++stretchSeq;
+    activeReverseBuffer = null;
+    reverseBufferFor = null;
+    releaseMedia();
+    streamMode.value = false;
     loadedPath = '';
     durationSec.value = 0;
     currentSec.value = 0;
@@ -1268,6 +1442,10 @@ async function engineLoadTrack(path: string) {
     const shouldAutoPlay = playbackOpt($1t.settings.value, 'continuePlayback') && (pendingAutoPlay || $1t.player.value.wasPlaying || $1t.player.value.playing);
     pendingAutoPlay = shouldAutoPlay;
     stopSource();
+    stopScratchAudio(true);
+    // The reversed copy (scratch) belongs to the previous track; don't keep it alive
+    activeReverseBuffer = null;
+    reverseBufferFor = null;
     $1t.player.value.playing = false;
     $1t.player.value.wasPlaying = false;
     loadedPath = path;
@@ -1293,31 +1471,29 @@ async function engineLoadTrack(path: string) {
     }
     $1t.player.value.updateCurrentHistoryMeta($1t.player.value.title, $1t.player.value.artists);
 
-    const cached = bufferCache.get(path);
     stretchedBuffer = null;
     stretchedRate = 1;
     ++stretchSeq;
     if (stretchTimer) { clearTimeout(stretchTimer); stretchTimer = undefined; }
-    if (cached) {
-        activeBuffer = cached.buf;
-        activeWave = cached.wave;
-        detectedBpm.value = cached.autoBpm;
-        durationSec.value = cached.buf.duration;
-        $1t.player.value.duration = Math.round(cached.buf.duration * 1000);
-        if (!hasSavedGridOffset) {
-            const bpmForGrid = baseBpm.value > 0 ? baseBpm.value : cached.autoBpm;
-            gridOffsetSec.value = estimateGridPhase(cached.wave, bpmForGrid);
-        }
-        drawAll();
-        if (pendingAutoPlay) enginePlay();
-        return;
-    }
 
+    releaseMedia();
+    streamMode.value = false;
     decoding.value = true;
     activeBuffer = null;
     activeWave = null;
     drawAll();
 
+    const mode = await shouldStream(path);
+    if (seq !== loadSeq) return;
+    if (mode.stream) {
+        await loadStreamed(path, seq, mode.durationSec);
+        return;
+    }
+    await loadBuffered(path, seq);
+}
+
+async function loadBuffered(path: string, seq: number) {
+    decoding.value = true;
     try {
         const resp = await fetch(`${httpUrl()}/audio?path=${encodeURIComponent(path)}`);
         if (!resp.ok || seq !== loadSeq) return;
@@ -1330,11 +1506,6 @@ async function engineLoadTrack(path: string) {
         if (seq !== loadSeq) return;
         const wave = computeRgbWave(buf);
         const autoBpm = estimateBpm(buf);
-        bufferCache.set(path, { buf, wave, autoBpm });
-        if (bufferCache.size > 16) {
-            const firstKey = bufferCache.keys().next().value;
-            if (firstKey) bufferCache.delete(firstKey);
-        }
         activeBuffer = buf;
         activeWave = wave;
         detectedBpm.value = autoBpm;
@@ -1551,6 +1722,10 @@ function tapBpm() {
 function setPitch(pct: number) {
     const clamped = Math.max(-pitchRange.value, Math.min(pitchRange.value, Math.round(pct * 10) / 10));
     pitchPct.value = clamped;
+    if (streamMode.value) {
+        if (mediaEl) mediaEl.playbackRate = 1 + clamped / 100;
+        return;
+    }
     if (sourceNode && audioCtx && $1t.player.value.playing) {
         const cur = getLivePositionSec();
         startOffsetSec = cur;
@@ -1690,9 +1865,11 @@ function onScrollMouseDown(e: MouseEvent) {
     if (wasPlaying) {
         enginePause();
     }
-    ensureCtx().then(() => {
-        if (activeBuffer) getReverseBuffer(activeBuffer);
-    });
+    if (!streamMode.value) {
+        ensureCtx().then(() => {
+            if (activeBuffer) getReverseBuffer(activeBuffer);
+        });
+    }
 
     const onMove = (ev: MouseEvent) => {
         const dx = ev.clientX - startX;
@@ -1967,7 +2144,12 @@ function startRenderLoop() {
         if (isScrubbing) {
             updateScratchAudio();
         } else if ($1t.player.value.playing) {
-            const pos = getLivePositionSec();
+            let pos = getLivePositionSec();
+            if (streamMode.value && mediaEl && loopActive.value && loopStartSec.value !== null && loopEndSec.value !== null
+                && loopEndSec.value > loopStartSec.value + 0.02 && pos >= loopEndSec.value) {
+                try { mediaEl.currentTime = loopStartSec.value; } catch {}
+                pos = loopStartSec.value;
+            }
             currentSec.value = pos;
             $1t.player.value.position = Math.round(pos * 1000);
         }
@@ -2050,6 +2232,8 @@ onUnmounted(() => {
     if (rafId) cancelAnimationFrame(rafId);
     stopScratchAudio(true);
     stopSource();
+    releaseMedia();
+    mediaEl = null;
     if ($1t.player.value._djEngine) {
         $1t.player.value._djEngine = undefined;
     }
@@ -2057,6 +2241,20 @@ onUnmounted(() => {
 </script>
 
 <style scoped>
+.dj-stream-badge {
+    position: absolute;
+    top: 3px;
+    right: 6px;
+    font-size: var(--fs-2xs);
+    font-weight: 700;
+    letter-spacing: 0.5px;
+    color: #00d2bf;
+    border: 1px solid rgba(0, 210, 191, 0.45);
+    border-radius: var(--radius-sm);
+    padding: 0 4px;
+    background: rgba(0, 0, 0, 0.45);
+    cursor: default;
+}
 .dj-deck {
     background: #141518;
     border-top: 1px solid rgba(255, 255, 255, 0.08);
@@ -2066,8 +2264,8 @@ onUnmounted(() => {
     width: 24px;
     height: 24px;
     border: 1px solid rgba(255, 255, 255, 0.16);
-    border-radius: 4px;
-    font-size: 11px;
+    border-radius: var(--radius-sm);
+    font-size: var(--fs-xs);
     font-weight: 700;
     cursor: pointer;
     display: inline-flex;
@@ -2093,15 +2291,15 @@ onUnmounted(() => {
     border-right: 1px solid rgba(255, 255, 255, 0.08);
 }
 .dj-time-display {
-    gap: 3px;
-    font-size: 15.5px;
+    gap: var(--space-2);
+    font-size: var(--fs-lg);
     line-height: 1.1;
     font-variant-numeric: tabular-nums;
     white-space: nowrap;
     flex-shrink: 0;
 }
 .dj-time-display.dj-time-hours {
-    font-size: 14px;
+    font-size: var(--fs-md);
 }
 .dj-time-elapsed {
     display: inline-block;
@@ -2136,14 +2334,14 @@ onUnmounted(() => {
 .dj-pill-group {
     background: rgba(255, 255, 255, 0.04);
     border: 1px solid rgba(255, 255, 255, 0.08);
-    border-radius: 5px;
+    border-radius: var(--radius-sm);
     padding: 1px 3px;
 }
 .dj-wave-wrap {
     position: relative;
     height: 70px;
     width: 100%;
-    border-radius: 4px;
+    border-radius: var(--radius-sm);
     overflow: hidden;
     border: 1px solid rgba(255, 255, 255, 0.08);
     cursor: ew-resize;
@@ -2152,7 +2350,7 @@ onUnmounted(() => {
     position: relative;
     height: 22px;
     width: 100%;
-    border-radius: 3px;
+    border-radius: var(--radius-sm);
     overflow: hidden;
     border: 1px solid rgba(255, 255, 255, 0.06);
     cursor: pointer;
@@ -2181,9 +2379,9 @@ onUnmounted(() => {
 .dj-key-badge {
     background: rgba(255, 255, 255, 0.06);
     border: 1px solid rgba(255, 255, 255, 0.14);
-    border-radius: 4px;
+    border-radius: var(--radius-sm);
     padding: 0 5px;
-    font-size: 10px;
+    font-size: var(--fs-2xs);
     font-weight: 700;
     line-height: 16px;
     cursor: pointer;
@@ -2209,16 +2407,16 @@ onUnmounted(() => {
 }
 .dj-wheel-text {
     fill: #ffffff;
-    font-size: 9.5px;
+    font-size: var(--fs-2xs);
     font-weight: 700;
-    font-family: monospace;
+    font-family: var(--font-mono);
     text-anchor: middle;
     pointer-events: none;
 }
 .dj-wheel-sub {
     fill: rgba(255, 255, 255, 0.82);
     font-size: 7.5px;
-    font-family: monospace;
+    font-family: var(--font-mono);
     text-anchor: middle;
     pointer-events: none;
 }

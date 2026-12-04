@@ -12,21 +12,21 @@
         </div>
         <!-- Spotify: app or embedded -->
         <q-btn v-if='sp.track.platform == "spotify"' flat round dense size='sm' :icon='sp.mode == "app" ? "mdi-cast-audio" : "mdi-play-box-outline"' color='grey-5'>
-            <q-tooltip>{{sp.mode == 'app' ? 'Playing in the Spotify app' : 'Embedded player'}}</q-tooltip>
+            <q-tooltip>{{ sp.mode == 'app' ? t('sp.playingApp') : t('sp.embedded') }}</q-tooltip>
             <q-menu>
                 <q-list dense style='min-width: 240px;'>
                     <q-item clickable v-close-popup :active='sp.mode == "app"' @click='setSpotifyPlayback("app")'>
                         <q-item-section side><q-icon name='mdi-cast-audio' size='xs'></q-icon></q-item-section>
                         <q-item-section>
-                            <q-item-label>Play in the Spotify app</q-item-label>
-                            <q-item-label caption>Full tracks, Premium, Spotify must be open</q-item-label>
+                            <q-item-label>{{ t('sp.playInApp') }}</q-item-label>
+                            <q-item-label caption>{{ t('sp.playInAppDesc') }}</q-item-label>
                         </q-item-section>
                     </q-item>
                     <q-item clickable v-close-popup :active='sp.mode == "embed"' @click='setSpotifyPlayback("embed")'>
                         <q-item-section side><q-icon name='mdi-play-box-outline' size='xs'></q-icon></q-item-section>
                         <q-item-section>
-                            <q-item-label>Embedded player</q-item-label>
-                            <q-item-label caption>30 s previews, full tracks if logged in there</q-item-label>
+                            <q-item-label>{{ t('sp.embedded') }}</q-item-label>
+                            <q-item-label caption>{{ t('sp.embeddedDesc') }}</q-item-label>
                         </q-item-section>
                     </q-item>
                 </q-list>
@@ -34,30 +34,30 @@
         </q-btn>
         <!-- TIDAL: native stream or embedded widget -->
         <q-btn v-if='sp.track.platform == "tidal"' flat round dense size='sm' :icon='sp.mode == "tidal" ? "mdi-waves" : "mdi-play-box-outline"' color='grey-5'>
-            <q-tooltip>{{sp.mode == 'tidal' ? 'Native TIDAL stream' : 'Embedded widget'}}</q-tooltip>
+            <q-tooltip>{{ sp.mode == 'tidal' ? t('sp.tidalNative') : t('sp.embeddedWidget') }}</q-tooltip>
             <q-menu>
                 <q-list dense style='min-width: 240px;'>
                     <q-item clickable v-close-popup :active='sp.mode == "tidal"' @click='setTidalPlayback("native")'>
                         <q-item-section side><q-icon name='mdi-waves' size='xs'></q-icon></q-item-section>
                         <q-item-section>
-                            <q-item-label>Native player</q-item-label>
-                            <q-item-label caption>Full tracks, seekable timeline, LOSSLESS / HIGH</q-item-label>
+                            <q-item-label>{{ t('sp.nativePlayer') }}</q-item-label>
+                            <q-item-label caption>{{ t('sp.nativePlayerDesc') }}</q-item-label>
                         </q-item-section>
                     </q-item>
                     <q-item clickable v-close-popup :active='sp.mode == "tidal-embed"' @click='setTidalPlayback("embed")'>
                         <q-item-section side><q-icon name='mdi-play-box-outline' size='xs'></q-icon></q-item-section>
                         <q-item-section>
-                            <q-item-label>Embedded widget</q-item-label>
-                            <q-item-label caption>30 s previews, full tracks if logged in there</q-item-label>
+                            <q-item-label>{{ t('sp.embeddedWidget') }}</q-item-label>
+                            <q-item-label caption>{{ t('sp.embeddedDesc') }}</q-item-label>
                         </q-item-section>
                     </q-item>
                 </q-list>
             </q-menu>
         </q-btn>
         <q-btn flat round dense size='sm' :icon='sp.minimized ? "mdi-chevron-up" : "mdi-chevron-down"' color='grey-5' @click='toggleMinimized'>
-            <q-tooltip>{{sp.minimized ? 'Show player' : (sp.mode == 'youtube' ? 'Hide (pauses the video)' : 'Hide')}}</q-tooltip>
+            <q-tooltip>{{ sp.minimized ? t('sp.showPlayer') : (sp.mode == 'youtube' ? t('sp.hidePauses') : t('sp.hide')) }}</q-tooltip>
         </q-btn>
-        <q-btn flat round dense size='sm' icon='mdi-close' color='grey-5' @click='closeStream'><q-tooltip>Stop and close</q-tooltip></q-btn>
+        <q-btn flat round dense size='sm' icon='mdi-close' color='grey-5' @click='closeStream'><q-tooltip>{{ t('stream.stopClose') }}</q-tooltip></q-btn>
     </div>
 
     <div v-show='!sp.minimized'>
@@ -65,16 +65,16 @@
         <div v-if='sp.error' class='stream-dock-error q-pa-sm q-mx-xs q-mb-xs text-caption'>
             <q-icon name='mdi-alert-circle' class='q-mr-xs'></q-icon>{{sp.error}}
             <div class='row q-gutter-xs q-mt-xs'>
-                <q-btn v-if='sp.error.includes("new permission")' dense flat size='sm' color='primary' label='Reconnect Spotify' @click='login("spotify")'></q-btn>
-                <q-btn v-if='sp.mode == "app"' dense flat size='sm' color='primary' label='Use embedded player' @click='setSpotifyPlayback("embed")'></q-btn>
-                <q-btn v-if='sp.mode == "app"' dense flat size='sm' color='grey-4' icon='mdi-refresh' label='Try again' @click='playStream(sp.track!)'></q-btn>
-                <q-btn v-if='sp.mode == "tidal"' dense flat size='sm' color='primary' label='Use embedded player' @click='setTidalPlayback("embed")'></q-btn>
-                <q-btn v-if='sp.mode == "tidal"' dense flat size='sm' color='grey-4' icon='mdi-refresh' label='Try again' @click='playStream(sp.track!)'></q-btn>
-                <q-btn v-if='sp.mode == "tidal"' dense flat size='sm' color='grey-4' icon='mdi-open-in-new' label='Open in TIDAL' @click='$1t.url(sp.track!.url)'></q-btn>
-                <q-btn v-if='sp.mode == "youtube"' dense flat size='sm' color='primary' icon='mdi-open-in-new' label='Open in YouTube' @click='$1t.url(sp.track!.url)'></q-btn>
-                <q-btn v-if='sp.mode == "soundcloud"' dense flat size='sm' color='primary' icon='mdi-open-in-new' label='Open in SoundCloud' @click='$1t.url(sp.track!.url)'></q-btn>
-                <q-btn v-if='sp.mode == "audio"' dense flat size='sm' color='grey-4' icon='mdi-refresh' label='Try again' @click='playStream(sp.track!)'></q-btn>
-                <q-btn v-if='sp.mode == "audio"' dense flat size='sm' color='primary' icon='mdi-open-in-new' :label='`Open in ${info.name}`' @click='$1t.url(sp.track!.url)'></q-btn>
+                <q-btn v-if='sp.error.includes("new permission")' dense flat size='sm' color='primary' :label='t("stream.reconnectSpotify")' @click='login("spotify")'></q-btn>
+                <q-btn v-if='sp.mode == "app"' dense flat size='sm' color='primary' :label='t("stream.useEmbedded")' @click='setSpotifyPlayback("embed")'></q-btn>
+                <q-btn v-if='sp.mode == "app"' dense flat size='sm' color='grey-4' icon='mdi-refresh' :label='t("stream.tryAgain")' @click='playStream(sp.track!)'></q-btn>
+                <q-btn v-if='sp.mode == "tidal"' dense flat size='sm' color='primary' :label='t("stream.useEmbedded")' @click='setTidalPlayback("embed")'></q-btn>
+                <q-btn v-if='sp.mode == "tidal"' dense flat size='sm' color='grey-4' icon='mdi-refresh' :label='t("stream.tryAgain")' @click='playStream(sp.track!)'></q-btn>
+                <q-btn v-if='sp.mode == "tidal"' dense flat size='sm' color='grey-4' icon='mdi-open-in-new' :label='t("stream.openIn", { name: "TIDAL" })' @click='$1t.url(sp.track!.url)'></q-btn>
+                <q-btn v-if='sp.mode == "youtube"' dense flat size='sm' color='primary' icon='mdi-open-in-new' :label='t("stream.openIn", { name: "YouTube" })' @click='$1t.url(sp.track!.url)'></q-btn>
+                <q-btn v-if='sp.mode == "soundcloud"' dense flat size='sm' color='primary' icon='mdi-open-in-new' :label='t("stream.openIn", { name: "SoundCloud" })' @click='$1t.url(sp.track!.url)'></q-btn>
+                <q-btn v-if='sp.mode == "audio"' dense flat size='sm' color='grey-4' icon='mdi-refresh' :label='t("stream.tryAgain")' @click='playStream(sp.track!)'></q-btn>
+                <q-btn v-if='sp.mode == "audio"' dense flat size='sm' color='primary' icon='mdi-open-in-new' :label='t("stream.openIn", { name: info.name })' @click='$1t.url(sp.track!.url)'></q-btn>
             </div>
         </div>
 
@@ -92,7 +92,7 @@
             <div class='row items-center no-wrap'>
                 <div class='col'>
                     <q-btn flat dense no-caps size='sm' color='grey-5' icon='mdi-open-in-new' label='YouTube' @click='ytOpen'>
-                        <q-tooltip>Open in YouTube at this time</q-tooltip>
+                        <q-tooltip>{{ t('stream.openYoutubeAt') }}</q-tooltip>
                     </q-btn>
                 </div>
                 <q-btn flat round dense icon='mdi-rewind-10' color='grey-4' @click='ytSeek(sp.position - 10000)'></q-btn>
@@ -121,7 +121,7 @@
             <div class='row items-center no-wrap'>
                 <div class='col'>
                     <q-btn flat dense no-caps size='sm' color='grey-5' icon='mdi-open-in-new' label='SoundCloud' @click='$1t.url(sp.track!.url)'>
-                        <q-tooltip>Open in SoundCloud</q-tooltip>
+                        <q-tooltip>{{ t('stream.openIn', { name: 'SoundCloud' }) }}</q-tooltip>
                     </q-btn>
                 </div>
                 <q-btn flat round dense icon='mdi-rewind-10' color='grey-4' @click='scSeek(sp.position - 10000)'></q-btn>
@@ -150,13 +150,13 @@
             <div class='row items-center no-wrap'>
                 <div class='col row items-center no-wrap' style='min-width: 0;'>
                     <q-btn flat dense no-caps size='sm' color='grey-5' :label='sp.tidalAudioQuality ?? $1t.settings.value.streamTidalQuality'>
-                        <q-tooltip>TIDAL audio quality</q-tooltip>
+                        <q-tooltip>{{ t('sp.tidalQuality') }}</q-tooltip>
                         <q-menu anchor='top left' self='bottom left' :offset='[0, 4]'>
                             <q-list dense style='min-width: 170px;'>
                                 <q-item clickable v-close-popup :active='$1t.settings.value.streamTidalQuality == "LOSSLESS"' active-class='text-primary' @click='setTidalQuality("LOSSLESS")'>
                                     <q-item-section>
                                         <q-item-label>LOSSLESS</q-item-label>
-                                        <q-item-label caption>FLAC (when supported)</q-item-label>
+                                        <q-item-label caption>{{ t('sp.flacSupported') }}</q-item-label>
                                     </q-item-section>
                                 </q-item>
                                 <q-item clickable v-close-popup :active='$1t.settings.value.streamTidalQuality == "HIGH"' active-class='text-primary' @click='setTidalQuality("HIGH")'>
@@ -169,7 +169,7 @@
                         </q-menu>
                     </q-btn>
                     <q-btn flat round dense size='xs' color='grey-5' icon='mdi-open-in-new' @click='$1t.url(sp.track!.url)'>
-                        <q-tooltip>Open in TIDAL</q-tooltip>
+                        <q-tooltip>{{ t('stream.openIn', { name: 'TIDAL' }) }}</q-tooltip>
                     </q-btn>
                 </div>
                 <q-btn flat round dense icon='mdi-rewind-10' color='grey-4' :disable='!sp.tidalStreamUrl' @click='tidalSeek(sp.position - 10000)'></q-btn>
@@ -195,7 +195,7 @@
             <div class='row items-center no-wrap'>
                 <div class='col'>
                     <q-btn flat dense no-caps size='sm' color='grey-5' icon='mdi-open-in-new' :label='info.name' @click='$1t.url(sp.track!.url)'>
-                        <q-tooltip>Open in {{info.name}}</q-tooltip>
+                        <q-tooltip>{{ t('stream.openIn', { name: info.name }) }}</q-tooltip>
                     </q-btn>
                 </div>
                 <q-btn flat round dense icon='mdi-rewind-10' color='grey-4' :disable='!sp.tidalStreamUrl' @click='tidalSeek(sp.position - 10000)'></q-btn>
@@ -211,7 +211,7 @@
         <!-- TIDAL embedded widget fallback -->
         <div v-if='sp.mode == "tidal-embed"' class='stream-dock-tidal' :style='`height: ${TIDAL_CROP.h * tidalScale}px`'>
             <div class='stream-dock-tidal-loading row flex-center text-caption text-grey-6'>
-                <q-spinner size='14px' class='q-mr-xs'></q-spinner>Loading TIDAL player…
+                <q-spinner size='14px' class='q-mr-xs'></q-spinner>{{ t('sp.loadingTidal') }}
             </div>
             <iframe
                 :key='sp.embedKey' ref='tidalFrame' @load='startTidal'
@@ -234,11 +234,11 @@
             <div class='row items-center no-wrap'>
                 <div class='col ellipsis' style='min-width: 0;'>
                     <q-btn flat dense no-caps size='sm' color='grey-5' class='stream-dock-device' :icon='deviceIcon(sp.devices.find(d => d.id == sp.deviceId)?.kind)'>
-                        <span class='ellipsis q-ml-xs'>{{sp.device ?? (sp.busy ? 'Connecting…' : 'Pick device')}}</span>
+                        <span class='ellipsis q-ml-xs'>{{sp.device ?? (sp.busy ? t('sp.connecting') : t('sp.pickDevice'))}}</span>
                         <q-menu @before-show='loadDevices' anchor='top left' self='bottom left' :offset='[0, 4]'>
                             <q-list dense style='min-width: 240px;'>
                                 <q-item-label header class='row items-center no-wrap'>
-                                    <span class='col'>Play on</span>
+                                    <span class='col'>{{ t('sp.playOn') }}</span>
                                     <q-spinner v-if='sp.devicesLoading' size='14px' color='grey-6'></q-spinner>
                                     <q-btn v-else flat round dense size='xs' icon='mdi-refresh' @click.stop='loadDevices'></q-btn>
                                 </q-item-label>
@@ -249,12 +249,12 @@
                                     <q-item-section side><q-icon :name='deviceIcon(d.kind)' size='xs'></q-icon></q-item-section>
                                     <q-item-section>
                                         <q-item-label>{{d.name}}</q-item-label>
-                                        <q-item-label caption>{{d.kind}}{{d.id == $1t.settings.value.streamSpotifyDevice ? ' · default' : ''}}</q-item-label>
+                                        <q-item-label caption>{{d.kind}}{{d.id == $1t.settings.value.streamSpotifyDevice ? t('sp.default') : ''}}</q-item-label>
                                     </q-item-section>
                                     <q-item-section v-if='d.id == sp.deviceId' side><q-icon name='mdi-volume-high' size='xs' color='primary'></q-icon></q-item-section>
                                 </q-item>
                                 <q-item v-if='!sp.devicesLoading && sp.devices.length == 0'>
-                                    <q-item-section class='text-caption text-grey-6'>No devices. Open Spotify on this computer, your phone or a speaker, then refresh.</q-item-section>
+                                    <q-item-section class='text-caption text-grey-6'>{{ t('sp.noDevices') }}</q-item-section>
                                 </q-item>
                             </q-list>
                         </q-menu>
@@ -277,6 +277,7 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { useRoute } from 'vue-router';
 import { get1t } from '../scripts/onetagger';
+import { useI18n } from '../scripts/i18n';
 import { PLATFORMS, login, openTrack, formatDuration } from '../scripts/stream';
 import {
     streamPlayer as sp, playStream, closeStream, claimAudio, setSpotifyPlayback, setTidalPlayback, setTidalQuality, requestTidalStream,
@@ -288,6 +289,7 @@ declare global {
 }
 
 const $1t = get1t();
+const { t } = useI18n();
 const route = useRoute();
 const onStream = computed(() => route.path.startsWith('/stream'));
 const info = computed(() => PLATFORMS.find(x => x.id == sp.value.track?.platform)!);
@@ -841,7 +843,7 @@ onBeforeUnmount(() => {
 .stream-dock {
     position: fixed;
     z-index: 2100;
-    border-radius: 6px;
+    border-radius: var(--radius-md);
     border: 1px solid #ffffff18;
     box-shadow: 0 6px 24px #000a;
     overflow: hidden;
@@ -868,7 +870,7 @@ onBeforeUnmount(() => {
 .stream-dock-art {
     width: 36px;
     height: 36px;
-    border-radius: 3px;
+    border-radius: var(--radius-sm);
     object-fit: cover;
 }
 
@@ -921,6 +923,6 @@ onBeforeUnmount(() => {
 .stream-dock-error {
     background: #5c1a1a;
     color: #fff;
-    border-radius: 4px;
+    border-radius: var(--radius-sm);
 }
 </style>

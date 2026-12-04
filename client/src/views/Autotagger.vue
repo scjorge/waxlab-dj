@@ -78,7 +78,7 @@
                 <!-- Start button -->
                 <div class='row justify-center items-center q-gutter-sm q-mt-lg'>
                     <q-btn
-                        push
+                        unelevated
                         color='primary'
                         text-color='black'
                         icon='mdi-play'
@@ -167,10 +167,10 @@
 
             <div class='col-auto row align-center items-center justify-center content-center q-px-md'>
                 <div>
-                    <q-btn dense push color='primary' class='rounded-borders q-px-md q-mt-xs text-black text-weight-medium' @click='step += 1' v-if='step < 3'>
+                    <q-btn dense unelevated color='primary' class='rounded-borders q-px-md q-mt-xs text-black text-weight-medium' @click='step += 1' v-if='step < 3'>
                         {{ t('at.next') }}
                     </q-btn>
-                    <q-btn dense push color='primary' icon='mdi-play-circle-outline' class='rounded-borders q-px-md q-mt-xs text-black text-weight-medium' @click='activeTab = "run"' v-else>
+                    <q-btn dense unelevated color='primary' icon='mdi-play-circle-outline' class='rounded-borders q-px-md q-mt-xs text-black text-weight-medium' @click='activeTab = "run"' v-else>
                         {{ t('at.goToRun') }}
                     </q-btn>
                 </div>

@@ -91,7 +91,7 @@
                 class='q-mr-sm'
                 @click='goBack(platform)'
             >
-                <q-tooltip>Voltar</q-tooltip>
+                <q-tooltip>{{ t('common.back') }}</q-tooltip>
             </q-btn>
             <img v-if='header.art' :src='header.art' class='stream-header-art q-mr-md'>
             <div class='col'>
@@ -119,7 +119,7 @@
                 <div class='row items-center q-gutter-sm'>
                     <span v-if='queueLeft > 0' class='text-caption text-grey-5'>{{ t('stream.queueLeft', { count: queueLeft }) }}</span>
                     <q-btn v-if='queueLeft > 0' flat dense size='sm' color='grey-5' :label='t("common.cancel")' @click='cancelQueue()'></q-btn>
-                    <q-btn push dense size='sm' color='primary' class='text-black q-px-sm' icon='mdi-magnify-scan' :label='t("stream.checkAll")' :disable='activeTargets.length == 0 || queueLeft > 0' @click='matchTracks(visibleTracks, activeTargets)'>
+                    <q-btn unelevated dense size='sm' color='primary' class='text-black q-px-sm' icon='mdi-magnify-scan' :label='t("stream.checkAll")' :disable='activeTargets.length == 0 || queueLeft > 0' @click='matchTracks(visibleTracks, activeTargets)'>
                         <q-tooltip v-if='activeTargets.includes("youtube") && streamState.platforms.youtube.status?.hasApiKey'>{{ t('stream.ytQuotaTip') }}</q-tooltip>
                     </q-btn>
                 </div>
@@ -138,7 +138,7 @@
                                 <img v-if='c.art' :src='c.art' class='stream-card-art' :class='{"stream-round": c.kind == "artist"}'>
                                 <div v-else class='stream-card-art column flex-center bg-darker'><q-icon name='mdi-music' size='md' color='grey-7'></q-icon></div>
                                 <div class='text-caption text-grey-4 ellipsis q-mt-xs'>{{c.name}}</div>
-                                <div class='text-caption text-grey-6 ellipsis' style='font-size: 11px;'>{{c.subtitle ?? ''}}</div>
+                                <div class='text-caption text-grey-6 ellipsis' style='font-size: var(--fs-xs);'>{{c.subtitle ?? ''}}</div>
                             </div>
                         </div>
                     </div>
@@ -274,7 +274,7 @@
                         :color='m.reason == "isrc" ? "primary" : "amber-4"'
                         text-color='black'
                         class='q-mx-sm q-px-sm q-py-xs text-weight-bold'
-                        style='font-size: 12px; letter-spacing: 0.2px;'
+                        style='font-size: var(--fs-sm); letter-spacing: 0.2px;'
                     >
                         {{m.reason == 'isrc' ? 'ISRC' : t('stream.namePct', { pct: Math.round(m.score * 100) })}}
                     </q-badge>
@@ -363,7 +363,7 @@ function toggleTarget(id: Platform) {
 
 function copyUrl(url?: string) {
     if (!url) return;
-    navigator.clipboard.writeText(url).then(() => $q.notify({ message: 'URL copied', timeout: 1000, position: 'top-right' }));
+    navigator.clipboard.writeText(url).then(() => $q.notify({ message: t('common.urlCopied'), timeout: 1000, position: 'top-right' }));
 }
 
 function openMatches(track: StreamTrack) {
@@ -452,21 +452,21 @@ function onScroll(e: Event) {
 .stream-active {
     background: linear-gradient(90deg, color-mix(in srgb, var(--q-primary) 22%, #141518) 0%, color-mix(in srgb, var(--q-primary) 10%, #141518) 100%) !important;
     border: 1px solid color-mix(in srgb, var(--q-primary) 55%, transparent);
-    border-radius: 5px;
+    border-radius: var(--radius-sm);
     color: var(--q-primary);
 }
 
 .stream-thumb {
     width: 32px;
     height: 32px;
-    border-radius: 3px;
+    border-radius: var(--radius-sm);
     object-fit: cover;
 }
 
 .stream-header-art {
     width: 72px;
     height: 72px;
-    border-radius: 4px;
+    border-radius: var(--radius-sm);
     object-fit: cover;
 }
 
@@ -478,7 +478,7 @@ function onScroll(e: Event) {
 .stream-card-art {
     width: 128px;
     height: 128px;
-    border-radius: 4px;
+    border-radius: var(--radius-sm);
     object-fit: cover;
 }
 
@@ -498,7 +498,7 @@ function onScroll(e: Event) {
 .stream-track {
     background: #141518;
     border: 1px solid rgba(255, 255, 255, 0.04);
-    border-radius: 5px;
+    border-radius: var(--radius-sm);
     margin: 2px 0;
     transition: background 0.1s ease, border-color 0.1s ease;
 }

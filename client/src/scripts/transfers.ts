@@ -1,5 +1,6 @@
 import { computed, ref } from 'vue';
 import { Notify } from 'quasar';
+import { t } from './i18n';
 
 export type TransferOp = 'copy' | 'move' | 'duplicate' | 'delete' | 'deletePermanent';
 export type ConflictPolicy = 'rename' | 'skipIdentical' | 'overwrite';
@@ -250,7 +251,7 @@ export function useTransferActions(
             const count = job.doneFiles || job.skippedFiles;
             if (count > 0) {
                 Notify.create({
-                    message: `Explorer: ${job.op} (${count}) · SQLite synced`,
+                    message: t('notify.explorerSynced', { op: (t(`transfer.op.${job.op}`) !== `transfer.op.${job.op}` ? t(`transfer.op.${job.op}`) : job.op), count }),
                     color: 'primary',
                     textColor: 'black',
                     position: 'top-right',
@@ -260,7 +261,7 @@ export function useTransferActions(
         } else if (job.status === 'completedWithErrors') {
             transferState.value.drawerOpen = true;
             Notify.create({
-                message: `Transfer finished with ${job.failedFiles} error(s)`,
+                message: t('notify.transferErrors', { count: job.failedFiles }),
                 color: 'warning',
                 textColor: 'black',
                 position: 'top-right',

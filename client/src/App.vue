@@ -3,30 +3,57 @@
         <q-layout view="hHh lpR fFf" class="bg-background">
             <!-- Header -->
             <q-header class="bg-darker text-white" height-hint="98">
-                <q-toolbar class="row justify-between">
-                    <div class="col-2 row" style="height: 58px">
+                <q-toolbar class="row no-wrap items-center app-toolbar">
+                    <div class="row no-wrap items-center app-logo" style="height: 58px">
                         <img src="./assets/icon.png" height="42" @click="home" class="logo q-mt-sm" :class="{ spin: $1t.lock.value.locked }" />
-                        <LogoText class='q-mt-sm q-ml-xs'></LogoText>
+                        <LogoText v-if="!compactLogo" class='q-mt-sm q-ml-xs'></LogoText>
                     </div>
-                    
-                    <div class="col-8">
-                        <q-tabs :model-value="topTab" style="padding-top: 8px">
-                            <q-tab name="home" :disable="$1t.lock.value.locked" class="text-weight-bolder" @click="goTab('/')">
+
+                    <div ref="navHost" class="col app-nav">
+                        <q-tabs :model-value="navModel" style="padding-top: var(--space-3)" align="center">
+                            <q-tab name="home" :disable="$1t.lock.value.locked" class="text-weight-bold" @click="goTab('/')">
                                 <q-icon name="mdi-home" size="sm"></q-icon>
                             </q-tab>
-                            <q-tab name="library" :disable="$1t.lock.value.locked" class="text-weight-bolder" @click="goTab('/library')">{{ t('nav.library') }}</q-tab>
-                            <q-tab name="tag" :disable="$1t.lock.value.locked" class="text-weight-bolder" @click="goTab('/tag')">{{ t('nav.tag') }}</q-tab>
-                            <q-tab name="playlists" :disable="$1t.lock.value.locked" class="text-weight-bolder" @click="goTab('/playlists')">{{ t('nav.playlists') }}</q-tab>
-                            <q-tab name="discovery" :disable="$1t.lock.value.locked" class="text-weight-bolder" @click="goTab('/discovery')">{{ t('nav.discovery') }}</q-tab>
-                            <q-tab name="explorer" :disable="$1t.lock.value.locked" class="text-weight-bolder" @click="goTab('/explorer')">{{ t('nav.explorer') }}</q-tab>
-                            <q-tab name="edit" :disable="$1t.lock.value.locked" class="text-weight-bolder" @click="goTab('/edit')">{{ t('nav.edit') }}</q-tab>
-                            <q-tab name="stream" :disable="$1t.lock.value.locked" class="text-weight-bolder" @click="goTab('/stream')">{{ t('nav.stream') }}</q-tab>
-                            <q-tab name="tools" :disable="$1t.lock.value.locked" class="text-weight-bolder" @click="goTab(lastToolsRoute)">{{ t('nav.tools') }}</q-tab>
+                            <q-tab
+                                v-for="item in visibleNav"
+                                :key="item.name"
+                                :name="item.name"
+                                :disable="$1t.lock.value.locked"
+                                class="text-weight-bold"
+                                @click="goTab(item.path)"
+                            >{{ item.label }}</q-tab>
+                            <q-tab v-if="overflowNav.length" name="more" :disable="$1t.lock.value.locked" class="text-weight-bold">
+                                <div class="row no-wrap items-center">
+                                    {{ activeOverflow ? activeOverflow.label : t('nav.more') }}
+                                    <q-icon name="mdi-chevron-down" size="18px" class="q-ml-xs" />
+                                </div>
+                                <q-menu anchor="bottom middle" self="top middle" class="bg-darker">
+                                    <q-list dense style="min-width: 170px">
+                                        <q-item
+                                            v-for="item in overflowNav"
+                                            :key="item.name"
+                                            clickable
+                                            v-close-popup
+                                            :active="topTab === item.name"
+                                            active-class="text-primary"
+                                            @click="goTab(item.path)"
+                                        >
+                                            <q-item-section avatar style="min-width: 32px"><q-icon :name="item.icon" size="20px" /></q-item-section>
+                                            <q-item-section class="text-weight-bold text-uppercase">{{ item.label }}</q-item-section>
+                                        </q-item>
+                                    </q-list>
+                                </q-menu>
+                            </q-tab>
                         </q-tabs>
+                        <!-- Off-screen copy of the tab labels, used to measure how many tabs fit -->
+                        <div ref="navMeasure" class="nav-measure" aria-hidden="true">
+                            <span v-for="item in navItems" :key="item.name" :data-name="item.name" class="q-tab__label text-weight-bold">{{ item.label }}</span>
+                            <span data-name="more" class="q-tab__label text-weight-bold">{{ t('nav.more') }}<span style="display:inline-block;width:22px"></span></span>
+                        </div>
                     </div>
 
                     <!-- Transfers & Settings -->
-                    <div class="col-2 row justify-end items-center q-gutter-x-xs">
+                    <div class="row no-wrap justify-end items-center q-gutter-x-xs app-actions">
                         <q-btn
                             v-if="$1t.info.value.ready"
                             flat
@@ -49,7 +76,7 @@
                                 floating
                                 :color="attentionJobs.length > 0 ? 'amber-8' : 'primary'"
                                 :text-color="attentionJobs.length > 0 ? 'white' : 'black'"
-                                style="font-size: 10px;"
+                                style="font-size: var(--fs-2xs);"
                             >
                                 {{ activeJobs.length || attentionJobs.length }}
                             </q-badge>
@@ -172,6 +199,9 @@
             </q-card>
         </q-dialog>
 
+        <!-- In-app image picker (cover art) -->
+        <ImagePickerDialog />
+
         <!-- Folder browser dialog -->
         <q-dialog v-model='$1t.folderBrowser.value.open'>
             <FolderBrowser v-if='$1t.folderBrowser.value.open' :base='$1t.folderBrowser.value.basePath'></FolderBrowser>
@@ -184,7 +214,7 @@ import axios from 'axios';
 
 import { compareVersions } from 'compare-versions';
 import { useQuasar } from 'quasar';
-import {computed, onMounted, onUpdated, ref, watch} from "vue";
+import {computed, nextTick, onBeforeUnmount, onMounted, onUpdated, ref, watch} from "vue";
 import { useRoute, useRouter } from "vue-router";
 import { get1t } from "./scripts/onetagger.js";
 import { useI18n } from "./scripts/i18n";
@@ -197,6 +227,7 @@ import QuickTagMoods from './components/QuickTagMoods.vue';
 import QuickTagFileBrowser from './components/QuickTagFileBrowser.vue';
 import PlayerBar from './components/PlayerBar.vue';
 import FolderBrowser from './components/FolderBrowser.vue';
+import ImagePickerDialog from './components/ImagePickerDialog.vue';
 import LogoText from './components/LogoText.vue';
 import StreamPlayerDock from './components/StreamPlayerDock.vue';
 import TransferDock from './components/TransferDock.vue';
@@ -245,6 +276,70 @@ const topTab = computed(() => {
     if (p.startsWith('/autotagger') || p.startsWith('/renamer') || p.startsWith('/loudness') || p.startsWith('/converter') || p.startsWith('/analyzer') || p.startsWith('/repair') || p.startsWith('/tools')) return 'tools';
     return 'home';
 });
+
+// Top navigation: tabs that don't fit go into a "More" menu.
+// Order is the display order; `keep` is the priority (lower stays visible longer).
+const navItems = computed(() => [
+    { name: 'library', label: t('nav.library'), path: '/library', icon: 'mdi-bookshelf', keep: 0 },
+    { name: 'tag', label: t('nav.tag'), path: '/tag', icon: 'mdi-flash', keep: 1 },
+    { name: 'playlists', label: t('nav.playlists'), path: '/playlists', icon: 'mdi-playlist-music', keep: 2 },
+    { name: 'discovery', label: t('nav.discovery'), path: '/discovery', icon: 'mdi-compass-outline', keep: 6 },
+    { name: 'explorer', label: t('nav.explorer'), path: '/explorer', icon: 'mdi-folder-search-outline', keep: 5 },
+    { name: 'edit', label: t('nav.edit'), path: '/edit', icon: 'mdi-content-cut', keep: 3 },
+    { name: 'stream', label: t('nav.stream'), path: '/stream', icon: 'mdi-access-point', keep: 7 },
+    { name: 'tools', label: t('nav.tools'), path: lastToolsRoute.value, icon: 'mdi-toolbox-outline', keep: 4 },
+]);
+const navHost = ref<HTMLElement>();
+const navMeasure = ref<HTMLElement>();
+const hiddenNav = ref<string[]>([]);
+const compactLogo = ref(false);
+const visibleNav = computed(() => navItems.value.filter(i => !hiddenNav.value.includes(i.name)));
+const overflowNav = computed(() => navItems.value.filter(i => hiddenNav.value.includes(i.name)));
+const activeOverflow = computed(() => overflowNav.value.find(i => i.name === topTab.value));
+const navModel = computed(() => activeOverflow.value ? 'more' : topTab.value);
+
+// q-tab horizontal padding (16px each side) and its min-width (also the home icon tab)
+const TAB_PADDING = 32;
+const TAB_MIN = 72;
+const MORE_CHEVRON = 22;
+function layoutNav() {
+    compactLogo.value = window.innerWidth < 1100;
+    const host = navHost.value, measure = navMeasure.value;
+    if (!host || !measure) return;
+    const available = host.clientWidth - TAB_MIN;
+    const widths: Record<string, number> = {};
+    measure.querySelectorAll<HTMLElement>('[data-name]').forEach(el => {
+        widths[el.dataset.name!] = Math.max(TAB_MIN, el.offsetWidth + TAB_PADDING);
+    });
+    const total = (names: string[]) => names.reduce((a, n) => a + (widths[n] ?? 0), 0);
+    const all = navItems.value.map(i => i.name);
+    if (total(all) <= available) { hiddenNav.value = []; return; }
+    // Drop the lowest-priority tabs until the rest plus the "More" tab fit
+    const byPriority = [...navItems.value].sort((a, b) => b.keep - a.keep).map(i => i.name);
+    const hidden: string[] = [];
+    for (const name of byPriority) {
+        hidden.push(name);
+        const shown = all.filter(n => !hidden.includes(n));
+        // The "More" tab shows the active hidden module's name, so reserve room for the longest one
+        const moreWidth = Math.max(widths['more'], ...hidden.map(n => widths[n] + MORE_CHEVRON));
+        if (total(shown) + moreWidth <= available) break;
+    }
+    hiddenNav.value = hidden;
+}
+let navObserver: ResizeObserver | undefined;
+onMounted(() => {
+    navObserver = new ResizeObserver(() => layoutNav());
+    if (navHost.value) navObserver.observe(navHost.value);
+    window.addEventListener('resize', layoutNav);
+    // Fonts load after mount and change label widths
+    document.fonts?.ready.then(() => layoutNav());
+    nextTick(layoutNav);
+});
+onBeforeUnmount(() => {
+    navObserver?.disconnect();
+    window.removeEventListener('resize', layoutNav);
+});
+watch(() => $1t.settings.value.language, () => nextTick(layoutNav));
 
 function goTab(path: string) {
     if ($1t.lock.value.locked) return;
@@ -318,7 +413,7 @@ async function checkUpdates() {
         progress: true,
         actions: [
             {
-                label: 'Show',
+                label: t('common.show'),
                 color: 'primary',
                 handler: () => {
                     updateDialog.value = true;
@@ -454,6 +549,36 @@ onUpdated(() => {
 
 .spin {
     animation: rotation 2s infinite linear;
+}
+
+/* Header layout: logo and actions keep their size, the nav takes the rest */
+.app-toolbar .app-logo,
+.app-toolbar .app-actions {
+    flex-shrink: 0;
+}
+.app-toolbar .app-logo {
+    min-width: 120px;
+}
+.app-toolbar .app-actions {
+    min-width: 88px;
+}
+.app-nav {
+    min-width: 0;
+    position: relative;
+}
+.nav-measure {
+    position: absolute;
+    visibility: hidden;
+    pointer-events: none;
+    white-space: nowrap;
+    top: 0;
+    left: 0;
+    height: 0;
+    overflow: hidden;
+}
+.nav-measure > span {
+    display: inline-block;
+    text-transform: uppercase;
 }
 
 /* Hide tabs arrow */

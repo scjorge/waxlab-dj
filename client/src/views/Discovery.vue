@@ -160,25 +160,25 @@
                 />
                 <div class="q-px-xs">
                     <div class="row justify-between text-caption text-grey-4 cursor-help">
-                        <span>{{ t('discovery.wSonic') }}<q-tooltip>Peso da similaridade pura de áudio (timbre, groove e textura, sem olhar tags)</q-tooltip></span>
+                        <span>{{ t('discovery.wSonic') }}<q-tooltip>{{ t('disc.tip.wSonic') }}</q-tooltip></span>
                         <span class="monospace">{{ state.weights.sonic }}%</span>
                     </div>
                     <q-slider v-model="state.weights.sonic" :min="0" :max="100" dense color="primary" @update:model-value="state.matchPreset = 'custom'" />
 
                     <div class="row justify-between text-caption text-grey-4 cursor-help">
-                        <span>{{ t('discovery.wBpm') }}<q-tooltip>Peso da proximidade de BPM (inclui 1/2x e 2x se habilitado)</q-tooltip></span>
+                        <span>{{ t('discovery.wBpm') }}<q-tooltip>{{ t('disc.tip.wBpm') }}</q-tooltip></span>
                         <span class="monospace">{{ state.weights.bpm }}%</span>
                     </div>
                     <q-slider v-model="state.weights.bpm" :min="0" :max="100" dense color="amber-5" @update:model-value="state.matchPreset = 'custom'" />
 
                     <div class="row justify-between text-caption text-grey-4 cursor-help">
-                        <span>{{ t('discovery.wKey') }}<q-tooltip>Peso da compatibilidade harmônica pela roda de Camelot</q-tooltip></span>
+                        <span>{{ t('discovery.wKey') }}<q-tooltip>{{ t('disc.tip.wKey') }}</q-tooltip></span>
                         <span class="monospace">{{ state.weights.key }}%</span>
                     </div>
                     <q-slider v-model="state.weights.key" :min="0" :max="100" dense color="pink-4" @update:model-value="state.matchPreset = 'custom'" />
 
                     <div class="row justify-between text-caption text-grey-4 cursor-help">
-                        <span>{{ t('discovery.wEnergy') }}<q-tooltip>Peso da proximidade de intensidade sonora (RMS)</q-tooltip></span>
+                        <span>{{ t('discovery.wEnergy') }}<q-tooltip>{{ t('disc.tip.wEnergy') }}</q-tooltip></span>
                         <span class="monospace">{{ state.weights.energy }}%</span>
                     </div>
                     <q-slider v-model="state.weights.energy" :min="0" :max="100" dense color="purple-4" @update:model-value="state.matchPreset = 'custom'" />
@@ -190,7 +190,7 @@
                 <div class="text-caption text-weight-bold text-primary q-mb-xs">{{ t('discovery.filters') }}</div>
                 <div class="q-px-xs q-mb-xs">
                     <div class="row justify-between text-caption text-grey-4 cursor-help">
-                        <span>{{ t('discovery.minSimilarity') }}<q-tooltip>Nota de corte mínima de similaridade para exibir resultados</q-tooltip></span>
+                        <span>{{ t('discovery.minSimilarity') }}<q-tooltip>{{ t('disc.tip.minSim') }}</q-tooltip></span>
                         <span class="monospace">{{ state.minSimilarity }}%</span>
                     </div>
                     <q-slider v-model="state.minSimilarity" :min="0" :max="95" :step="5" dense color="teal-4" />
@@ -221,8 +221,8 @@
 
                 <div class="q-px-xs q-mb-xs">
                     <div class="row justify-between text-caption text-grey-4 cursor-help">
-                        <span>{{ t('discovery.resultsLimit') }}<q-tooltip>Quantidade máxima de faixas retornadas (ex: Top 50)</q-tooltip></span>
-                        <span class="monospace">Top {{ state.seedsLimit }}</span>
+                        <span>{{ t('discovery.resultsLimit') }}<q-tooltip>{{ t('disc.tip.limit') }}</q-tooltip></span>
+                        <span class="monospace">{{ t('disc.top', { n: state.seedsLimit }) }}</span>
                     </div>
                     <q-slider v-model="state.seedsLimit" :min="5" :max="50" :step="5" dense color="primary" />
                 </div>
@@ -317,13 +317,13 @@
                 <q-separator dark class="q-my-sm" />
 
                 <div class="row justify-between text-caption text-grey-4 cursor-help">
-                    <span>{{ t('discovery.stepsCount') }}<q-tooltip>Quantidade total de músicas na sequência gerada</q-tooltip></span>
+                    <span>{{ t('discovery.stepsCount') }}<q-tooltip>{{ t('disc.tip.steps') }}</q-tooltip></span>
                     <span class="monospace">{{ state.journeyStepsCount }}</span>
                 </div>
                 <q-slider v-model="state.journeyStepsCount" :min="4" :max="50" dense color="primary" class="q-mb-xs" />
 
                 <div class="row justify-between text-caption text-grey-4 cursor-help">
-                    <span>{{ t('discovery.maxBpmStep') }}<q-tooltip>Diferença máxima de BPM permitida entre duas faixas consecutivas</q-tooltip></span>
+                    <span>{{ t('discovery.maxBpmStep') }}<q-tooltip>{{ t('disc.tip.maxBpm') }}</q-tooltip></span>
                     <span class="monospace">±{{ state.maxBpmStep }} BPM</span>
                 </div>
                 <q-slider v-model="state.maxBpmStep" :min="2" :max="16" dense color="amber-5" class="q-mb-xs" />
@@ -363,7 +363,7 @@
                 />
 
                 <div class="row justify-between text-caption text-grey-4 q-mt-xs cursor-help">
-                    <span>{{ t('discovery.minSimilarity') }}<q-tooltip>Similaridade sonora mínima exigida entre transições consecutivas</q-tooltip></span>
+                    <span>{{ t('discovery.minSimilarity') }}<q-tooltip>{{ t('disc.tip.minSimJourney') }}</q-tooltip></span>
                     <span class="monospace">{{ state.journeyMinSimilarity }}%</span>
                 </div>
                 <q-slider v-model="state.journeyMinSimilarity" :min="0" :max="95" :step="5" dense color="teal-4" class="q-mb-xs" />
@@ -447,12 +447,12 @@
                     </div>
                 </div>
                 <div v-if="state.mapRefTrack" class="q-pa-xs q-mb-xs rounded-borders bg-dark text-caption row items-center justify-between">
-                    <span class="ellipsis text-primary">Ref: {{ state.mapRefTrack.artist ? `${state.mapRefTrack.artist} - ` : '' }}{{ state.mapRefTrack.title || state.mapRefTrack.filename }}</span>
+                    <span class="ellipsis text-primary">{{ t('disc.ref', { name: (state.mapRefTrack.artist ? `${state.mapRefTrack.artist} - ` : '') + (state.mapRefTrack.title || state.mapRefTrack.filename) }) }}</span>
                     <q-btn flat round dense size="xs" icon="mdi-close" @click="clearGalaxyRefTrack" />
                 </div>
 
                 <div class="row justify-between text-caption text-grey-4 cursor-help">
-                    <span>{{ t('discovery.minSimilarity') }}<q-tooltip>Filtra no mapa apenas faixas acima deste percentual de similaridade com a referência</q-tooltip></span>
+                    <span>{{ t('discovery.minSimilarity') }}<q-tooltip>{{ t('disc.tip.minSimMap') }}</q-tooltip></span>
                     <span class="monospace">{{ state.mapMinSimilarity }}%</span>
                 </div>
                 <q-slider v-model="state.mapMinSimilarity" :min="0" :max="95" :step="5" dense color="teal-4" class="q-mb-xs" @change="loadGalaxyMap" />
@@ -535,7 +535,7 @@
                     <div class="text-subtitle1 text-weight-bold text-grey-1">{{ t('discovery.title') }}</div>
                     <div class="text-caption text-grey-5">
                         <span v-if="state.modelName" class="text-primary q-mr-sm">{{ state.modelName }}</span>
-                        <span v-if="state.totalIndexed">{{ state.totalIndexed }} faixas indexadas</span>
+                        <span v-if="state.totalIndexed">{{ t('disc.indexed', { n: state.totalIndexed }) }}</span>
                         <span v-if="state.mode === 'seeds' && state.avgBpm" class="q-ml-sm text-amber-4">• ~{{ Math.round(state.avgBpm) }} BPM</span>
                         <span v-if="state.mode === 'seeds' && state.topKeys.length" class="q-ml-sm text-cyan-4">• {{ state.topKeys.join(', ') }}</span>
                     </div>
@@ -608,15 +608,15 @@
                     <div class="col q-mr-sm" style="min-width: 0;">
                         <div class="row items-center no-wrap">
                             <span class="text-body2 text-grey-2 ellipsis">{{ item.title || item.filename }}</span>
-                            <q-badge v-if="item.inPlaylistsCount === 0" color="teal-9" text-color="teal-2" class="q-ml-xs" label="Nova">
-                                <q-tooltip>Faixa ainda não adicionada a nenhuma playlist</q-tooltip>
+                            <q-badge v-if="item.inPlaylistsCount === 0" color="teal-9" text-color="teal-2" class="q-ml-xs" :label="t('disc.new')">
+                                <q-tooltip>{{ t('disc.tip.new') }}</q-tooltip>
                             </q-badge>
                         </div>
                         <div class="text-caption text-grey-5 ellipsis">
                             {{ item.artist || '—' }} <span v-if="item.genre">• {{ item.genre }}</span>
                             <span v-if="item.detectedStyles && item.detectedStyles.length" class="text-cyan-4 q-ml-xs">
                                 • {{ item.detectedStyles.slice(0, 2).join(', ') }}
-                                <q-tooltip>Estilos detectados pelo modelo de áudio</q-tooltip>
+                                <q-tooltip>{{ t('disc.tip.styles') }}</q-tooltip>
                             </span>
                         </div>
                     </div>
@@ -625,16 +625,16 @@
                     <div class="text-right q-mr-md monospace" style="width: 76px;">
                         <div class="text-caption text-amber-4">
                             {{ item.bpm ? Math.round(item.bpm) : '—' }} BPM
-                            <q-tooltip>BPM da faixa</q-tooltip>
+                            <q-tooltip>{{ t('disc.tip.bpm') }}</q-tooltip>
                         </div>
                         <div class="row items-center justify-end q-gutter-x-xs text-caption">
                             <span class="text-pink-4">
                                 {{ item.key || '—' }}
-                                <q-tooltip>Tom harmônico (Camelot)</q-tooltip>
+                                <q-tooltip>{{ t('disc.tip.key') }}</q-tooltip>
                             </span>
                             <span v-if="item.energy != null" class="text-purple-4">
                                 • E{{ Math.round(item.energy * 100) }}
-                                <q-tooltip>Energia (RMS) da faixa: {{ Math.round(item.energy * 100) }}%</q-tooltip>
+                                <q-tooltip>{{ t('disc.tip.energyVal', { v: Math.round(item.energy * 100) }) }}</q-tooltip>
                             </span>
                         </div>
                     </div>
@@ -642,32 +642,32 @@
                     <!-- Match Breakdown -->
                     <div v-if="state.lastSeedCount > 0" class="breakdown-box q-mr-md">
                         <div class="row items-center justify-between text-caption">
-                            <span class="text-grey-5">Match</span>
+                            <span class="text-grey-5">{{ t('disc.match') }}</span>
                             <span class="text-primary text-weight-bold monospace">{{ Math.round(item.score) }}%</span>
-                            <q-tooltip>Score final ponderado pelos pesos configurados</q-tooltip>
+                            <q-tooltip>{{ t('disc.tip.score') }}</q-tooltip>
                         </div>
                         <div class="row q-gutter-x-xs q-mt-xs">
                             <div class="mini-bar-wrap">
                                 <div class="mini-bar bg-primary" :style="{ width: item.sonicSimilarity + '%' }"></div>
-                                <q-tooltip>Similaridade (áudio): {{ Math.round(item.sonicSimilarity) }}%</q-tooltip>
+                                <q-tooltip>{{ t('disc.tip.sonicVal', { v: Math.round(item.sonicSimilarity) }) }}</q-tooltip>
                             </div>
                             <div class="mini-bar-wrap">
                                 <div class="mini-bar bg-amber-5" :style="{ width: item.bpmScore + '%' }"></div>
-                                <q-tooltip>Proximidade de BPM: {{ Math.round(item.bpmScore) }}%</q-tooltip>
+                                <q-tooltip>{{ t('disc.tip.bpmVal', { v: Math.round(item.bpmScore) }) }}</q-tooltip>
                             </div>
                             <div class="mini-bar-wrap">
                                 <div class="mini-bar bg-pink-4" :style="{ width: item.keyScore + '%' }"></div>
-                                <q-tooltip>Compatibilidade Harmônica (Camelot): {{ Math.round(item.keyScore) }}%</q-tooltip>
+                                <q-tooltip>{{ t('disc.tip.keyVal', { v: Math.round(item.keyScore) }) }}</q-tooltip>
                             </div>
                             <div class="mini-bar-wrap">
                                 <div class="mini-bar bg-purple-4" :style="{ width: item.energyScore + '%' }"></div>
-                                <q-tooltip>Proximidade de Energia (RMS): {{ Math.round(item.energyScore) }}%</q-tooltip>
+                                <q-tooltip>{{ t('disc.tip.energyScoreVal', { v: Math.round(item.energyScore) }) }}</q-tooltip>
                             </div>
                         </div>
                     </div>
                     <div v-else class="breakdown-box q-mr-md text-right text-caption text-grey-6">
                         Critérios
-                        <q-tooltip>Busca apenas por filtros (sem sementes de áudio)</q-tooltip>
+                        <q-tooltip>{{ t('disc.tip.filtersOnly') }}</q-tooltip>
                     </div>
 
                     <!-- Actions -->
@@ -710,7 +710,7 @@
                         <span class="text-caption text-weight-bold text-grey-3">{{ t('discovery.curveTitle') }}</span>
                         <div class="row items-center q-gutter-sm text-caption">
                             <span class="text-amber-4">● BPM ({{ journeyBpmRange }})</span>
-                            <span class="text-primary">● Energia</span>
+                            <span class="text-primary">● {{ t('disc.energy') }}</span>
                         </div>
                     </div>
                     <svg viewBox="0 0 600 84" class="full-width" style="height: 84px;">
@@ -752,7 +752,7 @@
                                 <span class="text-grey-6">•</span>
                                 <span class="text-pink-4">{{ step.keyRelation }}</span>
                                 <span class="text-grey-6">•</span>
-                                <span class="text-cyan-4">{{ Math.round(step.track.sonicSimilarity) }}% som</span>
+                                <span class="text-cyan-4">{{ t('disc.soundPct', { v: Math.round(step.track.sonicSimilarity) }) }}</span>
                                 <span class="text-grey-6">•</span>
                                 <span :class="step.transitionScore >= 75 ? 'text-positive' : step.transitionScore >= 55 ? 'text-amber-4' : 'text-negative'">
                                     {{ Math.round(step.transitionScore) }}%
@@ -881,7 +881,7 @@
                 <div class="text-caption text-grey-4">{{ hoverPoint.artist || '—' }}</div>
                 <div class="text-caption text-primary monospace">
                     {{ hoverPoint.bpm ? Math.round(hoverPoint.bpm) + ' BPM' : '' }} {{ hoverPoint.key || '' }} {{ hoverPoint.genre ? '• ' + hoverPoint.genre : '' }}
-                    <span v-if="hoverPoint.similarity != null" class="text-amber-4 q-ml-xs">• Sim {{ Math.round(hoverPoint.similarity) }}%</span>
+                    <span v-if="hoverPoint.similarity != null" class="text-amber-4 q-ml-xs">• {{ t('disc.simPct', { v: Math.round(hoverPoint.similarity) }) }}</span>
                 </div>
             </div>
         </div>
@@ -1993,7 +1993,7 @@ onUnmounted(() => {
     line-height: 1.25;
 }
 .disc-mode-toggle :deep(.q-btn) {
-    font-size: 11px;
+    font-size: var(--fs-xs);
     padding: 4px 4px;
     min-width: 0;
 }
@@ -2038,14 +2038,14 @@ onUnmounted(() => {
 .camelot-grid {
     display: grid;
     grid-template-columns: repeat(6, 1fr);
-    gap: 4px;
+    gap: var(--space-2);
 }
 .camelot-pill {
     background: rgba(255, 255, 255, 0.05);
     border: 1px solid rgba(255, 255, 255, 0.12);
     color: #b0b7c3;
-    border-radius: 4px;
-    font-size: 11px;
+    border-radius: var(--radius-sm);
+    font-size: var(--fs-xs);
     padding: 2px 0;
     cursor: pointer;
 }
@@ -2079,7 +2079,7 @@ onUnmounted(() => {
     flex: 1;
     height: 4px;
     background: rgba(255, 255, 255, 0.1);
-    border-radius: 2px;
+    border-radius: var(--radius-sm);
     overflow: hidden;
 }
 .mini-bar {
@@ -2104,7 +2104,7 @@ onUnmounted(() => {
 .transition-connector {
     background: rgba(255, 255, 255, 0.03);
     border: 1px solid rgba(255, 255, 255, 0.06);
-    font-size: 11px;
+    font-size: var(--fs-xs);
 }
 .disc-row-locked {
     border-color: rgba(255, 193, 7, 0.45);

@@ -60,7 +60,7 @@ if ($1t.info.value.os == 'windows') {
 
 .config {
     height: 100px;
-    font-size: 10px;
+    font-size: var(--fs-2xs);
 }
 
 </style>

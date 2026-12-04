@@ -27,7 +27,7 @@
                         :options='TARGETS'
                         toggle-color='primary'
                         no-caps
-                        push
+                        unelevated
                         :disable='running'
                     ></q-btn-toggle>
                     <q-input
@@ -50,13 +50,13 @@
                     :options='MODES'
                     toggle-color='primary'
                     no-caps
-                    push
+                    unelevated
                     :disable='running'
                 ></q-btn-toggle>
 
                 <!-- Options -->
                 <q-separator class='q-mx-auto' :style='"max-width: 513px; margin-top: 34px;"' inset color="dark"/>
-                <div class='text-subtitle2 text-bold text-primary custom-margin' style='margin-bottom: 8px;'>{{ t('renamer.options') }}</div>
+                <div class='text-subtitle2 text-bold text-primary custom-margin' style='margin-bottom: var(--space-3);'>{{ t('renamer.options') }}</div>
                 <div class='column flex-center'>
                     <q-toggle left-label class='justify-between' style='width: 300px;' :label='t("renamer.subfolders")' v-model='config.subfolders' :disable='running'></q-toggle>
                     <q-toggle left-label class='justify-between' style='width: 300px;' :label='t("loudness.preventClipping")' v-model='config.preventClipping' :disable='running'></q-toggle>
@@ -76,7 +76,7 @@
                     :options='APPLY'
                     :toggle-color='config.apply == "none" ? "primary" : "amber-8"'
                     no-caps
-                    push
+                    unelevated
                     :disable='running || config.dryRun'
                 ></q-btn-toggle>
                 <div v-if='config.apply != "none" && !config.dryRun' class='q-mt-md'>
@@ -107,7 +107,7 @@
                 />
             </div>
             <div class='col-auto row items-center justify-center q-px-md'>
-                <q-btn dense push color='primary' icon='mdi-play-circle-outline' class='rounded-borders q-px-md text-black text-weight-medium' @click='activeTab = "run"'>
+                <q-btn dense unelevated color='primary' icon='mdi-play-circle-outline' class='rounded-borders q-px-md text-black text-weight-medium' @click='activeTab = "run"'>
                     {{ t('at.goToRun') }}
                 </q-btn>
             </div>
@@ -159,7 +159,7 @@
 
                 <div class='q-pa-sm bg-darker rounded-borders text-caption q-mt-sm' style='border: 1px solid rgba(255,255,255,0.08);'>
                     <div class='text-grey-4'>
-                        <span class='text-grey-6'>Target:</span>
+                        <span class='text-grey-6'>{{ t('qt.modal.target') }}:</span>
                         <span class='text-white monospace q-ml-xs'>{{ config.target }} LUFS</span>
                         <span class='text-grey-6 q-ml-md'>{{ t('loudness.gainTitle') }}:</span>
                         <span class='text-white q-ml-xs'>{{ config.mode }}</span>
@@ -176,7 +176,7 @@
             <!-- Start -->
             <div class='row justify-center q-mt-lg'>
                 <q-btn
-                    push
+                    unelevated
                     color='primary'
                     text-color='black'
                     icon='mdi-play'
@@ -204,7 +204,7 @@
                 <div class='col text-right text-subtitle2 text-grey-5 monospace'>
                     {{processed}} / {{total}} {{ t('loudness.files') }} · {{Math.round(progress * 100)}}%
                 </div>
-                <q-btn v-if='running' push color='red' icon='mdi-stop' :label='t("common.stop")' class='q-ml-md' :loading='stopping' @click='stop'></q-btn>
+                <q-btn v-if='running' unelevated color='red' icon='mdi-stop' :label='t("common.stop")' class='q-ml-md' :loading='stopping' @click='stop'></q-btn>
             </div>
             <q-linear-progress :value='progress' color='primary' size='10px' class='q-my-sm' rounded :stripe='running'></q-linear-progress>
             <div class='row justify-between text-caption text-grey-5'>
@@ -549,7 +549,7 @@ onUnmounted(() => {
     max-width: 1100px;
     margin-left: auto;
     margin-right: auto;
-    border-radius: 6px;
+    border-radius: var(--radius-md);
     box-shadow: 0 4px 12px #00000080;
 }
 
@@ -566,7 +566,7 @@ onUnmounted(() => {
     max-width: 1100px;
     margin-left: auto;
     margin-right: auto;
-    border-radius: 4px;
+    border-radius: var(--radius-sm);
     overflow: hidden;
 }
 
@@ -626,7 +626,7 @@ onUnmounted(() => {
 .ln-cell {
     width: 110px;
     text-align: right;
-    font-size: 13px;
+    font-size: var(--fs-sm);
 }
 
 .ln-state {

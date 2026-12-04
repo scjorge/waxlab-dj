@@ -757,6 +757,12 @@ pub fn analyze_file(path: &Path, config: &AnalyzerConfig) -> AnalyzerFileResult 
                             error: Some(format!("Failed saving tags: {e}")),
                         };
                     }
+                    // BPM/Key changed on disk: refresh Library/Playlists/Tag cache right away
+                    // (when similarity is off nothing else would touch the DB row).
+                    let _ = crate::similarity::db::with_db(|db| {
+                        db.on_track_tags_updated(path);
+                        Ok(())
+                    });
                 }
             }
             Err(e) => {

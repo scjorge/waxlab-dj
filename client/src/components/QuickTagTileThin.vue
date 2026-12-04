@@ -8,7 +8,7 @@
             :class='{ "cursor-grab": canReorder }'
         >
             <q-icon v-if='canReorder' name='mdi-drag-vertical' size='13px' class='text-grey-6' />
-            <span class='col text-center monospace' style='font-size: 11px;'>{{ (orderIndex ?? rowIndex ?? 0) + 1 }}</span>
+            <span class='col text-center monospace' style='font-size: var(--fs-xs);'>{{ (orderIndex ?? rowIndex ?? 0) + 1 }}</span>
         </div>
         <div class='qt-thin-col row items-center justify-center' style='width: 28px; flex-shrink: 0;'>
             <q-icon
@@ -201,7 +201,7 @@ function toggleTrackPlay() {
     margin-right: 4px;
     background: #141518;
     border: 1px solid rgba(255, 255, 255, 0.04);
-    border-radius: 5px;
+    border-radius: var(--radius-sm);
     transition: background 0.1s ease, border-color 0.1s ease;
 }
 
@@ -218,14 +218,14 @@ function toggleTrackPlay() {
 .qt-thin-art-wrap {
     width: 23px;
     height: 23px;
-    border-radius: 3px;
+    border-radius: var(--radius-sm);
     overflow: hidden;
 }
 
 .qt-thin-art-img {
     width: 23px;
     height: 23px;
-    border-radius: 3px;
+    border-radius: var(--radius-sm);
     object-fit: cover;
     display: block;
 }
@@ -247,7 +247,7 @@ function toggleTrackPlay() {
     position: absolute;
     width: 5px;
     height: 29px;
-    border-radius: 4px;
+    border-radius: var(--radius-sm);
     left: 4px;
     z-index: 3;
 }

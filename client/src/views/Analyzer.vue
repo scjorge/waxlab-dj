@@ -59,13 +59,13 @@
                     :options='KEY_FORMATS'
                     toggle-color='primary'
                     no-caps
-                    push
+                    unelevated
                     :disable='running || !config.analyzeKey'
                 />
 
                 <!-- Options -->
                 <q-separator class='q-mx-auto' style='max-width: 513px; margin-top: 30px;' inset color='dark' />
-                <div class='text-subtitle2 text-bold text-primary custom-margin' style='margin-bottom: 8px;'>{{ t('renamer.options') }}</div>
+                <div class='text-subtitle2 text-bold text-primary custom-margin' style='margin-bottom: var(--space-3);'>{{ t('renamer.options') }}</div>
                 <div class='column flex-center'>
                     <q-toggle left-label class='justify-between' style='width: 340px;' :label='t("renamer.subfolders")' v-model='config.subfolders' :disable='running' />
                     <q-toggle left-label class='justify-between' style='width: 340px;' :label='t("analyzer.roundBpm")' v-model='config.roundBpm' :disable='running || !config.analyzeBpm' />
@@ -92,7 +92,7 @@
                 />
             </div>
             <div class='col-auto row items-center justify-center q-px-md'>
-                <q-btn dense push color='primary' icon='mdi-play-circle-outline' class='rounded-borders q-px-md text-black text-weight-medium' @click='activeTab = "run"'>
+                <q-btn dense unelevated color='primary' icon='mdi-play-circle-outline' class='rounded-borders q-px-md text-black text-weight-medium' @click='activeTab = "run"'>
                     {{ t('at.goToRun') }}
                 </q-btn>
             </div>
@@ -145,7 +145,7 @@
                     <div class='text-grey-4'>
                         <span class='text-grey-6'>BPM:</span>
                         <span class='text-white q-ml-xs'>{{ config.analyzeBpm ? (config.overwriteBpm ? 'ON (Overwrite)' : 'ON') : 'OFF' }}</span>
-                        <span class='text-grey-6 q-ml-md'>Key:</span>
+                        <span class='text-grey-6 q-ml-md'>{{ fieldLabel('key') }}:</span>
                         <span class='text-white q-ml-xs'>{{ config.analyzeKey ? `${config.keyFormat.toUpperCase()}${config.overwriteKey ? ' (Overwrite)' : ''}` : 'OFF' }}</span>
                     </div>
                     <div class='text-grey-4 q-mt-xs'>
@@ -159,7 +159,7 @@
             <div class='row justify-center q-mt-lg q-pb-md'>
                 <q-btn
                     v-if='!running'
-                    push
+                    unelevated
                     color='primary'
                     text-color='black'
                     class='q-px-lg text-weight-bold'
@@ -170,7 +170,7 @@
                 />
                 <q-btn
                     v-else
-                    push
+                    unelevated
                     color='red'
                     class='q-px-lg text-weight-bold'
                     icon='mdi-stop'
@@ -223,10 +223,10 @@
                 <div v-if='displayedResults.length > 0' class='row no-wrap text-caption text-weight-medium text-grey-6 text-uppercase q-px-md q-pb-xs'>
                     <div class='col'>{{ t('loudness.colFile') }}</div>
                     <div class='an-cell'>BPM</div>
-                    <div class='an-cell'>KEY</div>
+                    <div class='an-cell'>{{ fieldLabel('key') }}</div>
                     <div class='an-cell'>{{ t('analyzer.confidence') }}</div>
-                    <div class='an-cell'>GENRE</div>
-                    <div class='an-cell'>SIM</div>
+                    <div class='an-cell'>{{ fieldLabel('genre') }}</div>
+                    <div class='an-cell'>{{ t('analyzer.simShort') }}</div>
                     <div class='an-state'></div>
                 </div>
                 <div v-for='item in displayedResults' :key='item.path' class='row items-center no-wrap q-px-md q-py-xs an-row'>
@@ -262,16 +262,16 @@ import { computed, onMounted, onUnmounted, ref } from 'vue';
 import { useRoute } from 'vue-router';
 import { useQuasar } from 'quasar';
 import { get1t } from '../scripts/onetagger';
-import { translateError, useI18n } from '../scripts/i18n';
+import { translateError, useI18n, fieldLabel } from '../scripts/i18n';
 import { formatBpm } from '../scripts/utils';
 import ToolProfileBar from '../components/ToolProfileBar.vue';
 import ToolInputExplorer from '../components/ToolInputExplorer.vue';
 
-const KEY_FORMATS = [
+const KEY_FORMATS = computed(() => [
     { label: 'Camelot (8A / 8B)', value: 'camelot' },
     { label: 'Open Key (1m / 1d)', value: 'openkey' },
-    { label: 'Standard (Am / C)', value: 'standard' },
-];
+    { label: t('analyzer.keyStandard'), value: 'standard' },
+]);
 
 const $1t = get1t();
 const { t } = useI18n();
@@ -588,7 +588,7 @@ onUnmounted(() => {
 .an-cell {
     width: 88px;
     text-align: right;
-    font-size: 12px;
+    font-size: var(--fs-sm);
 }
 .an-state {
     width: 30px;

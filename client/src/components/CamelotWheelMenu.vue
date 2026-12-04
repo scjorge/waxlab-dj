@@ -2,8 +2,8 @@
 <q-menu dark anchor='bottom left' self='top left'>
     <div class='q-pa-sm column items-center' style='background: #14161b; border: 1px solid rgba(255,255,255,0.1);'>
         <div class='row items-center justify-between full-width q-pb-xs'>
-            <span class='text-caption text-grey-4 text-weight-bold'>Círculo de Camelot</span>
-            <q-btn v-if='canReset' dense flat no-caps size='xs' color='grey-3' label='Original' v-close-popup @click='$emit("reset")' />
+            <span class='text-caption text-grey-4 text-weight-bold'>{{ t('camelot.title') }}</span>
+            <q-btn v-if='canReset' dense flat no-caps size='xs' color='grey-3' :label='t("camelot.original")' v-close-popup @click='$emit("reset")' />
         </div>
         <svg width='236' height='236' viewBox='0 0 236 236' class='dj-camelot-svg'>
             <g v-for='item in CAMELOT_WHEEL_DATA' :key='item.num'>
@@ -70,6 +70,8 @@
 
 <script lang='ts' setup>
 import { computed } from 'vue';
+import { useI18n } from '../scripts/i18n';
+const { t } = useI18n();
 import {
     CAMELOT_WHEEL_DATA,
     camelotLabelPos,
@@ -110,16 +112,16 @@ const formatted = computed(() => formatCamelotWithNote(props.currentKey));
 }
 .dj-wheel-text {
     fill: #ffffff;
-    font-size: 9.5px;
+    font-size: var(--fs-2xs);
     font-weight: 700;
-    font-family: monospace;
+    font-family: var(--font-mono);
     text-anchor: middle;
     pointer-events: none;
 }
 .dj-wheel-sub {
     fill: rgba(255, 255, 255, 0.82);
     font-size: 7.5px;
-    font-family: monospace;
+    font-family: var(--font-mono);
     text-anchor: middle;
     pointer-events: none;
 }

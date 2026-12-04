@@ -233,9 +233,8 @@
                         <div class='col-10 q-mt-md text-subtitle2 text-grey-4' style='line-height: 24px'>
                             <span class='text-number text-bold text-grey-6'>1.<span class='text-number text-bold text-grey-10'>_</span> </span><span class='q-pl-sm'>Check the box to fetch from particular platform</span> <br>
                             <span class='text-number text-bold text-grey-6'>2. </span><span class='q-pl-sm'>Drag & drop the cards to reorder fallback.<span class='text-grey-6 keybind-icon text-caption text-bold'>CLICK</span> <q-badge color='primary' class='text-uppercase text-black'>Next</q-badge></span> <br>
-                            <span class='text-number text-bold text-grey-6'>3. </span><span class='q-pl-sm'>Drag & drop folder, copy/paste path directly or<span class='text-grey-6 keybind-icon text-caption text-bold'>CLICK</span> the browse <q-icon name='mdi-open-in-app' class='q-mb-xs'></q-icon> icon</span> <br>
-                            <span class='text-number text-bold text-grey-10'>_</span><span class='q-pl-md'>Or drag & drop playlist onto the card</span> <br>
-                            <span class='text-number text-bold text-grey-6'>4. </span><span class='q-pl-sm'>Check the box to fetch stated tag.<span class='text-grey-6 keybind-icon text-caption text-bold'>CLICK</span> <q-badge color='primary' class='text-uppercase text-black'>Next</q-badge></span> <br>
+                            <span class='text-number text-bold text-grey-6'>3. </span><span class='q-pl-sm'>Paste the path directly or<span class='text-grey-6 keybind-icon text-caption text-bold'>CLICK</span> the browse <q-icon name='mdi-open-in-app' class='q-mb-xs'></q-icon> icon</span> <br>
+                                                        <span class='text-number text-bold text-grey-6'>4. </span><span class='q-pl-sm'>Check the box to fetch stated tag.<span class='text-grey-6 keybind-icon text-caption text-bold'>CLICK</span> <q-badge color='primary' class='text-uppercase text-black'>Next</q-badge></span> <br>
                         </div>
                         </div>
                         <div class='row' style='width: 86%; margin-left:15%'>
@@ -270,8 +269,7 @@
                         <div class='col-10 q-mt-md text-subtitle2 text-grey-4' style='line-height: 24px'>
                             <span class='text-number text-bold text-grey-6'>1.<span class='text-number text-bold text-grey-10'>_</span> </span><span class='q-pl-sm'>Marque a caixa para buscar na plataforma desejada</span> <br>
                             <span class='text-number text-bold text-grey-6'>2. </span><span class='q-pl-sm'>Arraste os cards para reordenar a prioridade.<span class='text-grey-6 keybind-icon text-caption text-bold'>CLIQUE</span> <q-badge color='primary' class='text-uppercase text-black'>Próximo</q-badge></span> <br>
-                            <span class='text-number text-bold text-grey-6'>3. </span><span class='q-pl-sm'>Arraste a pasta, cole o caminho ou<span class='text-grey-6 keybind-icon text-caption text-bold'>CLIQUE</span> no ícone de procurar <q-icon name='mdi-open-in-app' class='q-mb-xs'></q-icon></span> <br>
-                            <span class='text-number text-bold text-grey-10'>_</span><span class='q-pl-md'>Ou arraste uma playlist M3U para o card</span> <br>
+                            <span class='text-number text-bold text-grey-6'>3. </span><span class='q-pl-sm'>Cole o caminho ou<span class='text-grey-6 keybind-icon text-caption text-bold'>CLIQUE</span> no ícone de procurar <q-icon name='mdi-open-in-app' class='q-mb-xs'></q-icon></span> <br>
                             <span class='text-number text-bold text-grey-6'>4. </span><span class='q-pl-sm'>Marque as tags que deseja buscar.<span class='text-grey-6 keybind-icon text-caption text-bold'>CLIQUE</span> <q-badge color='primary' class='text-uppercase text-black'>Próximo</q-badge></span> <br>
                         </div>
                         </div>
@@ -306,313 +304,83 @@
                 </q-card-section>
             </div>
 
-            <!-- Audio features -->
-            <div v-if='route == "audiofeatures"'>
+            <!-- Library -->
+            <div v-if='route == "library"'>
                 <q-card-section class='q-pa-lg'>
-                    <div class='q-mt-md text-subtitle2 text-primary text-bold text-uppercase text-center'>{{ locale === 'pt-BR' ? 'Primeiros passos com Audio Features' : 'Getting started with Audio Features' }}</div>
+                    <div class='q-mt-md text-subtitle2 text-primary text-bold text-uppercase text-center'>{{ locale === 'pt-BR' ? 'Primeiros passos com a Biblioteca' : 'Getting started with Library' }}</div>
                     <div class='q-mt-xs text-center'>
-                    <q-badge color='primary'>
-                        <span class='text-number text-bold text-black'>{{page+1}} / {{pages}}</span>
-                    </q-badge>
-                    </div>    
-
+                        <q-badge color='primary'>
+                            <span class='text-number text-bold text-black'>{{page+1}} / {{pages}}</span>
+                        </q-badge>
+                    </div>
                     <!-- Page 1 -->
                     <div v-if='page == 0'>
                         <template v-if='locale !== "pt-BR"'>
-                        <div class='text-subtitle2 text-grey-4 q-mt-md text-center'>
-                            Automatically tag your local audio files, with so called audio features by <b>Spotify</b>, based on <q-badge outline color='primary'><span class='text-uppercase text-grey-3'>ISRC</span></q-badge> tag or exact match.<br>
-                            
+                        <div class='text-subtitle2 text-grey-4 q-mt-md text-center' style='line-height: 24px'>
+                            Define the folders that make up your official music library. <b>Discovery</b>, <b>Smart Playlists</b> and the similarity tools only see tracks inside these folders.
                         </div>
-                        <div class='row' style='width: 88%; margin-left:12%'>
-                        <div class='col-2 text-subtitle2 text-primary text-bold q-mt-lg'>How does it work?</div>
-                        <div class='col-10 q-mt-lg text-subtitle2 text-grey-4' style='line-height: 24px'>
-                            Follow the setup described on the <span class='text-subtitle3 text-bold'>AUDIO FEATURES</span> entrance
-                        <div class='col-10 text-subtitle2 text-grey-4' style='line-height: 24px'>
-                            Select a folder with tracks you want to get their audio features fetched for - or drag & drop playlist.<br>
-                            Based on the <span class='clickable doc-link' @click='$1t.url(isrcWiki)'>ISRC</span> inside the metadata it will search up the track in Spotify's API & return these values. <br>
-                            If no <q-badge outline color='primary'><span class='text-uppercase text-grey-3'>ISRC</span></q-badge> tag exists, it will search on <q-badge outline color='primary'><span class='text-uppercase text-grey-3'>Artist</span></q-badge> & <q-badge outline color='primary'><span class='text-uppercase text-grey-3'>Title</span></q-badge> tag by exact match.<br>
-                            Prominent tag translates the raw values from <q-badge color='grey-9'><span class='textnumber text-grey-2'>0 - 100</span></q-badge> to a meaningful  &nbsp;#description.
+                        <div class='row' style='width: 92%; margin-left: 6%'>
+                            <div class='col-2 text-subtitle2 text-primary text-bold q-mt-lg'>Folders</div>
+                            <div class='col-10 q-mt-lg text-subtitle2 text-grey-4' style='line-height: 24px'>
+                                <q-badge outline color='primary'><span class='text-grey-3'>Add Folder</span></q-badge> adds a library folder (internal or external drive). <q-badge outline color='primary'><span class='text-grey-3'>Ignore Folder</span></q-badge> excludes subfolders you don't want in the library, such as samples or downloads.<br>Each folder shows its track and analyzed counts, with shortcuts to <b>Analyze folder</b>, <b>Open folder in Tag</b> and <b>Open in Explorer</b>.
+                            </div>
                         </div>
+                        <div class='row' style='width: 92%; margin-left: 6%'>
+                            <div class='col-2 text-subtitle2 text-primary text-bold q-mt-lg'>Sync / Scan</div>
+                            <div class='col-10 q-mt-lg text-subtitle2 text-grey-4' style='line-height: 24px'>
+                                <q-badge outline color='primary'><span class='text-grey-3'>Sync / Scan Library</span></q-badge> reads the tags of new and changed files into the library database. Run it again after adding music outside the app; moves and renames done in <b>Explorer</b> are synced automatically.
+                            </div>
                         </div>
+                        <div class='row' style='width: 92%; margin-left: 6%'>
+                            <div class='col-2 text-subtitle2 text-primary text-bold q-mt-lg'>Analysis</div>
+                            <div class='col-10 q-mt-lg text-subtitle2 text-grey-4' style='line-height: 24px'>
+                                Tracks are marked <q-badge outline color='primary'><span class='text-grey-3'>Analyzed</span></q-badge> or <q-badge outline color='primary'><span class='text-grey-3'>Pending</span></q-badge>. The audio analysis (sound similarity, BPM, key and energy) powers <b>Discovery</b> and the <b>Harmony</b> / <b>Similarity</b> highlights in Playlists.<br>Use <b>Unanalyzed only</b> to find what is missing and <b>Analyze folder</b> to process it.
+                            </div>
                         </div>
-                        <div class='row' style='width: 88%; margin-left:12%'>
-                        <div class='col-2 text-subtitle2 text-primary text-bold q-mt-lg'>Audio features?</div>
-                        <div class='col-10 q-mt-lg text-subtitle text-grey-4'>
-                                
-                        <div class='row text-subtitle2 text-grey-4' style='width: 70%; margin-left: 0%; line-height: 24px'>
-                            <div class='col-4 text-grey-4'><q-badge outline color='primary'><span class='text-uppercase text-grey-3'>Acousticness</span></q-badge></div>     <div class='text-right text-grey-3 col-8'>#acoustic <span class='text-grey-6'>&nbsp;·&nbsp;</span> #electronic</div> 
-                            <div class='col-4 text-grey-4'><q-badge outline color='primary'><span class='text-uppercase text-grey-3'>Danceability</span></q-badge></div>     <div class='text-right text-grey-3 col-8'>#dance-low <span class='text-grey-6'>&nbsp;·&nbsp;</span> #dance-med <span class='text-grey-6'>&nbsp;·&nbsp;</span> #dance-high</div> 
-                            <div class='col-4 text-grey-4'><q-badge outline color='primary'><span class='text-uppercase text-grey-3'>Energy</span></q-badge></div>           <div class='text-right text-grey-3 col-8'>#energy-low <span class='text-grey-6'>&nbsp;·&nbsp;</span> #energy-med <span class='text-grey-6'>&nbsp;·&nbsp;</span> #energy-high</div> 
-                            <div class='col-4 text-grey-4'><q-badge outline color='primary'><span class='text-uppercase text-grey-3'>Instrumentalness</span></q-badge></div> <div class='text-right text-grey-3 col-8'>#vocal-low <span class='text-grey-6'>&nbsp;·&nbsp;</span> #vocal-med <span class='text-grey-6'>&nbsp;·&nbsp;</span> #vocal-high</div> 
-                            <div class='col-4 text-grey-4'><q-badge outline color='primary'><span class='text-uppercase text-grey-3'>Liveness</span></q-badge></div>         <div class='text-right text-grey-3 col-8'>#live <span class='text-grey-6'>&nbsp;·&nbsp;</span> #recording</div> 
-                            <div class='col-4 text-grey-4'><q-badge outline color='primary'><span class='text-uppercase text-grey-3'>Speechiness</span></q-badge></div>      <div class='text-right text-grey-3 col-8'>#speech <span class='text-grey-6'>&nbsp;·&nbsp;</span> #music</div> 
-                            <div class='col-4 text-grey-4'><q-badge outline color='primary'><span class='text-uppercase text-grey-3'>Valence</span></q-badge></div>          <div class='text-right text-grey-3 col-8'>#positive <span class='text-grey-6'>(happy)</span> <span class='text-grey-6'>&nbsp;·&nbsp;</span> #balanced <span class='text-grey-6'>&nbsp;·&nbsp;</span> #negative <span class='text-grey-6'>(sad, angry)</span></div>
-                            <div class='col-4 text-grey-4'><q-badge outline color='primary'><span class='text-uppercase text-grey-3'>Popularity</span></q-badge></div>       <div class='text-right text-grey-3 col-8'>#unpopular <span class='text-grey-6'>&nbsp;·&nbsp;</span> #popular</div> 
-                        </div>
-                        </div>
-                        </div>
-                        <div class='bg-darker text-subtitle2 text-grey-5 q-mt-md q-mb-lg q-px-md q-py-md q-my-md text-center' style='line-height: 24px'>
-                            For a more in-depth description, check out <span class='clickable doc-link' @click='$1t.url("https://developer.spotify.com/documentation/web-api/reference/#/operations/get-several-audio-features")'>Spotify’s official Audio Features</span> documentation<br>
-                            <div class='bg-darker text-subtitle2 text-grey-5 text-center q-pt-xs' style='line-height: 24px'>
-                            To look up audio features online for other tracks, check out <span class='clickable doc-link' @click='$1t.url("https://songdata.io")'>SongData.io</span> - Ignore the <span class='clickable doc-link' @click='$1t.url("https://www.reddit.com/r/DJs/comments/m3q97z/key_detection_comparison_spotify_vs_tunebat_vs/")'>keys determined by Spotify</span> though
+                        <div class='row' style='width: 92%; margin-left: 6%'>
+                            <div class='col-2 text-subtitle2 text-primary text-bold q-mt-lg'>Search &amp; Filters</div>
+                            <div class='col-10 q-mt-lg text-subtitle2 text-grey-4' style='line-height: 24px'>
+                                Search by title, artist, genre and more, combine conditions in the <b>Advanced Filter</b>, choose visible columns and check the library overview dashboard (genres, analysis progress, totals).
                             </div>
                         </div>
                         </template>
                         <template v-else>
-                        <div class='text-subtitle2 text-grey-4 q-mt-md text-center'>
-                            Preencha automaticamente seus arquivos de áudio locais com os chamados Audio Features do <b>Spotify</b>, com base na tag <q-badge outline color='primary'><span class='text-uppercase text-grey-3'>ISRC</span></q-badge> ou correspondência exata.<br>
+                        <div class='text-subtitle2 text-grey-4 q-mt-md text-center' style='line-height: 24px'>
+                            Defina as pastas que formam a sua biblioteca oficial de músicas. O <b>Discovery</b>, as <b>Playlists Inteligentes</b> e as ferramentas de similaridade só enxergam faixas dentro dessas pastas.
                         </div>
-                        <div class='row' style='width: 88%; margin-left:12%'>
-                        <div class='col-2 text-subtitle2 text-primary text-bold q-mt-lg'>Como funciona?</div>
-                        <div class='col-10 q-mt-lg text-subtitle2 text-grey-4' style='line-height: 24px'>
-                            Siga a configuração descrita na tela inicial de <span class='text-subtitle3 text-bold'>AUDIO FEATURES</span>
-                        <div class='col-10 text-subtitle2 text-grey-4' style='line-height: 24px'>
-                            Selecione uma pasta com as faixas desejadas — ou arraste uma playlist.<br>
-                            Com base no <span class='clickable doc-link' @click='$1t.url(isrcWiki)'>ISRC</span> dos metadados, a faixa é buscada na API do Spotify para retornar os valores.<br>
-                            Se não houver tag <q-badge outline color='primary'><span class='text-uppercase text-grey-3'>ISRC</span></q-badge>, a busca usa correspondência exata de <q-badge outline color='primary'><span class='text-uppercase text-grey-3'>Artista</span></q-badge> e <q-badge outline color='primary'><span class='text-uppercase text-grey-3'>Título</span></q-badge>.<br>
-                            A tag proeminente traduz os valores brutos de <q-badge color='grey-9'><span class='textnumber text-grey-2'>0 - 100</span></q-badge> para uma #descrição significativa.
+                        <div class='row' style='width: 92%; margin-left: 6%'>
+                            <div class='col-2 text-subtitle2 text-primary text-bold q-mt-lg'>Pastas</div>
+                            <div class='col-10 q-mt-lg text-subtitle2 text-grey-4' style='line-height: 24px'>
+                                <q-badge outline color='primary'><span class='text-grey-3'>Adicionar Pasta</span></q-badge> inclui uma pasta na biblioteca (disco interno ou externo). <q-badge outline color='primary'><span class='text-grey-3'>Ignorar Pasta</span></q-badge> exclui subpastas que você não quer na biblioteca, como samples ou downloads.<br>Cada pasta mostra o total de faixas e de analisadas, com atalhos para <b>Analisar pasta</b>, <b>Abrir pasta no Tag</b> e <b>Abrir no Explorer</b>.
+                            </div>
                         </div>
+                        <div class='row' style='width: 92%; margin-left: 6%'>
+                            <div class='col-2 text-subtitle2 text-primary text-bold q-mt-lg'>Sincronizar</div>
+                            <div class='col-10 q-mt-lg text-subtitle2 text-grey-4' style='line-height: 24px'>
+                                <q-badge outline color='primary'><span class='text-grey-3'>Sincronizar / Escanear</span></q-badge> lê as tags dos arquivos novos e alterados para o banco da biblioteca. Rode de novo ao adicionar músicas por fora do app; mover e renomear pelo <b>Explorer</b> é sincronizado automaticamente.
+                            </div>
                         </div>
+                        <div class='row' style='width: 92%; margin-left: 6%'>
+                            <div class='col-2 text-subtitle2 text-primary text-bold q-mt-lg'>Análise</div>
+                            <div class='col-10 q-mt-lg text-subtitle2 text-grey-4' style='line-height: 24px'>
+                                As faixas aparecem como <q-badge outline color='primary'><span class='text-grey-3'>Analisada</span></q-badge> ou <q-badge outline color='primary'><span class='text-grey-3'>Pendente</span></q-badge>. A análise de áudio (similaridade sonora, BPM, tom e energia) alimenta o <b>Discovery</b> e os destaques de <b>Harmonia</b> / <b>Similaridade</b> nas Playlists.<br>Use <b>Apenas não analisadas</b> para achar o que falta e <b>Analisar pasta</b> para processar.
+                            </div>
                         </div>
-                        <div class='row' style='width: 88%; margin-left:12%'>
-                        <div class='col-2 text-subtitle2 text-primary text-bold q-mt-lg'>Audio features?</div>
-                        <div class='col-10 q-mt-lg text-subtitle text-grey-4'>
-                        <div class='row text-subtitle2 text-grey-4' style='width: 70%; margin-left: 0%; line-height: 24px'>
-                            <div class='col-4 text-grey-4'><q-badge outline color='primary'><span class='text-uppercase text-grey-3'>Acústica</span></q-badge></div>     <div class='text-right text-grey-3 col-8'>#acoustic <span class='text-grey-6'>&nbsp;·&nbsp;</span> #electronic</div> 
-                            <div class='col-4 text-grey-4'><q-badge outline color='primary'><span class='text-uppercase text-grey-3'>Dançabilidade</span></q-badge></div>     <div class='text-right text-grey-3 col-8'>#dance-low <span class='text-grey-6'>&nbsp;·&nbsp;</span> #dance-med <span class='text-grey-6'>&nbsp;·&nbsp;</span> #dance-high</div> 
-                            <div class='col-4 text-grey-4'><q-badge outline color='primary'><span class='text-uppercase text-grey-3'>Energia</span></q-badge></div>           <div class='text-right text-grey-3 col-8'>#energy-low <span class='text-grey-6'>&nbsp;·&nbsp;</span> #energy-med <span class='text-grey-6'>&nbsp;·&nbsp;</span> #energy-high</div> 
-                            <div class='col-4 text-grey-4'><q-badge outline color='primary'><span class='text-uppercase text-grey-3'>Instrumentalidade</span></q-badge></div> <div class='text-right text-grey-3 col-8'>#vocal-low <span class='text-grey-6'>&nbsp;·&nbsp;</span> #vocal-med <span class='text-grey-6'>&nbsp;·&nbsp;</span> #vocal-high</div> 
-                            <div class='col-4 text-grey-4'><q-badge outline color='primary'><span class='text-uppercase text-grey-3'>Ao Vivo</span></q-badge></div>         <div class='text-right text-grey-3 col-8'>#live <span class='text-grey-6'>&nbsp;·&nbsp;</span> #recording</div> 
-                            <div class='col-4 text-grey-4'><q-badge outline color='primary'><span class='text-uppercase text-grey-3'>Fala</span></q-badge></div>      <div class='text-right text-grey-3 col-8'>#speech <span class='text-grey-6'>&nbsp;·&nbsp;</span> #music</div> 
-                            <div class='col-4 text-grey-4'><q-badge outline color='primary'><span class='text-uppercase text-grey-3'>Valência</span></q-badge></div>          <div class='text-right text-grey-3 col-8'>#positive <span class='text-grey-6'>(feliz)</span> <span class='text-grey-6'>&nbsp;·&nbsp;</span> #balanced <span class='text-grey-6'>&nbsp;·&nbsp;</span> #negative <span class='text-grey-6'>(triste, tenso)</span></div>
-                            <div class='col-4 text-grey-4'><q-badge outline color='primary'><span class='text-uppercase text-grey-3'>Popularidade</span></q-badge></div>       <div class='text-right text-grey-3 col-8'>#unpopular <span class='text-grey-6'>&nbsp;·&nbsp;</span> #popular</div> 
-                        </div>
-                        </div>
-                        </div>
-                        <div class='bg-darker text-subtitle2 text-grey-5 q-mt-md q-mb-lg q-px-md q-py-md q-my-md text-center' style='line-height: 24px'>
-                            Para uma descrição mais detalhada, consulte a documentação oficial de <span class='clickable doc-link' @click='$1t.url("https://developer.spotify.com/documentation/web-api/reference/#/operations/get-several-audio-features")'>Audio Features do Spotify</span><br>
-                            <div class='bg-darker text-subtitle2 text-grey-5 text-center q-pt-xs' style='line-height: 24px'>
-                            Para consultar audio features online, acesse <span class='clickable doc-link' @click='$1t.url("https://songdata.io")'>SongData.io</span> — mas ignore os <span class='clickable doc-link' @click='$1t.url("https://www.reddit.com/r/DJs/comments/m3q97z/key_detection_comparison_spotify_vs_tunebat_vs/")'>tons detectados pelo Spotify</span>
+                        <div class='row' style='width: 92%; margin-left: 6%'>
+                            <div class='col-2 text-subtitle2 text-primary text-bold q-mt-lg'>Busca e Filtros</div>
+                            <div class='col-10 q-mt-lg text-subtitle2 text-grey-4' style='line-height: 24px'>
+                                Busque por título, artista, gênero e mais, combine condições no <b>Filtro Avançado</b>, escolha as colunas visíveis e acompanhe o painel geral da biblioteca (gêneros, progresso da análise, totais).
                             </div>
                         </div>
                         </template>
                     </div>
-
-                    <!-- Page 2 -->
-                    <div v-if='page == 1'>
-                        <div class='row' style='width: 100%; margin-left:1%; margin-top:2px'>
-                        <div class='col-2 text-subtitle2 text-primary text-bold q-mt-md text-right'>{{ locale === 'pt-BR' ? 'Tag proeminente' : 'Prominent tag' }}</div>
-                        <div class='col-10 q-mt-md text-subtitle2 text-grey-4 q-pl-sm' style='line-height: 24px'>
-                            <template v-if='locale !== "pt-BR"'>
-                            You can customize the threshold, so it's not only writing the simple value from <q-badge color='grey-9'><span class='textnumber'>0-100</span></q-badge> per audio feature, <br>
-                            but also determine when it should translate the value into a meaningful description & write to a <q-badge outline color='primary'><span class='text-uppercase text-grey-3'>custom</span></q-badge> predefined tag frame.
-                            </template>
-                            <template v-else>
-                            Você pode personalizar o limite para não gravar apenas o valor numérico de <q-badge color='grey-9'><span class='textnumber'>0-100</span></q-badge> por atributo, <br>
-                            mas também definir quando traduzir o valor em uma descrição e gravar em um campo de tag <q-badge outline color='primary'><span class='text-uppercase text-grey-3'>personalizado</span></q-badge>.
-                            </template>
-                        </div>
-                        </div>
-
-                        <div class='row' style='width: 96%; margin-left:4%; margin-top:2px'>
-                        <div class='col-1 text-primary text-bold q-mt-lg text-right' style='line-height: 24px'><q-badge outline color='primary'><span class='text-uppercase text-grey-3'>Acousticness</span></q-badge>
-                                    <q-badge color='grey-9'>
-                                        <span class='textnumber text-grey-2'>0 *</span>
-                                    </q-badge>
-                                    <br>
-                                    <q-badge color='grey-9'>
-                                        <span class='textnumber text-grey-2'>90 - 100</span>
-                                    </q-badge>                        
-                        </div>
-                        <div class='col-2 q-mt-lg text-subtitle3 text-grey-4 q-pl-sm' style='line-height: 24px'>
-                                <div class='q-pl-xs text-grey-6'>Threshold default</div>
-                                <span class='text-subtitle2 text-grey-4'>
-                                    <span class='text-grey-10'>-</span>#electronic <br>
-                                    <span class='text-grey-10'>-</span>#acoustic
-                                    </span>
-                            </div>
-                            
-                            
-                                <div class='col-1 text-primary text-bold q-mt-lg text-right' style='line-height: 24px'><q-badge outline color='primary'><span class='text-uppercase text-grey-3'>Danceability</span></q-badge>
-                                <q-badge color='grey-9'>
-                                        <span class='textnumber text-grey-2'>0 - 20</span>
-                                    </q-badge>
-                                    <br>
-                                    <q-badge color='grey-9'>
-                                        <span class='textnumber text-grey-2'>21 - 79</span>
-                                    </q-badge>  
-                                    <br>
-                                    <q-badge color='grey-9'>
-                                        <span class='textnumber text-grey-2'>80 - 100</span>
-                                    </q-badge>
-                                </div>
-
-                                <div class='col-2 q-mt-lg text-subtitle3 text-grey-4 q-pl-sm' style='line-height: 24px'>
-                                <div class='q-pl-xs text-grey-6'>Threshold default</div>
-                                    <span class='text-subtitle2 text-grey-4'>
-                                    <span class='text-grey-10'>-</span>#dance-low <br>
-                                    <span class='text-grey-10'>-</span>#dance-med <br>
-                                    <span class='text-grey-10'>-</span>#dance-high
-                                    </span>
-                            </div>
-                            
-                            <div class='col-1 text-primary text-bold q-mt-lg text-right' style='line-height: 24px'><q-badge outline color='primary'><span class='text-uppercase text-grey-3'>Energy</span></q-badge>
-                                <q-badge color='grey-9'>
-                                        <span class='textnumber text-grey-2'>0 - 20</span>
-                                </q-badge>
-                                    <br>
-                                <q-badge color='grey-9'>
-                                        <span class='textnumber text-grey-2'>21 - 79</span>
-                                </q-badge>  
-                                    <br>
-                                <q-badge color='grey-9'>
-                                        <span class='textnumber text-grey-2'>80 - 100</span>
-                                </q-badge>
-                                </div>
-                                <div class='col-2 q-mt-lg text-subtitle3 text-grey-4 q-pl-sm' style='line-height: 24px'>
-                                <div class='q-pl-xs text-grey-6'>Threshold default</div>
-                                        <span class='text-subtitle2 text-grey-4'>
-                                        <span class='text-grey-10'>-</span>#energy-low <br>
-                                        <span class='text-grey-10'>-</span>#energy-med <br>
-                                        <span class='text-grey-10'>-</span>#energy-high
-                                        </span>
-                                </div>
-
-                            <div class='col-1 text-primary text-bold q-mt-lg text-right' style='line-height: 24px'><q-badge outline color='primary'><span class='text-uppercase text-grey-3'>Instrumental</span></q-badge>
-                            <q-badge color='grey-9'>
-                                        <span class='textnumber text-grey-2'>0 - 50</span>
-                                </q-badge>
-                                    <br>
-                                <q-badge color='grey-9'>
-                                        <span class='textnumber text-grey-2'>51 - 89</span>
-                                </q-badge>  
-                                    <br>
-                                <q-badge color='grey-9'>
-                                        <span class='textnumber text-grey-2'>90 - 100</span>
-                                </q-badge>
-                                </div>
-
-                                <div class='col-2 q-mt-lg text-subtitle3 text-grey-4 q-pl-sm' style='line-height: 24px'>
-                                <div class='q-pl-xs text-grey-6'>Threshold default</div>
-                                    <span class='text-subtitle2 text-grey-4'>
-                                    <span class='text-grey-10'>-</span>#vocal-high <br>
-                                    <span class='text-grey-10'>-</span>#vocal-med <br>
-                                    <span class='text-grey-10'>-</span>#vocal-low
-                                    </span>
-                            </div>
-
-                            <div class='row' style='width: 100%; margin-left:0%'>
-                                <div class='col-1 text-primary text-bold q-mt-lg text-right' style='line-height: 24px'><q-badge outline color='primary'><span class='text-uppercase text-grey-3'>Liveness</span></q-badge><br>
-                            <q-badge color='grey-9'>
-                            
-                                        <span class='textnumber text-grey-2'>0 *</span>
-                                </q-badge>
-                                    <br>
-                                <q-badge color='grey-9'>
-                                        <span class='textnumber text-grey-2'>80 - 100</span>
-                                </q-badge>                                  
-                                </div>
-
-                                <div class='col-2 q-mt-lg text-subtitle3 text-grey-4 q-pl-sm' style='line-height: 24px'>
-                                <div class='q-pl-xs text-grey-6'>Threshold default</div>
-                                    <span class='text-subtitle2 text-grey-4'>
-                                    <span class='text-grey-10'>-</span>#recording <br>
-                                    <span class='text-grey-10'>-</span>#live
-                                    </span>                                
-                            </div>
-                            
-
-                            <div class='col-1 text-primary text-bold q-mt-lg text-right' style='line-height: 24px'><q-badge outline color='primary'><span class='text-uppercase text-grey-3'>Speechiness</span></q-badge>
-                            <q-badge color='grey-9'>
-                                        <span class='textnumber text-grey-2'>0 *</span>
-                                </q-badge>
-                                    <br>
-                                <q-badge color='grey-9'>
-                                        <span class='textnumber text-grey-2'>70 - 100</span>
-                                </q-badge>                                  
-                                </div>    
-                                
-                                <div class='col-2 q-mt-lg text-subtitle3 text-grey-4 q-pl-sm' style='line-height: 24px'>
-                                <div class='q-pl-xs text-grey-6'>Threshold default</div>
-                                    <span class='text-subtitle2 text-grey-4'>
-                                    <span class='text-grey-10'>-</span>#music<br>
-                                    <span class='text-grey-10'>-</span>#speech
-                                    </span>                                
-                            </div>
-                            
-                            
-                            <div class='col-1 text-primary text-bold q-mt-lg text-right' style='line-height: 24px'><q-badge outline color='primary'><span class='text-uppercase text-grey-3'>Valence</span></q-badge>
-                            <q-badge color='grey-9'>
-                                        <span class='textnumber text-grey-2'>0 - 15</span>
-                                </q-badge>
-                                    <br>
-                                <q-badge color='grey-9'>
-                                        <span class='textnumber text-grey-2'>16 - 84</span>
-                                </q-badge>  
-                                    <br>
-                                <q-badge color='grey-9'>
-                                        <span class='textnumber text-grey-2'>85 - 100</span>
-                                </q-badge>
-                                </div>
-
-                                <div class='col-2 q-mt-lg text-subtitle3 text-grey-4 q-pl-sm' style='line-height: 24px'>
-                                <div class='q-pl-xs text-grey-6'>Threshold default</div>
-                                    <span class='text-subtitle2 text-grey-4'>
-                                    <span class='text-grey-10'>-</span>#negative <br>
-                                    <span class='text-grey-10'>-</span>#balanced <br>
-                                    <span class='text-grey-10'>-</span>#positive
-                                    </span>                                
-                            </div>
-
-                        <div class='col-1 text-primary text-bold q-mt-lg text-right' style='line-height: 24px'><q-badge outline color='primary'><span class='text-uppercase text-grey-3'>Popularity</span></q-badge>
-                            <q-badge color='grey-9'>
-                                        <span class='textnumber text-grey-2'>0 *</span>
-                                </q-badge>
-                                    <br>
-                                <q-badge color='grey-9'>
-                                        <span class='textnumber text-grey-2'>80 - 100</span>
-                                </q-badge>  
-                                    <br>                                
-                                </div>
-
-                                <div class='col-2 q-mt-lg text-subtitle3 text-grey-4 q-pl-sm' style='line-height: 24px'>
-                                <div class='q-pl-xs text-grey-6'>Threshold default</div>
-                                    <span class='text-subtitle2 text-grey-4'>
-                                        <span class='text-grey-10'>-</span>#unpopular <br>
-                                        <span class='text-grey-10'>-</span>#popular
-                                    </span>                                
-                            </div>
-
-                        </div>
-                        </div>
-                            <div class='q-pb-xs text-subtitle3 q-my-md text-grey-5 text-center' style='line-height: 36px'>
-                                <template v-if='locale !== "pt-BR"'>When threshold is <q-badge color='grey-9'><span class='textnumber text-grey-2'>0 *</span></q-badge>&nbsp; it won't write the Prominent tag</template>
-                                <template v-else>Quando o limite for <q-badge color='grey-9'><span class='textnumber text-grey-2'>0 *</span></q-badge>&nbsp; a tag proeminente não será gravada</template>
-                            </div>
-                        
-                        <div class='bg-darker text-subtitle2 text-grey-6 q-px-md q-py-md q-my-md text-center text-caption'>
-                            <DJAppIcons></DJAppIcons>                                                                           
-                        </div>
-                        <div class='text-subtitle3 text-grey-5 text-center text-caption' style='line-height: 24px'>
-                            <template v-if='locale !== "pt-BR"'>
-                            Which tag frames can be read by your DJ app?<span class='text-grey-6 keybind-icon text-caption text-bold'>CLICK</span> on the icon of the app above<br>
-                            Also shows you recommended tags to use
-                            </template>
-                            <template v-else>
-                            Quais campos de tag seu app de DJ consegue ler?<span class='text-grey-6 keybind-icon text-caption text-bold'>CLIQUE</span> no ícone do app acima<br>
-                            Também mostra as tags recomendadas para usar
-                            </template>
-                        </div>
-                    </div>
-
                 </q-card-section>
             </div>
 
-
-            <!-- Quicktag -->
-            <div v-if='route == "library"'>
+<!-- Tag (manual tagging) -->
+            <div v-if='route == "tag"'>
                 <q-card-section class='q-pa-lg'>
-                    <div class='q-mt-md text-subtitle2 text-primary text-bold text-uppercase text-center'>{{ locale === 'pt-BR' ? 'Primeiros passos com a Biblioteca' : 'Getting started with Library' }}</div>
+                    <div class='q-mt-md text-subtitle2 text-primary text-bold text-uppercase text-center'>{{ locale === 'pt-BR' ? 'Primeiros passos com o Tag' : 'Getting started with Tag' }}</div>
                     <div class='q-mt-xs text-center'>
                     <q-badge color='primary'>
                         <span class='text-number text-bold text-black'>{{page+1}} / {{pages}}</span>
@@ -630,7 +398,7 @@
                         <div class='row' style='width: 93%; margin-left:7%'>
                         <div class='col-2 text-subtitle2 text-primary text-bold q-mt-lg'>How does it work?</div>
                         <div class='col-10 q-mt-lg text-subtitle2 text-grey-4' style='line-height: 24px'>
-                            Set the path to a folder with tracks you like to quick tag - or drag & drop playlist.<br>
+                            Pick a folder in the side explorer, or open a playlist, with the tracks you want to tag.<br>
                             Predefine <q-badge outline color='primary'><span class='text-uppercase text-grey-3'>Energy</span></q-badge> , <q-badge outline color='primary'><span class='text-uppercase text-grey-3'>Mood</span></q-badge> , <q-badge outline color='primary'><span class='text-uppercase text-grey-3'>Genre</span></q-badge> & other characteristics. <br>
                             Decide in which tag you want them to write, so you are able to read them out in your favorite DJ software. <br>
                             Key bind them for quick access. Skip through a track to determine the mentioned elements. <br>
@@ -641,7 +409,7 @@
                         <div class='col-2 text-subtitle2 text-primary text-bold q-mt-lg'>Step-by-step guide</div>
                         <div class='col-10 q-mt-lg q-mb-xs text-subtitle2 text-grey-4' style='line-height: 24px'>  
                             <span class='text-number text-bold text-grey-6'>1. <span class='text-number text-bold text-grey-10'>.</span></span><span><span class='text-grey-6 keybind-icon text-caption text-bold'>CLICK</span> the settings <q-icon name='mdi-cog'></q-icon> icon</span> <br>
-                            <span class='text-number text-bold text-grey-6'>2. </span><span class='q-pl-sm'>Set path to a folder which you like to quick tag - or drag & drop playlist</span> <br>
+                            <span class='text-number text-bold text-grey-6'>2. </span><span class='q-pl-sm'>Pick the folder (or playlist) to tag in the side explorer</span> <br>
                             <span class='text-number text-bold text-grey-6'>3. </span><span class='q-pl-sm'>Predefine energy level to write to either <q-badge outline color='primary'><span class='text-uppercase text-grey-3'>Rating</span></q-badge> or a different tag frame as symbol, like *'s</span> <br>
                             <span class='text-number text-bold text-grey-6'>4. </span><span class='q-pl-sm'>Predefine <q-badge outline color='primary'><span class='text-uppercase text-grey-3'>Mood</span></q-badge> & assign a color, <q-badge outline color='primary'><span class='text-uppercase text-grey-3'>Genre</span></q-badge> & other characteristics</span> <br>
                             <span class='text-number text-bold text-grey-6'>5. </span><span class='q-pl-sm'>Key bind them all to a character on your keyboard for quick access</span> <br>
@@ -660,7 +428,7 @@
                         <div class='row' style='width: 93%; margin-left:7%'>
                         <div class='col-2 text-subtitle2 text-primary text-bold q-mt-lg'>Como funciona?</div>
                         <div class='col-10 q-mt-lg text-subtitle2 text-grey-4' style='line-height: 24px'>
-                            Defina a pasta com as faixas para taguear — ou arraste uma playlist.<br>
+                            Escolha no explorer lateral a pasta, ou abra uma playlist, com as faixas para taguear.<br>
                             Pré-defina <q-badge outline color='primary'><span class='text-uppercase text-grey-3'>Energia</span></q-badge>, <q-badge outline color='primary'><span class='text-uppercase text-grey-3'>Mood</span></q-badge>, <q-badge outline color='primary'><span class='text-uppercase text-grey-3'>Gênero</span></q-badge> e outras características. <br>
                             Escolha em qual tag gravar cada item para lê-los no seu software de DJ favorito. <br>
                             Configure atalhos de teclado para acesso rápido e avance pela faixa para classificar. <br>
@@ -671,7 +439,7 @@
                         <div class='col-2 text-subtitle2 text-primary text-bold q-mt-lg'>Passo a passo</div>
                         <div class='col-10 q-mt-lg q-mb-xs text-subtitle2 text-grey-4' style='line-height: 24px'>  
                             <span class='text-number text-bold text-grey-6'>1. <span class='text-number text-bold text-grey-10'>.</span></span><span><span class='text-grey-6 keybind-icon text-caption text-bold'>CLIQUE</span> no ícone de configurações <q-icon name='mdi-cog'></q-icon></span> <br>
-                            <span class='text-number text-bold text-grey-6'>2. </span><span class='q-pl-sm'>Defina a pasta de músicas — ou arraste uma playlist</span> <br>
+                            <span class='text-number text-bold text-grey-6'>2. </span><span class='q-pl-sm'>Escolha no explorer lateral a pasta (ou playlist) a taguear</span> <br>
                             <span class='text-number text-bold text-grey-6'>3. </span><span class='q-pl-sm'>Configure o nível de energia para gravar em <q-badge outline color='primary'><span class='text-uppercase text-grey-3'>Rating</span></q-badge> ou outro campo como símbolo (ex: *)</span> <br>
                             <span class='text-number text-bold text-grey-6'>4. </span><span class='q-pl-sm'>Defina <q-badge outline color='primary'><span class='text-uppercase text-grey-3'>Mood</span></q-badge> (e cor), <q-badge outline color='primary'><span class='text-uppercase text-grey-3'>Gênero</span></q-badge> e tags personalizadas</span> <br>
                             <span class='text-number text-bold text-grey-6'>5. </span><span class='q-pl-sm'>Vincule atalhos de teclado para acesso rápido</span> <br>
@@ -687,6 +455,12 @@
                     <!-- Page 2 -->
                     <div v-if='page == 1'>
                         <template v-if='locale !== "pt-BR"'>
+                        <div class='row' style='width: 92%; margin-left: 6%'>
+                            <div class='col-2 text-subtitle2 text-primary text-bold q-mt-lg'>Tools</div>
+                            <div class='col-10 q-mt-lg text-subtitle2 text-grey-4' style='line-height: 24px'>
+                                The <q-badge outline color='primary'><span class='text-grey-3'>Tools</span></q-badge> menu runs <b>Auto Tag</b>, <b>Auto Rename</b>, <b>Loudness</b>, <b>Converter</b>, <b>Analyzer</b> and <b>Repair</b> on the filtered or selected tracks. Right-click a track to play it, edit tags, view the spectrogram, open it in Edit, add it to a playlist or show similar tracks.
+                            </div>
+                        </div>
                         <div class='row' style='width: 93%; margin-left:7%'>
                         <div class='col-2 text-subtitle2 text-primary text-bold q-mt-md' style='line-height: 24px'>Energy</div>
                         <div class='col-10 q-mt-md text-subtitle2 text-grey-4' style='line-height: 24px'>  
@@ -728,6 +502,12 @@
                             </div>
                         </template>
                         <template v-else>
+                        <div class='row' style='width: 92%; margin-left: 6%'>
+                            <div class='col-2 text-subtitle2 text-primary text-bold q-mt-lg'>Ferramentas</div>
+                            <div class='col-10 q-mt-lg text-subtitle2 text-grey-4' style='line-height: 24px'>
+                                O menu <q-badge outline color='primary'><span class='text-grey-3'>Ferramentas</span></q-badge> roda <b>Auto Tag</b>, <b>Auto Rename</b>, <b>Loudness</b>, <b>Conversor</b>, <b>Analisar</b> e <b>Reparar</b> nas faixas filtradas ou selecionadas. Clique com o botão direito numa faixa para tocar, editar tags, ver o espectrograma, abrir no Edit, adicionar a uma playlist ou ver faixas parecidas.
+                            </div>
+                        </div>
                         <div class='row' style='width: 93%; margin-left:7%'>
                         <div class='col-2 text-subtitle2 text-primary text-bold q-mt-md' style='line-height: 24px'>Energia</div>
                         <div class='col-10 q-mt-md text-subtitle2 text-grey-4' style='line-height: 24px'>  
@@ -1080,168 +860,189 @@
                             <span class='text-number text-bold text-black'>{{page+1}} / {{pages}}</span>
                         </q-badge>
                     </div>
-
                     <!-- Page 1 -->
                     <div v-if='page == 0'>
                         <template v-if='locale !== "pt-BR"'>
                         <div class='text-subtitle2 text-grey-4 q-mt-md text-center' style='line-height: 24px'>
-                            Non-destructive audio editor for DJs and producers: inspect waveforms, trim/cut/fade, loop, adjust gain/normalize, and export with metadata preserved.
+                            Multitrack editor for DJ edits, mashups and mixes: arrange clips from your library on a timeline and export a mixdown.
                         </div>
                         <div class='row' style='width: 92%; margin-left: 6%'>
-                            <div class='col-2 text-subtitle2 text-primary text-bold q-mt-lg'>Loading & Playback</div>
+                            <div class='col-2 text-subtitle2 text-primary text-bold q-mt-lg'>Projects</div>
                             <div class='col-10 q-mt-lg text-subtitle2 text-grey-4' style='line-height: 24px'>
-                                Open an audio file directly or right-click any track in <b>Library</b> &rarr; <b>Open in Edit</b>.<br>
-                                Use <q-badge outline color='grey-8'><span class='text-uppercase text-grey-3'>Space</span></q-badge> to play/pause, zoom in/out on the waveform, drag to select a region, and toggle loop playback on the active selection.
+                                Edit opens on the project list: create, rename, delete and organize projects into folders (grid or list view). Optionally <b>copy imported audio into the project folder</b> so it keeps working if the originals move. Projects save automatically; the <b>Projects</b> button returns to the list and frees the memory used by the project.
                             </div>
                         </div>
                         <div class='row' style='width: 92%; margin-left: 6%'>
-                            <div class='col-2 text-subtitle2 text-primary text-bold q-mt-lg'>Editing Tools</div>
+                            <div class='col-2 text-subtitle2 text-primary text-bold q-mt-lg'>Tracks &amp; Clips</div>
                             <div class='col-10 q-mt-lg text-subtitle2 text-grey-4' style='line-height: 24px'>
-                                Select any region on the waveform to <b>Cut</b>, <b>Copy</b>, <b>Paste</b>, <b>Trim</b>, <b>Silence</b>, <b>Fade In / Out</b>, <b>Normalize</b>, or adjust <b>Gain / Volume</b>.<br>
-                                Full <b>Undo / Redo</b> history lets you experiment safely before saving or exporting.
+                                <q-badge outline color='primary'><span class='text-grey-3'>Add Track</span></q-badge> creates a track, <q-badge outline color='primary'><span class='text-grey-3'>Add Clip</span></q-badge> opens the file picker, or drag tracks from the Library panel onto the timeline (double-click adds to the active track). <b>Open in Edit</b> from Tag and <b>Send to Edit</b> from Playlists also work.<br>Each track has volume, pan, <b>Mute</b> and <b>Solo</b>. Move clips, trim their edges, drag the fade handles, split, duplicate, copy and paste.
                             </div>
                         </div>
                         <div class='row' style='width: 92%; margin-left: 6%'>
-                            <div class='col-2 text-subtitle2 text-primary text-bold q-mt-lg'>Tempo & Pitch</div>
+                            <div class='col-2 text-subtitle2 text-primary text-bold q-mt-lg'>Timeline</div>
                             <div class='col-10 q-mt-lg text-subtitle2 text-grey-4' style='line-height: 24px'>
-                                Audition playback speed/pitch changes, inspect BPM/beatgrid markers, and fine-tune intro/outro edit points for DJ sets.
+                                Set the project <q-badge outline color='primary'><span class='text-grey-3'>BPM</span></q-badge> (type it or tap <q-badge outline color='primary'><span class='text-grey-3'>TAP</span></q-badge>), the grid division and <q-badge outline color='primary'><span class='text-grey-3'>Snap</span></q-badge>. Toggle the metronome, select a range on the ruler and loop it. Zoom with <q-badge outline color='grey-8'><span class='text-uppercase text-grey-3'>+</span></q-badge> <q-badge outline color='grey-8'><span class='text-uppercase text-grey-3'>-</span></q-badge> / <q-badge outline color='grey-8'><span class='text-uppercase text-grey-3'>W</span></q-badge> (fit) and scroll the tracks vertically with <q-badge outline color='grey-8'><span class='text-uppercase text-grey-3'>Alt</span></q-badge> / <q-badge outline color='grey-8'><span class='text-uppercase text-grey-3'>Cmd</span></q-badge> + scroll.
                             </div>
                         </div>
                         </template>
                         <template v-else>
                         <div class='text-subtitle2 text-grey-4 q-mt-md text-center' style='line-height: 24px'>
-                            Editor de áudio para DJs e produtores: visualize a forma de onda, corte, faça fade, loop, normalize o volume e exporte preservando os metadados.
+                            Editor multipista para edits, mashups e mixes de DJ: organize clips da sua biblioteca numa linha do tempo e exporte um mixdown.
                         </div>
                         <div class='row' style='width: 92%; margin-left: 6%'>
-                            <div class='col-2 text-subtitle2 text-primary text-bold q-mt-lg'>Abrir e Reproduzir</div>
+                            <div class='col-2 text-subtitle2 text-primary text-bold q-mt-lg'>Projetos</div>
                             <div class='col-10 q-mt-lg text-subtitle2 text-grey-4' style='line-height: 24px'>
-                                Abra um arquivo diretamente ou clique com o botão direito em uma faixa na <b>Biblioteca</b> &rarr; <b>Abrir no Edit</b>.<br>
-                                Use <q-badge outline color='grey-8'><span class='text-uppercase text-grey-3'>Espaço</span></q-badge> para tocar/pausar, dê zoom na forma de onda, arraste para selecionar um trecho e ative o loop na seleção.
+                                O Edit abre na lista de projetos: crie, renomeie, exclua e organize projetos em pastas (grade ou lista). Opcionalmente <b>copie o áudio importado para a pasta do projeto</b>, assim ele continua funcionando se os originais mudarem de lugar. Os projetos salvam sozinhos; o botão <b>Projetos</b> volta para a lista e libera a memória usada pelo projeto.
                             </div>
                         </div>
                         <div class='row' style='width: 92%; margin-left: 6%'>
-                            <div class='col-2 text-subtitle2 text-primary text-bold q-mt-lg'>Ferramentas de Edição</div>
+                            <div class='col-2 text-subtitle2 text-primary text-bold q-mt-lg'>Faixas e Clips</div>
                             <div class='col-10 q-mt-lg text-subtitle2 text-grey-4' style='line-height: 24px'>
-                                Selecione qualquer trecho da onda para <b>Cortar</b>, <b>Copiar</b>, <b>Colar</b>, <b>Aparar (Trim)</b>, <b>Silenciar</b>, aplicar <b>Fade In / Out</b>, <b>Normalizar</b> ou ajustar <b>Ganho / Volume</b>.<br>
-                                O histórico completo de <b>Desfazer / Refazer</b> permite testar alterações com segurança antes de salvar.
+                                <q-badge outline color='primary'><span class='text-grey-3'>Nova Faixa</span></q-badge> cria uma faixa, <q-badge outline color='primary'><span class='text-grey-3'>Adicionar Clip</span></q-badge> abre o seletor de arquivos, ou arraste faixas do painel da Biblioteca para a linha do tempo (duplo clique adiciona na faixa ativa). <b>Abrir no Edit</b> pelo Tag e <b>Enviar para Edit</b> pelas Playlists também funcionam.<br>Cada faixa tem volume, pan, <b>Mudo</b> e <b>Solo</b>. Mova clips, corte as bordas, arraste as alças de fade, divida, duplique, copie e cole.
                             </div>
                         </div>
                         <div class='row' style='width: 92%; margin-left: 6%'>
-                            <div class='col-2 text-subtitle2 text-primary text-bold q-mt-lg'>Tempo e Pitch</div>
+                            <div class='col-2 text-subtitle2 text-primary text-bold q-mt-lg'>Linha do tempo</div>
                             <div class='col-10 q-mt-lg text-subtitle2 text-grey-4' style='line-height: 24px'>
-                                Teste alterações de velocidade/pitch na reprodução, visualize marcações de BPM/grid e ajuste pontos de entrada e saída para seus sets de DJ.
+                                Defina o <q-badge outline color='primary'><span class='text-grey-3'>BPM</span></q-badge> do projeto (digitando ou batendo em <q-badge outline color='primary'><span class='text-grey-3'>TAP</span></q-badge>), a divisão do grid e o <q-badge outline color='primary'><span class='text-grey-3'>Snap</span></q-badge>. Ligue o metrônomo, selecione um trecho na régua e faça loop. Zoom com <q-badge outline color='grey-8'><span class='text-uppercase text-grey-3'>+</span></q-badge> <q-badge outline color='grey-8'><span class='text-uppercase text-grey-3'>-</span></q-badge> / <q-badge outline color='grey-8'><span class='text-uppercase text-grey-3'>W</span></q-badge> (ajustar) e role as faixas na vertical com <q-badge outline color='grey-8'><span class='text-uppercase text-grey-3'>Alt</span></q-badge> / <q-badge outline color='grey-8'><span class='text-uppercase text-grey-3'>Cmd</span></q-badge> + rolagem.
                             </div>
                         </div>
                         </template>
                     </div>
-
                     <!-- Page 2 -->
                     <div v-if='page == 1'>
                         <template v-if='locale !== "pt-BR"'>
                         <div class='row' style='width: 92%; margin-left: 6%'>
-                            <div class='col-2 text-subtitle2 text-primary text-bold q-mt-md'>Stems & FX</div>
-                            <div class='col-10 q-mt-md text-subtitle2 text-grey-4' style='line-height: 24px'>
-                                Use the <b>Stems</b> panel to isolate or rebalance <q-badge outline color='primary'><span class='text-uppercase text-grey-3'>Vocals</span></q-badge>, <q-badge outline color='primary'><span class='text-uppercase text-grey-3'>Drums</span></q-badge>, <q-badge outline color='primary'><span class='text-uppercase text-grey-3'>Bass</span></q-badge> and <q-badge outline color='primary'><span class='text-uppercase text-grey-3'>Other</span></q-badge>, or apply EQ and mastering effects to shape your edit.
+                            <div class='col-2 text-subtitle2 text-primary text-bold q-mt-lg'>Tempo &amp; Pitch</div>
+                            <div class='col-10 q-mt-lg text-subtitle2 text-grey-4' style='line-height: 24px'>
+                                Change a clip's <q-badge outline color='primary'><span class='text-grey-3'>Clip BPM</span></q-badge> to time-stretch it to the project tempo (or let the app detect the BPM). <q-badge outline color='primary'><span class='text-grey-3'>Keep Pitch</span></q-badge> preserves the original pitch. Click the clip's key to transpose it in semitones.
                             </div>
                         </div>
                         <div class='row' style='width: 92%; margin-left: 6%'>
-                            <div class='col-2 text-subtitle2 text-primary text-bold q-mt-lg'>Export & Save</div>
+                            <div class='col-2 text-subtitle2 text-primary text-bold q-mt-lg'>Clip FX</div>
                             <div class='col-10 q-mt-lg text-subtitle2 text-grey-4' style='line-height: 24px'>
-                                Save over the original file or export to a new file in formats such as <b>MP3</b>, <b>WAV</b>, <b>FLAC</b>, <b>AIFF</b>, <b>M4A</b>, or <b>Opus</b>. Existing tags and album art are preserved automatically on export.
+                                Per clip: <q-badge outline color='primary'><span class='text-grey-3'>Gain</span></q-badge>, <q-badge outline color='primary'><span class='text-grey-3'>Loudness (-14 LUFS)</span></q-badge>, 3-band EQ, high-pass / low-pass filters, <q-badge outline color='primary'><span class='text-grey-3'>Comp</span></q-badge>, <q-badge outline color='primary'><span class='text-grey-3'>Delay</span></q-badge> and <q-badge outline color='primary'><span class='text-grey-3'>Reverb</span></q-badge>. Double-click a slider to reset it.
                             </div>
                         </div>
-                        <div class='bg-darker text-subtitle2 text-grey-5 q-my-lg q-py-md text-center' style='line-height: 24px'>
-                            Tip: Use <b>View Spectrogram</b> from Library or the waveform view to check audio quality and frequency cutoff before exporting.
+                        <div class='row' style='width: 92%; margin-left: 6%'>
+                            <div class='col-2 text-subtitle2 text-primary text-bold q-mt-lg'>Stems</div>
+                            <div class='col-10 q-mt-lg text-subtitle2 text-grey-4' style='line-height: 24px'>
+                                Separate a clip into <q-badge outline color='primary'><span class='text-grey-3'>Vocals</span></q-badge>, <q-badge outline color='primary'><span class='text-grey-3'>Drums</span></q-badge>, <q-badge outline color='primary'><span class='text-grey-3'>Bass</span></q-badge> and <q-badge outline color='primary'><span class='text-grey-3'>Other</span></q-badge>: each stem lands on its own track and the original track is muted.
+                            </div>
+                        </div>
+                        <div class='row' style='width: 92%; margin-left: 6%'>
+                            <div class='col-2 text-subtitle2 text-primary text-bold q-mt-lg'>Export</div>
+                            <div class='col-10 q-mt-lg text-subtitle2 text-grey-4' style='line-height: 24px'>
+                                <q-badge outline color='primary'><span class='text-grey-3'>Export Mixdown</span></q-badge> (<q-badge outline color='grey-8'><span class='text-uppercase text-grey-3'>Cmd</span></q-badge> + <q-badge outline color='grey-8'><span class='text-uppercase text-grey-3'>Shift</span></q-badge> + <q-badge outline color='grey-8'><span class='text-uppercase text-grey-3'>R</span></q-badge>) renders every audible track (respecting Mute / Solo) to the chosen format, file name and folder, with optional <b>Normalize Master (-14 LUFS)</b>.
+                            </div>
+                        </div>
+                        <div class='row' style='width: 92%; margin-left: 6%'>
+                            <div class='col-2 text-subtitle2 text-primary text-bold q-mt-lg'>Memory</div>
+                            <div class='col-10 q-mt-lg text-subtitle2 text-grey-4' style='line-height: 24px'>
+                                Audio is loaded on demand around the playhead and waveforms come from lightweight peaks, so big projects stay light. The first jump to a region that was not loaded yet may take a moment.
+                            </div>
                         </div>
                         </template>
                         <template v-else>
                         <div class='row' style='width: 92%; margin-left: 6%'>
-                            <div class='col-2 text-subtitle2 text-primary text-bold q-mt-md'>Stems e Efeitos</div>
-                            <div class='col-10 q-mt-md text-subtitle2 text-grey-4' style='line-height: 24px'>
-                                Use o painel de <b>Stems</b> para isolar ou reequilibrar <q-badge outline color='primary'><span class='text-uppercase text-grey-3'>Vocais</span></q-badge>, <q-badge outline color='primary'><span class='text-uppercase text-grey-3'>Bateria</span></q-badge>, <q-badge outline color='primary'><span class='text-uppercase text-grey-3'>Baixo</span></q-badge> e <q-badge outline color='primary'><span class='text-uppercase text-grey-3'>Outros</span></q-badge>, ou aplique EQ e efeitos de masterização ao seu edit.
+                            <div class='col-2 text-subtitle2 text-primary text-bold q-mt-lg'>Tempo e Pitch</div>
+                            <div class='col-10 q-mt-lg text-subtitle2 text-grey-4' style='line-height: 24px'>
+                                Altere o <q-badge outline color='primary'><span class='text-grey-3'>BPM Clip</span></q-badge> para esticar o clip até o andamento do projeto (ou deixe o app detectar o BPM). <q-badge outline color='primary'><span class='text-grey-3'>Manter Tom</span></q-badge> preserva o tom original. Clique no tom do clip para transpor em semitons.
                             </div>
                         </div>
                         <div class='row' style='width: 92%; margin-left: 6%'>
-                            <div class='col-2 text-subtitle2 text-primary text-bold q-mt-lg'>Exportar e Salvar</div>
+                            <div class='col-2 text-subtitle2 text-primary text-bold q-mt-lg'>FX do Clip</div>
                             <div class='col-10 q-mt-lg text-subtitle2 text-grey-4' style='line-height: 24px'>
-                                Salve por cima do arquivo original ou exporte para um novo arquivo em formatos como <b>MP3</b>, <b>WAV</b>, <b>FLAC</b>, <b>AIFF</b>, <b>M4A</b> ou <b>Opus</b>. As tags e a capa do álbum são preservadas automaticamente.
+                                Por clip: <q-badge outline color='primary'><span class='text-grey-3'>Ganho</span></q-badge>, <q-badge outline color='primary'><span class='text-grey-3'>Loudness (-14 LUFS)</span></q-badge>, EQ de 3 bandas, filtros passa-altas / passa-baixas, <q-badge outline color='primary'><span class='text-grey-3'>Comp</span></q-badge>, <q-badge outline color='primary'><span class='text-grey-3'>Delay</span></q-badge> e <q-badge outline color='primary'><span class='text-grey-3'>Reverb</span></q-badge>. Duplo clique num controle volta ao padrão.
                             </div>
                         </div>
-                        <div class='bg-darker text-subtitle2 text-grey-5 q-my-lg q-py-md text-center' style='line-height: 24px'>
-                            Dica: Use <b>Ver Espectrograma</b> na Biblioteca para conferir a qualidade real e o corte de frequência antes de exportar.
+                        <div class='row' style='width: 92%; margin-left: 6%'>
+                            <div class='col-2 text-subtitle2 text-primary text-bold q-mt-lg'>Stems</div>
+                            <div class='col-10 q-mt-lg text-subtitle2 text-grey-4' style='line-height: 24px'>
+                                Separe um clip em <q-badge outline color='primary'><span class='text-grey-3'>Vocais</span></q-badge>, <q-badge outline color='primary'><span class='text-grey-3'>Bateria</span></q-badge>, <q-badge outline color='primary'><span class='text-grey-3'>Baixo</span></q-badge> e <q-badge outline color='primary'><span class='text-grey-3'>Outros</span></q-badge>: cada stem vai para uma faixa própria e a faixa original fica muda.
+                            </div>
+                        </div>
+                        <div class='row' style='width: 92%; margin-left: 6%'>
+                            <div class='col-2 text-subtitle2 text-primary text-bold q-mt-lg'>Exportar</div>
+                            <div class='col-10 q-mt-lg text-subtitle2 text-grey-4' style='line-height: 24px'>
+                                <q-badge outline color='primary'><span class='text-grey-3'>Exportar Mixdown</span></q-badge> (<q-badge outline color='grey-8'><span class='text-uppercase text-grey-3'>Cmd</span></q-badge> + <q-badge outline color='grey-8'><span class='text-uppercase text-grey-3'>Shift</span></q-badge> + <q-badge outline color='grey-8'><span class='text-uppercase text-grey-3'>R</span></q-badge>) renderiza todas as faixas audíveis (respeitando Mudo / Solo) no formato, nome e pasta escolhidos, com <b>Normalizar Master (-14 LUFS)</b> opcional.
+                            </div>
+                        </div>
+                        <div class='row' style='width: 92%; margin-left: 6%'>
+                            <div class='col-2 text-subtitle2 text-primary text-bold q-mt-lg'>Memória</div>
+                            <div class='col-10 q-mt-lg text-subtitle2 text-grey-4' style='line-height: 24px'>
+                                O áudio é carregado sob demanda perto do cursor de reprodução e as waveforms usam picos leves, então projetos grandes continuam leves. O primeiro salto para um trecho ainda não carregado pode levar um instante.
+                            </div>
                         </div>
                         </template>
                     </div>
-
-                    <!-- Page 3: Shortcuts -->
+                    <!-- Page 3 -->
                     <div v-if='page == 2'>
                         <template v-if='locale !== "pt-BR"'>
-                        <div class='row' style='width: 92%; margin-left: 6%'>
-                            <div class='col-2 text-subtitle2 text-primary text-bold q-mt-md'>Transport & View</div>
-                            <div class='col-10 q-mt-md text-subtitle2 text-grey-4' style='line-height: 26px'>
-                                <q-badge outline color='grey-8'><span class='text-grey-3'>Space</span></q-badge> Play / Pause &nbsp;&nbsp;
-                                <q-badge outline color='grey-8'><span class='text-grey-3'>0 / Home</span></q-badge> Stop / Return to start &nbsp;&nbsp;
-                                <q-badge outline color='grey-8'><span class='text-grey-3'>Cmd/Ctrl + L</span></q-badge> Loop<br>
-                                <q-badge outline color='grey-8'><span class='text-grey-3'>+ / -</span></q-badge> Zoom In / Out &nbsp;&nbsp;
-                                <q-badge outline color='grey-8'><span class='text-grey-3'>W</span></q-badge> Fit Arrangement &nbsp;&nbsp;
-                                <q-badge outline color='grey-8'><span class='text-grey-3'>K</span></q-badge> Metronome
+                        <div class='row q-mt-lg text-subtitle2 text-grey-4' style='width: 94%; margin-left: 4%; line-height: 26px'>
+                            <div class='col-4 q-px-sm'>
+                                <div class='text-subtitle2 text-primary text-bold q-mb-sm'>Transport &amp; View</div>
+                                <div class='q-mb-xs'><q-badge outline color='grey-8'><span class='text-uppercase text-grey-3'>Space</span></q-badge> — Play / Pause</div>
+                                <div class='q-mb-xs'><q-badge outline color='grey-8'><span class='text-uppercase text-grey-3'>0 / Home</span></q-badge> — Stop &amp; go to start</div>
+                                <div class='q-mb-xs'><q-badge outline color='grey-8'><span class='text-uppercase text-grey-3'>L</span></q-badge> — Loop</div>
+                                <div class='q-mb-xs'><q-badge outline color='grey-8'><span class='text-uppercase text-grey-3'>K</span></q-badge> — Metronome</div>
+                                <div class='q-mb-xs'><q-badge outline color='grey-8'><span class='text-uppercase text-grey-3'>+ / -</span></q-badge> — Zoom in / out</div>
+                                <div class='q-mb-xs'><q-badge outline color='grey-8'><span class='text-uppercase text-grey-3'>W</span></q-badge> — Fit project</div>
+                                <div class='q-mb-xs'><q-badge outline color='grey-8'><span class='text-uppercase text-grey-3'>Alt/Cmd + scroll</span></q-badge> — Scroll tracks</div>
                             </div>
-                        </div>
-                        <div class='row' style='width: 92%; margin-left: 6%'>
-                            <div class='col-2 text-subtitle2 text-primary text-bold q-mt-lg'>Editing</div>
-                            <div class='col-10 q-mt-lg text-subtitle2 text-grey-4' style='line-height: 26px'>
-                                <q-badge outline color='grey-8'><span class='text-grey-3'>Cmd/Ctrl + A</span></q-badge> Select All &nbsp;&nbsp;
-                                <q-badge outline color='grey-8'><span class='text-grey-3'>Cmd/Ctrl + E</span></q-badge> Split &nbsp;&nbsp;
-                                <q-badge outline color='grey-8'><span class='text-grey-3'>Cmd/Ctrl + D</span></q-badge> Duplicate<br>
-                                <q-badge outline color='grey-8'><span class='text-grey-3'>Cmd/Ctrl + C / X / V</span></q-badge> Copy / Cut / Paste &nbsp;&nbsp;
-                                <q-badge outline color='grey-8'><span class='text-grey-3'>Cmd/Ctrl + Z / Shift+Z</span></q-badge> Undo / Redo &nbsp;&nbsp;
-                                <q-badge outline color='grey-8'><span class='text-grey-3'>Del / Esc</span></q-badge> Delete / Clear
+                            <div class='col-4 q-px-sm'>
+                                <div class='text-subtitle2 text-primary text-bold q-mb-sm'>Editing</div>
+                                <div class='q-mb-xs'><q-badge outline color='grey-8'><span class='text-uppercase text-grey-3'>Cmd/Ctrl + A</span></q-badge> — Select all</div>
+                                <div class='q-mb-xs'><q-badge outline color='grey-8'><span class='text-uppercase text-grey-3'>Cmd/Ctrl + C / X / V</span></q-badge> — Copy / Cut / Paste</div>
+                                <div class='q-mb-xs'><q-badge outline color='grey-8'><span class='text-uppercase text-grey-3'>Cmd/Ctrl + E</span></q-badge> — Split</div>
+                                <div class='q-mb-xs'><q-badge outline color='grey-8'><span class='text-uppercase text-grey-3'>Cmd/Ctrl + D</span></q-badge> — Duplicate</div>
+                                <div class='q-mb-xs'><q-badge outline color='grey-8'><span class='text-uppercase text-grey-3'>Del</span></q-badge> — Delete selection</div>
+                                <div class='q-mb-xs'><q-badge outline color='grey-8'><span class='text-uppercase text-grey-3'>Esc</span></q-badge> — Clear selection</div>
+                                <div class='q-mb-xs'><q-badge outline color='grey-8'><span class='text-uppercase text-grey-3'>Cmd/Ctrl + Z</span></q-badge> — Undo</div>
+                                <div class='q-mb-xs'><q-badge outline color='grey-8'><span class='text-uppercase text-grey-3'>Cmd/Ctrl + Shift + Z</span></q-badge> — Redo</div>
                             </div>
-                        </div>
-                        <div class='row' style='width: 92%; margin-left: 6%'>
-                            <div class='col-2 text-subtitle2 text-primary text-bold q-mt-lg'>Tracks & Grid</div>
-                            <div class='col-10 q-mt-lg text-subtitle2 text-grey-4' style='line-height: 26px'>
-                                <q-badge outline color='grey-8'><span class='text-grey-3'>Cmd/Ctrl + T</span></q-badge> New Track &nbsp;&nbsp;
-                                <q-badge outline color='grey-8'><span class='text-grey-3'>M / S</span></q-badge> Mute / Solo active track<br>
-                                <q-badge outline color='grey-8'><span class='text-grey-3'>Cmd/Ctrl + 1 / 2</span></q-badge> Narrow / Widen Grid &nbsp;&nbsp;
-                                <q-badge outline color='grey-8'><span class='text-grey-3'>Cmd/Ctrl + 4</span></q-badge> Snap to Grid<br>
-                                <q-badge outline color='grey-8'><span class='text-grey-3'>Cmd/Ctrl + S</span></q-badge> Save Project &nbsp;&nbsp;
-                                <q-badge outline color='grey-8'><span class='text-grey-3'>Cmd/Ctrl + Shift + R</span></q-badge> Export
+                            <div class='col-4 q-px-sm'>
+                                <div class='text-subtitle2 text-primary text-bold q-mb-sm'>Tracks &amp; Project</div>
+                                <div class='q-mb-xs'><q-badge outline color='grey-8'><span class='text-uppercase text-grey-3'>Cmd/Ctrl + T</span></q-badge> — Add track</div>
+                                <div class='q-mb-xs'><q-badge outline color='grey-8'><span class='text-uppercase text-grey-3'>M / S</span></q-badge> — Mute / Solo active track</div>
+                                <div class='q-mb-xs'><q-badge outline color='grey-8'><span class='text-uppercase text-grey-3'>Cmd/Ctrl + 1 / 2</span></q-badge> — Finer / coarser grid</div>
+                                <div class='q-mb-xs'><q-badge outline color='grey-8'><span class='text-uppercase text-grey-3'>Cmd/Ctrl + 4</span></q-badge> — Snap to grid</div>
+                                <div class='q-mb-xs'><q-badge outline color='grey-8'><span class='text-uppercase text-grey-3'>Cmd/Ctrl + S</span></q-badge> — Save project</div>
+                                <div class='q-mb-xs'><q-badge outline color='grey-8'><span class='text-uppercase text-grey-3'>Cmd/Ctrl + Shift + R</span></q-badge> — Export mixdown</div>
                             </div>
                         </div>
                         </template>
                         <template v-else>
-                        <div class='row' style='width: 92%; margin-left: 6%'>
-                            <div class='col-2 text-subtitle2 text-primary text-bold q-mt-md'>Transporte e Zoom</div>
-                            <div class='col-10 q-mt-md text-subtitle2 text-grey-4' style='line-height: 26px'>
-                                <q-badge outline color='grey-8'><span class='text-grey-3'>Espaço</span></q-badge> Tocar / Pausar &nbsp;&nbsp;
-                                <q-badge outline color='grey-8'><span class='text-grey-3'>0 / Home</span></q-badge> Parar / Voltar ao início &nbsp;&nbsp;
-                                <q-badge outline color='grey-8'><span class='text-grey-3'>Cmd/Ctrl + L</span></q-badge> Loop<br>
-                                <q-badge outline color='grey-8'><span class='text-grey-3'>+ / -</span></q-badge> Aumentar / Diminuir Zoom &nbsp;&nbsp;
-                                <q-badge outline color='grey-8'><span class='text-grey-3'>W</span></q-badge> Ajustar à tela &nbsp;&nbsp;
-                                <q-badge outline color='grey-8'><span class='text-grey-3'>K</span></q-badge> Metrônomo
+                        <div class='row q-mt-lg text-subtitle2 text-grey-4' style='width: 94%; margin-left: 4%; line-height: 26px'>
+                            <div class='col-4 q-px-sm'>
+                                <div class='text-subtitle2 text-primary text-bold q-mb-sm'>Transporte e Zoom</div>
+                                <div class='q-mb-xs'><q-badge outline color='grey-8'><span class='text-uppercase text-grey-3'>Espaço</span></q-badge> — Tocar / Pausar</div>
+                                <div class='q-mb-xs'><q-badge outline color='grey-8'><span class='text-uppercase text-grey-3'>0 / Home</span></q-badge> — Parar e voltar ao início</div>
+                                <div class='q-mb-xs'><q-badge outline color='grey-8'><span class='text-uppercase text-grey-3'>L</span></q-badge> — Loop</div>
+                                <div class='q-mb-xs'><q-badge outline color='grey-8'><span class='text-uppercase text-grey-3'>K</span></q-badge> — Metrônomo</div>
+                                <div class='q-mb-xs'><q-badge outline color='grey-8'><span class='text-uppercase text-grey-3'>+ / -</span></q-badge> — Zoom +/-</div>
+                                <div class='q-mb-xs'><q-badge outline color='grey-8'><span class='text-uppercase text-grey-3'>W</span></q-badge> — Ajustar projeto</div>
+                                <div class='q-mb-xs'><q-badge outline color='grey-8'><span class='text-uppercase text-grey-3'>Alt/Cmd + rolagem</span></q-badge> — Rolar faixas</div>
                             </div>
-                        </div>
-                        <div class='row' style='width: 92%; margin-left: 6%'>
-                            <div class='col-2 text-subtitle2 text-primary text-bold q-mt-lg'>Edição</div>
-                            <div class='col-10 q-mt-lg text-subtitle2 text-grey-4' style='line-height: 26px'>
-                                <q-badge outline color='grey-8'><span class='text-grey-3'>Cmd/Ctrl + A</span></q-badge> Selecionar Tudo &nbsp;&nbsp;
-                                <q-badge outline color='grey-8'><span class='text-grey-3'>Cmd/Ctrl + E</span></q-badge> Dividir &nbsp;&nbsp;
-                                <q-badge outline color='grey-8'><span class='text-grey-3'>Cmd/Ctrl + D</span></q-badge> Duplicar<br>
-                                <q-badge outline color='grey-8'><span class='text-grey-3'>Cmd/Ctrl + C / X / V</span></q-badge> Copiar / Recortar / Colar &nbsp;&nbsp;
-                                <q-badge outline color='grey-8'><span class='text-grey-3'>Cmd/Ctrl + Z / Shift+Z</span></q-badge> Desfazer / Refazer &nbsp;&nbsp;
-                                <q-badge outline color='grey-8'><span class='text-grey-3'>Del / Esc</span></q-badge> Excluir / Limpar seleção
+                            <div class='col-4 q-px-sm'>
+                                <div class='text-subtitle2 text-primary text-bold q-mb-sm'>Edição</div>
+                                <div class='q-mb-xs'><q-badge outline color='grey-8'><span class='text-uppercase text-grey-3'>Cmd/Ctrl + A</span></q-badge> — Selecionar tudo</div>
+                                <div class='q-mb-xs'><q-badge outline color='grey-8'><span class='text-uppercase text-grey-3'>Cmd/Ctrl + C / X / V</span></q-badge> — Copiar / Recortar / Colar</div>
+                                <div class='q-mb-xs'><q-badge outline color='grey-8'><span class='text-uppercase text-grey-3'>Cmd/Ctrl + E</span></q-badge> — Dividir</div>
+                                <div class='q-mb-xs'><q-badge outline color='grey-8'><span class='text-uppercase text-grey-3'>Cmd/Ctrl + D</span></q-badge> — Duplicar</div>
+                                <div class='q-mb-xs'><q-badge outline color='grey-8'><span class='text-uppercase text-grey-3'>Del</span></q-badge> — Apagar seleção</div>
+                                <div class='q-mb-xs'><q-badge outline color='grey-8'><span class='text-uppercase text-grey-3'>Esc</span></q-badge> — Limpar seleção</div>
+                                <div class='q-mb-xs'><q-badge outline color='grey-8'><span class='text-uppercase text-grey-3'>Cmd/Ctrl + Z</span></q-badge> — Desfazer</div>
+                                <div class='q-mb-xs'><q-badge outline color='grey-8'><span class='text-uppercase text-grey-3'>Cmd/Ctrl + Shift + Z</span></q-badge> — Refazer</div>
                             </div>
-                        </div>
-                        <div class='row' style='width: 92%; margin-left: 6%'>
-                            <div class='col-2 text-subtitle2 text-primary text-bold q-mt-lg'>Faixas e Grid</div>
-                            <div class='col-10 q-mt-lg text-subtitle2 text-grey-4' style='line-height: 26px'>
-                                <q-badge outline color='grey-8'><span class='text-grey-3'>Cmd/Ctrl + T</span></q-badge> Nova Faixa &nbsp;&nbsp;
-                                <q-badge outline color='grey-8'><span class='text-grey-3'>M / S</span></q-badge> Mudo / Solo da faixa ativa<br>
-                                <q-badge outline color='grey-8'><span class='text-grey-3'>Cmd/Ctrl + 1 / 2</span></q-badge> Diminuir / Aumentar Grid &nbsp;&nbsp;
-                                <q-badge outline color='grey-8'><span class='text-grey-3'>Cmd/Ctrl + 4</span></q-badge> Alinhar ao Grid (Snap)<br>
-                                <q-badge outline color='grey-8'><span class='text-grey-3'>Cmd/Ctrl + S</span></q-badge> Salvar Projeto &nbsp;&nbsp;
-                                <q-badge outline color='grey-8'><span class='text-grey-3'>Cmd/Ctrl + Shift + R</span></q-badge> Exportar
+                            <div class='col-4 q-px-sm'>
+                                <div class='text-subtitle2 text-primary text-bold q-mb-sm'>Faixas e Projeto</div>
+                                <div class='q-mb-xs'><q-badge outline color='grey-8'><span class='text-uppercase text-grey-3'>Cmd/Ctrl + T</span></q-badge> — Nova faixa</div>
+                                <div class='q-mb-xs'><q-badge outline color='grey-8'><span class='text-uppercase text-grey-3'>M / S</span></q-badge> — Mudo / Solo da faixa ativa</div>
+                                <div class='q-mb-xs'><q-badge outline color='grey-8'><span class='text-uppercase text-grey-3'>Cmd/Ctrl + 1 / 2</span></q-badge> — Grid mais fino / mais largo</div>
+                                <div class='q-mb-xs'><q-badge outline color='grey-8'><span class='text-uppercase text-grey-3'>Cmd/Ctrl + 4</span></q-badge> — Alinhar ao grid</div>
+                                <div class='q-mb-xs'><q-badge outline color='grey-8'><span class='text-uppercase text-grey-3'>Cmd/Ctrl + S</span></q-badge> — Salvar projeto</div>
+                                <div class='q-mb-xs'><q-badge outline color='grey-8'><span class='text-uppercase text-grey-3'>Cmd/Ctrl + Shift + R</span></q-badge> — Exportar mixdown</div>
                             </div>
                         </div>
                         </template>
@@ -1355,6 +1156,323 @@
                 </q-card-section>
             </div>
 
+            <!-- Playlists -->
+            <div v-if='route == "playlists"'>
+                <q-card-section class='q-pa-lg'>
+                    <div class='q-mt-md text-subtitle2 text-primary text-bold text-uppercase text-center'>{{ locale === 'pt-BR' ? 'Primeiros passos com Playlists' : 'Getting started with Playlists' }}</div>
+                    <div class='q-mt-xs text-center'>
+                        <q-badge color='primary'>
+                            <span class='text-number text-bold text-black'>{{page+1}} / {{pages}}</span>
+                        </q-badge>
+                    </div>
+                    <!-- Page 1 -->
+                    <div v-if='page == 0'>
+                        <template v-if='locale !== "pt-BR"'>
+                        <div class='text-subtitle2 text-grey-4 q-mt-md text-center' style='line-height: 24px'>
+                            Organize your tracks in folders, playlists and smart playlists that update themselves.
+                        </div>
+                        <div class='row' style='width: 92%; margin-left: 6%'>
+                            <div class='col-2 text-subtitle2 text-primary text-bold q-mt-lg'>Create</div>
+                            <div class='col-10 q-mt-lg text-subtitle2 text-grey-4' style='line-height: 24px'>
+                                <q-badge outline color='primary'><span class='text-grey-3'>New Folder</span></q-badge>, <q-badge outline color='primary'><span class='text-grey-3'>New Playlist</span></q-badge> or <q-badge outline color='primary'><span class='text-grey-3'>New Smart Playlist</span></q-badge>. Use <b>Rename / Move</b> to reorganize, <b>Duplicate playlist</b> to copy, and <q-badge outline color='primary'><span class='text-grey-3'>Import M3U8</span></q-badge> / <q-badge outline color='primary'><span class='text-grey-3'>Export M3U8</span></q-badge> to exchange playlists with other DJ software.
+                            </div>
+                        </div>
+                        <div class='row' style='width: 92%; margin-left: 6%'>
+                            <div class='col-2 text-subtitle2 text-primary text-bold q-mt-lg'>Add Tracks</div>
+                            <div class='col-10 q-mt-lg text-subtitle2 text-grey-4' style='line-height: 24px'>
+                                Right-click tracks in <b>Library</b>, <b>Tag</b> or <b>Explorer</b> &rarr; <b>Add to Playlist</b>, or open the <b>Explorer</b> panel inside Playlists and drag tracks into the active playlist.
+                            </div>
+                        </div>
+                        <div class='row' style='width: 92%; margin-left: 6%'>
+                            <div class='col-2 text-subtitle2 text-primary text-bold q-mt-lg'>Order</div>
+                            <div class='col-10 q-mt-lg text-subtitle2 text-grey-4' style='line-height: 24px'>
+                                Sort by any column and click <b>Save order</b> to keep it. Reorder mode: <q-badge outline color='grey-8'><span class='text-uppercase text-grey-3'>↑</span></q-badge> <q-badge outline color='grey-8'><span class='text-uppercase text-grey-3'>↓</span></q-badge> (or <q-badge outline color='grey-8'><span class='text-uppercase text-grey-3'>J</span></q-badge> <q-badge outline color='grey-8'><span class='text-uppercase text-grey-3'>K</span></q-badge>) to move, <q-badge outline color='grey-8'><span class='text-uppercase text-grey-3'>C</span></q-badge> to confirm, <q-badge outline color='grey-8'><span class='text-uppercase text-grey-3'>Esc</span></q-badge> to cancel.
+                            </div>
+                        </div>
+                        <div class='row' style='width: 92%; margin-left: 6%'>
+                            <div class='col-2 text-subtitle2 text-primary text-bold q-mt-lg'>Smart Playlists</div>
+                            <div class='col-10 q-mt-lg text-subtitle2 text-grey-4' style='line-height: 24px'>
+                                Build rules (genre, BPM, key, energy, mood...) with <q-badge outline color='primary'><span class='text-grey-3'>Match ALL (AND)</span></q-badge> or <q-badge outline color='primary'><span class='text-grey-3'>Match ANY (OR)</span></q-badge>, plus sorting and an optional limit. The list refreshes automatically; <b>Save as static playlist</b> freezes the current result.
+                            </div>
+                        </div>
+                        </template>
+                        <template v-else>
+                        <div class='text-subtitle2 text-grey-4 q-mt-md text-center' style='line-height: 24px'>
+                            Organize suas faixas em pastas, playlists e playlists inteligentes que se atualizam sozinhas.
+                        </div>
+                        <div class='row' style='width: 92%; margin-left: 6%'>
+                            <div class='col-2 text-subtitle2 text-primary text-bold q-mt-lg'>Criar</div>
+                            <div class='col-10 q-mt-lg text-subtitle2 text-grey-4' style='line-height: 24px'>
+                                <q-badge outline color='primary'><span class='text-grey-3'>Nova Pasta</span></q-badge>, <q-badge outline color='primary'><span class='text-grey-3'>Nova Playlist</span></q-badge> ou <q-badge outline color='primary'><span class='text-grey-3'>Nova Playlist Inteligente</span></q-badge>. Use <b>Renomear / Mover</b> para reorganizar, <b>Duplicar playlist</b> para copiar e <q-badge outline color='primary'><span class='text-grey-3'>Importar M3U8</span></q-badge> / <q-badge outline color='primary'><span class='text-grey-3'>Exportar M3U8</span></q-badge> para trocar playlists com outros softwares de DJ.
+                            </div>
+                        </div>
+                        <div class='row' style='width: 92%; margin-left: 6%'>
+                            <div class='col-2 text-subtitle2 text-primary text-bold q-mt-lg'>Adicionar</div>
+                            <div class='col-10 q-mt-lg text-subtitle2 text-grey-4' style='line-height: 24px'>
+                                Clique com o botão direito nas faixas da <b>Biblioteca</b>, do <b>Tag</b> ou do <b>Explorer</b> &rarr; <b>Adicionar à Playlist</b>, ou abra o painel <b>Explorer</b> dentro de Playlists e arraste as faixas para a playlist ativa.
+                            </div>
+                        </div>
+                        <div class='row' style='width: 92%; margin-left: 6%'>
+                            <div class='col-2 text-subtitle2 text-primary text-bold q-mt-lg'>Ordem</div>
+                            <div class='col-10 q-mt-lg text-subtitle2 text-grey-4' style='line-height: 24px'>
+                                Ordene por qualquer coluna e clique em <b>Aplicar ordem</b> para manter. Modo de reordenar: <q-badge outline color='grey-8'><span class='text-uppercase text-grey-3'>↑</span></q-badge> <q-badge outline color='grey-8'><span class='text-uppercase text-grey-3'>↓</span></q-badge> (ou <q-badge outline color='grey-8'><span class='text-uppercase text-grey-3'>J</span></q-badge> <q-badge outline color='grey-8'><span class='text-uppercase text-grey-3'>K</span></q-badge>) para mover, <q-badge outline color='grey-8'><span class='text-uppercase text-grey-3'>C</span></q-badge> para confirmar, <q-badge outline color='grey-8'><span class='text-uppercase text-grey-3'>Esc</span></q-badge> para cancelar.
+                            </div>
+                        </div>
+                        <div class='row' style='width: 92%; margin-left: 6%'>
+                            <div class='col-2 text-subtitle2 text-primary text-bold q-mt-lg'>Inteligentes</div>
+                            <div class='col-10 q-mt-lg text-subtitle2 text-grey-4' style='line-height: 24px'>
+                                Monte regras (gênero, BPM, tom, energia, mood...) com <q-badge outline color='primary'><span class='text-grey-3'>Todas as regras (E)</span></q-badge> ou <q-badge outline color='primary'><span class='text-grey-3'>Qualquer regra (OU)</span></q-badge>, além de ordenação e limite opcional. A lista se atualiza sozinha; <b>Salvar como playlist fixa</b> congela o resultado atual.
+                            </div>
+                        </div>
+                        </template>
+                    </div>
+                    <!-- Page 2 -->
+                    <div v-if='page == 1'>
+                        <template v-if='locale !== "pt-BR"'>
+                        <div class='row' style='width: 92%; margin-left: 6%'>
+                            <div class='col-2 text-subtitle2 text-primary text-bold q-mt-lg'>Auto-play</div>
+                            <div class='col-10 q-mt-lg text-subtitle2 text-grey-4' style='line-height: 24px'>
+                                Plays the next track of the playlist automatically when the current one ends.
+                            </div>
+                        </div>
+                        <div class='row' style='width: 92%; margin-left: 6%'>
+                            <div class='col-2 text-subtitle2 text-primary text-bold q-mt-lg'>Harmony</div>
+                            <div class='col-10 q-mt-lg text-subtitle2 text-grey-4' style='line-height: 24px'>
+                                Highlights tracks that mix well with the playing track: <q-badge outline color='primary'><span class='text-grey-3'>Compatible Key + BPM</span></q-badge> or <q-badge outline color='primary'><span class='text-grey-3'>Compatible Key</span></q-badge> (Camelot wheel).
+                            </div>
+                        </div>
+                        <div class='row' style='width: 92%; margin-left: 6%'>
+                            <div class='col-2 text-subtitle2 text-primary text-bold q-mt-lg'>Similarity</div>
+                            <div class='col-10 q-mt-lg text-subtitle2 text-grey-4' style='line-height: 24px'>
+                                Highlights tracks that sound like the playing track. Mode <q-badge outline color='primary'><span class='text-grey-3'>Sound</span></q-badge> uses pure audio similarity (great together with Harmony); <q-badge outline color='primary'><span class='text-grey-3'>DJ</span></q-badge> combines sound, BPM, key and energy. Set a minimum similarity or sort the playlist by it. Requires tracks analyzed in <b>Library</b>.
+                            </div>
+                        </div>
+                        <div class='row' style='width: 92%; margin-left: 6%'>
+                            <div class='col-2 text-subtitle2 text-primary text-bold q-mt-lg'>Cleanup</div>
+                            <div class='col-10 q-mt-lg text-subtitle2 text-grey-4' style='line-height: 24px'>
+                                Badges warn about <b>duplicates</b> and <b>missing files</b> on disk; click them to remove those entries in one go.
+                            </div>
+                        </div>
+                        <div class='row' style='width: 92%; margin-left: 6%'>
+                            <div class='col-2 text-subtitle2 text-primary text-bold q-mt-lg'>Actions</div>
+                            <div class='col-10 q-mt-lg text-subtitle2 text-grey-4' style='line-height: 24px'>
+                                Right-click a track to <b>Send to Edit</b> (open a project first), <b>Open in Library</b>, <b>Reveal in Explorer</b>, move or duplicate it, or remove it from the playlist.
+                            </div>
+                        </div>
+                        </template>
+                        <template v-else>
+                        <div class='row' style='width: 92%; margin-left: 6%'>
+                            <div class='col-2 text-subtitle2 text-primary text-bold q-mt-lg'>Auto-play</div>
+                            <div class='col-10 q-mt-lg text-subtitle2 text-grey-4' style='line-height: 24px'>
+                                Toca automaticamente a próxima faixa da playlist quando a atual termina.
+                            </div>
+                        </div>
+                        <div class='row' style='width: 92%; margin-left: 6%'>
+                            <div class='col-2 text-subtitle2 text-primary text-bold q-mt-lg'>Harmonia</div>
+                            <div class='col-10 q-mt-lg text-subtitle2 text-grey-4' style='line-height: 24px'>
+                                Destaca as faixas que mixam bem com a que está tocando: <q-badge outline color='primary'><span class='text-grey-3'>Tom + BPM compatíveis</span></q-badge> ou <q-badge outline color='primary'><span class='text-grey-3'>Tom compatível</span></q-badge> (roda Camelot).
+                            </div>
+                        </div>
+                        <div class='row' style='width: 92%; margin-left: 6%'>
+                            <div class='col-2 text-subtitle2 text-primary text-bold q-mt-lg'>Similaridade</div>
+                            <div class='col-10 q-mt-lg text-subtitle2 text-grey-4' style='line-height: 24px'>
+                                Destaca as faixas com som parecido com a que está tocando. O modo <q-badge outline color='primary'><span class='text-grey-3'>Som</span></q-badge> usa só a similaridade de áudio (ótimo junto com Harmonia); <q-badge outline color='primary'><span class='text-grey-3'>DJ</span></q-badge> combina som, BPM, tom e energia. Defina a similaridade mínima ou ordene a playlist por ela. Exige faixas analisadas na <b>Biblioteca</b>.
+                            </div>
+                        </div>
+                        <div class='row' style='width: 92%; margin-left: 6%'>
+                            <div class='col-2 text-subtitle2 text-primary text-bold q-mt-lg'>Limpeza</div>
+                            <div class='col-10 q-mt-lg text-subtitle2 text-grey-4' style='line-height: 24px'>
+                                Selos avisam sobre <b>duplicadas</b> e <b>arquivos ausentes</b> no disco; clique neles para remover essas entradas de uma vez.
+                            </div>
+                        </div>
+                        <div class='row' style='width: 92%; margin-left: 6%'>
+                            <div class='col-2 text-subtitle2 text-primary text-bold q-mt-lg'>Ações</div>
+                            <div class='col-10 q-mt-lg text-subtitle2 text-grey-4' style='line-height: 24px'>
+                                Clique com o botão direito numa faixa para <b>Enviar para Edit</b> (abra um projeto antes), <b>Abrir na Biblioteca</b>, <b>Revelar no Explorer</b>, mover ou duplicar, ou remover da playlist.
+                            </div>
+                        </div>
+                        </template>
+                    </div>
+                </q-card-section>
+            </div>
+
+            <!-- Discovery -->
+            <div v-if='route == "discovery"'>
+                <q-card-section class='q-pa-lg'>
+                    <div class='q-mt-md text-subtitle2 text-primary text-bold text-uppercase text-center'>{{ locale === 'pt-BR' ? 'Primeiros passos com o Discovery' : 'Getting started with Discovery' }}</div>
+                    <div class='q-mt-xs text-center'>
+                        <q-badge color='primary'>
+                            <span class='text-number text-bold text-black'>{{page+1}} / {{pages}}</span>
+                        </q-badge>
+                    </div>
+                    <!-- Page 1 -->
+                    <div v-if='page == 0'>
+                        <template v-if='locale !== "pt-BR"'>
+                        <div class='text-subtitle2 text-grey-4 q-mt-md text-center' style='line-height: 24px'>
+                            Find the right tracks inside your own library using audio analysis. Only tracks analyzed in <b>Library</b> appear here.
+                        </div>
+                        <div class='row' style='width: 92%; margin-left: 6%'>
+                            <div class='col-2 text-subtitle2 text-primary text-bold q-mt-lg'>Seed &amp; Grow</div>
+                            <div class='col-10 q-mt-lg text-subtitle2 text-grey-4' style='line-height: 24px'>
+                                Add tracks you want more of (<q-badge outline color='primary'><span class='text-grey-3'>Add (+)</span></q-badge>) and tracks to avoid (<q-badge outline color='primary'><span class='text-grey-3'>Avoid (-)</span></q-badge>) from search, the playing track or a playlist. Tune the <b>Match Weights</b> (Similarity, BPM, Camelot Key, Energy) or pick a preset (<q-badge outline color='primary'><span class='text-grey-3'>Similarity</span></q-badge>, <q-badge outline color='primary'><span class='text-grey-3'>DJ Mix</span></q-badge>).<br>Filter by BPM range (optionally ½× / 2×), genre, Camelot keys or <b>Forgotten gems</b> (tracks in no playlist), then click <b>Discover Tracks</b>.
+                            </div>
+                        </div>
+                        <div class='row' style='width: 92%; margin-left: 6%'>
+                            <div class='col-2 text-subtitle2 text-primary text-bold q-mt-lg'>Set Journey</div>
+                            <div class='col-10 q-mt-lg text-subtitle2 text-grey-4' style='line-height: 24px'>
+                                Pick a <b>Start Track (A)</b> and an optional <b>Destination (B)</b>, the number of tracks, the max BPM step and an <b>Energy Arc</b> (<q-badge outline color='primary'><span class='text-grey-3'>Build Up</span></q-badge>, <q-badge outline color='primary'><span class='text-grey-3'>Steady</span></q-badge>, <q-badge outline color='primary'><span class='text-grey-3'>Cooldown</span></q-badge>, <q-badge outline color='primary'><span class='text-grey-3'>Wave</span></q-badge>). <b>Build Journey</b> creates the path; lock the slots you like and open <b>Alternatives</b> for the others. <b>Test Mix</b> previews the transitions.
+                            </div>
+                        </div>
+                        <div class='row' style='width: 92%; margin-left: 6%'>
+                            <div class='col-2 text-subtitle2 text-primary text-bold q-mt-lg'>Results</div>
+                            <div class='col-10 q-mt-lg text-subtitle2 text-grey-4' style='line-height: 24px'>
+                                Select tracks (or <b>Top 20</b>) and <b>Save as Playlist</b>, or use <b>Find Online (Stream)</b> to look for similar tracks on streaming platforms.
+                            </div>
+                        </div>
+                        </template>
+                        <template v-else>
+                        <div class='text-subtitle2 text-grey-4 q-mt-md text-center' style='line-height: 24px'>
+                            Encontre as faixas certas dentro da sua própria biblioteca usando análise de áudio. Só aparecem aqui as faixas analisadas na <b>Biblioteca</b>.
+                        </div>
+                        <div class='row' style='width: 92%; margin-left: 6%'>
+                            <div class='col-2 text-subtitle2 text-primary text-bold q-mt-lg'>Sementes &amp; Vibe</div>
+                            <div class='col-10 q-mt-lg text-subtitle2 text-grey-4' style='line-height: 24px'>
+                                Adicione faixas das quais você quer mais (<q-badge outline color='primary'><span class='text-grey-3'>Semente (+)</span></q-badge>) e faixas a evitar (<q-badge outline color='primary'><span class='text-grey-3'>Evitar (-)</span></q-badge>) pela busca, pela faixa tocando ou por uma playlist. Ajuste os <b>Pesos do Match</b> (Similaridade, BPM, Camelot Key, Energia) ou escolha um preset (<q-badge outline color='primary'><span class='text-grey-3'>Similaridade</span></q-badge>, <q-badge outline color='primary'><span class='text-grey-3'>Modo DJ</span></q-badge>).<br>Filtre por faixa de BPM (opcionalmente ½× / 2×), gênero, tons Camelot ou <b>Joias esquecidas</b> (faixas fora de playlists) e clique em <b>Descobrir Músicas</b>.
+                            </div>
+                        </div>
+                        <div class='row' style='width: 92%; margin-left: 6%'>
+                            <div class='col-2 text-subtitle2 text-primary text-bold q-mt-lg'>Jornada do Set</div>
+                            <div class='col-10 q-mt-lg text-subtitle2 text-grey-4' style='line-height: 24px'>
+                                Escolha a <b>Faixa Inicial (A)</b> e uma <b>Faixa Destino (B)</b> opcional, a quantidade de faixas, o salto máximo de BPM e uma <b>Curva de Energia</b> (<q-badge outline color='primary'><span class='text-grey-3'>Subida (Build)</span></q-badge>, <q-badge outline color='primary'><span class='text-grey-3'>Constante</span></q-badge>, <q-badge outline color='primary'><span class='text-grey-3'>Descida</span></q-badge>, <q-badge outline color='primary'><span class='text-grey-3'>Onda</span></q-badge>). <b>Gerar Jornada</b> cria o caminho; trave os slots que gostou e abra <b>Alternativas</b> para os outros. <b>Testar Mix</b> pré-escuta as transições.
+                            </div>
+                        </div>
+                        <div class='row' style='width: 92%; margin-left: 6%'>
+                            <div class='col-2 text-subtitle2 text-primary text-bold q-mt-lg'>Resultados</div>
+                            <div class='col-10 q-mt-lg text-subtitle2 text-grey-4' style='line-height: 24px'>
+                                Selecione faixas (ou <b>Top 20</b>) e use <b>Salvar como Playlist</b>, ou <b>Garimpar Online (Stream)</b> para procurar faixas parecidas nas plataformas de streaming.
+                            </div>
+                        </div>
+                        </template>
+                    </div>
+                    <!-- Page 2 -->
+                    <div v-if='page == 1'>
+                        <template v-if='locale !== "pt-BR"'>
+                        <div class='row' style='width: 92%; margin-left: 6%'>
+                            <div class='col-2 text-subtitle2 text-primary text-bold q-mt-lg'>2D Galaxy</div>
+                            <div class='col-10 q-mt-lg text-subtitle2 text-grey-4' style='line-height: 24px'>
+                                A map of your library where similar tracks sit close together. Color by <q-badge outline color='primary'><span class='text-grey-3'>Genre</span></q-badge>, <q-badge outline color='primary'><span class='text-grey-3'>BPM</span></q-badge> or <q-badge outline color='primary'><span class='text-grey-3'>Camelot Key</span></q-badge>. Drag to draw a lasso around a cluster and <b>Create Playlist from Selection</b>; <q-badge outline color='grey-8'><span class='text-uppercase text-grey-3'>Alt</span></q-badge> + scroll / drag zooms and pans. Right-click a dot to use it as the similarity reference.
+                            </div>
+                        </div>
+                        <div class='row' style='width: 92%; margin-left: 6%'>
+                            <div class='col-2 text-subtitle2 text-primary text-bold q-mt-lg'>Clusters</div>
+                            <div class='col-10 q-mt-lg text-subtitle2 text-grey-4' style='line-height: 24px'>
+                                <b>Sound Islands</b> automatically groups the analyzed library into cohesive vibes, no seeds needed. Leave the count at <q-badge outline color='primary'><span class='text-grey-3'>0 = Auto</span></q-badge> or choose how many, then <b>Save Cluster as Playlist</b>.
+                            </div>
+                        </div>
+                        <div class='row' style='width: 92%; margin-left: 6%'>
+                            <div class='col-2 text-subtitle2 text-primary text-bold q-mt-lg'>From other screens</div>
+                            <div class='col-10 q-mt-lg text-subtitle2 text-grey-4' style='line-height: 24px'>
+                                Right-click any track in Library, Tag or Playlists &rarr; <b>Send to Discovery (+)</b>, <b>Journey Start (A)</b> or <b>Journey End (B)</b>. In the result lists, right-click &rarr; <b>More like this</b> / <b>Less like this</b> to refine the seeds.
+                            </div>
+                        </div>
+                        </template>
+                        <template v-else>
+                        <div class='row' style='width: 92%; margin-left: 6%'>
+                            <div class='col-2 text-subtitle2 text-primary text-bold q-mt-lg'>Galáxia 2D</div>
+                            <div class='col-10 q-mt-lg text-subtitle2 text-grey-4' style='line-height: 24px'>
+                                Um mapa da biblioteca em que faixas parecidas ficam próximas. Colora por <q-badge outline color='primary'><span class='text-grey-3'>Gênero</span></q-badge>, <q-badge outline color='primary'><span class='text-grey-3'>BPM</span></q-badge> ou <q-badge outline color='primary'><span class='text-grey-3'>Camelot Key</span></q-badge>. Arraste para desenhar um laço em volta de um grupo e <b>Criar Playlist da Seleção</b>; <q-badge outline color='grey-8'><span class='text-uppercase text-grey-3'>Alt</span></q-badge> + rolagem / arrastar faz zoom e move o mapa. Clique com o botão direito num ponto para usá-lo como referência de similaridade.
+                            </div>
+                        </div>
+                        <div class='row' style='width: 92%; margin-left: 6%'>
+                            <div class='col-2 text-subtitle2 text-primary text-bold q-mt-lg'>Clusters</div>
+                            <div class='col-10 q-mt-lg text-subtitle2 text-grey-4' style='line-height: 24px'>
+                                As <b>Ilhas Sonoras</b> agrupam automaticamente a biblioteca analisada em vibes coerentes, sem precisar de seeds. Deixe a quantidade em <q-badge outline color='primary'><span class='text-grey-3'>0 = Auto</span></q-badge> ou escolha quantas, depois use <b>Salvar Cluster como Playlist</b>.
+                            </div>
+                        </div>
+                        <div class='row' style='width: 92%; margin-left: 6%'>
+                            <div class='col-2 text-subtitle2 text-primary text-bold q-mt-lg'>De outras telas</div>
+                            <div class='col-10 q-mt-lg text-subtitle2 text-grey-4' style='line-height: 24px'>
+                                Clique com o botão direito numa faixa da Biblioteca, do Tag ou de Playlists &rarr; <b>Enviar para Discovery (+)</b>, <b>Início da Jornada (A)</b> ou <b>Destino da Jornada (B)</b>. Nas listas de resultado, botão direito &rarr; <b>Mais parecido</b> / <b>Menos parecido</b> para refinar as seeds.
+                            </div>
+                        </div>
+                        </template>
+                    </div>
+                </q-card-section>
+            </div>
+
+            <!-- Repair -->
+            <div v-if='route == "repair"'>
+                <q-card-section class='q-pa-lg'>
+                    <div class='q-mt-md text-subtitle2 text-primary text-bold text-uppercase text-center'>{{ locale === 'pt-BR' ? 'Primeiros passos com o Reparo de Metadados' : 'Getting started with Metadata Repair' }}</div>
+                    <div class='q-mt-xs text-center'>
+                        <q-badge color='primary'>
+                            <span class='text-number text-bold text-black'>{{page+1}} / {{pages}}</span>
+                        </q-badge>
+                    </div>
+                    <!-- Page 1 -->
+                    <div v-if='page == 0'>
+                        <template v-if='locale !== "pt-BR"'>
+                        <div class='text-subtitle2 text-grey-4 q-mt-md text-center' style='line-height: 24px'>
+                            Scan audio files for malformed metadata and fix them in bulk, <b>without re-encoding the audio</b>.
+                        </div>
+                        <div class='row' style='width: 92%; margin-left: 6%'>
+                            <div class='col-2 text-subtitle2 text-primary text-bold q-mt-lg'>What it finds</div>
+                            <div class='col-10 q-mt-lg text-subtitle2 text-grey-4' style='line-height: 24px'>
+                                Malformed ID3 timestamps, null bytes inside tag fields and broken tag headers: the kind of damage that makes DJ software, players or the app itself fail to read a track's tags or duration.
+                            </div>
+                        </div>
+                        <div class='row' style='width: 92%; margin-left: 6%'>
+                            <div class='col-2 text-subtitle2 text-primary text-bold q-mt-lg'>How to use</div>
+                            <div class='col-10 q-mt-lg text-subtitle2 text-grey-4' style='line-height: 24px'>
+                                Choose a folder with the built-in explorer, then <q-badge outline color='primary'><span class='text-grey-3'>Scan Metadata</span></q-badge> to only list the problems, or <q-badge outline color='primary'><span class='text-grey-3'>Scan &amp; Fix All</span></q-badge> to scan and repair in one step. After a scan, fix everything with <q-badge outline color='primary'><span class='text-grey-3'>Fix N Files</span></q-badge> or one file at a time with <q-badge outline color='primary'><span class='text-grey-3'>Fix</span></q-badge>.
+                            </div>
+                        </div>
+                        <div class='row' style='width: 92%; margin-left: 6%'>
+                            <div class='col-2 text-subtitle2 text-primary text-bold q-mt-lg'>Results</div>
+                            <div class='col-10 q-mt-lg text-subtitle2 text-grey-4' style='line-height: 24px'>
+                                Switch between <q-badge outline color='primary'><span class='text-grey-3'>Issues</span></q-badge> and <q-badge outline color='primary'><span class='text-grey-3'>All</span></q-badge>. Each file shows its details and status: <q-badge outline color='primary'><span class='text-grey-3'>ISSUE</span></q-badge>, <q-badge outline color='primary'><span class='text-grey-3'>FIXED</span></q-badge> or <q-badge outline color='primary'><span class='text-grey-3'>FAILED</span></q-badge>.
+                            </div>
+                        </div>
+                        <div class='row' style='width: 92%; margin-left: 6%'>
+                            <div class='col-2 text-subtitle2 text-primary text-bold q-mt-lg'>From Tag</div>
+                            <div class='col-10 q-mt-lg text-subtitle2 text-grey-4' style='line-height: 24px'>
+                                The <b>Tools</b> menu in <b>Tag</b> runs the same repair on the filtered or selected tracks.
+                            </div>
+                        </div>
+                        </template>
+                        <template v-else>
+                        <div class='text-subtitle2 text-grey-4 q-mt-md text-center' style='line-height: 24px'>
+                            Escaneie arquivos de áudio em busca de metadados corrompidos e corrija em massa, <b>sem recodificar o áudio</b>.
+                        </div>
+                        <div class='row' style='width: 92%; margin-left: 6%'>
+                            <div class='col-2 text-subtitle2 text-primary text-bold q-mt-lg'>O que encontra</div>
+                            <div class='col-10 q-mt-lg text-subtitle2 text-grey-4' style='line-height: 24px'>
+                                Datas ID3 malformadas, bytes nulos dentro das tags e cabeçalhos de tag quebrados: o tipo de defeito que faz softwares de DJ, players ou o próprio app não conseguirem ler as tags ou a duração da faixa.
+                            </div>
+                        </div>
+                        <div class='row' style='width: 92%; margin-left: 6%'>
+                            <div class='col-2 text-subtitle2 text-primary text-bold q-mt-lg'>Como usar</div>
+                            <div class='col-10 q-mt-lg text-subtitle2 text-grey-4' style='line-height: 24px'>
+                                Escolha uma pasta pelo explorer do app e use <q-badge outline color='primary'><span class='text-grey-3'>Analisar Metadados</span></q-badge> para só listar os problemas, ou <q-badge outline color='primary'><span class='text-grey-3'>Analisar e Corrigir Tudo</span></q-badge> para escanear e reparar de uma vez. Depois do scan, corrija tudo com <q-badge outline color='primary'><span class='text-grey-3'>Corrigir N Arquivos</span></q-badge> ou um por um com <q-badge outline color='primary'><span class='text-grey-3'>Corrigir</span></q-badge>.
+                            </div>
+                        </div>
+                        <div class='row' style='width: 92%; margin-left: 6%'>
+                            <div class='col-2 text-subtitle2 text-primary text-bold q-mt-lg'>Resultados</div>
+                            <div class='col-10 q-mt-lg text-subtitle2 text-grey-4' style='line-height: 24px'>
+                                Alterne entre <q-badge outline color='primary'><span class='text-grey-3'>Problemas</span></q-badge> e <q-badge outline color='primary'><span class='text-grey-3'>Todas</span></q-badge>. Cada arquivo mostra os detalhes e o status: <q-badge outline color='primary'><span class='text-grey-3'>PROBLEMA</span></q-badge>, <q-badge outline color='primary'><span class='text-grey-3'>CORRIGIDO</span></q-badge> ou <q-badge outline color='primary'><span class='text-grey-3'>FALHOU</span></q-badge>.
+                            </div>
+                        </div>
+                        <div class='row' style='width: 92%; margin-left: 6%'>
+                            <div class='col-2 text-subtitle2 text-primary text-bold q-mt-lg'>Pelo Tag</div>
+                            <div class='col-10 q-mt-lg text-subtitle2 text-grey-4' style='line-height: 24px'>
+                                O menu <b>Ferramentas</b> no <b>Tag</b> roda o mesmo reparo nas faixas filtradas ou selecionadas.
+                            </div>
+                        </div>
+                        </template>
+                    </div>
+                </q-card-section>
+            </div>
+
             <!-- Converter -->
             <div v-if='route == "converter"'>
                 <q-card-section class='q-pa-lg'>
@@ -1384,7 +1502,7 @@
                         <div class='col-2 text-subtitle2 text-primary text-bold q-mt-lg'>Profiles & Options</div>
                         <div class='col-10 q-mt-lg text-subtitle2 text-grey-4' style='line-height: 24px'>
                             Configure <b>Sample Rate</b> (44.1 / 48 / 96 kHz), <b>Channels</b> (Stereo / Mono), optional <b>Output Folder</b>, <b>Skip same format</b>, and what to do with <b>Original files</b> (Keep, Trash, or Delete).<br>
-                            Use saved profiles directly in <b>Library</b> batch actions.
+                            Use saved profiles directly from the <b>Tools</b> menu in <b>Tag</b>.
                         </div>
                     </div>
                     </template>
@@ -1407,7 +1525,7 @@
                         <div class='col-2 text-subtitle2 text-primary text-bold q-mt-lg'>Perfis e Opções</div>
                         <div class='col-10 q-mt-lg text-subtitle2 text-grey-4' style='line-height: 24px'>
                             Configure <b>Taxa de amostragem</b> (44.1 / 48 / 96 kHz), <b>Canais</b> (Estéreo / Mono), <b>Pasta de saída</b> opcional, <b>Ignorar mesmo formato</b> e o destino dos <b>Arquivos originais</b> (Manter, Lixeira ou Excluir).<br>
-                            Use os perfis salvos diretamente nas ações em massa da <b>Biblioteca</b>.
+                            Use os perfis salvos diretamente pelo menu <b>Ferramentas</b> do <b>Tag</b>.
                         </div>
                     </div>
                     </template>
@@ -1438,7 +1556,7 @@
                         <div class='col-2 text-subtitle2 text-primary text-bold q-mt-lg'>Options</div>
                         <div class='col-10 q-mt-lg text-subtitle2 text-grey-4' style='line-height: 24px'>
                             Toggle <b>Analyze BPM</b>, <b>Analyze Key</b>, <b>Round BPM</b>, <b>Overwrite existing tags</b>, or <b>Analyze only (dry run)</b>.<br>
-                            Also integrated into <b>Library</b> (batch) and <b>Edit</b> (automatic clip Key &amp; pitch transpose).
+                            Also integrated into <b>Tag</b> (Tools menu) and <b>Edit</b> (automatic clip Key &amp; pitch transpose).
                         </div>
                     </div>
                     </template>
@@ -1456,7 +1574,7 @@
                         <div class='col-2 text-subtitle2 text-primary text-bold q-mt-lg'>Opções</div>
                         <div class='col-10 q-mt-lg text-subtitle2 text-grey-4' style='line-height: 24px'>
                             Escolha entre <b>Analisar BPM</b>, <b>Analisar Tom</b>, <b>Arredondar BPM</b>, <b>Sobrescrever tags existentes</b> ou <b>Apenas analisar</b>.<br>
-                            Também integrado à <b>Biblioteca</b> (em massa) e ao <b>Edit</b> (detecção automática de Key e transposição de pitch).
+                            Também integrado ao <b>Tag</b> (menu Ferramentas) e ao <b>Edit</b> (detecção automática de Key e transposição de pitch).
                         </div>
                     </div>
                     </template>
@@ -1594,7 +1712,6 @@ const show = ref(false);
 const page = ref(0);
 const renamerDoc = ref<any | undefined>(undefined);
 const moodOverview = 'https://docs.google.com/spreadsheets/d/1wYokScjoS5Xb1IvqFMXbSbknrXJ7bySLLihTucOS4qY/edit?usp=sharing';
-const isrcWiki = 'https://en.wikipedia.org/wiki/International_Standard_Recording_Code';
 
 // Hide help
 function hide() {
@@ -1611,7 +1728,7 @@ const route = computed(() => {
 
 // Get page count
 const pages = computed(() => {
-    if (route.value == 'renamer' || route.value == 'converter' || route.value == 'analyzer') return 1;
+    if (['renamer', 'converter', 'analyzer', 'repair', 'library'].includes(route.value)) return 1;
     if (route.value == 'edit') return 3;
     return 2;
 });
@@ -1712,7 +1829,7 @@ watch(() => $1t.helpDialog.value.open, () => {
 }
 .keybind-icon {
     padding: 4px;
-    border-radius: 2px;
+    border-radius: var(--radius-sm);
     background: #262828;
     margin-bottom: 4px;
     margin-left: 4px;

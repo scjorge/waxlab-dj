@@ -10,7 +10,7 @@
             Automatically tag your local audio files, with so called audio features by Spotify, based on <q-badge outline color='primary'><span class='text-uppercase text-grey-3'>ISRC</span></q-badge> tag or exact match.<br>
             More info?<span class='q-px-sm text-caption text-bold click-highlight'>CLICK</span> 
             <span class="text-weight-bold text-caption q-pl-xs">
-                <q-icon style='padding-bottom: 3px;' name='mdi-help-circle-outline'></q-icon> 
+                <q-icon style='padding-bottom: var(--space-2);' name='mdi-help-circle-outline'></q-icon> 
                 HELP
             </span> 
             on the right <br>            
@@ -121,7 +121,7 @@
 
         <!-- Advanced -->
         <q-separator class='q-mx-auto' :style='"max-width: 513px; margin-top: 8px; margin-bottom: 35px"' inset color="dark"/>
-        <div class='text-subtitle2 text-bold text-primary custom-margin' style='margin-bottom: 8px;'>OPTIONS</div>
+        <div class='text-subtitle2 text-bold text-primary custom-margin' style='margin-bottom: var(--space-3);'>OPTIONS</div>
 
         <div class='column flex-center'>
             <q-toggle class='justify-between' style='width: 200px;' label='Write OneTagger meta tag' left-label v-model='config.metaTag'></q-toggle>
@@ -148,7 +148,7 @@
                 <div>
                     <q-btn 
                         fab 
-                        push
+                        unelevated
                         icon='mdi-play' 
                         color='primary'
                         :disable='!config.path && !playlist.data'
@@ -265,7 +265,7 @@ onMounted(() => {
 
 .click-highlight {
     padding: 4px;
-    border-radius: 2px;
+    border-radius: var(--radius-sm);
     background: #262828;
     margin-bottom: 4px;
     margin-left: 4px;

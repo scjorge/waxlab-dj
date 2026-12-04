@@ -7,7 +7,7 @@ use std::io::Cursor;
 use walkdir::WalkDir;
 use image::{ImageFormat, ImageReader};
 use serde::{Deserialize, Serialize};
-use waxlab_tag::{AudioFileFormat, Field, Tag, TagImpl, EXTENSIONS, TagSeparators};
+use waxlab_tag::{AudioFileFormat, Field, Tag, TagImpl, TagSeparators};
 use waxlab_playlist::{UIPlaylist, get_files_from_playlist_file};
 
 pub struct QuickTag {}
@@ -34,7 +34,7 @@ impl QuickTag {
                     if !entry.file_type().is_file() {
                         continue;
                     }
-                    if EXTENSIONS.iter().any(|e| entry.path().extension().unwrap_or_default().to_ascii_lowercase() == *e) {
+                    if waxlab_tag::is_supported_audio_path(&entry.path()) {
                         files.push(entry.path().to_owned());
                         if files.len() >= cap {
                             break;
@@ -48,7 +48,7 @@ impl QuickTag {
                 if entry.path().is_dir() {
                     continue;
                 }
-                if EXTENSIONS.iter().any(|e| entry.path().extension().unwrap_or_default().to_ascii_lowercase() == *e) {
+                if waxlab_tag::is_supported_audio_path(&entry.path()) {
                     files.push(entry.path());
                     if files.len() >= cap {
                         break;
@@ -92,7 +92,7 @@ impl QuickTag {
         // 1. Stat & batch-lookup qt_cache under a single SQLite lock
         let valid_files: Vec<PathBuf> = files
             .into_iter()
-            .filter(|p| EXTENSIONS.iter().any(|e| p.extension().unwrap_or_default().to_ascii_lowercase() == *e))
+            .filter(|p| waxlab_tag::is_supported_audio_path(p))
             .collect();
 
         let stats: Vec<(PathBuf, String, u64, i64)> = valid_files

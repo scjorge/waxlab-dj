@@ -73,6 +73,7 @@ impl TransferDb {
             "
             PRAGMA journal_mode = WAL;
             PRAGMA synchronous = NORMAL;
+            PRAGMA checkpoint_fullfsync = ON;
             PRAGMA auto_vacuum = INCREMENTAL;
             PRAGMA foreign_keys = ON;
             PRAGMA busy_timeout = 10000;

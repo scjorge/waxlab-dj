@@ -324,7 +324,7 @@
 
     <!-- Track number padding -->
     
-    <div class='text-subtitle2 text-center text-bold text-primary' style='margin-top: 3px;'>{{ t('at.adv.tagOptions') }}</div>
+    <div class='text-subtitle2 text-center text-bold text-primary' style='margin-top: var(--space-2);'>{{ t('at.adv.tagOptions') }}</div>
     <div class='row q-pb-xs justify-center half-width'>
         <q-input 
             v-model.number='$1t.config.value.trackNumberLeadingZeroes' 
@@ -346,7 +346,7 @@
         ></q-input>
     </div>
     
-    <q-separator class='q-mx-auto q-mb-lg custom-sep-advanced' style='margin-top: 16px;' inset color="dark"/>
+    <q-separator class='q-mx-auto q-mb-lg custom-sep-advanced' style='margin-top: var(--space-5);' inset color="dark"/>
 
     <!-- Command -->
     <div class='text-subtitle2 text-center text-bold text-primary q-mt-lg' style='margin-top: 35px;'>

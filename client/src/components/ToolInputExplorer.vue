@@ -5,13 +5,13 @@
             dense
             filled
             :model-value='modelValue || ""'
-            :label='label || (foldersOnly ? t("tools.selectFolder") : t("tools.inputPathOrM3u"))'
+            :label='label || (images ? t("tools.selectImage") : foldersOnly ? t("tools.selectFolder") : t("tools.inputPathOrM3u"))'
             :disable='disable'
             @update:model-value='(v) => emit("update:modelValue", String(v ?? ""))'
         >
             <template #prepend>
                 <q-icon
-                    :name='isM3uSelected ? "mdi-playlist-music" : "mdi-folder"'
+                    :name='images ? "mdi-image-outline" : isM3uSelected ? "mdi-playlist-music" : "mdi-folder"'
                     :color='modelValue ? (isM3uSelected ? "amber-5" : "primary") : "grey-5"'
                     size='18px'
                 />
@@ -26,7 +26,7 @@
                     :text-color='isM3uSelected ? "white" : "primary"'
                     class='q-mr-xs text-weight-bold'
                 >
-                    {{ isM3uSelected ? t('tools.selectedPlaylist') : t('tools.selectedFolder') }}
+                    {{ images ? t('tools.selectedImage') : isM3uSelected ? t('tools.selectedPlaylist') : t('tools.selectedFolder') }}
                 </q-chip>
                 <q-btn
                     v-if='modelValue && !disable'
@@ -115,7 +115,7 @@
                             <span class='tool-exp-sec text-grey-6 q-px-none'>{{ t('explorer.externalStorage') }}</span>
                             <q-btn flat dense round size='xs' icon='mdi-refresh' color='grey-6' @click='$1t.send("externalStorages")' />
                         </div>
-                        <div v-if='explorerState.externalStorages.length === 0' class='text-caption text-grey-7 q-px-xs' style='font-size: 11px;'>
+                        <div v-if='explorerState.externalStorages.length === 0' class='text-caption text-grey-7 q-px-xs' style='font-size: var(--fs-xs);'>
                             {{ t('explorer.externalEmpty') }}
                         </div>
                         <div
@@ -150,7 +150,7 @@
             <!-- Right Folder & M3U Browser -->
             <div class='col column no-wrap' style='min-width: 0;'>
                 <!-- Nav + Breadcrumbs + Use this folder -->
-                <div class='tool-exp-nav row items-center no-wrap q-px-xs q-py-xs' style='gap: 2px;'>
+                <div class='tool-exp-nav row items-center no-wrap q-px-xs q-py-xs' style='gap: var(--space-1);'>
                     <q-btn
                         flat dense round size='xs'
                         icon='mdi-arrow-left' color='grey-4'
@@ -188,6 +188,7 @@
                     </div>
 
                     <q-btn
+                        v-if='!images'
                         dense
                         unelevated
                         no-caps
@@ -223,7 +224,7 @@
                         <q-spinner color='primary' size='24px' />
                     </div>
                     <div v-else-if='visibleEntries.length === 0' class='row flex-center full-height text-caption text-grey-6 q-px-md text-center'>
-                        {{ foldersOnly ? t('tools.emptyFolders') : t('tools.emptyFoldersOrM3u') }}
+                        {{ images ? t('tools.emptyImages') : foldersOnly ? t('tools.emptyFolders') : t('tools.emptyFoldersOrM3u') }}
                     </div>
                     <q-virtual-scroll
                         v-else
@@ -236,30 +237,30 @@
                             :key='item.path'
                             class='tool-exp-row row items-center no-wrap q-px-sm clickable'
                             :class='{ "tool-exp-row-selected": isPathSelected(item.path) }'
-                            @click='selectPath(item.path)'
-                            @dblclick='item.dir ? openDir(item.path) : selectPath(item.path)'
+                            @click='images && item.dir ? openDir(item.path) : selectPath(item.path)'
+                            @dblclick='item.dir ? openDir(item.path) : (selectPath(item.path), emit("confirm", item.path))'
                         >
                             <q-icon
-                                :name='item.dir ? "mdi-folder" : "mdi-playlist-music"'
-                                :color='item.dir ? "primary" : "amber-5"'
+                                :name='item.dir ? "mdi-folder" : images ? "mdi-image" : "mdi-playlist-music"'
+                                :color='item.dir ? "primary" : images ? "teal-3" : "amber-5"'
                                 size='16px'
                                 class='q-mr-xs'
                                 style='flex-shrink: 0;'
                             />
                             <span
                                 class='col text-caption ellipsis'
-                                :class='item.dir ? "text-grey-2 text-weight-medium" : "text-amber-3"'
+                                :class='item.dir ? "text-grey-2 text-weight-medium" : images ? "text-grey-3" : "text-amber-3"'
                                 style='min-width: 0;'
                             >
                                 {{ item.filename }}
                             </span>
                             <q-badge
-                                v-if='!item.dir'
+                                v-if='!item.dir && !images'
                                 dense
                                 color='amber-9'
                                 text-color='white'
                                 class='q-mr-xs'
-                                style='font-size: 9px;'
+                                style='font-size: var(--fs-2xs);'
                             >
                                 M3U
                             </q-badge>
@@ -303,11 +304,17 @@ const props = defineProps<{
     disable?: boolean;
     label?: string;
     foldersOnly?: boolean;
+    /** List folders and image files (cover art picker) instead of folders and playlists. */
+    images?: boolean;
 }>();
 
 const emit = defineEmits<{
     (e: 'update:modelValue', value: string): void;
+    /** Double-click on a file: pick it and confirm */
+    (e: 'confirm', value: string): void;
 }>();
+
+const IMAGE_EXTENSIONS = ['jpg', 'jpeg', 'png', 'webp', 'gif', 'bmp', 'tif', 'tiff', 'heic'];
 
 const $1t = get1t();
 const { t } = useI18n();
@@ -327,7 +334,7 @@ function isM3uPath(p?: string): boolean {
     return low.endsWith('.m3u') || low.endsWith('.m3u8');
 }
 
-const isM3uSelected = computed(() => !props.foldersOnly && isM3uPath(props.modelValue));
+const isM3uSelected = computed(() => !props.foldersOnly && !props.images && isM3uPath(props.modelValue));
 
 function normalizePath(p?: string): string {
     return (p || '').replace(/[/\\]+$/, '');
@@ -384,7 +391,13 @@ function isPlaylistEntry(entry: ExplorerEntry): boolean {
 const visibleEntries = computed<ExplorerEntry[]>(() => {
     const q = filter.value.trim().toLowerCase();
     const list = pickerTab.value.entries.filter((entry) => {
-        if (!entry.dir && (props.foldersOnly || !isPlaylistEntry(entry))) return false;
+        if (!entry.dir) {
+            if (props.images) {
+                if (!IMAGE_EXTENSIONS.includes((entry.ext || '').toLowerCase())) return false;
+            } else if (props.foldersOnly || !isPlaylistEntry(entry)) {
+                return false;
+            }
+        }
         if (q && !entry.filename.toLowerCase().includes(q)) return false;
         return true;
     });
@@ -410,7 +423,7 @@ onMounted(() => {
     }
     const current = (props.modelValue || '').trim();
     if (current) {
-        const startDir = isM3uPath(current) ? parentOf(current) : current;
+        const startDir = isM3uPath(current) || props.images ? parentOf(current) : current;
         if (startDir && normalizePath(pickerTab.value.path) !== normalizePath(startDir)) {
             $1t.explorer.navigatePicker(startDir);
             return;
@@ -427,7 +440,7 @@ onMounted(() => {
     height: 270px;
     background: #141518;
     border: 1px solid rgba(255, 255, 255, 0.1);
-    border-radius: 6px;
+    border-radius: var(--radius-md);
     overflow: hidden;
 }
 .tool-exp-disabled {
@@ -442,7 +455,7 @@ onMounted(() => {
     overflow: hidden;
 }
 .tool-exp-sec {
-    font-size: 10px;
+    font-size: var(--fs-2xs);
     text-transform: uppercase;
     letter-spacing: 0.04em;
     padding: 0 4px;
@@ -451,7 +464,7 @@ onMounted(() => {
 .tool-exp-place {
     height: 25px;
     padding: 0 5px;
-    border-radius: 4px;
+    border-radius: var(--radius-sm);
 }
 .tool-exp-place:hover {
     background: rgba(255, 255, 255, 0.06);
@@ -482,7 +495,7 @@ onMounted(() => {
 .tool-exp-filter-input :deep(.q-field__control) {
     min-height: 28px;
     height: 28px;
-    font-size: 12px;
+    font-size: var(--fs-sm);
 }
 .tool-exp-scroll {
     overflow-x: hidden;

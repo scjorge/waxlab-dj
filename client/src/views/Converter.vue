@@ -94,7 +94,7 @@
 
                 <!-- Options -->
                 <q-separator class='q-mx-auto' style='max-width: 513px; margin-top: 30px;' inset color='dark' />
-                <div class='text-subtitle2 text-bold text-primary custom-margin' style='margin-bottom: 8px;'>{{ t('renamer.options') }}</div>
+                <div class='text-subtitle2 text-bold text-primary custom-margin' style='margin-bottom: var(--space-3);'>{{ t('renamer.options') }}</div>
                 <div class='column flex-center'>
                     <q-toggle left-label class='justify-between' style='width: 340px;' :label='t("renamer.subfolders")' v-model='config.subfolders' :disable='running' />
                     <q-toggle left-label class='justify-between' style='width: 340px;' :label='t("renamer.keepSubfolders")' v-model='config.keepSubfolders' :disable='running || !config.outDir' />
@@ -112,7 +112,7 @@
                     :options='ORIGINAL_ACTIONS'
                     :toggle-color='config.originalAction === "delete" ? "red" : (config.originalAction === "trash" ? "amber-8" : "primary")'
                     no-caps
-                    push
+                    unelevated
                     :disable='running'
                 />
                 <div v-if='config.originalAction === "delete"' class='text-caption text-red q-mt-sm'>
@@ -136,7 +136,7 @@
                 />
             </div>
             <div class='col-auto row items-center justify-center q-px-md'>
-                <q-btn dense push color='primary' icon='mdi-play-circle-outline' class='rounded-borders q-px-md text-black text-weight-medium' @click='activeTab = "run"'>
+                <q-btn dense unelevated color='primary' icon='mdi-play-circle-outline' class='rounded-borders q-px-md text-black text-weight-medium' @click='activeTab = "run"'>
                     {{ t('at.goToRun') }}
                 </q-btn>
             </div>
@@ -210,7 +210,7 @@
             <div class='row justify-center q-mt-lg q-pb-md'>
                 <q-btn
                     v-if='!running'
-                    push
+                    unelevated
                     color='primary'
                     text-color='black'
                     class='q-px-lg text-weight-bold'
@@ -221,7 +221,7 @@
                 />
                 <q-btn
                     v-else
-                    push
+                    unelevated
                     color='red'
                     class='q-px-lg text-weight-bold'
                     icon='mdi-stop'

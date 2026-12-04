@@ -425,11 +425,31 @@ impl ExplorerOps {
         if dst == path {
             return Ok((path.to_string_lossy().to_string(), dst.to_string_lossy().to_string()));
         }
-        if dst.exists() {
+        // On case-insensitive volumes (APFS/HFS+/exFAT/NTFS defaults) "track.mp3" -> "Track.mp3"
+        // resolves to the same file; that is a case-only rename, not a conflict.
+        if dst.exists() && !Self::is_same_entry(path, &dst) {
             return Err(anyhow!("Target already exists: {}", dst.display()));
         }
         std::fs::rename(path, &dst)?;
         Ok((path.to_string_lossy().to_string(), dst.to_string_lossy().to_string()))
+    }
+
+    fn is_same_entry(a: &Path, b: &Path) -> bool {
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::MetadataExt;
+            match (std::fs::symlink_metadata(a), std::fs::symlink_metadata(b)) {
+                (Ok(ma), Ok(mb)) => ma.dev() == mb.dev() && ma.ino() == mb.ino(),
+                _ => false,
+            }
+        }
+        #[cfg(not(unix))]
+        {
+            match (canonicalize(a), canonicalize(b)) {
+                (Ok(ca), Ok(cb)) => ca.to_string_lossy().to_lowercase() == cb.to_string_lossy().to_lowercase(),
+                _ => false,
+            }
+        }
     }
 
     pub fn create_dir(parent: &Path, name: &str) -> Result<PathBuf, Error> {

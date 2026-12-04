@@ -46,7 +46,7 @@
 
                 <!-- Template -->
                 <div class='text-subtitle2 text-bold text-primary custom-margin'>{{ t('renamer.templateTitle') }}</div>
-                <div class='text-subtitle2 text-grey-6'>{{ t('renamer.templateHintPrefix') }} <span class='keybind-icon q-px-sm text-caption text-bold'>{{ t('renamer.click') }}</span> <span class="text-weight-bold text-caption"><q-icon style='padding-bottom: 3px;' name='mdi-help-circle-outline'></q-icon> {{ t('renamer.help') }}</span> {{ t('renamer.onRight') }}</div>
+                <div class='text-subtitle2 text-grey-6'>{{ t('renamer.templateHintPrefix') }} <span class='keybind-icon q-px-sm text-caption text-bold'>{{ t('renamer.click') }}</span> <span class="text-weight-bold text-caption"><q-icon style='padding-bottom: var(--space-2);' name='mdi-help-circle-outline'></q-icon> {{ t('renamer.help') }}</span> {{ t('renamer.onRight') }}</div>
 
                 <div style='margin-top: -25px;'>
                     <div class='fake-cursor' :style='cursorStyle'>|</div>
@@ -141,7 +141,7 @@
 
             <!-- Options -->
             <q-separator class='q-mx-auto' :style='"max-width: 513px; margin-top: 34px;"' inset color="dark"/>
-            <div class='text-subtitle2 text-bold text-primary custom-margin' style='margin-bottom: 8px;'>{{ t('renamer.options') }}</div>
+            <div class='text-subtitle2 text-bold text-primary custom-margin' style='margin-bottom: var(--space-3);'>{{ t('renamer.options') }}</div>
 
             <div class='column flex-center'>
                 <q-toggle left-label class='justify-between' style='width: 240px;' :label='t("renamer.copyFiles")' v-model='config.copy'></q-toggle>
@@ -174,7 +174,7 @@
                 />
             </div>
             <div class='col-auto row items-center justify-center q-px-md'>
-                <q-btn dense push color='primary' icon='mdi-play-circle-outline' class='rounded-borders q-px-md text-black text-weight-medium' @click='activeTab = "run"'>
+                <q-btn dense unelevated color='primary' icon='mdi-play-circle-outline' class='rounded-borders q-px-md text-black text-weight-medium' @click='activeTab = "run"'>
                     {{ t('at.goToRun') }}
                 </q-btn>
             </div>
@@ -241,7 +241,7 @@
 
                 <div class='row justify-center q-mt-lg'>
                     <q-btn
-                        push
+                        unelevated
                         color='primary'
                         text-color='black'
                         icon='mdi-play'
@@ -264,7 +264,7 @@
 
     <!-- For cursor calculations -->
     <div style='position: fixed; top: -9999px; left: -9999px; pointer-events: none;'>
-        <span style='visibility: hidden; font-size: 16px;' class='monospace' ref='textWidthRef'>abcdefghijklmnopqrstuvwxyz0123456789</span>
+        <span style='visibility: hidden; font-size: var(--fs-lg);' class='monospace' ref='textWidthRef'>abcdefghijklmnopqrstuvwxyz0123456789</span>
     </div>
 
 </div>
@@ -738,8 +738,8 @@ watch(() => config.value.template, () => {
     padding-top: 20px;
     padding-bottom: 20px;
     outline: none !important;
-    border-radius: 4px;
-    font-size: 16px;
+    border-radius: var(--radius-sm);
+    font-size: var(--fs-lg);
     width: 800px;
     border: none;
     color: #ffffff00;
@@ -751,7 +751,7 @@ watch(() => config.value.template, () => {
 }
 
 .template-text span {
-    font-family: monospace !important;
+    font-family: var(--font-mono) !important;
 }
 
 .template-text {
@@ -759,7 +759,7 @@ watch(() => config.value.template, () => {
     z-index: 10; 
     top: 44px;
     margin-left: 12px;
-    font-size: 16px;
+    font-size: var(--fs-lg);
     max-width: 776px;
     text-align: left;
     pointer-events: none;
@@ -790,7 +790,7 @@ watch(() => config.value.template, () => {
     background-color: #111111;
     max-width: 500px;
     width: 500px;
-    font-size: 16px;
+    font-size: var(--fs-lg);
     text-align: left;
     padding: 8px;
     display: flex;
@@ -799,7 +799,7 @@ watch(() => config.value.template, () => {
 }
 
 .suggestion-help-function {
-    font-size: 14px;
+    font-size: var(--fs-md);
 }
 
 .help-suggestion-selected {
@@ -812,7 +812,7 @@ watch(() => config.value.template, () => {
 
 .keybind-icon {
     padding: 4px;
-    border-radius: 2px;
+    border-radius: var(--radius-sm);
     background: #262828;
     margin-bottom: 4px;
     margin-left: 4px;

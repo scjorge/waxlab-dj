@@ -94,7 +94,7 @@
 
         <q-card-actions align="between" class="q-px-md q-py-sm" style="border-top: 1px solid rgba(255,255,255,0.08);">
             <div class="text-caption text-grey-5">
-                <span v-if="mode === 'seeds' && selectedIds.length > 0">{{ selectedIds.length }} selecionada(s)</span>
+                <span v-if="mode === 'seeds' && selectedIds.length > 0">{{ t('disc.selectedCount', { n: selectedIds.length }) }}</span>
             </div>
             <div class="row q-gutter-xs">
                 <q-btn flat no-caps color="grey-4" :label="t('common.close')" v-close-popup />

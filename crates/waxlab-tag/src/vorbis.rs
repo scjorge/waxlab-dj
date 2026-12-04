@@ -75,11 +75,14 @@ impl VorbisTag {
 
 impl TagImpl for VorbisTag {
     fn save_file(&mut self, path: &Path) -> Result<(), Error> {
-        let mut file = lofty::read_from_path(path)?;
-        file.remove(TagType::VorbisComments);
-        file.insert_tag(self.tag.clone().into());
-        file.save_to_path(path, WriteOptions::default())?;
-        Ok(())
+        let new_tag = self.tag.clone();
+        crate::safe_rewrite(path, |tmp| {
+            let mut file = lofty::read_from_path(tmp)?;
+            file.remove(TagType::VorbisComments);
+            file.insert_tag(new_tag.into());
+            file.save_to_path(tmp, WriteOptions::default())?;
+            Ok(())
+        })
     }
 
     fn set_separator(&mut self, separator: &str) {

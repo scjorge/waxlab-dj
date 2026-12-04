@@ -14,7 +14,7 @@ use walkdir::WalkDir;
 
 use crate::db::{check_not_self_nested, now_ts, NewTransferItem, TransferDb, TransferItemRow};
 use crate::fs_utils::{
-    apply_mtime, cleanup_part_files_under, clear_readonly_if_windows, files_look_identical,
+    apply_mtime, cleanup_part_files_under, clear_readonly_if_windows, durability_barrier, files_look_identical, light_sync,
     human_bytes, inspect_volume, is_fat32, is_job_part_file, mtime_secs, part_path_for,
     same_device, sanitize_fat_rel_path, send_os_notification, try_clonefile,
     unique_dest_path_typed, volume_queue_key, SleepInhibitor,
@@ -1180,6 +1180,20 @@ impl TransferEngine {
                 ItemStatus::Pending | ItemStatus::Copying => {
                     if !summary.op.is_delete() {
                         let dst = Path::new(&item.dst_path);
+                        // After a crash, an uncommitted item can sit at its final name with the
+                        // right size and date (we set the mtime) but content that never reached
+                        // the disk. Size + date alone is not proof; compare bytes with the source.
+                        if files_look_identical(dst, item.size, item.mtime_sec) {
+                            let src = Path::new(&item.src_path);
+                            if src.is_file() && !crate::verify_files_equal(src, dst).unwrap_or(false) {
+                                warn!("Discarding unverified destination left by an interrupted copy: {}", dst.display());
+                                let _ = fs::remove_file(dst);
+                                if item.status == ItemStatus::Copying {
+                                    status_updates.push((item.id, ItemStatus::Pending));
+                                }
+                                continue;
+                            }
+                        }
                         if files_look_identical(dst, item.size, item.mtime_sec) {
                             let target_status = if summary.op == TransferOp::Move {
                                 ItemStatus::Copied
@@ -1277,6 +1291,7 @@ impl TransferEngine {
         let mut speed_window_bytes = 0u64;
         let mut copy_buf = vec![0u8; CHUNK_SIZE];
         let mut pending_item_commits: Vec<(i64, ItemStatus)> = Vec::with_capacity(ITEM_COMMIT_BATCH_SIZE);
+        let mut touched_dirs: HashSet<PathBuf> = HashSet::new();
 
         let file_items: Vec<TransferItemRow> = items
             .iter()
@@ -1287,12 +1302,12 @@ impl TransferEngine {
 
         for (idx, item) in file_items.iter().enumerate() {
             if ctrl.cancelled.load(Ordering::SeqCst) {
-                self.flush_item_commits(&mut pending_item_commits);
+                self.commit_durable(&mut pending_item_commits, &mut touched_dirs);
                 let _ = self.cleanup_cancelled_job(&summary.job_id, ctrl.cleanup_partial.load(Ordering::SeqCst));
                 return;
             }
             if ctrl.paused.load(Ordering::SeqCst) {
-                self.flush_item_commits(&mut pending_item_commits);
+                self.commit_durable(&mut pending_item_commits, &mut touched_dirs);
                 self.mark_paused(summary);
                 return;
             }
@@ -1311,7 +1326,7 @@ impl TransferEngine {
                             if pending_item_commits.len() >= ITEM_COMMIT_BATCH_SIZE
                                 || last_item_commit.elapsed() >= ITEM_COMMIT_INTERVAL
                             {
-                                self.flush_item_commits(&mut pending_item_commits);
+                                self.commit_durable(&mut pending_item_commits, &mut touched_dirs);
                                 last_item_commit = Instant::now();
                             }
                             continue;
@@ -1398,6 +1413,9 @@ impl TransferEngine {
 
             match copy_res {
                 Ok(FileCopyOutcome::Copied) => {
+                    if let Some(parent) = dst.parent() {
+                        touched_dirs.insert(parent.to_path_buf());
+                    }
                     let target_status = if summary.op == TransferOp::Move {
                         ItemStatus::Copied
                     } else {
@@ -1412,7 +1430,7 @@ impl TransferEngine {
                     if pending_item_commits.len() >= ITEM_COMMIT_BATCH_SIZE
                         || last_item_commit.elapsed() >= ITEM_COMMIT_INTERVAL
                     {
-                        self.flush_item_commits(&mut pending_item_commits);
+                        self.commit_durable(&mut pending_item_commits, &mut touched_dirs);
                         last_item_commit = Instant::now();
                     }
 
@@ -1420,7 +1438,7 @@ impl TransferEngine {
                         && (unsynced_since_flush >= SYNC_BATCH_THRESHOLD
                             || last_sync_flush.elapsed() >= SYNC_BATCH_INTERVAL)
                     {
-                        self.flush_item_commits(&mut pending_item_commits);
+                        self.commit_durable(&mut pending_item_commits, &mut touched_dirs);
                         last_item_commit = Instant::now();
                         self.flush_sync_batch(summary, false);
                         unsynced_since_flush = 0;
@@ -1430,7 +1448,7 @@ impl TransferEngine {
                 Ok(FileCopyOutcome::Paused) => {
                     summary.done_bytes = base_done_bytes;
                     summary.current_file_bytes = 0;
-                    self.flush_item_commits(&mut pending_item_commits);
+                    self.commit_durable(&mut pending_item_commits, &mut touched_dirs);
                     if item.size >= COPYING_MARK_MIN_BYTES {
                         let _ = self.update_item(item.id, ItemStatus::Pending, None);
                     }
@@ -1438,7 +1456,7 @@ impl TransferEngine {
                     return;
                 }
                 Ok(FileCopyOutcome::Cancelled) => {
-                    self.flush_item_commits(&mut pending_item_commits);
+                    self.commit_durable(&mut pending_item_commits, &mut touched_dirs);
                     let _ = self.update_item(item.id, ItemStatus::Cancelled, None);
                     let _ = self.cleanup_cancelled_job(&summary.job_id, ctrl.cleanup_partial.load(Ordering::SeqCst));
                     return;
@@ -1447,7 +1465,7 @@ impl TransferEngine {
                     summary.done_bytes = base_done_bytes;
                     summary.current_file_bytes = 0;
                     summary.failed_files += 1;
-                    self.flush_item_commits(&mut pending_item_commits);
+                    self.commit_durable(&mut pending_item_commits, &mut touched_dirs);
                     let _ = self.update_item(item.id, ItemStatus::Failed, Some(&err.to_string()));
                 }
             }
@@ -1459,10 +1477,12 @@ impl TransferEngine {
             }
         }
 
-        self.flush_item_commits(&mut pending_item_commits);
+        self.commit_durable(&mut pending_item_commits, &mut touched_dirs);
 
         // Phase 2 for cross-volume Move: only delete source when ZERO failures and all copied
         if summary.op == TransferOp::Move && summary.failed_files == 0 {
+            // Every destination must be physically on disk before any source disappears
+            durability_barrier(&mut touched_dirs);
             if ctrl.cancelled.load(Ordering::SeqCst) {
                 let _ = self.cleanup_cancelled_job(&summary.job_id, ctrl.cleanup_partial.load(Ordering::SeqCst));
                 return;
@@ -1505,11 +1525,18 @@ impl TransferEngine {
                     continue;
                 }
                 clear_readonly_if_windows(Path::new(&item.src_path));
-                if let Err(e) = fs::remove_file(&item.src_path) {
-                    summary.failed_files += 1;
-                    let _ = self.update_item(item.id, ItemStatus::Failed, Some(&e.to_string()));
-                } else {
-                    let _ = self.update_item(item.id, ItemStatus::Done, None);
+                match fs::remove_file(&item.src_path) {
+                    // Already gone: removed before a crash lost the DB update
+                    Ok(_) => {
+                        let _ = self.update_item(item.id, ItemStatus::Done, None);
+                    }
+                    Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+                        let _ = self.update_item(item.id, ItemStatus::Done, None);
+                    }
+                    Err(e) => {
+                        summary.failed_files += 1;
+                        let _ = self.update_item(item.id, ItemStatus::Failed, Some(&e.to_string()));
+                    }
                 }
             }
 
@@ -1711,8 +1738,14 @@ impl TransferEngine {
         }
 
         writer.flush()?;
+        // The data must reach the device before the rename makes the file look complete,
+        // otherwise a power loss can leave a correctly sized, correctly dated file full of
+        // zeros that resume logic would accept. Large files get a full flush right away;
+        // small ones a cheap push, made durable by the batch barrier before DB commit.
         if force_sync || verify_checksum {
             writer.sync_data()?;
+        } else {
+            light_sync(&writer)?;
         }
 
         if let Some(src_hasher) = src_hasher {
@@ -1754,6 +1787,16 @@ impl TransferEngine {
         }
 
         Ok(FileCopyOutcome::Copied)
+    }
+
+    /// Barrier first, then record items as done: the DB must never claim a file that a
+    /// power loss could still take away.
+    fn commit_durable(&self, pending: &mut Vec<(i64, ItemStatus)>, touched_dirs: &mut HashSet<PathBuf>) {
+        if pending.is_empty() {
+            return;
+        }
+        durability_barrier(touched_dirs);
+        self.flush_item_commits(pending);
     }
 
     fn flush_item_commits(&self, pending: &mut Vec<(i64, ItemStatus)>) {

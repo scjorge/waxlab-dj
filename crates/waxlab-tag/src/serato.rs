@@ -1258,12 +1258,15 @@ pub fn write_track_cues(path: impl AsRef<Path>, data: &TrackCueData) -> Result<(
         .map(|s| s.to_ascii_lowercase())
         .unwrap_or_default();
     match ext.as_str() {
-        "mp3" | "aif" | "aiff" | "wav" => write_id3_cues(path, &ext, data),
-        "flac" => write_flac_cues(path, data),
-        "m4a" | "mp4" => write_mp4_cues(path, data),
-        "ogg" | "opus" | "oga" | "spx" => write_vorbis_cues(path, data),
-        _ => Err(anyhow!("Unsupported format for cue tags: {ext}")),
+        "mp3" | "aif" | "aiff" | "wav" | "flac" | "m4a" | "mp4" | "ogg" | "opus" | "oga" | "spx" => {}
+        _ => return Err(anyhow!("Unsupported format for cue tags: {ext}")),
     }
+    crate::safe_rewrite(path, |tmp| match ext.as_str() {
+        "mp3" | "aif" | "aiff" | "wav" => write_id3_cues(tmp, &ext, data),
+        "flac" => write_flac_cues(tmp, data),
+        "m4a" | "mp4" => write_mp4_cues(tmp, data),
+        _ => write_vorbis_cues(tmp, data),
+    })
 }
 
 #[cfg(test)]

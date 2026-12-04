@@ -42,7 +42,7 @@
                             {{ Math.round(aggregateProgress * 100) }}%
                         </span>
                     </div>
-                    <div class='row items-center no-wrap justify-between text-grey-5 monospace' style='font-size: 11px;'>
+                    <div class='row items-center no-wrap justify-between text-grey-5 monospace' style='font-size: var(--fs-xs);'>
                         <span class='ellipsis'>
                             {{ primaryJob?.currentFile || primaryJob?.destLabel || primaryJob?.destDir || '' }}
                         </span>
@@ -117,7 +117,7 @@
                                     class='text-caption q-mt-xs'
                                     @update:model-value='persistPrefs'
                                 />
-                                <div class='text-grey-6 q-ml-lg q-mb-xs' style='font-size: 11px;'>
+                                <div class='text-grey-6 q-ml-lg q-mb-xs' style='font-size: var(--fs-xs);'>
                                     {{ t('transfer.verifyChecksumTip') }}
                                 </div>
                                 <q-toggle
@@ -128,7 +128,7 @@
                                     class='text-caption q-mt-xs'
                                     @update:model-value='persistPrefs'
                                 />
-                                <div class='text-grey-6 q-ml-lg' style='font-size: 11px;'>
+                                <div class='text-grey-6 q-ml-lg' style='font-size: var(--fs-xs);'>
                                     {{ t('transfer.sanitizeFatTip') }}
                                 </div>
                             </div>
@@ -140,7 +140,7 @@
                 </div>
             </div>
 
-            <div class='transfer-bg-note row items-center no-wrap q-px-sm q-py-xs text-grey-5' style='font-size: 11px;'>
+            <div class='transfer-bg-note row items-center no-wrap q-px-sm q-py-xs text-grey-5' style='font-size: var(--fs-xs);'>
                 <q-icon name='mdi-shield-check-outline' size='14px' color='primary' class='q-mr-xs' />
                 <span class='ellipsis'>{{ t('transfer.backgroundNote') }}</span>
             </div>
@@ -153,7 +153,7 @@
                         <div class='text-caption text-weight-bold text-amber-4'>
                             {{ t('transfer.interruptedTitle') }}
                         </div>
-                        <div class='text-grey-4 q-mt-xs' style='font-size: 11px;'>
+                        <div class='text-grey-4 q-mt-xs' style='font-size: var(--fs-xs);'>
                             {{ t('transfer.interruptedMsg') }}
                         </div>
                     </div>
@@ -180,28 +180,28 @@
                                 {{ opLabel(job.op) }} · {{ sourceSummary(job) }}
                             </span>
                         </div>
-                        <q-badge :color='statusBadgeColor(job.status)' :text-color='statusBadgeText(job.status)' class='q-ml-xs text-weight-medium' style='font-size: 10px;'>
+                        <q-badge :color='statusBadgeColor(job.status)' :text-color='statusBadgeText(job.status)' class='q-ml-xs text-weight-medium' style='font-size: var(--fs-2xs);'>
                             {{ statusLabel(job.status) }}
                         </q-badge>
                     </div>
 
                     <!-- Destination -->
-                    <div v-if='job.destDir' class='row items-center no-wrap text-grey-5 q-mb-xs' style='font-size: 11px;'>
+                    <div v-if='job.destDir' class='row items-center no-wrap text-grey-5 q-mb-xs' style='font-size: var(--fs-xs);'>
                         <q-icon name='mdi-arrow-right-thin' size='14px' class='q-mr-xs' />
                         <span class='ellipsis col'>{{ job.destDir }}</span>
-                        <q-badge v-if='job.destLabel' outline color='grey-6' class='q-ml-xs' style='font-size: 9px;'>
+                        <q-badge v-if='job.destLabel' outline color='grey-6' class='q-ml-xs' style='font-size: var(--fs-2xs);'>
                             {{ job.destLabel }}
                         </q-badge>
                     </div>
 
                     <!-- Waiting volume warning -->
-                    <div v-if='job.missingVolume' class='text-amber-4 q-mb-xs' style='font-size: 11px;'>
+                    <div v-if='job.missingVolume' class='text-amber-4 q-mb-xs' style='font-size: var(--fs-xs);'>
                         <q-icon name='mdi-usb-flash-drive-outline' size='13px' class='q-mr-xs' />
                         {{ t('transfer.waitingVolume', { volume: job.missingVolume }) }}
                     </div>
 
                     <!-- Queued behind another job on same volume -->
-                    <div v-else-if='job.status === "queued" && hasOtherRunningOnSameDest(job)' class='text-grey-4 q-mb-xs' style='font-size: 11px;'>
+                    <div v-else-if='job.status === "queued" && hasOtherRunningOnSameDest(job)' class='text-grey-4 q-mb-xs' style='font-size: var(--fs-xs);'>
                         <q-icon name='mdi-clock-outline' size='13px' class='q-mr-xs text-primary' />
                         {{ t('transfer.queuedWaiting', { volume: job.destLabel || job.destDir || "volume" }) }}
                     </div>
@@ -218,7 +218,7 @@
                     />
 
                     <!-- Stats row -->
-                    <div class='row items-center justify-between text-grey-4 monospace' style='font-size: 11px;'>
+                    <div class='row items-center justify-between text-grey-4 monospace' style='font-size: var(--fs-xs);'>
                         <span>
                             <template v-if='job.totalBytes > 0'>
                                 {{ formatBytes(job.doneBytes) || '0 B' }} / {{ formatBytes(job.totalBytes) }} ({{ Math.round(jobProgress(job) * 100) }}%)
@@ -237,7 +237,7 @@
 
                     <!-- Current file + large-file sub-progress -->
                     <div v-if='job.currentFile' class='q-mt-xs'>
-                        <div class='text-grey-5 ellipsis' style='font-size: 11px;'>
+                        <div class='text-grey-5 ellipsis' style='font-size: var(--fs-xs);'>
                             {{ job.currentFile }}
                             <q-tooltip>{{ job.currentFile }}</q-tooltip>
                         </div>
@@ -252,7 +252,7 @@
                     </div>
 
                     <!-- Error banner -->
-                    <div v-if='job.errorMessage' class='text-red-4 q-mt-xs' style='font-size: 11px; word-break: break-word;'>
+                    <div v-if='job.errorMessage' class='text-red-4 q-mt-xs' style='font-size: var(--fs-xs); word-break: break-word;'>
                         {{ job.errorMessage }}
                     </div>
 
@@ -265,10 +265,10 @@
                         class='q-mt-xs'
                     >
                         <div class='q-pa-xs rounded-borders' style='background: rgba(0,0,0,0.28); max-height: 120px; overflow-y: auto;'>
-                            <div v-for='(w, wi) in job.warnings' :key='"w" + wi' class='text-amber-3 q-mb-xs' style='font-size: 11px;'>
+                            <div v-for='(w, wi) in job.warnings' :key='"w" + wi' class='text-amber-3 q-mb-xs' style='font-size: var(--fs-xs);'>
                                 {{ w }}
                             </div>
-                            <div v-for='(err, ei) in job.recentErrors' :key='"e" + ei' class='text-red-3 q-mb-xs' style='font-size: 11px; word-break: break-all;'>
+                            <div v-for='(err, ei) in job.recentErrors' :key='"e" + ei' class='text-red-3 q-mb-xs' style='font-size: var(--fs-xs); word-break: break-all;'>
                                 <strong>{{ fileName(err.path) }}</strong>: {{ err.message }}
                             </div>
                         </div>
@@ -475,7 +475,7 @@ function openDestination(destDir: string) {
     max-width: calc(100vw - 32px);
     background: #141518;
     border: 1px solid rgba(255, 255, 255, 0.14);
-    border-radius: 10px;
+    border-radius: var(--radius-md);
     box-shadow: 0 10px 28px rgba(0, 0, 0, 0.55);
     transition: border-color 0.15s ease, transform 0.15s ease;
 }
@@ -497,7 +497,7 @@ function openDestination(destDir: string) {
     max-height: 70vh;
     background: #141518;
     border: 1px solid rgba(255, 255, 255, 0.12);
-    border-radius: 10px;
+    border-radius: var(--radius-md);
     box-shadow: 0 16px 40px rgba(0, 0, 0, 0.65);
     overflow: hidden;
 }

@@ -7,7 +7,7 @@
         :style="{ width: sidebarWidth + 'px' }"
         @mousedown="focusArea = 'sidebar'"
     >
-        <div class="pl-side-tabs row items-center no-wrap q-px-xs" style="gap: 2px;">
+        <div class="pl-side-tabs row items-center no-wrap q-px-xs" style="gap: var(--space-1);">
             <button type="button" class="pl-side-tab col row items-center justify-center no-wrap"
                 :class="{ 'pl-side-tab-active': isSidebarTab('playlists') }" @click="setSidebarTab('playlists')">
                 <q-icon name="mdi-playlist-music-outline" size="13px" />
@@ -49,8 +49,8 @@
 
         <template v-else>
             <!-- Top Toolbar -->
-            <div class="column q-pa-sm playlists-toolbar" style="gap: 8px;">
-                <div class="row items-center no-wrap" style="gap: 10px; min-width: 0;">
+            <div class="column q-pa-sm playlists-toolbar" style="gap: var(--space-3);">
+                <div class="row items-center no-wrap" style="gap: var(--space-4); min-width: 0;">
                     <q-icon
                         :name="nodeIcon(selectedNode)"
                         size="22px"
@@ -59,7 +59,7 @@
                     />
                     <div style="min-width: 0;">
                         <div class="text-subtitle1 text-weight-bold text-grey-1 ellipsis">{{ selectedNode.name }}</div>
-                        <div class="text-caption text-grey-5 row items-center no-wrap" style="gap: 6px;" v-if="selectedNode.kind !== 'folder'">
+                        <div class="text-caption text-grey-5 row items-center no-wrap" style="gap: var(--space-3);" v-if="selectedNode.kind !== 'folder'">
                             <span>{{ displayedTracks.length }} {{ t('playlists.tracksCount') }} • {{ formatDuration(totalDurationSec) }}</span>
                             <span v-if="bpmRange" class="text-grey-4">
                                 • {{ bpmRange.min === bpmRange.max ? `${bpmRange.min}` : `${bpmRange.min}–${bpmRange.max}` }} BPM
@@ -69,7 +69,7 @@
                     </div>
                 </div>
 
-                <div v-if="selectedNode.kind !== 'folder'" class="row items-center justify-start wrap" style="gap: 6px;">
+                <div v-if="selectedNode.kind !== 'folder'" class="row items-center justify-start wrap" style="gap: var(--space-3);">
                     <q-input
                         :model-value="searchFilter"
                         @update:model-value="(v: string | number | null) => searchFilter = v == null ? '' : String(v)"
@@ -107,7 +107,7 @@
                                 color="purple-3"
                                 class="pl-sim-pct-btn monospace"
                             >
-                                <span class="row items-center no-wrap" style="gap: 4px;">
+                                <span class="row items-center no-wrap" style="gap: var(--space-2);">
                                     <span>≥ {{ similarityMinPct }}%</span>
                                     <q-spinner-dots v-if="simLoading" size="12px" color="purple-3" />
                                     <q-icon
@@ -165,7 +165,7 @@
                                                 @update:model-value="saveSimilarityPrefs"
                                             />
                                         </div>
-                                        <div class="text-caption text-grey-5" style="font-size: 11px;">
+                                        <div class="text-caption text-grey-5" style="font-size: var(--fs-xs);">
                                             {{ similarityMode === 'dj' ? t('playlists.similarityModeDjHint') : t('playlists.similarityModeSonicHint') }}
                                         </div>
                                         <q-separator color="grey-8" class="q-my-sm" />
@@ -262,7 +262,7 @@
             <div
                 v-if="selectedNode.kind !== 'folder' && reorderMode.active"
                 class="row items-center justify-start wrap q-px-sm q-py-xs pl-reorder-bar"
-                style="gap: 10px;"
+                style="gap: var(--space-4);"
             >
                 <div class="row items-center q-gutter-xs">
                     <q-icon name="mdi-swap-vertical" size="xs" color="amber-5" />
@@ -292,7 +292,7 @@
             <div
                 v-if="selectedNode.kind !== 'folder' && selectedItemIds.length > 1 && !reorderMode.active"
                 class="row items-center justify-start wrap q-px-sm q-py-xs pl-batch-bar"
-                style="gap: 12px;"
+                style="gap: var(--space-4);"
             >
                 <div class="row items-center q-gutter-xs">
                     <q-icon name="mdi-checkbox-multiple-marked-outline" size="xs" color="primary" />
@@ -300,7 +300,7 @@
                         {{ t('playlists.selectedCount', { count: selectedItemIds.length }) }}
                     </span>
                 </div>
-                <div class="row items-center wrap" style="gap: 4px;">
+                <div class="row items-center wrap" style="gap: var(--space-2);">
                     <q-btn flat dense no-caps size="sm" icon="mdi-playlist-plus" color="primary" :label="t('playlists.addToPlaylist')">
                         <PlaylistAddMenu :close-depth="1" @select="(pid) => addSelectedToPlaylist(pid)" />
                     </q-btn>
@@ -363,6 +363,10 @@
                                 <th class="text-left pl-th-sortable" style="width: 48px;" @click="sortBy = 'manual'">
                                     <span>#</span>
                                 </th>
+                                <th class="text-center pl-th-sortable" style="width: 30px;" @click="toggleSort('status')">
+                                    <q-icon name="mdi-check-circle-outline" size="14px" :color="sortBy === 'status' ? 'primary' : 'grey-5'" />
+                                    <q-tooltip>{{ fieldLabel('status') }}</q-tooltip>
+                                </th>
                                 <th class="text-left pl-th-resizable pl-th-sortable" :style="{ width: colWidths.title + 'px' }" @click="toggleSort('title')">
                                     <span class="ellipsis">{{ t('playlists.colTitle') }}</span>
                                     <q-icon v-if="sortBy === 'title'" :name="sortDir === 'asc' ? 'mdi-arrow-up' : 'mdi-arrow-down'" size="12px" color="primary" class="q-ml-xs" />
@@ -384,7 +388,7 @@
                                     <div class="pl-col-resizer" @click.stop @mousedown.stop.prevent="startColResize('bpm', $event)"></div>
                                 </th>
                                 <th class="text-center pl-th-resizable pl-th-sortable" :style="{ width: colWidths.key + 'px' }" @click="toggleSort('key')">
-                                    <span>Key</span>
+                                    <span>{{ fieldLabel('key') }}</span>
                                     <q-icon v-if="sortBy === 'key'" :name="sortDir === 'asc' ? 'mdi-arrow-up' : 'mdi-arrow-down'" size="12px" color="primary" class="q-ml-xs" />
                                     <div class="pl-col-resizer" @click.stop @mousedown.stop.prevent="startColResize('key', $event)"></div>
                                 </th>
@@ -461,8 +465,17 @@
                                     <span>{{ idx + 1 }}</span>
                                 </div>
                             </td>
+                            <td class="text-center">
+                                <q-icon
+                                    :name="isTrackAnalyzed(track) ? 'mdi-check-circle' : 'mdi-circle-outline'"
+                                    size="15px"
+                                    :color="isTrackAnalyzed(track) ? 'primary' : 'grey-7'"
+                                >
+                                    <q-tooltip>{{ isTrackAnalyzed(track) ? t('pl.analyzed') : t('pl.notAnalyzed') }}</q-tooltip>
+                                </q-icon>
+                            </td>
                             <td>
-                                <div class="row items-center no-wrap" style="gap: 8px; min-width: 0;">
+                                <div class="row items-center no-wrap" style="gap: var(--space-3); min-width: 0;">
                                     <img
                                         class="pl-art"
                                         loading="lazy"
@@ -579,7 +592,7 @@
                                                     <q-item-section>{{ t('nav.analyzer') }}</q-item-section>
                                                 </q-item>
                                                 <q-item clickable v-close-popup="2" @click="runToolFromPlaylist('repair', track)">
-                                                    <q-item-section avatar style="min-width: 28px;"><q-icon name="mdi-wrench-check" size="xs" /></q-item-section>
+                                                    <q-item-section avatar style="min-width: 28px;"><q-icon name="mdi-auto-fix" size="xs" /></q-item-section>
                                                     <q-item-section>{{ t('nav.repair') }}</q-item-section>
                                                 </q-item>
                                             </q-list>
@@ -744,7 +757,7 @@
                     v-if="spectrogramUrl && !spectrogramError"
                     v-show="!spectrogramLoading"
                     :src="spectrogramUrl"
-                    style="max-width: 100%; border-radius: 4px;"
+                    style="max-width: 100%; border-radius: var(--radius-sm);"
                     @load="spectrogramLoading = false"
                     @error="spectrogramLoading = false; spectrogramError = 'Failed to generate spectrogram (ensure ffmpeg is installed).'"
                 />
@@ -774,11 +787,12 @@ import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
 import { useQuasar } from 'quasar';
 import { useRouter } from 'vue-router';
 import { get1t } from '../scripts/onetagger';
-import { useI18n } from '../scripts/i18n';
+import { useI18n, fieldLabel } from '../scripts/i18n';
 import { keyColor, PLACEHOLDER_IMG } from '../scripts/quicktag';
 import { httpUrl } from '../scripts/utils';
 import { parseCamelot } from '../scripts/camelot';
 import { PlaylistNode, PlaylistTrackItem, playlistState } from '../scripts/playlists';
+import { analyzedPaths, loadAnalyzedPaths, recentlyAnalyzedPaths, registerLibraryEvents } from '../scripts/library';
 import { addTracksToDiscoverySeeds, DiscoveryTrackSummary, setDiscoveryJourneyTrack } from '../scripts/discovery';
 import PlaylistTreePanel from '../components/PlaylistTreePanel.vue';
 import PlaylistAddMenu from '../components/PlaylistAddMenu.vue';
@@ -945,12 +959,17 @@ function toggleHighlightSimilarity() {
     }
 }
 
+/// Same source of truth as the Tag status column: DB flag + paths analyzed (restored on startup / this session)
+function isTrackAnalyzed(tr: PlaylistTrackItem): boolean {
+    return Boolean(tr.analyzed) || analyzedPaths.has(tr.path) || recentlyAnalyzedPaths.has(tr.path);
+}
+
 // Sorting
-type SortCol = 'manual' | 'similarity' | ResizableCol;
+type SortCol = 'manual' | 'similarity' | 'status' | ResizableCol;
 const sortBy = ref<SortCol>('manual');
 const sortDir = ref<'asc' | 'desc'>('asc');
 
-function toggleSort(col: ResizableCol) {
+function toggleSort(col: ResizableCol | 'status') {
     if (sortBy.value !== col) {
         sortBy.value = col;
         sortDir.value = 'asc';
@@ -1057,6 +1076,8 @@ const displayedTracks = computed(() => {
                 return (a.comments || '').localeCompare(b.comments || '', undefined, { sensitivity: 'base' }) * dir;
             case 'duration':
                 return ((a.durationSec || 0) - (b.durationSec || 0)) * dir;
+            case 'status':
+                return (Number(isTrackAnalyzed(a)) - Number(isTrackAnalyzed(b))) * dir;
             case 'similarity': {
                 const playingPath = $1t.player.value.path;
                 const aPlaying = Boolean(playingPath && a.path === playingPath);
@@ -1939,6 +1960,10 @@ function updatePlaylistsHeight() {
 }
 
 onMounted(() => {
+    if (analyzedPaths.size === 0) {
+        registerLibraryEvents();
+        loadAnalyzedPaths();
+    }
     playbackScope.value = 'playlist';
     playlistDrop.handler = onExplorerDrop;
     updatePlaylistsHeight();
@@ -2053,10 +2078,10 @@ onUnmounted(() => {
     height: 22px;
     padding: 0 5px;
     border: 1px solid transparent;
-    border-radius: 4px;
+    border-radius: var(--radius-sm);
     background: transparent;
     color: #8f95a3;
-    font-size: 11px;
+    font-size: var(--fs-xs);
     font-weight: 600;
     cursor: pointer;
     min-width: 0;
@@ -2094,7 +2119,7 @@ onUnmounted(() => {
     height: 28px;
     flex-shrink: 0;
     object-fit: cover;
-    border-radius: 3px;
+    border-radius: var(--radius-sm);
     background: rgba(255, 255, 255, 0.06);
 }
 .playlists-page:not(.pl-kbd-nav) .track-row:hover {
@@ -2134,22 +2159,22 @@ onUnmounted(() => {
     flex-shrink: 0;
 }
 .pl-sim-group {
-    gap: 3px;
+    gap: var(--space-2);
 }
 .pl-sim-pct-btn {
     padding: 0 6px;
     min-height: 22px;
-    font-size: 11px;
-    border-radius: 4px;
+    font-size: var(--fs-xs);
+    border-radius: var(--radius-sm);
 }
 .pl-sim-menu {
     border: 1px solid rgba(186, 104, 200, 0.35);
 }
 .pl-sim-badge {
-    font-size: 10px;
+    font-size: var(--fs-2xs);
     line-height: 1;
     padding: 2px 5px;
-    border-radius: 4px;
+    border-radius: var(--radius-sm);
     font-weight: 700;
     flex-shrink: 0;
 }

@@ -4,7 +4,7 @@
     <!-- Note -->
     <div class='full-width row justify-center q-my-xs'>
             <q-btn outline color='primary' class='text-caption' v-if='$1t.quickTag.value.track' @click='$1t.onQuickTagEvent("onNoteTag")'>         
-            Add custom note            
+            {{ t('qt.addNote') }}
         </q-btn>
     </div>
     <div v-for='(tag, i) in $1t.settings.value.quickTag.custom' :key='"tag"+i' class='q-pb-md'>
@@ -47,8 +47,8 @@
 
     <!-- Manual tag, tag editor -->
     <div class='full-width row justify-center q-gutter-sm' v-if='$1t.quickTag.value.track.tracks.length == 1'>
-        <q-btn outline color='primary' class='text-caption' @click='$1t.onQuickTagEvent("onManualTag", {path: $1t.quickTag.value.track.tracks[0].path})'>SEARCH TAG</q-btn>
-        <q-btn outline color='primary' class='text-caption' @click='$1t.onQuickTagEvent("onEditTags", {path: $1t.quickTag.value.track.tracks[0].path})'>EDIT TAGS</q-btn>
+        <q-btn outline color='primary' class='text-caption' @click='$1t.onQuickTagEvent("onManualTag", {path: $1t.quickTag.value.track.tracks[0].path})'>{{ t('qt.searchTag') }}</q-btn>
+        <q-btn outline color='primary' class='text-caption' @click='$1t.onQuickTagEvent("onEditTags", {path: $1t.quickTag.value.track.tracks[0].path})'>{{ t('qt.editTags') }}</q-btn>
     </div>
 
 </div>
@@ -57,8 +57,10 @@
 <script lang='ts' setup>
 import { ref } from 'vue';
 import { get1t } from '../scripts/onetagger.js';
+import { useI18n } from '../scripts/i18n';
 
 const $1t = get1t();
+const { t } = useI18n();
 const newTag = ref(-1);
 const newTagValue = ref<string | undefined>(undefined);
 

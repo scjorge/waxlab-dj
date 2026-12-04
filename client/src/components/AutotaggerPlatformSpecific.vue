@@ -3,7 +3,7 @@
 
     <!-- Platforms -->
     <div v-for='(platform, i) in platforms' :key='"p"+i' class='q-mb-md'>
-        <div class='text-subtitle2 text-bold text-uppercase text-grey-4' style='margin-top: 1px; margin-bottom: -16px'>{{platform.name}}</div>
+        <div class='text-subtitle2 text-bold text-uppercase text-grey-4' style='margin-top: var(--space-1); margin-bottom: -16px'>{{platform.name}}</div>
 
         <!-- Custom options -->
         <div v-for='(option, j) in platform.customOptions.options' :key='i+"o"+j' class='q-mt-lg'>

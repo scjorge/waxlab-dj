@@ -1,0 +1,76 @@
+/*
+    WaxLab DJ design system: tokens and rules.
+    Use these values instead of new one-off numbers.
+
+    TYPOGRAPHY
+    - Two fonts only: --font-ui (Dosis) for everything, --font-mono for technical data
+      (file paths, tag frame codes like TALB, BPM/time readouts, templates). Never for titles.
+    - Size scale: 10 / 11 / 12 / 14 / 16 / 20 px (--fs-*). Quasar classes map onto it:
+      text-caption = 12, text-body2 / text-subtitle2 = 14, text-subtitle1 = 16, text-h6 = 20.
+      10 and 11 are for dense readouts (player, edit panels, badges).
+    - Weights: regular, medium (text-weight-medium), bold (text-bold / text-weight-bold).
+
+    CASE
+    - UPPERCASE: navigation tabs, section headings and small field labels (text-uppercase).
+    - Sentence case: buttons, menu items, dialogs, messages, tooltips.
+      Text is written in sentence case in i18n; uppercase comes only from CSS.
+
+    SPACING
+    - Scale: 2 / 4 / 8 / 12 / 16 / 24 / 32 px (--space-1 … --space-7).
+      Quasar helpers match it: q-*-xs = 4, sm = 8, md = 16, lg = 24.
+
+    RADIUS
+    - --radius-sm (4px) for controls, chips and small surfaces,
+      --radius-md (8px) for cards, panels and dialogs, --radius-pill for pills.
+
+    BUTTONS (q-btn)
+    - Variants: primary = unelevated + color='primary' text-color='black' (one per area),
+      secondary = outline, tertiary/ghost = flat, destructive = flat or unelevated in red.
+      No push/glossy (3D) buttons.
+    - Sizes (4):
+        xs           icon buttons in dense toolbars, lists and readouts
+        sm           compact controls inside panels and cards
+        md + dense   page toolbars and inline primary actions
+        md           dialog footers and standalone actions (default, no size attribute)
+*/
+
+:root {
+    --font-ui: Dosis, sans-serif;
+    --font-mono: 'SF Mono', ui-monospace, Menlo, Monaco, Consolas, 'Liberation Mono', monospace;
+
+    --fs-2xs: 10px;
+    --fs-xs: 11px;
+    --fs-sm: 12px;
+    --fs-md: 14px;
+    --fs-lg: 16px;
+    --fs-xl: 20px;
+
+    --space-1: 2px;
+    --space-2: 4px;
+    --space-3: 8px;
+    --space-4: 12px;
+    --space-5: 16px;
+    --space-6: 24px;
+    --space-7: 32px;
+
+    --radius-sm: 4px;
+    --radius-md: 8px;
+    --radius-pill: 999px;
+}
+
+.q-btn {
+    border-radius: var(--radius-sm);
+}
+.q-btn--round {
+    border-radius: 50%;
+}
+.q-btn--rounded {
+    border-radius: 28px;
+}
+.q-btn--square {
+    border-radius: 0;
+}
+.q-card,
+.q-menu {
+    border-radius: var(--radius-md);
+}

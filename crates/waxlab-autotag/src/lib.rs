@@ -22,7 +22,7 @@ use walkdir::WalkDir;
 use chrono::Datelike;
 use serde::{Serialize, Deserialize};
 use crossbeam_channel::{unbounded, Sender, Receiver};
-use waxlab_tag::{AudioFileFormat, Tag, Field, TagDate, CoverType, TagImpl, EXTENSIONS};
+use waxlab_tag::{AudioFileFormat, Tag, Field, TagDate, CoverType, TagImpl};
 use waxlab_shared::Settings;
 use waxlab_player::AudioSources;
 use waxlab_tagger::{Track, AudioFileInfo, TaggerConfig, StylesOptions, AutotaggerSource, AutotaggerSourceBuilder};
@@ -630,7 +630,7 @@ impl AudioFileInfoImpl for AudioFileInfo {
             WalkDir::new(path)
                 .into_iter()
                 .filter_map(|e| e.ok())
-                .filter(|e| EXTENSIONS.iter().any(|ext| e.path().extension().unwrap_or_default().to_ascii_lowercase() == *ext))
+                .filter(|e| waxlab_tag::is_supported_audio_path(e.path()))
                 .map(|e| e.into_path())
                 .collect()
         } else {
@@ -640,7 +640,7 @@ impl AudioFileInfoImpl for AudioFileInfo {
                     readdir
                         .into_iter()
                         .filter_map(|e| e.ok())
-                        .filter(|p| EXTENSIONS.iter().any(|i| p.path().extension().unwrap_or_default().to_ascii_lowercase() == *i))
+                        .filter(|p| waxlab_tag::is_supported_audio_path(&p.path()))
                         .map(|e| e.path())
                         .collect()
                 },

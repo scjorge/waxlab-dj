@@ -25,7 +25,7 @@
                 @click='showFilterBuilder = !showFilterBuilder'
             >
                 <q-badge v-if='activeRuleCount > 0' color='primary' text-color='black' floating>{{ activeRuleCount }}</q-badge>
-                <q-tooltip>Column & grouped filters</q-tooltip>
+                <q-tooltip>{{ t('qt.filter.tooltip') }}</q-tooltip>
             </q-btn>
         </div>
 
@@ -51,7 +51,7 @@
         <q-separator vertical dark class='q-mx-sm' style='height: 22px; align-self: center;' />
 
         <!-- Loaded / Filtered / Status info -->
-        <div class='col-auto row items-center no-wrap q-mr-md text-caption text-grey-6' style='gap: 10px;'>
+        <div class='col-auto row items-center no-wrap q-mr-md text-caption text-grey-6' style='gap: var(--space-4);'>
             <span>
                 {{ t('qt.loadedFiles') }}
                 <span class='monospace text-bold text-grey-4'>{{$1t.quickTag.value.tracks.length}}</span>
@@ -96,7 +96,7 @@
     <div v-if='showFilterBuilder' class='q-mx-md q-mb-sm q-pa-sm bg-dark rounded-borders qt-filter-builder' style='border: 1px solid rgba(255,255,255,0.12);'>
         <div class='row items-center justify-between q-mb-xs'>
             <div class='row items-center q-gutter-xs'>
-                <span class='text-caption text-bold text-primary'>GROUPED FILTERS</span>
+                <span class='text-caption text-bold text-primary text-uppercase'>{{ t('qt.filter.title') }}</span>
                 <q-btn-toggle
                     v-if='filterGroups.length > 1'
                     v-model='groupCombinator'
@@ -108,20 +108,20 @@
                     toggle-text-color='black'
                     color='grey-9'
                     text-color='grey-4'
-                    :options='[{ label: "Match ANY group (OR)", value: "or" }, { label: "Match ALL groups (AND)", value: "and" }]'
+                    :options='[{ label: t("qt.filter.matchAny"), value: "or" }, { label: t("qt.filter.matchAll"), value: "and" }]'
                     @update:model-value='filterTracks()'
                 />
             </div>
             <div class='row items-center q-gutter-xs'>
-                <q-btn dense flat size='xs' color='primary' icon='mdi-plus' label='Add Group' @click='addFilterGroup()' />
-                <q-btn v-if='filterGroups.length > 0' dense flat size='xs' color='grey-5' icon='mdi-close' label='Clear' @click='clearFilterGroups()' />
+                <q-btn dense flat size='xs' color='primary' icon='mdi-plus' :label='t("qt.filter.addGroup")' @click='addFilterGroup()' />
+                <q-btn v-if='filterGroups.length > 0' dense flat size='xs' color='grey-5' icon='mdi-close' :label='t("qt.filter.clear")' @click='clearFilterGroups()' />
             </div>
         </div>
 
         <div v-for='(group, gi) in filterGroups' :key='gi' class='q-pa-xs q-mb-xs bg-darker rounded-borders' style='border: 1px solid rgba(255,255,255,0.08);'>
             <div class='row items-center justify-between q-mb-xs q-px-xs'>
                 <div class='row items-center q-gutter-xs'>
-                    <span class='text-caption text-grey-5'>Group {{ gi + 1 }}</span>
+                    <span class='text-caption text-grey-5'>{{ t('qt.filter.group', { n: gi + 1 }) }}</span>
                     <q-btn-toggle
                         v-if='group.rules.length > 1'
                         v-model='group.match'
@@ -133,12 +133,12 @@
                         toggle-text-color='black'
                         color='grey-9'
                         text-color='grey-4'
-                        :options='[{ label: "ALL (AND)", value: "and" }, { label: "ANY (OR)", value: "or" }]'
+                        :options='[{ label: t("qt.filter.all"), value: "and" }, { label: t("qt.filter.any"), value: "or" }]'
                         @update:model-value='filterTracks()'
                     />
                 </div>
                 <div class='row items-center q-gutter-xs'>
-                    <q-btn dense flat size='xs' color='primary' icon='mdi-plus' label='Rule' @click='addFilterRule(gi)' />
+                    <q-btn dense flat size='xs' color='primary' icon='mdi-plus' :label='t("qt.filter.rule")' @click='addFilterRule(gi)' />
                     <q-btn dense flat round size='xs' color='red-4' icon='mdi-delete-outline' @click='removeFilterGroup(gi)' />
                 </div>
             </div>
@@ -192,11 +192,11 @@
                         <span class='text-weight-bold text-primary q-mr-xs'>{{ t("nav.library") }}:</span>
                         <span class='text-weight-medium text-grey-2 ellipsis'>{{ (libState.scanProgress.currentSubdir || libState.scanProgress.folder).split(/[\\/]/).filter(Boolean).pop() }}</span>
                         <span class='q-ml-xs text-primary'>
-                            · {{ libState.scanProgress.stage === 'scanning' ? 'Etapa 1/2 · Descobrindo' : `Etapa 2/2 (${libState.scanProgress.folderIndex}/${libState.scanProgress.totalFolders})` }}
+                            · {{ libState.scanProgress.stage === 'scanning' ? t('scan.step1Finding') : t('scan.step2', { i: libState.scanProgress.folderIndex, n: libState.scanProgress.totalFolders }) }}
                         </span>
                     </div>
                     <span class='monospace text-primary q-ml-sm' style='flex-shrink: 0;'>
-                        <template v-if='libState.scanProgress.stage === "scanning"'>{{ libState.scanProgress.dirsScanned }} pastas · {{ libState.scanProgress.total }}</template>
+                        <template v-if='libState.scanProgress.stage === "scanning"'>{{ t('scan.foldersTracks', { dirs: libState.scanProgress.dirsScanned, total: libState.scanProgress.total }) }}</template>
                         <template v-else>{{ libState.scanProgress.loaded }} / {{ libState.scanProgress.total }}</template>
                     </span>
                 </div>
@@ -272,14 +272,14 @@
     </div>
 
     <!-- Track Actions (left) + Tools (right), wraps cleanly on smaller screens -->
-    <div class='row items-center justify-start wrap q-mx-md q-mb-xs qt-fixed-section' style='gap: 6px;'>
+    <div class='row items-center justify-start wrap q-mx-md q-mb-xs qt-fixed-section' style='gap: var(--space-3);'>
         <!-- Selected track actions (left, icon-only with tooltips) -->
-        <div class='qt-batch-bar row items-center no-wrap q-px-xs q-py-xs' style='gap: 2px;'>
+        <div class='qt-batch-bar row items-center no-wrap q-px-xs q-py-xs' style='gap: var(--space-1);'>
             <q-btn dense flat round size='sm' color='grey-4' icon='mdi-pencil' :disable='!selectedTrackPath' @click='selectedTrackPath && onEditTags(selectedTrackPath)'>
                 <q-tooltip>{{ t('qt.ctx.editTags') }}</q-tooltip>
             </q-btn>
             <q-btn dense flat round size='sm' color='grey-4' icon='mdi-content-cut' :disable='!selectedTrackPath || !$1t.editProjectId.value' @click='selectedTrackPath && openInEdit(selectedTrackPath)'>
-                <q-tooltip>{{ !$1t.editProjectId.value ? 'Abra um projeto na aba Edit primeiro' : t('qt.ctx.openEdit') }}</q-tooltip>
+                <q-tooltip>{{ !$1t.editProjectId.value ? t('qt.openEditFirst') : t('qt.ctx.openEdit') }}</q-tooltip>
             </q-btn>
             <q-btn dense flat round size='sm' color='grey-4' icon='mdi-waveform' :disable='!selectedTrackPath' @click='selectedTrackPath && onSpectrogram(selectedTrackPath)'>
                 <q-tooltip>{{ t('qt.ctx.spectrogram') }}</q-tooltip>
@@ -290,12 +290,12 @@
         </div>
 
         <!-- Batch Tools (right) -->
-        <div class='qt-batch-bar row items-center wrap q-px-sm q-py-xs' style='gap: 4px;'>
-            <div class='row items-center no-wrap text-caption text-grey-3 text-weight-bold' style='font-size: 11px;'>
+        <div class='qt-batch-bar row items-center wrap q-px-sm q-py-xs' style='gap: var(--space-2);'>
+            <div class='row items-center no-wrap text-caption text-grey-3 text-weight-bold' style='font-size: var(--fs-xs);'>
                 <q-icon name='mdi-layers-triple-outline' size='14px' class='q-mr-xs' />
                 <span>({{ toolsTargetPaths.length }})</span>
             </div>
-            <q-checkbox dense size='xs' v-model='toolsBatch' :label='t("qt.batch")' color='primary' class='text-caption text-grey-3' style='font-size: 11px;' />
+            <q-checkbox dense size='xs' v-model='toolsBatch' :label='t("qt.batch")' color='primary' class='text-caption text-grey-3' style='font-size: var(--fs-xs);' />
             <q-separator vertical dark class='q-mx-xs' />
             <q-btn
                 dense
@@ -303,89 +303,25 @@
                 no-caps
                 size='sm'
                 color='grey-4'
-                icon='mdi-tag-multiple'
-                class='q-px-xs text-weight-bold'
-                style='font-size: 11px;'
-                label='Auto Tag'
+                icon='mdi-toolbox-outline'
+                icon-right='mdi-menu-down'
+                class='q-px-xs'
                 :disable='toolsTargetPaths.length === 0 || $1t.lock.value.locked'
-                @click='runToolAutoTag'
             >
-                <q-tooltip>Start Auto Tag for {{ toolsTargetPaths.length }} track(s)</q-tooltip>
-            </q-btn>
-            <q-btn
-                dense
-                outline
-                no-caps
-                size='sm'
-                color='grey-4'
-                icon='mdi-file-edit-outline'
-                class='q-px-xs text-weight-bold'
-                style='font-size: 11px;'
-                label='Auto Rename'
-                :disable='toolsTargetPaths.length === 0 || $1t.lock.value.locked'
-                @click='openAutoRenameDialog(toolsTargetPaths)'
-            >
-                <q-tooltip>Rename {{ toolsTargetPaths.length }} track(s)</q-tooltip>
-            </q-btn>
-            <q-btn
-                dense
-                outline
-                no-caps
-                size='sm'
-                color='grey-4'
-                icon='mdi-volume-high'
-                class='q-px-xs text-weight-bold'
-                style='font-size: 11px;'
-                label='Loudness'
-                :disable='toolsTargetPaths.length === 0 || $1t.lock.value.locked'
-                @click='openLoudnessDialog(toolsTargetPaths)'
-            >
-                <q-tooltip>Analyze / normalize loudness for {{ toolsTargetPaths.length }} track(s)</q-tooltip>
-            </q-btn>
-            <q-btn
-                dense
-                outline
-                no-caps
-                size='sm'
-                color='grey-4'
-                icon='mdi-swap-horizontal'
-                class='q-px-xs text-weight-bold'
-                style='font-size: 11px;'
-                :label='t("nav.converter")'
-                :disable='toolsTargetPaths.length === 0 || $1t.lock.value.locked'
-                @click='runToolConvert'
-            >
-                <q-tooltip>{{ toolsTargetPaths.length === 1 ? t('qt.convert.title') : t('qt.cvModal.desc', { count: toolsTargetPaths.length }) }}</q-tooltip>
-            </q-btn>
-            <q-btn
-                dense
-                outline
-                no-caps
-                size='sm'
-                color='grey-4'
-                icon='mdi-sine-wave'
-                class='q-px-xs text-weight-bold'
-                style='font-size: 11px;'
-                :label='t("nav.analyzer")'
-                :disable='toolsTargetPaths.length === 0 || $1t.lock.value.locked'
-                @click='openAnalyzerDialog(toolsTargetPaths)'
-            >
-                <q-tooltip>{{ t('qt.anModal.desc', { count: toolsTargetPaths.length }) }}</q-tooltip>
-            </q-btn>
-            <q-btn
-                dense
-                outline
-                no-caps
-                size='sm'
-                color='grey-4'
-                icon='mdi-wrench-check'
-                class='q-px-xs text-weight-bold'
-                style='font-size: 11px;'
-                :label='t("nav.repair")'
-                :disable='toolsTargetPaths.length === 0 || $1t.lock.value.locked'
-                @click='openRepairDialog(toolsTargetPaths)'
-            >
-                <q-tooltip>{{ t('qt.rpModal.desc', { count: toolsTargetPaths.length }) }}</q-tooltip>
+                <q-tooltip>{{ t('qt.batchActions') }} ({{ toolsTargetPaths.length }})</q-tooltip>
+                <q-menu anchor='bottom left' self='top left' class='bg-darker'>
+                    <q-list dense style='min-width: 210px;'>
+                        <q-item v-for='tool in batchTools' :key='tool.label' clickable v-close-popup @click='tool.run'>
+                            <q-item-section avatar style='min-width: 28px;'>
+                                <q-icon :name='tool.icon' size='xs' />
+                            </q-item-section>
+                            <q-item-section>
+                                <q-item-label>{{ tool.label }}</q-item-label>
+                                <q-item-label caption class='text-grey-6'>{{ tool.desc }}</q-item-label>
+                            </q-item-section>
+                        </q-item>
+                    </q-list>
+                </q-menu>
             </q-btn>
             <q-btn
                 dense
@@ -395,7 +331,7 @@
                 color='primary'
                 icon='mdi-playlist-plus'
                 class='q-px-xs text-weight-bold'
-                style='font-size: 11px;'
+                style='font-size: var(--fs-xs);'
                 :label='t("playlists.addToPlaylist")'
                 :disable='toolsTargetPaths.length === 0 || $1t.lock.value.locked'
             >
@@ -585,7 +521,7 @@
                     v-if='spectrogramUrl && !spectrogramError'
                     v-show='!spectrogramLoading'
                     :src='spectrogramUrl'
-                    style='max-width: 100%; border-radius: 4px;'
+                    style='max-width: 100%; border-radius: var(--radius-sm);'
                     @load='spectrogramLoading = false'
                     @error='spectrogramLoading = false; spectrogramError = "Failed to generate spectrogram (ensure ffmpeg is installed)."'
                 />
@@ -627,9 +563,9 @@
                     <div class='text-grey-4 q-mt-xs'>
                         <span class='text-grey-6'>Shazam:</span>
                         <span class='text-white q-ml-xs'>
-                            {{ $1t.config.value.enableShazam ? ($1t.config.value.forceShazam ? 'ON (Force)' : 'ON (Fallback)') : 'OFF' }}
+                            {{ $1t.config.value.enableShazam ? ($1t.config.value.forceShazam ? t('qt.modal.force') : t('qt.modal.fallback')) : t('common.off') }}
                         </span>
-                        <span class='text-grey-6 q-ml-md'>Tags:</span>
+                        <span class='text-grey-6 q-ml-md'>{{ t('field.tags') }}:</span>
                         <span class='text-white q-ml-xs'>{{ t('qt.atModal.selected', { count: $1t.config.value.tags.length }) }}</span>
                     </div>
                 </div>
@@ -644,22 +580,22 @@
                             v-for='(item, idx) in $1t.taggerStatus.value.statuses'
                             :key='"at-st-" + idx'
                             class='row items-center justify-between no-wrap text-caption'
-                            style='gap: 8px;'
+                            style='gap: var(--space-3);'
                         >
                             <span class='col ellipsis text-grey-3'>
                                 {{ item[0]?.status?.path?.split(/[\\/]/).pop() }}
                             </span>
-                            <div class='row items-center no-wrap' style='gap: 6px;'>
+                            <div class='row items-center no-wrap' style='gap: var(--space-3);'>
                                 <span
                                     v-for='(st, si) in item'
                                     :key='"at-p-" + si'
                                     class='row items-center no-wrap'
-                                    style='gap: 3px;'
+                                    style='gap: var(--space-2);'
                                 >
                                     <span class='text-weight-bold' :class='st.status.status === "ok" ? "text-positive" : (st.status.status === "skipped" ? "text-grey-5" : "text-red-4")'>
                                         {{ st.platform === 'junodownload' ? 'JUNO' : st.platform.toUpperCase() }}
                                     </span>
-                                    <q-badge v-if='st.status.usedShazam' color='blue-8' text-color='white' class='q-px-xs' style='font-size: 9px;'>
+                                    <q-badge v-if='st.status.usedShazam' color='blue-8' text-color='white' class='q-px-xs' style='font-size: var(--fs-2xs);'>
                                         Shazam
                                     </q-badge>
                                     <q-icon
@@ -783,7 +719,7 @@
                 />
                 <div class='q-pa-sm bg-darker rounded-borders text-caption'>
                     <div class='text-grey-4'>
-                        <span class='text-grey-6'>Target:</span>
+                        <span class='text-grey-6'>{{ t('qt.modal.target') }}:</span>
                         <span class='text-white monospace q-ml-xs'>{{ loudnessConfig.target }} LUFS</span>
                         <span class='text-grey-6 q-ml-md'>{{ t('loudness.gainTitle') }}:</span>
                         <span class='text-white q-ml-xs'>{{ loudnessConfig.mode }}</span>
@@ -841,19 +777,19 @@
                 <div class='q-pa-sm bg-darker rounded-borders text-caption'>
                     <div class='text-grey-4'>
                         <span class='text-grey-6'>BPM:</span>
-                        <span class='text-white q-ml-xs'>{{ analyzerConfig.analyzeBpm ? (analyzerConfig.overwriteBpm ? 'ON (Overwrite)' : 'ON') : 'OFF' }}</span>
-                        <span class='text-grey-6 q-ml-md'>Key:</span>
-                        <span class='text-white q-ml-xs'>{{ analyzerConfig.analyzeKey ? `${analyzerConfig.keyFormat.toUpperCase()}${analyzerConfig.overwriteKey ? ' (Overwrite)' : ''}` : 'OFF' }}</span>
+                        <span class='text-white q-ml-xs'>{{ analyzerConfig.analyzeBpm ? (analyzerConfig.overwriteBpm ? t('qt.modal.overwrite') : t('common.on')) : t('common.off') }}</span>
+                        <span class='text-grey-6 q-ml-md'>{{ t('field.key') }}:</span>
+                        <span class='text-white q-ml-xs'>{{ analyzerConfig.analyzeKey ? `${analyzerConfig.keyFormat.toUpperCase()}${analyzerConfig.overwriteKey ? t('qt.modal.overwriteSuffix') : ''}` : t('common.off') }}</span>
                     </div>
                     <div class='text-grey-4 q-mt-xs'>
                         <span class='text-grey-6'>{{ t('analyzer.dryRun') }}:</span>
-                        <span class='text-white q-ml-xs'>{{ analyzerConfig.dryRun ? 'ON' : 'OFF' }}</span>
+                        <span class='text-white q-ml-xs'>{{ analyzerConfig.dryRun ? t('common.on') : t('common.off') }}</span>
                         <span class='text-grey-6 q-ml-md'>{{ t('analyzer.similarityShort') }}:</span>
-                        <span class='text-primary q-ml-xs'>{{ analyzerConfig.analyzeSimilarity ? (analyzerConfig.useDiscogsEffnet ? 'Discogs-EffNet' : 'Spectral') : 'OFF' }}</span>
+                        <span class='text-primary q-ml-xs'>{{ analyzerConfig.analyzeSimilarity ? (analyzerConfig.useDiscogsEffnet ? 'Discogs-EffNet' : t('qt.modal.spectral')) : t('common.off') }}</span>
                     </div>
                     <div class='text-grey-4 q-mt-xs'>
-                        <span class='text-grey-6'>Genre:</span>
-                        <span class='text-cyan-4 q-ml-xs'>{{ analyzerConfig.saveGenreFromModel ? (analyzerConfig.overwriteGenre ? 'Model (Overwrite)' : 'Model') : 'OFF' }}</span>
+                        <span class='text-grey-6'>{{ t('field.genre') }}:</span>
+                        <span class='text-cyan-4 q-ml-xs'>{{ analyzerConfig.saveGenreFromModel ? (analyzerConfig.overwriteGenre ? t('qt.modal.modelOverwrite') : t('qt.modal.model')) : t('common.off') }}</span>
                     </div>
                 </div>
                 <div v-if='analyzing || analyzerDoneCount > 0' class='q-pa-sm bg-darker rounded-borders'>
@@ -909,7 +845,7 @@
                 <template v-else>
                     <q-btn flat color='grey-5' :label="t('common.close')" v-close-popup />
                     <q-btn flat color='grey-3' icon='mdi-magnify-scan' :label="t('repair.scan')" @click='startRepairFiltered(true)' />
-                    <q-btn flat color='primary' icon='mdi-wrench-check' :label="t('repair.scanAndFix')" @click='startRepairFiltered(false)' />
+                    <q-btn flat color='primary' icon='mdi-auto-fix' :label="t('repair.scanAndFix')" @click='startRepairFiltered(false)' />
                 </template>
             </q-card-actions>
         </q-card>
@@ -1036,7 +972,7 @@ import { Ref, computed, onMounted, onUnmounted, ref, watch } from 'vue';
 import { useRouter } from 'vue-router';
 import { get1t } from '../scripts/onetagger.js';
 import { cancelLibraryScan, libraryState as libState } from '../scripts/library';
-import { useI18n } from '../scripts/i18n';
+import { useI18n, fieldLabel, opLabel } from '../scripts/i18n';
 import { CustomTagInfo, QTTrack } from '../scripts/quicktag.js';
 import { columnValue, columnVar, getColumnFilterValue, getFilterableColumns, getTagColumn } from '../scripts/qtcolumns';
 import { Playlist, httpUrl } from '../scripts/utils';
@@ -1058,6 +994,18 @@ const $q = useQuasar();
 const router = useRouter();
 const { t } = useI18n();
 const toolsBatch = ref(false);
+// Batch tools shown in the single Tools dropdown of the batch bar
+const batchTools = computed(() => {
+    const n = toolsTargetPaths.value.length;
+    return [
+        { label: 'Auto Tag', icon: 'mdi-tag-multiple', desc: t('qt.tool.autoTagDesc', { n }), run: () => runToolAutoTag() },
+        { label: 'Auto Rename', icon: 'mdi-file-edit-outline', desc: t('qt.tool.renameDesc', { n }), run: () => openAutoRenameDialog(toolsTargetPaths.value) },
+        { label: 'Loudness', icon: 'mdi-volume-high', desc: t('qt.tool.loudnessDesc', { n }), run: () => openLoudnessDialog(toolsTargetPaths.value) },
+        { label: t('nav.converter'), icon: 'mdi-swap-horizontal', desc: n === 1 ? t('qt.convert.title') : t('qt.cvModal.desc', { count: n }), run: () => runToolConvert() },
+        { label: t('nav.analyzer'), icon: 'mdi-sine-wave', desc: t('qt.anModal.desc', { count: n }), run: () => openAnalyzerDialog(toolsTargetPaths.value) },
+        { label: t('nav.repair'), icon: 'mdi-auto-fix', desc: t('qt.rpModal.desc', { count: n }), run: () => openRepairDialog(toolsTargetPaths.value) },
+    ];
+});
 const onlyUnanalyzed = ref(false);
 const analyzedPathSet = computed(() => {
     const s = new Set<string>();
@@ -1355,7 +1303,7 @@ function startConvert() {
         if (json.status === 'ok') {
             convertDone.value = true;
             $q.notify({
-                message: `Converted: ${json.outputPath}`,
+                message: t('qt.convert.done', { path: json.outputPath }),
                 color: 'positive',
                 textColor: 'black',
                 position: 'top-right',
@@ -1364,7 +1312,7 @@ function startConvert() {
             reloadQuickTagKeepingSelection([convertPath.value]);
         } else {
             $q.notify({
-                message: `Conversion failed: ${json.error}`,
+                message: t('qt.convert.failed', { error: json.error }),
                 color: 'negative',
                 position: 'top-right',
                 timeout: 5000,
@@ -1890,6 +1838,7 @@ function startAnalyzerFiltered() {
     analyzerTotal.value = targetFiles.length;
     analyzerDoneCount.value = 0;
     let analyzerFailed = 0;
+    let firstAnalyzerError = '';
 
     $1t.onAnalyzerEvent = (json: any) => {
         if (json.action === 'analyzerStart') {
@@ -1899,6 +1848,11 @@ function startAnalyzerFiltered() {
             analyzerDoneCount.value += 1;
             if (json.status?.state === 'failed' || json.status?.similarityStatus?.startsWith('failed')) {
                 analyzerFailed += 1;
+                if (!firstAnalyzerError) {
+                    const name = String(json.status?.path || '').split(/[\\/]/).pop();
+                    const err = json.status?.error || json.status?.similarityStatus || '';
+                    firstAnalyzerError = err ? `${name}: ${err}` : String(name || '');
+                }
             }
         } else if (json.action === 'analyzerDone') {
             analyzing.value = false;
@@ -1910,10 +1864,11 @@ function startAnalyzerFiltered() {
                     : analyzerFailed > 0
                         ? `${t('analyzer.done')} (${analyzerFailed} failed)`
                         : t('analyzer.done'),
+                caption: analyzerFailed > 0 ? firstAnalyzerError : undefined,
                 color: stopped || analyzerFailed > 0 ? 'warning' : 'positive',
                 textColor: 'black',
                 position: 'top-right',
-                timeout: 3000,
+                timeout: analyzerFailed > 0 ? 8000 : 3000,
             });
             if (!analyzerConfig.value.dryRun && analyzerDoneCount.value > 0) {
                 reloadQuickTagKeepingSelection(targetFiles);
@@ -1949,7 +1904,7 @@ async function startAutoTagFiltered() {
         $1t.autoTaggerPlaylist.value = playlist;
         autoTagDialog.value = false;
         $q.notify({
-            message: 'Select at least one platform in Auto Tag first',
+            message: t('qt.needPlatform'),
             color: 'warning',
             textColor: 'black',
             position: 'top-right',
@@ -2059,7 +2014,7 @@ async function saveDialogCallback(save: boolean) {
         const savedOk = await $1t.saveQTTrack();
         if (savedOk) {
             $q.notify({
-                message: "Tags saved!",
+                message: t('qt.tagsSaved'),
                 color: 'primary',
                 textColor: 'black',
                 timeout: 500,
@@ -2117,17 +2072,10 @@ interface FilterGroup {
     rules: FilterRule[];
 }
 
-const FILTER_OPERATORS: { label: string; value: FilterOp }[] = [
-    { label: 'contains', value: 'contains' },
-    { label: 'not contains', value: 'not_contains' },
-    { label: 'equals', value: 'equals' },
-    { label: 'not equals', value: 'not_equals' },
-    { label: 'is empty', value: 'empty' },
-    { label: 'is not empty', value: 'not_empty' },
-    { label: '> greater than', value: 'gt' },
-    { label: '< less than', value: 'lt' },
-    { label: 'between', value: 'between' },
-];
+const FILTER_OPERATORS = computed<{ label: string; value: FilterOp }[]>(() =>
+    (['contains', 'not_contains', 'equals', 'not_equals', 'empty', 'not_empty', 'gt', 'lt', 'between'] as FilterOp[])
+        .map(value => ({ label: opLabel(value), value }))
+);
 
 const showFilterBuilder = computed({
     get: () => $1t.quickTag.value.showFilterBuilder,
@@ -2144,7 +2092,7 @@ const filterGroups = computed<FilterGroup[]>({
 
 const filterColumnOptions = computed(() =>
     getFilterableColumns($1t.settings.value.quickTag.extraColumns ?? [])
-        .map(c => ({ label: c.label, value: c.id }))
+        .map(c => ({ label: fieldLabel(c.id, c.label), value: c.id }))
 );
 
 const activeRuleCount = computed(() =>
@@ -2630,8 +2578,8 @@ onMounted(() => {
             case 'onDeleteTrack':
                 // Confirm dialog
                 $q.dialog({
-                    title: 'Delete File',
-                    message: 'Do you really want to delete the selected file(s)?',
+                    title: t('qt.deleteTitle'),
+                    message: t('qt.deleteMessage'),
                     persistent: false,
                     ok: {
                         color: 'red'                        
@@ -2768,7 +2716,7 @@ watch($1t.quickTag.value.track, () => {
 .qt-batch-bar {
     border: 1px solid rgba(255, 255, 255, 0.08);
     background: rgba(255, 255, 255, 0.04);
-    border-radius: 6px;
+    border-radius: var(--radius-md);
 }
 
 .qt-filter-builder {
@@ -2794,7 +2742,7 @@ watch($1t.quickTag.value.track, () => {
 
 .keybind-icon {
     padding: 4px;
-    border-radius: 2px;
+    border-radius: var(--radius-sm);
     background: #262828;
     margin-bottom: 4px;
     margin-left: 4px;
