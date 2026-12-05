@@ -21,6 +21,7 @@ pub mod browser;
 pub mod claims;
 pub mod context;
 pub mod converter;
+pub mod edit;
 pub mod events;
 pub mod explorer;
 pub mod jobs;

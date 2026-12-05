@@ -1,0 +1,248 @@
+//! Edit use case (task 3.10) with `FakeTranscoder`: clip export names and filters, mixdown never
+//! overwriting, project folders and index, imported audio copies. R-027: a project id can never
+//! point outside the projects folder.
+
+use serde_json::{json, Value};
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+use waxlab_app::edit::{self, ExportRequest, MixdownRequest, Projects};
+use waxlab_app::testing::TestApp;
+use waxlab_fs::RealFs;
+use waxlab_media::FakeTranscoder;
+use waxlab_test_support::{list_names, TestDir};
+
+fn touch(p: &Path, data: &[u8]) -> PathBuf {
+    fs::write(p, data).unwrap();
+    p.to_path_buf()
+}
+
+fn export_req(path: &Path, format: &str, overwrite: bool) -> ExportRequest {
+    serde_json::from_value(json!({
+        "path": path, "startSec": 1.0, "endSec": 11.0, "fadeInSec": 2.0, "fadeOutSec": 0.0,
+        "gainDb": 3.0, "normalize": false, "format": format, "overwrite": overwrite
+    }))
+    .unwrap()
+}
+
+fn clip(path: &Path, start: f64) -> Value {
+    json!({
+        "path": path, "timelineStart": start, "trimStart": 0.0, "trimEnd": 5.0,
+        "fadeIn": 0.0, "fadeOut": 0.0, "gainDb": 0.0, "pan": 0.0
+    })
+}
+
+fn mix_req(clips: Vec<Value>, dir: &Path, name: &str, format: &str) -> MixdownRequest {
+    serde_json::from_value(json!({
+        "clips": clips, "format": format, "normalize": false, "outputDir": dir, "outputName": name
+    }))
+    .unwrap()
+}
+
+#[test]
+fn export_names_never_overwrite_unless_asked() {
+    let d = TestDir::new("edit_export");
+    let src = touch(&d.join("song.mp3"), b"source");
+    let app = TestApp::new();
+    let r = edit::export(&app.ctx, &export_req(&src, "mp3_320", false));
+    assert_eq!(r["action"], "editExportDone");
+    assert_eq!(r["status"], "ok", "{r}");
+    assert_eq!(
+        PathBuf::from(r["outputPath"].as_str().unwrap()),
+        d.join("song (edit).mp3")
+    );
+    let r = edit::export(&app.ctx, &export_req(&src, "mp3_320", false));
+    assert_eq!(
+        PathBuf::from(r["outputPath"].as_str().unwrap()),
+        d.join("song (edit 2).mp3")
+    );
+    assert_eq!(fs::read(&src).unwrap(), b"source");
+
+    // Overwrite with the same format replaces the source (through the transcoder's atomic swap)
+    let r = edit::export(&app.ctx, &export_req(&src, "mp3_320", true));
+    assert_eq!(PathBuf::from(r["outputPath"].as_str().unwrap()), src);
+
+    // The clip window and the filters reach ffmpeg
+    let (args, _) = &app.media.calls()[0];
+    let joined = args.join(" ");
+    assert!(joined.contains("-ss 1.0000 -to 11.0000"), "{joined}");
+    assert!(joined.contains("volume=3.00dB,afade=t=in:st=0:d=2.000"), "{joined}");
+}
+
+#[test]
+fn failed_export_reports_and_leaves_nothing() {
+    let d = TestDir::new("edit_export_fail");
+    let src = touch(&d.join("song.wav"), b"source");
+    let app = TestApp::with(Arc::new(RealFs), FakeTranscoder::failing("boom"));
+    let r = edit::export(&app.ctx, &export_req(&src, "flac", false));
+    assert_eq!(r["status"], "error");
+    assert!(r["error"].as_str().unwrap().contains("boom"), "{r}");
+    assert_eq!(list_names(d.path()), ["song.wav"]);
+}
+
+#[test]
+fn mixdown_creates_the_folder_and_never_overwrites() {
+    // R-018
+    let d = TestDir::new("edit_mix");
+    let a = touch(&d.join("a.wav"), b"a");
+    let b = touch(&d.join("b.wav"), b"b");
+    let out = d.join("out");
+    let app = TestApp::new();
+    let r = edit::mixdown(
+        &app.ctx,
+        &mix_req(vec![clip(&a, 0.0), clip(&b, 2.5)], &out, "my mix", "mp3_320"),
+    );
+    assert_eq!(r["status"], "ok", "{r}");
+    assert_eq!(list_names(&out), ["my mix.mp3"]);
+    fs::write(out.join("my mix.mp3"), b"mine").unwrap();
+    let r = edit::mixdown(&app.ctx, &mix_req(vec![clip(&a, 0.0)], &out, "my mix", "mp3_320"));
+    assert_eq!(r["status"], "ok");
+    assert_eq!(
+        fs::read(out.join("my mix.mp3")).unwrap(),
+        b"mine",
+        "the existing file is kept"
+    );
+    assert_eq!(list_names(&out).len(), 2);
+
+    let (args, _) = &app.media.calls()[0];
+    let joined = args.join(" ");
+    assert!(joined.contains("amix=inputs=2"), "{joined}");
+    assert!(joined.contains("adelay=2500|2500"), "{joined}");
+}
+
+#[test]
+fn mixdown_cleans_the_name_and_falls_back_to_wav() {
+    let d = TestDir::new("edit_mix_name");
+    let a = touch(&d.join("a.wav"), b"a");
+    let app = TestApp::new();
+    let r = edit::mixdown(&app.ctx, &mix_req(vec![clip(&a, 0.0)], d.path(), "x/y:z?.wav", "nope"));
+    assert_eq!(
+        PathBuf::from(r["outputPath"].as_str().unwrap()),
+        d.join("x_y_z_.wav"),
+        "{r}"
+    );
+
+    let r = edit::mixdown(&app.ctx, &mix_req(vec![], d.path(), "m", "wav"));
+    assert_eq!(r["status"], "error");
+    assert_eq!(r["error"], "No active clips to export");
+}
+
+#[test]
+fn atempo_chains_tempos_outside_its_range() {
+    let mut c = String::new();
+    edit::append_atempo_chain(&mut c, 3.0);
+    assert_eq!(c, "atempo=2.0,atempo=1.50000");
+    let mut c = String::from("x");
+    edit::append_atempo_chain(&mut c, 0.3);
+    assert_eq!(c, "x,atempo=0.5,atempo=0.60000");
+}
+
+fn names(list: &Value) -> Vec<String> {
+    list["projects"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|p| p["name"].as_str().unwrap().to_string())
+        .collect()
+}
+
+#[test]
+fn projects_create_save_rename_list_and_delete() {
+    let d = TestDir::new("edit_projects");
+    let app = TestApp::new();
+    let projects = Projects::at(&app.ctx, d.join("edit_projects")).unwrap();
+    let created = projects.create("My Set!", true).unwrap();
+    let mut project = created["project"].clone();
+    let id = project["id"].as_str().unwrap().to_string();
+    assert!(id.starts_with("my_set_"), "{id}");
+    assert!(d.join("edit_projects").join(&id).join("audio").is_dir());
+    assert_eq!(project["tracks"].as_array().unwrap().len(), 2);
+
+    project["clips"] = json!([{ "id": "c1" }]);
+    let saved = projects.save(project).unwrap();
+    assert_eq!(saved["action"], "editProjectSaved");
+    assert_eq!(projects.load(&id).unwrap()["project"]["clips"][0]["id"], "c1");
+
+    let list = projects.rename(&id, "  Renamed ").unwrap();
+    assert_eq!(names(&list), ["Renamed"]);
+    assert_eq!(list["projects"][0]["clipCount"], 1);
+    // Blank name: nothing changes
+    assert_eq!(names(&projects.rename(&id, "  ").unwrap()), ["Renamed"]);
+
+    let list = projects.delete(&id).unwrap();
+    assert!(names(&list).is_empty());
+    let left = list_names(&d.join("edit_projects"));
+    assert!(
+        left.iter().all(|n| n.starts_with("index.db")),
+        "only the index is left: {left:?}"
+    );
+}
+
+#[test]
+fn the_list_follows_the_folders() {
+    let d = TestDir::new("edit_projects_sync");
+    let root = d.join("edit_projects");
+    let app = TestApp::new();
+    let projects = Projects::at(&app.ctx, root.clone()).unwrap();
+    // A project folder the index doesn't know (copied in by hand, old version)
+    fs::create_dir(root.join("old")).unwrap();
+    fs::write(
+        root.join("old/project.json"),
+        r#"{"id":"old","name":"Old","tracks":[],"clips":[]}"#,
+    )
+    .unwrap();
+    assert_eq!(names(&projects.list().unwrap()), ["Old"]);
+    // Its folder removed by hand: gone from the list
+    fs::remove_dir_all(root.join("old")).unwrap();
+    assert!(names(&projects.list().unwrap()).is_empty());
+}
+
+#[test]
+fn imported_audio_is_copied_once_and_name_clashes_get_a_suffix() {
+    let d = TestDir::new("edit_import");
+    let app = TestApp::new();
+    let projects = Projects::at(&app.ctx, d.join("edit_projects")).unwrap();
+    let id = projects.create("p", true).unwrap()["project"]["id"]
+        .as_str()
+        .unwrap()
+        .to_string();
+    let audio = d.join("edit_projects").join(&id).join("audio");
+    fs::create_dir(d.join("music")).unwrap();
+    let a = touch(&d.join("music/a.wav"), b"first");
+
+    let r = projects.import_audio(&id, &a, true).unwrap();
+    assert_eq!(PathBuf::from(r["path"].as_str().unwrap()), audio.join("a.wav"));
+    assert_eq!(r["originalPath"], a.to_string_lossy().as_ref());
+    // Same file again: reused
+    let r = projects.import_audio(&id, &a, true).unwrap();
+    assert_eq!(PathBuf::from(r["path"].as_str().unwrap()), audio.join("a.wav"));
+    // Another a.wav (different size): its own copy, the first untouched
+    fs::create_dir(d.join("other")).unwrap();
+    let b = touch(&d.join("other/a.wav"), b"second file");
+    let r = projects.import_audio(&id, &b, true).unwrap();
+    assert_eq!(PathBuf::from(r["path"].as_str().unwrap()), audio.join("a_1.wav"));
+    assert_eq!(fs::read(audio.join("a.wav")).unwrap(), b"first");
+    // Without copying: the original path
+    let r = projects.import_audio(&id, &a, false).unwrap();
+    assert_eq!(PathBuf::from(r["path"].as_str().unwrap()), a);
+    assert_eq!(fs::read(&a).unwrap(), b"first");
+}
+
+#[test]
+fn r027_a_project_id_never_reaches_outside_the_projects_folder() {
+    let d = TestDir::new("edit_r027");
+    let root = d.join("data").join("edit_projects");
+    fs::create_dir_all(&root).unwrap();
+    let settings = touch(&d.join("data").join("settings.json"), b"{}");
+    let app = TestApp::new();
+    let projects = Projects::at(&app.ctx, root.clone()).unwrap();
+    for id in ["..", ".", "", "../data", "x/../..", "..\\data", "C:\\x"] {
+        assert!(projects.delete(id).is_err(), "delete {id:?}");
+        assert!(projects.load(id).is_err(), "load {id:?}");
+        assert!(projects.save(json!({ "id": id, "name": "x" })).is_err(), "save {id:?}");
+        assert!(projects.import_audio(id, &settings, true).is_err(), "import {id:?}");
+    }
+    assert_eq!(fs::read(&settings).unwrap(), b"{}", "the data folder is intact");
+    assert!(root.is_dir());
+    assert_eq!(list_names(&d.join("data")), ["edit_projects", "settings.json"]);
+}

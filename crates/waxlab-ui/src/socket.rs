@@ -23,10 +23,9 @@ use waxlab_tagger::{AudioFileInfo, TaggerConfig, TrackMatch};
 
 use crate::StartContext;
 use waxlab_app::browser::FolderBrowser;
-use waxlab_app::quicktag::QuickTagFile;
 use waxlab_app::repair::{self, RepairConfig};
 use waxlab_app::scan::{is_m3u_file, m3u_audio_files as resolve_m3u_audio_files};
-use waxlab_app::{converter, explorer, loudness, renamer, tags};
+use waxlab_app::{converter, edit, explorer, loudness, renamer, tags};
 
 fn deserialize_double_option<'de, T, D>(deserializer: D) -> Result<Option<Option<T>>, D::Error>
 where
@@ -68,63 +67,6 @@ fn worker_event_to_ws_json(ev: waxlab_transfer::WorkerEvent) -> Option<Value> {
         })),
         WorkerEvent::Ack { .. } => None,
     }
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-struct MixdownClip {
-    path: PathBuf,
-    timeline_start: f64,
-    trim_start: f64,
-    trim_end: f64,
-    fade_in: f64,
-    fade_out: f64,
-    gain_db: f64,
-    pan: f64,
-    #[serde(default)]
-    normalize: bool,
-    #[serde(default = "default_loudness_lufs")]
-    loudness_lufs: f64,
-    #[serde(default)]
-    comp: bool,
-    #[serde(default)]
-    hpf_hz: f64,
-    #[serde(default = "default_lpf_hz")]
-    lpf_hz: f64,
-    #[serde(default)]
-    eq_low_db: f64,
-    #[serde(default)]
-    eq_mid_db: f64,
-    #[serde(default)]
-    eq_high_db: f64,
-    #[serde(default)]
-    delay_mix: f64,
-    #[serde(default = "default_delay_ms")]
-    delay_ms: f64,
-    #[serde(default)]
-    reverb_mix: f64,
-    #[serde(default = "default_tempo_ratio")]
-    tempo_ratio: f64,
-    #[serde(default = "default_preserve_pitch")]
-    preserve_pitch: bool,
-    #[serde(default)]
-    pitch_semitones: i32,
-}
-
-fn default_lpf_hz() -> f64 {
-    20000.0
-}
-fn default_loudness_lufs() -> f64 {
-    -14.0
-}
-fn default_delay_ms() -> f64 {
-    250.0
-}
-fn default_tempo_ratio() -> f64 {
-    1.0
-}
-fn default_preserve_pitch() -> bool {
-    true
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -172,28 +114,8 @@ enum Action {
         path: PathBuf,
         clip_id: String,
     },
-    #[serde(rename_all = "camelCase")]
-    EditExport {
-        path: PathBuf,
-        start_sec: f64,
-        end_sec: f64,
-        fade_in_sec: f64,
-        fade_out_sec: f64,
-        gain_db: f64,
-        normalize: bool,
-        format: String,
-        overwrite: bool,
-    },
-    #[serde(rename_all = "camelCase")]
-    EditMixdown {
-        clips: Vec<MixdownClip>,
-        format: String,
-        normalize: bool,
-        #[serde(default)]
-        output_dir: Option<String>,
-        #[serde(default)]
-        output_name: Option<String>,
-    },
+    EditExport(edit::ExportRequest),
+    EditMixdown(edit::MixdownRequest),
     EditListProjects,
     #[serde(rename_all = "camelCase")]
     EditCreateProject {
@@ -1132,638 +1054,63 @@ async fn handle_message(text: &str, websocket: &mut WebSocket, context: &mut Soc
             .ok();
         }
         Action::EditLoad { path } => {
-            let p = path.clone();
-            let info = tokio::task::spawn_blocking(move || QuickTagFile::from_path(&p, &TagSeparators::default()).ok())
-                .await
-                .unwrap_or(None);
-            send_socket(
-                websocket,
-                json!({
-                    "action": "editLoaded",
-                    "path": path,
-                    "meta": info
-                }),
-            )
-            .await
-            .ok();
+            let msg = tokio::task::spawn_blocking(move || edit::load(&path)).await?;
+            send_socket(websocket, msg).await.ok();
         }
         Action::EditAnalyzeKey { path, clip_id } => {
-            let res = tokio::task::spawn_blocking(move || {
-                let cfg = waxlab_app::analyzer::AnalyzerConfig {
-                    path: None,
-                    subfolders: false,
-                    analyze_bpm: false,
-                    analyze_key: true,
-                    key_format: "camelot".to_string(),
-                    overwrite_bpm: false,
-                    overwrite_key: false,
-                    dry_run: true,
-                    round_bpm: true,
-                    analyze_similarity: false,
-                    force_reanalyze_similarity: false,
-                    use_discogs_effnet: false,
-                    save_genre_from_model: false,
-                    overwrite_genre: false,
-                };
-                waxlab_app::analyzer::analyze_file(&path, &cfg)
-            })
-            .await
-            .unwrap_or_else(|e| waxlab_app::analyzer::AnalyzerFileResult {
-                path: PathBuf::new(),
-                state: "failed".to_string(),
-                bpm: None,
-                key: None,
-                camelot: None,
-                open_key: None,
-                standard_key: None,
-                confidence: None,
-                detected_genre: None,
-                similarity_status: None,
-                track_id: None,
-                error: Some(e.to_string()),
-            });
-            send_socket(
-                websocket,
-                json!({
-                    "action": "editKeyAnalyzed",
-                    "clipId": clip_id,
-                    "camelot": res.camelot,
-                    "openKey": res.open_key,
-                    "standardKey": res.standard_key,
-                    "confidence": res.confidence,
-                    "error": res.error,
-                }),
-            )
-            .await
-            .ok();
+            let msg = tokio::task::spawn_blocking(move || edit::analyze_key(&path, &clip_id)).await?;
+            send_socket(websocket, msg).await.ok();
         }
-        Action::EditExport {
-            path,
-            start_sec,
-            end_sec,
-            fade_in_sec,
-            fade_out_sec,
-            gain_db,
-            normalize,
-            format,
-            overwrite,
-        } => {
-            let result = tokio::task::spawn_blocking(move || -> Result<PathBuf, Error> {
-                let src_ext = path
-                    .extension()
-                    .and_then(|e| e.to_str())
-                    .unwrap_or("wav")
-                    .to_lowercase();
-                // "same" keeps the source format (waxlab_media::presets::same_as_source)
-                let waxlab_media::presets::Encoding {
-                    ext, args: codec_args, ..
-                } = waxlab_media::presets::resolve(&format, &src_ext)?;
-
-                let parent = path.parent().ok_or_else(|| anyhow!("Invalid file path"))?;
-                let stem = path
-                    .file_stem()
-                    .and_then(|s| s.to_str())
-                    .ok_or_else(|| anyhow!("Invalid file name"))?;
-
-                // Every output goes through a temp swapped in atomically (waxlab-fs, R-017): a
-                // failed ffmpeg never leaves a half file nor destroys the one being replaced
-                let final_out = if overwrite && src_ext == ext {
-                    path.clone()
-                } else {
-                    let mut out = parent.join(format!("{stem} (edit).{ext}"));
-                    if out.exists() && !overwrite {
-                        for i in 2..1000 {
-                            let cand = parent.join(format!("{stem} (edit {i}).{ext}"));
-                            if !cand.exists() {
-                                out = cand;
-                                break;
-                            }
-                        }
-                    }
-                    out
-                };
-
-                let clip_dur = (end_sec - start_sec).max(0.05);
-                let mut filters: Vec<String> = Vec::new();
-                if gain_db.abs() > 0.05 {
-                    filters.push(format!("volume={:.2}dB", gain_db));
-                }
-                if fade_in_sec > 0.01 {
-                    let d = fade_in_sec.min(clip_dur);
-                    filters.push(format!("afade=t=in:st=0:d={:.3}", d));
-                }
-                if fade_out_sec > 0.01 && clip_dur > fade_out_sec {
-                    let st = (clip_dur - fade_out_sec).max(0.0);
-                    filters.push(format!("afade=t=out:st={:.3}:d={:.3}", st, fade_out_sec));
-                }
-                if normalize {
-                    filters.push("loudnorm=I=-14:TP=-1.0:LRA=11".to_string());
-                }
-
-                let mut job = waxlab_media::FfmpegJob::new()
-                    .input_with(
-                        [
-                            "-ss".to_string(),
-                            format!("{:.4}", start_sec.max(0.0)),
-                            "-to".to_string(),
-                            format!("{:.4}", end_sec.max(0.05)),
-                        ],
-                        &path,
-                    )
-                    .args(["-map_metadata", "0"]);
-                if !filters.is_empty() {
-                    job = job.arg("-af").arg(filters.join(","));
-                }
-                job = job.args(codec_args.iter());
-                use waxlab_media::Transcoder;
-                waxlab_media::FfmpegTranscoder::default().transcode_with(
-                    &job,
-                    &final_out,
-                    &waxlab_media::Control::default(),
-                    &|write_target| {
-                        if let Err(e) = converter::copy_tags_and_art(&path, write_target) {
-                            warn!("Failed copying tags/art on edit export: {e}");
-                        }
-                        Ok(())
-                    },
-                )?;
-                Ok(final_out)
-            })
-            .await
-            .unwrap();
-
-            match result {
-                Ok(output_path) => {
-                    send_socket(
-                        websocket,
-                        json!({
-                            "action": "editExportDone",
-                            "status": "ok",
-                            "outputPath": output_path
-                        }),
-                    )
-                    .await
-                    .ok();
-                }
-                Err(e) => {
-                    send_socket(
-                        websocket,
-                        json!({
-                            "action": "editExportDone",
-                            "status": "error",
-                            "error": e.to_string()
-                        }),
-                    )
-                    .await
-                    .ok();
-                }
-            }
+        Action::EditExport(req) => {
+            let app = context.app.clone();
+            let msg = tokio::task::spawn_blocking(move || edit::export(&app, &req)).await?;
+            send_socket(websocket, msg).await.ok();
         }
-        Action::EditMixdown {
-            clips,
-            format,
-            normalize,
-            output_dir,
-            output_name,
-        } => {
-            if clips.is_empty() {
-                send_socket(
-                    websocket,
-                    json!({
-                        "action": "editMixdownDone",
-                        "status": "error",
-                        "error": "No active clips to export"
-                    }),
-                )
-                .await
-                .ok();
-                return Ok(());
-            }
-
-            // Unknown ids keep the old behaviour: WAV
-            let preset = waxlab_media::presets::preset(&format)
-                .or_else(|| waxlab_media::presets::preset("wav"))
-                .ok_or_else(|| anyhow!("wav preset missing"))?;
-            let waxlab_media::presets::Encoding {
-                ext, args: codec_args, ..
-            } = preset.resolve()?;
-
-            let resolved_dir = output_dir
-                .as_deref()
-                .map(str::trim)
-                .filter(|s| !s.is_empty())
-                .map(PathBuf::from)
-                .or_else(|| {
-                    directories::UserDirs::new()
-                        .and_then(|d| d.audio_dir().map(|p| p.to_path_buf()))
-                        .or_else(|| {
-                            std::env::var_os("HOME")
-                                .or_else(|| std::env::var_os("USERPROFILE"))
-                                .map(|h| PathBuf::from(h).join("Music"))
-                        })
-                        .map(|m| m.join("waxlab").join("edits"))
-                })
-                .unwrap_or_else(|| clips[0].path.parent().map(|p| p.to_path_buf()).unwrap_or_default());
-
-            if let Err(e) = waxlab_fs::create_dir_all(waxlab_fs::real(), &resolved_dir) {
-                send_socket(
-                    websocket,
-                    json!({
-                        "action": "editMixdownDone",
-                        "status": "error",
-                        "error": format!("Failed to create output directory: {}", e)
-                    }),
-                )
-                .await
-                .ok();
-                return Ok(());
-            }
-
-            let raw_name = output_name
-                .as_deref()
-                .map(str::trim)
-                .filter(|s| !s.is_empty())
-                .unwrap_or("mixdown");
-            let clean_name: String = raw_name
-                .chars()
-                .map(|c| {
-                    if matches!(c, '/' | '\\' | ':' | '*' | '?' | '"' | '<' | '>' | '|') {
-                        '_'
-                    } else {
-                        c
-                    }
-                })
-                .collect();
-            let clean_name = clean_name.trim_end_matches(&format!(".{ext}")).trim();
-            let final_stem = if clean_name.is_empty() { "mixdown" } else { clean_name };
-            // Never overwrite an existing file (R-018): a taken name gets " (copy)", " (copy 2)"…
-            let out_path =
-                waxlab_fs::unique_dest_path(waxlab_fs::real(), &resolved_dir, &format!("{final_stem}.{ext}"), false);
-
-            let result = tokio::task::spawn_blocking(move || -> Result<PathBuf, Error> {
-                {
-                    let mut job = waxlab_media::FfmpegJob::new();
-
-                    let mut filter_parts = Vec::new();
-                    let mut mix_inputs = String::new();
-
-                    for (i, c) in clips.iter().enumerate() {
-                        job = job.input(&c.path);
-                        let ratio = c.tempo_ratio.clamp(0.25, 4.0);
-                        let dur = ((c.trim_end - c.trim_start) / ratio).max(0.05);
-                        let mut chain = format!(
-                            "[{i}:a]atrim=start={:.4}:end={:.4},asetpts=PTS-STARTPTS",
-                            c.trim_start.max(0.0),
-                            c.trim_end.max(0.05)
-                        );
-                        let st = c.pitch_semitones.clamp(-12, 12);
-                        if st != 0 {
-                            let p = 2.0f64.powf(st as f64 / 12.0);
-                            let rate_mult = if c.preserve_pitch { p } else { ratio * p };
-                            let tempo_comp = if c.preserve_pitch { ratio / p } else { 1.0 / p };
-                            chain.push_str(&format!(
-                                ",aresample=44100,asetrate=44100*{rate_mult:.6},aresample=44100"
-                            ));
-                            crate::append_atempo_chain(&mut chain, tempo_comp);
-                        } else if (ratio - 1.0).abs() > 0.002 {
-                            if c.preserve_pitch {
-                                crate::append_atempo_chain(&mut chain, ratio);
-                            } else {
-                                chain.push_str(&format!(",aresample=44100,asetrate=44100*{ratio:.5},aresample=44100"));
-                            }
-                        }
-                        if c.hpf_hz > 25.0 {
-                            chain.push_str(&format!(",highpass=f={:.1}", c.hpf_hz.clamp(20.0, 4000.0)));
-                        }
-                        if c.lpf_hz > 100.0 && c.lpf_hz < 19500.0 {
-                            chain.push_str(&format!(",lowpass=f={:.1}", c.lpf_hz.clamp(200.0, 20000.0)));
-                        }
-                        if c.eq_low_db.abs() > 0.1 {
-                            chain.push_str(&format!(",bass=g={:.2}:f=200", c.eq_low_db.clamp(-12.0, 12.0)));
-                        }
-                        if c.eq_mid_db.abs() > 0.1 {
-                            chain.push_str(&format!(
-                                ",equalizer=f=1000:t=q:w=0.9:g={:.2}",
-                                c.eq_mid_db.clamp(-12.0, 12.0)
-                            ));
-                        }
-                        if c.eq_high_db.abs() > 0.1 {
-                            chain.push_str(&format!(",treble=g={:.2}:f=3500", c.eq_high_db.clamp(-12.0, 12.0)));
-                        }
-                        if c.comp {
-                            chain.push_str(",acompressor=threshold=-18dB:ratio=4:attack=5:release=80");
-                        }
-                        if c.delay_mix > 0.02 {
-                            let d_ms = c.delay_ms.clamp(60.0, 900.0);
-                            let decay = (0.35 * c.delay_mix.clamp(0.0, 0.9)).clamp(0.05, 0.7);
-                            chain.push_str(&format!(",aecho=0.85:0.8:{d_ms:.0}:{decay:.2}"));
-                        }
-                        if c.reverb_mix > 0.02 {
-                            let d1 = (0.42 * c.reverb_mix.clamp(0.0, 0.9)).clamp(0.05, 0.6);
-                            let d2 = (0.30 * c.reverb_mix.clamp(0.0, 0.9)).clamp(0.04, 0.5);
-                            let d3 = (0.20 * c.reverb_mix.clamp(0.0, 0.9)).clamp(0.03, 0.4);
-                            chain.push_str(&format!(",aecho=0.85:0.88:55|115|205:{d1:.2}|{d2:.2}|{d3:.2}"));
-                        }
-                        if c.normalize {
-                            let target_i = c.loudness_lufs.clamp(-30.0, -5.0);
-                            chain.push_str(&format!(",loudnorm=I={target_i:.1}:TP=-1.0:LRA=11"));
-                        }
-                        if c.gain_db.abs() > 0.05 {
-                            chain.push_str(&format!(",volume={:.2}dB", c.gain_db));
-                        }
-                        if c.pan.abs() > 0.02 {
-                            let p = c.pan.clamp(-1.0, 1.0);
-                            let l = ((1.0 - p) * 0.5).clamp(0.0, 1.0) * 2.0_f64.min(2.0);
-                            let r = ((1.0 + p) * 0.5).clamp(0.0, 1.0) * 2.0_f64.min(2.0);
-                            chain.push_str(&format!(",pan=stereo|c0={l:.3}*c0|c1={r:.3}*c1"));
-                        }
-                        if c.fade_in > 0.01 {
-                            let d = c.fade_in.min(dur);
-                            chain.push_str(&format!(",afade=t=in:st=0:d={d:.3}"));
-                        }
-                        if c.fade_out > 0.01 && dur > c.fade_out {
-                            let st = (dur - c.fade_out).max(0.0);
-                            chain.push_str(&format!(",afade=t=out:st={st:.3}:d={:.3}", c.fade_out));
-                        }
-                        let delay_ms = (c.timeline_start.max(0.0) * 1000.0).round() as u64;
-                        if delay_ms > 0 {
-                            chain.push_str(&format!(",adelay={delay_ms}|{delay_ms}"));
-                        }
-                        chain.push_str(&format!("[c{i}]"));
-                        filter_parts.push(chain);
-                        mix_inputs.push_str(&format!("[c{i}]"));
-                    }
-
-                    let mut mix_chain = if clips.len() == 1 {
-                        if normalize {
-                            "[c0]loudnorm=I=-14:TP=-1.0:LRA=11[out]".to_string()
-                        } else {
-                            "[c0]anull[out]".to_string()
-                        }
-                    } else {
-                        let mut m = format!("{mix_inputs}amix=inputs={}:duration=longest:normalize=0", clips.len());
-                        if normalize {
-                            m.push_str(",loudnorm=I=-14:TP=-1.0:LRA=11");
-                        }
-                        m.push_str("[out]");
-                        m
-                    };
-                    filter_parts.push(std::mem::take(&mut mix_chain));
-
-                    job = job
-                        .arg("-filter_complex")
-                        .arg(filter_parts.join(";"))
-                        .args(["-map", "[out]"])
-                        .args(codec_args.iter());
-                    use waxlab_media::Transcoder;
-                    waxlab_media::FfmpegTranscoder::default().transcode(
-                        &job,
-                        &out_path,
-                        &waxlab_media::Control::default(),
-                    )?;
-                }
-                Ok(out_path)
-            })
-            .await
-            .unwrap();
-
-            match result {
-                Ok(output_path) => {
-                    send_socket(
-                        websocket,
-                        json!({
-                            "action": "editMixdownDone",
-                            "status": "ok",
-                            "outputPath": output_path
-                        }),
-                    )
-                    .await
-                    .ok();
-                }
-                Err(e) => {
-                    send_socket(
-                        websocket,
-                        json!({
-                            "action": "editMixdownDone",
-                            "status": "error",
-                            "error": e.to_string()
-                        }),
-                    )
-                    .await
-                    .ok();
-                }
-            }
+        Action::EditMixdown(req) => {
+            let app = context.app.clone();
+            let msg = tokio::task::spawn_blocking(move || edit::mixdown(&app, &req)).await?;
+            send_socket(websocket, msg).await.ok();
         }
         Action::EditListProjects => {
-            let projects = list_edit_projects()?;
-            send_socket(
-                websocket,
-                json!({
-                    "action": "editProjectsList",
-                    "projects": projects
-                }),
-            )
-            .await
-            .ok();
+            send_socket(websocket, edit::Projects::new(&context.app)?.list()?)
+                .await
+                .ok();
         }
         Action::EditCreateProject { name, copy_audio } => {
-            let root = edit_projects_root()?;
-            let now = std::time::SystemTime::now()
-                .duration_since(std::time::UNIX_EPOCH)
-                .map(|d| d.as_millis() as u64)
-                .unwrap_or(0);
-            let slug: String = name
-                .chars()
-                .map(|c| {
-                    if c.is_ascii_alphanumeric() {
-                        c.to_ascii_lowercase()
-                    } else {
-                        '_'
-                    }
-                })
-                .collect::<String>()
-                .trim_matches('_')
-                .to_string();
-            let id = if slug.is_empty() {
-                format!("project_{now}")
-            } else {
-                format!("{}_{now}", &slug[..slug.len().min(28)])
-            };
-            let proj_dir = root.join(&id);
-            waxlab_fs::create_dir_all(waxlab_fs::real(), &proj_dir)?;
-            if copy_audio {
-                waxlab_fs::create_dir_all(waxlab_fs::real(), &proj_dir.join("audio"))?;
-            }
-            let project = json!({
-                "id": id,
-                "name": if name.trim().is_empty() { "Untitled Project" } else { name.trim() },
-                "copyAudio": copy_audio,
-                "createdAt": now,
-                "updatedAt": now,
-                "bpm": 120,
-                "gridDiv": 1,
-                "snapToGrid": true,
-                "loopEnabled": false,
-                "tracks": [
-                    { "id": format!("tr_{now}_1"), "name": "Audio 1", "color": "#ff9d00", "muted": false, "solo": false, "volumeDb": 0, "pan": 0 },
-                    { "id": format!("tr_{now}_2"), "name": "Audio 2", "color": "#00d2ff", "muted": false, "solo": false, "volumeDb": 0, "pan": 0 }
-                ],
-                "clips": []
-            });
-            waxlab_shared::write_json_atomic(&proj_dir.join("project.json"), &project)?;
-            let _ = upsert_edit_project_index(&project);
-            send_socket(
-                websocket,
-                json!({
-                    "action": "editProjectLoaded",
-                    "project": project
-                }),
-            )
-            .await
-            .ok();
+            let msg = edit::Projects::new(&context.app)?.create(&name, copy_audio)?;
+            send_socket(websocket, msg).await.ok();
         }
         Action::EditLoadProject { id } => {
-            let file = edit_projects_root()?.join(&id).join("project.json");
-            let raw = std::fs::read_to_string(&file)?;
-            let project: Value = serde_json::from_str(&raw)?;
-            send_socket(
-                websocket,
-                json!({
-                    "action": "editProjectLoaded",
-                    "project": project
-                }),
-            )
-            .await
-            .ok();
+            send_socket(websocket, edit::Projects::new(&context.app)?.load(&id)?)
+                .await
+                .ok();
         }
-        Action::EditSaveProject { mut project } => {
-            let id = project
-                .get("id")
-                .and_then(|v| v.as_str())
-                .ok_or_else(|| anyhow!("Missing project id"))?
-                .to_string();
-            let now = std::time::SystemTime::now()
-                .duration_since(std::time::UNIX_EPOCH)
-                .map(|d| d.as_millis() as u64)
-                .unwrap_or(0);
-            if let Some(obj) = project.as_object_mut() {
-                obj.insert("updatedAt".to_string(), json!(now));
-            }
-            let proj_dir = edit_projects_root()?.join(&id);
-            waxlab_fs::create_dir_all(waxlab_fs::real(), &proj_dir)?;
-            waxlab_shared::write_json_atomic(&proj_dir.join("project.json"), &project)?;
-            let _ = upsert_edit_project_index(&project);
-            send_socket(
-                websocket,
-                json!({
-                    "action": "editProjectSaved",
-                    "id": id,
-                    "updatedAt": now
-                }),
-            )
-            .await
-            .ok();
+        Action::EditSaveProject { project } => {
+            send_socket(websocket, edit::Projects::new(&context.app)?.save(project)?)
+                .await
+                .ok();
         }
         Action::EditRenameProject { id, name } => {
-            let clean = name.trim();
-            if !clean.is_empty() {
-                let file = edit_projects_root()?.join(&id).join("project.json");
-                if file.exists() {
-                    let raw = std::fs::read_to_string(&file)?;
-                    let mut project: Value = serde_json::from_str(&raw)?;
-                    let now = std::time::SystemTime::now()
-                        .duration_since(std::time::UNIX_EPOCH)
-                        .map(|d| d.as_millis() as u64)
-                        .unwrap_or(0);
-                    if let Some(obj) = project.as_object_mut() {
-                        obj.insert("name".to_string(), json!(clean));
-                        obj.insert("updatedAt".to_string(), json!(now));
-                    }
-                    waxlab_shared::write_json_atomic(&file, &project)?;
-                    let _ = upsert_edit_project_index(&project);
-                }
-            }
-            let projects = list_edit_projects()?;
-            send_socket(
-                websocket,
-                json!({
-                    "action": "editProjectsList",
-                    "projects": projects
-                }),
-            )
-            .await
-            .ok();
+            send_socket(websocket, edit::Projects::new(&context.app)?.rename(&id, &name)?)
+                .await
+                .ok();
         }
         Action::EditDeleteProject { id } => {
-            let proj_dir = edit_projects_root()?.join(&id);
-            if proj_dir.exists() {
-                waxlab_fs::delete_permanently(waxlab_fs::real(), &proj_dir)?;
-            }
-            let _ = delete_edit_project_index(&id);
-            let projects = list_edit_projects()?;
-            send_socket(
-                websocket,
-                json!({
-                    "action": "editProjectsList",
-                    "projects": projects
-                }),
-            )
-            .await
-            .ok();
+            send_socket(websocket, edit::Projects::new(&context.app)?.delete(&id)?)
+                .await
+                .ok();
         }
         Action::EditImportAudio {
             project_id,
             path,
             copy_audio,
         } => {
-            let original = path.to_string_lossy().to_string();
-            let final_path = if copy_audio {
-                let audio_dir = edit_projects_root()?.join(&project_id).join("audio");
-                waxlab_fs::create_dir_all(waxlab_fs::real(), &audio_dir)?;
-                if path.starts_with(&audio_dir) {
-                    path.clone()
-                } else {
-                    let fname = path.file_name().and_then(|n| n.to_str()).unwrap_or("audio");
-                    let stem = path.file_stem().and_then(|s| s.to_str()).unwrap_or("audio");
-                    let ext = path.extension().and_then(|e| e.to_str()).unwrap_or("");
-                    let mut dest = audio_dir.join(fname);
-                    let src_len = std::fs::metadata(&path).map(|m| m.len()).ok();
-                    if dest.exists() {
-                        let dst_len = std::fs::metadata(&dest).map(|m| m.len()).ok();
-                        if src_len != dst_len {
-                            let mut idx = 1usize;
-                            loop {
-                                let candidate = if ext.is_empty() {
-                                    format!("{stem}_{idx}")
-                                } else {
-                                    format!("{stem}_{idx}.{ext}")
-                                };
-                                dest = audio_dir.join(candidate);
-                                if !dest.exists() {
-                                    break;
-                                }
-                                idx += 1;
-                            }
-                        }
-                    }
-                    if !dest.exists() {
-                        waxlab_fs::copy(waxlab_fs::real(), &path, &dest, waxlab_fs::Conflict::Skip)?;
-                    }
-                    dest
-                }
-            } else {
-                path.clone()
-            };
-            send_socket(
-                websocket,
-                json!({
-                    "action": "editAudioImported",
-                    "originalPath": original,
-                    "path": final_path
-                }),
-            )
-            .await
-            .ok();
+            let app = context.app.clone();
+            let msg = tokio::task::spawn_blocking(move || {
+                edit::Projects::new(&app)?.import_audio(&project_id, &path, copy_audio)
+            })
+            .await??;
+            send_socket(websocket, msg).await.ok();
         }
         Action::DeleteFiles { paths } => {
             let app = context.app.clone();
@@ -4210,133 +3557,6 @@ fn read_image_data_url(path: &Path) -> Result<String, String> {
         mime,
         base64::engine::general_purpose::STANDARD.encode(bytes)
     ))
-}
-
-fn edit_projects_root() -> Result<PathBuf, Error> {
-    let dir = Settings::get_folder()?.join("edit_projects");
-    waxlab_fs::create_dir_all(waxlab_fs::real(), &dir)?;
-    Ok(dir)
-}
-
-fn open_edit_projects_index() -> Result<rusqlite::Connection, Error> {
-    let db_path = edit_projects_root()?.join("index.db");
-    let conn = rusqlite::Connection::open(db_path)?;
-    conn.execute_batch(
-        "PRAGMA journal_mode = WAL;
-         CREATE TABLE IF NOT EXISTS edit_projects_index (
-             id TEXT PRIMARY KEY,
-             name TEXT NOT NULL,
-             copy_audio INTEGER NOT NULL,
-             created_at INTEGER NOT NULL,
-             updated_at INTEGER NOT NULL,
-             track_count INTEGER NOT NULL,
-             clip_count INTEGER NOT NULL
-         );",
-    )?;
-    Ok(conn)
-}
-
-fn upsert_edit_project_index(v: &Value) -> Result<(), Error> {
-    let id = v.get("id").and_then(|x| x.as_str()).unwrap_or_default();
-    if id.is_empty() {
-        return Ok(());
-    }
-    let name = v.get("name").and_then(|x| x.as_str()).unwrap_or("Untitled");
-    let copy_audio = i64::from(v.get("copyAudio").and_then(|x| x.as_bool()).unwrap_or(true));
-    let created_at = v.get("createdAt").and_then(|x| x.as_i64()).unwrap_or(0);
-    let updated_at = v.get("updatedAt").and_then(|x| x.as_i64()).unwrap_or(0);
-    let track_count = v
-        .get("tracks")
-        .and_then(|x| x.as_array())
-        .map(|a| a.len() as i64)
-        .unwrap_or(0);
-    let clip_count = v
-        .get("clips")
-        .and_then(|x| x.as_array())
-        .map(|a| a.len() as i64)
-        .unwrap_or(0);
-    let conn = open_edit_projects_index()?;
-    conn.execute(
-        "INSERT INTO edit_projects_index (id, name, copy_audio, created_at, updated_at, track_count, clip_count)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)
-         ON CONFLICT(id) DO UPDATE SET
-             name = excluded.name,
-             copy_audio = excluded.copy_audio,
-             created_at = excluded.created_at,
-             updated_at = excluded.updated_at,
-             track_count = excluded.track_count,
-             clip_count = excluded.clip_count",
-        rusqlite::params![id, name, copy_audio, created_at, updated_at, track_count, clip_count],
-    )?;
-    Ok(())
-}
-
-fn delete_edit_project_index(id: &str) -> Result<(), Error> {
-    let conn = open_edit_projects_index()?;
-    conn.execute("DELETE FROM edit_projects_index WHERE id = ?1", rusqlite::params![id])?;
-    Ok(())
-}
-
-fn list_edit_projects() -> Result<Vec<Value>, Error> {
-    let root = edit_projects_root()?;
-    let conn = open_edit_projects_index()?;
-
-    // Collect existing folder IDs on disk without opening/parsing project.json
-    let mut disk_ids = std::collections::HashSet::new();
-    for entry in std::fs::read_dir(&root)? {
-        let entry = entry?;
-        let path = entry.path();
-        if path.is_dir() && path.join("project.json").exists() {
-            if let Some(id) = path.file_name().and_then(|n| n.to_str()) {
-                disk_ids.insert(id.to_string());
-            }
-        }
-    }
-
-    let mut indexed_ids = std::collections::HashSet::new();
-    {
-        let mut stmt = conn.prepare("SELECT id FROM edit_projects_index")?;
-        let rows = stmt.query_map([], |row| row.get::<_, String>(0))?;
-        for id in rows.flatten() {
-            indexed_ids.insert(id);
-        }
-    }
-
-    // Backfill only projects missing from the index
-    for id in disk_ids.difference(&indexed_ids) {
-        let p = root.join(id).join("project.json");
-        if let Ok(raw) = std::fs::read_to_string(&p) {
-            if let Ok(v) = serde_json::from_str::<Value>(&raw) {
-                let _ = upsert_edit_project_index(&v);
-            }
-        }
-    }
-
-    // Prune deleted folders from the index
-    for id in indexed_ids.difference(&disk_ids) {
-        let _ = conn.execute("DELETE FROM edit_projects_index WHERE id = ?1", rusqlite::params![id]);
-    }
-
-    let mut stmt = conn.prepare(
-        "SELECT id, name, copy_audio, created_at, updated_at, track_count, clip_count
-         FROM edit_projects_index
-         ORDER BY updated_at DESC",
-    )?;
-    let out = stmt
-        .query_map([], |row| {
-            Ok(json!({
-                "id": row.get::<_, String>(0)?,
-                "name": row.get::<_, String>(1)?,
-                "copyAudio": row.get::<_, i64>(2)? != 0,
-                "createdAt": row.get::<_, i64>(3)? as u64,
-                "updatedAt": row.get::<_, i64>(4)? as u64,
-                "trackCount": row.get::<_, i64>(5)? as usize,
-                "clipCount": row.get::<_, i64>(6)? as usize,
-            }))
-        })?
-        .filter_map(|r| r.ok())
-        .collect();
-    Ok(out)
 }
 
 /// fs-exempt: works only inside its own folder in the system temp dir, then hands over to a

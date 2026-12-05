@@ -45,7 +45,7 @@ Ordem sugerida (do mais crítico para arquivos ao menos):
       `app::tags`.
 - [x] **3.9 Analyzer e Repair** — `AnalyzerStart/Stop`, `RepairStart/Stop` (+ `analyzer.rs`) →
       `app::analyzer`, `app::repair`.
-- [ ] **3.10 Edit** — `Edit*` (load, analyze key, export, mixdown, projetos) → `app::edit`.
+- [x] **3.10 Edit** — `Edit*` (load, analyze key, export, mixdown, projetos) → `app::edit`.
 - [ ] **3.11 Stems** — `Stems*` (+ `stems.rs`) → `app::stems`.
 - [ ] **3.12 Biblioteca e similaridade** — `Library*`, `Similarity*`, `Discovery*` (+ `similarity/`)
       → `app::library`; `LibraryRepo` sobre o SQLite atual.
@@ -247,3 +247,31 @@ Ordem sugerida (do mais crítico para arquivos ao menos):
     - `tests/repair.rs`: lotes, `fixedCount` e biblioteca; no máximo 100 amostras "ok"; Parar
       antes de começar; um dry run real numa pasta gerada não muda nenhum byte;
     - protocolo: `waxlab-ui/tests/protocol_analyzer.rs` (dry runs do Analyzer e do Repair).
+- 2026-12-05 — **3.10 concluída.** `waxlab_app::edit`:
+  - `load`, `analyze_key`, `export(ExportRequest)` e `mixdown(MixdownRequest)` passam a usar a
+    porta `Transcoder` (`ctx.media.resolve` / `transcode_with`) em vez de
+    `FfmpegTranscoder::default()`, e as pastas passam por `ctx.fs`. Assim dá para testar com o
+    `FakeTranscoder`.
+  - `Projects` (criar, listar, abrir, salvar, renomear, apagar, importar áudio) usa a raiz
+    injetável (`Projects::at`); o índice SQLite é igual ao de antes. O `project.json` é gravado
+    com `waxlab_fs::write_atomic`.
+  - `MixdownClip` e `append_atempo_chain` vieram para o módulo; o `/audio/stretch` do
+    `waxlab-ui` usa o daqui.
+  - `EditExport` / `EditMixdown` viraram variantes com o pedido inteiro
+    (`EditExport(edit::ExportRequest)`), com o JSON igual.
+  - **Bug achado: R-027.** O id do projeto ia direto para `root.join(id)`, então "apagar
+    projeto" com id `..` apagaria a pasta de dados do app inteira. Primeiro veio o teste (sem a
+    correção, ele apagou a pasta de dados de teste); a correção é aceitar como id só um nome de
+    pasta.
+  - Ficaram no handler `EditPickFile` (diálogo nativo + static `PICKING_FILE`) e
+    `ReadImageFile`, que são da 3.17 / 3.22.
+  - Os grafos de filtro do ffmpeg (corte, fades, mixdown) seguem montados aqui com o
+    `FfmpegJob` do `waxlab-media`. Levá-los para dentro do `waxlab-media` fica para quando a
+    Fase 4 tipar os pedidos.
+  - Testes:
+    - `tests/edit.rs`: nomes do export (`(edit)`, `(edit 2)`, sobrescrever só quando pedido); o
+      corte e os filtros chegam ao ffmpeg; uma falha não deixa nada; o mixdown cria a pasta,
+      nunca sobrescreve (R-018), limpa o nome e cai para WAV com formato desconhecido; cadeia
+      de `atempo`; ciclo de vida dos projetos; a lista segue as pastas; importar copia uma vez e
+      um nome repetido ganha sufixo; R-027;
+    - protocolo: `waxlab-ui/tests/protocol_edit.rs` (export e mixdown reais, projetos, R-027).

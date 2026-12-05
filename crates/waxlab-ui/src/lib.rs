@@ -199,28 +199,6 @@ async fn get_audio(Query(GetQueryPath { path }): Query<GetQueryPath>) -> impl In
     (StatusCode::OK, [(CONTENT_TYPE, "audio/wav")], data)
 }
 
-pub(crate) fn append_atempo_chain(chain: &mut String, tempo: f64) {
-    let mut rem = tempo.clamp(0.125, 8.0);
-    while rem > 2.0 {
-        if !chain.is_empty() {
-            chain.push(',');
-        }
-        chain.push_str("atempo=2.0");
-        rem /= 2.0;
-    }
-    while rem < 0.5 {
-        if !chain.is_empty() {
-            chain.push(',');
-        }
-        chain.push_str("atempo=0.5");
-        rem /= 0.5;
-    }
-    if !chain.is_empty() {
-        chain.push(',');
-    }
-    chain.push_str(&format!("atempo={rem:.5}"));
-}
-
 async fn get_audio_stretch(
     Query(GetAudioStretchQuery { path, ratio, semitones }): Query<GetAudioStretchQuery>,
 ) -> impl IntoResponse {
@@ -231,9 +209,9 @@ async fn get_audio_stretch(
         if st != 0 {
             let p = 2.0f64.powf(st as f64 / 12.0);
             chain.push_str(&format!("aresample=44100,asetrate=44100*{p:.6},aresample=44100"));
-            append_atempo_chain(&mut chain, r / p);
+            waxlab_app::edit::append_atempo_chain(&mut chain, r / p);
         } else {
-            append_atempo_chain(&mut chain, r);
+            waxlab_app::edit::append_atempo_chain(&mut chain, r);
         }
 
         let job =
