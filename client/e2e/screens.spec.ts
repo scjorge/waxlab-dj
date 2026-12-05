@@ -92,3 +92,24 @@ test('Explorer: context menu duplicates, a row drag moves into a folder, a new t
     await expect(page.getByText('Quick Access', { exact: true }).first()).toBeVisible();
     expect(errors).toEqual([]);
 });
+
+test('Help: the dialog shows the screen\'s own help page and pages through it', async ({ page }) => {
+    const errors: string[] = [];
+    page.on('pageerror', (e) => errors.push(e.message));
+    const expected: Record<string, string> = {
+        '/explorer': 'Explorer', '/tag': 'Tag', '/playlists': 'Playlist', '/edit': 'Edit',
+    };
+    for (const [route, word] of Object.entries(expected)) {
+        await openApp(page, route);
+        await page.locator('.help-button-container .q-btn').click();
+        const card = page.locator('.help-card');
+        await expect(card).toBeVisible();
+        await expect(card.locator('.text-subtitle2.text-primary').first()).toContainText(word, { ignoreCase: true });
+        await expect(card.getByText('1 / ', { exact: false })).toBeVisible();
+        await card.locator('.help-page-icon-forward').click();
+        await expect(card.getByText('2 / ', { exact: false })).toBeVisible();
+        await page.keyboard.press('Escape');
+        await expect(card).toBeHidden();
+    }
+    expect(errors).toEqual([]);
+});

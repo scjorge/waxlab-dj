@@ -54,7 +54,7 @@ export function usePaneActions(props: { paneId: PaneId; compact?: boolean }) {
             }
         }
         if (!props.compact) {
-            try { localStorage.setItem('waxlab_qt_browser_mode', 'explorer'); } catch (_) {}
+            try { localStorage.setItem('waxlab_qt_browser_mode', 'explorer'); } catch { /* storage unavailable */ }
             router.push('/tag');
         }
     }

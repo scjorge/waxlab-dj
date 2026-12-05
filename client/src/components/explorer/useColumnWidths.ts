@@ -15,7 +15,7 @@ function load(): Record<Col, number> {
                 date: Math.max(80, Math.min(320, Number(p.date) || 120)),
             };
         }
-    } catch (_) {}
+    } catch { /* storage unavailable */ }
     return { ext: 72, size: 82, date: 120 };
 }
 
@@ -32,7 +32,7 @@ export function useColumnWidths() {
         const onUp = () => {
             window.removeEventListener('mousemove', onMove);
             window.removeEventListener('mouseup', onUp);
-            try { localStorage.setItem(KEY, JSON.stringify(colWidths.value)); } catch (_) {}
+            try { localStorage.setItem(KEY, JSON.stringify(colWidths.value)); } catch { /* storage unavailable */ }
         };
         window.addEventListener('mousemove', onMove);
         window.addEventListener('mouseup', onUp);
