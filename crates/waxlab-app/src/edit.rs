@@ -181,7 +181,7 @@ fn export_clip(ctx: &AppContext, req: &ExportRequest) -> Result<PathBuf, Error> 
         .and_then(|e| e.to_str())
         .unwrap_or("wav")
         .to_lowercase();
-    let enc = ctx.media.resolve(&req.format, &src_ext)?;
+    let enc = ctx.media.resolve_for(&req.format, path)?;
     let final_out = export_target(ctx, path, &enc.ext, &src_ext, req.overwrite)?;
 
     let clip_dur = (req.end_sec - req.start_sec).max(0.05);
@@ -301,7 +301,7 @@ fn mixdown_file(ctx: &AppContext, req: &MixdownRequest) -> Result<PathBuf, Error
     } else {
         "wav"
     };
-    let enc = ctx.media.resolve(id, "wav")?;
+    let enc = ctx.media.resolve(id, "wav", None)?;
     let dir = mixdown_dir(req.output_dir.as_deref(), &req.clips);
     waxlab_fs::create_dir_all(ctx.fs.as_ref(), &dir).map_err(|e| anyhow!("Failed to create output directory: {e}"))?;
     let stem = clean_stem(req.output_name.as_deref(), &enc.ext);

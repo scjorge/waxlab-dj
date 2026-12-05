@@ -27,6 +27,7 @@ impl Default for FakeTranscoder {
                 duration_ms: Some(1000),
                 sample_rate: Some(44_100),
                 channels: Some(2),
+                depth: Some(crate::transcode::SampleDepth::Int(16)),
             },
             fail_with: Mutex::new(None),
             calls: Mutex::new(vec![]),
@@ -102,8 +103,13 @@ impl Transcoder for FakeTranscoder {
     }
 
     /// Every encoder exists
-    fn resolve(&self, preset: &str, src_ext: &str) -> MediaResult<crate::presets::Encoding> {
-        crate::presets::preset_for(preset, src_ext)?.resolve_with(|_| true)
+    fn resolve(
+        &self,
+        preset: &str,
+        src_ext: &str,
+        depth: Option<crate::transcode::SampleDepth>,
+    ) -> MediaResult<crate::presets::Encoding> {
+        crate::presets::preset_for(preset, src_ext, depth)?.resolve_with(|_| true)
     }
 
     /// Silence of the probed duration

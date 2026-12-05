@@ -3,6 +3,7 @@
 //! has wins (A8: Homebrew's ffmpeg has no `libvorbis`, so OGG falls back to the native `vorbis`).
 
 use crate::error::{MediaError, MediaResult};
+use crate::transcode::SampleDepth;
 use std::collections::HashSet;
 use std::sync::OnceLock;
 
@@ -11,6 +12,8 @@ use std::sync::OnceLock;
 pub struct EncoderOption {
     pub encoder: &'static str,
     pub args: &'static [&'static str],
+    /// The only sample rates the encoder takes; empty: any
+    pub rates: &'static [u32],
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -23,8 +26,20 @@ pub struct Preset {
 }
 
 const fn opt(encoder: &'static str, args: &'static [&'static str]) -> EncoderOption {
-    EncoderOption { encoder, args }
+    EncoderOption {
+        encoder,
+        args,
+        rates: &[],
+    }
 }
+
+const fn opt_rates(encoder: &'static str, args: &'static [&'static str], rates: &'static [u32]) -> EncoderOption {
+    EncoderOption { encoder, args, rates }
+}
+
+/// MPEG-1/2/2.5 layer III: nothing above 48 kHz
+const MP3_RATES: &[u32] = &[8_000, 11_025, 12_000, 16_000, 22_050, 24_000, 32_000, 44_100, 48_000];
+const OPUS_RATES: &[u32] = &[8_000, 12_000, 16_000, 24_000, 48_000];
 
 const MP3_TAGS: &str = "3";
 
@@ -39,22 +54,38 @@ pub const PRESETS: &[Preset] = &[
     Preset {
         id: "mp3_320",
         format: "mp3",
-        options: &[opt("libmp3lame", &["-b:a", "320k", "-id3v2_version", MP3_TAGS])],
+        options: &[opt_rates(
+            "libmp3lame",
+            &["-b:a", "320k", "-id3v2_version", MP3_TAGS],
+            MP3_RATES,
+        )],
     },
     Preset {
         id: "mp3_256",
         format: "mp3",
-        options: &[opt("libmp3lame", &["-b:a", "256k", "-id3v2_version", MP3_TAGS])],
+        options: &[opt_rates(
+            "libmp3lame",
+            &["-b:a", "256k", "-id3v2_version", MP3_TAGS],
+            MP3_RATES,
+        )],
     },
     Preset {
         id: "mp3_192",
         format: "mp3",
-        options: &[opt("libmp3lame", &["-b:a", "192k", "-id3v2_version", MP3_TAGS])],
+        options: &[opt_rates(
+            "libmp3lame",
+            &["-b:a", "192k", "-id3v2_version", MP3_TAGS],
+            MP3_RATES,
+        )],
     },
     Preset {
         id: "mp3_v0",
         format: "mp3",
-        options: &[opt("libmp3lame", &["-q:a", "0", "-id3v2_version", MP3_TAGS])],
+        options: &[opt_rates(
+            "libmp3lame",
+            &["-q:a", "0", "-id3v2_version", MP3_TAGS],
+            MP3_RATES,
+        )],
     },
     Preset {
         id: "flac",
@@ -66,6 +97,11 @@ pub const PRESETS: &[Preset] = &[
         id: "wav_24",
         format: "wav",
         options: &[opt("pcm_s24le", &[])],
+    },
+    Preset {
+        id: "wav_f32",
+        format: "wav",
+        options: &[opt("pcm_f32le", &[])],
     },
     Preset {
         id: "aiff",
@@ -100,9 +136,9 @@ pub const PRESETS: &[Preset] = &[
         id: "opus",
         format: "opus",
         options: &[
-            opt("libopus", &["-b:a", "192k"]),
+            opt_rates("libopus", &["-b:a", "192k"], OPUS_RATES),
             // Native encoder: experimental, 48 kHz only
-            opt("opus", &["-strict", "-2", "-ar", "48000", "-b:a", "192k"]),
+            opt_rates("opus", &["-strict", "-2", "-ar", "48000", "-b:a", "192k"], OPUS_RATES),
         ],
     },
 ];
@@ -112,15 +148,27 @@ pub fn preset(id: &str) -> Option<&'static Preset> {
 }
 
 /// The preset that keeps a file in its own format ("same as source"). Formats the app cannot
-/// encode back (aac, wma, spx) become WAV: lossless, so no second generation loss.
-pub fn same_as_source(src_ext: &str) -> &'static Preset {
-    let id = match crate::formats::by_extension(src_ext).map(|f| f.id) {
+/// encode back (aac, wma, spx) become WAV: lossless, so no second generation loss. A lossless
+/// source keeps its resolution (C1): 24-bit stays 24-bit, a float WAV stays float (a float AIFF
+/// becomes 24-bit, without dither). FLAC keeps its depth on its own.
+pub fn same_as_source(src_ext: &str, depth: Option<SampleDepth>) -> &'static Preset {
+    let format = crate::formats::by_extension(src_ext);
+    let depth = if format.is_some_and(|f| f.lossless) {
+        depth
+    } else {
+        None
+    };
+    let deep = matches!(depth, Some(SampleDepth::Float)) || matches!(depth, Some(SampleDepth::Int(b)) if b > 16);
+    let id = match format.map(|f| f.id) {
         Some("mp3") => "mp3_320",
         Some("flac") => "flac",
+        Some("aiff") if deep => "aiff_24",
         Some("aiff") => "aiff",
         Some("m4a") => "m4a_256",
         Some("ogg") => "ogg",
         Some("opus") => "opus",
+        _ if depth == Some(SampleDepth::Float) => "wav_f32",
+        _ if deep => "wav_24",
         _ => "wav",
     };
     // Every id above is in the table (tested); WAV is the safe fallback
@@ -136,6 +184,32 @@ pub struct Encoding {
     pub encoder: &'static str,
     /// Output arguments: `-vn -c:a <encoder> <options…>`
     pub args: Vec<&'static str>,
+    /// The only sample rates the encoder takes; empty: any
+    pub rates: &'static [u32],
+}
+
+impl Encoding {
+    /// `-ar`/`-ac` for the sample rate and channels the user picked, made to fit the encoder
+    /// (C4/C5): a rate or channel count the preset fixes is left alone, and a rate the encoder
+    /// can't take becomes the next one up it can (Opus 44.1 kHz -> 48 kHz, MP3 96 kHz -> 48 kHz).
+    pub fn rate_and_channel_args(&self, sample_rate: Option<u32>, channels: Option<u8>) -> Vec<String> {
+        let mut out = Vec::new();
+        if let Some(sr) = sample_rate.filter(|_| !self.args.contains(&"-ar")) {
+            out.extend(["-ar".to_string(), fit_rate(sr, self.rates).to_string()]);
+        }
+        if let Some(ch) = channels.filter(|_| !self.args.contains(&"-ac")) {
+            out.extend(["-ac".to_string(), ch.to_string()]);
+        }
+        out
+    }
+}
+
+fn fit_rate(sr: u32, rates: &[u32]) -> u32 {
+    if rates.is_empty() || rates.contains(&sr) {
+        return sr;
+    }
+    let max = rates.iter().copied().max().unwrap_or(sr);
+    rates.iter().copied().filter(|&r| r >= sr).min().unwrap_or(max)
 }
 
 impl Preset {
@@ -156,6 +230,7 @@ impl Preset {
             ext: self.format,
             encoder: chosen.encoder,
             args,
+            rates: chosen.rates,
         })
     }
 
@@ -170,18 +245,18 @@ impl Preset {
     }
 }
 
-/// The preset an id names, `"same"` meaning the source's own format
-pub fn preset_for(id: &str, src_ext: &str) -> MediaResult<&'static Preset> {
+/// The preset an id names, `"same"` meaning the source's own format at its `depth`
+pub fn preset_for(id: &str, src_ext: &str, depth: Option<SampleDepth>) -> MediaResult<&'static Preset> {
     if id == "same" {
-        Ok(same_as_source(src_ext))
+        Ok(same_as_source(src_ext, depth))
     } else {
         preset(id).ok_or_else(|| MediaError::UnknownPreset(id.to_string()))
     }
 }
 
 /// Resolve a preset id against the installed ffmpeg, `"same"` meaning the source's own format
-pub fn resolve(id: &str, src_ext: &str) -> MediaResult<Encoding> {
-    preset_for(id, src_ext)?.resolve()
+pub fn resolve(id: &str, src_ext: &str, depth: Option<SampleDepth>) -> MediaResult<Encoding> {
+    preset_for(id, src_ext, depth)?.resolve()
 }
 
 /// Encoder names of an ffmpeg build (`ffmpeg -encoders`), listed once per process
@@ -247,12 +322,50 @@ mod tests {
 
     #[test]
     fn same_as_source_keeps_the_format_or_goes_lossless() {
-        assert_eq!(same_as_source("MP3").id, "mp3_320");
-        assert_eq!(same_as_source("aif").id, "aiff");
-        assert_eq!(same_as_source("mp4").id, "m4a_256");
-        assert_eq!(same_as_source("oga").id, "ogg");
-        assert_eq!(same_as_source("wma").id, "wav");
-        assert_eq!(same_as_source("xyz").id, "wav");
+        assert_eq!(same_as_source("MP3", None).id, "mp3_320");
+        assert_eq!(same_as_source("aif", None).id, "aiff");
+        assert_eq!(same_as_source("mp4", None).id, "m4a_256");
+        assert_eq!(same_as_source("oga", None).id, "ogg");
+        assert_eq!(same_as_source("wma", None).id, "wav");
+        assert_eq!(same_as_source("xyz", None).id, "wav");
+    }
+
+    #[test]
+    fn c1_same_as_source_keeps_the_resolution_of_lossless_files() {
+        use SampleDepth::{Float, Int};
+        assert_eq!(same_as_source("wav", Some(Int(16))).id, "wav");
+        assert_eq!(same_as_source("wav", Some(Int(24))).id, "wav_24");
+        assert_eq!(same_as_source("wav", Some(Int(32))).id, "wav_24");
+        assert_eq!(same_as_source("wav", Some(Float)).id, "wav_f32");
+        assert_eq!(same_as_source("aif", Some(Int(24))).id, "aiff_24");
+        assert_eq!(same_as_source("flac", Some(Int(24))).id, "flac");
+        // A lossy decode is float but has no resolution to keep: 16-bit WAV
+        assert_eq!(same_as_source("wma", Some(Float)).id, "wav");
+    }
+
+    #[test]
+    fn c4_c5_rate_and_channels_fit_the_encoder() {
+        let res = |id: &str, has: &dyn Fn(&str) -> bool| preset(id).unwrap().resolve_with(has).unwrap();
+        let libopus = res("opus", &|_| true);
+        assert_eq!(
+            libopus.rate_and_channel_args(Some(44_100), Some(1)),
+            ["-ar", "48000", "-ac", "1"]
+        );
+        assert_eq!(libopus.rate_and_channel_args(Some(16_000), None), ["-ar", "16000"]);
+        // The native encoders fix the rate (Opus) or the channels (Vorbis): the user's choice goes
+        let native_opus = res("opus", &|e| e != "libopus");
+        assert_eq!(native_opus.rate_and_channel_args(Some(44_100), Some(2)), ["-ac", "2"]);
+        let native_vorbis = res("ogg", &|e| e != "libvorbis");
+        assert_eq!(
+            native_vorbis.rate_and_channel_args(Some(44_100), Some(1)),
+            ["-ar", "44100"]
+        );
+        let mp3 = res("mp3_320", &|_| true);
+        assert_eq!(mp3.rate_and_channel_args(Some(96_000), None), ["-ar", "48000"]);
+        assert_eq!(mp3.rate_and_channel_args(Some(44_100), None), ["-ar", "44100"]);
+        let wav = res("wav_24", &|_| true);
+        assert_eq!(wav.rate_and_channel_args(Some(96_000), None), ["-ar", "96000"]);
+        assert!(wav.rate_and_channel_args(None, None).is_empty());
     }
 
     #[test]

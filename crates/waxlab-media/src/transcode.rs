@@ -75,12 +75,20 @@ impl FfmpegJob {
     }
 }
 
+/// How the decoded samples of a file are stored: integer bits or floating point
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SampleDepth {
+    Int(u8),
+    Float,
+}
+
 /// What `probe` reports about an audio file
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Probe {
     pub duration_ms: Option<u64>,
     pub sample_rate: Option<u32>,
     pub channels: Option<u16>,
+    pub depth: Option<SampleDepth>,
 }
 
 /// Raw PCM layout requested from `decode_pcm` (signed 16-bit little-endian, interleaved)
@@ -110,9 +118,27 @@ pub trait Transcoder: Send + Sync {
 
     fn probe(&self, path: &Path) -> MediaResult<Probe>;
 
-    /// A preset id (`"same"`: the source's format) made concrete for this transcoder's encoders
-    fn resolve(&self, preset: &str, src_ext: &str) -> MediaResult<crate::presets::Encoding> {
-        crate::presets::resolve(preset, src_ext)
+    /// A preset id (`"same"`: the source's format, at its `depth`) made concrete for this
+    /// transcoder's encoders
+    fn resolve(
+        &self,
+        preset: &str,
+        src_ext: &str,
+        depth: Option<SampleDepth>,
+    ) -> MediaResult<crate::presets::Encoding> {
+        crate::presets::resolve(preset, src_ext, depth)
+    }
+
+    /// `resolve` for one source file: `"same"` probes it, so a 24-bit or float file keeps its
+    /// resolution (C1)
+    fn resolve_for(&self, preset: &str, path: &Path) -> MediaResult<crate::presets::Encoding> {
+        let src_ext = path.extension().and_then(|e| e.to_str()).unwrap_or_default();
+        let depth = if preset == "same" {
+            self.probe(path).ok().and_then(|p| p.depth)
+        } else {
+            None
+        };
+        self.resolve(preset, src_ext, depth)
     }
 
     /// Decoded PCM of `path` from `from_ms` on. Dropping the stream stops the decoder.
@@ -402,11 +428,13 @@ fn parse_probe(text: &str) -> Probe {
         Some((secs * 1000.0).round() as u64)
     });
     let audio = text.lines().find(|l| l.contains("Stream #") && l.contains("Audio:"));
-    let (mut sample_rate, mut channels) = (None, None);
+    let (mut sample_rate, mut channels, mut depth) = (None, None, None);
     if let Some(line) = audio {
         for field in line.split(',').map(str::trim) {
             if let Some(hz) = field.strip_suffix(" Hz") {
                 sample_rate = hz.trim().parse().ok();
+            } else if channels.is_some() && depth.is_none() {
+                depth = parse_depth(field);
             } else if sample_rate.is_some() && channels.is_none() {
                 channels = match field.split('(').next().unwrap_or("").trim() {
                     "mono" => Some(1),
@@ -425,6 +453,27 @@ fn parse_probe(text: &str) -> Probe {
         duration_ms,
         sample_rate,
         channels,
+        depth,
+    }
+}
+
+/// The sample format after the channel layout: `s16`, `s32 (24 bit)`, `fltp`, `dbl`…
+fn parse_depth(field: &str) -> Option<SampleDepth> {
+    let bits = field
+        .split('(')
+        .nth(1)
+        .and_then(|r| r.strip_suffix(" bit)"))
+        .and_then(|n| n.trim().parse().ok());
+    if let Some(b) = bits {
+        return Some(SampleDepth::Int(b));
+    }
+    match field.trim().trim_end_matches('p') {
+        "u8" => Some(SampleDepth::Int(8)),
+        "s16" => Some(SampleDepth::Int(16)),
+        "s32" => Some(SampleDepth::Int(32)),
+        "s64" => Some(SampleDepth::Int(64)),
+        "flt" | "dbl" => Some(SampleDepth::Float),
+        _ => None,
     }
 }
 
@@ -439,12 +488,19 @@ mod tests {
         assert_eq!(p.duration_ms, Some(62_500));
         assert_eq!(p.sample_rate, Some(44_100));
         assert_eq!(p.channels, Some(1));
+        assert_eq!(p.depth, Some(SampleDepth::Int(16)));
+        let p = parse_probe(
+            "  Stream #0:0: Audio: pcm_s24le ([1][0][0][0] / 0x0001), 44100 Hz, stereo, s32 (24 bit), 2116 kb/s\n",
+        );
+        assert_eq!(p.depth, Some(SampleDepth::Int(24)));
         let text = "  Duration: N/A, bitrate: N/A\n  Stream #0:0(und): Audio: opus, 48000 Hz, 5.1(side), fltp\n";
         let p = parse_probe(text);
         assert_eq!(p.duration_ms, None);
         assert_eq!((p.sample_rate, p.channels), (Some(48_000), Some(6)));
+        assert_eq!(p.depth, Some(SampleDepth::Float));
         let p = parse_probe("  Stream #0:1: Audio: flac, 96000 Hz, 3 channels, s32\n");
         assert_eq!(p.channels, Some(3));
+        assert_eq!(p.depth, Some(SampleDepth::Int(32)));
     }
 
     #[test]

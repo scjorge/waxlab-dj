@@ -254,3 +254,90 @@ fn copy_tags_and_art_carries_numbers_dates_ratings_custom_tags_and_pictures() {
         .get_field(Field::Genre)
         .is_none_or(|g| g.iter().all(|v| !v.is_empty())));
 }
+
+/// A 1 s 440 Hz tone written with extra ffmpeg output options (codec, sample format)
+fn tone(dir: &std::path::Path, name: &str, out_args: &[&str]) -> std::path::PathBuf {
+    let p = dir.join(name);
+    let ok = std::process::Command::new(waxlab_media::ffmpeg().expect("ffmpeg"))
+        .args([
+            "-v",
+            "error",
+            "-y",
+            "-f",
+            "lavfi",
+            "-i",
+            "sine=frequency=440:duration=1",
+        ])
+        .args(out_args)
+        .arg(&p)
+        .status()
+        .unwrap()
+        .success();
+    assert!(ok);
+    p
+}
+
+#[test]
+fn c4_c5_sample_rate_and_channel_options_fit_the_encoder() {
+    // C4/C5: Opus only encodes 8/12/16/24/48 kHz and MP3 at most 48 kHz, the native Vorbis encoder
+    // only stereo: the options the Converter offers must not make ffmpeg fail
+    if waxlab_media::ffmpeg_for_test("c4_c5_sample_rate_and_channel_options_fit_the_encoder").is_none() {
+        return;
+    }
+    let d = waxlab_test_support::TestDir::new("wl_conv_c4");
+    let wav = tone(d.path(), "a.wav", &[]);
+    for (preset, rate, channels) in [
+        ("opus", Some(44_100), None),
+        ("opus", Some(96_000), Some(1)),
+        ("mp3_320", Some(96_000), None),
+        ("ogg", Some(44_100), Some(1)),
+    ] {
+        let mut c = cfg(preset, true, "keep");
+        c.sample_rate = rate;
+        c.channels = channels;
+        let (out, _) = convert_audio_with_config(&wav, &c, None, None)
+            .unwrap_or_else(|e| panic!("{preset} {rate:?} {channels:?}: {e}"));
+        assert!(std::fs::metadata(&out).unwrap().len() > 0);
+    }
+}
+
+#[test]
+fn c6_skip_same_format_knows_every_spelling_of_the_format() {
+    // C6: "song.aif" converted to AIFF with "skip same format" was re-encoded
+    if waxlab_media::ffmpeg_for_test("c6_skip_same_format_knows_every_spelling_of_the_format").is_none() {
+        return;
+    }
+    let d = waxlab_test_support::TestDir::new("wl_conv_c6");
+    let aif = tone(d.path(), "song.aif", &[]);
+    let mut c = cfg("aiff", false, "keep");
+    c.skip_same_format = true;
+    let (out, skipped) = convert_audio_with_config(&aif, &c, None, None).unwrap();
+    assert!(skipped);
+    assert_eq!(out, aif);
+    assert!(!d.path().join("song.aiff").exists());
+}
+
+#[test]
+fn c1_same_format_keeps_24_bit_and_float_sources() {
+    // C1: "same as source" wrote every WAV/AIFF as 16-bit, dropping the resolution of a 24-bit or
+    // 32-bit float master
+    if waxlab_media::ffmpeg_for_test("c1_same_format_keeps_24_bit_and_float_sources").is_none() {
+        return;
+    }
+    let d = waxlab_test_support::TestDir::new("wl_conv_c1");
+    for (name, codec, depth) in [
+        ("s24.wav", "pcm_s24le", 24),
+        ("f32.wav", "pcm_f32le", 32),
+        ("s24.aiff", "pcm_s24be", 24),
+        ("s16.wav", "pcm_s16le", 16),
+        ("s24.flac", "flac", 24),
+    ] {
+        let fmt: &[&str] = if codec == "flac" { &["-sample_fmt", "s32"] } else { &[] };
+        let src = tone(d.path(), name, &[&["-c:a", codec], fmt].concat());
+        let mut c = cfg("same", false, "keep");
+        c.channels = Some(1);
+        let (out, _) = convert_audio_with_config(&src, &c, None, None).unwrap_or_else(|e| panic!("{name}: {e}"));
+        assert_ne!(out, src);
+        assert_eq!(waxlab_tag::read_audio_properties(&out).bit_depth, Some(depth), "{name}");
+    }
+}

@@ -130,6 +130,12 @@ fn dest_dir(path: &Path, config: &ConverterConfig, base_dir: Option<&Path>) -> R
     })
 }
 
+/// Two extensions of one format ("aif" and "aiff", "oga" and "ogg") count as the same (C6)
+fn same_format(a: &str, b: &str) -> bool {
+    use waxlab_media::formats::by_extension;
+    a.eq_ignore_ascii_case(b) || matches!((by_extension(a), by_extension(b)), (Some(x), Some(y)) if x.id == y.id)
+}
+
 /// Convert one file. Returns `(output, skipped)`. `stop` kills ffmpeg mid-file.
 pub fn convert_file(
     ctx: &AppContext,
@@ -139,8 +145,9 @@ pub fn convert_file(
     stop: Option<&StopToken>,
 ) -> Result<(PathBuf, bool), Error> {
     let src_ext = path.extension().and_then(|e| e.to_str()).unwrap_or_default();
-    let waxlab_media::presets::Encoding { ext, args, .. } = ctx.media.resolve(&config.format, src_ext)?;
-    if config.skip_same_format && src_ext.eq_ignore_ascii_case(ext) {
+    let encoding = ctx.media.resolve_for(&config.format, path)?;
+    let ext = encoding.ext;
+    if config.skip_same_format && same_format(src_ext, ext) {
         return Ok((path.to_path_buf(), true));
     }
     let stem = path
@@ -180,13 +187,9 @@ pub fn convert_file(
     if config.copy_tags {
         job = job.args(["-map_metadata", "0"]);
     }
-    job = job.args(args.iter());
-    if let Some(sr) = config.sample_rate {
-        job = job.arg("-ar").arg(sr.to_string());
-    }
-    if let Some(ch) = config.channels {
-        job = job.arg("-ac").arg(ch.to_string());
-    }
+    job = job
+        .encoding(&encoding)
+        .args(encoding.rate_and_channel_args(config.sample_rate, config.channels));
     let cancel = || stop.is_some_and(|s| s.is_stopped());
     let ctl = waxlab_media::Control {
         cancel: Some(&cancel),

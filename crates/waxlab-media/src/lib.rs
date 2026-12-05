@@ -21,5 +21,5 @@ pub use fake::FakeTranscoder;
 pub use process::{command, ffmpeg, ffmpeg_for_test, find_bin, output_with_timeout, HELPER_TIMEOUT};
 pub use transcode::{
     capture, run_ffmpeg, stream, Control, FfmpegJob, FfmpegStream, FfmpegTranscoder, PcmSpec, PcmStream, Probe,
-    Transcoder,
+    SampleDepth, Transcoder,
 };
