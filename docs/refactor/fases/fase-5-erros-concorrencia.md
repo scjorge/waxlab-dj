@@ -184,3 +184,7 @@ testes e 51 `.lock().unwrap()`.
     - continua no idioma original só o texto livre que um serviço externo devolve (por
       exemplo, o motivo de recusa de um login de plataforma), dentro da frase traduzida da
       tela quando ela existe.
+- 2026-12-05 — Rodada nos 3 SOs: o clippy do Linux achou dois `unwrap` no webview GTK
+  (`crates/waxlab-dj/src/main.rs`), que só compila em Linux e por isso escapou do clippy do
+  macOS na 5.3. Viraram `?`. A rodada repetida no Linux passou; macOS e Windows já tinham
+  passado com o mesmo código.

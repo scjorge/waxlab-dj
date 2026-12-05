@@ -256,8 +256,10 @@ pub fn start_webview() -> Result<(), Error> {
     let webview = {
         use tao::platform::unix::WindowExtUnix;
         use wry::WebViewBuilderExtUnix;
-        let vbox = window.default_vbox().unwrap();
-        webview.build_gtk(vbox).unwrap()
+        let vbox = window
+            .default_vbox()
+            .ok_or_else(|| anyhow::anyhow!("the window has no GTK container"))?;
+        webview.build_gtk(vbox)?
     };
 
     #[cfg(target_os = "macos")]
