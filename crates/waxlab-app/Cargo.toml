@@ -20,6 +20,9 @@ waxlab-media = { path = "../waxlab-media" }
 waxlab-tag = { path = "../waxlab-tag" }
 waxlab-playlist = { path = "../waxlab-playlist" }
 waxlab-loudness = { path = "../waxlab-loudness" }
+waxlab-renamer = { path = "../waxlab-renamer" }
+waxlab-tagger = { path = "../waxlab-tagger" }
+waxlab-autotag = { path = "../waxlab-autotag" }
 waxlab-transfer = { path = "../waxlab-transfer" }
 
 [dev-dependencies]

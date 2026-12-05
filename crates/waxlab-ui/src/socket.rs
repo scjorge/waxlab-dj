@@ -13,9 +13,8 @@ use waxlab_loudness::LoudnessConfig;
 use waxlab_platforms::spotify::Spotify;
 use waxlab_player::{AudioPlayer, AudioSources};
 use waxlab_playlist::{get_files_from_playlist_file, UIPlaylist, PLAYLIST_EXTENSIONS};
-use waxlab_renamer::ac::Autocomplete;
 use waxlab_renamer::docs::FullDocs;
-use waxlab_renamer::{Renamer, RenamerConfig, TemplateParser};
+use waxlab_renamer::RenamerConfig;
 use waxlab_shared::{Settings, COMMIT};
 use waxlab_stream::spotify::PlayerCommand;
 use waxlab_stream::{CollectionKind, LinkKind, Platform, StreamTrack};
@@ -27,7 +26,7 @@ use crate::quicktag::{QuickTag, QuickTagFile};
 use crate::tageditor::TagEditor;
 use crate::StartContext;
 use waxlab_app::scan::{is_m3u_file, m3u_audio_files as resolve_m3u_audio_files};
-use waxlab_app::{converter, explorer, loudness};
+use waxlab_app::{converter, explorer, loudness, renamer};
 
 fn deserialize_double_option<'de, T, D>(deserializer: D) -> Result<Option<Option<T>>, D::Error>
 where
@@ -38,7 +37,6 @@ where
 }
 
 static MANUAL_TAG_GEN: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
-static RENAMER_STOP: waxlab_tag::StopSignal = waxlab_tag::StopSignal::new();
 static ANALYZER_CANCEL_TX: std::sync::OnceLock<tokio::sync::watch::Sender<u64>> = std::sync::OnceLock::new();
 static REPAIR_STOP: waxlab_tag::StopSignal = waxlab_tag::StopSignal::new();
 static REPAIR_RUN: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
@@ -4916,152 +4914,30 @@ async fn handle_message(text: &str, websocket: &mut WebSocket, context: &mut Soc
         }
         // Syntax highlight for renamer
         Action::RenamerSyntaxHighlight { template } => {
-            let renamer = Renamer::new(TemplateParser::parse(&template));
-            let html = renamer.generate_html(&template);
             send_socket(
                 websocket,
-                json!({
-                    "action": "renamerSyntaxHighlight",
-                    "html": html
-                }),
+                json!({ "action": "renamerSyntaxHighlight", "html": renamer::highlight(&template) }),
             )
             .await
             .ok();
         }
         // Autocomplete data
         Action::RenamerAutocomplete { template } => {
-            let ac = Autocomplete::parse(&template);
-            let suggestions = ac.suggest_html();
-            send_socket(
-                websocket,
-                json!({
-                    "action": "renamerAutocomplete",
-                    "suggestions": suggestions,
-                    "offset": ac.suggestion_offset()
-                }),
-            )
-            .await
-            .ok();
+            let mut msg = renamer::autocomplete(&template);
+            msg["action"] = json!("renamerAutocomplete");
+            send_socket(websocket, msg).await.ok();
         }
         // Generate new names but don't rename
         Action::RenamerPreview { config, files } => {
-            let mut renamer = Renamer::new(TemplateParser::parse(&config.template));
-            let resolved_m3u = if files.is_none() && is_m3u_file(&config.path) {
-                Some(resolve_m3u_audio_files(&config.path))
-            } else {
-                None
-            };
-            let files = match files.or(resolved_m3u) {
-                Some(list) => {
-                    let iter = list
-                        .into_iter()
-                        .take(3)
-                        .map(|p| AudioFileInfo::load_file(&p, None, None));
-                    renamer.generate(iter, &config).unwrap_or(vec![])
-                }
-                None => {
-                    let iter = AudioFileInfo::load_files_iter(&config.path, config.subfolders, None, None);
-                    renamer.generate(iter.take(3), &config).unwrap_or(vec![])
-                }
-            };
-            send_socket(
-                websocket,
-                json!({
-                    "action": "renamerPreview",
-                    "files": files,
-                }),
-            )
-            .await
-            .ok();
+            let files = tokio::task::spawn_blocking(move || renamer::preview(&config, files)).await?;
+            send_socket(websocket, json!({ "action": "renamerPreview", "files": files }))
+                .await
+                .ok();
         }
-        // Start renamer
         Action::RenamerStart { config, files } => {
-            // Reading tags + moving thousands of files takes long: run in the background so the
-            // socket stays responsive, report progress and allow Stop between files.
-            let stop = RENAMER_STOP.begin();
-            let tx = context.bg_tx.clone();
-            tokio::task::spawn_blocking(move || {
-                let mut renamer = Renamer::new(TemplateParser::parse(&config.template));
-                let mut last_emit = std::time::Instant::now();
-                let mut loaded = 0usize;
-                let mut on_loaded = |r: Result<AudioFileInfo, anyhow::Error>| {
-                    loaded += 1;
-                    if last_emit.elapsed() >= std::time::Duration::from_millis(200) {
-                        last_emit = std::time::Instant::now();
-                        let _ = tx.send(json!({ "action": "renamerLoading", "loaded": loaded }));
-                    }
-                    r
-                };
-                let stop_scan = stop.clone();
-                let generated =
-                    match files.or_else(|| is_m3u_file(&config.path).then(|| resolve_m3u_audio_files(&config.path))) {
-                        Some(list) => {
-                            let iter = list
-                                .into_iter()
-                                .take_while(|_| !stop_scan.is_stopped())
-                                .map(|p| AudioFileInfo::load_file(&p, None, None))
-                                .map(&mut on_loaded);
-                            renamer.generate(iter, &config)
-                        }
-                        None => {
-                            let iter = AudioFileInfo::load_files_iter(&config.path, config.subfolders, None, None)
-                                .take_while(|_| !stop_scan.is_stopped())
-                                .map(&mut on_loaded);
-                            renamer.generate(iter, &config)
-                        }
-                    };
-                let pairs = match generated {
-                    Ok(p) => p,
-                    Err(e) => {
-                        let _ = tx.send(json!({ "action": "renamerDone", "error": e.to_string(), "results": [] }));
-                        return;
-                    }
-                };
-                if stop.is_stopped() {
-                    let _ = tx.send(json!({ "action": "renamerDone", "stopped": true, "results": [] }));
-                    return;
-                }
-                let total = pairs.len();
-                let _ = tx.send(json!({ "action": "renamerStart", "files": total }));
-
-                let mut processed = 0usize;
-                let mut last_emit = std::time::Instant::now();
-                let results = renamer.rename_with(
-                    &pairs,
-                    &config,
-                    || stop.is_stopped(),
-                    |o| {
-                        processed += 1;
-                        if o.state == waxlab_renamer::RenameState::Failed
-                            || last_emit.elapsed() >= std::time::Duration::from_millis(150)
-                        {
-                            last_emit = std::time::Instant::now();
-                            let _ = tx.send(
-                                json!({ "action": "renamerProgress", "done": processed, "total": total, "outcome": o }),
-                            );
-                        }
-                    },
-                );
-
-                // Library DB follows only files that were really renamed/copied (not skipped ones)
-                let copied = config.copy;
-                let _ = crate::similarity::db::with_db(|db| {
-                    for o in results.iter().filter(|o| o.state == waxlab_renamer::RenameState::Done) {
-                        db.on_file_moved_or_converted(&o.from, &o.to, copied);
-                    }
-                    Ok(())
-                });
-
-                let _ = tx.send(json!({
-                    "action": "renamerDone",
-                    "stopped": stop.is_stopped(),
-                    "results": results,
-                }));
-            });
+            renamer::start(&context.app, config, files);
         }
-        Action::RenamerStop => {
-            RENAMER_STOP.stop();
-        }
+        Action::RenamerStop => renamer::stop(&context.app),
         // File browser list dir
         Action::FolderBrowser { path, child, base } => {
             // Windows root dir override

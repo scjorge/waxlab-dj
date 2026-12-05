@@ -39,7 +39,7 @@ Ordem sugerida (do mais crítico para arquivos ao menos):
       `RevealFile`, `OpenFolder/OpenFile` → `app::explorer`.
 - [x] **3.5 Converter** — `ConverterStart/Stop`, `ConvertAudio` → `app::converter`.
 - [x] **3.6 Loudness** — `LoudnessStart/Stop` → `app::loudness`.
-- [ ] **3.7 Renamer** — `RenamerPreview/Start/Stop`, `RenamerSyntaxHighlight/Autocomplete` →
+- [x] **3.7 Renamer** — `RenamerPreview/Start/Stop`, `RenamerSyntaxHighlight/Autocomplete` →
       `app::renamer`.
 - [ ] **3.8 Tags** — `QuickTag*`, `TagEditor*`, `ManualTag/ManualTagApply`, `TrackCuesLoad/Save` →
       `app::tags`.
@@ -175,3 +175,21 @@ Ordem sugerida (do mais crítico para arquivos ao menos):
     pulos do `scripts/test-all.sh`, que só vale em x86 emulado no Apple Silicon. O teste cria um
     processo filho e derruba o Rosetta+Wine (mesma causa dos dois pulos da Fase 0). No CI
     Windows real ele roda.
+- 2026-12-04 — **3.7 concluída.** `waxlab_app::renamer::{highlight, autocomplete, preview, start,
+  stop, run}`:
+  - Removido o `RENAMER_STOP`. O job roda sobre o `JobRunner` (`Restart`) e avisa a biblioteca
+    pelo `LibraryRepo`.
+  - Mudanças deliberadas:
+    - um novo Start agora **espera** o anterior drenar (antes, os dois podiam renomear ao mesmo
+      tempo);
+    - o preview saiu do loop do socket (`spawn_blocking`).
+  - Testes:
+    - `tests/renamer.rs`: renomeia pelas tags e avisa a biblioteca, Parar antes de começar,
+      template sem tags falha em vez de renomear (R-007), preview com no máximo 3 e sem tocar
+      em nada, ajuda de sintaxe;
+    - protocolo: `waxlab-ui/tests/protocol_renamer.rs`.
+  - **Ordem das próximas tarefas:** Quick Tag, Tag Editor, Analyzer, Stems e Biblioteca usam o
+    banco da biblioteca (`similarity/`) e os motores (`analyzer`, `stems`), que estão dentro do
+    `waxlab-ui`. O `waxlab-app` não pode depender do `waxlab-ui` (seria um ciclo). Por isso o
+    próximo passo move esses módulos para o `waxlab-app`, como a arquitetura-alvo já prevê; só
+    depois vêm os casos de uso de cada feature.
