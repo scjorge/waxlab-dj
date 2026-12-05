@@ -1,3 +1,4 @@
+/* Global (not scoped): the Discovery panels in components/discovery/ use these classes too */
 .discovery-page {
     overflow: hidden;
     min-height: 0;
@@ -11,8 +12,8 @@
     box-sizing: border-box;
     border-right: 1px solid rgba(255, 255, 255, 0.08);
 }
-.discovery-sidebar :deep(.q-scrollarea__content),
-.discovery-main :deep(.q-scrollarea__content) {
+.discovery-sidebar .q-scrollarea__content,
+.discovery-main .q-scrollarea__content {
     width: 100% !important;
     min-width: 0 !important;
     max-width: 100% !important;
@@ -27,12 +28,12 @@
     -webkit-user-select: none;
     user-select: none;
 }
-.discovery-sidebar :deep(*) {
+.discovery-sidebar * {
     -webkit-user-select: none;
     user-select: none;
 }
-.discovery-sidebar :deep(input),
-.discovery-sidebar :deep(textarea) {
+.discovery-sidebar input,
+.discovery-sidebar textarea {
     -webkit-user-select: text;
     user-select: text;
 }
@@ -42,11 +43,11 @@
     padding: 8px 18px 16px 10px;
     box-sizing: border-box;
 }
-.disc-sidebar-inner :deep(.q-toggle__label) {
+.disc-sidebar-inner .q-toggle__label {
     white-space: normal;
     line-height: 1.25;
 }
-.disc-mode-toggle :deep(.q-btn) {
+.disc-mode-toggle .q-btn {
     font-size: var(--fs-xs);
     padding: 4px 4px;
     min-width: 0;

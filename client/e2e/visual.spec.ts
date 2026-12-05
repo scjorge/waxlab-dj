@@ -20,7 +20,8 @@ function dynamic(page: Page) {
 }
 
 async function shot(page: Page, name: string) {
-    // Let transitions and lazy panels settle
+    // Let transitions and lazy panels settle; the startup "Loading platforms" dialog must be gone
+    await expect(page.locator('.q-dialog')).toHaveCount(0);
     await page.waitForTimeout(600);
     await expect(page).toHaveScreenshot(name, { mask: dynamic(page), maxDiffPixelRatio: 0.01, animations: 'disabled' });
 }
@@ -47,6 +48,7 @@ for (const [name, route] of [
     ['loudness', '/loudness'],
     ['renamer', '/renamer'],
     ['analyzer', '/analyzer'],
+    ['discovery', '/discovery'],
 ] as const) {
     test(name, async ({ page }) => {
         await openApp(page, route);

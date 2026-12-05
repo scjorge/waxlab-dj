@@ -113,3 +113,36 @@ test('Help: the dialog shows the screen\'s own help page and pages through it', 
     }
     expect(errors).toEqual([]);
 });
+
+test('Discovery: each mode shows its panel and results area', async ({ page }) => {
+    const errors: string[] = [];
+    page.on('pageerror', (e) => errors.push(e.message));
+    await openApp(page, '/discovery');
+    const sidebar = page.locator('.discovery-sidebar');
+    const mode = (label: string) => sidebar.locator('.disc-mode-toggle').getByRole('button', { name: label });
+
+    await mode('Seed & Grow').click();
+    await expect(sidebar.getByText('Seed Tracks', { exact: true })).toBeVisible();
+    // Presets and Camelot filter live in the seeds panel and write the shared state
+    await sidebar.getByRole('button', { name: 'Similarity' }).click();
+    await expect(sidebar.locator('.monospace', { hasText: '70%' }).first()).toBeVisible();
+    await sidebar.locator('.camelot-pill', { hasText: '8A' }).click();
+    await expect(sidebar.locator('.camelot-pill-active', { hasText: '8A' })).toBeVisible();
+    await sidebar.locator('input').first().fill('tone');
+    await expect(sidebar.getByRole('button', { name: 'Discover Tracks' })).toBeVisible();
+
+    await mode('Set Journey').click();
+    await expect(sidebar.getByRole('button', { name: 'Build Journey' })).toBeDisabled();
+
+    await mode('2D Galaxy').click();
+    await expect(page.locator('canvas.galaxy-canvas')).toBeVisible();
+    await expect(sidebar.getByRole('button', { name: 'Refresh Galaxy' })).toBeVisible();
+
+    await mode('Clusters').click();
+    await expect(sidebar.getByRole('button', { name: 'Discover Clusters' })).toBeVisible();
+
+    // Back to seeds: the state chosen before is still there
+    await mode('Seed & Grow').click();
+    await expect(sidebar.locator('.camelot-pill-active', { hasText: '8A' })).toBeVisible();
+    expect(errors).toEqual([]);
+});
