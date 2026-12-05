@@ -60,9 +60,13 @@ describe('editModel', () => {
     it('transposeKeyStr walks the Camelot wheel by semitones', () => {
         expect(transposeKeyStr('8B', undefined, 0)).toBe('8B · C');
         expect(transposeKeyStr('8B', undefined, 2)).toBe('10B · D');
-        expect(transposeKeyStr('8A', undefined, -1)).toBe('1A · Abm');
+        expect(transposeKeyStr('8A', undefined, -1)).toBe('1A · G#m');
         expect(transposeKeyStr('8B', undefined, 12)).toBe('8B · C');
-        expect(transposeKeyStr(undefined, 'F#m', 3)).toBe('F#m');
+        expect(transposeKeyStr('08b', undefined, 2)).toBe('10B · D');
+        // Bug: a key known only in standard notation was shown without transposing
+        expect(transposeKeyStr(undefined, 'F#m', 3)).toBe('8A · Am');
+        expect(transposeKeyStr(undefined, 'C', -2)).toBe('6B · Bb');
+        expect(transposeKeyStr(undefined, 'weird', 3)).toBe('weird');
         expect(transposeKeyStr()).toBe('...');
     });
 

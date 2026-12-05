@@ -1,5 +1,7 @@
 // Edit (DAW) data model and pure helpers: tracks, clips and their effects, grid and export options.
 
+import { formatCamelotWithNote, parseCamelot, transposeCamelot } from '../scripts/camelot';
+
 export const RULER_H = 34;
 
 export const TRACK_H = 96;
@@ -173,31 +175,12 @@ export function fmtTime(sec: number, forceHours = false) {
     return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}.${String(ms).padStart(3, '0')}`;
 }
 
-const CAMELOT_MAJOR = ['8B', '3B', '10B', '5B', '12B', '7B', '2B', '9B', '4B', '11B', '6B', '1B'];
-
-const CAMELOT_MINOR = ['5A', '12A', '7A', '2A', '9A', '4A', '11A', '6A', '1A', '8A', '3A', '10A'];
-
-const CHROMATIC_MAJOR = ['C', 'C#', 'D', 'Eb', 'E', 'F', 'F#', 'G', 'Ab', 'A', 'Bb', 'B'];
-
-const CHROMATIC_MINOR = ['Cm', 'C#m', 'Dm', 'Ebm', 'Em', 'Fm', 'F#m', 'Gm', 'Abm', 'Am', 'Bbm', 'Bm'];
-
-/** "8B · C" style label for a Camelot key shifted by semitones; falls back to the raw key. */
+/** "8B · C" style label for a key (Camelot or standard notation) shifted by semitones; falls back to the raw key. */
 export function transposeKeyStr(camelot?: string, standard?: string, semitones = 0): string {
     if (!camelot && !standard) return '...';
-    const st = ((semitones % 12) + 12) % 12;
-    if (camelot) {
-        const majIdx = CAMELOT_MAJOR.indexOf(camelot);
-        if (majIdx !== -1) {
-            const ni = (majIdx + st) % 12;
-            return `${CAMELOT_MAJOR[ni]} · ${CHROMATIC_MAJOR[ni]}`;
-        }
-        const minIdx = CAMELOT_MINOR.indexOf(camelot);
-        if (minIdx !== -1) {
-            const ni = (minIdx + st) % 12;
-            return `${CAMELOT_MINOR[ni]} · ${CHROMATIC_MINOR[ni]}`;
-        }
-    }
-    return camelot || standard || '-';
+    const key = [camelot, standard].find((k) => parseCamelot(k)) ?? '';
+    if (!key) return camelot || standard || '-';
+    return formatCamelotWithNote(transposeCamelot(key, semitones)).label;
 }
 
 /** Gain (0.25–4) bringing the trimmed region's RMS to the target loudness (approximate LUFS). */

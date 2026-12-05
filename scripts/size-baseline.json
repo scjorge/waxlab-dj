@@ -1,12 +1,11 @@
 {
     "crates/waxlab-app/src/analyzer.rs": 861,
-    "crates/waxlab-app/src/edit.rs": 810,
     "crates/waxlab-app/src/similarity/playlists.rs": 1050,
     "crates/waxlab-app/src/tags.rs": 924,
     "crates/waxlab-platforms/src/bandcamp_genres.rs": 2206,
     "crates/waxlab-renamer/src/parser.rs": 816,
     "crates/waxlab-stream/src/lib.rs": 1079,
-    "crates/waxlab-stream/src/tidal.rs": 1065,
+    "crates/waxlab-stream/src/tidal.rs": 1062,
     "crates/waxlab-tag/src/lib.rs": 892,
     "crates/waxlab-tag/src/serato.rs": 1299,
     "crates/waxlab-tagger/src/lib.rs": 898,

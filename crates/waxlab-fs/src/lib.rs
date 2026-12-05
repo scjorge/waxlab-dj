@@ -9,6 +9,7 @@
 // Phase 5: no panics in production code (tests may unwrap)
 #![cfg_attr(not(test), deny(clippy::unwrap_used, clippy::expect_used))]
 
+pub mod content;
 pub mod error;
 pub mod fault;
 pub mod fs;
@@ -16,6 +17,7 @@ pub mod names;
 pub mod ops;
 pub mod sys;
 
+pub use content::same_content;
 pub use error::{FsError, FsResult};
 pub use fault::{FaultFs, Op};
 pub use fs::{FileSystem, RealFs};

@@ -301,7 +301,7 @@ fn mixdown_builds_each_clip_effect_into_the_filter_chain() {
         "aecho=0.85:0.88:55|115|205",
         "loudnorm=I=-14.0",
         "volume=-2.00dB",
-        "pan=stereo|c0=1.500*c0|c1=0.500*c1",
+        "pan=stereo|c0=c0+0.70711*c1|c1=0.70711*c1",
         "afade=t=in:st=0:d=0.500",
         "afade=t=out:st=3.000:d=1.000",
         "asetrate=44100*0.80000",
@@ -334,4 +334,165 @@ fn the_editor_loads_tags_and_analyzes_a_clip_key_without_writing() {
     assert_eq!(fs::read(&song).unwrap(), before, "a dry run writes nothing");
     let missing = edit::load(&d.join("gone.flac"));
     assert!(missing["meta"].is_null());
+}
+
+fn fake_at_rate(rate: u32) -> FakeTranscoder {
+    let mut media = FakeTranscoder::default();
+    media.probe.sample_rate = Some(rate);
+    media
+}
+
+fn joined_args(app: &TestApp, call: usize) -> String {
+    app.media.calls()[call].0.join(" ")
+}
+
+#[test]
+fn an_export_with_every_edit_name_taken_replaces_none_of_them() {
+    // Bug: once "(edit)" to "(edit 999)" all existed, the export overwrote "(edit)"
+    let d = TestDir::new("edit_export_full");
+    let src = touch(&d.join("song.mp3"), b"source");
+    touch(&d.join("song (edit).mp3"), b"mine");
+    for i in 2..1000 {
+        touch(&d.join(format!("song (edit {i}).mp3")), b"mine");
+    }
+    let app = TestApp::new();
+    let r = edit::export(&app.ctx, &export_req(&src, "mp3_320", false));
+    assert_eq!(r["status"], "error", "{r}");
+    assert_eq!(fs::read(d.join("song (edit).mp3")).unwrap(), b"mine");
+    assert!(app.media.calls().is_empty(), "nothing was encoded");
+}
+
+#[test]
+fn overwriting_in_place_compares_formats_not_extension_spellings() {
+    // Bug: "song.aif" exported as AIFF with overwrite made "song (edit).aiff"
+    let d = TestDir::new("edit_export_aif");
+    let src = touch(&d.join("song.aif"), b"source");
+    let app = TestApp::new();
+    let r = edit::export(&app.ctx, &export_req(&src, "aiff", true));
+    assert_eq!(r["status"], "ok", "{r}");
+    assert_eq!(PathBuf::from(r["outputPath"].as_str().unwrap()), src);
+    assert_eq!(list_names(d.path()), ["song.aif"]);
+}
+
+#[test]
+fn normalizing_keeps_the_source_sample_rate() {
+    // Bug: loudnorm resamples to 192 kHz when no output rate is given
+    let d = TestDir::new("edit_rate");
+    let src = touch(&d.join("song.wav"), b"source");
+    let app = TestApp::with(Arc::new(RealFs), fake_at_rate(48_000));
+    let mut req = export_req(&src, "wav", false);
+    req.normalize = true;
+    assert_eq!(edit::export(&app.ctx, &req)["status"], "ok");
+    assert!(joined_args(&app, 0).contains("-ar 48000"), "{}", joined_args(&app, 0));
+
+    let mut fx = clip(&src, 0.0);
+    fx["normalize"] = json!(true);
+    let mut req = mix_req(vec![fx, clip(&src, 1.0)], d.path(), "m", "wav");
+    req.normalize = true;
+    assert_eq!(edit::mixdown(&app.ctx, &req)["status"], "ok");
+    assert!(joined_args(&app, 1).contains("-ar 48000"), "{}", joined_args(&app, 1));
+}
+
+#[test]
+fn mixdown_pan_matches_the_constant_power_panner_of_playback() {
+    // Bug: the mixdown boosted one side by 6 dB and dropped the other channel
+    let d = TestDir::new("edit_pan");
+    let a = touch(&d.join("a.wav"), b"a");
+    let mut left = clip(&a, 0.0);
+    left["pan"] = json!(-0.5);
+    let mut right = clip(&a, 0.0);
+    right["pan"] = json!(1.0);
+    let app = TestApp::new();
+    let r = edit::mixdown(&app.ctx, &mix_req(vec![left, right], d.path(), "p", "wav"));
+    assert_eq!(r["status"], "ok", "{r}");
+    let joined = joined_args(&app, 0);
+    assert!(
+        joined.contains("aformat=channel_layouts=stereo,pan=stereo|c0=c0+0.70711*c1|c1=0.70711*c1"),
+        "{joined}"
+    );
+    assert!(joined.contains("pan=stereo|c0=0.00000*c0|c1=c1+1.00000*c0"), "{joined}");
+}
+
+#[test]
+fn an_import_reuses_a_copy_only_when_the_content_is_the_same() {
+    // Bug: two different WAVs with the same name and size became one
+    let d = TestDir::new("edit_import_same_size");
+    let app = TestApp::new();
+    let projects = Projects::at(&app.ctx, d.join("edit_projects")).unwrap();
+    let id = projects.create("p", true).unwrap()["project"]["id"]
+        .as_str()
+        .unwrap()
+        .to_string();
+    let audio = d.join("edit_projects").join(&id).join("audio");
+    for dir in ["one", "two", "three"] {
+        fs::create_dir(d.join(dir)).unwrap();
+    }
+    let a = touch(&d.join("one/kick.wav"), b"AAAA");
+    let b = touch(&d.join("two/kick.wav"), b"BBBB");
+    let b_again = touch(&d.join("three/kick.wav"), b"BBBB");
+    let path_of = |r: Value| PathBuf::from(r["path"].as_str().unwrap());
+    assert_eq!(
+        path_of(projects.import_audio(&id, &a, true).unwrap()),
+        audio.join("kick.wav")
+    );
+    assert_eq!(
+        path_of(projects.import_audio(&id, &b, true).unwrap()),
+        audio.join("kick_1.wav")
+    );
+    // The same content as kick_1 is reused, not copied a third time
+    assert_eq!(
+        path_of(projects.import_audio(&id, &b_again, true).unwrap()),
+        audio.join("kick_1.wav")
+    );
+    assert_eq!(fs::read(audio.join("kick.wav")).unwrap(), b"AAAA");
+    assert_eq!(fs::read(audio.join("kick_1.wav")).unwrap(), b"BBBB");
+    assert_eq!(list_names(&audio).len(), 2);
+}
+
+#[test]
+fn two_projects_created_in_the_same_millisecond_get_their_own_folders() {
+    // Bug: the id was name + millisecond, so the second create overwrote the first project
+    let d = TestDir::new("edit_projects_same_ms");
+    let app = TestApp::new();
+    let projects = Projects::at(&app.ctx, d.join("edit_projects")).unwrap();
+    let first = projects.create_at("Set", false, 1_000).unwrap()["project"]["id"].clone();
+    let second = projects.create_at("Set", false, 1_000).unwrap()["project"]["id"].clone();
+    assert_ne!(first, second);
+    assert_eq!(projects.list().unwrap()["projects"].as_array().unwrap().len(), 2);
+}
+
+#[test]
+fn real_ffmpeg_exports_panned_normalized_audio_at_the_source_rate() {
+    let d = TestDir::new("edit_real_rate");
+    let (Some(stereo), Some(mono)) = (
+        Fixture::new(Format::Wav).name("s.wav").seconds(3.0).write(d.path()),
+        Fixture::new(Format::Wav)
+            .name("m.wav")
+            .seconds(3.0)
+            .mono()
+            .write(d.path()),
+    ) else {
+        return; // no ffmpeg on this machine
+    };
+    let app = TestApp::real_media();
+    let probe = |r: &Value| {
+        assert_eq!(r["status"], "ok", "{r}");
+        app.ctx
+            .media
+            .probe(Path::new(r["outputPath"].as_str().unwrap()))
+            .unwrap()
+    };
+    let mut req = export_req(&stereo, "flac", false);
+    (req.start_sec, req.end_sec, req.normalize) = (0.5, 2.5, true);
+    let p = probe(&edit::export(&app.ctx, &req));
+    assert_eq!((p.sample_rate, p.channels), (Some(48_000), Some(2)));
+
+    let mut left = clip(&stereo, 0.0);
+    (left["pan"], left["normalize"], left["trimEnd"]) = (json!(-0.5), json!(true), json!(2.0));
+    let mut right = clip(&mono, 1.0);
+    (right["pan"], right["trimEnd"]) = (json!(1.0), json!(2.0));
+    let mut req = mix_req(vec![left, right], d.path(), "mix", "wav");
+    req.normalize = true;
+    let p = probe(&edit::mixdown(&app.ctx, &req));
+    assert_eq!((p.sample_rate, p.channels), (Some(48_000), Some(2)));
 }
