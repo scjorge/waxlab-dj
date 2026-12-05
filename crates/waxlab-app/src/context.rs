@@ -150,6 +150,8 @@ pub struct AppContext {
     pub jobs: Arc<JobRunner>,
     /// Output names being written by running jobs
     pub claims: Arc<Claims>,
+    /// The transfer worker (connected on first use)
+    pub transfers: Arc<crate::transfer::Transfers>,
 }
 
 impl AppContext {
@@ -163,6 +165,7 @@ impl AppContext {
             events,
             jobs: Arc::new(JobRunner::new()),
             claims: Arc::new(Claims::new()),
+            transfers: Arc::new(crate::transfer::Transfers::new()),
         }
     }
 

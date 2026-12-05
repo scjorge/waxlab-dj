@@ -38,6 +38,7 @@ pub mod stems;
 pub mod tageditor;
 pub mod tags;
 pub mod testing;
+pub mod transfer;
 
 pub use context::{AppContext, Desktop, LibraryRepo, NoLibrary, RecordingDesktop, RecordingLibrary, SystemDesktop};
 pub use events::{EventSink, Events, RecordingSink};

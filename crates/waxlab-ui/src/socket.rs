@@ -25,41 +25,7 @@ use crate::StartContext;
 use waxlab_app::browser::FolderBrowser;
 use waxlab_app::repair::{self, RepairConfig};
 use waxlab_app::scan::{is_m3u_file, m3u_audio_files as resolve_m3u_audio_files};
-use waxlab_app::{converter, edit, explorer, library, loudness, playlists, renamer, tags};
-
-static TRANSFER_BRIDGE: std::sync::OnceLock<Arc<waxlab_transfer::TransferBridge>> = std::sync::OnceLock::new();
-
-pub(crate) fn transfer_bridge() -> &'static Arc<waxlab_transfer::TransferBridge> {
-    TRANSFER_BRIDGE
-        .get_or_init(|| waxlab_transfer::TransferBridge::new_default().expect("Failed initializing transfer bridge"))
-}
-
-fn worker_event_to_ws_json(ev: waxlab_transfer::WorkerEvent) -> Option<Value> {
-    use waxlab_transfer::WorkerEvent;
-    match ev {
-        WorkerEvent::Snapshot { jobs } => Some(json!({
-            "action": "transferSnapshot",
-            "jobs": jobs,
-        })),
-        WorkerEvent::JobUpdated { job } => Some(json!({
-            "action": "transferJobUpdated",
-            "job": job,
-        })),
-        WorkerEvent::BatchSynced { batch } => Some(json!({
-            "action": "transferBatchSynced",
-            "batch": batch,
-        })),
-        WorkerEvent::JobRemoved { job_id } => Some(json!({
-            "action": "transferJobRemoved",
-            "jobId": job_id,
-        })),
-        WorkerEvent::Error { message } => Some(json!({
-            "action": "error",
-            "message": message,
-        })),
-        WorkerEvent::Ack { .. } => None,
-    }
-}
+use waxlab_app::{converter, edit, explorer, library, loudness, playlists, renamer, tags, transfer};
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(tag = "action", rename_all = "camelCase")]
@@ -734,7 +700,11 @@ impl InitData {
 pub(crate) async fn handle_ws_connection(mut websocket: WebSocket, context: StartContext) -> Result<(), Error> {
     let (bg_tx, mut bg_rx) = tokio::sync::mpsc::unbounded_channel::<Value>();
     let mut context = SocketContext::new(context, bg_tx);
-    let mut transfer_rx = transfer_bridge().subscribe();
+    let transfers = context.app.transfers.bridge();
+    if let Err(e) = &transfers {
+        error!("Transfer worker unavailable: {e}");
+    }
+    let mut transfer_rx = transfers.as_ref().ok().map(|b| b.subscribe());
 
     loop {
         tokio::select! {
@@ -772,25 +742,24 @@ pub(crate) async fn handle_ws_connection(mut websocket: WebSocket, context: Star
             Some(bg_val) = bg_rx.recv() => {
                 send_socket(&mut websocket, bg_val).await.ok();
             }
-            ev_res = transfer_rx.recv() => {
+            ev_res = async {
+                match transfer_rx.as_mut() {
+                    Some(rx) => rx.recv().await,
+                    None => std::future::pending().await,
+                }
+            } => {
                 match ev_res {
                     Ok(ev) => {
-                        if matches!(ev, waxlab_transfer::WorkerEvent::BatchSynced { .. }) {
-                            waxlab_app::similarity::search::invalidate_vector_cache();
-                        }
-                        if let Some(payload) = worker_event_to_ws_json(ev) {
+                        if let Some(payload) = transfer::event_message(ev) {
                             send_socket(&mut websocket, payload).await.ok();
                         }
                     }
                     Err(tokio::sync::broadcast::error::RecvError::Lagged(_)) => {
-                        if let Ok(jobs) = transfer_bridge().list_jobs() {
-                            send_socket(&mut websocket, json!({
-                                "action": "transferSnapshot",
-                                "jobs": jobs,
-                            })).await.ok();
+                        if let Ok(msg) = transfer::snapshot(&context.app) {
+                            send_socket(&mut websocket, msg).await.ok();
                         }
                     }
-                    Err(tokio::sync::broadcast::error::RecvError::Closed) => {}
+                    Err(tokio::sync::broadcast::error::RecvError::Closed) => transfer_rx = None,
                 }
             }
         }
@@ -837,21 +806,16 @@ async fn handle_message(text: &str, websocket: &mut WebSocket, context: &mut Soc
             send_socket(websocket, InitData::new(context.start_context.clone()))
                 .await
                 .ok();
-            let tx = context.bg_tx.clone();
+            let app = context.app.clone();
             tokio::spawn(async move {
-                if let Ok(jobs) = tokio::task::spawn_blocking(|| transfer_bridge().list_jobs())
-                    .await
-                    .unwrap_or(Err(anyhow!("Task join error")))
-                {
-                    let _ = tx.send(json!({
-                        "action": "transferSnapshot",
-                        "jobs": jobs,
-                    }));
+                let events = app.events.clone();
+                if let Ok(Ok(msg)) = tokio::task::spawn_blocking(move || transfer::snapshot(&app)).await {
+                    events.emit(msg);
                 }
             });
         }
         Action::Exit => {
-            transfer_bridge().shutdown_worker_if_idle();
+            context.app.transfers.shutdown_if_idle();
             std::process::exit(0);
         }
         Action::SaveSettings { settings } => {
@@ -2096,12 +2060,7 @@ async fn handle_message(text: &str, websocket: &mut WebSocket, context: &mut Soc
                     sanitize_fat_names,
                 },
             );
-            let tx = context.bg_tx.clone();
-            tokio::spawn(async move {
-                if let Err(e) = transfer_bridge().submit_job(req).await {
-                    let _ = tx.send(json!({ "action": "error", "message": e.to_string() }));
-                }
-            });
+            transfer::submit(&context.app, req);
         }
         Action::ExplorerMove {
             sources,
@@ -2124,12 +2083,7 @@ async fn handle_message(text: &str, websocket: &mut WebSocket, context: &mut Soc
                     sanitize_fat_names,
                 },
             );
-            let tx = context.bg_tx.clone();
-            tokio::spawn(async move {
-                if let Err(e) = transfer_bridge().submit_job(req).await {
-                    let _ = tx.send(json!({ "action": "error", "message": e.to_string() }));
-                }
-            });
+            transfer::submit(&context.app, req);
         }
         Action::ExplorerDelete {
             paths,
@@ -2142,12 +2096,7 @@ async fn handle_message(text: &str, websocket: &mut WebSocket, context: &mut Soc
                 waxlab_transfer::TransferOp::Delete
             };
             let req = explorer::transfer_request(op, paths, None, pane_id, Default::default());
-            let tx = context.bg_tx.clone();
-            tokio::spawn(async move {
-                if let Err(e) = transfer_bridge().submit_job(req).await {
-                    let _ = tx.send(json!({ "action": "error", "message": e.to_string() }));
-                }
-            });
+            transfer::submit(&context.app, req);
         }
         Action::ExplorerRename {
             path,
@@ -2220,96 +2169,46 @@ async fn handle_message(text: &str, websocket: &mut WebSocket, context: &mut Soc
                     ..Default::default()
                 },
             );
-            let tx = context.bg_tx.clone();
-            tokio::spawn(async move {
-                if let Err(e) = transfer_bridge().submit_job(req).await {
-                    let _ = tx.send(json!({ "action": "error", "message": e.to_string() }));
-                }
-            });
+            transfer::submit(&context.app, req);
         }
         Action::TransferList => {
-            let tx = context.bg_tx.clone();
-            tokio::spawn(async move {
-                match tokio::task::spawn_blocking(|| transfer_bridge().list_jobs())
-                    .await
-                    .unwrap_or(Err(anyhow!("Task join error")))
-                {
-                    Ok(jobs) => {
-                        let _ = tx.send(json!({
-                            "action": "transferSnapshot",
-                            "jobs": jobs,
-                        }));
-                    }
-                    Err(e) => {
-                        let _ = tx.send(json!({ "action": "error", "message": e.to_string() }));
-                    }
-                }
-            });
+            let app = context.app.clone();
+            let msg = tokio::task::spawn_blocking(move || transfer::snapshot(&app)).await??;
+            send_socket(websocket, msg).await.ok();
         }
         Action::TransferPause { job_id } => {
-            let tx = context.bg_tx.clone();
-            tokio::spawn(async move {
-                if let Err(e) = transfer_bridge().pause_job(&job_id).await {
-                    let _ = tx.send(json!({ "action": "error", "message": e.to_string() }));
-                }
-            });
+            transfer::command(&context.app, transfer::Command::Pause(job_id));
         }
         Action::TransferResume { job_id } => {
-            let tx = context.bg_tx.clone();
-            tokio::spawn(async move {
-                if let Err(e) = transfer_bridge().resume_job(&job_id).await {
-                    let _ = tx.send(json!({ "action": "error", "message": e.to_string() }));
-                }
-            });
+            transfer::command(&context.app, transfer::Command::Resume(job_id));
         }
         Action::TransferPrioritize { job_id } => {
-            let tx = context.bg_tx.clone();
-            tokio::spawn(async move {
-                if let Err(e) = transfer_bridge().prioritize_job(&job_id).await {
-                    let _ = tx.send(json!({ "action": "error", "message": e.to_string() }));
-                }
-            });
+            transfer::command(&context.app, transfer::Command::Prioritize(job_id));
         }
         Action::TransferCancel {
             job_id,
             cleanup_partial,
         } => {
-            let clean = cleanup_partial.unwrap_or(false);
-            let tx = context.bg_tx.clone();
-            tokio::spawn(async move {
-                if let Err(e) = transfer_bridge().cancel_job(&job_id, clean).await {
-                    let _ = tx.send(json!({ "action": "error", "message": e.to_string() }));
-                }
-            });
+            let cleanup_partial = cleanup_partial.unwrap_or(false);
+            transfer::command(
+                &context.app,
+                transfer::Command::Cancel {
+                    job_id,
+                    cleanup_partial,
+                },
+            );
         }
         Action::TransferRetryFailed { job_id } => {
-            let tx = context.bg_tx.clone();
-            tokio::spawn(async move {
-                if let Err(e) = transfer_bridge().retry_failed(&job_id).await {
-                    let _ = tx.send(json!({ "action": "error", "message": e.to_string() }));
-                }
-            });
+            transfer::command(&context.app, transfer::Command::RetryFailed(job_id));
         }
         Action::TransferDismiss { job_id } => {
-            let tx = context.bg_tx.clone();
-            tokio::spawn(async move {
-                if let Err(e) = transfer_bridge().dismiss_job(&job_id).await {
-                    let _ = tx.send(json!({ "action": "error", "message": e.to_string() }));
-                }
-            });
+            transfer::command(&context.app, transfer::Command::Dismiss(job_id));
         }
         Action::TransferClearFinished => {
-            let tx = context.bg_tx.clone();
-            tokio::spawn(async move {
-                if let Err(e) = transfer_bridge().clear_finished().await {
-                    let _ = tx.send(json!({ "action": "error", "message": e.to_string() }));
-                }
-            });
+            transfer::command(&context.app, transfer::Command::ClearFinished);
         }
         Action::TransferMarkUiSynced { job_id } => {
-            tokio::spawn(async move {
-                let _ = transfer_bridge().mark_ui_synced(&job_id).await;
-            });
+            transfer::command(&context.app, transfer::Command::MarkUiSynced(job_id));
         }
 
         // Manually tag a file

@@ -21,3 +21,8 @@ fn base() -> &'static AppContext {
 pub(crate) fn for_connection(events: Events) -> AppContext {
     base().with_events(events)
 }
+
+/// On app exit: an idle detached transfer worker exits too
+pub(crate) fn shutdown_transfers() {
+    base().transfers.shutdown_if_idle();
+}

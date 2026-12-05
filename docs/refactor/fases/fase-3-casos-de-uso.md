@@ -50,7 +50,7 @@ Ordem sugerida (do mais crítico para arquivos ao menos):
 - [x] **3.12 Biblioteca e similaridade** — `Library*`, `Similarity*`, `Discovery*` (+ `similarity/`)
       → `app::library`; `LibraryRepo` sobre o SQLite atual.
 - [x] **3.13 Playlists** — `Playlist*`, `GeneratePlaylist` → `app::playlists`.
-- [ ] **3.14 Transfer** — `Transfer*` → fino sobre `waxlab-transfer`.
+- [x] **3.14 Transfer** — `Transfer*` → fino sobre `waxlab-transfer`.
 - [ ] **3.15 Autotag e plataformas** — `StartTagging/StopTagging`, `LoadPlatforms`,
       `InstallPlatform`, `RepoManifest`, `ConfigCallback`, `Spotify*`.
 - [ ] **3.16 Player e stream** — `Player*`, `Waveform`, `Stream*`, `Ytdlp*`.
@@ -349,3 +349,24 @@ Ordem sugerida (do mais crítico para arquivos ao menos):
       importar M3U; `save_m3u` atômico (com o rename falhando no `FaultFs`, o arquivo antigo
       fica inteiro e não sobra temporário);
     - protocolo: `waxlab-ui/tests/protocol_playlists.rs`.
+- 2026-12-05 — **3.14 concluída.** `waxlab_app::transfer`, uma camada fina sobre o
+  `waxlab-transfer`:
+  - `Transfers` (conexão com o worker, criada no primeiro uso) virou campo do `AppContext`
+    (`ctx.transfers`). Removido o static `TRANSFER_BRIDGE` do socket.
+  - Um erro ao abrir o banco de transferências deixa de derrubar o app (antes era `expect`):
+    vira `error` / log.
+  - `submit` (copiar/mover/apagar/duplicar do Explorer), `command(Command::…)` (pausar,
+    retomar, priorizar, cancelar, tentar de novo, dispensar, limpar, marcar sincronizado),
+    `snapshot` e `event_message`. Este último junta o mapeamento evento → mensagem e a
+    invalidação do cache de similaridade ao sincronizar um lote, que antes ficava no laço da
+    conexão.
+  - O laço da conexão escuta o worker só se a conexão existe. Um canal fechado deixa de ser
+    consultado: antes `Closed` voltaria na hora a cada volta e o laço giraria sem parar.
+  - Testes:
+    - `tests/transfer.rs`: mapeamento dos eventos; sem worker, os comandos que precisam dele
+      respondem `error` e nada roda (pausar sem worker não faz nada, como antes); cópia de ponta
+      a ponta com o worker numa thread e pasta de dados temporária. Este último entra na lista
+      de testes pulados sob Wine, junto com o do próprio `waxlab-transfer`, e roda no Windows
+      real do CI;
+    - protocolo: `waxlab-ui/tests/protocol_transfer.rs`, só com ações que não sobem o worker
+      destacado (num teste, ele seria o próprio binário de teste).

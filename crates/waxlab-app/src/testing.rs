@@ -47,6 +47,7 @@ impl TestApp {
                 events: events.clone(),
                 jobs: Arc::new(JobRunner::new()),
                 claims: Arc::new(crate::claims::Claims::new()),
+                transfers: Arc::new(crate::transfer::Transfers::new()),
             },
             events,
             library,

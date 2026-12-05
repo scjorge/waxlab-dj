@@ -304,5 +304,5 @@ pub fn start_all(context: StartContext) -> Result<(), Error> {
 
 /// Ask an idle detached transfer worker (if running) to exit cleanly on app shutdown.
 pub fn shutdown_transfer_worker_if_idle() {
-    socket::transfer_bridge().shutdown_worker_if_idle();
+    app::shutdown_transfers();
 }
