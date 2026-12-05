@@ -25,15 +25,7 @@ use crate::StartContext;
 use waxlab_app::browser::FolderBrowser;
 use waxlab_app::repair::{self, RepairConfig};
 use waxlab_app::scan::{is_m3u_file, m3u_audio_files as resolve_m3u_audio_files};
-use waxlab_app::{converter, edit, explorer, library, loudness, renamer, tags};
-
-fn deserialize_double_option<'de, T, D>(deserializer: D) -> Result<Option<Option<T>>, D::Error>
-where
-    T: serde::Deserialize<'de>,
-    D: serde::Deserializer<'de>,
-{
-    Ok(Some(Option::<T>::deserialize(deserializer)?))
-}
+use waxlab_app::{converter, edit, explorer, library, loudness, playlists, renamer, tags};
 
 static TRANSFER_BRIDGE: std::sync::OnceLock<Arc<waxlab_transfer::TransferBridge>> = std::sync::OnceLock::new();
 
@@ -471,31 +463,8 @@ enum Action {
     LibraryScanCancel,
 
     PlaylistListTree,
-    #[serde(rename_all = "camelCase")]
-    PlaylistCreateNode {
-        parent_id: Option<String>,
-        kind: String,
-        name: String,
-        #[serde(default)]
-        color: String,
-        #[serde(default)]
-        smart_rules_json: String,
-        smart_limit: Option<i64>,
-        #[serde(default)]
-        smart_sort: String,
-    },
-    #[serde(rename_all = "camelCase")]
-    PlaylistUpdateNode {
-        node_id: String,
-        name: Option<String>,
-        #[serde(default, deserialize_with = "deserialize_double_option")]
-        parent_id: Option<Option<String>>,
-        color: Option<String>,
-        smart_rules_json: Option<String>,
-        #[serde(default, deserialize_with = "deserialize_double_option")]
-        smart_limit: Option<Option<i64>>,
-        smart_sort: Option<String>,
-    },
+    PlaylistCreateNode(playlists::NewNode),
+    PlaylistUpdateNode(playlists::NodeUpdate),
     #[serde(rename_all = "camelCase")]
     PlaylistReorderNodes {
         parent_id: Option<String>,
@@ -1194,24 +1163,15 @@ async fn handle_message(text: &str, websocket: &mut WebSocket, context: &mut Soc
         }
 
         Action::GeneratePlaylist { paths } => {
-            let playlist =
-                waxlab_playlist::create_m3u_playlist(&paths.into_iter().map(|i| i.into()).collect::<Vec<_>>());
             if let Some(path) = tinyfiledialogs::save_file_dialog_with_filter(
                 "Save playlist",
                 &std::env::current_dir()?.to_string_lossy().to_string(),
                 &["m3u", "m3u8"],
                 "Save playlist",
             ) {
-                waxlab_fs::write_atomic(waxlab_fs::real(), Path::new(&path), playlist.as_bytes())?;
-                send_socket(
-                    websocket,
-                    json!({
-                        "action": "notify",
-                        "message": format!("Playlist saved to: {path}")
-                    }),
-                )
-                .await
-                .ok();
+                send_socket(websocket, playlists::save_m3u(&context.app, &paths, Path::new(&path))?)
+                    .await
+                    .ok();
             }
         }
 
@@ -1477,290 +1437,65 @@ async fn handle_message(text: &str, websocket: &mut WebSocket, context: &mut Soc
         }
 
         Action::PlaylistListTree => {
-            let res = tokio::task::spawn_blocking(waxlab_app::similarity::playlists::list_nodes).await?;
-            match res {
-                Ok(nodes) => {
-                    send_socket(websocket, json!({ "action": "playlistTree", "nodes": nodes }))
-                        .await
-                        .ok();
-                }
-                Err(e) => {
-                    send_socket(websocket, json!({ "action": "error", "message": e.to_string() }))
-                        .await
-                        .ok();
-                }
-            }
+            let msg = tokio::task::spawn_blocking(move || playlists::tree()).await??;
+            send_socket(websocket, msg).await.ok();
         }
-        Action::PlaylistCreateNode {
-            parent_id,
-            kind,
-            name,
-            color,
-            smart_rules_json,
-            smart_limit,
-            smart_sort,
-        } => {
-            let res = tokio::task::spawn_blocking(move || {
-                let node = waxlab_app::similarity::playlists::create_node(
-                    parent_id,
-                    &kind,
-                    &name,
-                    &color,
-                    &smart_rules_json,
-                    smart_limit,
-                    &smart_sort,
-                )?;
-                let nodes = waxlab_app::similarity::playlists::list_nodes()?;
-                Ok::<_, Error>((node, nodes))
-            })
-            .await?;
-            match res {
-                Ok((node, nodes)) => {
-                    send_socket(
-                        websocket,
-                        json!({ "action": "playlistNodeCreated", "node": node, "nodes": nodes }),
-                    )
-                    .await
-                    .ok();
-                }
-                Err(e) => {
-                    send_socket(websocket, json!({ "action": "error", "message": e.to_string() }))
-                        .await
-                        .ok();
-                }
-            }
+        Action::PlaylistCreateNode(node) => {
+            let msg = tokio::task::spawn_blocking(move || playlists::create(node)).await??;
+            send_socket(websocket, msg).await.ok();
         }
-        Action::PlaylistUpdateNode {
-            node_id,
-            name,
-            parent_id,
-            color,
-            smart_rules_json,
-            smart_limit,
-            smart_sort,
-        } => {
-            let res = tokio::task::spawn_blocking(move || {
-                let node = waxlab_app::similarity::playlists::update_node(
-                    &node_id,
-                    name,
-                    parent_id,
-                    color,
-                    smart_rules_json,
-                    smart_limit,
-                    smart_sort,
-                )?;
-                let nodes = waxlab_app::similarity::playlists::list_nodes()?;
-                Ok::<_, Error>((node, nodes))
-            })
-            .await?;
-            match res {
-                Ok((node, nodes)) => {
-                    send_socket(
-                        websocket,
-                        json!({ "action": "playlistNodeUpdated", "node": node, "nodes": nodes }),
-                    )
-                    .await
-                    .ok();
-                }
-                Err(e) => {
-                    send_socket(websocket, json!({ "action": "error", "message": e.to_string() }))
-                        .await
-                        .ok();
-                }
-            }
+        Action::PlaylistUpdateNode(update) => {
+            let msg = tokio::task::spawn_blocking(move || playlists::update(update)).await??;
+            send_socket(websocket, msg).await.ok();
         }
         Action::PlaylistDeleteNode { node_id } => {
-            let res = tokio::task::spawn_blocking(move || {
-                waxlab_app::similarity::playlists::delete_node(&node_id)?;
-                let nodes = waxlab_app::similarity::playlists::list_nodes()?;
-                Ok::<_, Error>((node_id, nodes))
-            })
-            .await?;
-            match res {
-                Ok((deleted_id, nodes)) => {
-                    send_socket(
-                        websocket,
-                        json!({ "action": "playlistNodeDeleted", "nodeId": deleted_id, "nodes": nodes }),
-                    )
-                    .await
-                    .ok();
-                }
-                Err(e) => {
-                    send_socket(websocket, json!({ "action": "error", "message": e.to_string() }))
-                        .await
-                        .ok();
-                }
-            }
+            let msg = tokio::task::spawn_blocking(move || playlists::delete(&node_id)).await??;
+            send_socket(websocket, msg).await.ok();
         }
         Action::PlaylistReorderNodes {
             parent_id,
             ordered_node_ids,
         } => {
-            let res = tokio::task::spawn_blocking(move || {
-                waxlab_app::similarity::playlists::reorder_nodes(parent_id, &ordered_node_ids)
-            })
-            .await?;
-            match res {
-                Ok(nodes) => {
-                    send_socket(websocket, json!({ "action": "playlistTree", "nodes": nodes }))
-                        .await
-                        .ok();
-                }
-                Err(e) => {
-                    send_socket(websocket, json!({ "action": "error", "message": e.to_string() }))
-                        .await
-                        .ok();
-                }
-            }
+            let msg =
+                tokio::task::spawn_blocking(move || playlists::reorder_nodes(parent_id, &ordered_node_ids)).await??;
+            send_socket(websocket, msg).await.ok();
         }
         Action::PlaylistGetTracks { node_id } => {
-            let nid = node_id.clone();
-            let res = tokio::task::spawn_blocking(move || waxlab_app::similarity::playlists::get_tracks(&nid)).await?;
-            match res {
-                Ok(tracks) => {
-                    send_socket(
-                        websocket,
-                        json!({ "action": "playlistTracks", "nodeId": node_id, "tracks": tracks }),
-                    )
-                    .await
-                    .ok();
-                }
-                Err(e) => {
-                    send_socket(websocket, json!({ "action": "error", "message": e.to_string() }))
-                        .await
-                        .ok();
-                }
-            }
+            let msg = tokio::task::spawn_blocking(move || playlists::tracks(&node_id)).await??;
+            send_socket(websocket, msg).await.ok();
         }
         Action::PlaylistAddTracks { playlist_id, paths } => {
-            let pid = playlist_id.clone();
-            let res = tokio::task::spawn_blocking(move || {
-                let added = waxlab_app::similarity::playlists::add_tracks(&pid, &paths)?;
-                let nodes = waxlab_app::similarity::playlists::list_nodes()?;
-                Ok::<_, Error>((added, nodes))
-            })
-            .await?;
-            match res {
-                Ok((added, nodes)) => {
-                    send_socket(websocket, json!({ "action": "playlistTracksAdded", "playlistId": playlist_id, "added": added, "nodes": nodes })).await.ok();
-                }
-                Err(e) => {
-                    send_socket(websocket, json!({ "action": "error", "message": e.to_string() }))
-                        .await
-                        .ok();
-                }
-            }
+            let msg = tokio::task::spawn_blocking(move || playlists::add_tracks(&playlist_id, &paths)).await??;
+            send_socket(websocket, msg).await.ok();
         }
         Action::PlaylistRemoveItems { playlist_id, item_ids } => {
-            let pid = playlist_id.clone();
-            let res = tokio::task::spawn_blocking(move || {
-                let removed = waxlab_app::similarity::playlists::remove_items(&pid, &item_ids)?;
-                let tracks = waxlab_app::similarity::playlists::get_tracks(&pid)?;
-                let nodes = waxlab_app::similarity::playlists::list_nodes()?;
-                Ok::<_, Error>((removed, tracks, nodes))
-            })
-            .await?;
-            match res {
-                Ok((removed, tracks, nodes)) => {
-                    send_socket(websocket, json!({ "action": "playlistItemsRemoved", "playlistId": playlist_id, "removed": removed, "tracks": tracks, "nodes": nodes })).await.ok();
-                }
-                Err(e) => {
-                    send_socket(websocket, json!({ "action": "error", "message": e.to_string() }))
-                        .await
-                        .ok();
-                }
-            }
+            let msg = tokio::task::spawn_blocking(move || playlists::remove_items(&playlist_id, &item_ids)).await??;
+            send_socket(websocket, msg).await.ok();
         }
         Action::PlaylistDuplicateItems { playlist_id, item_ids } => {
-            let pid = playlist_id.clone();
-            let res = tokio::task::spawn_blocking(move || {
-                let new_ids = waxlab_app::similarity::playlists::duplicate_items(&pid, &item_ids)?;
-                let tracks = waxlab_app::similarity::playlists::get_tracks(&pid)?;
-                let nodes = waxlab_app::similarity::playlists::list_nodes()?;
-                Ok::<_, Error>((new_ids, tracks, nodes))
-            })
-            .await?;
-            match res {
-                Ok((new_ids, tracks, nodes)) => {
-                    send_socket(websocket, json!({ "action": "playlistItemsDuplicated", "playlistId": playlist_id, "newItemIds": new_ids, "tracks": tracks, "nodes": nodes })).await.ok();
-                }
-                Err(e) => {
-                    send_socket(websocket, json!({ "action": "error", "message": e.to_string() }))
-                        .await
-                        .ok();
-                }
-            }
+            let msg =
+                tokio::task::spawn_blocking(move || playlists::duplicate_items(&playlist_id, &item_ids)).await??;
+            send_socket(websocket, msg).await.ok();
         }
         Action::PlaylistReorderItems {
             playlist_id,
             ordered_item_ids,
         } => {
-            let pid = playlist_id.clone();
-            let res = tokio::task::spawn_blocking(move || {
-                waxlab_app::similarity::playlists::reorder_items(&pid, &ordered_item_ids)?;
-                waxlab_app::similarity::playlists::get_tracks(&pid)
-            })
-            .await?;
-            match res {
-                Ok(tracks) => {
-                    send_socket(
-                        websocket,
-                        json!({ "action": "playlistItemsReordered", "playlistId": playlist_id, "tracks": tracks }),
-                    )
-                    .await
-                    .ok();
-                }
-                Err(e) => {
-                    send_socket(websocket, json!({ "action": "error", "message": e.to_string() }))
-                        .await
-                        .ok();
-                }
-            }
+            let msg = tokio::task::spawn_blocking(move || playlists::reorder_items(&playlist_id, &ordered_item_ids))
+                .await??;
+            send_socket(websocket, msg).await.ok();
         }
         Action::PlaylistExportM3u { node_id, dest_path } => {
-            let res = tokio::task::spawn_blocking(move || {
-                waxlab_app::similarity::playlists::export_m3u(&node_id, &dest_path)
-            })
-            .await?;
-            match res {
-                Ok(count) => {
-                    send_socket(websocket, json!({ "action": "playlistM3uExported", "count": count }))
-                        .await
-                        .ok();
-                }
-                Err(e) => {
-                    send_socket(websocket, json!({ "action": "error", "message": e.to_string() }))
-                        .await
-                        .ok();
-                }
-            }
+            let msg = tokio::task::spawn_blocking(move || playlists::export_m3u(&node_id, &dest_path)).await??;
+            send_socket(websocket, msg).await.ok();
         }
         Action::PlaylistImportM3u {
             m3u_path,
             parent_id,
             name,
         } => {
-            let res = tokio::task::spawn_blocking(move || {
-                let (node, count) = waxlab_app::similarity::playlists::import_m3u(&m3u_path, parent_id, name)?;
-                let nodes = waxlab_app::similarity::playlists::list_nodes()?;
-                Ok::<_, Error>((node, count, nodes))
-            })
-            .await?;
-            match res {
-                Ok((node, count, nodes)) => {
-                    send_socket(
-                        websocket,
-                        json!({ "action": "playlistM3uImported", "node": node, "count": count, "nodes": nodes }),
-                    )
-                    .await
-                    .ok();
-                }
-                Err(e) => {
-                    send_socket(websocket, json!({ "action": "error", "message": e.to_string() }))
-                        .await
-                        .ok();
-                }
-            }
+            let msg = tokio::task::spawn_blocking(move || playlists::import_m3u(&m3u_path, parent_id, name)).await??;
+            send_socket(websocket, msg).await.ok();
         }
 
         // Stream platforms, API calls are blocking. Errors are sent as `streamError` so the UI can recover.

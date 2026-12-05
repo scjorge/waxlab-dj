@@ -49,7 +49,7 @@ Ordem sugerida (do mais crítico para arquivos ao menos):
 - [x] **3.11 Stems** — `Stems*` (+ `stems.rs`) → `app::stems`.
 - [x] **3.12 Biblioteca e similaridade** — `Library*`, `Similarity*`, `Discovery*` (+ `similarity/`)
       → `app::library`; `LibraryRepo` sobre o SQLite atual.
-- [ ] **3.13 Playlists** — `Playlist*`, `GeneratePlaylist` → `app::playlists`.
+- [x] **3.13 Playlists** — `Playlist*`, `GeneratePlaylist` → `app::playlists`.
 - [ ] **3.14 Transfer** — `Transfer*` → fino sobre `waxlab-transfer`.
 - [ ] **3.15 Autotag e plataformas** — `StartTagging/StopTagging`, `LoadPlatforms`,
       `InstallPlatform`, `RepoManifest`, `ConfigCallback`, `Spotify*`.
@@ -334,3 +334,18 @@ Ordem sugerida (do mais crítico para arquivos ao menos):
     o aguarda. Um ticket descartado sem rodar sai da fila (teste
     `a_ticket_dropped_without_running_does_not_block_the_next`).
   - Os testes sensíveis à ordem rodaram 15 vezes seguidas sem falha.
+- 2026-12-05 — **3.13 concluída.** `waxlab_app::playlists`:
+  - `tree`, `create(NewNode)`, `update(NodeUpdate)`, `delete`, `reorder_nodes`, `tracks`,
+    `add_tracks`, `remove_items`, `duplicate_items`, `reorder_items`, `export_m3u`, `import_m3u`
+    e `save_m3u` (o "salvar como M3U" do Quick Tag, via `ctx.fs`).
+  - `PlaylistCreateNode(NewNode)` / `PlaylistUpdateNode(NodeUpdate)` são variantes com o pedido
+    inteiro e o mesmo JSON. O `deserialize_double_option` ("campo `null`" é diferente de "campo
+    ausente") veio junto e saiu do socket.
+  - O diálogo nativo de salvar do `GeneratePlaylist` fica no handler (Desktop/Sistema, 3.17).
+  - Testes:
+    - `tests/playlists.rs`, com a pasta de dados isolada e um lock: itens (adicionar, duplicar,
+      reordenar, remover); apagar uma pasta de playlists não toca nos arquivos de áudio; o
+      update mantém os campos ausentes e `parentId: null` leva o nó para o topo; exportar e
+      importar M3U; `save_m3u` atômico (com o rename falhando no `FaultFs`, o arquivo antigo
+      fica inteiro e não sobra temporário);
+    - protocolo: `waxlab-ui/tests/protocol_playlists.rs`.
