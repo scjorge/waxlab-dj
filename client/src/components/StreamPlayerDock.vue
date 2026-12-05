@@ -80,74 +80,48 @@
 
         <!-- YouTube: video without its own controls (the big play button covers the small player) -->
         <div v-if='sp.mode == "youtube"' class='stream-dock-video'><div ref='ytHost' class='full-height'></div></div>
-        <div v-if='sp.mode == "youtube" && !sp.error' class='q-px-sm q-pb-xs'>
-            <div class='row items-center no-wrap'>
-                <span class='text-caption monospace text-grey-6'>{{formatDuration(sp.position) || '0:00'}}</span>
-                <q-slider
-                    :model-value='sp.position' :min='0' :max='Math.max(sp.duration, 1)' dense class='q-mx-sm col'
-                    :disable='!sp.duration' @update:model-value='ytDrag' @change='ytSeek' color='primary'
-                ></q-slider>
-                <span class='text-caption monospace text-grey-6'>{{formatDuration(sp.duration)}}</span>
-            </div>
-            <div class='row items-center no-wrap'>
+        <StreamTransport
+            v-if='sp.mode == "youtube" && !sp.error'
+            :position='sp.position' :duration='sp.duration' :playing='sp.playing' :volume='sp.volume' :slider-disabled='!sp.duration'
+            @drag='ytDrag' @seek='ytSeek' @toggle='ytToggle' @back='ytSeek(sp.position - 10000)' @forward='ytSeek(sp.position + 10000)' @volume='ytVolume'
+        >
+            <template #left>
                 <div class='col'>
                     <q-btn flat dense no-caps size='sm' color='grey-5' icon='mdi-open-in-new' label='YouTube' @click='ytOpen'>
                         <q-tooltip>{{ t('stream.openYoutubeAt') }}</q-tooltip>
                     </q-btn>
                 </div>
-                <q-btn flat round dense icon='mdi-rewind-10' color='grey-4' @click='ytSeek(sp.position - 10000)'></q-btn>
-                <q-btn round dense unelevated :icon='sp.playing ? "mdi-pause" : "mdi-play"' color='primary' text-color='black' class='q-mx-xs' @click='ytToggle'></q-btn>
-                <q-btn flat round dense icon='mdi-fast-forward-10' color='grey-4' @click='ytSeek(sp.position + 10000)'></q-btn>
-                <div class='col row justify-end items-center no-wrap'>
-                    <q-icon name='mdi-volume-medium' color='grey-6' size='xs'></q-icon>
-                    <q-slider v-if='sp.volume != null' :model-value='sp.volume' :min='0' :max='100' dense style='width: 56px;' class='q-ml-xs' @update:model-value='ytVolume' color='grey-5'></q-slider>
-                </div>
-            </div>
-        </div>
+            </template>
+        </StreamTransport>
 
         <!-- SoundCloud: official widget as a thin bar (credits SoundCloud, links to the track), controls in the dock -->
         <div v-if='sp.mode == "soundcloud"' class='stream-dock-soundcloud'>
             <iframe :key='sp.embedKey' ref='scFrame' :src='scSrc' allow='autoplay' frameborder='0' scrolling='no'></iframe>
         </div>
-        <div v-if='sp.mode == "soundcloud" && !sp.error' class='q-px-sm q-pb-xs'>
-            <div class='row items-center no-wrap'>
-                <span class='text-caption monospace text-grey-6'>{{formatDuration(sp.position) || '0:00'}}</span>
-                <q-slider
-                    :model-value='sp.position' :min='0' :max='Math.max(sp.duration, 1)' dense class='q-mx-sm col'
-                    :disable='!sp.duration' @update:model-value='scDrag' @change='scSeek' color='primary'
-                ></q-slider>
-                <span class='text-caption monospace text-grey-6'>{{formatDuration(sp.duration)}}</span>
-            </div>
-            <div class='row items-center no-wrap'>
+        <StreamTransport
+            v-if='sp.mode == "soundcloud" && !sp.error'
+            :position='sp.position' :duration='sp.duration' :playing='sp.playing' :volume='sp.volume' :slider-disabled='!sp.duration'
+            @drag='scDrag' @seek='scSeek' @toggle='scToggle' @back='scSeek(sp.position - 10000)' @forward='scSeek(sp.position + 10000)' @volume='scVolume'
+        >
+            <template #left>
                 <div class='col'>
                     <q-btn flat dense no-caps size='sm' color='grey-5' icon='mdi-open-in-new' label='SoundCloud' @click='$1t.url(sp.track!.url)'>
                         <q-tooltip>{{ t('stream.openIn', { name: 'SoundCloud' }) }}</q-tooltip>
                     </q-btn>
                 </div>
-                <q-btn flat round dense icon='mdi-rewind-10' color='grey-4' @click='scSeek(sp.position - 10000)'></q-btn>
-                <q-btn round dense unelevated :icon='sp.playing ? "mdi-pause" : "mdi-play"' color='primary' text-color='black' class='q-mx-xs' @click='scToggle'></q-btn>
-                <q-btn flat round dense icon='mdi-fast-forward-10' color='grey-4' @click='scSeek(sp.position + 10000)'></q-btn>
-                <div class='col row justify-end items-center no-wrap'>
-                    <q-icon name='mdi-volume-medium' color='grey-6' size='xs'></q-icon>
-                    <q-slider v-if='sp.volume != null' :model-value='sp.volume' :min='0' :max='100' dense style='width: 56px;' class='q-ml-xs' @update:model-value='scVolume' color='grey-5'></q-slider>
-                </div>
-            </div>
-        </div>
+            </template>
+        </StreamTransport>
 
         <!-- Spotify widget -->
         <div v-if='sp.mode == "embed" && sp.track.platform == "spotify"' ref='spotifyHost' class='stream-dock-spotify'></div>
 
         <!-- TIDAL native audio stream -->
-        <div v-if='sp.mode == "tidal" && !sp.error' class='q-px-sm q-pb-xs'>
-            <div class='row items-center no-wrap'>
-                <span class='text-caption monospace text-grey-6'>{{formatDuration(sp.position) || '0:00'}}</span>
-                <q-slider
-                    :model-value='sp.position' :min='0' :max='Math.max(sp.duration, 1)' dense class='q-mx-sm col'
-                    :disable='!sp.tidalStreamUrl && !sp.duration' @update:model-value='tidalDrag' @change='tidalSeek' color='primary'
-                ></q-slider>
-                <span class='text-caption monospace text-grey-6'>{{formatDuration(sp.duration)}}</span>
-            </div>
-            <div class='row items-center no-wrap'>
+        <StreamTransport
+            v-if='sp.mode == "tidal" && !sp.error'
+            :position='sp.position' :duration='sp.duration' :playing='sp.playing' :volume='sp.volume' :busy='sp.busy' :slider-disabled='!sp.tidalStreamUrl && !sp.duration' :back-disabled='!sp.tidalStreamUrl'
+            @drag='tidalDrag' @seek='tidalSeek' @toggle='tidalToggle' @back='tidalSeek(sp.position - 10000)' @forward='tidalSeek(sp.position + 10000)' @volume='tidalVolume'
+        >
+            <template #left>
                 <div class='col row items-center no-wrap' style='min-width: 0;'>
                     <q-btn flat dense no-caps size='sm' color='grey-5' :label='sp.tidalAudioQuality ?? $1t.settings.value.streamTidalQuality'>
                         <q-tooltip>{{ t('sp.tidalQuality') }}</q-tooltip>
@@ -172,41 +146,23 @@
                         <q-tooltip>{{ t('stream.openIn', { name: 'TIDAL' }) }}</q-tooltip>
                     </q-btn>
                 </div>
-                <q-btn flat round dense icon='mdi-rewind-10' color='grey-4' :disable='!sp.tidalStreamUrl' @click='tidalSeek(sp.position - 10000)'></q-btn>
-                <q-btn round dense unelevated :loading='sp.busy' :icon='sp.playing ? "mdi-pause" : "mdi-play"' color='primary' text-color='black' class='q-mx-xs' @click='tidalToggle'></q-btn>
-                <q-btn flat round dense icon='mdi-fast-forward-10' color='grey-4' :disable='!sp.tidalStreamUrl' @click='tidalSeek(sp.position + 10000)'></q-btn>
-                <div class='col row justify-end items-center no-wrap'>
-                    <q-icon name='mdi-volume-medium' color='grey-6' size='xs'></q-icon>
-                    <q-slider v-if='sp.volume != null' :model-value='sp.volume' :min='0' :max='100' dense style='width: 56px;' class='q-ml-xs' @update:model-value='tidalVolume' color='grey-5'></q-slider>
-                </div>
-            </div>
-        </div>
+            </template>
+        </StreamTransport>
 
         <!-- Direct HTML5 audio stream (Beatport preview / Bandcamp stream) -->
-        <div v-if='sp.mode == "audio" && !sp.error' class='q-px-sm q-pb-xs'>
-            <div class='row items-center no-wrap'>
-                <span class='text-caption monospace text-grey-6'>{{formatDuration(sp.position) || '0:00'}}</span>
-                <q-slider
-                    :model-value='sp.position' :min='0' :max='Math.max(sp.duration, 1)' dense class='q-mx-sm col'
-                    :disable='!sp.tidalStreamUrl && !sp.duration' @update:model-value='tidalDrag' @change='tidalSeek' color='primary'
-                ></q-slider>
-                <span class='text-caption monospace text-grey-6'>{{formatDuration(sp.duration)}}</span>
-            </div>
-            <div class='row items-center no-wrap'>
+        <StreamTransport
+            v-if='sp.mode == "audio" && !sp.error'
+            :position='sp.position' :duration='sp.duration' :playing='sp.playing' :volume='sp.volume' :busy='sp.busy' :slider-disabled='!sp.tidalStreamUrl && !sp.duration' :back-disabled='!sp.tidalStreamUrl'
+            @drag='tidalDrag' @seek='tidalSeek' @toggle='tidalToggle' @back='tidalSeek(sp.position - 10000)' @forward='tidalSeek(sp.position + 10000)' @volume='tidalVolume'
+        >
+            <template #left>
                 <div class='col'>
                     <q-btn flat dense no-caps size='sm' color='grey-5' icon='mdi-open-in-new' :label='info.name' @click='$1t.url(sp.track!.url)'>
                         <q-tooltip>{{ t('stream.openIn', { name: info.name }) }}</q-tooltip>
                     </q-btn>
                 </div>
-                <q-btn flat round dense icon='mdi-rewind-10' color='grey-4' :disable='!sp.tidalStreamUrl' @click='tidalSeek(sp.position - 10000)'></q-btn>
-                <q-btn round dense unelevated :loading='sp.busy' :icon='sp.playing ? "mdi-pause" : "mdi-play"' color='primary' text-color='black' class='q-mx-xs' @click='tidalToggle'></q-btn>
-                <q-btn flat round dense icon='mdi-fast-forward-10' color='grey-4' :disable='!sp.tidalStreamUrl' @click='tidalSeek(sp.position + 10000)'></q-btn>
-                <div class='col row justify-end items-center no-wrap'>
-                    <q-icon name='mdi-volume-medium' color='grey-6' size='xs'></q-icon>
-                    <q-slider v-if='sp.volume != null' :model-value='sp.volume' :min='0' :max='100' dense style='width: 56px;' class='q-ml-xs' @update:model-value='tidalVolume' color='grey-5'></q-slider>
-                </div>
-            </div>
-        </div>
+            </template>
+        </StreamTransport>
 
         <!-- TIDAL embedded widget fallback -->
         <div v-if='sp.mode == "tidal-embed"' class='stream-dock-tidal' :style='`height: ${TIDAL_CROP.h * tidalScale}px`'>
@@ -222,16 +178,12 @@
         </div>
 
         <!-- Spotify app (Connect) -->
-        <div v-if='sp.mode == "app"' class='q-px-sm q-pb-xs'>
-            <div class='row items-center no-wrap'>
-                <span class='text-caption monospace text-grey-6'>{{formatDuration(sp.position) || '0:00'}}</span>
-                <q-slider
-                    :model-value='sp.position' :min='0' :max='Math.max(sp.duration, 1)' dense class='q-mx-sm col'
-                    :disable='!sp.appTrack' @change='appSeek' color='primary'
-                ></q-slider>
-                <span class='text-caption monospace text-grey-6'>{{formatDuration(sp.duration)}}</span>
-            </div>
-            <div class='row items-center no-wrap'>
+        <StreamTransport
+            v-if='sp.mode == "app"'
+            :position='sp.position' :duration='sp.duration' :playing='sp.playing' :volume='sp.volume' :busy='sp.busy && !sp.appTrack' :slider-disabled='!sp.appTrack' skip-tracks volume-on-release
+            @seek='appSeek' @toggle='appToggle' @back='appCommand("previous")' @forward='appCommand("next")' @volume='appVolume'
+        >
+            <template #left>
                 <div class='col ellipsis' style='min-width: 0;'>
                     <q-btn flat dense no-caps size='sm' color='grey-5' class='stream-dock-device' :icon='deviceIcon(sp.devices.find(d => d.id == sp.deviceId)?.kind)'>
                         <span class='ellipsis q-ml-xs'>{{sp.device ?? (sp.busy ? t('sp.connecting') : t('sp.pickDevice'))}}</span>
@@ -260,15 +212,8 @@
                         </q-menu>
                     </q-btn>
                 </div>
-                <q-btn flat round dense icon='mdi-skip-previous' color='grey-4' @click='appCommand("previous")'></q-btn>
-                <q-btn round dense unelevated :loading='sp.busy && !sp.appTrack' :icon='sp.playing ? "mdi-pause" : "mdi-play"' color='primary' text-color='black' class='q-mx-xs' @click='appToggle'></q-btn>
-                <q-btn flat round dense icon='mdi-skip-next' color='grey-4' @click='appCommand("next")'></q-btn>
-                <div class='col row justify-end items-center no-wrap'>
-                    <q-icon name='mdi-volume-medium' color='grey-6' size='xs'></q-icon>
-                    <q-slider v-if='sp.volume != null' :model-value='sp.volume' :min='0' :max='100' dense style='width: 56px;' class='q-ml-xs' @change='appVolume' color='grey-5'></q-slider>
-                </div>
-            </div>
-        </div>
+            </template>
+        </StreamTransport>
     </div>
 </div>
 </template>
@@ -279,14 +224,14 @@ import { useRoute } from 'vue-router';
 import { get1t } from '../scripts/onetagger';
 import { useI18n } from '../scripts/i18n';
 import { PLATFORMS, login, openTrack, formatDuration } from '../scripts/stream';
+import { loadSoundCloud, loadSpotify, loadYouTube } from './stream/embedApis';
+import { useFloatingDock } from './stream/useFloatingDock';
+import { useNativeStreamAudio } from './stream/useNativeStreamAudio';
+import StreamTransport from './stream/StreamTransport.vue';
 import {
     streamPlayer as sp, playStream, closeStream, claimAudio, setSpotifyPlayback, setTidalPlayback, setTidalQuality, requestTidalStream,
     appToggle, appCommand, loadDevices, selectDevice, appSeek, appVolume, registerStreamPlayer
 } from '../scripts/streamplayer';
-
-declare global {
-    interface Window { YT?: any; onYouTubeIframeAPIReady?: () => void; onSpotifyIframeApiReady?: (api: any) => void; spotifyIframeApi?: any; SC?: any; }
-}
 
 const $1t = get1t();
 const { t } = useI18n();
@@ -301,99 +246,17 @@ const ytHost = ref<HTMLElement>();
 const spotifyHost = ref<HTMLElement>();
 const tidalFrame = ref<HTMLIFrameElement>();
 const scFrame = ref<HTMLIFrameElement>();
-const footerHeight = ref(0);
-/// Visible Quick Tag drawers, the floating player sits next to them
-const drawerLeft = ref(0);
-const drawerRight = ref(0);
-const dragX = ref<number | undefined>(undefined);
-let dragged = false;
-
-const floatStyle = computed(() => {
-    const side = $1t.settings.value.streamDockSide == 'left'
-        ? `left: ${drawerLeft.value + 16}px;`
-        : `right: ${drawerRight.value + 16}px;`;
-    const drag = dragX.value != undefined ? `transform: translateX(${dragX.value}px); transition: none; cursor: grabbing;` : '';
-    return `bottom: ${footerHeight.value + 12}px; ${side} ${drag}`;
-});
-
-function dragStart(e: PointerEvent) {
-    dragged = false;
-    if (onStream.value || e.button != 0 || (e.target as HTMLElement).closest('.q-btn')) return;
-    const startX = e.clientX;
-    const move = (e: PointerEvent) => {
-        const dx = e.clientX - startX;
-        if (!dragged && Math.abs(dx) < 5) return;
-        dragged = true;
-        dragX.value = dx;
-    };
-    const up = (e: PointerEvent) => {
-        window.removeEventListener('pointermove', move);
-        window.removeEventListener('pointerup', up);
-        window.removeEventListener('pointercancel', up);
-        dragX.value = undefined;
-        if (!dragged) return;
-        // Snap to the side the player was dropped on
-        const rect = dock.value!.getBoundingClientRect();
-        const side = rect.left + rect.width / 2 + (e.clientX - startX) < window.innerWidth / 2 ? 'left' : 'right';
-        if (side != $1t.settings.value.streamDockSide) {
-            $1t.settings.value.streamDockSide = side;
-            $1t.saveSettings(false);
-        }
-    };
-    window.addEventListener('pointermove', move);
-    window.addEventListener('pointerup', up);
-    window.addEventListener('pointercancel', up);
-}
+const { floatStyle, dragStart, wasDragged } = useFloatingDock(dock, onStream);
 
 let yt: any;
 let spotify: any;
 let sc: any;
-const tidalAudio = new Audio();
-tidalAudio.preload = 'auto';
-let tidalDragging = false;
-
-// Load external player APIs once
-let ytApi: Promise<any> | undefined;
-let spotifyApi: Promise<any> | undefined;
-let scApi: Promise<any> | undefined;
-
-function loadScript(src: string) {
-    const script = document.createElement('script');
-    script.src = src;
-    script.async = true;
-    document.head.appendChild(script);
-}
-
-function loadYouTube(): Promise<any> {
-    ytApi ??= new Promise((res) => {
-        if (window.YT?.loaded) return res(window.YT);
-        window.onYouTubeIframeAPIReady = () => res(window.YT);
-        loadScript('https://www.youtube.com/iframe_api');
-    });
-    return ytApi;
-}
-
-function loadSpotify(): Promise<any> {
-    spotifyApi ??= new Promise((res) => {
-        if (window.spotifyIframeApi) return res(window.spotifyIframeApi);
-        window.onSpotifyIframeApiReady = (api) => { window.spotifyIframeApi = api; res(api); };
-        loadScript('https://open.spotify.com/embed/iframe-api/v1');
-    });
-    return spotifyApi;
-}
-
-/// SoundCloud Widget API (https://developers.soundcloud.com/docs/api/html5-widget)
-function loadSoundCloud(): Promise<any> {
-    scApi ??= new Promise((res) => {
-        if (window.SC?.Widget) return res(window.SC);
-        const script = document.createElement('script');
-        script.src = 'https://w.soundcloud.com/player/api.js';
-        script.async = true;
-        script.onload = () => res(window.SC);
-        document.head.appendChild(script);
-    });
-    return scApi;
-}
+const native = useNativeStreamAudio();
+const tidalAudio = native.audio;
+const tidalToggle = native.toggle;
+const tidalDrag = native.drag;
+const tidalSeek = native.seek;
+const tidalVolume = native.volume;
 
 /// Thin widget without artwork / comments / related tracks, playing on open
 const scSrc = computed(() => {
@@ -514,42 +377,6 @@ function pause() {
         tidalCommand('pause');
     }
     s.playing = false;
-}
-
-/// Native TIDAL audio controls
-function tidalToggle() {
-    if (!sp.value.track) return;
-    if (sp.value.playing) {
-        tidalAudio.pause();
-    } else if (tidalAudio.getAttribute('src')) {
-        claimAudio();
-        tidalAudio.play().catch((e) => {
-            sp.value.error = `Unable to play TIDAL audio: ${e?.message ?? e}`;
-            sp.value.playing = false;
-        });
-    } else {
-        playStream(sp.value.track);
-    }
-}
-
-function tidalDrag(ms: number | null) {
-    tidalDragging = true;
-    sp.value.position = ms ?? 0;
-}
-
-function tidalSeek(ms: number) {
-    tidalDragging = false;
-    const position = Math.min(Math.max(ms, 0), sp.value.duration || ms);
-    sp.value.position = position;
-    if (isFinite(tidalAudio.duration) && tidalAudio.duration > 0) {
-        tidalAudio.currentTime = position / 1000;
-    }
-}
-
-function tidalVolume(volume: number | null) {
-    const v = volume ?? 0;
-    sp.value.volume = v;
-    tidalAudio.volume = Math.min(Math.max(v / 100, 0), 1);
 }
 
 /// YouTube controls in the dock
@@ -714,7 +541,7 @@ function deviceIcon(kind?: string) {
 }
 
 function open() {
-    if (dragged) return;
+    if (wasDragged()) return;
     if (shown.value) openTrack(shown.value);
 }
 
@@ -727,202 +554,20 @@ function onBlur() {
 }
 
 watch(() => [sp.value.track?.id, sp.value.mode, sp.value.embedKey], () => setupEmbed(), { flush: 'post' });
-watch(() => sp.value.tidalStreamUrl, (url) => {
-    if (!url || (sp.value.mode != 'tidal' && sp.value.mode != 'audio')) return;
-    tidalDragging = false;
-    tidalAudio.src = url;
-    tidalAudio.volume = Math.min(Math.max((sp.value.volume ?? 80) / 100, 0), 1);
-    claimAudio();
-    tidalAudio.play().catch((e) => {
-        sp.value.busy = false;
-        sp.value.playing = false;
-        if (e?.name !== 'NotAllowedError') {
-            sp.value.error = `Unable to play TIDAL audio: ${e?.message ?? e}`;
-        }
-    });
-});
-
-// Keep the floating dock above the footer (Quick Tag player) and give the Stream sidebar room
-let resize: ResizeObserver | undefined;
-let footerTimer: ReturnType<typeof setInterval> | undefined;
-watch(dock, (el) => {
-    resize?.disconnect();
-    if (!el) { sp.value.dockHeight = 0; return; }
-    resize = new ResizeObserver(() => sp.value.dockHeight = el.offsetHeight);
-    resize.observe(el);
-});
-
-function onTidalLoadedMetadata() {
-    if (sp.value.mode != 'tidal' && sp.value.mode != 'audio') return;
-    if (isFinite(tidalAudio.duration) && tidalAudio.duration > 0) {
-        sp.value.duration = Math.round(tidalAudio.duration * 1000);
-    }
-}
-function onTidalTimeUpdate() {
-    if ((sp.value.mode != 'tidal' && sp.value.mode != 'audio') || tidalDragging) return;
-    sp.value.position = Math.round(tidalAudio.currentTime * 1000);
-}
-function onTidalPlaying() {
-    if (sp.value.mode != 'tidal' && sp.value.mode != 'audio') return;
-    sp.value.busy = false;
-    sp.value.playing = true;
-    claimAudio();
-}
-function onTidalPause() {
-    if (sp.value.mode != 'tidal' && sp.value.mode != 'audio') return;
-    sp.value.playing = false;
-}
-function onTidalWaiting() {
-    if (sp.value.mode != 'tidal' && sp.value.mode != 'audio') return;
-    sp.value.busy = true;
-}
-function onTidalCanPlay() {
-    if (sp.value.mode != 'tidal' && sp.value.mode != 'audio') return;
-    sp.value.busy = false;
-}
-function onTidalEnded() {
-    if (sp.value.mode != 'tidal' && sp.value.mode != 'audio') return;
-    sp.value.playing = false;
-    sp.value.position = 0;
-}
-function onTidalError() {
-    if ((sp.value.mode != 'tidal' && sp.value.mode != 'audio') || !tidalAudio.getAttribute('src')) return;
-    if (sp.value.mode == 'tidal' && sp.value.tidalAudioQuality == 'LOSSLESS' && !sp.value.tidalFallbackTried && sp.value.track) {
-        sp.value.tidalFallbackTried = true;
-        requestTidalStream(sp.value.track.id, 'HIGH');
-        return;
-    }
-    sp.value.busy = false;
-    sp.value.playing = false;
-    sp.value.error = 'Failed to play audio stream';
-}
-
 onMounted(() => {
     registerStreamPlayer(pause, resume);
     ytTimer = setInterval(pollYouTube, 500);
     window.addEventListener('blur', onBlur);
     window.addEventListener('message', onMessage);
-    tidalAudio.addEventListener('loadedmetadata', onTidalLoadedMetadata);
-    tidalAudio.addEventListener('timeupdate', onTidalTimeUpdate);
-    tidalAudio.addEventListener('playing', onTidalPlaying);
-    tidalAudio.addEventListener('pause', onTidalPause);
-    tidalAudio.addEventListener('waiting', onTidalWaiting);
-    tidalAudio.addEventListener('canplay', onTidalCanPlay);
-    tidalAudio.addEventListener('ended', onTidalEnded);
-    tidalAudio.addEventListener('error', onTidalError);
-    footerTimer = setInterval(() => {
-        footerHeight.value = (document.querySelector('.q-footer') as HTMLElement | null)?.offsetHeight ?? 0;
-        // Closed drawers are moved off screen
-        const left = document.querySelector('.q-drawer--left')?.getBoundingClientRect();
-        const right = document.querySelector('.q-drawer--right')?.getBoundingClientRect();
-        drawerLeft.value = left && left.right > 1 ? left.right : 0;
-        drawerRight.value = right && right.left < window.innerWidth - 1 ? window.innerWidth - right.left : 0;
-    }, 500);
 });
 
 onBeforeUnmount(() => {
     window.removeEventListener('blur', onBlur);
     window.removeEventListener('message', onMessage);
-    tidalAudio.removeEventListener('loadedmetadata', onTidalLoadedMetadata);
-    tidalAudio.removeEventListener('timeupdate', onTidalTimeUpdate);
-    tidalAudio.removeEventListener('playing', onTidalPlaying);
-    tidalAudio.removeEventListener('pause', onTidalPause);
-    tidalAudio.removeEventListener('waiting', onTidalWaiting);
-    tidalAudio.removeEventListener('canplay', onTidalCanPlay);
-    tidalAudio.removeEventListener('ended', onTidalEnded);
-    tidalAudio.removeEventListener('error', onTidalError);
     stopTidalStart();
     if (ytTimer) clearInterval(ytTimer);
-    if (footerTimer) clearInterval(footerTimer);
-    resize?.disconnect();
     destroyEmbeds();
 });
 </script>
 
-<style lang='scss'>
-.stream-dock {
-    position: fixed;
-    z-index: 2100;
-    border-radius: var(--radius-md);
-    border: 1px solid #ffffff18;
-    box-shadow: 0 6px 24px #000a;
-    overflow: hidden;
-}
-
-/// Under the Stream sidebar
-.stream-dock-side {
-    left: 16px;
-    bottom: 8px;
-    width: 270px;
-}
-
-.stream-dock-float {
-    transition: left 0.2s, right 0.2s;
-    width: 340px;
-}
-
-.stream-dock-grab {
-    cursor: grab;
-    touch-action: none;
-    user-select: none;
-}
-
-.stream-dock-art {
-    width: 36px;
-    height: 36px;
-    border-radius: var(--radius-sm);
-    object-fit: cover;
-}
-
-.stream-dock-video {
-    aspect-ratio: 16 / 9;
-    background: #000;
-    iframe { display: block; }
-}
-
-.stream-dock-soundcloud {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    opacity: 0;
-    pointer-events: none;
-    overflow: hidden;
-    iframe { display: block; width: 1px; height: 1px; }
-}
-
-.stream-dock-spotify {
-    height: 80px;
-    iframe { display: block; border-radius: 0 !important; }
-}
-
-.stream-dock-tidal {
-    position: relative;
-    overflow: hidden;
-    margin-bottom: 4px;
-    iframe {
-        position: absolute;
-        left: 0;
-        top: 0;
-        display: block;
-        transform-origin: 0 0;
-        // White widget to the dark theme
-        filter: invert(1) hue-rotate(180deg);
-    }
-}
-
-.stream-dock-tidal-loading {
-    position: absolute;
-    inset: 0;
-}
-
-.stream-dock-device {
-    max-width: 100%;
-    .q-btn__content { flex-wrap: nowrap; }
-}
-
-.stream-dock-error {
-    background: #5c1a1a;
-    color: #fff;
-    border-radius: var(--radius-sm);
-}
-</style>
+<style lang='scss' src='./StreamPlayerDock.scss'></style>

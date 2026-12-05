@@ -1061,27 +1061,4 @@ watch(props, () => {
 
 </script>
 
-<style>
-.parent-card {
-    max-height: 80vh;
-    height: 78vh;
-    width: 70vw;
-    min-width: 600px;
-}
-.energy-keybind {
-    margin-top: -2px;
-}
-
-.mt-2 {
-    margin-top: 2px;
-}
-
-.mt-6 {
-    margin-top: 6px;
-}
-
-.custom-sep {
-    min-width: 601px;
-    margin-inline-start: -10%;
-}
-</style>
+<style src='./Settings.css'></style>

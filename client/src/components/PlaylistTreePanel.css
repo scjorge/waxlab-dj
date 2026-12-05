@@ -1,0 +1,47 @@
+.pl-tree-header {
+    border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+}
+.pl-nav-bar {
+    border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+    background: rgba(255, 255, 255, 0.02);
+}
+.tree-row {
+    min-height: 32px;
+    user-select: none;
+    transition: background 0.12s;
+}
+.pl-tree-root:not(.pl-kbd-nav) .tree-row:hover {
+    background: rgba(255, 255, 255, 0.06);
+}
+.tree-row-active {
+    background: rgba(0, 210, 191, 0.14);
+}
+.tree-row-focused {
+    outline: 1px solid var(--q-primary);
+    background: rgba(0, 210, 191, 0.22);
+}
+.tree-row-dragging {
+    opacity: 0.45;
+}
+.drop-target-active {
+    background: rgba(0, 210, 191, 0.25) !important;
+    outline: 1px dashed var(--q-primary);
+}
+.drop-before {
+    box-shadow: inset 0 2px 0 0 var(--q-primary);
+}
+.drop-after {
+    box-shadow: inset 0 -2px 0 0 var(--q-primary);
+}
+.root-drop-zone {
+    border: 1px dashed rgba(255, 255, 255, 0.2);
+    color: rgba(255, 255, 255, 0.7);
+}
+.pl-drag-ghost {
+    position: fixed;
+    z-index: 9999;
+    pointer-events: none;
+    background: #1b1e24;
+    border: 1px solid var(--q-primary);
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.5);
+}

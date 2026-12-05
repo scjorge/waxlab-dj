@@ -48,54 +48,7 @@
                 <div class='text-subtitle2 text-bold text-primary custom-margin'>{{ t('renamer.templateTitle') }}</div>
                 <div class='text-subtitle2 text-grey-6'>{{ t('renamer.templateHintPrefix') }} <span class='keybind-icon q-px-sm text-caption text-bold'>{{ t('renamer.click') }}</span> <span class="text-weight-bold text-caption"><q-icon style='padding-bottom: var(--space-2);' name='mdi-help-circle-outline'></q-icon> {{ t('renamer.help') }}</span> {{ t('renamer.onRight') }}</div>
 
-                <div style='margin-top: -25px;'>
-                    <div class='fake-cursor' :style='cursorStyle'>|</div>
-                    <div class='template-text'>
-                        <span v-if='config.template' v-html='highlighted'></span>
-                        <span v-if='!config.template' class='template-input-placeholder'>{{ t('renamer.templatePlaceholder') }}</span>
-                    </div>
-                    <input
-                        class='template-input monospace'
-                        spellcheck="false"
-                        ref='templateInputElem'
-                        @blur='onBlur'
-                        @focus='onSelectionChange'
-                        @selectionchange='onSelectionChange'
-                        @keyup='onSelectionChange'
-                        @keydown='onKeyDown'
-                        @input='(e) => templateInput(e as InputEvent)'
-                        @click='onSelectionChange'
-                        @paste='onPaste'
-                    >
-                </div>
-
-                <!-- Autocomplete / suggestions -->
-                <div v-if='suggestions.length > 0'>
-                    <div class='suggestions-box' :style='suggestionsStyle'>
-                        <div style='width: 40%'>
-                            <div v-for='(suggestion, i) in suggestions' :key="'s'+i" class='q-mr-sm q-pa-xs' :class='{"help-suggestion-selected": i == suggestionIndex}'>
-                                <q-icon name='mdi-variable' class='q-mb-xs' v-if='suggestion.kind == "variable"'></q-icon>
-                                <q-icon name='mdi-information-outline' class='q-mb-xs' v-if='suggestion.kind == "property"'></q-icon>
-                                <q-icon name='mdi-function' class='q-mb-xs' v-if='suggestion.kind == "function"'></q-icon>
-                                <span class='q-ml-sm' :class='{"text-primary": i == suggestionIndex}'>
-                                    <RenamerTokenName :token='suggestion' :params='false'></RenamerTokenName>
-                                </span>
-                                <span v-if='i == suggestionIndex' style='float: right;'>
-                                    <q-icon name='mdi-chevron-right' class='q-mb-xs' color='primary'></q-icon>
-                                </span>
-                            </div>
-                        </div>
-                        <div style='width: 60%'>
-                            <div v-if='suggestions[suggestionIndex]'>
-                                <div v-if='suggestions[suggestionIndex].kind == "function"' class='q-mb-sm suggestion-help-function'>
-                                    <RenamerTokenName :token='suggestions[suggestionIndex]'></RenamerTokenName>
-                                    <br>
-                                </div>
-                                <div v-html='suggestions[suggestionIndex].doc'></div>
-                            </div>
-                        </div>
-                    </div>
-                </div>
+                <RenamerTemplateEditor ref='templateEditor' v-model='config.template' />
 
                 <!-- Saved templates -->
                 <div class='row items-center justify-center q-gutter-xs q-mt-md'>
@@ -279,21 +232,15 @@
             @click='stopRun'
         />
     </div>
-
-    <!-- For cursor calculations -->
-    <div style='position: fixed; top: -9999px; left: -9999px; pointer-events: none;'>
-        <span style='visibility: hidden; font-size: var(--fs-lg);' class='monospace' ref='textWidthRef'>abcdefghijklmnopqrstuvwxyz0123456789</span>
-    </div>
-
 </div>
 </template>
 
 <script lang='ts' setup>
 import type { RenameOutcome } from '../generated/protocol';
-import RenamerTokenName from '../components/RenamerTokenName.vue';
+import RenamerTemplateEditor from '../components/renamer/RenamerTemplateEditor.vue';
 import ToolProfileBar from '../components/ToolProfileBar.vue';
 import ToolInputExplorer from '../components/ToolInputExplorer.vue';
-import { computed, onMounted, onUnmounted, ref, watch, watchEffect } from 'vue';
+import { computed, onMounted, ref, watch } from 'vue';
 import { get1t } from '../scripts/onetagger';
 import { useServerEvent, useServerEvents } from '../scripts/events';
 import type { EventOf, EventsWithPrefix } from '../scripts/protocol';
@@ -336,10 +283,7 @@ function loadProfile(name: string) {
     config.value = Object.assign(new RenamerConfig(), p.config, { path: prevPath });
     customOutDir.value = Boolean(config.value.outDir && config.value.outDir.trim());
     $1t.settings.value.renamerProfile = name;
-    if (templateInputElem.value) {
-        templateInputElem.value.value = config.value.template || '';
-    }
-    updateTemplate();
+    templateEditor.value?.setTemplate(config.value.template || '');
     updatePreview();
     $1t.saveSettings(false);
 }
@@ -368,51 +312,12 @@ function removeProfile() {
     loadProfile($1t.settings.value.renamerProfiles[0].name);
     $1t.saveSettings();
 }
-const highlighted = ref<string | undefined>(undefined);
-const cursor = ref(-99999);
-const charWidth = ref(1.0);
-const suggestions = ref<any[]>([]);
-const suggestionIndex = ref(0);
-const suggestionOffset = ref(0);
-const suggestionsTop = ref(0);
 const preview = ref<[string, string][]>([]);
 
-const templateInputElem = ref<HTMLInputElement | undefined>();
-const textWidthRef = ref<HTMLElement | undefined>();
-
-// Handle typing into the template box
-function templateInput(e: InputEvent) {
-    if (!config.value.template) {
-        if (!e.data) return;
-        config.value.template = e.data;
-    }
-    
-    // Autoclose
-    let pos = cursor.value;
-    if (e.data == '(') {
-        injectTemplate(cursor.value + 1, ')');
-        moveCursor(pos + 1);
-    }
-    if (e.data == '"') {
-        injectTemplate(cursor.value, '"');
-        moveCursor(pos + 1);
-    }
-    if (e.data == '%') {
-        injectTemplate(cursor.value, '%');
-        moveCursor(pos + 1);
-    }
-
-    // @ts-ignore
-    config.value.template = e.target.value;
-    updateTemplate();
-};
+const templateEditor = ref<InstanceType<typeof RenamerTemplateEditor> | null>(null);
 
 function applySavedTemplate(template: string) {
-    config.value.template = template;
-    if (templateInputElem.value) {
-        templateInputElem.value.value = template;
-    }
-    updateTemplate();
+    templateEditor.value?.setTemplate(template);
     updatePreview();
 }
 
@@ -454,100 +359,6 @@ function removeSavedTemplate(index: number) {
     }
     $1t.settings.value.renamer.savedTemplates.splice(index, 1);
     $1t.saveSettings(false);
-}
-
-// Fetch syntax highlighting and ac
-function updateTemplate() {
-    $1t.send('renamerSyntaxHighlight', { template: config.value.template });
-    $1t.send('renamerAutocomplete', { 
-        template: config.value.template.substring(0, cursor.value + 1) 
-    });
-    // Update cursor
-    onSelectionChange();
-};
-
-// Handle paste event
-function onPaste(e: ClipboardEvent) {
-    setTimeout(() => {
-        const value = (e as any).target.value;
-        if (value) {
-            config.value.template = value;
-            updateTemplate();
-        }
-    }, 25);
-}
-
-// Handle global selection change to update fake cursor (yes, pain)
-function onSelectionChange() {
-    cursor.value = templateInputElem.value!.selectionStart!;
-};
-
-/// Template blur
-function onBlur() {
-    cursor.value = -6969;
-    suggestions.value = [];
-};
-
-/// Template key down
-function onKeyDown(e: KeyboardEvent) {
-    // Control suggestions
-    if (e.key == "ArrowDown") {
-        if (suggestionIndex.value < suggestions.value.length - 1) suggestionIndex.value += 1;
-        e.preventDefault();
-        return;
-    }
-    if (e.key == "ArrowUp") {
-        if (suggestionIndex.value > 0) suggestionIndex.value -= 1;
-        e.preventDefault();
-        return;
-    }
-    // Enter override
-    if (e.key == "Enter") {
-        if (suggestions.value[suggestionIndex.value]) {
-            // Fill suggestion
-            let text = suggestions.value[suggestionIndex.value].name.substring(suggestionOffset.value);
-            let pos = cursor.value;
-            injectTemplate(cursor.value, text);
-            updateTemplate();
-            moveCursor(pos + text.length);
-        }
-        e.preventDefault();
-        return;
-    }
-    // Don't close again
-    if (templateInputElem.value?.selectionStart == templateInputElem.value?.selectionEnd) {
-        if (e.key == ')') {
-            if (config.value.template[cursor.value] == ')') {
-                e.preventDefault();
-                moveCursor(cursor.value + 1);
-            }
-        }
-        if (e.key == '"') {
-            if (config.value.template[cursor.value] == '"') {
-                e.preventDefault();
-                moveCursor(cursor.value + 1);
-            }
-        }
-        if (e.key == '%') {
-            if (config.value.template[cursor.value] == '%') {
-                e.preventDefault();
-                moveCursor(cursor.value + 1);
-            }
-        }
-    }
-    
-    return true;
-}
-
-/// Move cursor in template field
-function moveCursor(pos: number) {
-    templateInputElem.value?.setSelectionRange(pos, pos);
-}
-
-/// Add text to template
-function injectTemplate(index: number, text: string) {
-    templateInputElem.value!.value = templateInputElem.value!.value.substring(0, index) + text + templateInputElem.value!.value.substring(index);
-    config.value.template = templateInputElem.value!.value;
 }
 
 /// Update the preview
@@ -637,18 +448,12 @@ function escapeHtml(s: string) {
     return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 }
 
-/// Move suggestions box
-function onScroll(e: Event) {
-    // @ts-ignore
-    suggestionsTop.value = e.target.scrollTop;
-}
-
 onMounted(() => {
     const onRenamerEvent = (json: EventsWithPrefix<'renamer'>) => {
         switch (json.action) {
-            // Syntax highlight
+            // The template box listens to its own (highlight, autocomplete)
             case 'renamerSyntaxHighlight':
-                highlighted.value = json.html;
+            case 'renamerAutocomplete':
                 break;
             case 'renamerLoading':
                 runLoaded.value = json.loaded ?? 0;
@@ -689,13 +494,6 @@ onMounted(() => {
                 });
                 break;
             }
-            // Suggestions
-            case 'renamerAutocomplete':
-                suggestions.value = json.suggestions;
-                suggestionOffset.value = json.offset;
-                if (suggestionIndex.value > suggestions.value.length)
-                    suggestionIndex.value = 0;
-                break;
             // Preview renamed files
             case 'renamerPreview':
                 preview.value = json.files;
@@ -712,38 +510,13 @@ onMounted(() => {
         customOutDir.value = Boolean(config.value.outDir && config.value.outDir.trim());
         // console.log(config.value);
         if (config.value.template) {
-            $1t.send('renamerSyntaxHighlight', { template: config.value.template });
-            // @ts-ignore
-            document.getElementsByClassName('template-input')[0].value = config.value.template;
+            templateEditor.value?.setTemplate(config.value.template, false);
         }
     }
 
-    // Fix scroll suggestions box
-    document.addEventListener('scroll', onScroll, true);
-});
-
-// Calculate character width after render
-watchEffect(() => {
-    setTimeout(() => {
-        charWidth.value = textWidthRef.value!.offsetWidth / 36.0;
-    }, 100);
-})
-
-onUnmounted(() => {
-    // Remove event
-    document.removeEventListener('scroll', onScroll, true);
 });
 
 const startable = computed(() => Boolean(config.value.path?.trim() && config.value.template?.trim()));
-const cursorStyle = computed(() => `margin-left: ${12 + cursor.value * charWidth.value}px`);
-const suggestionsStyle = computed(() => {
-    let top = `margin-top: -${suggestionsTop}px;`;
-        if ((cursor.value * charWidth.value) > 500) {
-            return `${top} margin-left: ${12 + cursor.value * charWidth.value - 500}px`;
-        }
-    return `${top} margin-left: ${12 + cursor.value * charWidth.value}px`;
-});
-
 watch(() => config.value.template, () => {
     // Debounce and render preview
     let cur = config.value.template;
@@ -754,127 +527,4 @@ watch(() => config.value.template, () => {
 });
 </script>
 
-<style lang='scss'>
-.rn-root {
-    height: calc(100vh - 96px);
-    display: flex;
-    flex-direction: column;
-    overflow: hidden;
-}
-.rn-subtabs {
-    flex-shrink: 0;
-    border-bottom: 1px solid rgba(255, 255, 255, 0.08);
-}
-.rn-tab-panel {
-    flex: 1 1 0;
-    min-height: 0;
-    display: flex;
-    flex-direction: column;
-    overflow: hidden;
-}
-.rn-profiles-scroll {
-    flex: 1 1 0;
-    min-height: 0;
-    overflow-y: auto;
-    padding: 20px 16px 32px;
-}
-.rn-run-container {
-    flex: 1 1 0;
-    min-height: 0;
-    overflow-y: auto;
-    padding: 28px 24px 48px;
-}
-.rn-profile-bar {
-    flex-shrink: 0;
-    width: 100%;
-    height: 64px;
-    background-color: var(--q-accent);
-}
-.template-input {
-    text-align: left;
-    background-color: #99999910;
-    padding-left: 12px;
-    padding-right: 12px;
-    padding-top: 20px;
-    padding-bottom: 20px;
-    outline: none !important;
-    border-radius: var(--radius-sm);
-    font-size: var(--fs-lg);
-    width: 800px;
-    border: none;
-    color: #ffffff00;
-}
-
-.template-input-placeholder {
-    color: #ffffffb2;
-    border-style: none;
-}
-
-.template-text span {
-    font-family: var(--font-mono) !important;
-}
-
-.template-text {
-    position: relative; 
-    z-index: 10; 
-    top: 44px;
-    margin-left: 12px;
-    font-size: var(--fs-lg);
-    max-width: 776px;
-    text-align: left;
-    pointer-events: none;
-}
-
-.fake-cursor {
-    position: relative;
-    top: 57px;
-    z-index: 20;
-    height: 16px;
-    width: 4px;
-    margin-left: 12px;
-    font-weight: bold;
-    font-size: 20px;
-    transition: margin-left 0.1s;
-    animation-name: blink;
-    animation-duration: 2s;
-    animation-iteration-count: infinite;
-}
-
-@keyframes blink {
-    0% { opacity: 0.25; }
-    50% { opacity: 0.64; }
-    100% { opacity: 0.25; }
-}
-
-.suggestions-box {
-    background-color: #111111;
-    max-width: 500px;
-    width: 500px;
-    font-size: var(--fs-lg);
-    text-align: left;
-    padding: 8px;
-    display: flex;
-    position: absolute;
-    z-index: 10;
-}
-
-.suggestion-help-function {
-    font-size: var(--fs-md);
-}
-
-.help-suggestion-selected {
-    background-color: #070707;
-}
-
-.custom-margin {
-    margin-top: 35px !important;
-}
-
-.keybind-icon {
-    padding: 4px;
-    border-radius: var(--radius-sm);
-    background: #262828;
-    margin-bottom: 4px;
-    margin-left: 4px;
-}
-</style>
+<style lang='scss' src='./Renamer.scss'></style>

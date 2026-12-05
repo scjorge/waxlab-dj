@@ -138,104 +138,8 @@
             </div>
         </q-scroll-area>
 
-        <!-- Create / Edit Node Dialog -->
-        <q-dialog v-model="nodeDialog.open">
-            <q-card style="min-width: 380px;" class="bg-dark text-white">
-                <q-card-section class="text-subtitle1 text-weight-bold">
-                    {{ nodeDialog.editingId ? t('playlists.renameMove') : t('playlists.createTitle') }}
-                </q-card-section>
-                <q-card-section class="q-gutter-sm">
-                    <q-input v-model="nodeDialog.name" dense outlined autofocus :label="t('playlists.nameLabel')" @keyup.enter="saveNodeDialog" />
-                    <q-select
-                        v-model="nodeDialog.parentId"
-                        :options="folderOptions"
-                        emit-value map-options dense outlined clearable
-                        :label="t('playlists.parentFolder')"
-                    />
-                    <div>
-                        <div class="text-caption text-grey-4 q-mb-xs">{{ t('playlists.colorLabel') }}</div>
-                        <div class="row items-center q-gutter-xs">
-                            <button
-                                type="button"
-                                class="pl-color-swatch row flex-center"
-                                :class="{ 'pl-color-swatch-active': !nodeDialog.color }"
-                                @click="nodeDialog.color = ''"
-                                :title="t('common.default')"
-                            >
-                                <q-icon name="mdi-close" size="12px" color="grey-4" />
-                            </button>
-                            <button
-                                v-for="c in colorSuggestions"
-                                :key="c"
-                                type="button"
-                                class="pl-color-swatch"
-                                :class="{ 'pl-color-swatch-active': nodeDialog.color.toLowerCase() === c.toLowerCase() }"
-                                :style="{ backgroundColor: c }"
-                                @click="nodeDialog.color = c"
-                            />
-                            <q-btn
-                                flat round dense size="sm"
-                                icon="mdi-palette"
-                                :style="nodeDialog.color ? { color: nodeDialog.color } : {}"
-                                :color="nodeDialog.color ? undefined : 'grey-4'"
-                            >
-                                <q-popup-proxy cover transition-show="scale" transition-hide="scale">
-                                    <q-color v-model="nodeDialog.color" no-header-tabs dark format-model="hex" />
-                                </q-popup-proxy>
-                            </q-btn>
-                        </div>
-                    </div>
-                </q-card-section>
-                <q-card-actions align="right">
-                    <q-btn flat no-caps :label="t('common.cancel')" v-close-popup />
-                    <q-btn color="primary" text-color="black" no-caps :label="t('common.save')" @click="saveNodeDialog" />
-                </q-card-actions>
-            </q-card>
-        </q-dialog>
-
-        <!-- Smart Playlist Rules Dialog -->
-        <q-dialog v-model="smartDialog.open">
-            <q-card style="min-width: 640px; max-width: 92vw;" class="bg-dark text-white">
-                <q-card-section class="row items-center justify-between">
-                    <div class="text-subtitle1 text-weight-bold">
-                        <q-icon name="mdi-auto-fix" color="amber-5" class="q-mr-xs" />
-                        {{ t('playlists.smartRulesTitle') }} — {{ smartDialog.name }}
-                    </div>
-                    <q-select
-                        v-model="smartDialog.matchMode"
-                        :options="[{ label: t('playlists.matchAll'), value: 'all' }, { label: t('playlists.matchAny'), value: 'any' }]"
-                        emit-value map-options dense outlined style="width: 180px;"
-                    />
-                </q-card-section>
-
-                <q-card-section class="q-gutter-sm" style="max-height: 55vh; overflow-y: auto;">
-                    <div v-for="(rule, i) in smartDialog.rules" :key="i" class="row items-center q-gutter-xs">
-                        <q-select v-model="rule.field" :options="smartFieldOptions" emit-value map-options dense outlined style="width: 140px;" />
-                        <q-select v-model="rule.op" :options="opsForField(rule.field)" emit-value map-options dense outlined style="width: 150px;" />
-                        <q-input
-                            v-if="!['is_empty', 'is_not_empty', 'is_true', 'is_false'].includes(rule.op) && rule.field !== 'analyzed'"
-                            v-model="rule.value" dense outlined class="col"
-                            :placeholder="rule.op === 'between' ? t('common.min') : t('playlists.value')"
-                        />
-                        <q-input v-if="rule.op === 'between'" v-model="rule.value2" dense outlined style="width: 110px;" :placeholder="t('common.max')" />
-                        <q-btn flat round dense icon="mdi-delete-outline" color="negative" @click="smartDialog.rules.splice(i, 1)" />
-                    </div>
-
-                    <q-btn flat dense no-caps icon="mdi-plus" color="primary" :label="t('playlists.addRule')" @click="addSmartRule" />
-                    <q-separator class="q-my-sm" />
-
-                    <div class="row q-gutter-sm">
-                        <q-select v-model="smartDialog.sort" :options="smartSortOptions" emit-value map-options dense outlined class="col" :label="t('playlists.sortBy')" />
-                        <q-input v-model.number="smartDialog.limit" type="number" dense outlined style="width: 140px;" :label="t('playlists.limitLabel')" />
-                    </div>
-                </q-card-section>
-
-                <q-card-actions align="right">
-                    <q-btn flat no-caps :label="t('common.cancel')" v-close-popup />
-                    <q-btn color="primary" text-color="black" no-caps :label="t('common.save')" @click="saveSmartDialog" />
-                </q-card-actions>
-            </q-card>
-        </q-dialog>
+        <PlaylistNodeDialog ref="nodeDialogRef" />
+        <SmartRulesDialog ref="smartDialogRef" />
 
         <div
             v-if="dragState.active"
@@ -252,8 +156,10 @@
 import { computed, onMounted, ref } from 'vue';
 import { useQuasar } from 'quasar';
 import { get1t } from '../scripts/onetagger';
-import { useI18n, fieldLabel, opLabel } from '../scripts/i18n';
-import { PlaylistNode, SmartRule, SmartRulesConfig, playlistState } from '../scripts/playlists';
+import { useI18n } from '../scripts/i18n';
+import { PlaylistNode, playlistState } from '../scripts/playlists';
+import PlaylistNodeDialog from './playlists/PlaylistNodeDialog.vue';
+import SmartRulesDialog from './playlists/SmartRulesDialog.vue';
 
 const props = defineProps<{ compact?: boolean; externalDropNodeId?: string | null; focused?: boolean; kbdNav?: boolean }>();
 const emit = defineEmits<{ (e: 'select-node', node: PlaylistNode): void }>();
@@ -268,27 +174,8 @@ const focusedNodeId = ref<string | null>(null);
 const treeFilter = ref('');
 const expandedFolders = ref<Record<string, boolean>>({});
 let suppressNextTreeClick = false;
-const colorSuggestions = ['#00d2bf', '#ff6b6b', '#ffd166', '#4ea8de', '#b388eb', '#52b788'];
-
-const nodeDialog = ref<{
-    open: boolean;
-    editingId: string | null;
-    kind: 'folder' | 'playlist' | 'smart';
-    parentId: string | null;
-    name: string;
-    color: string;
-}>({ open: false, editingId: null, kind: 'playlist', parentId: null, name: '', color: '' });
-
-const smartDialog = ref<{
-    open: boolean;
-    nodeId: string | null;
-    name: string;
-    parentId: string | null;
-    matchMode: 'all' | 'any';
-    rules: SmartRule[];
-    sort: string;
-    limit: number | null;
-}>({ open: false, nodeId: null, name: '', parentId: null, matchMode: 'all', rules: [], sort: 'bpm_asc', limit: null });
+const nodeDialogRef = ref<InstanceType<typeof PlaylistNodeDialog> | null>(null);
+const smartDialogRef = ref<InstanceType<typeof SmartRulesDialog> | null>(null);
 
 const treeNodes = computed(() => state.value.nodes);
 const activeNode = computed(() => {
@@ -337,49 +224,6 @@ const flatTree = computed(() => {
     walk('__root__', 0);
     return result;
 });
-
-const folderOptions = computed(() => [
-    { label: t('playlists.rootFolder'), value: null },
-    ...state.value.nodes
-        .filter(n => n.kind === 'folder' && n.nodeId !== nodeDialog.value.editingId)
-        .map(n => ({ label: n.name, value: n.nodeId })),
-]);
-
-const smartFieldOptions = computed(() => [
-    ...['bpm', 'key', 'genre', 'artist', 'title', 'energy', 'year'].map(value => ({ label: fieldLabel(value), value })),
-    { label: fieldLabel('durationSec'), value: 'duration' },
-    { label: fieldLabel('analyzed'), value: 'analyzed' },
-]);
-
-const smartSortOptions = computed(() => [
-    { label: 'BPM ↑', value: 'bpm_asc' },
-    { label: 'BPM ↓', value: 'bpm_desc' },
-    { label: `${fieldLabel('key')} ↑`, value: 'key_asc' },
-    { label: `${fieldLabel('energy')} ↓`, value: 'energy_desc' },
-    { label: t('pl.sort.az', { field: fieldLabel('artist') }), value: 'artist_asc' },
-    { label: t('pl.sort.az', { field: fieldLabel('title') }), value: 'title_asc' },
-    { label: `${fieldLabel('duration')} ↑`, value: 'duration_asc' },
-    { label: t('pl.sort.updated'), value: 'updated_desc' },
-]);
-
-function opsForField(field: string) {
-    if (['bpm', 'year', 'duration', 'energy'].includes(field)) {
-        return [
-            { label: opLabel('between'), value: 'between' },
-            { label: '>=', value: 'gte' },
-            { label: '<=', value: 'lte' },
-            { label: '>', value: 'gt' },
-            { label: '<', value: 'lt' },
-            { label: '=', value: 'equals' },
-        ];
-    }
-    if (field === 'analyzed') {
-        return [{ label: t('common.yes'), value: 'is_true' }, { label: t('common.no'), value: 'is_false' }];
-    }
-    return [
-        ...['contains', 'not_contains', 'equals', 'starts_with', 'is_empty', 'is_not_empty'].map(value => ({ label: opLabel(value), value })),
-    ];
-}
 
 function isNodeActive(node: PlaylistNode) {
     if (props.compact) {
@@ -604,65 +448,19 @@ function openCreateDialog(kind: 'folder' | 'playlist' | 'smart', parentId: strin
             cancel: true,
         }).onOk((name: string) => {
             if (!name?.trim()) return;
-            smartDialog.value = {
-                open: true, nodeId: null, name: name.trim(), parentId, matchMode: 'all',
-                rules: [{ field: 'bpm', op: 'between', value: '118', value2: '126' }],
-                sort: 'bpm_asc', limit: 100,
-            };
+            smartDialogRef.value?.openNew(name.trim(), parentId);
         });
         return;
     }
-    nodeDialog.value = { open: true, editingId: null, kind, parentId, name: '', color: '' };
+    nodeDialogRef.value?.openCreate(kind, parentId);
 }
 
 function openEditNodeDialog(node: PlaylistNode) {
-    nodeDialog.value = {
-        open: true, editingId: node.nodeId, kind: node.kind,
-        parentId: node.parentId || null, name: node.name, color: node.color || '',
-    };
-}
-
-function saveNodeDialog() {
-    const name = nodeDialog.value.name.trim();
-    if (!name) return;
-    if (nodeDialog.value.editingId) {
-        $1t.playlists.updateNode({
-            nodeId: nodeDialog.value.editingId, name, parentId: nodeDialog.value.parentId, color: nodeDialog.value.color,
-        });
-    } else {
-        $1t.playlists.createNode({
-            kind: nodeDialog.value.kind, parentId: nodeDialog.value.parentId, name, color: nodeDialog.value.color,
-        });
-    }
-    nodeDialog.value.open = false;
+    nodeDialogRef.value?.openEdit(node);
 }
 
 function openSmartEditor(node: PlaylistNode) {
-    let parsed: SmartRulesConfig = { matchMode: 'all', rules: [] };
-    try { if (node.smartRulesJson) parsed = JSON.parse(node.smartRulesJson); } catch (_) {}
-    smartDialog.value = {
-        open: true, nodeId: node.nodeId, name: node.name, parentId: node.parentId || null,
-        matchMode: parsed.matchMode || 'all', rules: (parsed.rules || []).map(r => ({ ...r })),
-        sort: node.smartSort || 'bpm_asc', limit: node.smartLimit ?? null,
-    };
-}
-
-function addSmartRule() {
-    smartDialog.value.rules.push({ field: 'genre', op: 'contains', value: '', value2: '' });
-}
-
-function saveSmartDialog() {
-    const rulesJson = JSON.stringify({ matchMode: smartDialog.value.matchMode, rules: smartDialog.value.rules });
-    const limit = smartDialog.value.limit && smartDialog.value.limit > 0 ? smartDialog.value.limit : null;
-    if (smartDialog.value.nodeId) {
-        $1t.playlists.updateNode({ nodeId: smartDialog.value.nodeId, smartRulesJson: rulesJson, smartSort: smartDialog.value.sort, smartLimit: limit });
-    } else {
-        $1t.playlists.createNode({
-            kind: 'smart', parentId: smartDialog.value.parentId, name: smartDialog.value.name,
-            smartRulesJson: rulesJson, smartSort: smartDialog.value.sort, smartLimit: limit,
-        });
-    }
-    smartDialog.value.open = false;
+    smartDialogRef.value?.openFor(node);
 }
 
 function confirmDeleteNode(node: PlaylistNode) {
@@ -702,69 +500,4 @@ onMounted(() => {
 });
 </script>
 
-<style scoped>
-.pl-tree-header {
-    border-bottom: 1px solid rgba(255, 255, 255, 0.08);
-}
-.pl-nav-bar {
-    border-bottom: 1px solid rgba(255, 255, 255, 0.06);
-    background: rgba(255, 255, 255, 0.02);
-}
-.pl-color-swatch {
-    width: 24px;
-    height: 24px;
-    border-radius: 50%;
-    border: 2px solid rgba(255, 255, 255, 0.16);
-    background: rgba(255, 255, 255, 0.06);
-    cursor: pointer;
-    padding: 0;
-    transition: transform 0.12s, border-color 0.12s;
-}
-.pl-color-swatch:hover {
-    transform: scale(1.1);
-}
-.pl-color-swatch-active {
-    border-color: #ffffff;
-    box-shadow: 0 0 0 2px var(--q-primary);
-}
-.tree-row {
-    min-height: 32px;
-    user-select: none;
-    transition: background 0.12s;
-}
-.pl-tree-root:not(.pl-kbd-nav) .tree-row:hover {
-    background: rgba(255, 255, 255, 0.06);
-}
-.tree-row-active {
-    background: rgba(0, 210, 191, 0.14);
-}
-.tree-row-focused {
-    outline: 1px solid var(--q-primary);
-    background: rgba(0, 210, 191, 0.22);
-}
-.tree-row-dragging {
-    opacity: 0.45;
-}
-.drop-target-active {
-    background: rgba(0, 210, 191, 0.25) !important;
-    outline: 1px dashed var(--q-primary);
-}
-.drop-before {
-    box-shadow: inset 0 2px 0 0 var(--q-primary);
-}
-.drop-after {
-    box-shadow: inset 0 -2px 0 0 var(--q-primary);
-}
-.root-drop-zone {
-    border: 1px dashed rgba(255, 255, 255, 0.2);
-    color: rgba(255, 255, 255, 0.7);
-}
-.pl-drag-ghost {
-    position: fixed;
-    z-index: 9999;
-    pointer-events: none;
-    background: #1b1e24;
-    border: 1px solid var(--q-primary);
-    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.5);
-}
-</style>
+<style scoped src='./PlaylistTreePanel.css'></style>
