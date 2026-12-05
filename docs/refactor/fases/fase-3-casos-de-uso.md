@@ -53,7 +53,7 @@ Ordem sugerida (do mais crítico para arquivos ao menos):
 - [x] **3.14 Transfer** — `Transfer*` → fino sobre `waxlab-transfer`.
 - [x] **3.15 Autotag e plataformas** — `StartTagging/StopTagging`, `LoadPlatforms`,
       `InstallPlatform`, `RepoManifest`, `ConfigCallback`, `Spotify*`.
-- [ ] **3.16 Player e stream** — `Player*`, `Waveform`, `Stream*`, `Ytdlp*`.
+- [x] **3.16 Player e stream** — `Player*`, `Waveform`, `Stream*`, `Ytdlp*`.
 - [ ] **3.17 Sistema** — `Init`, `Exit`, `Save/LoadSettings`, `GetLog`, `AppSelfUpdate`,
       `ExternalStorages`, `FolderBrowser`, `Browse`, `Browser`.
 
@@ -396,3 +396,28 @@ Ordem sugerida (do mais crítico para arquivos ao menos):
   - `test-all.sh`: `stems_models_cache_and_missing_file` (protocolo, 3.11) entrou na lista de
     testes pulados sob Wine no arm64. Ele dispara um processo filho, o que derruba o emulador
     ("invalid gdt selector", visto na execução de bb9959d). Roda no Windows real do CI.
+- 2026-12-05 — **3.16 concluída.** `waxlab_app::stream` e `waxlab_app::player`:
+  - `stream`: `status`, `configure`, `login(platform, open_url)` (navegador injetado),
+    `login_cancel`, `logout`, `library`, `tracks`, `artist`, `search`, `match_track`, `player`
+    (Spotify Connect), `tidal_play`, `audio_play`, `download` / `download_with` (downloader
+    injetado), `downloaded_keys`, `ytdlp_version`, `ytdlp_update` e `error` (o antigo
+    `stream_error` do socket).
+    - `search` também trata o link colado. Antes eram dois braços do `match`, um deles com guarda.
+    - Ações que respondem várias mensagens devolvem `Vec<Value>` (erro + `streamStatus`, por
+      exemplo); o handler envia em ordem (`send_all`).
+    - `StreamDownload` virou `StreamDownload(stream::DownloadRequest)`; o JSON é o mesmo.
+    - As chamadas bloqueantes saíram de `block_in_place` para `spawn_blocking`.
+  - `player`: `load(path)` devolve `playerLoad {title, artists, duration}` e a fonte de áudio,
+    mais `waveform`, `wave_message`, `waveform_done` e `sync_reply`.
+    - O `AudioPlayer` (sempre na saída padrão) continua sendo estado da conexão. Os controles
+      (play / pause / volume / stop) são uma linha cada no handler.
+    - O laço do waveform com confirmação por mensagem também fica no handler, porque depende do
+      websocket.
+  - Testes (offline; pasta de dados temporária):
+    - `tests/stream.rs`: status com 5 plataformas; erros pedem login; `match` sempre responde
+      e pede login quando o alvo não está conectado; download lembrado, convertido quando
+      pedido (formato vazio não converte), falha com `trackId` e não lembrada;
+    - `tests/player.rs`: WAV gerado com hound, duração e barras do waveform; arquivo ausente é
+      erro;
+    - protocolo: `waxlab-ui/tests/protocol_stream.rs` (o waveform já é coberto por
+      `protocol_audio.rs`).

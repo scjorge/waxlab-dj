@@ -9,14 +9,14 @@ use std::sync::Arc;
 use waxlab_autotag::TaggerConfigExt;
 use waxlab_loudness::LoudnessConfig;
 use waxlab_platforms::spotify::Spotify;
-use waxlab_player::{AudioPlayer, AudioSources};
+use waxlab_player::AudioPlayer;
 use waxlab_playlist::UIPlaylist;
 use waxlab_renamer::docs::FullDocs;
 use waxlab_renamer::RenamerConfig;
 use waxlab_shared::{Settings, COMMIT};
 use waxlab_stream::spotify::PlayerCommand;
-use waxlab_stream::{CollectionKind, LinkKind, Platform, StreamTrack};
-use waxlab_tag::{Field, Tag, TagChanges, TagSeparators};
+use waxlab_stream::{CollectionKind, Platform, StreamTrack};
+use waxlab_tag::{TagChanges, TagSeparators};
 use waxlab_tagger::{TaggerConfig, TrackMatch};
 
 use crate::StartContext;
@@ -24,6 +24,7 @@ use waxlab_app::autotag::{self, TaggerConfigs};
 use waxlab_app::browser::FolderBrowser;
 use waxlab_app::repair::{self, RepairConfig};
 use waxlab_app::{converter, edit, explorer, library, loudness, playlists, renamer, tags, transfer};
+use waxlab_app::{player, stream};
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(tag = "action", rename_all = "camelCase")]
@@ -535,14 +536,7 @@ enum Action {
         url: String,
     },
     /// Download a stream track to disk
-    #[serde(rename_all = "camelCase")]
-    StreamDownload {
-        track: StreamTrack,
-        output_dir: String,
-        template: String,
-        tidal_quality: Option<String>,
-        convert_format: Option<String>,
-    },
+    StreamDownload(stream::DownloadRequest),
     StreamDownloadedKeys,
 
     /// Read embedded Serato Hot Cues & Main CUE from audio file
@@ -742,15 +736,12 @@ pub(crate) async fn handle_ws_connection(mut websocket: WebSocket, context: Star
 }
 
 /// Stream error event, `needsLogin` when the platform got disconnected by the error
-fn stream_error(platform: Platform, context: &str, error: Error) -> Value {
-    warn!("Stream {} {context}: {error}", platform.id());
-    json!({
-        "action": "streamError",
-        "platform": platform,
-        "context": context,
-        "message": error.to_string(),
-        "needsLogin": !waxlab_stream::is_connected(platform),
-    })
+/// Send several replies in order
+async fn send_all(ws: &mut WebSocket, msgs: Vec<Value>) -> Result<(), Error> {
+    for m in msgs {
+        send_socket(ws, m).await?;
+    }
+    Ok(())
 }
 
 /// Serialize and send to socket with warning intercept
@@ -1054,49 +1045,12 @@ async fn handle_message(text: &str, websocket: &mut WebSocket, context: &mut Soc
             }
         }
         Action::YtdlpVersion => {
-            let ver = tokio::task::spawn_blocking(waxlab_stream::ytdlp::ytdlp_version)
-                .await
-                .ok()
-                .and_then(|r| r.ok())
-                .flatten();
-            send_socket(
-                websocket,
-                json!({
-                    "action": "ytdlpVersion",
-                    "version": ver
-                }),
-            )
-            .await
-            .ok();
+            let msg = tokio::task::spawn_blocking(stream::ytdlp_version).await?;
+            send_socket(websocket, msg).await.ok();
         }
         Action::YtdlpUpdate => {
-            let res = tokio::task::spawn_blocking(waxlab_stream::ytdlp::update_now).await?;
-            match res {
-                Ok(ver) => {
-                    send_socket(
-                        websocket,
-                        json!({
-                            "action": "ytdlpUpdateResult",
-                            "ok": true,
-                            "version": ver
-                        }),
-                    )
-                    .await
-                    .ok();
-                }
-                Err(e) => {
-                    send_socket(
-                        websocket,
-                        json!({
-                            "action": "ytdlpUpdateResult",
-                            "ok": false,
-                            "error": e.to_string()
-                        }),
-                    )
-                    .await
-                    .ok();
-                }
-            }
+            let msg = tokio::task::spawn_blocking(stream::ytdlp_update).await?;
+            send_socket(websocket, msg).await.ok();
         }
 
         Action::GeneratePlaylist { paths } => {
@@ -1315,76 +1269,36 @@ async fn handle_message(text: &str, websocket: &mut WebSocket, context: &mut Soc
         }
 
         // Stream platforms, API calls are blocking. Errors are sent as `streamError` so the UI can recover.
-        Action::StreamStatus => {
-            send_socket(
-                websocket,
-                json!({ "action": "streamStatus", "platforms": waxlab_stream::status() }),
-            )
-            .await?;
-        }
+        Action::StreamStatus => send_socket(websocket, stream::status()).await?,
         Action::StreamConfigure {
             platform,
             client_id,
             client_secret,
             api_key,
         } => {
-            // YouTube API key is validated with a request
-            if let Err(e) = tokio::task::block_in_place(|| {
-                waxlab_stream::configure(platform, &client_id, client_secret.as_deref(), api_key.as_deref())
-            }) {
-                send_socket(websocket, stream_error(platform, "configure", e)).await?;
-            }
-            send_socket(
-                websocket,
-                json!({ "action": "streamStatus", "platforms": waxlab_stream::status() }),
-            )
+            let msgs = tokio::task::spawn_blocking(move || {
+                stream::configure(platform, &client_id, client_secret.as_deref(), api_key.as_deref())
+            })
             .await?;
+            send_all(websocket, msgs).await?;
         }
         Action::StreamLogin { platform } => {
-            // Waits for browser authorization in background, UI polls `streamStatus`
-            match waxlab_stream::login_start(platform) {
-                Ok(login) => {
-                    webbrowser::open(&login.url).ok();
-                    send_socket(websocket, json!({ "action": "streamLoginUrl", "platform": platform, "url": login.url, "userCode": login.user_code })).await?;
-                }
-                Err(e) => send_socket(websocket, stream_error(platform, "login", e)).await?,
-            }
-            send_socket(
-                websocket,
-                json!({ "action": "streamStatus", "platforms": waxlab_stream::status() }),
-            )
+            let msgs = tokio::task::spawn_blocking(move || {
+                stream::login(platform, |url| {
+                    webbrowser::open(url).ok();
+                })
+            })
             .await?;
+            send_all(websocket, msgs).await?;
         }
-        Action::StreamLoginCancel { platform } => {
-            waxlab_stream::login_cancel(platform);
-            send_socket(
-                websocket,
-                json!({ "action": "streamStatus", "platforms": waxlab_stream::status() }),
-            )
-            .await?;
-        }
+        Action::StreamLoginCancel { platform } => send_socket(websocket, stream::login_cancel(platform)).await?,
         Action::StreamLogout { platform } => {
-            if let Err(e) = waxlab_stream::logout(platform) {
-                send_socket(websocket, stream_error(platform, "logout", e)).await?;
-            }
-            send_socket(
-                websocket,
-                json!({ "action": "streamStatus", "platforms": waxlab_stream::status() }),
-            )
-            .await?;
+            let msgs = tokio::task::spawn_blocking(move || stream::logout(platform)).await?;
+            send_all(websocket, msgs).await?;
         }
         Action::StreamLibrary { platform } => {
-            let result = tokio::task::block_in_place(|| waxlab_stream::provider(platform)?.library());
-            send_socket(
-                websocket,
-                match result {
-                    Ok(collections) => {
-                        json!({ "action": "streamLibrary", "platform": platform, "collections": collections })
-                    }
-                    Err(e) => stream_error(platform, "library", e),
-                },
-            )
-            .await?;
+            let msg = tokio::task::spawn_blocking(move || stream::library(platform)).await?;
+            send_socket(websocket, msg).await?;
         }
         Action::StreamTracks {
             platform,
@@ -1392,212 +1306,54 @@ async fn handle_message(text: &str, websocket: &mut WebSocket, context: &mut Soc
             id,
             cursor,
         } => {
-            let result =
-                tokio::task::block_in_place(|| waxlab_stream::provider(platform)?.tracks(kind, &id, cursor.as_deref()));
-            send_socket(websocket, match result {
-                Ok(page) => json!({ "action": "streamTracks", "platform": platform, "kind": kind, "id": id, "append": cursor.is_some(), "page": page }),
-                Err(e) => stream_error(platform, "tracks", e),
-            }).await?;
+            let msg =
+                tokio::task::spawn_blocking(move || stream::tracks(platform, kind, &id, cursor.as_deref())).await?;
+            send_socket(websocket, msg).await?;
         }
         Action::StreamArtist { platform, id } => {
-            let result = tokio::task::block_in_place(|| waxlab_stream::provider(platform)?.artist_albums(&id));
-            send_socket(
-                websocket,
-                match result {
-                    Ok(albums) => json!({ "action": "streamArtist", "platform": platform, "id": id, "albums": albums }),
-                    Err(e) => stream_error(platform, "artist", e),
-                },
-            )
-            .await?;
-        }
-        // Pasted link: open what it points to, on its own platform
-        Action::StreamSearch { platform, query, .. } if waxlab_stream::parse_link(&query).is_some() => {
-            let (target, kind, id) = waxlab_stream::parse_link(&query).unwrap();
-            let result = tokio::task::block_in_place(|| -> Result<Value, Error> {
-                let provider = waxlab_stream::provider(target)?;
-                Ok(match kind {
-                    LinkKind::Track => match provider.track(&id)? {
-                        Some(track) => json!({ "track": track }),
-                        // Short links (SoundCloud) can also be sets or users
-                        None if id.starts_with("http") => {
-                            json!({ "collection": provider.collection(CollectionKind::Playlist, &id)? })
-                        }
-                        None => return Err(anyhow!("{} didn't find this track", target.name())),
-                    },
-                    LinkKind::Collection(kind) => json!({ "collection": provider.collection(kind, &id)? }),
-                })
-            });
-            send_socket(
-                websocket,
-                match result {
-                    Ok(mut link) => {
-                        link["action"] = json!("streamLink");
-                        link["platform"] = json!(platform);
-                        link["target"] = json!(target);
-                        link
-                    }
-                    Err(e) => stream_error(platform, "search", e),
-                },
-            )
-            .await?;
+            let msg = tokio::task::spawn_blocking(move || stream::artist(platform, &id)).await?;
+            send_socket(websocket, msg).await?;
         }
         Action::StreamSearch {
             platform,
             query,
             cursor,
         } => {
-            let result = tokio::task::block_in_place(|| {
-                let provider = waxlab_stream::provider(platform)?;
-                match &cursor {
-                    Some(c) => provider.search_more(&query, Some(c)),
-                    None => provider.search(&query),
-                }
-            });
-            send_socket(websocket, match result {
-                Ok(results) => json!({ "action": "streamSearch", "platform": platform, "query": query, "append": cursor.is_some(), "results": results }),
-                Err(e) => stream_error(platform, "search", e),
-            }).await?;
+            let msg = tokio::task::spawn_blocking(move || stream::search(platform, &query, cursor.as_deref())).await?;
+            send_socket(websocket, msg).await?;
         }
         Action::StreamMatch { track, targets } => {
-            // Results per target platform, errors don't stop the others. Always answers, the UI queue waits for it.
-            let source = tokio::task::block_in_place(|| waxlab_stream::complete_track(&track));
-            let mut results = serde_json::Map::new();
-            let mut needs_login = vec![];
-            for target in targets.into_iter().filter(|t| *t != track.platform) {
-                let result = tokio::task::block_in_place(|| {
-                    waxlab_stream::provider(target).and_then(|p| waxlab_stream::find_matches(&source, p.as_ref()))
-                });
-                results.insert(
-                    target.id().to_string(),
-                    match result {
-                        Ok(matches) => json!({ "matches": matches }),
-                        Err(e) => {
-                            if !waxlab_stream::is_connected(target) {
-                                needs_login.push(target);
-                            }
-                            json!({ "error": e.to_string() })
-                        }
-                    },
-                );
-            }
-            send_socket(websocket, json!({ "action": "streamMatch", "platform": track.platform, "id": track.id, "isrc": source.isrc, "results": results })).await?;
-            if !needs_login.is_empty() {
-                send_socket(
-                    websocket,
-                    json!({ "action": "streamStatus", "platforms": waxlab_stream::status() }),
-                )
-                .await?;
-            }
+            let msgs = tokio::task::spawn_blocking(move || stream::match_track(&track, &targets)).await?;
+            send_all(websocket, msgs).await?;
         }
         Action::StreamPlayer { player } => {
-            let result = tokio::task::block_in_place(|| {
-                waxlab_stream::Session::new(Platform::Spotify)
-                    .and_then(|session| waxlab_stream::spotify::Spotify { session }.player(player))
-            });
-            send_socket(
-                websocket,
-                match result {
-                    Ok(state) => json!({ "action": "streamPlayer", "platform": Platform::Spotify, "state": state }),
-                    Err(e) => stream_error(Platform::Spotify, "player", e),
-                },
-            )
-            .await?;
+            let msg = tokio::task::spawn_blocking(move || stream::player(player)).await?;
+            send_socket(websocket, msg).await?;
         }
         Action::StreamTidalPlay {
             track_id,
             audio_quality,
         } => {
-            let quality = audio_quality.unwrap_or_else(|| "LOSSLESS".to_string());
-            let result = tokio::task::block_in_place(|| {
-                waxlab_stream::Session::new(Platform::Tidal)
-                    .and_then(|session| waxlab_stream::tidal::Tidal { session }.playback_info(&track_id, &quality))
-            });
-            send_socket(websocket, match result {
-                Ok(playback) => json!({ "action": "streamTidalPlay", "platform": Platform::Tidal, "trackId": track_id, "playback": playback }),
-                Err(e) => stream_error(Platform::Tidal, "player", e),
-            }).await?;
+            let msg =
+                tokio::task::spawn_blocking(move || stream::tidal_play(&track_id, audio_quality.as_deref())).await?;
+            send_socket(websocket, msg).await?;
         }
         Action::StreamAudioPlay {
             platform,
             track_id,
             url,
         } => {
-            let target = if url.is_empty() { &track_id } else { &url };
-            let result = tokio::task::block_in_place(|| {
-                let session = waxlab_stream::Session::new(platform)?;
-                match platform {
-                    Platform::Bandcamp => waxlab_stream::bandcamp::Bandcamp { session }.resolve_stream_url(target),
-                    _ => Err(anyhow!("Direct audio playback is not supported on {}", platform.name())),
-                }
-            });
-            send_socket(websocket, match result {
-                Ok(stream_url) => json!({ "action": "streamAudioPlay", "platform": platform, "trackId": track_id, "url": stream_url }),
-                Err(e) => stream_error(platform, "player", e),
-            }).await?;
+            let msg = tokio::task::spawn_blocking(move || stream::audio_play(platform, &track_id, &url)).await?;
+            send_socket(websocket, msg).await?;
         }
-        Action::StreamDownload {
-            track,
-            output_dir,
-            template,
-            tidal_quality,
-            convert_format,
-        } => {
-            let platform = track.platform;
-            let track_id = track.id.clone();
-            let result = tokio::task::block_in_place(|| -> Result<PathBuf, Error> {
-                let path =
-                    waxlab_stream::download::download_track(&track, &output_dir, &template, tidal_quality.as_deref())?;
-                if let Some(fmt) = convert_format.as_deref().filter(|s| !s.trim().is_empty()) {
-                    return converter::convert_audio(&context.app, &path, fmt, Some(false));
-                }
-                Ok(path)
-            });
-            send_socket(
-                websocket,
-                match result {
-                    Ok(path) => {
-                        let path_str = path.to_string_lossy().to_string();
-                        let plat_str = format!("{platform:?}").to_lowercase();
-                        let tid = track_id.clone();
-                        let p_clone = path_str.clone();
-                        let _ = tokio::task::spawn_blocking(move || {
-                            let _ = waxlab_app::similarity::db::with_db(|db| {
-                                db.record_stream_download(&plat_str, &tid, &p_clone);
-                                Ok(())
-                            });
-                        })
-                        .await;
-                        json!({
-                            "action": "streamDownload",
-                            "platform": platform,
-                            "trackId": track_id,
-                            "path": path_str,
-                            "dir": path.parent().map(|p| p.to_string_lossy().to_string()).unwrap_or_default(),
-                        })
-                    }
-                    Err(e) => {
-                        let mut err = stream_error(platform, "download", e);
-                        err["trackId"] = json!(track_id);
-                        err
-                    }
-                },
-            )
-            .await?;
+        Action::StreamDownload(req) => {
+            let app = context.app.clone();
+            let msg = tokio::task::spawn_blocking(move || stream::download(&app, req)).await?;
+            send_socket(websocket, msg).await?;
         }
         Action::StreamDownloadedKeys => {
-            let keys = tokio::task::spawn_blocking(|| {
-                waxlab_app::similarity::db::with_db(|db| Ok(db.list_stream_downloaded_keys())).unwrap_or_default()
-            })
-            .await
-            .unwrap_or_default();
-            send_socket(
-                websocket,
-                json!({
-                    "action": "streamDownloadedKeys",
-                    "keys": keys,
-                }),
-            )
-            .await?;
+            let msg = tokio::task::spawn_blocking(stream::downloaded_keys).await?;
+            send_socket(websocket, msg).await?;
         }
         Action::TrackCuesLoad { path } => tags::track_cues_load(&context.app, path),
         Action::TrackCuesSave {
@@ -1625,73 +1381,27 @@ async fn handle_message(text: &str, websocket: &mut WebSocket, context: &mut Soc
             },
         ),
         Action::Waveform { path } => {
-            let source = AudioSources::from_path(&path)?;
-            let (waveform_rx, cancel_tx) = source.generate_waveform(180)?;
-            // Streamed
+            let (waveform_rx, cancel_tx) = player::waveform(&path)?;
+            // Streamed; the UI acknowledges each bar, a closed socket stops the generation
             for wave in waveform_rx {
-                send_socket(
-                    websocket,
-                    json!({
-                        "action": "waveformWave",
-                        "wave": wave
-                    }),
-                )
-                .await
-                .ok();
-                // Check reply
+                send_socket(websocket, player::wave_message(wave)).await.ok();
                 if websocket.recv().await.is_none() {
                     cancel_tx.send(true).ok();
                 }
             }
-            // Done
-            send_socket(
-                websocket,
-                json!({
-                    "action": "waveformDone",
-                }),
-            )
-            .await
-            .ok();
+            send_socket(websocket, player::waveform_done()).await.ok();
         }
-        // Load player file
         Action::PlayerLoad { path } => {
-            let source = AudioSources::from_path(&path)?;
-            // Meta
-            let tag = Tag::load_file(&path, false)?;
-            let title = tag
-                .tag()
-                .get_field(Field::Title)
-                .map(|i| i.first().map(String::from))
-                .flatten();
-            let artists = tag.tag().get_field(Field::Artist).unwrap_or(vec![]);
-            // Send to UI
-            send_socket(
-                websocket,
-                json!({
-                    "action": "playerLoad",
-                    "title": title,
-                    "artists": artists,
-                    "duration": source.duration() as u64
-                }),
-            )
-            .await
-            .ok();
-            // Load
+            let (msg, source) = player::load(&path)?;
+            send_socket(websocket, msg).await.ok();
             context.player.load_file(source);
         }
-        //  Controls
         Action::PlayerPlay => context.player.play(),
         Action::PlayerPause => context.player.pause(),
         Action::PlayerSeek { pos } => {
-            send_socket(
-                websocket,
-                json!({
-                    "action": "playerSync",
-                    "playing": context.player.seek(pos)
-                }),
-            )
-            .await
-            .ok();
+            send_socket(websocket, player::sync_reply(context.player.seek(pos)))
+                .await
+                .ok();
         }
         Action::PlayerVolume { volume } => context.player.volume(volume),
         Action::PlayerStop => context.player.stop(),
