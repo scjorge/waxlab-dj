@@ -1,6 +1,6 @@
 # Fase 6 — Frontend
 
-**Status:** ⬜ · **Tamanho:** G · **Depende de:** Fase 4
+**Status:** 🔄 · **Tamanho:** G · **Depende de:** Fase 4
 
 ## Objetivo
 

@@ -19,11 +19,11 @@ Legenda: ⬜ não iniciada · 🔄 em andamento · ✅ concluída · ⏸️ paus
 | 2 | [Mídia `waxlab-media`](fases/fase-2-waxlab-media.md) | M | ✅ | 7/7 tarefas · A8 corrigido (casos de uso com `FakeTranscoder` na Fase 3) | 2026-12-04 (`72b25a6`) |
 | 3 | [Casos de uso e handlers](fases/fase-3-casos-de-uso.md) | G | ✅ | 22/22 tarefas · CI verde nos 3 SOs · cobertura `waxlab-app` 84,6% | 2026-12-05 (`d762a89`) |
 | 4 | [Contrato tipado front ↔ back](fases/fase-4-contrato-tipado.md) | M | ✅ | 6/6 tarefas · CI verde nos 3 SOs (contrato + amostras gravadas) | 2026-12-05 (`ecf2eb6`) |
-| 5 | [Erros e concorrência](fases/fase-5-erros-concorrencia.md) | M | 🔄 | 7/7 tarefas | — |
-| 6 | [Frontend](fases/fase-6-frontend.md) | G | ⬜ | 0% | — |
+| 5 | [Erros e concorrência](fases/fase-5-erros-concorrencia.md) | M | ✅ | 7/7 tarefas · CI verde nos 3 SOs (locks, `unwrap`, rede e processos bloqueados pelo clippy) | 2026-12-05 (`82d8f94`) |
+| 6 | [Frontend](fases/fase-6-frontend.md) | G | 🔄 | 0/8 tarefas | — |
 | 7 | [Validação real](fases/fase-7-validacao.md) | P | ⬜ | 0% | — |
 
-**Fase atual:** 5 — Erros e concorrência (Fases 0–4 concluídas)
+**Fase atual:** 6 — Frontend (Fases 0–5 concluídas)
 **Novas features:** liberadas após as Fases 0–2, sempre construídas sobre as camadas novas.
 
 ## Como usar este guia

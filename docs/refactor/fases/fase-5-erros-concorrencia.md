@@ -1,6 +1,6 @@
 # Fase 5 — Erros e concorrência
 
-**Status:** 🔄 · **Tamanho:** M · **Depende de:** Fase 3 (pode começar nos crates já migrados)
+**Status:** ✅ · **Tamanho:** M · **Depende de:** Fase 3 (pode começar nos crates já migrados)
 
 ## Objetivo
 
@@ -33,10 +33,10 @@ testes e 51 `.lock().unwrap()`.
 
 ## Critérios de pronto
 
-- [ ] Zero `unwrap`/`expect` fora de testes nos crates críticos (lint bloqueando).
-- [ ] Nenhum `.lock().unwrap()` no workspace.
+- [x] Zero `unwrap`/`expect` fora de testes nos crates críticos (lint bloqueando).
+- [x] Nenhum `.lock().unwrap()` no workspace.
 - [x] Teste: pânico proposital dentro de um job vira evento de erro e o app segue funcionando.
-- [ ] Toda mensagem de erro exibida ao usuário tem tradução.
+- [x] Toda mensagem de erro exibida ao usuário tem tradução.
 
 ## Riscos e rollback
 
@@ -188,3 +188,5 @@ testes e 51 `.lock().unwrap()`.
   (`crates/waxlab-dj/src/main.rs`), que só compila em Linux e por isso escapou do clippy do
   macOS na 5.3. Viraram `?`. A rodada repetida no Linux passou; macOS e Windows já tinham
   passado com o mesmo código.
+- 2026-12-05 — **Fase 5 concluída.** `test-all.sh` verde nos 3 SOs e CI verde em `82d8f94`
+  (macOS, Ubuntu, Windows, cobertura e cliente).
