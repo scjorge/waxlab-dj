@@ -307,10 +307,12 @@ import { useI18n } from '../scripts/i18n';
 import { explorerState, formatBytes, getActiveTab } from '../scripts/explorer';
 import ExplorerPaneView from '../components/ExplorerPaneView.vue';
 import { useFavorites } from '../components/explorer/useFavorites';
+import { useDeleteConfirm } from '../components/explorer/usePaneActions';
 
 const $1t = get1t();
 const router = useRouter();
 const { t } = useI18n();
+const askDelete = useDeleteConfirm();
 
 const systemDirs = computed(() => $1t.info.value.systemDirs || {});
 const oneTaggerDownloadDir = computed(() => ($1t.settings.value.streamDownloadDir || '').trim() || systemDirs.value.defaultStreamDir || systemDirs.value.downloads || '');
@@ -355,6 +357,8 @@ function onKeyDown(e: KeyboardEvent) {
     if (target && (target.nodeName === 'INPUT' || target.nodeName === 'TEXTAREA' || target.isContentEditable)) {
         return;
     }
+    // The focused pane already handled it (and asked before deleting)
+    if (e.defaultPrevented) return;
     const pid = explorerState.value.activePaneId;
     const mod = e.ctrlKey || e.metaKey;
     if (e.key === 'Escape') {
@@ -374,10 +378,9 @@ function onKeyDown(e: KeyboardEvent) {
         e.preventDefault();
         $1t.explorer.pasteTo(pid);
     } else if (e.key === 'Delete' || (e.metaKey && e.key === 'Backspace')) {
-        const tab = getActiveTab(pid);
-        if (tab.selected.length > 0) {
+        if (getActiveTab(pid).selected.length > 0) {
             e.preventDefault();
-            $1t.explorer.deletePaths([...tab.selected], e.shiftKey, pid);
+            askDelete(pid, e.shiftKey);
         }
     }
 }

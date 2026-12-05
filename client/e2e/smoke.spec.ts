@@ -1,6 +1,6 @@
 // Smoke (6.6): the main flows against the real backend, each one checked on disk.
 import { expect, test } from '@playwright/test';
-import { existsSync, readFileSync } from 'node:fs';
+import { copyFileSync, existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { explorerAt, fileHasText, inbox, music, openApp, row, toolRun } from './helpers';
 
@@ -31,6 +31,27 @@ test('Explorer copies a file and keeps the original', async ({ page }) => {
     const copy = join(music, 'tone_a.mp3');
     await expect.poll(() => existsSync(copy)).toBe(true);
     expect(readFileSync(copy).equals(readFileSync(join(inbox, 'tone_a.mp3')))).toBe(true);
+});
+
+test('Shift+Delete deletes nothing until the dialog is confirmed', async ({ page }) => {
+    // The window-wide shortcut deleted for good at once, while the pane's dialog still asked
+    const victim = join(inbox, 'keep_me.mp3');
+    copyFileSync(join(inbox, 'tone_a.mp3'), victim);
+    await explorerAt(page, inbox);
+    await row(page, 'keep_me.mp3').click();
+    await page.keyboard.press('Shift+Delete');
+    const dialog = page.getByRole('dialog');
+    await expect(dialog).toBeVisible();
+    await page.waitForTimeout(1000);
+    expect(existsSync(victim)).toBe(true);
+    await dialog.getByRole('button', { name: 'Cancel' }).click();
+    await page.waitForTimeout(500);
+    expect(existsSync(victim)).toBe(true);
+    // Confirmed: now it goes
+    await row(page, 'keep_me.mp3').click();
+    await page.keyboard.press('Shift+Delete');
+    await page.getByRole('dialog').getByRole('button', { name: 'Delete' }).click();
+    await expect.poll(() => existsSync(victim)).toBe(false);
 });
 
 test('Converter converts one file and keeps the original', async ({ page }) => {

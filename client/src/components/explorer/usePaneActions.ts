@@ -9,6 +9,29 @@ import { normalizePath } from '../../logic/explorerPaths';
 
 export type PaneId = 'left' | 'right';
 
+/** Ask before deleting a pane's selection (to the trash, or for good); nothing is deleted
+ *  until the user confirms. Call in a component's setup. */
+export function useDeleteConfirm() {
+    const $1t = get1t();
+    const $q = useQuasar();
+    const { t } = useI18n();
+    return function askDelete(paneId: PaneId, permanent: boolean) {
+        const paths = [...getActiveTab(paneId).selected];
+        const count = paths.length;
+        if (!count) return;
+        $q.dialog({
+            title: permanent ? t('exp.deletePermanent') : t('exp.moveToTrash'),
+            message: permanent
+                ? t('exp.confirmDeletePermanent', { count })
+                : t('exp.confirmDeleteTrash', { count }),
+            cancel: { color: 'grey-5', flat: true },
+            ok: { color: permanent ? 'red' : 'primary', flat: true, label: t('common.delete') },
+        }).onOk(() => {
+            $1t.explorer.deletePaths(paths, permanent, paneId);
+        });
+    };
+}
+
 export function usePaneActions(props: { paneId: PaneId; compact?: boolean }) {
     const $1t = get1t();
     const $q = useQuasar();
@@ -95,19 +118,9 @@ export function usePaneActions(props: { paneId: PaneId; compact?: boolean }) {
         });
     }
 
+    const askDelete = useDeleteConfirm();
     function confirmDelete(permanent: boolean) {
-        const count = activeTab.value.selected.length;
-        if (!count) return;
-        $q.dialog({
-            title: permanent ? t('exp.deletePermanent') : t('exp.moveToTrash'),
-            message: permanent
-                ? t('exp.confirmDeletePermanent', { count })
-                : t('exp.confirmDeleteTrash', { count }),
-            cancel: { color: 'grey-5', flat: true },
-            ok: { color: permanent ? 'red' : 'primary', flat: true, label: t('common.delete') },
-        }).onOk(() => {
-            $1t.explorer.deletePaths([...activeTab.value.selected], permanent, props.paneId);
-        });
+        askDelete(props.paneId, permanent);
     }
 
     return {
