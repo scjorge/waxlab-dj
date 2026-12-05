@@ -21,3 +21,16 @@ async fn transfer_list_and_pause_without_a_worker() {
     ws.send(json!({ "action": "transferList" })).await;
     ws.expect("transferSnapshot", T).await;
 }
+
+/// R-029: the test server's connections never start the detached transfer worker (in a test it
+/// would be the test binary itself, launched again with `--transfer-worker`; under Wine on an
+/// emulated x86 that child crashed the emulator)
+#[tokio::test(flavor = "multi_thread")]
+async fn r029_the_test_server_never_starts_a_transfer_worker() {
+    let server = TestServer::start().await;
+    let mut ws = server.ws().await;
+    ws.send(json!({ "action": "transferList" })).await;
+    ws.expect("transferSnapshot", T).await;
+    let bridge = waxlab_ui::transfers().bridge().unwrap();
+    assert!(!bridge.spawns_worker());
+}

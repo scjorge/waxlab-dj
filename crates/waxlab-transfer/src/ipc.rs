@@ -424,6 +424,11 @@ impl TransferBridge {
         Ok(Self::new_at(base, true))
     }
 
+    /// Whether this bridge starts the detached worker (the current executable) when none runs
+    pub fn spawns_worker(&self) -> bool {
+        self.allow_spawn
+    }
+
     pub fn new_at(app_data_dir: PathBuf, allow_spawn: bool) -> Arc<Self> {
         // Detect interrupted jobs from power loss / crash right on startup if no worker is alive
         if !is_worker_lock_held(&app_data_dir) {

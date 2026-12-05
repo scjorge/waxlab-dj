@@ -466,3 +466,18 @@ Ordem sugerida (do mais crítico para arquivos ao menos):
   - `SocketContext` perdeu `bg_tx`: os eventos vão pelo `app.events` da conexão.
   - `socket.rs`: 131 linhas (conexão, envio e o despacho). O maior `handle` tem cerca de 100
     linhas (stream): é um `match` de uma linha por ação, mais a desestruturação dos campos.
+- 2026-12-05 — **R-029 (isolamento dos testes de protocolo).**
+  - O servidor de teste usava as transferências padrão. A cada conexão, a ponte pré-aquecia o
+    worker destacado, que é `current_exe() --transfer-worker`: num teste, o próprio binário de
+    teste relançado, em todos os SOs.
+  - Sob Wine/Rosetta esse filho derrubava o emulador em testes de protocolo variados, conforme o
+    momento (autotag, transfer, stream, explorer). Nos outros SOs era só um processo inútil.
+  - Correção:
+    - `waxlab_ui::use_transfers` permite trocar as transferências do contexto base antes da
+      primeira conexão;
+    - o harness usa uma ponte sem spawn sobre a pasta de dados temporária;
+    - `TransferBridge::spawns_worker()` expõe a escolha para o teste de regressão.
+  - Saíram da lista de testes pulados sob Wine os de protocolo que caíam por isso
+    (`missing_file_is_an_error_not_a_crash`, `explorer_list_mkdir_and_rename`,
+    `stems_models_cache_and_missing_file`). Continuam pulados os dois que rodam o worker de
+    verdade.

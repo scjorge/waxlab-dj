@@ -22,6 +22,13 @@ fn isolate_app_data() {
         let d = TestDir::new("appdata");
         // Safe: done once, before the server or any settings access starts
         std::env::set_var("WAXLAB_DATA_DIR", d.path());
+        // Transfers over that folder that never start the detached worker: it would be this
+        // test binary, launched again (R-029)
+        let base = waxlab_transfer::TransferDb::default_base_dir().expect("transfer folder");
+        let bridge = waxlab_transfer::TransferBridge::new_at(base, false);
+        assert!(waxlab_ui::use_transfers(std::sync::Arc::new(
+            waxlab_app::transfer::Transfers::with(bridge)
+        )));
         d
     });
 }
