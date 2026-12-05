@@ -92,7 +92,7 @@
                 </div>
             </div>
             <div v-else class="breakdown-box q-mr-md text-right text-caption text-grey-6">
-                Critérios
+                {{ t('disc.criteria') }}
                 <q-tooltip>{{ t('disc.tip.filtersOnly') }}</q-tooltip>
             </div>
 

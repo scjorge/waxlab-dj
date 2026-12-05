@@ -27,7 +27,7 @@ Componentes pequenos e testáveis, estado por feature e lógica fora da camada v
   - `views/Discovery.vue` (2.141)
   - `components/HelpButton.vue` (1.836) → conteúdo de ajuda para arquivos de dados
   - `components/ExplorerPaneView.vue` (1.505), `views/Library.vue` (1.381)
-- [ ] **6.4 i18n**: dividir `i18n.ts` (3.095 linhas) por feature/idioma; teste que toda chave existe
+- [x] **6.4 i18n**: dividir `i18n.ts` (3.095 linhas) por feature/idioma; teste que toda chave existe
       em todos os idiomas.
 - [ ] **6.5 Testes `vitest`** para stores e composables (meta inicial: features que disparam
       operações de arquivo).
@@ -42,7 +42,7 @@ Componentes pequenos e testáveis, estado por feature e lógica fora da camada v
 - [x] `$1t` removido ou reduzido a fachada fina sobre as stores.
 - [x] Nenhum componente > 600 linhas.
 - [ ] `vitest` e smoke Playwright verdes no CI.
-- [ ] i18n verificado por teste.
+- [x] i18n verificado por teste.
 
 ## Riscos e rollback
 
@@ -169,3 +169,27 @@ Componentes pequenos e testáveis, estado por feature e lógica fora da camada v
   - Pendente para a 6.4: o texto "Critérios" fixo em `DiscoverySeedsResults.vue`.
   - CI verde nos 3 SOs (testes Rust + Playwright em Windows, macOS e Linux; cliente, clippy e
     cobertura) no commit `1d58d91` (run 47531590833).
+- 2026-12-05 — **6.4 concluída.**
+  - `scripts/i18n.ts`: de 3.144 para 98 linhas. Ficou só a API (`t`, `backendError`,
+    `translateError`, `fieldLabel`, `opLabel`, `useI18n`), e nenhum chamador mudou.
+  - Os textos estão em `client/src/i18n/<idioma>/<feature>.ts`, em 13 features: `app`, `errors`,
+    `library`, `explorer`, `playlists`, `discovery`, `tag`, `autotagger`, `tools`, `edit`,
+    `stream`, `player` e `settings`. Cada prefixo de chave (`qt.`, `disc.`, …) mora numa só
+    feature. `i18n/index.ts` junta tudo em `messages`.
+  - `en/` define as chaves. Cada `pt-BR/` usa `satisfies Record<keyof typeof en, string>`, então
+    o `vue-tsc` falha se faltar ou sobrar uma chave.
+  - A divisão foi mecânica, por script: os dicionários montados são iguais aos antigos
+    (`toStrictEqual`, 1.500 chaves por idioma, nenhuma faltando nem repetida).
+  - `i18n/i18n.spec.ts` confere:
+    - as mesmas chaves por feature em todos os idiomas;
+    - os mesmos `{placeholders}` em cada tradução;
+    - nenhum texto vazio;
+    - prefixo numa só feature;
+    - que toda chave pedida pelo código existe. Vale para `t('chave')`, `t('prefixo.' + x)` e
+      `` t(`prefixo.${x}`) ``, lidos das fontes com `import.meta.glob`.
+    O teste foi conferido com duas mutações: um placeholder trocado e uma chave inexistente.
+  - O texto fixo "Critérios" em `DiscoverySeedsResults.vue` virou `disc.criteria`.
+  - Achado, sem mudança: cerca de 160 chaves não aparecem em lugar nenhum do código (nem como
+    prefixo dinâmico). Ficam para a limpeza da 6.7, quando o ESLint passa a bloquear.
+  - vue-tsc limpo; vitest 93 (eram 88); Playwright 27/27 (capturas sem diferença); os arquivos
+    novos não têm aviso do ESLint.

@@ -1,0 +1,30 @@
+import type en from '../en/player';
+
+/// Player bar (Português do Brasil: the compiler requires exactly the English keys)
+export default {
+    'player.saveTrack': 'Salvar música',
+    'player.unsaveTrack': 'Remover das músicas salvas',
+    'player.historyBack': 'Faixa anterior do histórico',
+    'player.historyForward': 'Próxima faixa do histórico',
+    'player.historyTitle': 'Histórico de Reprodução',
+    'player.historyEmpty': 'Nenhuma faixa reproduzida ainda',
+    'player.clearHistory': 'Limpar histórico',
+    'player.cueEmptyTip': 'Definir CUE principal na posição atual',
+    'player.cueSetTip': 'CUE principal: {time} (Segure parado para pré-escutar, clique tocando para voltar, botão direito / Shift+Clique para limpar)',
+    'player.cueSaveError': 'Falha ao gravar CUE/Hot Cues no arquivo',
+    'player.play': 'Play',
+    'player.pause': 'Pausar',
+    'player.streamBadge': 'Tocando direto do disco para economizar memória. Som do scratch e mudança de tom ficam indisponíveis nesta faixa.',
+    'player.waveColor': 'Cor da waveform',
+    'player.resetPitch': 'Clique para zerar o pitch',
+    'player.gridBack': 'Grid −10 ms',
+    'player.gridFwd': 'Grid +10 ms',
+    'player.setDownbeat': 'Marcar o tempo 1 na agulha',
+    'player.resetBpm': 'Restaurar BPM original',
+    'player.changeKey': 'Clique para alterar a tonalidade',
+    'player.resetKey': 'Restaurar tom original',
+    'player.analyzing': 'Analisando waveform…',
+    'player.volumeTip': 'Volume: {v}%',
+    'player.autoLoop': 'Auto-loop ({n} compassos)',
+    'player.noTrack': 'Nenhuma faixa carregada',
+} satisfies Record<keyof typeof en, string>;
