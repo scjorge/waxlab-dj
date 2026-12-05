@@ -208,3 +208,37 @@ fn a_rename_onto_an_existing_name_answers_a_translatable_error() {
     assert!(v["params"]["path"].as_str().unwrap().ends_with("b.mp3"), "{v}");
     assert!(v["message"].as_str().unwrap().contains("b.mp3"), "{v}");
 }
+
+/// A move or permanent delete that failed on its second item returned the error without telling
+/// the library about the first one, which was already moved or gone
+#[test]
+fn a_failure_midway_still_tells_the_library_what_already_changed() {
+    let d = TestDir::new("app_partial");
+    fs::create_dir_all(d.join("src")).unwrap();
+    fs::create_dir_all(d.join("dst")).unwrap();
+    for n in ["a.mp3", "b.mp3"] {
+        fs::write(d.join("src").join(n), b"x").unwrap();
+    }
+    let srcs = [d.join("src/a.mp3"), d.join("src/b.mp3")];
+    let app = TestApp::with_fs(Arc::new(FaultFs::new(RealFs).fail_on(
+        Op::Rename,
+        2,
+        ErrorKind::PermissionDenied,
+    )));
+    assert!(explorer::move_entries(&app.ctx, &srcs, &d.join("dst"), false).is_err());
+    assert!(d.join("dst/a.mp3").exists() && d.join("src/b.mp3").exists());
+    assert_eq!(
+        app.library.calls(),
+        [format!("moved {} -> {}", s(&srcs[0]), s(&d.join("dst/a.mp3")))]
+    );
+
+    let moved = [d.join("dst/a.mp3"), d.join("src/b.mp3")];
+    let app = TestApp::with_fs(Arc::new(FaultFs::new(RealFs).fail_on(
+        Op::RemoveFile,
+        2,
+        ErrorKind::PermissionDenied,
+    )));
+    assert!(explorer::delete(&app.ctx, &moved, true).is_err());
+    assert!(!moved[0].exists() && moved[1].exists());
+    assert_eq!(app.library.calls(), [format!("deleted {}", s(&moved[0]))]);
+}

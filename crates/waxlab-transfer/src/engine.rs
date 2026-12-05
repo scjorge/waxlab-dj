@@ -13,39 +13,17 @@ use uuid::Uuid;
 use walkdir::WalkDir;
 
 use crate::db::{check_not_self_nested, now_ts, NewTransferItem, TransferDb, TransferItemRow};
+use crate::fast_move::{fast_move_one, FastMove};
 use crate::fs_utils::{
     apply_mtime, cleanup_part_files_under, clear_readonly_if_windows, durability_barrier, files_look_identical,
     human_bytes, inspect_volume, is_fat32, is_job_part_file, light_sync, mtime_secs, part_path_for, same_device,
     sanitize_fat_rel_path, send_os_notification, try_clonefile, unique_dest_path_typed, volume_queue_key,
     SleepInhibitor,
 };
+use crate::fs_utils::{wfs, ClaimedDests};
 use crate::types::{
     ConflictPolicy, CreateJobRequest, ItemStatus, JobStatus, SyncBatch, TransferJobSummary, TransferOp, WorkerEvent,
 };
-
-/// Disk changes of the engine go through waxlab-fs primitives (refactor 1.13). The queue, resume
-/// and batched durability model stay here; the primitives give typed errors and one audit point.
-mod wfs {
-    use std::path::Path;
-    use waxlab_fs::{FileSystem, FsResult};
-
-    pub fn remove_file(p: impl AsRef<Path>) -> FsResult<()> {
-        waxlab_fs::real().remove_file(p.as_ref())
-    }
-    /// Only removes an empty folder
-    pub fn remove_dir(p: impl AsRef<Path>) -> FsResult<()> {
-        waxlab_fs::real().remove_dir(p.as_ref())
-    }
-    pub fn rename(from: impl AsRef<Path>, to: impl AsRef<Path>) -> FsResult<()> {
-        waxlab_fs::real().rename(from.as_ref(), to.as_ref())
-    }
-    pub fn create_dir_all(p: impl AsRef<Path>) -> FsResult<()> {
-        waxlab_fs::create_dir_all(waxlab_fs::real(), p.as_ref())
-    }
-    pub fn trash(p: &Path) -> FsResult<()> {
-        waxlab_fs::trash(waxlab_fs::real(), &[p.to_path_buf()])
-    }
-}
 
 const CHUNK_SIZE: usize = 2 * 1024 * 1024; // 2 MiB
 const SYNC_DATA_MIN_BYTES: u64 = 512 * 1024; // 512 KiB: every audio track gets sync_data(); tiny files batch-sync
@@ -741,10 +719,15 @@ impl TransferEngine {
 
         // Check fast-path for same-volume Move
         if summary.op == TransferOp::Move {
-            let all_same_device = summary
-                .sources
-                .iter()
-                .all(|s| Path::new(s).exists() && same_device(Path::new(s), &dest_dir));
+            // "Skip identical" into a folder that exists merges file by file: the copy path does that
+            let merges_folder = |s: &Path| s.is_dir() && s.file_name().is_some_and(|n| dest_dir.join(n).is_dir());
+            let skip_merge = summary.options.conflict_policy == ConflictPolicy::SkipIdentical
+                && summary.sources.iter().any(|s| merges_folder(Path::new(s)));
+            let all_same_device = !skip_merge
+                && summary
+                    .sources
+                    .iter()
+                    .all(|s| Path::new(s).exists() && same_device(Path::new(s), &dest_dir));
             if all_same_device {
                 return self.try_fast_same_volume_move(summary, &dest_dir);
             }
@@ -756,6 +739,8 @@ impl TransferEngine {
         let mut total_files: u64 = 0;
         let mut fat_sanitized_count: u64 = 0;
         let mut oversized_fat_files: Vec<String> = Vec::new();
+        let mut claimed = ClaimedDests::default();
+        let mut links_skipped = 0u64;
 
         for src_str in &summary.sources {
             if ctrl.cancelled.load(Ordering::SeqCst) || ctrl.paused.load(Ordering::SeqCst) {
@@ -775,6 +760,7 @@ impl TransferEngine {
 
             let meta = fs::symlink_metadata(&src)?;
             if meta.file_type().is_symlink() {
+                links_skipped += 1;
                 continue;
             }
             let raw_name = src
@@ -804,6 +790,7 @@ impl TransferEngine {
                     }
                 }
             };
+            let top_dst = claimed.claim(top_dst, is_dir);
 
             if is_dir {
                 items.push(NewTransferItem {
@@ -825,6 +812,7 @@ impl TransferEngine {
                         Err(_) => continue,
                     };
                     if entry.file_type().is_symlink() {
+                        links_skipped += 1;
                         continue;
                     }
                     let Ok(rel) = entry.path().strip_prefix(&src) else {
@@ -857,7 +845,7 @@ impl TransferEngine {
                         total_files += 1;
                         items.push(NewTransferItem {
                             src_path: entry.path().to_string_lossy().to_string(),
-                            dst_path: child_dst.to_string_lossy().to_string(),
+                            dst_path: claimed.claim(child_dst, false).to_string_lossy().to_string(),
                             is_dir: false,
                             size: sz,
                             mtime_sec: mtime_secs(&emeta),
@@ -910,6 +898,11 @@ impl TransferEngine {
             }
         }
 
+        if links_skipped > 0 {
+            summary.warnings.push(format!(
+                "{links_skipped} symbolic link(s) not copied: links are left where they are"
+            ));
+        }
         if fat_sanitized_count > 0 {
             summary.warnings.push(format!(
                 "FAT32 compatibility: sanitized {fat_sanitized_count} filename(s) with invalid characters"
@@ -934,95 +927,73 @@ impl TransferEngine {
         Ok(())
     }
 
+    /// Same-volume move: each item is renamed in place. One item that fails doesn't stop the
+    /// others, and every item is recorded (moved, skipped as identical or failed) so the library
+    /// learns where each file went; a retry copies the failed ones.
     fn try_fast_same_volume_move(&self, summary: &mut TransferJobSummary, dest_dir: &Path) -> Result<(), Error> {
-        let mut pairs: Vec<(String, String)> = Vec::new();
-        let mut moved_items: Vec<NewTransferItem> = Vec::new();
-        let mut total_bytes: u64 = 0;
-
-        for src_str in &summary.sources {
-            let src = PathBuf::from(src_str);
-            if !src.exists() {
-                continue;
-            }
-            check_not_self_nested(&src, dest_dir)?;
-            let name = src
-                .file_name()
-                .and_then(|s| s.to_str())
-                .ok_or_else(|| anyhow!("Invalid source filename: {}", src.display()))?;
-            let is_dir = src.is_dir();
-            let dst = match summary.options.conflict_policy {
-                ConflictPolicy::Rename => unique_dest_path_typed(dest_dir, name, is_dir),
-                ConflictPolicy::Overwrite => dest_dir.join(name),
-                ConflictPolicy::SkipIdentical => {
-                    let cand = dest_dir.join(name);
-                    if cand.exists() && !is_dir {
-                        let smeta = fs::metadata(&src)?;
-                        // Same size and date is not proof: the source is only dropped when the
-                        // content is byte-identical (R-022)
-                        if files_look_identical(&cand, smeta.len(), mtime_secs(&smeta))
-                            && crate::verify_files_equal(&src, &cand).unwrap_or(false)
-                        {
-                            waxlab_fs::delete_permanently(waxlab_fs::real(), &src)?;
-                            summary.skipped_files += 1;
-                            continue;
-                        }
-                    }
-                    if cand.exists() {
-                        unique_dest_path_typed(dest_dir, name, is_dir)
-                    } else {
-                        cand
-                    }
-                }
-            };
-            if dst == src {
-                continue;
-            }
-            // waxlab-fs: an existing file is replaced atomically, an existing folder is merged —
-            // never renamed away and deleted (R-021)
-            let conflict = if summary.options.conflict_policy == ConflictPolicy::Overwrite {
-                if dst.is_file() {
-                    clear_readonly_if_windows(&dst);
-                }
-                waxlab_fs::Conflict::Replace
-            } else {
-                waxlab_fs::Conflict::KeepBoth
-            };
-            waxlab_fs::move_(waxlab_fs::real(), &src, &dst, conflict)?;
-
-            let sz = if !is_dir {
-                fs::metadata(&dst).map(|m| m.len()).unwrap_or(0)
-            } else {
-                0
-            };
-            total_bytes = total_bytes.saturating_add(sz);
+        let sources: Vec<PathBuf> = summary
+            .sources
+            .iter()
+            .map(PathBuf::from)
+            .filter(|s| s.exists())
+            .collect();
+        // A folder moved into itself fails the whole job before anything moves
+        for src in &sources {
+            check_not_self_nested(src, dest_dir)?;
+        }
+        let mut items: Vec<NewTransferItem> = Vec::new();
+        let mut errors: Vec<(String, String)> = Vec::new();
+        let mut claimed = ClaimedDests::default();
+        summary.total_bytes = 0;
+        for src in &sources {
             let s_str = src.to_string_lossy().to_string();
-            let d_str = dst.to_string_lossy().to_string();
-            pairs.push((s_str.clone(), d_str.clone()));
-            moved_items.push(NewTransferItem {
+            let (dst, size, status) = match fast_move_one(src, dest_dir, summary.options.conflict_policy, &mut claimed)
+            {
+                Ok(FastMove::Noop) => continue,
+                Ok(FastMove::Moved(dst, size)) => (dst, size, ItemStatus::Done),
+                Ok(FastMove::Identical(dst)) => {
+                    summary.skipped_files += 1;
+                    (dst, 0, ItemStatus::Done)
+                }
+                Err(e) => {
+                    errors.push((s_str.clone(), e.to_string()));
+                    (
+                        dest_dir.join(src.file_name().unwrap_or_default()),
+                        0,
+                        ItemStatus::Failed,
+                    )
+                }
+            };
+            summary.total_bytes = summary.total_bytes.saturating_add(size);
+            items.push(NewTransferItem {
                 src_path: s_str,
-                dst_path: d_str,
+                dst_path: dst.to_string_lossy().to_string(),
                 is_dir: false, // record top-level pair for SyncBatch even if folder
-                size: sz,
+                size,
                 mtime_sec: 0,
-                status: ItemStatus::Done,
+                status,
             });
         }
-
-        summary.total_files = moved_items.len() as u64;
-        summary.done_files = moved_items.len() as u64;
-        summary.total_bytes = total_bytes;
-        summary.done_bytes = total_bytes;
-        summary.status = JobStatus::Completed;
+        summary.failed_files = errors.len() as u64;
+        summary.total_files = items.len() as u64 - summary.skipped_files;
+        summary.done_files = summary.total_files - summary.failed_files;
+        summary.done_bytes = summary.total_bytes;
+        summary.status = if errors.is_empty() {
+            JobStatus::Completed
+        } else {
+            JobStatus::CompletedWithErrors
+        };
         summary.finished_at = Some(now_ts());
         summary.updated_at = now_ts();
 
-        {
-            let mut db = self.db.lock().map_err(|_| anyhow!("DB lock poisoned"))?;
-            db.replace_items_bulk(&summary.job_id, &moved_items)?;
-            db.update_job_summary(summary)?;
+        let mut db = self.db.lock().map_err(|_| anyhow!("DB lock poisoned"))?;
+        db.replace_items_bulk(&summary.job_id, &items)?;
+        for row in db.list_items_for_job(&summary.job_id)? {
+            if let Some((_, msg)) = errors.iter().find(|(src, _)| *src == row.src_path) {
+                db.update_item_status(row.id, ItemStatus::Failed, Some(msg))?;
+            }
         }
-
-        let _ = pairs;
+        db.update_job_summary(summary)?;
         Ok(())
     }
 

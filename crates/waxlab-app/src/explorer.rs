@@ -287,17 +287,15 @@ pub fn move_entries(
 ) -> Result<Vec<(String, String)>, Error> {
     require_dir(ctx, dst_dir)?;
     let mut pairs = Vec::new();
-    for src in sources.iter().filter(|p| exists(ctx, p)) {
-        let t = waxlab_fs::move_(
-            ctx.fs.as_ref(),
-            src,
-            &dst_dir.join(source_name(src)?),
-            conflict(overwrite),
-        )?;
+    let result = sources.iter().filter(|p| exists(ctx, p)).try_for_each(|src| {
+        let dst = dst_dir.join(source_name(src)?);
+        let t = waxlab_fs::move_(ctx.fs.as_ref(), src, &dst, conflict(overwrite))?;
         pairs.extend(pair(src, &t));
-    }
+        Ok::<(), Error>(())
+    });
+    // Also when an item failed: the ones before it did move
     ctx.library.paths_moved(&pairs);
-    Ok(pairs)
+    result.map(|()| pairs)
 }
 
 /// Copy next to the source with a free name
@@ -316,16 +314,21 @@ pub fn delete(ctx: &AppContext, paths: &[PathBuf], permanent: bool) -> Result<Ve
     if existing.is_empty() {
         return Ok(Vec::new());
     }
-    if permanent {
-        for p in &existing {
-            waxlab_fs::delete_permanently(ctx.fs.as_ref(), p)?;
-        }
-    } else {
+    if !permanent {
         waxlab_fs::trash(ctx.fs.as_ref(), &existing)?;
+        let gone: Vec<String> = existing.iter().map(|p| lossy(p)).collect();
+        ctx.library.files_deleted(&gone);
+        return Ok(gone);
     }
-    let gone: Vec<String> = existing.iter().map(|p| lossy(p)).collect();
+    let mut gone = Vec::new();
+    let result = existing.iter().try_for_each(|p| {
+        waxlab_fs::delete_permanently(ctx.fs.as_ref(), p)?;
+        gone.push(lossy(p));
+        Ok::<(), Error>(())
+    });
+    // Also when an item failed: the ones before it are gone
     ctx.library.files_deleted(&gone);
-    Ok(gone)
+    result.map(|()| gone)
 }
 
 pub fn open(ctx: &AppContext, path: &Path) {

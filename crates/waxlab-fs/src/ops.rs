@@ -136,8 +136,21 @@ fn exists(fs: &dyn FileSystem, p: &Path) -> bool {
 /// `dst_dir/name`, or the first free `name (copy)`, `name (copy 2)`… (the extension is kept for
 /// files). On case-insensitive disks `Song.mp3` and `song.mp3` collide, as the disk says.
 pub fn unique_dest_path(fs: &dyn FileSystem, dst_dir: &Path, name: &str, is_dir: bool) -> PathBuf {
+    unique_dest_path_where(fs, dst_dir, name, is_dir, &|_| false)
+}
+
+/// `unique_dest_path`, also skipping the names `taken` reports (e.g. the destinations other
+/// items of the same batch already claimed, not yet on disk)
+pub fn unique_dest_path_where(
+    fs: &dyn FileSystem,
+    dst_dir: &Path,
+    name: &str,
+    is_dir: bool,
+    taken: &dyn Fn(&Path) -> bool,
+) -> PathBuf {
+    let free = |p: &Path| !exists(fs, p) && !taken(p);
     let candidate = dst_dir.join(name);
-    if !exists(fs, &candidate) {
+    if free(&candidate) {
         return candidate;
     }
     let p = Path::new(name);
@@ -154,7 +167,7 @@ pub fn unique_dest_path(fs: &dyn FileSystem, dst_dir: &Path, name: &str, is_dir:
             _ => format!("{name}{suffix}"),
         };
         let next = dst_dir.join(new_name);
-        if !exists(fs, &next) {
+        if free(&next) {
             return next;
         }
     }

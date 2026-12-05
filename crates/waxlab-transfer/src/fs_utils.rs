@@ -44,6 +44,52 @@ pub fn sanitize_fat_rel_path(rel: &Path) -> (PathBuf, bool) {
     (out, changed)
 }
 
+/// Disk changes of the engine go through waxlab-fs primitives (refactor 1.13). The queue, resume
+/// and batched durability model stay here; the primitives give typed errors and one audit point.
+pub(crate) mod wfs {
+    use std::path::Path;
+    use waxlab_fs::{FileSystem, FsResult};
+
+    pub fn remove_file(p: impl AsRef<Path>) -> FsResult<()> {
+        waxlab_fs::real().remove_file(p.as_ref())
+    }
+    /// Only removes an empty folder
+    pub fn remove_dir(p: impl AsRef<Path>) -> FsResult<()> {
+        waxlab_fs::real().remove_dir(p.as_ref())
+    }
+    pub fn rename(from: impl AsRef<Path>, to: impl AsRef<Path>) -> FsResult<()> {
+        waxlab_fs::real().rename(from.as_ref(), to.as_ref())
+    }
+    pub fn create_dir_all(p: impl AsRef<Path>) -> FsResult<()> {
+        waxlab_fs::create_dir_all(waxlab_fs::real(), p.as_ref())
+    }
+    pub fn trash(p: &Path) -> FsResult<()> {
+        waxlab_fs::trash(waxlab_fs::real(), &[p.to_path_buf()])
+    }
+}
+
+/// Destinations already given to items of one job: two items never share one. Case-only names
+/// collide on case-insensitive drives and FAT sanitizing can merge two names; with "overwrite"
+/// the second item replaced the first. Keys ignore case, so on a case-sensitive drive such a
+/// pair gets "(copy)" too: an extra name, never a lost file.
+#[derive(Default)]
+pub struct ClaimedDests(HashSet<String>);
+
+impl ClaimedDests {
+    /// `dst`, or the first free `name (copy)`… no other item claimed and not on disk
+    pub fn claim(&mut self, dst: PathBuf, is_dir: bool) -> PathBuf {
+        let key = |p: &Path| p.to_string_lossy().to_lowercase();
+        let dst = match (dst.parent(), dst.file_name().and_then(|n| n.to_str())) {
+            (Some(dir), Some(name)) if self.0.contains(&key(&dst)) => {
+                waxlab_fs::unique_dest_path_where(waxlab_fs::real(), dir, name, is_dir, &|p| self.0.contains(&key(p)))
+            }
+            _ => dst,
+        };
+        self.0.insert(key(&dst));
+        dst
+    }
+}
+
 /// Free destination name (`name (copy).ext`, `name (copy 2)`…); lives in `waxlab-fs` since 1.10
 pub fn unique_dest_path_typed(dst_dir: &Path, name: &str, is_dir: bool) -> PathBuf {
     waxlab_fs::unique_dest_path(waxlab_fs::real(), dst_dir, name, is_dir)
@@ -137,8 +183,9 @@ pub fn files_look_identical(dst: &Path, expected_size: u64, expected_mtime_sec: 
     if !meta.is_file() || meta.len() != expected_size {
         return false;
     }
+    // No known date: size alone is no evidence
     if expected_mtime_sec <= 0 {
-        return true;
+        return false;
     }
     let dst_mtime = mtime_secs(&meta);
     // Allow 2-second tolerance because FAT32 has 2-second mtime resolution

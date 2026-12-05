@@ -2,6 +2,7 @@
 #![cfg_attr(not(test), deny(clippy::unwrap_used, clippy::expect_used))]
 pub mod db;
 pub mod engine;
+mod fast_move;
 pub mod fs_utils;
 pub mod ipc;
 pub mod types;
@@ -418,6 +419,234 @@ mod tests {
         assert!(verify_files_equal_bytes(&dst_gone, &[5u8; 3000]));
         assert!(!f_zero.exists());
 
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    fn job_request(op: TransferOp, sources: Vec<PathBuf>, dest: &Path, policy: ConflictPolicy) -> CreateJobRequest {
+        CreateJobRequest {
+            op,
+            sources,
+            dest_dir: Some(dest.to_path_buf()),
+            pane_id: None,
+            options: TransferJobOptions {
+                conflict_policy: policy,
+                verify_checksum: false,
+                sanitize_fat_names: true,
+            },
+        }
+    }
+
+    /// Two items of one job may land on one name (case-only names on a case-insensitive drive,
+    /// FAT name sanitizing, sources from two folders). With "overwrite" the second replaced the
+    /// first: a same-volume move lost it for good.
+    #[tokio::test]
+    async fn items_of_one_job_never_overwrite_each_other() {
+        for op in [TransferOp::Move, TransferOp::Copy] {
+            let root = temp_dir("same_name_items");
+            let (a, b, dst) = (root.join("a"), root.join("b"), root.join("dst"));
+            for d in [&a, &b, &dst] {
+                fs::create_dir_all(d).unwrap();
+            }
+            fs::write(a.join("song.mp3"), vec![1u8; 4000]).unwrap();
+            fs::write(b.join("song.mp3"), vec![2u8; 4000]).unwrap();
+            let db = TransferDb::open_at(&root.join("app_data")).unwrap();
+            let (engine, _rx) = TransferEngine::new(db, None);
+            let req = job_request(
+                op,
+                vec![a.join("song.mp3"), b.join("song.mp3")],
+                &dst,
+                ConflictPolicy::Overwrite,
+            );
+            let job = engine.submit_job(req).unwrap();
+            let done = wait_terminal(&engine, &job.job_id).await;
+            assert!(done.status.is_terminal(), "{op:?}: {:?}", done.error_message);
+            let mut contents: Vec<Vec<u8>> = fs::read_dir(&dst)
+                .unwrap()
+                .flatten()
+                .map(|e| fs::read(e.path()).unwrap())
+                .collect();
+            contents.sort();
+            assert_eq!(
+                contents,
+                vec![vec![1u8; 4000], vec![2u8; 4000]],
+                "{op:?}: both files kept"
+            );
+            let _ = fs::remove_dir_all(&root);
+        }
+    }
+
+    /// After a crash during an "overwrite" copy the destination still holds the file that was there
+    /// before; cancelling with "remove partial files" must keep it (the restart turns the Copying
+    /// item back to Pending, so the cleanup never takes that file for the job's own)
+    #[tokio::test]
+    async fn cancel_cleanup_keeps_a_destination_the_job_never_replaced() {
+        let root = temp_dir("cleanup_keeps_old");
+        let (src_dir, dst_dir) = (root.join("src"), root.join("dst"));
+        fs::create_dir_all(&src_dir).unwrap();
+        fs::create_dir_all(&dst_dir).unwrap();
+        let (src, dst) = (src_dir.join("set.wav"), dst_dir.join("set.wav"));
+        fs::write(&src, vec![3u8; 5000]).unwrap();
+        fs::write(&dst, vec![9u8; 7000]).unwrap(); // the user's older file
+        let app_data = root.join("app_data");
+        let job_id = "33333333-4444-5555-6666-777777777777".to_string();
+        {
+            let mut db = TransferDb::open_at(&app_data).unwrap();
+            let engine_req = job_request(TransferOp::Copy, vec![src.clone()], &dst_dir, ConflictPolicy::Overwrite);
+            let now = db::now_ts();
+            db.insert_job(&TransferJobSummary {
+                job_id: job_id.clone(),
+                op: engine_req.op,
+                status: JobStatus::Running,
+                sources: vec![src.to_string_lossy().to_string()],
+                dest_dir: dst_dir.to_string_lossy().to_string(),
+                dest_label: String::new(),
+                pane_id: None,
+                options: engine_req.options,
+                total_files: 1,
+                done_files: 0,
+                skipped_files: 0,
+                failed_files: 0,
+                total_bytes: 5000,
+                done_bytes: 0,
+                speed_bps: 0,
+                eta_sec: None,
+                current_file: None,
+                current_file_bytes: 0,
+                current_file_total_bytes: 0,
+                error_message: None,
+                warnings: Vec::new(),
+                recent_errors: Vec::new(),
+                created_at: now,
+                updated_at: now,
+                started_at: Some(now),
+                finished_at: None,
+                ui_synced: false,
+                can_resume: false,
+                missing_volume: None,
+            })
+            .unwrap();
+            db.replace_items_bulk(
+                &job_id,
+                &[NewTransferItem {
+                    src_path: src.to_string_lossy().to_string(),
+                    dst_path: dst.to_string_lossy().to_string(),
+                    is_dir: false,
+                    size: 5000,
+                    mtime_sec: 0,
+                    status: ItemStatus::Copying,
+                }],
+            )
+            .unwrap();
+        }
+        let mut db = TransferDb::open_at(&app_data).unwrap();
+        db.mark_stale_running_as_interrupted().unwrap();
+        let (engine, _rx) = TransferEngine::new(db, None);
+        engine.cancel_job(&job_id, true).unwrap();
+        assert!(
+            verify_files_equal_bytes(&dst, &[9u8; 7000]),
+            "the older file is still there"
+        );
+        assert!(src.exists());
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    /// A same-volume move that failed on one item stopped there: the items already moved were never
+    /// recorded, so the library kept their old paths, and the rest were not moved at all
+    #[tokio::test]
+    async fn same_volume_move_reports_what_moved_when_one_item_fails() {
+        let root = temp_dir("fast_move_partial");
+        let (src, dst) = (root.join("src"), root.join("dst"));
+        fs::create_dir_all(&src).unwrap();
+        fs::create_dir_all(dst.join("b.mp3")).unwrap(); // a folder where b.mp3 must go
+        for n in ["a.mp3", "b.mp3", "c.mp3"] {
+            fs::write(src.join(n), n.as_bytes()).unwrap();
+        }
+        let synced: Arc<Mutex<Vec<(String, String)>>> = Arc::default();
+        let synced_cb = Arc::clone(&synced);
+        let cb: SyncCallback = Arc::new(move |b| synced_cb.lock().unwrap().extend(b.pairs.iter().cloned()));
+        let (engine, _rx) = TransferEngine::new(TransferDb::open_at(&root.join("app_data")).unwrap(), Some(cb));
+        let sources = ["a.mp3", "b.mp3", "c.mp3"].map(|n| src.join(n)).to_vec();
+        let job = engine
+            .submit_job(job_request(TransferOp::Move, sources, &dst, ConflictPolicy::Overwrite))
+            .unwrap();
+        let done = wait_terminal(&engine, &job.job_id).await;
+        assert_eq!(done.status, JobStatus::CompletedWithErrors, "{:?}", done.error_message);
+        assert_eq!((done.done_files, done.failed_files), (2, 1));
+        assert!(dst.join("a.mp3").is_file() && dst.join("c.mp3").is_file());
+        assert!(src.join("b.mp3").is_file(), "the failed item stays where it was");
+        let mut moved: Vec<String> = synced.lock().unwrap().iter().map(|(s, _)| s.clone()).collect();
+        moved.sort();
+        let want: Vec<String> = ["a.mp3", "c.mp3"]
+            .map(|n| src.join(n).to_string_lossy().to_string())
+            .to_vec();
+        assert_eq!(moved, want, "the library hears about every moved item");
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    /// With no known date, "same size" alone made two different files look identical
+    #[test]
+    fn files_without_a_date_are_never_identical_by_size_alone() {
+        let root = temp_dir("identical_no_date");
+        let f = root.join("a.mp3");
+        fs::write(&f, vec![1u8; 100]).unwrap();
+        assert!(!crate::fs_utils::files_look_identical(&f, 100, 0));
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    /// Symbolic links inside a copied folder are left out; the job said nothing about it
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn skipped_symbolic_links_are_reported() {
+        let root = temp_dir("symlink_warning");
+        let (src, dst) = (root.join("Set"), root.join("dst"));
+        fs::create_dir_all(&src).unwrap();
+        fs::create_dir_all(&dst).unwrap();
+        fs::write(src.join("a.mp3"), b"a").unwrap();
+        std::os::unix::fs::symlink(src.join("a.mp3"), src.join("link.mp3")).unwrap();
+        let (engine, _rx) = TransferEngine::new(TransferDb::open_at(&root.join("app_data")).unwrap(), None);
+        let job = engine
+            .submit_job(job_request(
+                TransferOp::Copy,
+                vec![src.clone()],
+                &dst,
+                ConflictPolicy::Rename,
+            ))
+            .unwrap();
+        let done = wait_terminal(&engine, &job.job_id).await;
+        assert!(dst.join("Set/a.mp3").is_file());
+        assert!(
+            done.warnings.iter().any(|w| w.contains("1 symbolic link")),
+            "{:?}",
+            done.warnings
+        );
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    /// A same-volume move with "skip identical" put a folder that already existed at the
+    /// destination under "Folder (copy)" instead of merging it, as a move to another drive does
+    #[tokio::test]
+    async fn skip_identical_merges_an_existing_folder_on_the_same_volume() {
+        let root = temp_dir("skip_merge");
+        let (src, dst) = (root.join("src/Set"), root.join("dst"));
+        fs::create_dir_all(&src).unwrap();
+        fs::create_dir_all(dst.join("Set")).unwrap();
+        fs::write(src.join("a.mp3"), b"same").unwrap();
+        fs::write(dst.join("Set/a.mp3"), b"same").unwrap();
+        fs::write(src.join("b.mp3"), b"new").unwrap();
+        let (engine, _rx) = TransferEngine::new(TransferDb::open_at(&root.join("app_data")).unwrap(), None);
+        let job = engine
+            .submit_job(job_request(
+                TransferOp::Move,
+                vec![src.clone()],
+                &dst,
+                ConflictPolicy::SkipIdentical,
+            ))
+            .unwrap();
+        let done = wait_terminal(&engine, &job.job_id).await;
+        assert!(done.status.is_terminal(), "{:?}", done.error_message);
+        assert!(!dst.join("Set (copy)").exists(), "merged, not renamed");
+        assert_eq!(fs::read(dst.join("Set/b.mp3")).unwrap(), b"new");
+        assert_eq!(fs::read(dst.join("Set/a.mp3")).unwrap(), b"same");
         let _ = fs::remove_dir_all(&root);
     }
 
