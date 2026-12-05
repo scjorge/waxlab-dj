@@ -26,6 +26,19 @@ async function shot(page: Page, name: string) {
     await expect(page).toHaveScreenshot(name, { mask: dynamic(page), maxDiffPixelRatio: 0.01, animations: 'disabled' });
 }
 
+/// Earlier tests that open a folder in the Tag view leave it as a Library root; the baseline is the
+/// empty Library, whatever ran before
+async function removeLibraryRoots(page: Page) {
+    const remove = page.locator('div.row', { has: page.locator('.mdi-folder-music') }).locator('.q-btn', { has: page.locator('.mdi-close') });
+    // The roots load after the page: wait for a root or the empty-Library hint
+    await expect(remove.or(page.getByText('Add one or more folders to define your Library')).first()).toBeVisible();
+    while (await remove.count() > 0) {
+        const n = await remove.count();
+        await remove.first().click();
+        await expect(remove).toHaveCount(n - 1);
+    }
+}
+
 test('explorer', async ({ page }) => {
     await explorerAt(page, inbox);
     await shot(page, 'explorer.png');
@@ -52,6 +65,7 @@ for (const [name, route] of [
 ] as const) {
     test(name, async ({ page }) => {
         await openApp(page, route);
+        if (name === 'library') await removeLibraryRoots(page);
         await shot(page, `${name}.png`);
     });
 }

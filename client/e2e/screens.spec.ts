@@ -253,3 +253,64 @@ test('Player deck: play, hot cue set and clear, loop, key shift, tap tempo, wave
 
     expect(errors).toEqual([]);
 });
+
+test('Tag: grouped filter, spectrogram, and each batch tool dialog opens for the selection', async ({ page }) => {
+    const errors: string[] = [];
+    page.on('pageerror', (e) => errors.push(e.message));
+    await explorerAt(page, inbox);
+    await page.getByRole('button', { name: 'Open in Library' }).click();
+    await page.getByRole('tab', { name: 'Tag' }).click();
+    await expect(page.getByText('Tone A', { exact: true }).first()).toBeVisible();
+    const filtered = page.locator('span', { hasText: 'Filtered:' }).locator('.monospace');
+    const before = Number(await filtered.textContent());
+    expect(before).toBeGreaterThan(1);
+
+    // Grouped filter: a new group (title contains) with "Tone A" leaves one track; the default group's
+    // empty genre rule filters nothing; clearing brings them all back
+    await page.locator('.q-btn', { has: page.locator('.mdi-filter-variant') }).click();
+    await page.getByRole('button', { name: 'Add group' }).click();
+    await page.locator('.qt-filter-builder input[placeholder="Value..."]').last().fill('Tone A');
+    await expect(filtered).toHaveText('1');
+    await page.locator('.qt-filter-builder').getByRole('button', { name: 'Clear' }).click();
+    await expect(filtered).toHaveText(String(before));
+    await page.locator('.q-btn', { has: page.locator('.mdi-filter-variant') }).click();
+    await expect(page.locator('.qt-filter-builder')).toHaveCount(0);
+
+    // Spectrogram of the selected track (shared dialog)
+    await page.getByText('Tone A', { exact: true }).first().click();
+    await page.locator('.qt-batch-bar .q-btn', { has: page.locator('.mdi-waveform') }).click();
+    const spec = page.locator('.q-dialog').last();
+    await expect(spec.getByText('Audio Spectrogram')).toBeVisible();
+    await expect(spec.locator('img')).toBeVisible({ timeout: 20_000 });
+    await spec.getByRole('button', { name: 'Close' }).click();
+    await expect(page.locator('.q-dialog')).toHaveCount(0);
+
+    // Each batch tool opens its dialog for the one selected track; closed without running
+    const tools: [string, string][] = [
+        ['Auto Rename', 'tone_a.mp3'],
+        ['Loudness', 'tone_a.mp3'],
+        ['Converter', 'Convert Audio Format'],
+        ['Analyzer', 'tone_a.mp3'],
+        ['Repair', 'tone_a.mp3'],
+    ];
+    for (const [tool, text] of tools) {
+        await page.locator('.qt-batch-bar .q-btn', { has: page.locator('.mdi-toolbox-outline') }).click();
+        await page.locator('.q-menu .q-item', { hasText: tool }).first().click();
+        const dialog = page.locator('.q-dialog').last();
+        await expect(dialog.getByText(text).first()).toBeVisible();
+        await dialog.getByRole('button', { name: /^(Cancel|Close)$/ }).first().click();
+        await expect(page.locator('.q-dialog')).toHaveCount(0);
+    }
+
+    // Batch mode targets the whole filtered list: the converter becomes the batch converter
+    await page.locator('.qt-batch-bar .q-checkbox').click();
+    await page.locator('.qt-batch-bar .q-btn', { has: page.locator('.mdi-toolbox-outline') }).click();
+    await page.locator('.q-menu .q-item', { hasText: 'Converter' }).first().click();
+    const batch = page.locator('.q-dialog').last();
+    await expect(batch).toContainText(String(before));
+    await batch.getByRole('button', { name: /^(Cancel|Close)$/ }).first().click();
+    await expect(page.locator('.q-dialog')).toHaveCount(0);
+    await page.locator('.qt-batch-bar .q-checkbox').click();
+
+    expect(errors).toEqual([]);
+});
