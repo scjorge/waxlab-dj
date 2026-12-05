@@ -780,6 +780,7 @@
 </template>
 
 <script lang="ts" setup>
+import { camelotRank, comparePlaylistTracks, energyScore, matchesPlaylistSearch } from '../logic/playlistView';
 import { playbackScope, playbackOpt } from '../scripts/playbackOptions';
 import SideExplorer from '../components/SideExplorer.vue';
 import { explorerState, playlistDrop, PLAYLIST_DROP_TARGET } from '../scripts/explorer';
@@ -1004,31 +1005,12 @@ function getMoodStyle(name: string) {
     return { mood: name, color: 'white', outline: true };
 }
 
-function energyScore(tr: PlaylistTrackItem): number | null {
-    if (tr.rating && tr.rating > 0) return tr.rating;
-    return null;
-}
-
-function camelotRank(key?: string | null): number {
-    const p = parseCamelot(key || undefined);
-    if (!p) return 9999;
-    return p.num * 2 + (p.letter === 'B' ? 1 : 0);
-}
-
 const selectedNode = computed(() => state.value.nodes.find(n => n.nodeId === state.value.selectedNodeId) || null);
 
 const filteredTracks = computed(() => {
-    const q = searchFilter.value.trim().toLowerCase();
-    if (!q) return state.value.tracks;
-    return state.value.tracks.filter(tr =>
-        tr.title.toLowerCase().includes(q)
-        || tr.artist.toLowerCase().includes(q)
-        || tr.genre.toLowerCase().includes(q)
-        || (tr.key || '').toLowerCase().includes(q)
-        || (tr.mood || '').toLowerCase().includes(q)
-        || (tr.comments || '').toLowerCase().includes(q)
-        || tr.filename.toLowerCase().includes(q)
-    );
+    const q = searchFilter.value;
+    if (!q.trim()) return state.value.tracks;
+    return state.value.tracks.filter(tr => matchesPlaylistSearch(tr, q));
 });
 
 const displayedTracks = computed(() => {
@@ -1043,59 +1025,11 @@ const displayedTracks = computed(() => {
     }
     const base = filteredTracks.value;
     if (sortBy.value === 'manual') return base;
-    const list = base.slice();
-    const dir = sortDir.value === 'asc' ? 1 : -1;
-    list.sort((a, b) => {
-        switch (sortBy.value) {
-            case 'title':
-                return (a.title || a.filename).localeCompare(b.title || b.filename, undefined, { sensitivity: 'base' }) * dir;
-            case 'artist':
-                return (a.artist || '').localeCompare(b.artist || '', undefined, { sensitivity: 'base' }) * dir;
-            case 'genre':
-                return (a.genre || '').localeCompare(b.genre || '', undefined, { sensitivity: 'base' }) * dir;
-            case 'bpm': {
-                const av = a.bpm && a.bpm > 0 ? a.bpm : (dir > 0 ? Number.POSITIVE_INFINITY : Number.NEGATIVE_INFINITY);
-                const bv = b.bpm && b.bpm > 0 ? b.bpm : (dir > 0 ? Number.POSITIVE_INFINITY : Number.NEGATIVE_INFINITY);
-                return (av - bv) * dir;
-            }
-            case 'key': {
-                const ar = camelotRank(a.key);
-                const br = camelotRank(b.key);
-                if (ar !== br) return (ar - br) * dir;
-                return (a.key || '').localeCompare(b.key || '') * dir;
-            }
-            case 'energy': {
-                const ae = energyScore(a);
-                const be = energyScore(b);
-                const av = ae !== null ? ae : (dir > 0 ? Number.POSITIVE_INFINITY : Number.NEGATIVE_INFINITY);
-                const bv = be !== null ? be : (dir > 0 ? Number.POSITIVE_INFINITY : Number.NEGATIVE_INFINITY);
-                return (av - bv) * dir;
-            }
-            case 'mood':
-                return (a.mood || '').localeCompare(b.mood || '', undefined, { sensitivity: 'base' }) * dir;
-            case 'comments':
-                return (a.comments || '').localeCompare(b.comments || '', undefined, { sensitivity: 'base' }) * dir;
-            case 'duration':
-                return ((a.durationSec || 0) - (b.durationSec || 0)) * dir;
-            case 'status':
-                return (Number(isTrackAnalyzed(a)) - Number(isTrackAnalyzed(b))) * dir;
-            case 'similarity': {
-                const playingPath = $1t.player.value.path;
-                const aPlaying = Boolean(playingPath && a.path === playingPath);
-                const bPlaying = Boolean(playingPath && b.path === playingPath);
-                if (aPlaying !== bPlaying) return aPlaying ? -1 : 1;
-                const as = similarityScoreFor(a);
-                const bs = similarityScoreFor(b);
-                if (!as && !bs) return 0;
-                if (!as) return 1;
-                if (!bs) return -1;
-                return (as.score - bs.score) * dir;
-            }
-            default:
-                return 0;
-        }
-    });
-    return list;
+    return base.slice().sort(comparePlaylistTracks(sortBy.value, sortDir.value, {
+        isAnalyzed: isTrackAnalyzed,
+        playingPath: $1t.player.value.path,
+        similarityScore: similarityScoreFor,
+    }));
 });
 
 const canManualReorder = computed(() =>

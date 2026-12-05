@@ -272,6 +272,7 @@
 </template>
 
 <script lang='ts' setup>
+import { LoudnessResults, estimateEta, fmtTime, type LoudnessCounts, type LoudnessRow } from '../logic/loudnessResults';
 import type { TrackLoudness as GeneratedTrackLoudness, TrackState as GeneratedTrackState } from '../generated/protocol';
 import { computed, nextTick, onMounted, onUnmounted, reactive, ref, shallowRef } from 'vue';
 import { useQuasar } from 'quasar';
@@ -359,15 +360,13 @@ function removeProfile() {
     loadProfile($1t.settings.value.loudnessProfiles[0].name);
     $1t.saveSettings();
 }
-// Plain (non reactive) store + counters updated per event; the flattened view is rebuilt at most
-// a few times per second, so huge runs don't re-group/sort everything on every event.
-let tracks = new Map<string, TrackLoudness>();
-const counts = reactive({ analyzed: 0, written: 0, skipped: 0, failed: 0 });
+// Plain (non reactive) store + counters updated per event (`logic/loudnessResults`); the
+// flattened view is rebuilt at most a few times per second, so huge runs don't re-group/sort
+// everything on every event.
+const counts = reactive<LoudnessCounts>({ analyzed: 0, written: 0, skipped: 0, failed: 0 });
 const processed = ref(0);
-type Row = { kind: 'folder', path: string, albumLoudness?: number, albumGain?: number }
-    | { kind: 'cols', path: string }
-    | { kind: 'track', track: TrackLoudness, odd: boolean };
-const rows = shallowRef<Row[]>([]);
+const results = new LoudnessResults(counts, (d) => { processed.value += d; }, () => lastDryRun.value);
+const rows = shallowRef<LoudnessRow[]>([]);
 let rebuildTimer: ReturnType<typeof setTimeout> | undefined;
 const total = ref(0);
 const progress = ref(0);
@@ -434,35 +433,18 @@ function stop() {
 
 const elapsed = computed(() => (now.value - startTime.value) / 1000);
 /// Remaining seconds, estimated from progress so far
-const eta = computed(() => {
-    if (progress.value < 0.02 || elapsed.value < 2) return undefined;
-    return elapsed.value / progress.value * (1 - progress.value);
-});
-function isFinal(t: TrackLoudness) {
-    return t.state != 'analyzed' || lastDryRun.value;
-}
+const eta = computed(() => estimateEta(progress.value, elapsed.value));
 
 function resetTracks() {
-    tracks = new Map();
-    counts.analyzed = 0; counts.written = 0; counts.skipped = 0; counts.failed = 0;
+    results.reset();
     processed.value = 0;
     clearTimeout(rebuildTimer);
     rebuildTimer = undefined;
     rows.value = [];
 }
 
-function countTrack(t: TrackLoudness, sign: 1 | -1) {
-    counts[t.state] += sign;
-    if (t.state == 'written') counts.analyzed += sign;
-    if (isFinal(t)) processed.value += sign;
-}
-
-/// Same track is sent after analysis and again after writing
 function updateTrack(t: TrackLoudness) {
-    const old = tracks.get(t.path);
-    if (old) countTrack(old, -1);
-    tracks.set(t.path, t);
-    countTrack(t, 1);
+    results.update(t);
     scheduleRebuild();
 }
 
@@ -475,27 +457,13 @@ function scheduleRebuild(now = false) {
     }
     if (rebuildTimer) return;
     // Rebuilding is O(n log n): space it out more as the list grows
-    const delay = tracks.size > 20000 ? 1500 : tracks.size > 2000 ? 500 : 120;
+    const delay = results.size > 20000 ? 1500 : results.size > 2000 ? 500 : 120;
     rebuildTimer = setTimeout(() => { rebuildTimer = undefined; rebuildRows(); }, delay);
 }
 
 /// Tracks grouped by folder (album), flattened for the virtual list
 function rebuildRows() {
-    const byFolder = new Map<string, TrackLoudness[]>();
-    for (const t of tracks.values()) {
-        let list = byFolder.get(t.folder);
-        if (!list) { list = []; byFolder.set(t.folder, list); }
-        list.push(t);
-    }
-    const out: Row[] = [];
-    for (const folder of [...byFolder.keys()].sort((a, b) => a.localeCompare(b))) {
-        const list = byFolder.get(folder)!.sort((a, b) => a.path.localeCompare(b.path));
-        const album = list.find(t => t.albumLoudness != null);
-        out.push({ kind: 'folder', path: folder, albumLoudness: album?.albumLoudness ?? undefined, albumGain: album?.albumGain ?? undefined });
-        out.push({ kind: 'cols', path: folder });
-        list.forEach((track, i) => out.push({ kind: 'track', track, odd: i % 2 == 0 }));
-    }
-    rows.value = out;
+    rows.value = results.rows();
 }
 
 const status = computed(() => {
@@ -508,11 +476,6 @@ const status = computed(() => {
     if (counts.failed > 0) return { label: t('loudness.statusDoneErrors'), icon: 'mdi-alert-circle', color: 'amber-5' };
     return { label: t('qt.lnModal.done'), icon: 'mdi-check-circle', color: 'primary' };
 });
-
-function fmtTime(seconds: number) {
-    const s = Math.max(0, Math.round(seconds));
-    return `${Math.floor(s / 60)}:${(s % 60).toString().padStart(2, '0')}`;
-}
 
 function fileName(path: string) {
     return path.split(/[\\/]/).pop();

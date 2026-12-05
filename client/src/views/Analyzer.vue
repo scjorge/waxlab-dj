@@ -258,6 +258,7 @@
 </template>
 
 <script lang='ts' setup>
+import { baseName, isAnalyzerFailure, pushRecent } from '../logic/toolResults';
 import type { AnalyzerFileResult } from '../generated/protocol';
 import { computed, onMounted, onUnmounted, ref } from 'vue';
 import { useRoute } from 'vue-router';
@@ -399,9 +400,7 @@ const displayedResults = computed(() =>
     resultsFilter.value === 'failed' ? failedResults.value : results.value
 );
 
-function fileName(p: string) {
-    return p.split(/[\\/]/).pop() || p;
-}
+const fileName = baseName;
 
 function start() {
     if (!config.value.path || running.value) return;
@@ -447,20 +446,13 @@ onMounted(() => {
         } else if (json.action === 'analyzerProgress' && json.status) {
             // Results after Stop are files that were in flight and did finish
             const item: AnalyzerResult = json.status;
-            const isFail = item.state === 'failed' || !!item.similarityStatus?.startsWith('failed');
-            if (isFail) {
+            if (isAnalyzerFailure(item)) {
                 failedCount.value += 1;
-                failedResults.value.unshift(item);
-                if (failedResults.value.length > MAX_VISIBLE_RESULTS) {
-                    failedResults.value.pop();
-                }
+                pushRecent(failedResults.value, item, MAX_VISIBLE_RESULTS);
             } else {
                 okCount.value += 1;
             }
-            results.value.unshift(item);
-            if (results.value.length > MAX_VISIBLE_RESULTS) {
-                results.value.pop();
-            }
+            pushRecent(results.value, item, MAX_VISIBLE_RESULTS);
         } else if (json.action === 'analyzerDone') {
             running.value = false;
             stopping.value = false;

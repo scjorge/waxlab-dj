@@ -418,6 +418,8 @@
 </template>
 
 <script lang="ts" setup>
+import { compareLibraryTracks, isUnderDir, matchesDashFilter, matchesSearch, type DashFilter } from '../logic/libraryView';
+import { countActiveRules, defaultFilterGroups, matchGroups, type ColumnValue, type FilterGroup, type FilterOp } from '../logic/columnFilter';
 import { computed, onMounted, onUnmounted, ref } from 'vue';
 import { useRouter } from 'vue-router';
 import { QVirtualScroll } from 'quasar';
@@ -458,11 +460,6 @@ const libScrollRef = ref<InstanceType<typeof QVirtualScroll> | null>(null);
 const selectedRootFilter = ref<string | null>(null);
 const showFilterBuilder = ref(false);
 const showDashboard = ref(localStorage.getItem('waxlab_lib_dashboard') === '1');
-type DashFilter = {
-    kind: 'genre' | 'bpm' | 'key' | 'missingGenre' | 'missingBpm' | 'missingKey' | 'missingFile';
-    value?: string;
-    label: string;
-};
 const dashFilter = ref<DashFilter | null>(null);
 
 function toggleDashboard() {
@@ -658,18 +655,7 @@ function toggleSort(col: LibColId) {
     }
 }
 
-// Grouped Column Filters (exact same logic as QuickTag.vue)
-type FilterOp = 'contains' | 'not_contains' | 'equals' | 'not_equals' | 'empty' | 'not_empty' | 'gt' | 'lt' | 'between';
-interface FilterRule {
-    column: string;
-    op: FilterOp;
-    value: string;
-}
-interface FilterGroup {
-    match: 'and' | 'or';
-    rules: FilterRule[];
-}
-
+// Grouped column filters (`logic/columnFilter`, shared with the Tag view)
 const FILTER_OPERATORS: { label: string; value: FilterOp }[] = [
     { label: 'contains', value: 'contains' },
     { label: 'not contains', value: 'not_contains' },
@@ -694,14 +680,9 @@ const filterColumnOptions = [
 ];
 
 const groupCombinator = ref<'and' | 'or'>('and');
-const filterGroups = ref<FilterGroup[]>([
-    { match: 'and', rules: [{ column: 'genre', op: 'contains', value: '' }] },
-]);
+const filterGroups = ref<FilterGroup[]>(defaultFilterGroups());
 
-const activeRuleCount = computed(() =>
-    filterGroups.value.reduce((acc, g) =>
-        acc + g.rules.filter(r => r.op === 'empty' || r.op === 'not_empty' || r.value.trim() !== '').length, 0),
-);
+const activeRuleCount = computed(() => countActiveRules(filterGroups.value));
 
 function addFilterGroup() {
     filterGroups.value.push({ match: 'and', rules: [{ column: 'title', op: 'contains', value: '' }] });
@@ -719,10 +700,10 @@ function removeFilterRule(gi: number, ri: number) {
     }
 }
 function clearFilterGroups() {
-    filterGroups.value = [{ match: 'and', rules: [{ column: 'genre', op: 'contains', value: '' }] }];
+    filterGroups.value = defaultFilterGroups();
 }
 
-function getLibColumnValue(item: LibraryTrackItem, col: string): { text: string; num?: number } {
+function getLibColumnValue(item: LibraryTrackItem, col: string): ColumnValue {
     switch (col) {
         case 'title': return { text: item.title || item.filename || '' };
         case 'artist': return { text: item.artist || '' };
@@ -736,56 +717,8 @@ function getLibColumnValue(item: LibraryTrackItem, col: string): { text: string;
     }
 }
 
-function matchRule(item: LibraryTrackItem, rule: FilterRule): boolean {
-    const val = rule.value.trim();
-    if (rule.op !== 'empty' && rule.op !== 'not_empty' && val === '') return true;
-    const { text, num } = getLibColumnValue(item, rule.column);
-    const lowerText = text.toLowerCase();
-    const lowerVal = val.toLowerCase();
-
-    switch (rule.op) {
-        case 'empty': return text.trim() === '';
-        case 'not_empty': return text.trim() !== '';
-        case 'contains': return lowerText.includes(lowerVal);
-        case 'not_contains': return !lowerText.includes(lowerVal);
-        case 'equals': return lowerText === lowerVal;
-        case 'not_equals': return lowerText !== lowerVal;
-        case 'gt': {
-            const target = parseFloat(val);
-            if (isNaN(target)) return true;
-            const n = num ?? parseFloat(text);
-            return !isNaN(n) && n > target;
-        }
-        case 'lt': {
-            const target = parseFloat(val);
-            if (isNaN(target)) return true;
-            const n = num ?? parseFloat(text);
-            return !isNaN(n) && n < target;
-        }
-        case 'between': {
-            const parts = val.split(/[-–,]+/).map(s => parseFloat(s.trim()));
-            if (parts.length < 2 || isNaN(parts[0]) || isNaN(parts[1])) return true;
-            const n = num ?? parseFloat(text);
-            const lo = Math.min(parts[0], parts[1]);
-            const hi = Math.max(parts[0], parts[1]);
-            return !isNaN(n) && n >= lo && n <= hi;
-        }
-        default: return true;
-    }
-}
-
-function matchGroups(item: LibraryTrackItem): boolean {
-    if (activeRuleCount.value === 0) return true;
-    const activeGroups = filterGroups.value.filter(g =>
-        g.rules.some(r => r.op === 'empty' || r.op === 'not_empty' || r.value.trim() !== ''),
-    );
-    if (activeGroups.length === 0) return true;
-    const evalGroup = (g: FilterGroup) => g.match === 'and'
-        ? g.rules.every(r => matchRule(item, r))
-        : g.rules.some(r => matchRule(item, r));
-    return groupCombinator.value === 'and'
-        ? activeGroups.every(evalGroup)
-        : activeGroups.some(evalGroup);
+function matchFilters(item: LibraryTrackItem): boolean {
+    return matchGroups(item, filterGroups.value, groupCombinator.value, getLibColumnValue);
 }
 
 const sidebarWidth = ref(280);
@@ -810,17 +743,6 @@ const libraryExcluded = computed<string[]>(() =>
     Array.isArray($1t.settings.value.libraryExcluded) ? $1t.settings.value.libraryExcluded : [],
 );
 
-function normPath(p: string): string {
-    return p.trim().replace(/\\/g, '/').replace(/\/+$/, '');
-}
-
-function isUnderDir(filePath: string, dirPath: string): boolean {
-    const fp = normPath(filePath);
-    const dp = normPath(dirPath);
-    if (!dp) return false;
-    return fp === dp || fp.startsWith(dp + '/');
-}
-
 const rootStatsMap = computed<Record<string, { total: number; analyzed: number }>>(() => {
     const map: Record<string, { total: number; analyzed: number }> = {};
     for (const r of libraryRoots.value) {
@@ -838,65 +760,15 @@ const rootStatsMap = computed<Record<string, { total: number; analyzed: number }
 });
 
 const filteredTracks = computed<LibraryTrackItem[]>(() => {
-    const q = (state.searchQuery || '').trim().toLowerCase();
     const rootF = selectedRootFilter.value;
     const df = dashFilter.value;
-
-    const list = state.tracks.filter(item => {
-        if (rootF && !isUnderDir(item.path, rootF)) return false;
-        if (state.onlyUnanalyzed && item.analyzed) return false;
-        if (df) {
-            const genreStr = item.genre || '';
-            if (df.kind === 'missingGenre' && genreStr.trim() !== '') return false;
-            if (df.kind === 'missingBpm' && item.bpm != null && item.bpm > 0) return false;
-            if (df.kind === 'missingKey' && item.key && item.key.trim() !== '') return false;
-            if (df.kind === 'missingFile' && item.available) return false;
-            if (df.kind === 'genre') {
-                const target = (df.value || '').toLowerCase();
-                const parts = genreStr.split(',').map(s => s.trim().toLowerCase());
-                if (!parts.includes(target)) return false;
-            }
-            if (df.kind === 'key' && (item.key || '').trim() !== df.value) return false;
-            if (df.kind === 'bpm') {
-                const b = item.bpm;
-                if (df.value === 'Sem BPM') {
-                    if (b != null && b > 0) return false;
-                } else {
-                    if (b == null || b <= 0) return false;
-                    if (df.value === '< 100' && b >= 100) return false;
-                    if (df.value === '100–117' && (b < 100 || b >= 118)) return false;
-                    if (df.value === '118–125' && (b < 118 || b >= 126)) return false;
-                    if (df.value === '126–135' && (b < 126 || b > 135)) return false;
-                    if (df.value === '> 135' && b <= 135) return false;
-                }
-            }
-        }
-        if (!matchGroups(item)) return false;
-        if (q) {
-            const hay = `${item.artist} ${item.title} ${item.genre} ${item.key || ''} ${item.filename}`.toLowerCase();
-            if (!hay.includes(q)) return false;
-        }
-        return true;
-    });
-
-    const dirMul = sortDir.value === 'asc' ? 1 : -1;
-    const sb = sortBy.value;
-    return [...list].sort((a, b) => {
-        if (sb === 'bpm') return ((a.bpm ?? -1) - (b.bpm ?? -1)) * dirMul;
-        if (sb === 'energy') return ((a.energy ?? -1) - (b.energy ?? -1)) * dirMul;
-        if (sb === 'duration') return ((a.durationSec ?? 0) - (b.durationSec ?? 0)) * dirMul;
-        if (sb === 'year') return ((a.year ?? 0) - (b.year ?? 0)) * dirMul;
-        if (sb === 'fileSize') return ((a.fileSize ?? 0) - (b.fileSize ?? 0)) * dirMul;
-        if (sb === 'status') return (Number(a.analyzed) - Number(b.analyzed)) * dirMul;
-        if (sb === 'key') return (a.key || '').localeCompare(b.key || '') * dirMul;
-        if (sb === 'genre') return (a.genre || '').localeCompare(b.genre || '') * dirMul;
-        if (sb === 'album') return (a.album || '').localeCompare(b.album || '') * dirMul;
-        if (sb === 'mood') return (a.mood || '').localeCompare(b.mood || '') * dirMul;
-        if (sb === 'comment') return (a.comments || '').localeCompare(b.comments || '') * dirMul;
-        if (sb === 'path') return a.path.localeCompare(b.path) * dirMul;
-        if (sb === 'title') return (a.title || a.filename).localeCompare(b.title || b.filename) * dirMul;
-        return (a.artist || '').localeCompare(b.artist || '') * dirMul;
-    });
+    const list = state.tracks.filter(item =>
+        (!rootF || isUnderDir(item.path, rootF))
+        && !(state.onlyUnanalyzed && item.analyzed)
+        && (!df || matchesDashFilter(item, df))
+        && matchFilters(item)
+        && matchesSearch(item, state.searchQuery || ''));
+    return list.sort(compareLibraryTracks(sortBy.value, sortDir.value));
 });
 
 function fmtDuration(sec?: number): string {

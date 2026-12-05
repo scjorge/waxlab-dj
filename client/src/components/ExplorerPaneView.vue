@@ -554,6 +554,7 @@
 </template>
 
 <script lang='ts' setup>
+import { listEntries } from '../logic/explorerSort';
 import { computed, nextTick, ref, watch } from 'vue';
 import { useQuasar } from 'quasar';
 import { useRouter } from 'vue-router';
@@ -828,30 +829,14 @@ const breadcrumbs = computed(() => {
     return out;
 });
 
-// One collator for all comparisons: per-comparison toLowerCase()+localeCompare() allocates
-// two strings each time and was the main cost of sorting folders with tens of thousands of files.
-const nameCollator = new Intl.Collator(undefined, { sensitivity: 'base', numeric: true });
-
 const sortedEntries = computed(() => {
     const tab = activeTab.value;
-    const q = tab.filter.trim().toLowerCase();
-    let list = explorerState.value.audioOnly
-        ? tab.entries.filter(e => e.dir || e.isAudio)
-        : tab.entries.slice();
-    if (q) {
-        list = list.filter(e => e.filename.toLowerCase().includes(q));
-    }
-
-    const dirMult = tab.sortDesc ? -1 : 1;
-    const by = tab.sortBy;
-    list.sort((a, b) => {
-        if (a.dir !== b.dir) return a.dir ? -1 : 1;
-        if (by === 'size') return (a.size - b.size) * dirMult;
-        if (by === 'date') return (a.mtimeSec - b.mtimeSec) * dirMult;
-        if (by === 'ext') return nameCollator.compare(a.ext, b.ext) * dirMult;
-        return nameCollator.compare(a.filename, b.filename) * dirMult;
+    return listEntries(tab.entries, {
+        audioOnly: explorerState.value.audioOnly,
+        filter: tab.filter,
+        sortBy: tab.sortBy,
+        sortDesc: tab.sortDesc,
     });
-    return list;
 });
 
 function onTabsWheel(e: WheelEvent) {

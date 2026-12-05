@@ -272,7 +272,9 @@
 </template>
 
 <script lang='ts' setup>
-import { computed, onMounted, onUnmounted, reactive, ref, shallowRef } from 'vue';
+import { baseName } from '../logic/toolResults';
+import { useResultBuffer } from '../composables/useResultBuffer';
+import { computed, onMounted, onUnmounted, ref } from 'vue';
 import { useQuasar } from 'quasar';
 import { get1t } from '../scripts/onetagger';
 import { useServerEvent, useServerEvents } from '../scripts/events';
@@ -398,41 +400,17 @@ interface ConvertResult {
 const running = ref(false);
 const started = ref(false);
 const total = ref(0);
-// Plain buffer + batched publish: huge runs (100k files) must not deep-proxy the list or re-render
-// per event. q-virtual-scroll only notices a new array reference, so each flush publishes a copy.
-let buffer: ConvertResult[] = [];
-const results = shallowRef<ConvertResult[]>([]);
-const counts = reactive({ done: 0, skipped: 0, failed: 0 });
-const processed = ref(0);
-let flushQueued = false;
-function flushResults() {
-    flushQueued = false;
-    results.value = buffer.slice();
-}
-function pushResult(r: ConvertResult) {
-    buffer.push(r);
-    counts[r.state] = (counts[r.state] ?? 0) + 1;
-    processed.value++;
-    if (!flushQueued) {
-        flushQueued = true;
-        // Copy cost grows with the list: publish less often on very large runs
-        setTimeout(flushResults, buffer.length > 20000 ? 500 : 100);
-    }
-}
+const { results, counts, processed, push: pushResult, flush: flushResults, reset: resetResults } =
+    useResultBuffer<ConvertResult['state'], ConvertResult>(['done', 'skipped', 'failed']);
 const progress = computed(() => total.value > 0 ? Math.min(1, processed.value / total.value) : 0);
 
-function fileName(p: string) {
-    return p.split(/[\\/]/).pop() || p;
-}
+const fileName = baseName;
 
 function start() {
     if (!config.value.path || running.value) return;
     $1t.settings.value.converter = JSON.parse(JSON.stringify(config.value));
     $1t.saveSettings(false);
-    buffer = [];
-    results.value = [];
-    counts.done = 0; counts.skipped = 0; counts.failed = 0;
-    processed.value = 0;
+    resetResults();
     total.value = 0;
     started.value = true;
     running.value = true;

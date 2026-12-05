@@ -1014,6 +1014,8 @@
 </template>
 
 <script lang='ts' setup>
+import { countPending, matchesPending, matchesQtSearch, sortQtTracks } from '../logic/qtView';
+import { countActiveRules, defaultFilterGroups, FILTER_OPS, matchGroups, type FilterGroup, type FilterOp } from '../logic/columnFilter';
 import { scroll, useQuasar } from 'quasar';
 import { Ref, computed, onBeforeUnmount, onMounted, onUnmounted, ref, watch } from 'vue';
 import { useRouter } from 'vue-router';
@@ -1084,28 +1086,8 @@ const pendingFilter = computed<LibraryQuickFilter | null>(() => {
     return f;
 });
 
-function matchesPending(tr: QTTrack, f: LibraryQuickFilter, analyzed: Set<string>): boolean {
-    switch (f) {
-        case 'notAnalyzed': return !analyzed.has(tr.path);
-        case 'noGenre': return !(tr.genres ?? []).some(g => g.trim());
-        case 'noBpm': return !(tr.bpm != null && tr.bpm > 0);
-        case 'noKey': return !(tr.key ?? '').trim();
-        default: return true;
-    }
-}
-
 // Only evaluated while the dropdown is open
-const pendingCounts = computed(() => {
-    const analyzed = analyzedPathSet.value;
-    const out: Record<string, number> = { notAnalyzed: 0, noGenre: 0, noBpm: 0, noKey: 0 };
-    for (const tr of $1t.quickTag.value.tracks) {
-        if (matchesPending(tr, 'notAnalyzed', analyzed)) out.notAnalyzed++;
-        if (matchesPending(tr, 'noGenre', analyzed)) out.noGenre++;
-        if (matchesPending(tr, 'noBpm', analyzed)) out.noBpm++;
-        if (matchesPending(tr, 'noKey', analyzed)) out.noKey++;
-    }
-    return out;
-});
+const pendingCounts = computed(() => countPending($1t.quickTag.value.tracks, analyzedPathSet.value));
 
 function setPendingFilter(f: LibraryQuickFilter | null) {
     // The duplicates list (opened from the Library dashboard) is left by loading the whole library
@@ -2213,23 +2195,9 @@ function sort(option: string) {
     filterTracks();
 }
 
-/// Filter tracks with search and sorting
-type FilterOp = 'contains' | 'not_contains' | 'equals' | 'not_equals' | 'empty' | 'not_empty' | 'gt' | 'lt' | 'between';
-
-interface FilterRule {
-    column: string;
-    op: FilterOp;
-    value: string;
-}
-
-interface FilterGroup {
-    match: 'and' | 'or';
-    rules: FilterRule[];
-}
-
+/// Filter tracks with search and sorting (grouped column filters: `logic/columnFilter`)
 const FILTER_OPERATORS = computed<{ label: string; value: FilterOp }[]>(() =>
-    (['contains', 'not_contains', 'equals', 'not_equals', 'empty', 'not_empty', 'gt', 'lt', 'between'] as FilterOp[])
-        .map(value => ({ label: opLabel(value), value }))
+    FILTER_OPS.map(value => ({ label: opLabel(value), value }))
 );
 
 const showFilterBuilder = computed({
@@ -2250,10 +2218,7 @@ const filterColumnOptions = computed(() =>
         .map(c => ({ label: fieldLabel(c.id, c.label), value: c.id }))
 );
 
-const activeRuleCount = computed(() =>
-    filterGroups.value.reduce((acc, g) =>
-        acc + g.rules.filter(r => r.op === 'empty' || r.op === 'not_empty' || r.value.trim() !== '').length, 0)
-);
+const activeRuleCount = computed(() => countActiveRules(filterGroups.value));
 
 function addFilterGroup() {
     filterGroups.value.push({ match: 'and', rules: [{ column: 'title', op: 'contains', value: '' }] });
@@ -2277,47 +2242,8 @@ function removeFilterRule(gi: number, ri: number) {
 }
 
 function clearFilterGroups() {
-    filterGroups.value = [{ match: 'and', rules: [{ column: 'genre', op: 'contains', value: '' }] }];
+    filterGroups.value = defaultFilterGroups();
     filterTracks();
-}
-
-function matchRule(track: QTTrack, rule: FilterRule): boolean {
-    const val = rule.value.trim();
-    if (rule.op !== 'empty' && rule.op !== 'not_empty' && val === '') return true;
-
-    const { text, num } = getColumnFilterValue(track, rule.column);
-    const lowerText = text.toLowerCase();
-    const lowerVal = val.toLowerCase();
-
-    switch (rule.op) {
-        case 'empty':
-            return text.trim() === '';
-        case 'not_empty':
-            return text.trim() !== '';
-        case 'contains':
-            return lowerText.includes(lowerVal);
-        case 'not_contains':
-            return !lowerText.includes(lowerVal);
-        case 'equals':
-            return num !== undefined && !Number.isNaN(Number(val)) ? num === Number(val) : lowerText === lowerVal;
-        case 'not_equals':
-            return num !== undefined && !Number.isNaN(Number(val)) ? num !== Number(val) : lowerText !== lowerVal;
-        case 'gt': {
-            const target = Number(val);
-            return num !== undefined && Number.isFinite(target) && num > target;
-        }
-        case 'lt': {
-            const target = Number(val);
-            return num !== undefined && Number.isFinite(target) && num < target;
-        }
-        case 'between': {
-            const parts = val.split(/[-,;]/).map(s => Number(s.trim())).filter(n => Number.isFinite(n));
-            if (parts.length < 2 || num === undefined) return false;
-            const min = Math.min(parts[0], parts[1]);
-            const max = Math.max(parts[0], parts[1]);
-            return num >= min && num <= max;
-        }
-    }
 }
 
 function filterTracks(keepSelection = false) {
@@ -2330,85 +2256,18 @@ function filterTracks(keepSelection = false) {
             tracks = tracks.filter(t => matchesPending(t, pf, analyzedSet));
         }
 
-        if (filter.value) {
-            let newFilter = filter.value.toLowerCase();
-            tracks = tracks.filter((t) => 
-                t.title.toLowerCase().includes(newFilter) ||
-                t.path.toLowerCase().includes(newFilter) ||
-                t.artists.some((a: any) => a.toLowerCase().includes(newFilter)) ||
-                (t.mood ?? '').toLowerCase().includes(newFilter) ||
-                (t.key ?? '').toLowerCase().includes(newFilter) ||
-                (t.bpm ? String(t.bpm).includes(newFilter) : false) ||
-                (t.year ? String(t.year).includes(newFilter) : false) ||
-                t.format.toLowerCase().includes(newFilter) ||
-                t.getAllCustom().some((i: CustomTagInfo) => i.value.toLowerCase().includes(newFilter)) ||
-                (t.genres ?? []).some((i: any) => i.toLowerCase().includes(newFilter)) ||
-                columnValue(t, 'album').toLowerCase().includes(newFilter) ||
-                columnValue(t, 'label').toLowerCase().includes(newFilter)
-            );
+        const search = filter.value;
+        if (search) {
+            tracks = tracks.filter((t) => matchesQtSearch(t, search));
         }
 
         // Apply grouped column filters
-        const activeGroups = filterGroups.value.filter(g =>
-            g.rules.some(r => r.op === 'empty' || r.op === 'not_empty' || r.value.trim() !== '')
-        );
-        if (activeGroups.length > 0) {
-            tracks = tracks.filter((t) => {
-                const groupResults = activeGroups.map((g) => {
-                    const activeRules = g.rules.filter(r => r.op === 'empty' || r.op === 'not_empty' || r.value.trim() !== '');
-                    return g.match === 'and'
-                        ? activeRules.every(r => matchRule(t, r))
-                        : activeRules.some(r => matchRule(t, r));
-                });
-                return groupCombinator.value === 'and'
-                    ? groupResults.every(Boolean)
-                    : groupResults.some(Boolean);
-            });
+        if (countActiveRules(filterGroups.value) > 0) {
+            tracks = tracks.filter((t) => matchGroups(t, filterGroups.value, groupCombinator.value, getColumnFilterValue));
         }
         if (!sortOption.value) return tracks;
 
-        // Sort
-        tracks.sort((a, b) => {
-            let va, vb;
-            switch (sortOption.value) {
-                // Arrays
-                case 'artist':
-                case 'genre':
-                    va = a[`${sortOption.value}s`].join(', ').toLowerCase();
-                    vb = b[`${sortOption.value}s`].join(', ').toLowerCase();
-                    break;
-                case 'duration':
-                case 'bitrate':
-                case 'sampleRate':
-                case 'bitDepth':
-                case 'channels':
-                case 'fileSize':
-                case 'modifiedAt':
-                    va = (a as any)[sortOption.value] ?? 0;
-                    vb = (b as any)[sortOption.value] ?? 0;
-                    break;
-                default:
-                    // Extra tag columns
-                    if (getTagColumn(sortOption.value)) {
-                        va = columnValue(a, sortOption.value).toLowerCase();
-                        vb = columnValue(b, sortOption.value).toLowerCase();
-                        break;
-                    }
-                    va = (a as any)[sortOption.value]??''.toLowerCase();
-                    vb = (b as any)[sortOption.value]??''.toLowerCase();
-                    break;
-            }
-
-            // Compare
-            if (va < vb) {
-                return -1;
-            }
-            if (va > vb) {
-                return 1;
-            }
-            return 0;
-        });
-        if (sortDescending.value) tracks.reverse();
+        sortQtTracks(tracks, sortOption.value!, sortDescending.value);
 
         return tracks;
     })();

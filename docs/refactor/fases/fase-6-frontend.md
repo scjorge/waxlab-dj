@@ -17,7 +17,7 @@ Componentes pequenos e testáveis, estado por feature e lógica fora da camada v
 - [x] **6.1 Stores por feature** (Pinia ou `reactive` modularizado — decidir em ADR) substituindo o
       objeto global `$1t` (`client/src/scripts/onetagger.ts`, 1.626 linhas): `player`, `library`,
       `explorer`, `tags`, `tools` (converter/loudness/renamer/analyzer/repair), `settings`, `stream`.
-- [ ] **6.2 Lógica para composables/scripts testáveis** (sem DOM): ordenação, filtros, contadores,
+- [x] **6.2 Lógica para composables/scripts testáveis** (sem DOM): ordenação, filtros, contadores,
       buffers de progresso (ex.: o buffer do Converter, R-013).
 - [ ] **6.3 Quebrar componentes** (meta: < 600 linhas cada):
   - `views/Edit.vue` (5.779)
@@ -105,3 +105,22 @@ Componentes pequenos e testáveis, estado por feature e lógica fora da camada v
     renamer, analyzer) continua na tela dona; sai para composables na 6.2/6.3.
   - O `Player` não recebe mais o `$1t` no construtor (lê na hora do uso).
   - vue-tsc limpo; vitest 17/17; Playwright 17/17 (fluxos e capturas); ESLint 214 → 202.
+- 2026-12-05 — **6.2 concluída.**
+  - `client/src/logic/` (funções puras, sem DOM nem Vue):
+    - `columnFilter`: filtro por colunas em grupos e/ou. Era duplicado na Biblioteca e na tela
+      Tag, com diferenças; agora é um só. Regras: só regras ativas contam; regra numérica
+      incompleta (`entre 120`, `> abc`) é ignorada em vez de esconder tudo; "igual a 128" casa o
+      texto mostrado e o número.
+    - `libraryView`: filtro do painel (faixas de BPM com os mesmos rótulos do backend), busca,
+      ordenação, `isUnderDir`.
+    - `playlistView`: busca e ordenação (roda Camelot, similaridade com a faixa tocando primeiro,
+      números ausentes sempre no fim).
+    - `explorerSort`: pastas primeiro, nomes em ordem de leitura (`track2` antes de `track10`).
+    - `qtView`: atalhos de pendências, busca e ordenação da tela Tag.
+    - `loudnessResults`: contagem por faixa (a mesma faixa chega duas vezes), lista agrupada por
+      pasta, ETA.
+    - `toolResults`: `baseName`, lista dos mais recentes, falha do analyzer, filtro do repair.
+  - `client/src/composables/useResultBuffer`: o buffer com publicação em lote do Converter.
+  - Bugs achados e corrigidos: R-037 (grupo "OU" com regra vazia na Biblioteca), R-038
+    (ordenar por título diferenciava maiúsculas). R-013 ganhou teste e saiu de ⚠️.
+  - vitest 46/46 (eram 17); Playwright 17/17; vue-tsc limpo.

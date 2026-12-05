@@ -158,6 +158,7 @@
 </template>
 
 <script lang='ts' setup>
+import { baseName, filterRepairResults } from '../logic/toolResults';
 import { computed, onMounted, onUnmounted } from 'vue';
 import { useQuasar } from 'quasar';
 import { get1t } from '../scripts/onetagger';
@@ -187,16 +188,8 @@ const filterOptions = computed(() => [
     { label: t('repair.filterAll'), value: 'all' },
 ]);
 
-const displayedResults = computed(() => {
-    if (repairState.resultsFilter === 'issues') return repairState.results.filter(r => r.state === 'needs_fix');
-    if (repairState.resultsFilter === 'fixed') return repairState.results.filter(r => r.state === 'fixed');
-    if (repairState.resultsFilter === 'failed') return repairState.results.filter(r => r.state === 'failed');
-    return repairState.results;
-});
-
-function fileName(p: string) {
-    return p.split(/[\\/]/).pop() || p;
-}
+const displayedResults = computed(() => filterRepairResults(repairState.results, repairState.resultsFilter));
+const fileName = baseName;
 
 function badgeColor(state: RepairResult['state']) {
     if (state === 'fixed') return 'positive';
