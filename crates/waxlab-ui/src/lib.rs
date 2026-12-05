@@ -26,9 +26,8 @@ use waxlab_player::AudioSources;
 use waxlab_shared::{PORT, WEBSERVER_CALLBACKS};
 
 mod app;
-pub mod browser;
 // Moved to waxlab-app (refactor phase 3); old paths kept for callers
-pub use waxlab_app::{analyzer, quicktag, similarity, stems, tageditor};
+pub use waxlab_app::{analyzer, browser, quicktag, similarity, stems, tageditor};
 pub mod socket;
 pub mod streaming;
 

@@ -39,6 +39,13 @@ impl LibraryRepo for UiLibrary {
         });
         waxlab_app::similarity::search::invalidate_vector_cache();
     }
+
+    fn tags_updated(&self, path: &Path) {
+        let _ = waxlab_app::similarity::db::with_db(|db| {
+            db.on_track_tags_updated(path);
+            Ok(())
+        });
+    }
 }
 
 struct NoEvents;

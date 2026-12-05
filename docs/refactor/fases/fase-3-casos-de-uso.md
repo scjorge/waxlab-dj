@@ -41,7 +41,7 @@ Ordem sugerida (do mais crítico para arquivos ao menos):
 - [x] **3.6 Loudness** — `LoudnessStart/Stop` → `app::loudness`.
 - [x] **3.7 Renamer** — `RenamerPreview/Start/Stop`, `RenamerSyntaxHighlight/Autocomplete` →
       `app::renamer`.
-- [ ] **3.8 Tags** — `QuickTag*`, `TagEditor*`, `ManualTag/ManualTagApply`, `TrackCuesLoad/Save` →
+- [x] **3.8 Tags** — `QuickTag*`, `TagEditor*`, `ManualTag/ManualTagApply`, `TrackCuesLoad/Save` →
       `app::tags`.
 - [ ] **3.9 Analyzer e Repair** — `AnalyzerStart/Stop`, `RepairStart/Stop` (+ `analyzer.rs`) →
       `app::analyzer`, `app::repair`.
@@ -205,3 +205,24 @@ Ordem sugerida (do mais crítico para arquivos ao menos):
   - Cada módulo movido leva `#![allow(clippy::unwrap_used, clippy::expect_used)]`; a limpeza
     fica para a Fase 5.
   - Os casos de uso de cada feature vêm a seguir, sobre esses módulos.
+- 2026-12-05 — **3.8 concluída.** `waxlab_app::tags`: carga do Quick Tag (pasta, playlist,
+  lista de arquivos, faixa; cache da biblioteca primeiro, pausa e cancelamento por `jobId`),
+  `quicktag_save`, listagens de pasta, `tag_editor_load/save`, `manual_tag`,
+  `manual_tag_apply` e cues Serato (`track_cues_load/save`).
+  - O `browser.rs` (`FileBrowser`/`FolderBrowser`) também foi para o `waxlab-app` (`git mv`);
+    o `waxlab-ui` reexporta.
+  - As cargas do Quick Tag foram movidas como estavam: mesmos eventos, mesmo registro de jobs
+    (agora privado do módulo).
+  - Removidos os statics `MANUAL_TAG_GEN` (agora `JobRunner` `ManualTag` + `Restart` +
+    `token.is_current()`), `TRACK_CUES_WRITE_LOCK` (virou um static privado do caso de uso) e o
+    registro `qt_load_jobs` do socket.
+  - O `LibraryRepo` ganhou `tags_updated(path)`; o adaptador da UI chama
+    `on_track_tags_updated`. Toda gravação de tags (Quick Tag, Tag Editor, manual) passa por ele.
+  - Mudança deliberada: o `quickTagSave` grava fora do loop do socket (`spawn_blocking`).
+  - Testes:
+    - `tests/tags.rs`: o save grava no disco e avisa a biblioteca; um erro não cria arquivo nem
+      avisa; a ordem das respostas do Tag Editor; listagens (o Quick Tag mostra só pastas);
+      cues gravadas e lidas de volta, e um formato sem suporte responde com erro; uma busca
+      manual nova descarta a anterior;
+    - a carga de pasta do Quick Tag lê o banco global, então é coberta pelo protocolo
+      (`waxlab-ui/tests/protocol_tags.rs`, com o diretório de dados isolado).

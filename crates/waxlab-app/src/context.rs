@@ -20,6 +20,8 @@ pub trait LibraryRepo: Send + Sync {
     fn paths_moved(&self, pairs: &[(String, String)]);
     /// Files or folders are gone (trash, delete)
     fn files_deleted(&self, paths: &[String]);
+    /// The tags of a file were rewritten (Quick Tag, Tag Editor, manual tagger): refresh its row
+    fn tags_updated(&self, path: &Path);
 }
 
 /// No library (CLI without a database, tests that don't look at it)
@@ -29,6 +31,7 @@ impl LibraryRepo for NoLibrary {
     fn file_moved(&self, _old: &Path, _new: &Path, _keep_old: bool) {}
     fn paths_moved(&self, _pairs: &[(String, String)]) {}
     fn files_deleted(&self, _paths: &[String]) {}
+    fn tags_updated(&self, _path: &Path) {}
 }
 
 /// Records every library call, for tests
@@ -60,6 +63,9 @@ impl LibraryRepo for RecordingLibrary {
         for p in paths {
             self.push(format!("deleted {p}"));
         }
+    }
+    fn tags_updated(&self, path: &Path) {
+        self.push(format!("tags {}", path.display()));
     }
 }
 

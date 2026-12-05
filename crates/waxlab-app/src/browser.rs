@@ -1,3 +1,6 @@
+// Moved from waxlab-ui (refactor 3.8): legacy code, unwrap/expect cleanup is phase 5
+#![allow(clippy::unwrap_used, clippy::expect_used)]
+
 use anyhow::Error;
 use directories::UserDirs;
 use dunce::canonicalize;

@@ -12,7 +12,7 @@ use waxlab_autotag::{AudioFileInfoImpl, Tagger, TaggerConfigExt, AUTOTAGGER_PLAT
 use waxlab_loudness::LoudnessConfig;
 use waxlab_platforms::spotify::Spotify;
 use waxlab_player::{AudioPlayer, AudioSources};
-use waxlab_playlist::{get_files_from_playlist_file, UIPlaylist, PLAYLIST_EXTENSIONS};
+use waxlab_playlist::UIPlaylist;
 use waxlab_renamer::docs::FullDocs;
 use waxlab_renamer::RenamerConfig;
 use waxlab_shared::{Settings, COMMIT};
@@ -21,12 +21,11 @@ use waxlab_stream::{CollectionKind, LinkKind, Platform, StreamTrack};
 use waxlab_tag::{Field, Tag, TagChanges, TagSeparators};
 use waxlab_tagger::{AudioFileInfo, TaggerConfig, TrackMatch};
 
-use crate::browser::{FileBrowser, FolderBrowser};
 use crate::StartContext;
-use waxlab_app::quicktag::{QuickTag, QuickTagFile};
+use waxlab_app::browser::FolderBrowser;
+use waxlab_app::quicktag::QuickTagFile;
 use waxlab_app::scan::{is_m3u_file, m3u_audio_files as resolve_m3u_audio_files};
-use waxlab_app::tageditor::TagEditor;
-use waxlab_app::{converter, explorer, loudness, renamer};
+use waxlab_app::{converter, explorer, loudness, renamer, tags};
 
 fn deserialize_double_option<'de, T, D>(deserializer: D) -> Result<Option<Option<T>>, D::Error>
 where
@@ -36,7 +35,6 @@ where
     Ok(Some(Option::<T>::deserialize(deserializer)?))
 }
 
-static MANUAL_TAG_GEN: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
 static ANALYZER_CANCEL_TX: std::sync::OnceLock<tokio::sync::watch::Sender<u64>> = std::sync::OnceLock::new();
 static REPAIR_STOP: waxlab_tag::StopSignal = waxlab_tag::StopSignal::new();
 static REPAIR_RUN: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
@@ -64,7 +62,6 @@ pub struct RepairConfig {
 fn default_true_repair() -> bool {
     true
 }
-static TRACK_CUES_WRITE_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
 static TRANSFER_BRIDGE: std::sync::OnceLock<Arc<waxlab_transfer::TransferBridge>> = std::sync::OnceLock::new();
 
 pub(crate) fn transfer_bridge() -> &'static Arc<waxlab_transfer::TransferBridge> {
@@ -97,20 +94,6 @@ fn worker_event_to_ws_json(ev: waxlab_transfer::WorkerEvent) -> Option<Value> {
         })),
         WorkerEvent::Ack { .. } => None,
     }
-}
-
-struct QtLoadJobHandle {
-    path: String,
-    is_limited: bool,
-    recursive: bool,
-    paused: std::sync::Arc<std::sync::atomic::AtomicBool>,
-    cancel: std::sync::Arc<std::sync::atomic::AtomicBool>,
-}
-static QT_LOAD_JOBS: std::sync::OnceLock<std::sync::Mutex<HashMap<String, QtLoadJobHandle>>> =
-    std::sync::OnceLock::new();
-
-fn qt_load_jobs() -> &'static std::sync::Mutex<HashMap<String, QtLoadJobHandle>> {
-    QT_LOAD_JOBS.get_or_init(|| std::sync::Mutex::new(HashMap::new()))
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -3993,39 +3976,7 @@ async fn handle_message(text: &str, websocket: &mut WebSocket, context: &mut Soc
             )
             .await?;
         }
-        Action::TrackCuesLoad { path } => {
-            let tx = context.bg_tx.clone();
-            tokio::spawn(async move {
-                let p_clone = path.clone();
-                let res = tokio::task::spawn_blocking(move || waxlab_tag::serato::read_track_cues(&p_clone)).await;
-                match res {
-                    Ok(Ok(data)) => {
-                        let _ = tx.send(json!({
-                            "action": "trackCuesLoaded",
-                            "path": path,
-                            "ok": true,
-                            "data": data,
-                        }));
-                    }
-                    Ok(Err(e)) => {
-                        let _ = tx.send(json!({
-                            "action": "trackCuesLoaded",
-                            "path": path,
-                            "ok": false,
-                            "error": e.to_string(),
-                        }));
-                    }
-                    Err(e) => {
-                        let _ = tx.send(json!({
-                            "action": "trackCuesLoaded",
-                            "path": path,
-                            "ok": false,
-                            "error": e.to_string(),
-                        }));
-                    }
-                }
-            });
-        }
+        Action::TrackCuesLoad { path } => tags::track_cues_load(&context.app, path),
         Action::TrackCuesSave {
             path,
             main_cue_ms,
@@ -4035,53 +3986,21 @@ async fn handle_message(text: &str, websocket: &mut WebSocket, context: &mut Soc
             bpm_lock,
             beatgrid,
             autotags,
-        } => {
-            let tx = context.bg_tx.clone();
-            tokio::spawn(async move {
-                let p_clone = path.clone();
-                let data = waxlab_tag::serato::TrackCueData {
-                    main_cue_ms,
-                    hot_cues,
-                    has_embedded: true,
-                    has_cue_tags: true,
-                    saved_loops,
-                    track_color,
-                    bpm_lock,
-                    beatgrid,
-                    autotags,
-                };
-                let res = tokio::task::spawn_blocking(move || {
-                    let _guard = TRACK_CUES_WRITE_LOCK.lock().unwrap_or_else(|e| e.into_inner());
-                    waxlab_tag::serato::write_track_cues(&p_clone, &data)
-                })
-                .await;
-                match res {
-                    Ok(Ok(())) => {
-                        let _ = tx.send(json!({
-                            "action": "trackCuesSaved",
-                            "path": path,
-                            "ok": true,
-                        }));
-                    }
-                    Ok(Err(e)) => {
-                        let _ = tx.send(json!({
-                            "action": "trackCuesSaved",
-                            "path": path,
-                            "ok": false,
-                            "error": e.to_string(),
-                        }));
-                    }
-                    Err(e) => {
-                        let _ = tx.send(json!({
-                            "action": "trackCuesSaved",
-                            "path": path,
-                            "ok": false,
-                            "error": e.to_string(),
-                        }));
-                    }
-                }
-            });
-        }
+        } => tags::track_cues_save(
+            &context.app,
+            path,
+            waxlab_tag::serato::TrackCueData {
+                main_cue_ms,
+                hot_cues,
+                has_embedded: true,
+                has_cue_tags: true,
+                saved_loops,
+                track_color,
+                bpm_lock,
+                beatgrid,
+                autotags,
+            },
+        ),
         Action::Waveform { path } => {
             let source = AudioSources::from_path(&path)?;
             let (waveform_rx, cancel_tx) = source.generate_waveform(180)?;
@@ -4160,652 +4079,22 @@ async fn handle_message(text: &str, websocket: &mut WebSocket, context: &mut Soc
             recursive,
             separators,
             limit,
-        } => {
-            use std::sync::atomic::{AtomicBool, Ordering};
-            use std::sync::Arc;
-
-            let job_id = uuid::Uuid::new_v4().to_string();
-            let job_path = path.clone().unwrap_or_else(|| "Playlist".to_string());
-            let is_recursive = recursive.unwrap_or(false);
-            let is_limited = limit == Some(true);
-            let paused_flag = Arc::new(AtomicBool::new(false));
-            let cancel_flag = Arc::new(AtomicBool::new(false));
-            let mut covered_by_parent: Option<String> = None;
-            if let Ok(mut map) = qt_load_jobs().lock() {
-                // Cancel duplicate job on the same path (unless an active full job is already running
-                // and the user just returned to browse the initial 300), or cancel covered child jobs.
-                let new_p = Path::new(&job_path);
-                for existing in map.values() {
-                    let same_path = existing.path == job_path;
-                    let keep_existing_full = same_path && is_limited && !existing.is_limited;
-                    let covered_child = !is_limited && is_recursive && Path::new(&existing.path).starts_with(new_p);
-                    if !same_path
-                        && !existing.is_limited
-                        && existing.recursive
-                        && new_p.starts_with(Path::new(&existing.path))
-                    {
-                        covered_by_parent = Some(existing.path.clone());
-                    }
-                    if (same_path && !keep_existing_full) || covered_child {
-                        existing.cancel.store(true, Ordering::SeqCst);
-                        existing.paused.store(false, Ordering::SeqCst);
-                    }
-                }
-                map.insert(
-                    job_id.clone(),
-                    QtLoadJobHandle {
-                        path: job_path.clone(),
-                        is_limited,
-                        recursive: is_recursive,
-                        paused: paused_flag.clone(),
-                        cancel: cancel_flag.clone(),
-                    },
-                );
-            }
-
-            let tx = context.bg_tx.clone();
-            if let Some(parent_path) = covered_by_parent {
-                let _ = tx.send(json!({
-                    "action": "quickTagCoveredByParent",
-                    "parentPath": parent_path,
-                    "childPath": job_path,
-                }));
-                if !is_limited {
-                    if let Ok(mut map) = qt_load_jobs().lock() {
-                        map.remove(&job_id);
-                    }
-                    return Ok(());
-                }
-            }
-            tokio::spawn(async move {
-                let is_folder = playlist.is_none()
-                    && path
-                        .as_ref()
-                        .map(|p| !PLAYLIST_EXTENSIONS.iter().any(|e| p.to_lowercase().ends_with(e)))
-                        .unwrap_or(false);
-
-                // Phase 1: Serve already-cached tracks from SQLite qt_cache immediately (< 50ms)
-                let mut already_sent_paths = std::collections::HashSet::<String>::new();
-                if is_folder {
-                    if let Some(ref p_str) = path {
-                        let p_clone = p_str.clone();
-                        let max_cached = if is_limited { Some(300) } else { None };
-                        let cached_rows = tokio::task::spawn_blocking(move || {
-                            waxlab_app::similarity::db::with_db(|db| {
-                                Ok(db.qt_cache_list_by_folder(&p_clone, is_recursive, max_cached))
-                            })
-                            .unwrap_or_default()
-                        })
-                        .await
-                        .unwrap_or_default();
-
-                        if is_limited && cached_rows.len() >= 300 {
-                            let seps = separators.clone();
-                            let files_out = tokio::task::spawn_blocking(move || {
-                                let mut out: Vec<QuickTagFile> = Vec::with_capacity(cached_rows.len());
-                                let mut refreshed: Vec<(String, i64, u64, String)> = Vec::new();
-                                for (_, j) in cached_rows {
-                                    let Ok(qt) = serde_json::from_str::<QuickTagFile>(&j) else {
-                                        continue;
-                                    };
-                                    let p = qt.path.as_path();
-                                    let (disk_size, disk_mtime) = waxlab_app::similarity::identity::get_file_stat(p);
-                                    let stale =
-                                        qt.file_size != Some(disk_size) || qt.modified_at != Some(disk_mtime as u64);
-                                    if stale && disk_size > 0 {
-                                        if let Ok(fresh) = QuickTagFile::from_path(p, &seps) {
-                                            if let Ok(fj) = serde_json::to_string(&fresh) {
-                                                refreshed.push((
-                                                    qt.path.to_string_lossy().to_string(),
-                                                    disk_mtime,
-                                                    disk_size,
-                                                    fj,
-                                                ));
-                                            }
-                                            out.push(fresh);
-                                            continue;
-                                        }
-                                    }
-                                    out.push(qt);
-                                }
-                                if !refreshed.is_empty() {
-                                    let _ = waxlab_app::similarity::db::with_db(|db| {
-                                        db.qt_cache_put_many(&refreshed);
-                                        Ok(())
-                                    });
-                                }
-                                out
-                            })
-                            .await
-                            .unwrap_or_default();
-                            if let Ok(mut map) = qt_load_jobs().lock() {
-                                map.remove(&job_id);
-                            }
-                            let _ = tx.send(json!({
-                                "action": "quickTagLoad",
-                                "path": job_path,
-                                "data": { "files": files_out, "failed": [] }
-                            }));
-                            return;
-                        }
-
-                        if !is_limited && !cached_rows.is_empty() {
-                            let cached_total = cached_rows.len();
-                            let _ = tx.send(json!({
-                                "action": "quickTagLoadStart",
-                                "jobId": job_id,
-                                "path": job_path,
-                                "total": cached_total
-                            }));
-                            let mut sent = 0usize;
-                            for chunk in cached_rows.chunks(500) {
-                                while paused_flag.load(Ordering::SeqCst) && !cancel_flag.load(Ordering::SeqCst) {
-                                    tokio::time::sleep(std::time::Duration::from_millis(80)).await;
-                                }
-                                if cancel_flag.load(Ordering::SeqCst) {
-                                    if let Ok(mut map) = qt_load_jobs().lock() {
-                                        map.remove(&job_id);
-                                    }
-                                    let _ = tx.send(json!({
-                                        "action": "quickTagLoadDone",
-                                        "jobId": job_id,
-                                        "path": job_path,
-                                        "total": sent,
-                                        "cancelled": true,
-                                    }));
-                                    return;
-                                }
-                                let mut files_out = Vec::with_capacity(chunk.len());
-                                for (cp, cj) in chunk {
-                                    already_sent_paths.insert(cp.clone());
-                                    if let Ok(qt) = serde_json::from_str::<QuickTagFile>(cj) {
-                                        files_out.push(qt);
-                                    }
-                                }
-                                sent += files_out.len();
-                                let _ = tx.send(json!({
-                                    "action": "quickTagLoadChunk",
-                                    "jobId": job_id,
-                                    "path": job_path,
-                                    "data": { "files": files_out, "failed": [] },
-                                    "loaded": sent,
-                                    "total": cached_total,
-                                }));
-                            }
-                        }
-                    }
-                }
-
-                // Phase 2: Walk disk for uncached / newly added files
-                if !already_sent_paths.is_empty() {
-                    let _ = tx.send(json!({
-                        "action": "quickTagLoadScanning",
-                        "jobId": job_id,
-                        "path": job_path,
-                    }));
-                }
-                let path_for_collect = path.clone();
-                let collected = tokio::task::spawn_blocking(move || -> Result<Vec<PathBuf>, Error> {
-                    if let Some(playlist) = playlist {
-                        return playlist.get_files();
-                    }
-                    if let Some(path) = path_for_collect {
-                        if PLAYLIST_EXTENSIONS.iter().any(|e| path.to_lowercase().ends_with(e)) {
-                            return get_files_from_playlist_file(&path);
-                        }
-                        let max_files = if limit == Some(true) { Some(300) } else { None };
-                        let files = QuickTag::collect_folder_files(&path, recursive.unwrap_or(false), max_files)?;
-                        return Ok(files);
-                    }
-                    Ok(Vec::new())
-                })
-                .await;
-
-                let mut files = match collected {
-                    Ok(Ok(f)) => f,
-                    Ok(Err(e)) => {
-                        if let Ok(mut map) = qt_load_jobs().lock() {
-                            map.remove(&job_id);
-                        }
-                        let _ = tx.send(json!({ "action": "error", "message": e.to_string() }));
-                        return;
-                    }
-                    Err(e) => {
-                        if let Ok(mut map) = qt_load_jobs().lock() {
-                            map.remove(&job_id);
-                        }
-                        let _ = tx.send(json!({ "action": "error", "message": e.to_string() }));
-                        return;
-                    }
-                };
-
-                let had_cached_stream = !already_sent_paths.is_empty();
-                if had_cached_stream {
-                    files.retain(|p| !already_sent_paths.contains(&p.to_string_lossy().to_string()));
-                    if files.is_empty() {
-                        if let Ok(mut map) = qt_load_jobs().lock() {
-                            map.remove(&job_id);
-                        }
-                        let _ = tx.send(json!({
-                            "action": "quickTagLoadDone",
-                            "jobId": job_id,
-                            "path": job_path,
-                            "total": already_sent_paths.len(),
-                            "cancelled": false
-                        }));
-                        return;
-                    }
-                }
-
-                let total = already_sent_paths.len() + files.len();
-                if !had_cached_stream && total <= 300 {
-                    let res = tokio::task::spawn_blocking(move || QuickTag::load_files(files, &separators)).await;
-                    if let Ok(mut map) = qt_load_jobs().lock() {
-                        map.remove(&job_id);
-                    }
-                    match res {
-                        Ok(Ok(data)) => {
-                            let _ = tx.send(json!({
-                                "action": "quickTagLoad",
-                                "path": job_path,
-                                "data": data
-                            }));
-                        }
-                        Ok(Err(e)) => {
-                            let _ = tx.send(json!({ "action": "error", "message": e.to_string() }));
-                        }
-                        Err(e) => {
-                            let _ = tx.send(json!({ "action": "error", "message": e.to_string() }));
-                        }
-                    }
-                    return;
-                }
-
-                if !had_cached_stream {
-                    let _ = tx.send(json!({
-                        "action": "quickTagLoadStart",
-                        "jobId": job_id,
-                        "path": job_path,
-                        "total": total
-                    }));
-                }
-                let mut loaded = already_sent_paths.len();
-                let mut chunk_iter: Vec<&[PathBuf]> = Vec::new();
-                if had_cached_stream {
-                    chunk_iter.extend(files.chunks(500));
-                } else {
-                    let (first_chunk, rest) = files.split_at(300.min(files.len()));
-                    chunk_iter.push(first_chunk);
-                    chunk_iter.extend(rest.chunks(500));
-                }
-
-                for chunk in chunk_iter {
-                    while paused_flag.load(Ordering::SeqCst) && !cancel_flag.load(Ordering::SeqCst) {
-                        tokio::time::sleep(std::time::Duration::from_millis(80)).await;
-                    }
-                    if job_path != "Playlist" && !Path::new(&job_path).exists() {
-                        if let Ok(mut map) = qt_load_jobs().lock() {
-                            map.remove(&job_id);
-                        }
-                        let _ = tx.send(json!({
-                            "action": "quickTagLoadDone",
-                            "jobId": job_id,
-                            "path": job_path,
-                            "total": loaded,
-                            "cancelled": true,
-                            "disconnected": true,
-                        }));
-                        return;
-                    }
-                    if cancel_flag.load(Ordering::SeqCst) {
-                        if let Ok(mut map) = qt_load_jobs().lock() {
-                            map.remove(&job_id);
-                        }
-                        let _ = tx.send(json!({
-                            "action": "quickTagLoadDone",
-                            "jobId": job_id,
-                            "path": job_path,
-                            "total": loaded,
-                            "cancelled": true,
-                        }));
-                        return;
-                    }
-
-                    let chunk_vec = chunk.to_vec();
-                    let sep = separators.clone();
-                    let chunk_len = chunk_vec.len();
-                    if let Ok(Ok(data)) =
-                        tokio::task::spawn_blocking(move || QuickTag::load_files(chunk_vec, &sep)).await
-                    {
-                        loaded += chunk_len;
-                        let _ = tx.send(json!({
-                            "action": "quickTagLoadChunk",
-                            "jobId": job_id,
-                            "path": job_path,
-                            "data": data,
-                            "loaded": loaded,
-                            "total": total,
-                        }));
-                    }
-                }
-                if let Ok(mut map) = qt_load_jobs().lock() {
-                    map.remove(&job_id);
-                }
-                let _ = tx.send(json!({
-                    "action": "quickTagLoadDone",
-                    "jobId": job_id,
-                    "path": job_path,
-                    "total": total,
-                    "cancelled": false
-                }));
-            });
-        }
+        } => tags::quicktag_load(&context.app, path, playlist, recursive, separators, limit),
         Action::QuickTagLoadFiles {
             paths,
             separators,
             path,
-        } => {
-            use std::sync::atomic::{AtomicBool, Ordering};
-            use std::sync::Arc;
-
-            let job_path = path.unwrap_or_else(|| "__saved__".to_string());
-            let job_id = uuid::Uuid::new_v4().to_string();
-            let paused_flag = Arc::new(AtomicBool::new(false));
-            let cancel_flag = Arc::new(AtomicBool::new(false));
-            if let Ok(mut map) = qt_load_jobs().lock() {
-                for existing in map.values() {
-                    if existing.path == job_path {
-                        existing.cancel.store(true, Ordering::SeqCst);
-                        existing.paused.store(false, Ordering::SeqCst);
-                    }
-                }
-                map.insert(
-                    job_id.clone(),
-                    QtLoadJobHandle {
-                        path: job_path.clone(),
-                        is_limited: false,
-                        recursive: false,
-                        paused: paused_flag.clone(),
-                        cancel: cancel_flag.clone(),
-                    },
-                );
-            }
-
-            let tx = context.bg_tx.clone();
-            tokio::spawn(async move {
-                if paths.is_empty() {
-                    if let Ok(mut map) = qt_load_jobs().lock() {
-                        map.remove(&job_id);
-                    }
-                    let _ = tx.send(json!({
-                        "action": "quickTagLoad",
-                        "path": job_path,
-                        "data": { "files": [], "failed": [] }
-                    }));
-                    return;
-                }
-                let total = paths.len();
-                if total <= 300 {
-                    if let Ok(mut map) = qt_load_jobs().lock() {
-                        map.remove(&job_id);
-                    }
-                    match tokio::task::spawn_blocking(move || {
-                        let existing: Vec<PathBuf> = paths.into_iter().filter(|p| p.exists()).collect();
-                        QuickTag::load_files_no_relink(existing, &separators)
-                    })
-                    .await
-                    {
-                        Ok(Ok(data)) => {
-                            let _ = tx.send(json!({
-                                "action": "quickTagLoad",
-                                "path": job_path,
-                                "data": data
-                            }));
-                        }
-                        Ok(Err(e)) => {
-                            let _ = tx.send(json!({ "action": "error", "message": e.to_string() }));
-                        }
-                        Err(e) => {
-                            let _ = tx.send(json!({ "action": "error", "message": e.to_string() }));
-                        }
-                    }
-                    return;
-                }
-
-                let _ = tx.send(json!({
-                    "action": "quickTagLoadStart",
-                    "jobId": job_id,
-                    "path": job_path,
-                    "total": total
-                }));
-
-                // Phase 1: Serve already-cached tracks from SQLite qt_cache immediately (< 50ms)
-                let paths_for_cache = paths.clone();
-                let (cached_files, remaining_paths) = tokio::task::spawn_blocking(move || {
-                    let wanted: std::collections::HashSet<String> = paths_for_cache
-                        .iter()
-                        .map(|p| p.to_string_lossy().to_string())
-                        .collect();
-                    let rows = waxlab_app::similarity::db::with_db(|db| Ok(db.qt_cache_list_by_paths(&wanted)))
-                        .unwrap_or_default();
-                    let mut cached_map: std::collections::HashMap<String, QuickTagFile> =
-                        std::collections::HashMap::with_capacity(rows.len());
-                    for (cp, cj) in rows {
-                        if let Ok(qt) = serde_json::from_str::<QuickTagFile>(&cj) {
-                            cached_map.insert(cp, qt);
-                        }
-                    }
-                    let mut hit_files = Vec::with_capacity(cached_map.len());
-                    let mut misses = Vec::new();
-                    for p in paths_for_cache {
-                        let p_str = p.to_string_lossy().to_string();
-                        if let Some(qt) = cached_map.remove(&p_str) {
-                            hit_files.push(qt);
-                        } else {
-                            misses.push(p);
-                        }
-                    }
-                    (hit_files, misses)
-                })
-                .await
-                .unwrap_or_else(|_| (Vec::new(), paths));
-
-                let mut loaded = 0usize;
-                let mut sent_initial = false;
-
-                if !cached_files.is_empty() {
-                    let first_len = 300.min(cached_files.len());
-                    let (first_cached, rest_cached) = cached_files.split_at(first_len);
-                    loaded += first_cached.len();
-                    sent_initial = true;
-                    let _ = tx.send(json!({
-                        "action": "quickTagLoad",
-                        "jobId": job_id,
-                        "path": job_path,
-                        "loaded": loaded,
-                        "total": total,
-                        "data": { "files": first_cached, "failed": [] }
-                    }));
-                    for chunk in rest_cached.chunks(500) {
-                        if cancel_flag.load(Ordering::SeqCst) {
-                            if let Ok(mut map) = qt_load_jobs().lock() {
-                                map.remove(&job_id);
-                            }
-                            let _ = tx.send(json!({
-                                "action": "quickTagLoadDone",
-                                "jobId": job_id,
-                                "path": job_path,
-                                "total": loaded,
-                                "cancelled": true
-                            }));
-                            return;
-                        }
-                        loaded += chunk.len();
-                        let _ = tx.send(json!({
-                            "action": "quickTagLoadChunk",
-                            "jobId": job_id,
-                            "path": job_path,
-                            "loaded": loaded,
-                            "total": total,
-                            "data": { "files": chunk, "failed": [] }
-                        }));
-                    }
-                }
-
-                // Phase 2: Parse only uncached files in chunks (skipping expensive relink table scans)
-                if !remaining_paths.is_empty() {
-                    let first_size = if sent_initial {
-                        500.min(remaining_paths.len())
-                    } else {
-                        300.min(remaining_paths.len())
-                    };
-                    let (first_rem, rest_rem) = remaining_paths.split_at(first_size);
-                    let mut chunks: Vec<Vec<PathBuf>> = vec![first_rem.to_vec()];
-                    for c in rest_rem.chunks(500) {
-                        chunks.push(c.to_vec());
-                    }
-                    for chunk_vec in chunks {
-                        while paused_flag.load(Ordering::SeqCst) && !cancel_flag.load(Ordering::SeqCst) {
-                            tokio::time::sleep(std::time::Duration::from_millis(80)).await;
-                        }
-                        if cancel_flag.load(Ordering::SeqCst) {
-                            if let Ok(mut map) = qt_load_jobs().lock() {
-                                map.remove(&job_id);
-                            }
-                            let _ = tx.send(json!({
-                                "action": "quickTagLoadDone",
-                                "jobId": job_id,
-                                "path": job_path,
-                                "total": loaded,
-                                "cancelled": true
-                            }));
-                            return;
-                        }
-                        let sep = separators.clone();
-                        let chunk_len = chunk_vec.len();
-                        if let Ok(Ok(data)) = tokio::task::spawn_blocking(move || {
-                            let existing: Vec<PathBuf> = chunk_vec.into_iter().filter(|p| p.exists()).collect();
-                            QuickTag::load_files_no_relink(existing, &sep)
-                        })
-                        .await
-                        {
-                            loaded += chunk_len;
-                            let action_name = if !sent_initial {
-                                sent_initial = true;
-                                "quickTagLoad"
-                            } else {
-                                "quickTagLoadChunk"
-                            };
-                            let _ = tx.send(json!({
-                                "action": action_name,
-                                "jobId": job_id,
-                                "path": job_path,
-                                "loaded": loaded,
-                                "total": total,
-                                "data": data
-                            }));
-                        }
-                    }
-                }
-
-                if let Ok(mut map) = qt_load_jobs().lock() {
-                    map.remove(&job_id);
-                }
-                let _ = tx.send(json!({
-                    "action": "quickTagLoadDone",
-                    "jobId": job_id,
-                    "path": job_path,
-                    "total": total,
-                    "cancelled": false
-                }));
-            });
-        }
-        Action::QuickTagLoadTrack { path, separators } => {
-            let tx = context.bg_tx.clone();
-            tokio::spawn(async move {
-                if let Ok(Ok(data)) =
-                    tokio::task::spawn_blocking(move || QuickTag::load_files_no_relink(vec![path], &separators)).await
-                {
-                    if let Some(file) = data.files.into_iter().next() {
-                        let _ = tx.send(json!({
-                            "action": "quickTagTrackLoaded",
-                            "file": file,
-                        }));
-                    }
-                }
-            });
-        }
-        Action::QuickTagLoadPause { job_id, paused } => {
-            if let Ok(map) = qt_load_jobs().lock() {
-                if let Some(handle) = map.get(&job_id) {
-                    handle.paused.store(paused, std::sync::atomic::Ordering::SeqCst);
-                }
-            }
-        }
-        Action::QuickTagLoadCancel { job_id } => {
-            if let Ok(map) = qt_load_jobs().lock() {
-                if let Some(handle) = map.get(&job_id) {
-                    handle.cancel.store(true, std::sync::atomic::Ordering::SeqCst);
-                    handle.paused.store(false, std::sync::atomic::Ordering::SeqCst);
-                }
-            }
-        }
-        // Save quicktag changes
+        } => tags::quicktag_load_files(&context.app, paths, separators, path),
+        Action::QuickTagLoadTrack { path, separators } => tags::quicktag_load_track(&context.app, path, separators),
+        Action::QuickTagLoadPause { job_id, paused } => tags::quicktag_load_pause(&job_id, paused),
+        Action::QuickTagLoadCancel { job_id } => tags::quicktag_load_cancel(&job_id),
         Action::QuickTagSave { changes } => {
-            let path = changes.path.clone();
-            match (|| -> Result<QuickTagFile, Error> {
-                let tag = changes.commit()?;
-                let qt_file = QuickTagFile::from_tag(&changes.path, &tag)?;
-                Ok(qt_file)
-            })() {
-                Ok(qt_file) => {
-                    let p_sync = path.clone();
-                    let _ = tokio::task::spawn_blocking(move || {
-                        let _ = waxlab_app::similarity::db::with_db(|db| {
-                            db.on_track_tags_updated(&p_sync);
-                            Ok(())
-                        });
-                    })
-                    .await;
-                    send_socket(
-                        websocket,
-                        json!({
-                            "action": "quickTagSaved",
-                            "path": &path,
-                            "file": qt_file
-                        }),
-                    )
-                    .await
-                    .ok();
-                }
-                Err(e) => {
-                    send_socket(
-                        websocket,
-                        json!({
-                            "action": "quickTagSaveError",
-                            "path": &path,
-                            "message": e.to_string()
-                        }),
-                    )
-                    .await
-                    .ok();
-                }
-            }
+            let app = context.app.clone();
+            let msg = tokio::task::spawn_blocking(move || tags::quicktag_save(&app, changes)).await?;
+            send_socket(websocket, msg).await.ok();
         }
-        // List dir
         Action::QuickTagFolder { path, subdir } => {
-            let (new_path, files) =
-                FileBrowser::list_dir_or_default(path.clone().map(|p| PathBuf::from(p)), subdir, true, false, false)?;
-            send_socket(
-                websocket,
-                json!({
-                    "action": "quickTagFolder",
-                    "files": files,
-                    "path": new_path,
-                }),
-            )
-            .await
-            .ok();
+            send_socket(websocket, tags::quicktag_folder(path, subdir)?).await.ok();
         }
         Action::SpotifyAuthorize {
             client_id,
@@ -4849,73 +4138,18 @@ async fn handle_message(text: &str, websocket: &mut WebSocket, context: &mut Soc
             subdir,
             recursive,
         } => {
-            let recursive = recursive.unwrap_or(false);
-            let (new_path, files) = FileBrowser::list_dir_or_default(
-                path.clone().map(|p| PathBuf::from(p)),
-                subdir,
-                true,
-                true,
-                recursive,
-            )?;
-            send_socket(
-                websocket,
-                json!({
-                    "action": "tagEditorFolder",
-                    "files": files,
-                    "path": new_path,
-                    // Stateless
-                    "recursive": recursive
-                }),
-            )
-            .await
-            .ok();
-        }
-        // Load tags of file
-        Action::TagEditorLoad { path } => {
-            let data = TagEditor::load_file(&path)?;
-            send_socket(
-                websocket,
-                json!({
-                    "action": "tagEditorLoad",
-                    "data": data
-                }),
-            )
-            .await
-            .ok();
-        }
-        // Save changes
-        Action::TagEditorSave { changes } => {
-            let path = changes.path.clone();
-            let tag = changes.commit()?;
-            let qt_file = QuickTagFile::from_tag(&path, &tag).ok();
-            let p_sync = path.clone();
-            let _ = tokio::task::spawn_blocking(move || {
-                let _ = waxlab_app::similarity::db::with_db(|db| {
-                    db.on_track_tags_updated(&p_sync);
-                    Ok(())
-                });
-            })
-            .await;
-            if let Some(file) = qt_file {
-                send_socket(
-                    websocket,
-                    json!({
-                        "action": "trackMetadataUpdated",
-                        "path": &path,
-                        "file": file
-                    }),
-                )
+            send_socket(websocket, tags::tag_editor_folder(path, subdir, recursive)?)
                 .await
                 .ok();
+        }
+        Action::TagEditorLoad { path } => {
+            send_socket(websocket, tags::tag_editor_load(&path)?).await.ok();
+        }
+        Action::TagEditorSave { changes } => {
+            let app = context.app.clone();
+            for msg in tokio::task::spawn_blocking(move || tags::tag_editor_save(&app, changes)).await?? {
+                send_socket(websocket, msg).await.ok();
             }
-            send_socket(
-                websocket,
-                json!({
-                    "action": "tagEditorSave"
-                }),
-            )
-            .await
-            .ok();
         }
         // Syntax highlight for renamer
         Action::RenamerSyntaxHighlight { template } => {
@@ -5272,91 +4506,9 @@ async fn handle_message(text: &str, websocket: &mut WebSocket, context: &mut Soc
         }
 
         // Manually tag a file
-        Action::ManualTag { config, path } => {
-            info!("Manual tag starting for path: {path:?}");
-            TaggerConfigs::AutoTagger(config.clone()).debug_print();
-            // Runs in the background (network lookups can take a long time); a newer
-            // request supersedes an older one so stale results never reach the UI.
-            let generation = MANUAL_TAG_GEN.fetch_add(1, std::sync::atomic::Ordering::SeqCst) + 1;
-            let tx = context.bg_tx.clone();
-            tokio::task::spawn_blocking(move || {
-                let current = || MANUAL_TAG_GEN.load(std::sync::atomic::Ordering::SeqCst) == generation;
-                let send = |v: Value| {
-                    if current() {
-                        let _ = tx.send(v);
-                    }
-                };
-                let shazam_enabled = config.enable_shazam;
-                let force_shazam = config.force_shazam;
-                match waxlab_autotag::manual_tagger(path, &config) {
-                    Ok(res) => {
-                        send(json!({
-                            "action": "manualTagInfo",
-                            "usedShazam": res.used_shazam,
-                            "shazamEnabled": shazam_enabled,
-                            "forceShazam": force_shazam,
-                            "shazamError": res.shazam_error,
-                            "title": res.info.title,
-                            "artists": res.info.artists
-                        }));
-                        if let Some(shazam_match) = res.shazam_match {
-                            send(json!({
-                                "action": "manualTag",
-                                "platform": "shazam",
-                                "status": "ok",
-                                "matches": [shazam_match]
-                            }));
-                        }
-                        for (platform, r) in res.receiver {
-                            if !current() {
-                                break;
-                            }
-                            send(match r {
-                                Ok(matches) => json!({
-                                    "action": "manualTag",
-                                    "platform": platform,
-                                    "status": "ok",
-                                    "matches": matches
-                                }),
-                                Err(e) => json!({
-                                    "action": "manualTag",
-                                    "platform": platform,
-                                    "status": "error",
-                                    "error": e.to_string()
-                                }),
-                            });
-                        }
-                    }
-                    Err(e) => send(json!({
-                        "action": "manualTag",
-                        "platform": if shazam_enabled { "shazam" } else { "file" },
-                        "status": "error",
-                        "error": e.to_string()
-                    })),
-                }
-                send(json!({ "action": "manualTagDone" }));
-            });
-        }
+        Action::ManualTag { config, path } => tags::manual_tag(&context.app, config, path),
         // Apply the tags from manual tagger (writes files: keep it off the socket loop)
-        Action::ManualTagApply { matches, path, config } => {
-            let tx = context.bg_tx.clone();
-            tokio::task::spawn_blocking(move || {
-                let sync_path = path.clone();
-                let _ = tx.send(match waxlab_autotag::manual_tagger_apply(matches, path, &config) {
-                    Ok(_) => {
-                        let _ = waxlab_app::similarity::db::with_db(|db| {
-                            db.on_track_tags_updated(&sync_path);
-                            Ok(())
-                        });
-                        json!({ "action": "manualTagApplied", "status": "ok" })
-                    }
-                    Err(e) => {
-                        error!("Failed applying manual tag: {e}");
-                        json!({ "action": "manualTagApplied", "status": "error", "error": e.to_string() })
-                    }
-                });
-            });
-        }
+        Action::ManualTagApply { matches, path, config } => tags::manual_tag_apply(&context.app, matches, path, config),
 
         Action::RepoManifest => {
             send_socket(

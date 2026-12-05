@@ -17,6 +17,7 @@ extern crate log;
 extern crate anyhow;
 
 pub mod analyzer;
+pub mod browser;
 pub mod claims;
 pub mod context;
 pub mod converter;
@@ -30,6 +31,7 @@ pub mod scan;
 pub mod similarity;
 pub mod stems;
 pub mod tageditor;
+pub mod tags;
 pub mod testing;
 
 pub use context::{AppContext, Desktop, LibraryRepo, NoLibrary, RecordingDesktop, RecordingLibrary, SystemDesktop};
