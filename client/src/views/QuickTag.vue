@@ -1023,6 +1023,7 @@ import { useI18n, fieldLabel, opLabel } from '../scripts/i18n';
 import { CustomTagInfo, QTTrack } from '../scripts/quicktag.js';
 import { columnValue, columnVar, getColumnFilterValue, getFilterableColumns, getTagColumn } from '../scripts/qtcolumns';
 import { Playlist, httpUrl } from '../scripts/utils';
+import type { RenameOutcome, UIPlaylist } from '../generated/protocol';
 
 import ManualTag from '../components/ManualTag.vue';
 import TagEditorDialog from '../components/TagEditorDialog.vue';
@@ -1389,7 +1390,7 @@ function startConvert() {
     if (convertDeleteOriginal.value && $1t.player.value.path == convertPath.value) {
         $1t.player.value.stop();
     }
-    $1t.onConvertAudioDone = (json: any) => {
+    $1t.onConvertAudioDone = (json) => {
         converting.value = false;
         if (json.status === 'ok') {
             convertDone.value = true;
@@ -1524,7 +1525,7 @@ function updateRenamePreview() {
         renamePreview.value = [];
         return;
     }
-    $1t.onRenamerEvent = (json: any) => {
+    $1t.onRenamerEvent = (json) => {
         if (json.action === 'renamerPreview') {
             renamePreview.value = json.files ?? [];
         }
@@ -1561,7 +1562,7 @@ function startAutoRenameFiltered() {
     $1t.settings.value.renamer.overwrite = renameConfig.value.overwrite;
     $1t.saveSettings(false);
 
-    $1t.onRenamerEvent = (json: any) => {
+    $1t.onRenamerEvent = (json) => {
         if (json.action === 'renamerStart') {
             renameTotal.value = json.files ?? targetFiles.length;
         } else if (json.action === 'renamerProgress') {
@@ -1570,7 +1571,7 @@ function startAutoRenameFiltered() {
         } else if (json.action === 'renamerDone') {
             renaming.value = false;
             renameDone.value = true;
-            const results: { from: string, to: string, state: string, error?: string }[] = json.results ?? [];
+            const results: RenameOutcome[] = json.results ?? [];
             renameDoneCount.value = results.length;
             renameSkipped.value = results.filter(r => r.state === 'skipped').length;
             // Progress events are throttled: rebuild the failure log from the full result
@@ -1686,7 +1687,7 @@ function startLoudnessFiltered() {
     let loudnessFailed = 0;
     const seen = new Set<string>();
 
-    $1t.onLoudnessEvent = (json: any) => {
+    $1t.onLoudnessEvent = (json) => {
         if (json.action === 'loudnessStart') {
             loudnessTotal.value = json.files ?? targetFiles.length;
         } else if (json.action === 'loudnessProgress') {
@@ -1811,7 +1812,7 @@ function startBatchConvert() {
     let convertFailed = 0;
     const convertedTo = new Map<string, string>();
 
-    $1t.onConverterEvent = (json: any) => {
+    $1t.onConverterEvent = (json) => {
         if (json.action === 'converterStart') {
             batchConvertTotal.value = json.files ?? targetFiles.length;
         } else if (json.action === 'converterProgress') {
@@ -1942,7 +1943,7 @@ function startRepairFiltered(dryRun: boolean) {
         : tracks.value.map(t => t.path);
     if (targetFiles.length == 0 || repairState.running) return;
     resetRepairRun(dryRun);
-    $1t.onRepairEvent = (json: any) => {
+    $1t.onRepairEvent = (json) => {
         if (json.action === 'repairDone') {
             $q.notify({
                 message: t('repair.done') + stoppedSuffix(!!json.stopped, repairState.failedCount),
@@ -1981,7 +1982,7 @@ function startAnalyzerFiltered() {
     let analyzerFailed = 0;
     let firstAnalyzerError = '';
 
-    $1t.onAnalyzerEvent = (json: any) => {
+    $1t.onAnalyzerEvent = (json) => {
         if (json.action === 'analyzerStart') {
             analyzerTotal.value = json.files ?? targetFiles.length;
         } else if (json.action === 'analyzerProgress') {
@@ -2032,7 +2033,7 @@ async function startAutoTagFiltered() {
     if (targetPaths.length == 0 || $1t.lock.value.locked || autoTagRunning.value) return;
 
     const m3u = targetPaths.map(p => encodeURIComponent(p)).join('\n');
-    const playlist: Playlist = {
+    const playlist: UIPlaylist = {
         filename: 'quicktag.m3u',
         format: 'm3u',
         data: `data:audio/x-mpegurl;base64,${btoa(m3u)}`,

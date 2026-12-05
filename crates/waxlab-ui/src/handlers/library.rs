@@ -8,8 +8,9 @@ use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
 use waxlab_app::library;
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, ts_rs::TS)]
 #[serde(tag = "action", rename_all = "camelCase")]
+#[ts(rename = "LibraryAction", optional_fields = nullable)]
 pub(crate) enum Action {
     SimilarityFind {
         query: waxlab_app::similarity::search::SimilarityQuery,

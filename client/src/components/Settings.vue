@@ -762,11 +762,11 @@ const updatingYtdlp = ref(false);
 const ytdlpStatus = ref('');
 const ytdlpUpdateAvailable = ref(false);
 
-$1t.onYtdlpVersionEvent = (json: any) => {
+$1t.onYtdlpVersionEvent = (json) => {
     ytdlpVersion.value = json.version || null;
 };
 
-$1t.onYtdlpUpdateResult = (json: any) => {
+$1t.onYtdlpUpdateResult = (json) => {
     updatingYtdlp.value = false;
     if (json.ok) {
         ytdlpVersion.value = json.version || ytdlpVersion.value;
@@ -821,7 +821,7 @@ function applyAppUpdateNow() {
     }
     updatingApp.value = true;
     appUpdateStatus.value = t('settings.gen.updating');
-    $1t.onAppUpdateEvent = (json: any) => {
+    $1t.onAppUpdateEvent = (json) => {
         if (json.status === 'error') {
             updatingApp.value = false;
             appUpdateStatus.value = json.message || t('settings.gen.checkError');

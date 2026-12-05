@@ -10,8 +10,9 @@ use waxlab_playlist::UIPlaylist;
 use waxlab_tag::{TagChanges, TagSeparators};
 use waxlab_tagger::{TaggerConfig, TrackMatch};
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, ts_rs::TS)]
 #[serde(tag = "action", rename_all = "camelCase")]
+#[ts(rename = "TagsAction", optional_fields = nullable)]
 pub(crate) enum Action {
     QuickTagLoad {
         path: Option<String>,

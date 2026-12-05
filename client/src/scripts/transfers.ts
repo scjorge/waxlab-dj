@@ -1,6 +1,7 @@
 import { computed, ref } from 'vue';
 import { Notify } from 'quasar';
 import { t } from './i18n';
+import type { Send , EventsWithPrefix } from './protocol';
 
 export type TransferOp = 'copy' | 'move' | 'duplicate' | 'delete' | 'deletePermanent';
 export type ConflictPolicy = 'rename' | 'skipIdentical' | 'overwrite';
@@ -213,7 +214,7 @@ export const aggregateProgress = computed(() => {
 });
 
 export function useTransferActions(
-    send: (action: string, params?: any) => void,
+    send: Send,
     hooks?: {
         onSyncBatch?: (op: string, pairs: [string, string][], deleted: string[]) => void;
         onRefreshExplorer?: () => void;
@@ -310,7 +311,7 @@ export function useTransferActions(
         send('transferClearFinished');
     }
 
-    function handleTransferEvent(json: any) {
+    function handleTransferEvent(json: EventsWithPrefix<'transfer'>) {
         if (json.action === 'transferSnapshot' && Array.isArray(json.jobs)) {
             const jobs = json.jobs as TransferJobSummary[];
             for (const j of jobs) {

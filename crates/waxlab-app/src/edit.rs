@@ -14,8 +14,9 @@ use std::path::{Path, PathBuf};
 use waxlab_media::{Control, FfmpegJob};
 use waxlab_tag::TagSeparators;
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, ts_rs::TS)]
 #[serde(rename_all = "camelCase")]
+#[ts(optional_fields = nullable)]
 pub struct MixdownClip {
     pub path: PathBuf,
     pub timeline_start: f64,
@@ -26,32 +27,46 @@ pub struct MixdownClip {
     pub gain_db: f64,
     pub pan: f64,
     #[serde(default)]
+    #[ts(as = "Option<bool>", optional)]
     pub normalize: bool,
     #[serde(default = "default_loudness_lufs")]
+    #[ts(as = "Option<f64>", optional)]
     pub loudness_lufs: f64,
     #[serde(default)]
+    #[ts(as = "Option<bool>", optional)]
     pub comp: bool,
     #[serde(default)]
+    #[ts(as = "Option<f64>", optional)]
     pub hpf_hz: f64,
     #[serde(default = "default_lpf_hz")]
+    #[ts(as = "Option<f64>", optional)]
     pub lpf_hz: f64,
     #[serde(default)]
+    #[ts(as = "Option<f64>", optional)]
     pub eq_low_db: f64,
     #[serde(default)]
+    #[ts(as = "Option<f64>", optional)]
     pub eq_mid_db: f64,
     #[serde(default)]
+    #[ts(as = "Option<f64>", optional)]
     pub eq_high_db: f64,
     #[serde(default)]
+    #[ts(as = "Option<f64>", optional)]
     pub delay_mix: f64,
     #[serde(default = "default_delay_ms")]
+    #[ts(as = "Option<f64>", optional)]
     pub delay_ms: f64,
     #[serde(default)]
+    #[ts(as = "Option<f64>", optional)]
     pub reverb_mix: f64,
     #[serde(default = "default_tempo_ratio")]
+    #[ts(as = "Option<f64>", optional)]
     pub tempo_ratio: f64,
     #[serde(default = "default_preserve_pitch")]
+    #[ts(as = "Option<bool>", optional)]
     pub preserve_pitch: bool,
     #[serde(default)]
+    #[ts(as = "Option<i32>", optional)]
     pub pitch_semitones: i32,
 }
 
@@ -112,8 +127,9 @@ pub fn analyze_key(path: &Path, clip_id: &str) -> Value {
 }
 
 /// One clip cut from a file
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, ts_rs::TS)]
 #[serde(rename_all = "camelCase")]
+#[ts(optional_fields = nullable)]
 pub struct ExportRequest {
     pub path: PathBuf,
     pub start_sec: f64,
@@ -126,28 +142,6 @@ pub struct ExportRequest {
     pub format: String,
     /// Replace the source when the format is the same; otherwise `<stem> (edit).<ext>`
     pub overwrite: bool,
-}
-
-/// The outcome of an export or a mixdown
-#[derive(Debug, Clone, Serialize, ts_rs::TS)]
-#[serde(tag = "status", rename_all = "camelCase")]
-pub enum EditOutcome {
-    #[serde(rename_all = "camelCase")]
-    Ok {
-        output_path: PathBuf,
-    },
-    Error {
-        error: String,
-    },
-}
-
-impl From<Result<PathBuf, Error>> for EditOutcome {
-    fn from(result: Result<PathBuf, Error>) -> Self {
-        match result {
-            Ok(output_path) => EditOutcome::Ok { output_path },
-            Err(e) => EditOutcome::Error { error: e.to_string() },
-        }
-    }
 }
 
 /// Export a clip: `editExportDone`
@@ -232,8 +226,9 @@ fn export_clip(ctx: &AppContext, req: &ExportRequest) -> Result<PathBuf, Error> 
 }
 
 /// Mix the timeline down to one file
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, ts_rs::TS)]
 #[serde(rename_all = "camelCase")]
+#[ts(optional_fields = nullable)]
 pub struct MixdownRequest {
     pub clips: Vec<MixdownClip>,
     pub format: String,
@@ -791,12 +786,13 @@ pub enum EditEvent {
         confidence: Option<f32>,
         error: Option<String>,
     },
-    EditExportDone(EditOutcome),
-    EditMixdownDone(EditOutcome),
+    EditExportDone(crate::events::FileOutcome),
+    EditMixdownDone(crate::events::FileOutcome),
     EditProjectsList {
         projects: Vec<EditProjectSummary>,
     },
     EditProjectLoaded {
+        #[ts(type = "{ id: string, [key: string]: JsonValue }")]
         project: Value,
     },
     #[serde(rename_all = "camelCase")]

@@ -1,6 +1,7 @@
 import { ref } from 'vue';
 import { get1t } from './onetagger';
 import type { StreamTrack } from './stream';
+import type { EventOf } from './protocol';
 
 interface SpotifyDevice {
     id: string;
@@ -269,7 +270,7 @@ function stopPolling() {
 }
 
 /// `streamPlayer` / `streamError` (context player) events
-function onStreamPlayerEvent(json: any) {
+function onStreamPlayerEvent(json: EventOf<'streamPlayer' | 'streamError'>) {
     const sp = streamPlayer.value;
     sp.busy = false;
     sp.devicesLoading = false;
@@ -294,10 +295,10 @@ function onStreamPlayerEvent(json: any) {
 }
 
 /// `streamTidalPlay` manifest event
-function onStreamTidalEvent(json: any) {
+function onStreamTidalEvent(json: EventOf<'streamTidalPlay' | 'streamError'>) {
     const sp = streamPlayer.value;
     if (sp.track?.platform != 'tidal' || sp.track.id != json.trackId || sp.mode != 'tidal') return;
-    const playback = json.playback;
+    const playback = json.action === 'streamTidalPlay' ? json.playback : undefined;
     const url = playback?.urls?.[0];
     if (!url) {
         sp.busy = false;
@@ -311,16 +312,17 @@ function onStreamTidalEvent(json: any) {
 }
 
 /// `streamAudioPlay` event (Beatport preview / Bandcamp stream)
-function onStreamAudioEvent(json: any) {
+function onStreamAudioEvent(json: EventOf<'streamAudioPlay' | 'streamError'>) {
     const sp = streamPlayer.value;
     if (sp.track?.platform != json.platform || sp.track?.id != json.trackId || sp.mode != 'audio') return;
-    if (!json.url) {
+    const url = json.action === 'streamAudioPlay' ? json.url : undefined;
+    if (!url) {
         sp.busy = false;
         sp.error = 'No playable audio stream URL returned';
         return;
     }
     sp.error = undefined;
-    sp.tidalStreamUrl = json.url;
+    sp.tidalStreamUrl = url;
 }
 
 /// Called once by the dock component

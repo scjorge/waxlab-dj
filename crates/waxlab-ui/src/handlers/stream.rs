@@ -9,8 +9,9 @@ use waxlab_app::stream;
 use waxlab_stream::spotify::PlayerCommand;
 use waxlab_stream::{CollectionKind, Platform, StreamTrack};
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, ts_rs::TS)]
 #[serde(tag = "action", rename_all = "camelCase")]
+#[ts(rename = "StreamAction", optional_fields = nullable)]
 pub(crate) enum Action {
     YtdlpVersion,
     YtdlpUpdate,

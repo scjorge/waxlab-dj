@@ -5113,13 +5113,14 @@ function scheduleAutoSave() {
 }
 
 function importAudioForProject(path: string): Promise<string> {
-    if (!currentProjectId.value) return Promise.resolve(path);
+    const projectId = currentProjectId.value;
+    if (!projectId) return Promise.resolve(path);
     return new Promise((resolve) => {
         const list = importWaiters.get(path) ?? [];
         list.push(resolve);
         importWaiters.set(path, list);
         $1t.send('editImportAudio', {
-            projectId: currentProjectId.value,
+            projectId,
             path,
             copyAudio: true,
         });
@@ -5281,7 +5282,7 @@ watch(() => $1t.editPath.value, (p) => {
 });
 
 onMounted(() => {
-    $1t.onEditEvent = (json: any) => {
+    $1t.onEditEvent = (json) => {
         if (json.action === 'editProjectsList') {
             projectsList.value = json.projects || [];
         } else if (json.action === 'editProjectLoaded' && json.project) {

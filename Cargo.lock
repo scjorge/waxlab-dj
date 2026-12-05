@@ -6427,6 +6427,7 @@ dependencies = [
  "base64 0.22.1",
  "log",
  "serde",
+ "ts-rs",
  "urlencoding",
  "waxlab-media",
  "waxlab-tag",

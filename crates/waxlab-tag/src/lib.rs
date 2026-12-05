@@ -247,7 +247,8 @@ pub trait TagImpl {
     fn set_explicit(&mut self, explicit: bool);
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, ts_rs::TS)]
+#[ts(optional_fields = nullable)]
 pub struct TagSeparators {
     pub id3: String,
     pub vorbis: Option<String>,
@@ -518,7 +519,7 @@ impl Field {
     }
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, ts_rs::TS)]
 #[serde(rename_all = "camelCase", tag = "type")]
 pub enum TagChange {
     Raw {
@@ -566,8 +567,9 @@ pub enum TagChange {
     },
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, ts_rs::TS)]
 #[serde(rename_all = "camelCase")]
+#[ts(optional_fields = nullable)]
 pub struct TagChanges {
     changes: Vec<TagChange>,
     pub path: PathBuf,

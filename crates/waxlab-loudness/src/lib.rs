@@ -38,25 +38,36 @@ const R128_ALBUM_GAIN: &str = "R128_ALBUM_GAIN";
 /// Stop switch of the running analysis
 pub static STOP_LOUDNESS: waxlab_tag::StopSignal = waxlab_tag::StopSignal::new();
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, ts_rs::TS)]
 #[serde(rename_all = "camelCase", default)]
+#[ts(optional_fields = nullable)]
 pub struct LoudnessConfig {
+    #[ts(as = "Option<PathBuf>", optional)]
     pub path: PathBuf,
+    #[ts(as = "Option<bool>", optional)]
     pub subfolders: bool,
     /// Target loudness in LUFS (-18 = ReplayGain 2.0, -23 = EBU R128)
+    #[ts(as = "Option<f64>", optional)]
     pub target: f64,
+    #[ts(as = "Option<GainMode>", optional)]
     pub mode: GainMode,
     /// Lower the gain so the (true) peak doesn't go over 0 dBFS
+    #[ts(as = "Option<bool>", optional)]
     pub prevent_clipping: bool,
     /// Skip files / folders which already have ReplayGain tags
+    #[ts(as = "Option<bool>", optional)]
     pub skip_tagged: bool,
     /// Only analyze, don't write tags
+    #[ts(as = "Option<bool>", optional)]
     pub dry_run: bool,
     /// 0 = number of CPUs
+    #[ts(as = "Option<usize>", optional)]
     pub threads: usize,
     /// Change the volume of the audio itself (destructive)
+    #[ts(as = "Option<ApplyMode>", optional)]
     pub apply: ApplyMode,
     /// Copy originals into `BACKUP_FOLDER` before changing their volume
+    #[ts(as = "Option<bool>", optional)]
     pub backup: bool,
 }
 
@@ -78,7 +89,7 @@ impl Default for LoudnessConfig {
 }
 
 /// Which gain should be calculated & written
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS)]
 #[cfg_attr(feature = "clap", derive(clap::ValueEnum))]
 #[serde(rename_all = "camelCase")]
 pub enum GainMode {
@@ -100,7 +111,7 @@ impl GainMode {
 }
 
 /// Which gain should be applied to the audio data
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS)]
 #[cfg_attr(feature = "clap", derive(clap::ValueEnum))]
 #[serde(rename_all = "camelCase")]
 pub enum ApplyMode {

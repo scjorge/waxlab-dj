@@ -8,8 +8,9 @@ use std::path::PathBuf;
 use waxlab_app::renamer;
 use waxlab_renamer::RenamerConfig;
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, ts_rs::TS)]
 #[serde(tag = "action", rename_all = "camelCase")]
+#[ts(rename = "RenamerAction", optional_fields = nullable)]
 pub(crate) enum Action {
     RenamerSyntaxHighlight {
         template: String,

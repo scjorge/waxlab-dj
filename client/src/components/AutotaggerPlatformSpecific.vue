@@ -118,7 +118,7 @@ function optionLabel(platformId: string, option: { id: string, label: string }) 
     return res === key ? option.label : res;
 }
 
-function optionTooltip(platformId: string, option: { id: string, tooltip?: string }) {
+function optionTooltip(platformId: string, option: { id: string, tooltip?: string | null }) {
     if (!option.tooltip) return undefined;
     const key = `at.optTip.${platformId}.${option.id}`;
     const res = t(key);

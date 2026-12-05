@@ -11,8 +11,9 @@ use std::path::PathBuf;
 use waxlab_app::system;
 use waxlab_app::{explorer, transfer};
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, ts_rs::TS)]
 #[serde(tag = "action", rename_all = "camelCase")]
+#[ts(rename = "SystemAction", optional_fields = nullable)]
 pub(crate) enum Action {
     Init,
     Exit,

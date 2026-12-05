@@ -63,18 +63,22 @@ pub(crate) fn try_load_idx_into(model_name: &str, model_version: &str, expected_
     }
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, ts_rs::TS)]
 #[serde(rename_all = "camelCase")]
+#[ts(optional_fields = nullable)]
 pub struct SimilarityQuery {
     pub path: String,
     #[serde(default = "default_mode")]
     pub mode: String, // "sonic" | "dj"
     #[serde(default = "default_limit")]
+    #[ts(as = "Option<usize>", optional)]
     pub limit: usize,
     pub bpm_tolerance: Option<f32>,
     #[serde(default)]
+    #[ts(as = "Option<bool>", optional)]
     pub only_compatible_key: bool,
     #[serde(default)]
+    #[ts(as = "Option<bool>", optional)]
     pub same_genre_only: bool,
     pub min_similarity: Option<f32>,
 }

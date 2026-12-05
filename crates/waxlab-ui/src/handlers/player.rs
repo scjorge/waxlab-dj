@@ -7,15 +7,27 @@ use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
 use waxlab_app::player;
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, ts_rs::TS)]
 #[serde(tag = "action", rename_all = "camelCase")]
+#[ts(rename = "PlayerAction", optional_fields = nullable)]
 pub(crate) enum Action {
-    Waveform { path: PathBuf },
-    PlayerLoad { path: PathBuf },
+    Waveform {
+        path: PathBuf,
+    },
+    /// The UI acknowledges each waveform bar; an ack after the last one changes nothing
+    #[serde(rename = "_waveformRead")]
+    WaveformRead,
+    PlayerLoad {
+        path: PathBuf,
+    },
     PlayerPlay,
     PlayerPause,
-    PlayerSeek { pos: u64 },
-    PlayerVolume { volume: f32 },
+    PlayerSeek {
+        pos: u64,
+    },
+    PlayerVolume {
+        volume: f32,
+    },
     PlayerStop,
 }
 
@@ -41,6 +53,7 @@ pub(crate) async fn handle(
             send_socket(websocket, msg).await.ok();
             context.player.load_file(source);
         }
+        Action::WaveformRead => {}
         Action::PlayerPlay => context.player.play(),
         Action::PlayerPause => context.player.pause(),
         Action::PlayerSeek { pos } => {

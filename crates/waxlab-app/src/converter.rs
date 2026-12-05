@@ -6,7 +6,6 @@
 //! output is complete and is not the original itself (R-003).
 
 use crate::context::AppContext;
-use crate::events::Status;
 use crate::jobs::{run_pool, JobKind, Policy, Ticket};
 use anyhow::{anyhow, Error};
 use serde::{Deserialize, Serialize};
@@ -18,16 +17,7 @@ use waxlab_tag::StopToken;
 #[serde(tag = "action", rename_all = "camelCase")]
 pub enum ConverterEvent {
     /// One file converted from another feature (Explorer, downloads)
-    #[serde(rename_all = "camelCase")]
-    ConvertAudioDone {
-        status: Status,
-        #[serde(skip_serializing_if = "Option::is_none")]
-        #[ts(optional)]
-        output_path: Option<PathBuf>,
-        #[serde(skip_serializing_if = "Option::is_none")]
-        #[ts(optional)]
-        error: Option<String>,
-    },
+    ConvertAudioDone(crate::events::FileOutcome),
     ConverterStart {
         files: usize,
     },
@@ -70,27 +60,34 @@ fn default_keep() -> String {
     "keep".to_string()
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, ts_rs::TS)]
 #[serde(rename_all = "camelCase")]
+#[ts(optional_fields = nullable)]
 pub struct ConverterConfig {
     pub path: Option<PathBuf>,
     pub out_dir: Option<PathBuf>,
     #[serde(default = "default_true")]
+    #[ts(as = "Option<bool>", optional)]
     pub subfolders: bool,
     #[serde(default)]
+    #[ts(as = "Option<bool>", optional)]
     pub keep_subfolders: bool,
     /// Preset id (`waxlab_media::presets`) or `"same"`
     pub format: String,
     pub sample_rate: Option<u32>,
     pub channels: Option<u8>,
     #[serde(default)]
+    #[ts(as = "Option<bool>", optional)]
     pub skip_same_format: bool,
     #[serde(default)]
+    #[ts(as = "Option<bool>", optional)]
     pub overwrite: bool,
     #[serde(default = "default_true")]
+    #[ts(as = "Option<bool>", optional)]
     pub copy_tags: bool,
     /// `keep`, `trash` or `delete`
     #[serde(default = "default_keep")]
+    #[ts(as = "Option<String>", optional)]
     pub original_action: String,
 }
 
@@ -237,18 +234,8 @@ pub fn convert_one(
 ) -> tokio::task::JoinHandle<()> {
     let ctx = ctx.clone();
     tokio::task::spawn_blocking(move || {
-        let msg = match convert_audio(&ctx, &path, &format, delete_original.then_some(true)) {
-            Ok(output) => ConverterEvent::ConvertAudioDone {
-                status: Status::Ok,
-                output_path: Some(output),
-                error: None,
-            },
-            Err(e) => ConverterEvent::ConvertAudioDone {
-                status: Status::Error,
-                output_path: None,
-                error: Some(e.to_string()),
-            },
-        };
+        let result = convert_audio(&ctx, &path, &format, delete_original.then_some(true));
+        let msg = ConverterEvent::ConvertAudioDone(result.into());
         ctx.events.emit(msg.into());
     })
 }

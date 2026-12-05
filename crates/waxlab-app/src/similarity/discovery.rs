@@ -14,16 +14,21 @@ use super::{
     EFFNET_DIM, EFFNET_MODEL_NAME, EFFNET_MODEL_VERSION, EMBEDDING_DIM, SPECTRAL_MODEL_NAME, SPECTRAL_MODEL_VERSION,
 };
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, ts_rs::TS)]
 #[serde(rename_all = "camelCase")]
+#[ts(optional_fields = nullable)]
 pub struct DiscoveryWeights {
     #[serde(default = "default_w_sonic")]
+    #[ts(as = "Option<f32>", optional)]
     pub sonic: f32,
     #[serde(default = "default_w_bpm")]
+    #[ts(as = "Option<f32>", optional)]
     pub bpm: f32,
     #[serde(default = "default_w_key")]
+    #[ts(as = "Option<f32>", optional)]
     pub key: f32,
     #[serde(default = "default_w_energy")]
+    #[ts(as = "Option<f32>", optional)]
     pub energy: f32,
 }
 
@@ -51,30 +56,39 @@ fn default_w_energy() -> f32 {
     0.08
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, ts_rs::TS)]
 #[serde(rename_all = "camelCase")]
+#[ts(optional_fields = nullable)]
 pub struct DiscoverySeedQuery {
     #[serde(default)]
+    #[ts(as = "Option<Vec<String>>", optional)]
     pub positive_paths: Vec<String>,
     #[serde(default)]
+    #[ts(as = "Option<Vec<String>>", optional)]
     pub negative_paths: Vec<String>,
     pub playlist_node_id: Option<String>,
     #[serde(default)]
+    #[ts(as = "Option<bool>", optional)]
     pub exclude_in_any_playlist: bool,
     #[serde(default)]
+    #[ts(as = "Option<DiscoveryWeights>", optional)]
     pub weights: DiscoveryWeights,
     pub bpm_min: Option<f32>,
     pub bpm_max: Option<f32>,
     #[serde(default = "default_true")]
+    #[ts(as = "Option<bool>", optional)]
     pub allow_half_double_bpm: bool,
     #[serde(default)]
+    #[ts(as = "Option<Vec<String>>", optional)]
     pub allowed_keys: Vec<String>,
     #[serde(default)]
+    #[ts(as = "Option<String>", optional)]
     pub genre_filter: String,
     pub min_similarity: Option<f32>,
     #[serde(default = "default_sort_by")]
     pub sort_by: String, // "score" | "sonic" | "bpm"
     #[serde(default = "default_limit")]
+    #[ts(as = "Option<usize>", optional)]
     pub limit: usize,
 }
 
@@ -127,23 +141,28 @@ pub struct DiscoveryResponse {
     pub model_version: String,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, ts_rs::TS)]
 #[serde(rename_all = "camelCase")]
+#[ts(optional_fields = nullable)]
 pub struct LockedJourneySlot {
     pub index: usize,
     pub path: String,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, ts_rs::TS)]
 #[serde(rename_all = "camelCase")]
+#[ts(optional_fields = nullable)]
 pub struct DiscoveryJourneyQuery {
     pub start_path: String,
     pub end_path: Option<String>,
     #[serde(default = "default_steps")]
+    #[ts(as = "Option<usize>", optional)]
     pub steps: usize,
     #[serde(default = "default_max_bpm_step")]
+    #[ts(as = "Option<f32>", optional)]
     pub max_bpm_step: f32,
     #[serde(default = "default_true")]
+    #[ts(as = "Option<bool>", optional)]
     pub prefer_compatible_key: bool,
     #[serde(default = "default_arc")]
     pub energy_arc: String, // "steady" | "build" | "cooldown" | "wave"
@@ -151,24 +170,31 @@ pub struct DiscoveryJourneyQuery {
     pub match_mode: String, // "balanced" | "sonic"
     pub min_similarity: Option<f32>,
     #[serde(default)]
+    #[ts(as = "Option<Vec<LockedJourneySlot>>", optional)]
     pub locked_slots: Vec<LockedJourneySlot>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, ts_rs::TS)]
 #[serde(rename_all = "camelCase")]
+#[ts(optional_fields = nullable)]
 pub struct DiscoveryJourneyAlternativesQuery {
     pub prev_path: Option<String>,
     pub next_path: Option<String>,
     #[serde(default)]
+    #[ts(as = "Option<Vec<String>>", optional)]
     pub exclude_paths: Vec<String>,
     #[serde(default = "default_max_bpm_step")]
+    #[ts(as = "Option<f32>", optional)]
     pub max_bpm_step: f32,
     #[serde(default = "default_true")]
+    #[ts(as = "Option<bool>", optional)]
     pub prefer_compatible_key: bool,
     #[serde(default = "default_journey_mode")]
+    #[ts(as = "Option<String>", optional)]
     pub match_mode: String,
     pub min_similarity: Option<f32>,
     #[serde(default = "default_alt_limit")]
+    #[ts(as = "Option<usize>", optional)]
     pub limit: usize,
 }
 
@@ -195,11 +221,13 @@ pub struct DiscoveryJourneyAlternativesResponse {
     pub alternatives: Vec<JourneyAlternative>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, ts_rs::TS)]
 #[serde(rename_all = "camelCase")]
+#[ts(optional_fields = nullable)]
 pub struct DiscoveryClustersQuery {
     pub num_clusters: Option<usize>,
     #[serde(default)]
+    #[ts(as = "Option<String>", optional)]
     pub genre_filter: String,
 }
 
@@ -269,14 +297,18 @@ pub struct DiscoveryJourneyResponse {
     pub model_version: String,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, ts_rs::TS)]
 #[serde(rename_all = "camelCase")]
+#[ts(optional_fields = nullable)]
 pub struct DiscoveryMapQuery {
     #[serde(default = "default_map_max")]
+    #[ts(as = "Option<usize>", optional)]
     pub max_points: usize,
     #[serde(default)]
+    #[ts(as = "Option<String>", optional)]
     pub genre_filter: String,
     #[serde(default)]
+    #[ts(as = "Option<Vec<String>>", optional)]
     pub seed_paths: Vec<String>,
     pub playlist_node_id: Option<String>,
     pub min_similarity: Option<f32>,

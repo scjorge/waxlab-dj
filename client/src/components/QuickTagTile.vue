@@ -150,7 +150,7 @@ function removeGenre(genre: string) {
 }
 
 // Get color for musical key
-function keyColor(key?: string) {
+function keyColor(key?: string | null) {
     if (!key) return;
     key = key.trim().toUpperCase();
     // Camelot or OpenKey

@@ -13,7 +13,8 @@ use std::path::{Path, PathBuf};
 pub const PLAYLIST_EXTENSIONS: [&str; 2] = ["m3u", "m3u8"];
 
 // Playlist info from UI
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, ts_rs::TS)]
+#[ts(optional_fields = nullable)]
 pub struct UIPlaylist {
     // base64
     pub data: String,
@@ -42,7 +43,7 @@ impl UIPlaylist {
     }
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, ts_rs::TS)]
 #[serde(rename_all = "lowercase")]
 pub enum PlaylistFormat {
     M3U,

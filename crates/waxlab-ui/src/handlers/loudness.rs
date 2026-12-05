@@ -8,8 +8,9 @@ use std::path::PathBuf;
 use waxlab_app::loudness;
 use waxlab_loudness::LoudnessConfig;
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, ts_rs::TS)]
 #[serde(tag = "action", rename_all = "camelCase")]
+#[ts(rename = "LoudnessAction", optional_fields = nullable)]
 pub(crate) enum Action {
     LoudnessStart {
         config: LoudnessConfig,

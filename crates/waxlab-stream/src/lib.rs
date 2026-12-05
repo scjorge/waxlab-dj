@@ -393,6 +393,7 @@ impl Session {
 /// Track from any platform
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, ts_rs::TS)]
 #[serde(rename_all = "camelCase")]
+#[ts(optional_fields = nullable)]
 pub struct StreamTrack {
     pub platform: Platform,
     pub id: String,
@@ -748,6 +749,7 @@ pub fn logout(platform: Platform) -> Result<(), Error> {
 /// Why a track matched
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS)]
 #[serde(rename_all = "camelCase")]
+#[ts(rename = "StreamMatchReason")]
 pub enum MatchReason {
     Isrc,
     Name,
@@ -755,6 +757,7 @@ pub enum MatchReason {
 
 #[derive(Debug, Clone, Serialize, Deserialize, ts_rs::TS)]
 #[serde(rename_all = "camelCase")]
+#[ts(rename = "StreamTrackMatch")]
 pub struct TrackMatch {
     pub track: StreamTrack,
     pub reason: MatchReason,

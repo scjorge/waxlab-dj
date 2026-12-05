@@ -26,8 +26,8 @@ const redirectUrl = spotifyUrl();
 
 function authorize() {
     $1t.send("spotifyAuthorize", {
-        clientId: $1t.spotify.value.clientId,
-        clientSecret: $1t.spotify.value.clientSecret
+        clientId: $1t.spotify.value.clientId ?? '',
+        clientSecret: $1t.spotify.value.clientSecret ?? ''
     });
     // Save (using AF for compatibility with older settings)
     $1t.settings.value.audioFeatures.spotifyClientId = $1t.spotify.value.clientId;

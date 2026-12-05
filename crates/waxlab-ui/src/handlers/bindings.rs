@@ -14,6 +14,8 @@ struct Collect<'a> {
     cfg: &'a Config,
     seen: HashSet<TypeId>,
     decls: BTreeMap<String, String>,
+    /// Names given to two different types (one declaration would hide the other)
+    clashes: Vec<String>,
 }
 
 impl TypeVisitor for Collect<'_> {
@@ -24,7 +26,12 @@ impl TypeVisitor for Collect<'_> {
         // Named (derived) types are declared; built-ins and wrappers only lead to their contents
         if T::output_path().is_some() {
             let name = T::ident(self.cfg);
-            self.decls.insert(name, format!("export {}", T::decl(self.cfg)));
+            let decl = format!("export {}", T::decl(self.cfg));
+            if let Some(old) = self.decls.insert(name.clone(), decl.clone()) {
+                if old != decl {
+                    self.clashes.push(name);
+                }
+            }
         }
         T::visit_dependencies(self);
         T::visit_generics(self);
@@ -37,13 +44,14 @@ pub(crate) struct Union {
     members: Vec<String>,
 }
 
-/// The contents of `protocol.ts`
-pub(crate) fn generate() -> String {
+/// The contents of `protocol.ts`, and the type names that clash
+pub(crate) fn generate() -> (String, Vec<String>) {
     let cfg = Config::new().with_large_int("number");
     let mut c = Collect {
         cfg: &cfg,
         seen: HashSet::new(),
         decls: BTreeMap::new(),
+        clashes: vec![],
     };
     let mut actions = Union {
         name: "ClientAction",
@@ -61,7 +69,24 @@ pub(crate) fn generate() -> String {
             $u.members.push(<$t as TS>::ident(&cfg));
         )*};
     }
-    root!(actions, super::explorer::Action);
+    root!(
+        actions,
+        super::explorer::Action,
+        super::autotag::Action,
+        super::analyzer::Action,
+        super::library::Action,
+        super::edit::Action,
+        super::converter::Action,
+        super::playlists::Action,
+        super::player::Action,
+        super::system::Action,
+        super::stream::Action,
+        super::loudness::Action,
+        super::renamer::Action,
+        super::stems::Action,
+        super::tags::Action,
+        super::transfer::Action,
+    );
     root!(
         events,
         waxlab_app::events::CommonEvent,
@@ -85,6 +110,8 @@ pub(crate) fn generate() -> String {
     );
     // Answers of the HTTP routes (not websocket messages)
     c.visit::<crate::streaming::AudioInfo>();
+    // Typed by name in `InitInfo` (the interface crate owns it)
+    c.visit::<crate::StartContext>();
 
     let mut out = String::from(
         "// Generated from the Rust types by `waxlab-ui` (handlers::bindings, ts-rs). Do not edit:\n\
@@ -104,7 +131,7 @@ pub(crate) fn generate() -> String {
     }
     out.truncate(out.trim_end().len());
     out.push('\n');
-    out
+    (out, c.clashes)
 }
 
 #[cfg(test)]
@@ -117,7 +144,7 @@ mod tests {
 
     #[test]
     fn bindings_are_up_to_date() {
-        let fresh = super::generate();
+        let (fresh, _) = super::generate();
         let path = path();
         if std::env::var_os("WL_UPDATE_BINDINGS").is_some() {
             // Writing a file of the repository, on request: the generated contract
@@ -132,6 +159,17 @@ mod tests {
         assert!(
             committed == fresh,
             "client/src/generated/protocol.ts is out of date: run `WL_UPDATE_BINDINGS=1 cargo test -p waxlab-ui bindings`"
+        );
+    }
+
+    /// R-032: two Rust types with the same name (`TrackMatch` of the tagger and of the streaming
+    /// crate) became one TypeScript type, and the client was checked against the wrong one
+    #[test]
+    fn r032_no_two_types_share_a_name() {
+        let (_, clashes) = super::generate();
+        assert!(
+            clashes.is_empty(),
+            "types exported under the same name (rename one with #[ts(rename)]): {clashes:?}"
         );
     }
 }

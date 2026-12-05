@@ -2,6 +2,7 @@ import { toRaw } from "vue";
 import { QuickTagSettings } from "./settings";
 import { FrameName, Keybind } from "./utils";
 import { get1t } from "./onetagger";
+import type { QuickTagFile as GeneratedQuickTagFile, TagChange, TagChanges } from '../generated/protocol';
 
 export interface QuickTagLoadJob {
     jobId: string;
@@ -96,25 +97,8 @@ interface QuickTagCustomValue {
     keybind?: Keybind;
 }
 
-interface QuickTagFile {
-    path: string;
-    format: 'flac' | 'aiff' | 'mp3' | 'mp4' | 'wav' | 'ogg';
-    title: string;
-    artists: string[];
-    genres: string[];
-    bpm?: number;
-    rating: number;
-    tags: Record<string, string[]>;
-    year?: number;
-    key?: string;
-    duration?: number;
-    bitrate?: number;
-    sampleRate?: number;
-    bitDepth?: number;
-    channels?: number;
-    fileSize?: number;
-    modifiedAt?: number;
-}
+/// A file as Quick Tag lists it (generated from Rust)
+type QuickTagFile = GeneratedQuickTagFile;
 
 /// Custom Tag chips
 interface CustomTagInfo {
@@ -289,8 +273,8 @@ class QTMultiTrack {
     }
 
     /// Get all tracks changes
-    getOutputs(): object[] {
-        let output = [];
+    getOutputs(): TagChanges[] {
+        let output: TagChanges[] = [];
         for (let i=0; i<this.tracks.length; i++) {
             let out = this.tracks[i].getOutput();
             if (out.changes.length > 0) {
@@ -304,22 +288,22 @@ class QTMultiTrack {
 class QTTrack implements QuickTagFile {
     // QuickTagFile
     path!: string;
-    format!: "flac" | "aiff" | "mp3" | "mp4" | "wav" | "ogg";
+    format!: QuickTagFile['format'];
     title!: string;
     artists!: string[];
     genres!: string[];
-    bpm?: number | undefined;
+    bpm!: number | null;
     rating!: number;
     tags!: Record<string, string[]>;
-    year?: number | undefined;
-    key?: string | undefined;
-    duration?: number | undefined;
-    bitrate?: number | undefined;
-    sampleRate?: number | undefined;
-    bitDepth?: number | undefined;
-    channels?: number | undefined;
-    fileSize?: number | undefined;
-    modifiedAt?: number | undefined;
+    year!: number | null;
+    key!: string | null;
+    duration!: number | null;
+    bitrate!: number | null;
+    sampleRate!: number | null;
+    bitDepth!: number | null;
+    channels!: number | null;
+    fileSize!: number | null;
+    modifiedAt!: number | null;
 
     // QTTrack
     mood?: string;
@@ -522,8 +506,8 @@ class QTTrack implements QuickTagFile {
     }
 
     // Get output tags
-    getOutput() {
-        let changes = [];
+    getOutput(): TagChanges {
+        let changes: TagChange[] = [];
         // Mood change
         if (this.getMood() != this.mood) {
             changes.push({
@@ -611,7 +595,7 @@ class QTTrack implements QuickTagFile {
             if (rawCustom && ((rawCustom.length != original[i].length) || !(rawCustom.every((v, j) => original[i][j] == v)))) {
                 let field = this.removeAbstractions(this.settings.custom[i].tag.byFormat(this.format));
                 let values: string[] = [];
-                let existingIndex = changes.findIndex(c => c.tag == field);
+                let existingIndex = changes.findIndex(c => c.type == 'raw' && c.tag == field);
 
                 // Original tag data
                 if (existingIndex == -1) {
@@ -622,13 +606,14 @@ class QTTrack implements QuickTagFile {
 
                 // Multiple changes for the same tag
                 while (existingIndex != -1) {
-                    values = values.concat(changes[existingIndex].value
-                        // TS throws an error because `value` can be number in case of energy, however it works
-                        // @ts-ignore
-                        .filter(v => !this.settings.custom[i].values.find(t => t.val == v))
-                    );
+                    const existing = changes[existingIndex];
+                    if (existing.type == 'raw') {
+                        values = values.concat(existing.value
+                            .filter(v => !this.settings.custom[i].values.find(t => t.val == v))
+                        );
+                    }
                     changes.splice(existingIndex, 1);
-                    existingIndex = changes.findIndex(c => c.tag == field);
+                    existingIndex = changes.findIndex(c => c.type == 'raw' && c.tag == field);
                 }
                 changes.push({
                     type: 'raw',
@@ -750,7 +735,7 @@ const OPENKEY_KEYS: Record<string, string> = {
 }
 
 // Get color for musical key
-function keyColor(key?: string) {
+function keyColor(key?: string | null) {
     if (!key) return;
     key = key.trim().toUpperCase();
     // Camelot or OpenKey

@@ -272,6 +272,7 @@
 </template>
 
 <script lang='ts' setup>
+import type { TrackLoudness as GeneratedTrackLoudness, TrackState as GeneratedTrackState } from '../generated/protocol';
 import { computed, nextTick, onMounted, onUnmounted, reactive, ref, shallowRef } from 'vue';
 import { useQuasar } from 'quasar';
 import { get1t } from '../scripts/onetagger';
@@ -279,22 +280,8 @@ import { useI18n } from '../scripts/i18n';
 import ToolProfileBar from '../components/ToolProfileBar.vue';
 import ToolInputExplorer from '../components/ToolInputExplorer.vue';
 
-type TrackState = 'analyzed' | 'written' | 'skipped' | 'failed';
-
-interface TrackLoudness {
-    path: string;
-    folder: string;
-    state: TrackState;
-    error?: string;
-    loudness?: number;
-    range?: number;
-    peak?: number;
-    truePeak?: number;
-    trackGain?: number;
-    albumGain?: number;
-    albumLoudness?: number;
-    appliedGain?: number;
-}
+type TrackState = GeneratedTrackState;
+type TrackLoudness = GeneratedTrackLoudness;
 
 const TARGETS = [
     { label: 'ReplayGain 2.0', value: -18 },
@@ -502,7 +489,7 @@ function rebuildRows() {
     for (const folder of [...byFolder.keys()].sort((a, b) => a.localeCompare(b))) {
         const list = byFolder.get(folder)!.sort((a, b) => a.path.localeCompare(b.path));
         const album = list.find(t => t.albumLoudness != null);
-        out.push({ kind: 'folder', path: folder, albumLoudness: album?.albumLoudness, albumGain: album?.albumGain });
+        out.push({ kind: 'folder', path: folder, albumLoudness: album?.albumLoudness ?? undefined, albumGain: album?.albumGain ?? undefined });
         out.push({ kind: 'cols', path: folder });
         list.forEach((track, i) => out.push({ kind: 'track', track, odd: i % 2 == 0 }));
     }
@@ -546,7 +533,7 @@ function gainColor(v?: number) {
 }
 
 onMounted(() => {
-    $1t.onLoudnessEvent = (json: any) => {
+    $1t.onLoudnessEvent = (json) => {
         switch (json.action) {
             case 'browse':
                 config.value.path = json.path;

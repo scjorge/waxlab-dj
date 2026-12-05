@@ -2164,7 +2164,7 @@ onMounted(() => {
         playButton.value?.$el?.focus();
         playButton.value?.$el?.blur();
     };
-    $1t.onTrackCuesEvent = (json: any) => {
+    $1t.onTrackCuesEvent = (json) => {
         if (json.action === 'trackCuesLoaded') {
             if (!json.ok || json.path !== loadedPath || !json.data) return;
             if (!json.data.hasEmbedded) return;

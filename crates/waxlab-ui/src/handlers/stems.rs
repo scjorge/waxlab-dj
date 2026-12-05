@@ -6,8 +6,9 @@ use axum::extract::ws::WebSocket;
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, ts_rs::TS)]
 #[serde(tag = "action", rename_all = "camelCase")]
+#[ts(rename = "StemsAction", optional_fields = nullable)]
 pub(crate) enum Action {
     StemsListModels,
     #[serde(rename_all = "camelCase")]

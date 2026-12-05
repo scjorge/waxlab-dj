@@ -15,3 +15,4 @@ serde = { version = "1.0", features = ["derive"] }
 
 waxlab-tag = { path = "../waxlab-tag" }
 waxlab-media = { path = "../waxlab-media" }
+ts-rs = { version = "12", features = ["serde-json-impl", "no-serde-warnings"] }

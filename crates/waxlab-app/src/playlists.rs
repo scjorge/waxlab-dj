@@ -19,19 +19,23 @@ pub fn tree() -> Result<Value, Error> {
     .into())
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, ts_rs::TS)]
 #[serde(rename_all = "camelCase")]
+#[ts(optional_fields = nullable)]
 pub struct NewNode {
     pub parent_id: Option<String>,
     /// `folder`, `playlist` or `smart`
     pub kind: String,
     pub name: String,
     #[serde(default)]
+    #[ts(as = "Option<String>", optional)]
     pub color: String,
     #[serde(default)]
+    #[ts(as = "Option<String>", optional)]
     pub smart_rules_json: String,
     pub smart_limit: Option<i64>,
     #[serde(default)]
+    #[ts(as = "Option<String>", optional)]
     pub smart_sort: String,
 }
 
@@ -60,8 +64,9 @@ where
 }
 
 /// Changes to a node; absent fields stay as they are
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, ts_rs::TS)]
 #[serde(rename_all = "camelCase")]
+#[ts(optional_fields = nullable)]
 pub struct NodeUpdate {
     pub node_id: String,
     pub name: Option<String>,

@@ -115,7 +115,7 @@
                             <q-img 
                                 width='48px' 
                                 height='48px'
-                                :src='match.track.thumbnail??match.track.art'
+                                :src='match.track.thumbnail ?? match.track.art ?? undefined'
                                 :placeholder-src="PLACEHOLDER_IMG"
                             ></q-img>
                         </div>

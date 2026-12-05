@@ -256,7 +256,7 @@ function stop() {
 }
 
 onMounted(() => {
-    $1t.onRepairEvent = (json: any) => {
+    $1t.onRepairEvent = (json) => {
         if (json.action === 'repairDone') {
             $q.notify({
                 message: json.stopped ? `${t('repair.done')} (Stopped)` : t('repair.done'),

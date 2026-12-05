@@ -16,11 +16,11 @@ classe de bug do tipo R-014 (`json.track` × `json.status.track`).
 ## Tarefas
 
 - [x] **4.1 Escolher o gerador** (`ts-rs` ou `specta`) e registrar ADR.
-- [ ] **4.2 Eventos tipados no backend**: substituir `json!({...})` por structs/enum `ServerEvent`
+- [x] **4.2 Eventos tipados no backend**: substituir `json!({...})` por structs/enum `ServerEvent`
       serializáveis, por feature.
 - [ ] **4.3 Gerar tipos** em `client/src/generated/protocol.ts` num passo de build
       (`cargo test export_bindings` ou `build.rs`); CI falha se o arquivo gerado estiver desatualizado.
-- [ ] **4.4 Cliente tipado**: `send<A extends Action>(a)` e `on<E extends ServerEvent['action']>(...)`
+- [x] **4.4 Cliente tipado**: `send<A extends Action>(a)` e `on<E extends ServerEvent['action']>(...)`
       em `client/src/scripts/`, substituindo envios literais (feature por feature).
 - [ ] **4.5 Versão de protocolo**: `Init` troca `protocolVersion`; incompatibilidade gera aviso
       claro.
@@ -57,3 +57,30 @@ classe de bug do tipo R-014 (`json.track` × `json.status.track`).
       o cliente pode omitir vira `campo?: T | null`).
     - Os tipos de job do `waxlab-transfer` ganharam o derive.
     - O JSON enviado não mudou: os testes do explorer passam sem alteração.
+- 2026-12-05 — **4.2 concluída** (três commits, por grupos de features).
+  - Cada feature de `waxlab-app` tem um enum de eventos (`ConverterEvent`, `LibraryEvent`,
+    `StreamEvent`, `TagsEvent`…), raiz da união `ServerEvent`; nenhum `json!` de evento sobrou
+    (restam só o documento padrão de projeto do Edit e as sondas das rotas HTTP, que não são eventos).
+  - Formas comuns: `events::Status`, `events::FileOutcome` (`{status: "ok", outputPath}` |
+    `{status: "error", error}`), `CommonEvent::{error, notify}`; respostas da biblioteca
+    `{ok, data?, error?}` via `library::outcome`.
+  - Pontos ainda em `JsonValue` (documentados no tipo): `repoManifest` do autotagger, o documento
+    do projeto do Edit, o `config` do `configCallback` e as configurações (`settings`).
+  - R-032: duas structs `TrackMatch` geravam uma só declaração; o gerador agora acusa nomes
+    repetidos (teste) e as do streaming viraram `StreamTrackMatch`/`StreamMatchReason`.
+- 2026-12-05 — **4.4 concluída.**
+  - `client/src/scripts/protocol.ts`: `Send` (`send('acao', {params})`, parâmetros checados
+    contra `ClientAction`), `encodeAction`, `EventOf<'acao'>`, `EventsWithPrefix<'prefixo'>`,
+    `hasPrefix` (type guard) e `EventBus`.
+  - `onetagger.ts` recebe `ServerEvent`; os ganchos e os handlers dos módulos (explorer, transfers,
+    stream, streamplayer, stems, repair, playlists, manualtag…) recebem o evento estreitado;
+    os tipos locais que duplicavam os do protocolo viraram aliases dos gerados (stream,
+    repair, quicktag, autotagger, loudness, analyzer).
+  - Campos de texto com valores fixos ganharam tipo literal no Rust (`PlaylistNode.kind`,
+    `RepairFileResult.state`).
+  - O `explorerOpDone` não traz mais `deleted` desde que apagar virou job de transferência: a
+    leitura morta saiu do cliente (a sincronização dos caminhos salvos ao apagar vem pelo
+    `onSyncBatch` dos jobs — não é regressão).
+  - R-014 ✅: o Loudness lendo um campo inexistente agora é erro do `vue-tsc`.
+  - Ficam com `any` só o barramento interno da UI (`onQuickTagEvent`) e o `fromJson` das
+    configurações (JSON livre, Fase 6).

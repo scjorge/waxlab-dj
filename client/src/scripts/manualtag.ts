@@ -1,6 +1,8 @@
 import { AutotaggerConfig, Track } from "./autotagger";
 import { get1t } from "./onetagger";
 import { wsUrl } from "./utils";
+import type { TrackMatch as GeneratedTrackMatch } from '../generated/protocol';
+import { encodeAction , type EventOf } from './protocol';
 
 class ManualTag {
 
@@ -40,11 +42,7 @@ class ManualTag {
             this.onWsMessage(JSON.parse(ev.data));
         });
         this.ws.addEventListener('open', () => {
-            this.ws!.send(JSON.stringify({
-                action: 'manualTag',
-                config: config,
-                path
-            }))
+            this.ws!.send(encodeAction('manualTag', { config, path }))
         });
     }
 
@@ -60,7 +58,7 @@ class ManualTag {
     }
 
     /// WebSocket message handler
-    onWsMessage(json: any) {
+    onWsMessage(json: EventOf<'manualTagInfo' | 'manualTag' | 'manualTagDone' | 'error'>) {
         switch (json.action) {
             // Resolved track info (including whether Shazam was used)
             case 'manualTagInfo':
@@ -68,8 +66,8 @@ class ManualTag {
                     usedShazam: !!json.usedShazam,
                     shazamEnabled: !!json.shazamEnabled,
                     forceShazam: !!json.forceShazam,
-                    shazamError: json.shazamError,
-                    title: json.title,
+                    shazamError: json.shazamError ?? undefined,
+                    title: json.title ?? undefined,
                     artists: json.artists ?? [],
                 };
                 break;
@@ -107,12 +105,8 @@ class ManualTag {
 
 }
 
-/// Matched track
-interface TrackMatch {
-    accuracy: number;
-    track: Track;
-    reason: string;
-}
+/// Matched track (the tagger's `TrackMatch`, generated from Rust)
+type TrackMatch = GeneratedTrackMatch;
 
 interface ManualTagError {
     platform: string;

@@ -7,8 +7,9 @@ use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
 use waxlab_app::converter;
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, ts_rs::TS)]
 #[serde(tag = "action", rename_all = "camelCase")]
+#[ts(rename = "ConverterAction", optional_fields = nullable)]
 pub(crate) enum Action {
     #[serde(rename_all = "camelCase")]
     ConvertAudio {

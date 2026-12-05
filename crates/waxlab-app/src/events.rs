@@ -41,6 +41,29 @@ pub enum Status {
     Error,
 }
 
+/// The outcome of a job that writes one file: `{status: "ok", outputPath}` or
+/// `{status: "error", error}`
+#[derive(Debug, Clone, Serialize, TS)]
+#[serde(tag = "status", rename_all = "camelCase")]
+pub enum FileOutcome {
+    #[serde(rename_all = "camelCase")]
+    Ok {
+        output_path: std::path::PathBuf,
+    },
+    Error {
+        error: String,
+    },
+}
+
+impl From<anyhow::Result<std::path::PathBuf>> for FileOutcome {
+    fn from(result: anyhow::Result<std::path::PathBuf>) -> Self {
+        match result {
+            Ok(output_path) => FileOutcome::Ok { output_path },
+            Err(e) => FileOutcome::Error { error: e.to_string() },
+        }
+    }
+}
+
 /// Events any feature can answer
 #[derive(Debug, Clone, Serialize, TS)]
 #[serde(tag = "action", rename_all = "camelCase")]

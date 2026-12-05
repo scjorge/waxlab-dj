@@ -33,7 +33,7 @@ pub fn load_settings() -> Option<Value> {
 pub fn default_custom_platform_settings() -> Value {
     use waxlab_autotag::TaggerConfigExt;
     SystemEvent::DefaultCustomPlatformSettings {
-        custom: serde_json::to_value(waxlab_tagger::TaggerConfig::custom_default().custom).unwrap_or_default(),
+        custom: waxlab_tagger::TaggerConfig::custom_default().custom,
     }
     .into()
 }
@@ -488,6 +488,8 @@ pub struct InitInfo {
     pub os: String,
     pub arch: String,
     pub custom_platform_compat: i32,
+    /// The interface's `StartContext` (how the app was started)
+    #[ts(type = "StartContext")]
     pub start_context: Value,
     pub renamer_docs: waxlab_renamer::docs::FullDocs,
     pub commit: String,
@@ -521,7 +523,7 @@ pub enum SystemEvent {
         settings: Value,
     },
     DefaultCustomPlatformSettings {
-        custom: Value,
+        custom: waxlab_tagger::PlatformTaggerConfig,
     },
     Log {
         log: String,

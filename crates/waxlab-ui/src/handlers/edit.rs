@@ -9,8 +9,9 @@ use serde_json::Value;
 use std::path::PathBuf;
 use waxlab_app::edit;
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, ts_rs::TS)]
 #[serde(tag = "action", rename_all = "camelCase")]
+#[ts(rename = "EditAction", optional_fields = nullable)]
 pub(crate) enum Action {
     EditPickFile,
     EditLoad {

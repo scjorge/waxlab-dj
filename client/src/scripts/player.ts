@@ -1,6 +1,7 @@
 import { get1t, OneTagger } from "./onetagger";
 import { playbackOpt } from "./playbackOptions";
 import { httpUrl, wsUrl } from "./utils";
+import { encodeAction } from './protocol';
 
 const WAVES = 180;
 
@@ -132,14 +133,11 @@ class Player {
                 }, 100);
             }
             // Will be ignored, just for updating
-            ws.send(JSON.stringify({action: '_waveformRead'}));
+            ws.send(encodeAction('_waveformRead'));
         });
         // Start loading on connection
         ws.addEventListener('open', (_) => {
-            ws.send(JSON.stringify({
-                action: 'waveform',
-                path
-            }));
+            ws.send(encodeAction('waveform', { path }));
         });
 
         // Auto play on unix systems (on Windows it causes errors, because file is read twice)

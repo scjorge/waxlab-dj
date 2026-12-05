@@ -7,7 +7,7 @@ import { QTTrack, QuickTag, QuickTagFile } from './quicktag';
 import { libraryState, loadAnalyzedPaths, loadLibraryDashboard, loadLibraryTracks, markTrackAnalyzed, patchLibraryTracks, pathsOverlap, registerLibraryEvents, type LibraryQuickFilter, type LibraryTrackItem } from './library';
 import { handleRepairSocketEvent } from './repair';
 import { Settings } from './settings';
-import { Keybind, Playlist, Spotify, wsUrl } from './utils';
+import { Keybind, Playlist, Spotify, toUIPlaylist, wsUrl } from './utils';
 import { useExplorerActions, explorerState } from './explorer';
 import { useTransferActions, transferState } from './transfers';
 import { usePlaylistActions, playlistState } from './playlists';
@@ -17,6 +17,7 @@ import router from './router';
 import DevToolsVue from '../components/DevTools.vue';
 import PlatformsRepoVue from '../components/PlatformsRepo.vue';
 import { t, translateError } from './i18n';
+import { encodeAction, hasPrefix, type EventOf, type EventsWithPrefix, type OsBrowse, type Send, type ServerEvent } from './protocol';
 
 class OneTagger {
     // Singleton
@@ -50,19 +51,19 @@ class OneTagger {
     loadingPlatformsDialog?: DialogChainObject;
     explorerState = explorerState;
     explorer = useExplorerActions(
-        (action, params) => this.send(action, params),
+        (action, ...params) => this.send(action, ...params),
         (op, pairs, deleted) => this.syncSavedTracksWithExplorerOp(op, pairs, deleted)
     );
     transferState = transferState;
     transfers = useTransferActions(
-        (action, params) => this.send(action, params),
+        (action, ...params) => this.send(action, ...params),
         {
             onSyncBatch: (op, pairs, deleted) => this.syncSavedTracksWithExplorerOp(op, pairs, deleted),
             onRefreshExplorer: () => this.explorer.refreshVisiblePanes(),
         }
     );
     playlistState = playlistState;
-    playlists = usePlaylistActions((action, params) => this.send(action, params));
+    playlists = usePlaylistActions((action, ...params) => this.send(action, ...params));
     private pendingQuickTagPlaylistId: string | null = null;
     private pendingSpecialLoadedPath: string | null = null;
     pendingQuickTagTool: { tool: 'manual-tag' | 'auto-rename' | 'loudness' | 'convert' | 'analyzer' | 'repair'; paths: string[] } | null = null;
@@ -129,32 +130,32 @@ class OneTagger {
 
     // SHOULD BE OVERWRITTEN
     quickTagUnfocus() {}
-    onTaggingDone(_: any) {}
+    onTaggingDone(_: string | null) {}
     onQuickTagEvent(_: any, __?: any) {}
-    onQuickTagBrowserEvent(_: any) {}
-    onTagEditorEvent(_: any) {}
-    onAudioFeaturesEvent(_: any) {}
-    onRenamerEvent(_: any) {}
-    onLoudnessEvent(_: any) {}
-    onConverterEvent(_: any) {}
-    onAnalyzerEvent(_: any) {}
-    onRepairEvent(_: any) {}
-    onSimilarityEvent(_: any) {}
-    onDiscoveryEvent(_: any) {}
-    onLibraryEvent(_: any) {}
-    onSimilarityScoresEvent(_: any) {}
-    onStreamEvent(_: any) {}
-    onStemsEvent(_: any) {}
-    onEditEvent(_: any) {}
-    onConvertAudioDone(_: any) {}
-    onAppUpdateEvent(_: any) {}
-    onYtdlpVersionEvent(_: any) {}
-    onYtdlpUpdateResult(_: any) {}
-    onTrackCuesEvent(_: any) {}
+    onQuickTagBrowserEvent(_: EventOf<'quickTagFolder' | 'externalStorages'> | { action: 'pathUpdate' }) {}
+    onTagEditorEvent(_: EventsWithPrefix<'tagEditor'> | { action: '_tagEditorSave' }) {}
+    onAudioFeaturesEvent(_: BrowseEvent | OsBrowse) {}
+    onRenamerEvent(_: EventsWithPrefix<'renamer'> | BrowseEvent | OsBrowse) {}
+    onLoudnessEvent(_: EventsWithPrefix<'loudness'> | BrowseEvent | OsBrowse) {}
+    onConverterEvent(_: EventsWithPrefix<'converter'> | BrowseEvent | OsBrowse) {}
+    onAnalyzerEvent(_: EventsWithPrefix<'analyzer'> | BrowseEvent | OsBrowse) {}
+    onRepairEvent(_: EventsWithPrefix<'repair'> | BrowseEvent) {}
+    onSimilarityEvent(_: EventsWithPrefix<'similarity'>) {}
+    onDiscoveryEvent(_: EventsWithPrefix<'discovery'>) {}
+    onLibraryEvent(_: EventsWithPrefix<'library'>) {}
+    onSimilarityScoresEvent(_: EventOf<'similarityTrackScores'>) {}
+    onStreamEvent(_: EventsWithPrefix<'stream'>) {}
+    onStemsEvent(_: EventsWithPrefix<'stems'>) {}
+    onEditEvent(_: EventsWithPrefix<'edit'>) {}
+    onConvertAudioDone(_: EventOf<'convertAudioDone'>) {}
+    onAppUpdateEvent(_: EventOf<'appUpdateStatus'>) {}
+    onYtdlpVersionEvent(_: EventOf<'ytdlpVersion'>) {}
+    onYtdlpUpdateResult(_: EventOf<'ytdlpUpdateResult'>) {}
+    onTrackCuesEvent(_: EventsWithPrefix<'trackCues'>) {}
     /// Local player started, other audio must stop
     onLocalAudioPlay() {}
     onPlayerTrackEnded: (() => boolean) | null = null;
-    onFolderBrowserEvent(_: any) {}
+    onFolderBrowserEvent(_: EventOf<'folderBrowser'>) {}
     // =======================
 
     private quickTagSaveHadError = false;
@@ -198,19 +199,21 @@ class OneTagger {
     }
 
     // Send action to WebSocket
-    async send(action: string, params = {}) {
+    send: Send = (action, ...params) => {
+        void this.sendText(encodeAction(action, ...params));
+    };
+
+    private async sendText(text: string) {
         // Wait for WS connection
         if (this.wsPromise) {
             await this.wsPromise;
             this.wsPromise = undefined;
         }
-        let data = { action };
-        Object.assign(data, params);
-        this.ws.send(JSON.stringify(data));
+        this.ws.send(text);
     }
 
     // Process incoming event
-    private async incomingEvent(json: any) {
+    private async incomingEvent(json: ServerEvent) {
         /*eslint-disable no-case-declarations*/
         switch (json.action) {
             // Initial info
@@ -340,9 +343,9 @@ class OneTagger {
                 this.player.value.duration = json.duration;
                 this.player.value.position = 0;
                 this.player.value.playing = false;
-                this.player.value.title = json.title;
+                this.player.value.title = json.title ?? undefined;
                 this.player.value.artists = json.artists;
-                this.player.value.updateCurrentHistoryMeta(json.title, json.artists);
+                this.player.value.updateCurrentHistoryMeta(json.title ?? undefined, json.artists);
                 // Resolve promise
                 if (this.player.value._playerLoadResolve) {
                     this.player.value._playerLoadResolve();
@@ -735,27 +738,27 @@ class OneTagger {
             // Debug
             default:
                 // Tag editor
-                if (json.action.startsWith('tagEditor')) {
+                if (hasPrefix(json, 'tagEditor')) {
                     this.onTagEditorEvent(json);
                     break;
                 }
                 // Renamer
-                if (json.action.startsWith('renamer')) {
+                if (hasPrefix(json, 'renamer')) {
                     this.onRenamerEvent(json);
                     break;
                 }
                 // Loudness
-                if (json.action.startsWith('loudness')) {
+                if (hasPrefix(json, 'loudness')) {
                     this.onLoudnessEvent(json);
                     break;
                 }
                 // Converter
-                if (json.action.startsWith('converter')) {
+                if (hasPrefix(json, 'converter')) {
                     this.onConverterEvent(json);
                     break;
                 }
                 // Analyzer
-                if (json.action.startsWith('analyzer')) {
+                if (hasPrefix(json, 'analyzer')) {
                     if (json.action === 'analyzerProgress' && json.status?.path) {
                         const simStatus = json.status.similarityStatus;
                         if (simStatus === 'computed' || simStatus === 'reused') {
@@ -785,7 +788,7 @@ class OneTagger {
                     break;
                 }
                 // Repair
-                if (json.action.startsWith('repair')) {
+                if (hasPrefix(json, 'repair')) {
                     handleRepairSocketEvent(json);
                     if (json.action === 'repairDone' && !json.stopped && (json.fixedCount ?? 0) > 0) {
                         registerLibraryEvents();
@@ -805,27 +808,27 @@ class OneTagger {
                     this.onSimilarityScoresEvent(json);
                     break;
                 }
-                if (json.action.startsWith('similarity')) {
+                if (hasPrefix(json, 'similarity')) {
                     this.onSimilarityEvent(json);
                     break;
                 }
                 // Discovery
-                if (json.action.startsWith('discovery')) {
+                if (hasPrefix(json, 'discovery')) {
                     this.onDiscoveryEvent(json);
                     break;
                 }
                 // Library
-                if (json.action.startsWith('library')) {
+                if (hasPrefix(json, 'library')) {
                     this.onLibraryEvent(json);
                     break;
                 }
                 // Stream platforms
-                if (json.action.startsWith('stream')) {
+                if (hasPrefix(json, 'stream')) {
                     this.onStreamEvent(json);
                     break;
                 }
                 // Stem separation
-                if (json.action.startsWith('stems')) {
+                if (hasPrefix(json, 'stems')) {
                     this.onStemsEvent(json);
                     break;
                 }
@@ -1197,7 +1200,7 @@ class OneTagger {
 
         // Load playlist
         if (playlist) {
-            this.send('quickTagLoad', { playlist, separators: this.settings.value.quickTag.separators });
+            this.send('quickTagLoad', { playlist: toUIPlaylist(playlist), separators: this.settings.value.quickTag.separators });
             this.quickTag.value.wasLimited = false;
             return;
         }
@@ -1371,11 +1374,18 @@ class OneTagger {
                 title: item.title || filename.replace(/\.[^.]+$/, ''),
                 artists: item.artist ? [item.artist] : [],
                 genres,
-                bpm: item.bpm ?? undefined,
+                bpm: item.bpm ?? null,
                 rating: 0,
                 tags: {},
-                key: item.key ?? undefined,
-                duration: item.durationSec > 0 ? Math.round(item.durationSec * 1000) : undefined,
+                year: null,
+                key: item.key ?? null,
+                duration: item.durationSec > 0 ? Math.round(item.durationSec * 1000) : null,
+                bitrate: null,
+                sampleRate: null,
+                bitDepth: null,
+                channels: null,
+                fileSize: null,
+                modifiedAt: null,
             };
             this.libraryStubPaths.add(path);
             mapped.push(markRaw(new QTTrack(qtf, qtSettings)));
@@ -1612,10 +1622,10 @@ class FolderBrowser {
     context?: string;
 }
 
-interface BrowseEvent {
+export interface BrowseEvent {
     path: string;
-    context?: string;
-    action?: string;
+    context?: string | null;
+    action: 'browse';
 }
 
 

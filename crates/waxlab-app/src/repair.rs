@@ -33,14 +33,17 @@ pub enum RepairEvent {
 
 crate::event_value!(RepairEvent);
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, ts_rs::TS)]
 #[serde(rename_all = "camelCase")]
+#[ts(optional_fields = nullable)]
 pub struct RepairConfig {
     pub path: Option<PathBuf>,
     #[serde(default = "default_true")]
+    #[ts(as = "Option<bool>", optional)]
     pub subfolders: bool,
     /// Only report, change nothing
     #[serde(default = "default_true")]
+    #[ts(as = "Option<bool>", optional)]
     pub dry_run: bool,
 }
 

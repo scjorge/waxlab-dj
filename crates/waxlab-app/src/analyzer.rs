@@ -32,35 +32,49 @@ fn default_camelot() -> String {
     "camelot".to_string()
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, ts_rs::TS)]
 #[serde(rename_all = "camelCase")]
+#[ts(optional_fields = nullable)]
 pub struct AnalyzerConfig {
     pub path: Option<PathBuf>,
     #[serde(default = "default_true")]
+    #[ts(as = "Option<bool>", optional)]
     pub subfolders: bool,
     #[serde(default = "default_true")]
+    #[ts(as = "Option<bool>", optional)]
     pub analyze_bpm: bool,
     #[serde(default = "default_true")]
+    #[ts(as = "Option<bool>", optional)]
     pub analyze_key: bool,
     #[serde(default = "default_camelot")]
+    #[ts(as = "Option<String>", optional)]
     pub key_format: String,
     #[serde(default)]
+    #[ts(as = "Option<bool>", optional)]
     pub overwrite_bpm: bool,
     #[serde(default)]
+    #[ts(as = "Option<bool>", optional)]
     pub overwrite_key: bool,
     #[serde(default)]
+    #[ts(as = "Option<bool>", optional)]
     pub dry_run: bool,
     #[serde(default = "default_true")]
+    #[ts(as = "Option<bool>", optional)]
     pub round_bpm: bool,
     #[serde(default)]
+    #[ts(as = "Option<bool>", optional)]
     pub analyze_similarity: bool,
     #[serde(default)]
+    #[ts(as = "Option<bool>", optional)]
     pub force_reanalyze_similarity: bool,
     #[serde(default = "default_true")]
+    #[ts(as = "Option<bool>", optional)]
     pub use_discogs_effnet: bool,
     #[serde(default)]
+    #[ts(as = "Option<bool>", optional)]
     pub save_genre_from_model: bool,
     #[serde(default)]
+    #[ts(as = "Option<bool>", optional)]
     pub overwrite_genre: bool,
 }
 

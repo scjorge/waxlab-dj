@@ -6,8 +6,9 @@ use axum::extract::ws::WebSocket;
 use serde::{Deserialize, Serialize};
 use waxlab_app::transfer;
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, ts_rs::TS)]
 #[serde(tag = "action", rename_all = "camelCase")]
+#[ts(rename = "TransferAction", optional_fields = nullable)]
 pub(crate) enum Action {
     TransferList,
     #[serde(rename_all = "camelCase")]

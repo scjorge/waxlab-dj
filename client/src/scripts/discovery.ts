@@ -154,7 +154,7 @@ export function setDiscoveryPickerSearchHandler(fn: ((tracks: DiscoveryTrackSumm
 
 export function registerDiscoveryEvents(onSearchResults?: (tracks: DiscoveryTrackSummary[]) => void) {
     const $1t = get1t();
-    $1t.onDiscoveryEvent = (json: any) => {
+    $1t.onDiscoveryEvent = (json) => {
         if (json.action === 'discoveryResults') {
             discoveryState.loading = false;
             if (json.ok && json.data) {

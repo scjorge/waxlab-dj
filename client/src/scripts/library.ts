@@ -293,7 +293,7 @@ let libRegistered = false;
 export function registerLibraryEvents() {
     if (libRegistered) return;
     const $1t = get1t();
-    $1t.onLibraryEvent = (json: any) => {
+    $1t.onLibraryEvent = (json) => {
         if (json.action === 'libraryScanProgress') {
             libraryState.scanning = true;
             libraryState.scanProgress = {
@@ -329,7 +329,7 @@ export function registerLibraryEvents() {
                     if (tr.analyzed) analyzedPaths.add(tr.path);
                 }
             } else {
-                libraryState.error = String(json.error || 'Library error');
+                libraryState.error = String(('error' in json && json.error) || 'Library error');
             }
             if (json.action === 'libraryScanDone' && libraryState.dashboard) {
                 loadLibraryDashboard();

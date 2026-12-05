@@ -46,6 +46,7 @@ import { get1t } from '../scripts/onetagger';
 import { useI18n } from '../scripts/i18n';
 import { toRef } from 'vue';
 import { wsUrl } from '../scripts/utils';
+import { encodeAction } from '../scripts/protocol';
 import { activeJobs } from '../scripts/transfers';
 
 const { dialogRef, onDialogCancel } = useDialogPluginComponent();
@@ -86,7 +87,7 @@ function exit() {
     if (!isQt.value) {
         let ws = new WebSocket(wsUrl());
         ws.onopen = () => {
-            ws.send(JSON.stringify({action: 'exit'}));
+            ws.send(encodeAction('exit'));
         }
         return;
     }

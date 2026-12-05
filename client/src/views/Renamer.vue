@@ -289,6 +289,7 @@
 </template>
 
 <script lang='ts' setup>
+import type { RenameOutcome } from '../generated/protocol';
 import RenamerTokenName from '../components/RenamerTokenName.vue';
 import ToolProfileBar from '../components/ToolProfileBar.vue';
 import ToolInputExplorer from '../components/ToolInputExplorer.vue';
@@ -365,14 +366,14 @@ function removeProfile() {
     loadProfile($1t.settings.value.renamerProfiles[0].name);
     $1t.saveSettings();
 }
-const highlighted = ref(undefined);
+const highlighted = ref<string | undefined>(undefined);
 const cursor = ref(-99999);
 const charWidth = ref(1.0);
 const suggestions = ref<any[]>([]);
 const suggestionIndex = ref(0);
 const suggestionOffset = ref(0);
 const suggestionsTop = ref(0);
-const preview = ref([]);
+const preview = ref<[string, string][]>([]);
 
 const templateInputElem = ref<HTMLInputElement | undefined>();
 const textWidthRef = ref<HTMLElement | undefined>();
@@ -641,7 +642,7 @@ function onScroll(e: Event) {
 }
 
 onMounted(() => {
-    $1t.onRenamerEvent = (json: any) => {
+    $1t.onRenamerEvent = (json) => {
         switch (json.action) {
             // Syntax highlight
             case 'renamerSyntaxHighlight':
@@ -661,7 +662,7 @@ onMounted(() => {
             case 'renamerDone': {
                 $1t.lock.value.locked = false;
                 runStopping.value = false;
-                const results: { from: string, state: string, error?: string }[] = json.results ?? [];
+                const results: RenameOutcome[] = json.results ?? [];
                 const count = (s: string) => results.filter(r => r.state === s).length;
                 const failedList = results.filter(r => r.state === 'failed').slice(0, 20)
                     .map(r => `<div class="text-caption"><b>${escapeHtml(r.from.split(/[\\/]/).pop() ?? '')}</b>: ${escapeHtml(r.error ?? '')}</div>`).join('');
@@ -682,7 +683,7 @@ onMounted(() => {
                         label: t('common.close')
                     }
                 }).onOk(() => {
-                    $1t.send('openFolder', { path: config.value.outDir??config.value.path });
+                    $1t.send('openFolder', { path: config.value.outDir ?? config.value.path ?? '' });
                 });
                 break;
             }

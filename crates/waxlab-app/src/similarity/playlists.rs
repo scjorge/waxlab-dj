@@ -20,7 +20,8 @@ fn now_ts() -> i64 {
 pub struct PlaylistNode {
     pub node_id: String,
     pub parent_id: Option<String>,
-    pub kind: String, // "folder" | "playlist" | "smart"
+    #[ts(type = "\"folder\" | \"playlist\" | \"smart\"")]
+    pub kind: String,
     pub name: String,
     pub sort_order: i64,
     pub color: String,

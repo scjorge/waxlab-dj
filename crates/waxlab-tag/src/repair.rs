@@ -7,7 +7,7 @@ use ts_rs::TS;
 #[serde(rename_all = "camelCase")]
 pub struct RepairFileResult {
     pub path: PathBuf,
-    /// "ok" | "needs_fix" | "fixed" | "failed"
+    #[ts(type = "\"ok\" | \"needs_fix\" | \"fixed\" | \"failed\"")]
     pub state: String,
     pub issues: Vec<String>,
     pub actions: Vec<String>,

@@ -256,13 +256,16 @@ pub struct RenameOutcome {
     pub error: Option<String>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, ts_rs::TS)]
 #[serde(rename_all = "camelCase")]
+#[ts(optional_fields = nullable)]
 pub struct RenamerConfig {
     #[serde(default)]
+    #[ts(as = "Option<PathBuf>", optional)]
     pub path: PathBuf,
     pub out_dir: Option<PathBuf>,
     #[serde(default)]
+    #[ts(as = "Option<String>", optional)]
     pub template: String,
     pub copy: bool,
     pub subfolders: bool,

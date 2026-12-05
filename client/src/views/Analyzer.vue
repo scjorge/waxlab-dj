@@ -258,6 +258,7 @@
 </template>
 
 <script lang='ts' setup>
+import type { AnalyzerFileResult } from '../generated/protocol';
 import { computed, onMounted, onUnmounted, ref } from 'vue';
 import { useRoute } from 'vue-router';
 import { useQuasar } from 'quasar';
@@ -336,17 +337,7 @@ function removeProfile() {
     $1t.saveSettings();
 }
 
-interface AnalyzerResult {
-    path: string;
-    state: string;
-    bpm?: number;
-    key?: string;
-    confidence?: number;
-    detectedGenre?: string;
-    similarityStatus?: string;
-    trackId?: string;
-    error?: string;
-}
+type AnalyzerResult = AnalyzerFileResult;
 
 const similarityStats = ref<any>(null);
 const rebuildingIndex = ref(false);
@@ -435,7 +426,7 @@ function stop() {
 }
 
 onMounted(() => {
-    $1t.onAnalyzerEvent = (json: any) => {
+    $1t.onAnalyzerEvent = (json) => {
         if (json.action === 'browse') {
             config.value.path = json.path;
         } else if (json.action === 'analyzerScanning') {
@@ -486,7 +477,7 @@ onMounted(() => {
             });
         }
     };
-    $1t.onSimilarityEvent = (json: any) => {
+    $1t.onSimilarityEvent = (json) => {
         if (json.action === 'similarityStats') {
             const wasRebuilding = rebuildingIndex.value;
             rebuildingIndex.value = false;

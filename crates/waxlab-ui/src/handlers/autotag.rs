@@ -8,8 +8,9 @@ use serde_json::Value;
 use waxlab_app::autotag::{self, TaggerConfigs};
 use waxlab_playlist::UIPlaylist;
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, ts_rs::TS)]
 #[serde(tag = "action", rename_all = "camelCase")]
+#[ts(rename = "AutotagAction", optional_fields = nullable)]
 pub(crate) enum Action {
     LoadPlatforms,
     StartTagging {

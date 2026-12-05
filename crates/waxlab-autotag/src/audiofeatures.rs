@@ -14,8 +14,9 @@ use waxlab_tagger::{AudioFileInfo, MatchingUtils};
 use crate::{AudioFileInfoImpl, TaggingState, TaggingStatus, TaggingStatusWrap};
 
 // Config from UI
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, ts_rs::TS)]
 #[serde(rename_all = "camelCase")]
+#[ts(optional_fields = nullable)]
 pub struct AudioFeaturesConfig {
     pub path: Option<PathBuf>,
     pub main_tag: FrameName,
@@ -41,8 +42,9 @@ impl Default for AudioFeaturesConfig {
 }
 
 // Audio features
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, ts_rs::TS)]
 #[serde(rename_all = "camelCase")]
+#[ts(optional_fields = nullable)]
 pub struct AFProperties {
     pub acousticness: AFProperty,
     pub danceability: AFProperty,
@@ -135,8 +137,9 @@ impl Default for AFProperties {
 }
 
 // Audio Features property
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, ts_rs::TS)]
 #[serde(rename_all = "camelCase")]
+#[ts(optional_fields = nullable)]
 pub struct AFProperty {
     pub tag: FrameName,
     pub range: AFRange,
@@ -220,8 +223,9 @@ impl AFPropertyMerged {
 }
 
 // Threshold range in config
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, ts_rs::TS)]
 #[serde(rename_all = "camelCase")]
+#[ts(optional_fields = nullable)]
 pub struct AFRange {
     pub min: i8,
     pub max: i8,

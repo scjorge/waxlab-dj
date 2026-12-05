@@ -49,8 +49,9 @@ const ATTRIBUTES_TO_REMOVE: [&'static str; 23] = [
 // Re-export
 pub use waxlab_tag::{AudioFileFormat, Field, FrameName, Lyrics, LyricsLine, LyricsLinePart, TagSeparators};
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, ts_rs::TS)]
 #[serde(rename_all = "camelCase")]
+#[ts(optional_fields = nullable)]
 pub struct TaggerConfig {
     // Global
     pub platforms: Vec<String>,
@@ -204,7 +205,9 @@ impl Default for TaggerConfig {
     }
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize, Default)]
+#[derive(Debug, Clone, Serialize, Deserialize, Default, ts_rs::TS)]
+/// `{ platform: { option: value } }`
+#[ts(type = "Record<string, Record<string, JsonValue>>")]
 #[repr(transparent)]
 pub struct PlatformTaggerConfig(pub HashMap<String, Value>);
 
@@ -228,14 +231,15 @@ impl Into<HashMap<String, Value>> for PlatformTaggerConfig {
     }
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, ts_rs::TS)]
 #[serde(rename_all = "camelCase")]
+#[ts(optional_fields = nullable)]
 pub struct SpotifyConfig {
     pub client_id: String,
     pub client_secret: String,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, ts_rs::TS)]
 pub enum MultipleMatchesSort {
     Default,
     Oldest,
@@ -261,6 +265,7 @@ impl From<String> for MultipleMatchesSort {
 
 #[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize, ts_rs::TS)]
 #[repr(C)]
+#[ts(optional_fields = nullable)]
 pub struct Track {
     /// Use platform id
     pub platform: String,
@@ -469,7 +474,7 @@ impl ToString for TrackNumber {
 }
 
 /// For Discogs & Beatport
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, ts_rs::TS)]
 #[serde(rename_all = "camelCase")]
 #[repr(C)]
 pub enum StylesOptions {

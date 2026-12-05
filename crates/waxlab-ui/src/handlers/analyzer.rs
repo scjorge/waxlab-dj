@@ -7,8 +7,9 @@ use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
 use waxlab_app::repair::{self, RepairConfig};
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, ts_rs::TS)]
 #[serde(tag = "action", rename_all = "camelCase")]
+#[ts(rename = "AnalyzerAction", optional_fields = nullable)]
 pub(crate) enum Action {
     AnalyzerStart {
         config: waxlab_app::analyzer::AnalyzerConfig,

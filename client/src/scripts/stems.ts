@@ -1,5 +1,6 @@
 import { ref } from 'vue';
 import { get1t } from './onetagger';
+import type { EventsWithPrefix } from './protocol';
 
 export interface StemModelInfo {
     id: string;
@@ -67,7 +68,7 @@ function newJobId() {
     return `stems_${Date.now()}_${jobCounter}`;
 }
 
-function handleStemsEvent(json: any) {
+function handleStemsEvent(json: EventsWithPrefix<'stems'>) {
     switch (json.action) {
         case 'stemsModels':
             stemsState.value.models = json.models ?? [];

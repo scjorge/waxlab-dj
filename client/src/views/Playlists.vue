@@ -1976,7 +1976,7 @@ onMounted(() => {
     window.addEventListener('keydown', onKeyDown, true);
     window.addEventListener('mousemove', onWindowMouseMove);
 
-    $1t.onSimilarityScoresEvent = (json: any) => {
+    $1t.onSimilarityScoresEvent = (json) => {
         simLoading.value = false;
         if (!json.ok || !json.data) return;
         if (json.data.sourcePath !== $1t.player.value.path) return;

@@ -91,7 +91,7 @@ impl Spotify {
 }
 
 /// Playback on the user's Spotify app (Connect), requires Premium
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, ts_rs::TS)]
 #[serde(rename_all = "camelCase", tag = "command")]
 pub enum PlayerCommand {
     State,

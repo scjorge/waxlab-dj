@@ -306,7 +306,7 @@ function fetchSimilar() {
     notAnalyzedError.value = false;
     errorMsg.value = null;
 
-    $1t.onSimilarityEvent = (json: any) => {
+    $1t.onSimilarityEvent = (json) => {
         if (json.action !== 'similarityResults') return;
         loading.value = false;
         if (json.ok && json.data) {
@@ -341,7 +341,7 @@ function analyzeSourceNow() {
     notAnalyzedError.value = false;
 
     const prevHandler = $1t.onAnalyzerEvent;
-    $1t.onAnalyzerEvent = (json: any) => {
+    $1t.onAnalyzerEvent = (json) => {
         if (json.action === 'analyzerDone') {
             $1t.onAnalyzerEvent = prevHandler;
             analyzingSource.value = false;

@@ -8,8 +8,9 @@ use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 use waxlab_app::playlists;
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, ts_rs::TS)]
 #[serde(tag = "action", rename_all = "camelCase")]
+#[ts(rename = "PlaylistsAction", optional_fields = nullable)]
 pub(crate) enum Action {
     GeneratePlaylist {
         paths: Vec<String>,

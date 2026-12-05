@@ -447,7 +447,7 @@ function stop() {
 }
 
 onMounted(() => {
-    $1t.onConverterEvent = (json: any) => {
+    $1t.onConverterEvent = (json) => {
         if (json.action === 'converterStart') {
             running.value = true;
             started.value = true;

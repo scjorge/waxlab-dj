@@ -33,7 +33,7 @@ use waxlab_tagger::{AudioFileInfo, TaggerConfig};
 struct TaggingStop(waxlab_tag::StopSignal);
 
 /// Which tagger to run, with its settings
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, ts_rs::TS)]
 #[serde(rename_all = "camelCase", tag = "type")]
 pub enum TaggerConfigs {
     AutoTagger(TaggerConfig),
@@ -231,7 +231,9 @@ pub enum AutotagEvent {
     },
     StartTagging {
         files: usize,
+        /// `autoTagger` or `audioFeatures`
         #[serde(rename = "type")]
+        #[ts(type = "\"autoTagger\" | \"audioFeatures\"")]
         kind: String,
     },
     TaggingProgress {

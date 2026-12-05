@@ -246,8 +246,9 @@ pub fn audio_play(platform: Platform, track_id: &str, url: &str) -> Value {
 }
 
 /// A download request from the UI
-#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize, ts_rs::TS)]
 #[serde(rename_all = "camelCase")]
+#[ts(optional_fields = nullable)]
 pub struct DownloadRequest {
     pub track: StreamTrack,
     pub output_dir: String,

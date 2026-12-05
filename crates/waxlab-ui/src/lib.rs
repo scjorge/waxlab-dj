@@ -33,7 +33,7 @@ pub mod streaming;
 static CLIENT_DIR: Dir<'_> = include_dir!("$CARGO_MANIFEST_DIR/../../client/dist");
 
 // Should have data from arguments and other flags (eg. port / host in future)
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, ts_rs::TS)]
 #[serde(rename_all = "camelCase")]
 pub struct StartContext {
     pub server_mode: bool,
