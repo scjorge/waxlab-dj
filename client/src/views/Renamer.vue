@@ -295,7 +295,7 @@ import ToolProfileBar from '../components/ToolProfileBar.vue';
 import ToolInputExplorer from '../components/ToolInputExplorer.vue';
 import { computed, onMounted, onUnmounted, ref, watch, watchEffect } from 'vue';
 import { get1t } from '../scripts/onetagger';
-import { useI18n } from '../scripts/i18n';
+import { useI18n, translateError } from '../scripts/i18n';
 import { useQuasar } from 'quasar';
 
 class RenamerConfig {
@@ -665,12 +665,12 @@ onMounted(() => {
                 const results: RenameOutcome[] = json.results ?? [];
                 const count = (s: string) => results.filter(r => r.state === s).length;
                 const failedList = results.filter(r => r.state === 'failed').slice(0, 20)
-                    .map(r => `<div class="text-caption"><b>${escapeHtml(r.from.split(/[\\/]/).pop() ?? '')}</b>: ${escapeHtml(r.error ?? '')}</div>`).join('');
+                    .map(r => `<div class="text-caption"><b>${escapeHtml(r.from.split(/[\\/]/).pop() ?? '')}</b>: ${escapeHtml(r.error ? translateError(r.error) : '')}</div>`).join('');
                 const summary = t('renamer.summary', { done: count('done'), skipped: count('skipped'), failed: count('failed') });
                 $q.dialog({
                     title: json.error ? t('common.error') : (json.stopped ? `${t('common.done')} ${t('qt.tool.stopped')}` : t('common.done')),
                     message: json.error
-                        ? escapeHtml(json.error)
+                        ? escapeHtml(translateError(json.error))
                         : `${t('renamer.doneMsg')}<br><span class="text-grey-5">${summary}</span>${failedList ? `<div class="q-mt-sm">${failedList}</div>` : ''}`,
                     html: true,
                     ok: {

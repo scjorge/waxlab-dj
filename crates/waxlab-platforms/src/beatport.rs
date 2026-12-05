@@ -23,7 +23,7 @@ pub struct Beatport {
 impl Beatport {
     /// Create new instance
     pub fn new(access_token: Arc<Mutex<Option<BeatportOAuth>>>) -> Result<Beatport, Error> {
-        let client = Client::builder()
+        let client = waxlab_shared::http::blocking()
             .user_agent("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/138.0.0.0 Safari/537.36")
             .timeout(Duration::from_secs(60))
             .build()?;

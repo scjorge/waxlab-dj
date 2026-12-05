@@ -208,10 +208,11 @@ fn detect_volume_roots() -> Vec<DetectedRoot> {
 
 #[cfg(target_os = "macos")]
 fn macos_volume_uuid(mount_path: &str) -> Option<String> {
-    let out = waxlab_media::command("diskutil")
-        .args(["info", mount_path])
-        .output()
-        .ok()?;
+    let out = waxlab_media::output_with_timeout(
+        waxlab_media::command("diskutil").args(["info", mount_path]),
+        waxlab_media::HELPER_TIMEOUT,
+    )
+    .ok()?;
     let text = String::from_utf8_lossy(&out.stdout);
     let mut part_uuid: Option<String> = None;
     for line in text.lines() {
@@ -248,10 +249,11 @@ fn linux_dev_uuid_map() -> std::collections::HashMap<PathBuf, String> {
 
 #[cfg(target_os = "windows")]
 fn windows_volume_serial(drive_no_slash: &str) -> Option<String> {
-    let out = waxlab_media::command("cmd")
-        .args(["/C", "vol", drive_no_slash])
-        .output()
-        .ok()?;
+    let out = waxlab_media::output_with_timeout(
+        waxlab_media::command("cmd").args(["/C", "vol", drive_no_slash]),
+        waxlab_media::HELPER_TIMEOUT,
+    )
+    .ok()?;
     let text = String::from_utf8_lossy(&out.stdout);
     for line in text.lines() {
         let trimmed = line.trim();

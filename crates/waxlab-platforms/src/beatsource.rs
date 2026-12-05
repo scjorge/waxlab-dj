@@ -21,7 +21,7 @@ impl Beatsource {
     /// Create new instance
     pub fn new(token_manager: BeatsourceTokenManager) -> Result<Beatsource, Error> {
         Ok(Beatsource {
-            client: Client::builder()
+            client: waxlab_shared::http::blocking()
                 .user_agent("Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:85.0) Gecko/20100101 Firefox/85.0")
                 .build()?,
             token_manager,
@@ -183,7 +183,7 @@ pub struct BeatsourceTokenManager {
 impl BeatsourceTokenManager {
     /// Create new instance and fetch token
     pub fn new() -> Result<BeatsourceTokenManager, Error> {
-        let client = Client::builder()
+        let client = waxlab_shared::http::blocking()
             .user_agent("Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:85.0) Gecko/20100101 Firefox/85.0")
             .build()?;
         Ok(BeatsourceTokenManager {

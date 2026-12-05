@@ -17,7 +17,7 @@ pub struct MusicBrainz {
 impl MusicBrainz {
     pub fn new() -> Result<MusicBrainz, Error> {
         Ok(MusicBrainz {
-            client: Client::builder().user_agent("OneTagger/1.0").build()?,
+            client: waxlab_shared::http::blocking().user_agent("OneTagger/1.0").build()?,
         })
     }
 

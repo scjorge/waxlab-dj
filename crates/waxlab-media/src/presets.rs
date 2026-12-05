@@ -189,11 +189,11 @@ pub fn available_encoders(ffmpeg: &str) -> Option<&'static HashSet<String>> {
     static CACHE: OnceLock<Option<HashSet<String>>> = OnceLock::new();
     CACHE
         .get_or_init(|| {
-            let out = crate::command(ffmpeg)
-                .args(["-hide_banner", "-encoders"])
-                .stdin(std::process::Stdio::null())
-                .output()
-                .ok()?;
+            let out = crate::output_with_timeout(
+                crate::command(ffmpeg).args(["-hide_banner", "-encoders"]),
+                crate::HELPER_TIMEOUT,
+            )
+            .ok()?;
             let set = parse_encoders(&String::from_utf8_lossy(&out.stdout));
             (!set.is_empty()).then_some(set)
         })

@@ -16,6 +16,9 @@ use std::path::{Path, PathBuf};
 use std::process::Stdio;
 use std::time::Duration;
 
+/// Reading the stream info takes milliseconds; past this the file is unreachable
+const PROBE_TIMEOUT: Duration = Duration::from_secs(60);
+
 /// Cancellation and progress for one ffmpeg run
 #[derive(Clone, Copy, Default)]
 pub struct Control<'a> {
@@ -152,16 +155,15 @@ impl Transcoder for FfmpegTranscoder {
     fn probe(&self, path: &Path) -> MediaResult<Probe> {
         let bin = self.bin()?;
         // Without an output ffmpeg prints the stream info and exits with an error: expected
-        let out = crate::command(&bin)
-            .args([
-                OsStr::new("-hide_banner"),
-                OsStr::new("-nostdin"),
-                OsStr::new("-i"),
-                path.as_os_str(),
-            ])
-            .stdin(Stdio::null())
-            .stdout(Stdio::null())
-            .output()?;
+        let mut cmd = crate::command(&bin);
+        cmd.args([
+            OsStr::new("-hide_banner"),
+            OsStr::new("-nostdin"),
+            OsStr::new("-i"),
+            path.as_os_str(),
+        ]);
+        // A file on a stalled network drive must not hang the job (5.7)
+        let out = crate::output_with_timeout(&mut cmd, PROBE_TIMEOUT)?;
         let text = String::from_utf8_lossy(&out.stderr);
         let p = parse_probe(&text);
         if p.duration_ms.is_none() && p.sample_rate.is_none() {

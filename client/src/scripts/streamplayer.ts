@@ -1,5 +1,6 @@
 import { ref } from 'vue';
 import { get1t } from './onetagger';
+import { translateError } from './i18n';
 import type { StreamTrack } from './stream';
 import type { EventOf } from './protocol';
 
@@ -275,7 +276,7 @@ function onStreamPlayerEvent(json: EventOf<'streamPlayer' | 'streamError'>) {
     sp.busy = false;
     sp.devicesLoading = false;
     if (json.action == 'streamError') {
-        sp.error = json.message;
+        sp.error = translateError(json.message);
         sp.playing = false;
         return;
     }

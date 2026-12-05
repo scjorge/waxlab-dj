@@ -17,7 +17,7 @@ pub struct Bandcamp {
 impl Bandcamp {
     /// Create new instance
     pub fn new() -> Result<Bandcamp, Error> {
-        let client = Client::builder()
+        let client = waxlab_shared::http::blocking()
             .user_agent("Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:85.0) Gecko/20100101 Firefox/85.0")
             .build()?;
         Ok(Bandcamp { client })

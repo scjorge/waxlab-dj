@@ -1,6 +1,9 @@
 //! Managed `yt-dlp` binary inside OneTagger's settings folder (`<Settings>/bin/`).
 //! Automatically downloads on first use or startup and checks for updates on launch.
 
+/// `yt-dlp -U` downloads its new version
+const SELF_UPDATE_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(120);
+
 use anyhow::Error;
 use std::io::Write;
 use std::path::{Path, PathBuf};
@@ -47,7 +50,7 @@ fn download_latest_binary(dest: &Path) -> Result<(), Error> {
     let url = format!("https://github.com/yt-dlp/yt-dlp/releases/latest/download/{asset_name}");
     info!("Downloading yt-dlp from {url}");
 
-    let client = reqwest::blocking::Client::builder()
+    let client = waxlab_shared::http::blocking()
         .user_agent("OneTagger/1.7")
         .timeout(Duration::from_secs(180))
         .build()?;
@@ -108,7 +111,7 @@ pub fn ensure_and_update() -> Result<(), Error> {
         return Ok(());
     }
 
-    let output = waxlab_media::command(&path).arg("-U").output()?;
+    let output = waxlab_media::output_with_timeout(waxlab_media::command(&path).arg("-U"), SELF_UPDATE_TIMEOUT)?;
     if output.status.success() {
         let stdout = String::from_utf8_lossy(&output.stdout);
         debug!("yt-dlp update check: {}", stdout.trim());
@@ -126,7 +129,10 @@ pub fn ytdlp_version() -> Result<Option<String>, Error> {
     if !path.exists() {
         return Ok(None);
     }
-    let output = waxlab_media::command(&path).arg("--version").output()?;
+    let output = waxlab_media::output_with_timeout(
+        waxlab_media::command(&path).arg("--version"),
+        waxlab_media::HELPER_TIMEOUT,
+    )?;
     if !output.status.success() {
         return Ok(None);
     }
@@ -144,14 +150,17 @@ pub fn update_now() -> Result<Option<String>, Error> {
     if !path.exists() {
         download_latest_binary(&path)?;
     } else {
-        let output = waxlab_media::command(&path).arg("-U").output()?;
+        let output = waxlab_media::output_with_timeout(waxlab_media::command(&path).arg("-U"), SELF_UPDATE_TIMEOUT)?;
         if !output.status.success() {
             let stderr = String::from_utf8_lossy(&output.stderr);
             return Err(anyhow!("yt-dlp update failed ({}): {}", output.status, stderr.trim()));
         }
     }
     let _ = waxlab_fs::write_atomic(waxlab_fs::real(), &stamp, now_secs().to_string().as_bytes());
-    let ver_out = waxlab_media::command(&path).arg("--version").output()?;
+    let ver_out = waxlab_media::output_with_timeout(
+        waxlab_media::command(&path).arg("--version"),
+        waxlab_media::HELPER_TIMEOUT,
+    )?;
     let v = String::from_utf8_lossy(&ver_out.stdout).trim().to_string();
     Ok(if v.is_empty() { None } else { Some(v) })
 }

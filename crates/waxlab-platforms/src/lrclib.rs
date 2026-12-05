@@ -13,7 +13,7 @@ pub struct LrcLib {
 
 impl LrcLib {
     pub fn new() -> Result<Self, Error> {
-        let client = Client::builder()
+        let client = waxlab_shared::http::blocking()
             .user_agent("WaxLabDJ/0.1 (https://github.com/waxlab-dj)")
             .timeout(std::time::Duration::from_secs(15))
             .build()?;

@@ -9,6 +9,9 @@ use serde_json::Value;
 use std::path::{Path, PathBuf};
 use waxlab_shared::{Settings, COMMIT};
 
+/// Unpacking an update archive (tens of MB) on a slow disk
+const EXTRACT_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(300);
+
 /// Save the UI settings (and the library scope they define)
 pub fn save_settings(ui: &Value) -> Result<(), Error> {
     sync_library_scope_from_ui(ui);
@@ -189,7 +192,7 @@ pub fn perform_self_update(url: &str) -> anyhow::Result<()> {
     }
     std::fs::create_dir_all(&tmp_dir)?;
 
-    let client = reqwest::blocking::Client::builder()
+    let client = waxlab_shared::http::blocking()
         .user_agent("WaxLab-DJ-Updater")
         .timeout(std::time::Duration::from_secs(300))
         .build()?;
@@ -204,12 +207,15 @@ pub fn perform_self_update(url: &str) -> anyhow::Result<()> {
 
         let extract_dir = tmp_dir.join("extracted");
         std::fs::create_dir_all(&extract_dir)?;
-        let status = waxlab_media::command("/usr/bin/unzip")
-            .args(["-o", "-q"])
-            .arg(&zip_path)
-            .arg("-d")
-            .arg(&extract_dir)
-            .status()?;
+        let status = waxlab_media::output_with_timeout(
+            waxlab_media::command("/usr/bin/unzip")
+                .args(["-o", "-q"])
+                .arg(&zip_path)
+                .arg("-d")
+                .arg(&extract_dir),
+            EXTRACT_TIMEOUT,
+        )
+        .map(|o| o.status)?;
         if !status.success() {
             return Err(anyhow!("Failed to extract update archive"));
         }
@@ -261,12 +267,15 @@ pub fn perform_self_update(url: &str) -> anyhow::Result<()> {
 
         let extract_dir = tmp_dir.join("extracted");
         std::fs::create_dir_all(&extract_dir)?;
-        let status = waxlab_media::command("tar")
-            .args(["zxf"])
-            .arg(&tgz_path)
-            .arg("-C")
-            .arg(&extract_dir)
-            .status()?;
+        let status = waxlab_media::output_with_timeout(
+            waxlab_media::command("tar")
+                .args(["zxf"])
+                .arg(&tgz_path)
+                .arg("-C")
+                .arg(&extract_dir),
+            EXTRACT_TIMEOUT,
+        )
+        .map(|o| o.status)?;
         if !status.success() {
             return Err(anyhow!("Failed to extract update archive"));
         }
@@ -295,7 +304,9 @@ pub fn list_external_storages() -> Vec<ExternalStorage> {
     {
         // Read mount flags (fs type + read-only) once for all /Volumes entries
         let mut mount_info: std::collections::HashMap<String, (String, bool)> = std::collections::HashMap::new();
-        if let Ok(m_out) = waxlab_media::command("mount").output() {
+        if let Ok(m_out) =
+            waxlab_media::output_with_timeout(&mut waxlab_media::command("mount"), waxlab_media::HELPER_TIMEOUT)
+        {
             let text = String::from_utf8_lossy(&m_out.stdout);
             for line in text.lines() {
                 if let Some(on_idx) = line.find(" on ") {
@@ -415,7 +426,10 @@ pub fn list_external_storages() -> Vec<ExternalStorage> {
 
 #[cfg(target_os = "linux")]
 fn linux_df_info(path: &str) -> (String, u64, u64) {
-    if let Ok(out) = waxlab_media::command("df").args(["-kT", path]).output() {
+    if let Ok(out) = waxlab_media::output_with_timeout(
+        waxlab_media::command("df").args(["-kT", path]),
+        waxlab_media::HELPER_TIMEOUT,
+    ) {
         let text = String::from_utf8_lossy(&out.stdout);
         if let Some(line) = text.lines().nth(1) {
             let cols: Vec<&str> = line.split_whitespace().collect();
@@ -432,7 +446,10 @@ fn linux_df_info(path: &str) -> (String, u64, u64) {
 
 #[cfg(target_os = "macos")]
 fn df_space_bytes(path: &str) -> (u64, u64) {
-    if let Ok(out) = waxlab_media::command("df").args(["-k", path]).output() {
+    if let Ok(out) = waxlab_media::output_with_timeout(
+        waxlab_media::command("df").args(["-k", path]),
+        waxlab_media::HELPER_TIMEOUT,
+    ) {
         let text = String::from_utf8_lossy(&out.stdout);
         if let Some(line) = text.lines().nth(1) {
             let cols: Vec<&str> = line.split_whitespace().collect();

@@ -279,7 +279,7 @@ fn download_with_verify(
     if cancel.load(Ordering::SeqCst) {
         return Err(anyhow!("Cancelled"));
     }
-    let client = reqwest::blocking::Client::builder()
+    let client = waxlab_shared::http::blocking()
         .user_agent("WaxLabDJ/0.1")
         .timeout(Duration::from_secs(600))
         .build()?;

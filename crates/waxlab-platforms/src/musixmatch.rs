@@ -1,5 +1,5 @@
 use anyhow::Error;
-use reqwest::blocking::{Client, ClientBuilder};
+use reqwest::blocking::Client;
 use reqwest::header::{HeaderMap, HeaderValue};
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
@@ -25,7 +25,7 @@ impl Musixmatch {
         header_map.insert("authority", HeaderValue::from_static("apic-desktop.musixmatch.com"));
         header_map.insert("cookie", HeaderValue::from_static("AWSELBCORS=0; AWSELB=0"));
         Ok(Musixmatch {
-            client: ClientBuilder::new()
+            client: waxlab_shared::http::blocking()
                 .default_headers(header_map)
                 .user_agent("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/86.0.4240.183 Safari/537.36")
                 .build()?,

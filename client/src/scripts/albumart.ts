@@ -1,5 +1,6 @@
 import { Notify } from 'quasar';
 import { ref } from 'vue';
+import { translateError } from './i18n';
 
 export interface PickedCover {
     /** base64 without the data: prefix */
@@ -62,7 +63,7 @@ export async function pickCoverImage(): Promise<PickedCover | null> {
             dataUrl,
         };
     } catch (e: any) {
-        Notify.create({ message: e?.message ?? String(e), color: 'negative', position: 'top-right', timeout: 4000 });
+        Notify.create({ message: translateError(e?.message ?? e), color: 'negative', position: 'top-right', timeout: 4000 });
         return null;
     }
 }

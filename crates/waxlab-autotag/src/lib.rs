@@ -518,7 +518,7 @@ impl TrackImpl for Track {
 
     // Download album art, None if invalid album art
     fn download_art(&self, url: &str) -> Result<Option<Vec<u8>>, Error> {
-        let response = reqwest::blocking::get(url)?;
+        let response = waxlab_shared::http::blocking().build()?.get(url).send()?;
         if response.status() != StatusCode::OK {
             return Ok(None);
         }

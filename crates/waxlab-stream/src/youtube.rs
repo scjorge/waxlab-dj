@@ -31,7 +31,7 @@ const IOS_UA: &str = "com.google.ios.youtube/20.10.4 (iPhone16,2; U; CPU iOS 18_
 const ANDROID_VR_UA: &str = "com.google.android.apps.youtube.vr.oculus/1.57.29 (Linux; U; Android 12L; eureka-user Build/SQ3A.220605.009.A1) gzip";
 
 fn fetch_visitor_data() -> Option<String> {
-    let client = reqwest::blocking::Client::builder()
+    let client = waxlab_shared::http::blocking()
         .user_agent("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36")
         .timeout(std::time::Duration::from_secs(10))
         .build()
@@ -55,7 +55,7 @@ fn try_player_audio(
     client_version: &str,
     visitor_data: Option<&str>,
 ) -> Result<Option<(String, String, &'static str)>, Error> {
-    let client = reqwest::blocking::Client::builder()
+    let client = waxlab_shared::http::blocking()
         .user_agent(ua)
         .timeout(std::time::Duration::from_secs(20))
         .build()?;
@@ -152,7 +152,7 @@ pub struct YouTube {
 
 /// Check API key with a cheap request (1 quota unit)
 pub fn validate_api_key(key: &str) -> Result<(), Error> {
-    let response = reqwest::blocking::Client::builder()
+    let response = waxlab_shared::http::blocking()
         .timeout(std::time::Duration::from_secs(20))
         .build()?
         .get(format!("{API}/videos"))
@@ -265,7 +265,7 @@ impl YouTube {
     fn web_request(url: &str, mut body: Value) -> Result<Value, Error> {
         // No language / region: YouTube picks them like for the user's browser (by IP)
         body["context"] = json!({ "client": { "clientName": "WEB", "clientVersion": WEB_CLIENT_VERSION } });
-        let response = reqwest::blocking::Client::builder()
+        let response = waxlab_shared::http::blocking()
             .user_agent("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36")
             .timeout(std::time::Duration::from_secs(30))
             .build()?
@@ -608,7 +608,7 @@ mod tests {
     fn live_web_search() {
         let session = Session {
             platform: Platform::Youtube,
-            client: reqwest::blocking::Client::new(),
+            client: waxlab_shared::http::blocking().build().unwrap(),
             api_key: None,
             anonymous: true,
         };

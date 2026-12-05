@@ -202,7 +202,7 @@ impl Session {
         };
         Ok(Session {
             platform,
-            client: reqwest::blocking::Client::builder()
+            client: waxlab_shared::http::blocking()
                 .user_agent("OneTagger/1.7")
                 .timeout(Duration::from_secs(30))
                 .build()?,

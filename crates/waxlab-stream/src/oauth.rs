@@ -173,7 +173,7 @@ struct TokenResponse {
 }
 
 fn token_request(config: &OAuthConfig, form: &[(&str, String)], old_refresh: Option<&str>) -> Result<Token, Error> {
-    let response = reqwest::blocking::Client::builder()
+    let response = waxlab_shared::http::blocking()
         .timeout(Duration::from_secs(30))
         .build()?
         .post(config.token_url)

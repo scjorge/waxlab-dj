@@ -1726,7 +1726,7 @@ async function applyEditStems(clipId: string | undefined, stems: StemFile[]) {
         scheduleAutoSave();
         $q.notify({ message: t('stems.editDone'), color: 'positive', textColor: 'black', position: 'top-right', timeout: 2500 });
     } catch (e: any) {
-        $q.notify({ message: t('stems.loadFailed', { error: e?.message || String(e) }), color: 'negative', position: 'top-right' });
+        $q.notify({ message: t('stems.loadFailed', { error: translateError(e?.message || e) }), color: 'negative', position: 'top-right' });
     } finally {
         decodingCount.value = Math.max(0, decodingCount.value - 1);
     }

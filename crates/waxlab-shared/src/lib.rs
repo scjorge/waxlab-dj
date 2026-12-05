@@ -5,6 +5,8 @@ extern crate log;
 #[macro_use]
 extern crate anyhow;
 
+pub mod http;
+
 use anyhow::Error;
 use backtrace::Backtrace;
 use chrono::{DateTime, Local, NaiveDate};

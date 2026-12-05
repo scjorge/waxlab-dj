@@ -74,7 +74,7 @@ pub fn start_device_auth(auth: &PlatformAuth) -> Result<PendingDeviceAuth, Error
     }
 
     let url = format!("{}/device_authorization", config::TIDAL_AUTH_BASE);
-    let response = reqwest::blocking::Client::builder()
+    let response = waxlab_shared::http::blocking()
         .timeout(Duration::from_secs(30))
         .build()?
         .post(&url)
@@ -131,7 +131,7 @@ pub fn poll_device_token(
     cancel: Arc<AtomicBool>,
 ) -> Result<DeviceAuthResult, Error> {
     let (client_id, client_secret) = effective_credentials(auth);
-    let client = reqwest::blocking::Client::builder()
+    let client = waxlab_shared::http::blocking()
         .timeout(Duration::from_secs(30))
         .build()?;
     let token_url = format!("{}/token", config::TIDAL_AUTH_BASE);
@@ -234,7 +234,7 @@ pub fn refresh(auth: &PlatformAuth, refresh_token: &str) -> Result<Token, Error>
     }
 
     let url = format!("{}/token", config::TIDAL_AUTH_BASE);
-    let response = reqwest::blocking::Client::builder()
+    let response = waxlab_shared::http::blocking()
         .timeout(Duration::from_secs(30))
         .build()?
         .post(&url)

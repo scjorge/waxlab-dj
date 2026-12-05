@@ -20,7 +20,7 @@ impl ITunes {
     /// Create new instance
     pub fn new() -> Result<ITunes, Error> {
         Ok(ITunes {
-            client: Client::builder().user_agent("OneTagger/1.0").build()?,
+            client: waxlab_shared::http::blocking().user_agent("OneTagger/1.0").build()?,
             rate_limit: 20,
             last_request: 0,
         })

@@ -26,7 +26,7 @@ pub struct Discogs {
 impl Discogs {
     // Create new instance
     pub fn new() -> Result<Discogs, Error> {
-        let client = Client::builder().user_agent("OneTagger/1.0").build()?;
+        let client = waxlab_shared::http::blocking().user_agent("OneTagger/1.0").build()?;
         Ok(Discogs {
             client,
             token: None,

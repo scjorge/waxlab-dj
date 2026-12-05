@@ -188,7 +188,7 @@ pub(crate) fn parse_release_page(html: &str, track: &mut Track) -> Result<Option
 
 impl Traxsource {
     pub fn new() -> Result<Traxsource, Error> {
-        let client = Client::builder()
+        let client = waxlab_shared::http::blocking()
             .user_agent("Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:85.0) Gecko/20100101 Firefox/85.0")
             .build()?;
         Ok(Traxsource { client })

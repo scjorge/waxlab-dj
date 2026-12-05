@@ -26,7 +26,7 @@ impl Deezer {
         headers.append("Accept-Language", HeaderValue::from_str(&config.content_language)?);
 
         Ok(Deezer {
-            client: Client::builder().default_headers(headers).build()?,
+            client: waxlab_shared::http::blocking().default_headers(headers).build()?,
             config,
         })
     }

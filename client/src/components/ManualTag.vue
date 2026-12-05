@@ -268,7 +268,7 @@ import { TrackMatch } from '../scripts/manualtag';
 import { get1t } from '../scripts/onetagger';
 import { AutotaggerConfig } from '../scripts/autotagger';
 import { useQuasar } from 'quasar';
-import { useI18n, fieldLabel } from '../scripts/i18n';
+import { useI18n, fieldLabel, translateError } from '../scripts/i18n';
 import AutotaggerPlatforms from './AutotaggerPlatforms.vue';
 import AutotaggerTags from './AutotaggerTags.vue';
 import AutotaggerPlatformSpecific from './AutotaggerPlatformSpecific.vue';
@@ -379,7 +379,7 @@ async function apply() {
         await new Promise((r, _) => {
             $q.dialog({
                 title: t('mt.saveFailed'),
-                message: response.error,
+                message: translateError(response.error),
                 ok: true,
                 cancel: false
             })

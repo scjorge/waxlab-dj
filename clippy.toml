@@ -19,4 +19,15 @@ disallowed-methods = [
     # Phase 2 (task 2.7): child processes start through waxlab_media::command (hidden console on
     # Windows); ffmpeg only through waxlab_media's Transcoder / capture / stream
     { path = "std::process::Command::new", reason = "use waxlab_media::command (ffmpeg: waxlab_media::Transcoder)" },
+    # Phase 5 (task 5.7): nothing waits on a helper or the network without a deadline
+    { path = "std::process::Command::output", reason = "use waxlab_media::output_with_timeout" },
+    { path = "std::process::Command::status", reason = "use waxlab_media::output_with_timeout" },
+    { path = "reqwest::get", reason = "use waxlab_shared::http (connect and total timeouts)" },
+    { path = "reqwest::blocking::get", reason = "use waxlab_shared::http (connect and total timeouts)" },
+    { path = "reqwest::Client::new", reason = "use waxlab_shared::http::client()" },
+    { path = "reqwest::Client::builder", reason = "use waxlab_shared::http::client()" },
+    { path = "reqwest::ClientBuilder::new", reason = "use waxlab_shared::http::client()" },
+    { path = "reqwest::blocking::Client::new", reason = "use waxlab_shared::http::blocking()" },
+    { path = "reqwest::blocking::Client::builder", reason = "use waxlab_shared::http::blocking()" },
+    { path = "reqwest::blocking::ClientBuilder::new", reason = "use waxlab_shared::http::blocking()" },
 ]

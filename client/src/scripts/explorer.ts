@@ -1,6 +1,6 @@
 import { markRaw, ref, watch } from 'vue';
 import { Notify } from 'quasar';
-import { t } from './i18n';
+import { t, translateError } from './i18n';
 import { transferState } from './transfers';
 import type { Send , EventOf } from './protocol';
 
@@ -516,7 +516,7 @@ export function useExplorerActions(send: Send, onSavedPathsSync?: (op: string, p
             tab.loading = false;
             if ('error' in json) {
                 Notify.create({
-                    message: t('notify.explorerError', { error: json.error }),
+                    message: t('notify.explorerError', { error: translateError(json.error) }),
                     color: 'warning',
                     textColor: 'black',
                     position: 'top-right',

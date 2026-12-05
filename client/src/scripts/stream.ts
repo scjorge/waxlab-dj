@@ -1,6 +1,6 @@
 import { ref } from 'vue';
 import { Notify } from 'quasar';
-import { t } from './i18n';
+import { t, translateError } from './i18n';
 import { get1t } from './onetagger';
 import { onStreamPlayerEvent, onStreamTidalEvent, onStreamAudioEvent } from './streamplayer';
 import type { Send, EventsWithPrefix } from './protocol';
@@ -403,7 +403,7 @@ function onStreamEvent(json: EventsWithPrefix<'stream'>) {
         case 'streamError':
             if (json.context == 'download') {
                 if (json.trackId) delete state.value.downloading[`${json.platform}:${json.trackId}`];
-                Notify.create({ message: json.message, color: 'negative', timeout: 5000, position: 'top-right' });
+                Notify.create({ message: translateError(json.message), color: 'negative', timeout: 5000, position: 'top-right' });
                 break;
             }
             if (json.context == 'player') {
@@ -417,7 +417,7 @@ function onStreamEvent(json: EventsWithPrefix<'stream'>) {
                 p!.loginPending = false;
                 p!.saving = false;
             }
-            p!.error = json.message;
+            p!.error = translateError(json.message);
             // Session was removed, refresh status (shows the connect screen with the reason)
             if (json.needsLogin) {
                 p!.retry = undefined;

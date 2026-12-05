@@ -6466,6 +6466,7 @@ dependencies = [
  "lazy_static",
  "log",
  "regex",
+ "reqwest",
  "serde",
  "serde_json",
  "waxlab-fs",

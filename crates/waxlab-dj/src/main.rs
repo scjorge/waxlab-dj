@@ -126,7 +126,11 @@ fn old_macos_warning() -> Result<(), Error> {
     use native_dialog::DialogBuilder;
 
     // Get version
-    let output = waxlab_media::command("sw_vers").arg("-productVersion").output()?.stdout;
+    let output = waxlab_media::output_with_timeout(
+        waxlab_media::command("sw_vers").arg("-productVersion"),
+        waxlab_media::HELPER_TIMEOUT,
+    )?
+    .stdout;
     let version = String::from_utf8(output)?;
     // Show warning
     if version.starts_with("10.") && !version.contains("10.15") {
@@ -137,14 +141,14 @@ fn old_macos_warning() -> Result<(), Error> {
             .show()?;
 
         if server_version {
-            waxlab_media::command("osascript")
-                .arg("-e")
-                .arg(format!(
+            waxlab_media::output_with_timeout(
+                waxlab_media::command("osascript").arg("-e").arg(format!(
                     "tell application \"Terminal\" to do script \"{} --server --browser\"",
                     std::env::args().next().unwrap_or_default()
-                ))
-                .output()
-                .ok();
+                )),
+                waxlab_media::HELPER_TIMEOUT,
+            )
+            .ok();
             std::process::exit(0);
         }
     }

@@ -25,7 +25,7 @@ lazy_static::lazy_static! {
 }
 
 fn client(ua: &str) -> Result<reqwest::blocking::Client, Error> {
-    reqwest::blocking::Client::builder()
+    waxlab_shared::http::blocking()
         .user_agent(ua)
         .timeout(Duration::from_secs(20))
         .build()

@@ -29,7 +29,7 @@ testes e 51 `.lock().unwrap()`.
       evento de erro ao usuário em vez de feature morta em silêncio.
 - [x] **5.6 Logging**: níveis consistentes, contexto (job id, arquivo), sem caminhos completos em
       níveis acima de `debug` quando houver dado pessoal; rotação de log.
-- [ ] **5.7 Timeouts e cancelamento** em toda chamada de rede/processo externo.
+- [x] **5.7 Timeouts e cancelamento** em toda chamada de rede/processo externo.
 
 ## Critérios de pronto
 
@@ -153,3 +153,34 @@ testes e 51 `.lock().unwrap()`.
   - Rotação: já existia (um arquivo por dia, 15 dias de retenção); ganhou um teste.
   - Testes: `waxlab-shared` (`log_tests`: filtro, remoção da pasta pessoal, retenção) e
     `waxlab-app` `tests/jobs.rs` (rótulo).
+- 2026-12-05 — **5.7 concluída.**
+  - Rede: `waxlab_shared::http::{blocking, client}` é o único lugar que cria cliente HTTP.
+    - Prazos: 10s para conectar e 30s por requisição. Downloads grandes sobem só o total
+      (biblioteca de plataforma 5 min, atualização 5 min, stems 10 min).
+    - O clippy bloqueia `reqwest::get`, `reqwest::blocking::get` e
+      `Client::new/builder`/`ClientBuilder::new` (blocking e async) fora dele.
+    - Os ~40 clientes de plataformas e streaming foram trocados por essa função.
+    - O sem prazo de verdade era o `reqwest::get` assíncrono do manifesto de plataformas.
+    - Spotify (ureq, 10s) e SongRec (20–30s) já tinham prazo na biblioteca.
+  - Processos: `waxlab_media::output_with_timeout` roda um auxiliar até o fim e, no prazo,
+    mata a árvore inteira (process group / Job Object, R-026).
+    - Lê stdout/stderr em threads, para um pipe cheio não travar o processo.
+    - O clippy bloqueia `Command::output/status` fora do `waxlab-media`; `spawn()` de fundo
+      (abrir pasta, notificação, inibir suspensão) continua permitido.
+    - Pontos convertidos: `df`/`mount`/`diskutil`/`vol` (travam num disco de rede caído),
+      extração da atualização, `sw_vers`, `yt-dlp --version/-U` e download via yt-dlp (15 min),
+      `ffmpeg -version/-encoders` e o probe do ffmpeg (60s, arquivo inacessível).
+  - Cancelamento: os jobs já param pelo `JobToken` entre arquivos, e o ffmpeg é morto no Stop
+    (Fase 2). Com o prazo por chamada, nenhuma espera dentro de um arquivo é infinita.
+  - Testes:
+    - `waxlab-shared` `http`: servidor que aceita e nunca responde termina em timeout;
+    - `waxlab-media` `process`: saída de um auxiliar que termina; um que trava é morto no prazo
+      (Unix `sleep`, Windows `ping`).
+  - Critério "toda mensagem de erro exibida tem tradução":
+    - os códigos têm tradução em en/pt, com teste que bloqueia;
+    - todo ponto do cliente que mostra um erro passa por `backendError`/`translateError`.
+      Seis lugares mostravam o texto cru (Manual Tag, stream, player de stream, explorer,
+      capa, renamer, stems no editor);
+    - continua no idioma original só o texto livre que um serviço externo devolve (por
+      exemplo, o motivo de recusa de um login de plataforma), dentro da frase traduzida da
+      tela quando ela existe.

@@ -24,7 +24,7 @@ impl BPMSupreme {
         header_map.append("Cookie", HeaderValue::from_str(&format!("bpm_session={token}"))?);
         Ok(BPMSupreme {
             library,
-            client: Client::builder()
+            client: waxlab_shared::http::blocking()
                 .user_agent("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/101.0.4951.67 Safari/537.36.")
                 .default_headers(header_map)
                 .build()?,
@@ -33,7 +33,7 @@ impl BPMSupreme {
 
     /// Login with email and password and get token
     pub fn login(email: &str, password: &str) -> Result<String, Error> {
-        let client = Client::builder()
+        let client = waxlab_shared::http::blocking()
             .user_agent("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/101.0.4951.67 Safari/537.36.")
             .build()?;
         let res: BPMSupremeResponse<BPMSupremeUser> = client

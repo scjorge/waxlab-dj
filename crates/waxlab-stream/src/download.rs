@@ -51,7 +51,7 @@ fn parse_tag_date(raw: &str) -> Option<TagDate> {
 }
 
 fn download_art_bytes(urls: &[&str]) -> Option<(Vec<u8>, &'static str)> {
-    let client = reqwest::blocking::Client::builder()
+    let client = waxlab_shared::http::blocking()
         .timeout(Duration::from_secs(20))
         .build()
         .ok()?;
@@ -274,7 +274,7 @@ fn ext_from_mime_or_url(mime: Option<&str>, url: &str, fallback: &str) -> String
 }
 
 pub(crate) fn download_http_file(url: &str, dest: &Path, user_agent: Option<&str>) -> Result<(), Error> {
-    let mut builder = reqwest::blocking::Client::builder().timeout(Duration::from_secs(120));
+    let mut builder = waxlab_shared::http::blocking().timeout(Duration::from_secs(120));
     if let Some(ua) = user_agent {
         builder = builder.user_agent(ua);
     }
@@ -297,7 +297,7 @@ pub(crate) fn download_http_file(url: &str, dest: &Path, user_agent: Option<&str
 }
 
 pub(crate) fn download_http_segments(urls: &[String], dest: &Path) -> Result<(), Error> {
-    let client = reqwest::blocking::Client::builder()
+    let client = waxlab_shared::http::blocking()
         .timeout(Duration::from_secs(60))
         .build()?;
     waxlab_fs::write_via_temp(waxlab_fs::real(), dest, |tmp| -> Result<(), Error> {
@@ -331,21 +331,26 @@ fn next_unique_stem(dir: &Path, stem: &str) -> String {
     format!("{stem}-{}", crate::now())
 }
 
+/// One track through yt-dlp: a long mix on a slow connection still fits
+const YTDLP_DOWNLOAD_TIMEOUT: Duration = Duration::from_secs(15 * 60);
+
 fn download_with_ytdlp(target: &str, dir: &Path, stem: &str) -> Result<PathBuf, Error> {
     let ytdlp_bin = ytdlp::ensure_ytdlp()?;
     let unique_stem = next_unique_stem(dir, stem);
     let out_tpl = dir.join(format!("{unique_stem}.%(ext)s"));
-    let out = waxlab_media::command(&ytdlp_bin)
-        .args([
-            "--no-playlist",
-            "--no-warnings",
-            "-f",
-            "bestaudio[ext=m4a]/bestaudio",
-            "-o",
-        ])
-        .arg(&out_tpl)
-        .arg(target)
-        .output()?;
+    let out = waxlab_media::output_with_timeout(
+        waxlab_media::command(&ytdlp_bin)
+            .args([
+                "--no-playlist",
+                "--no-warnings",
+                "-f",
+                "bestaudio[ext=m4a]/bestaudio",
+                "-o",
+            ])
+            .arg(&out_tpl)
+            .arg(target),
+        YTDLP_DOWNLOAD_TIMEOUT,
+    )?;
     if !out.status.success() {
         let err = String::from_utf8_lossy(&out.stderr);
         return Err(anyhow!(

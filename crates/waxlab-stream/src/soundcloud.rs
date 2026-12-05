@@ -28,7 +28,7 @@ lazy_static::lazy_static! {
 }
 
 fn http_client() -> Result<reqwest::blocking::Client, Error> {
-    reqwest::blocking::Client::builder()
+    waxlab_shared::http::blocking()
         .user_agent(config::SOUNDCLOUD_USER_AGENT)
         .timeout(Duration::from_secs(20))
         .build()
