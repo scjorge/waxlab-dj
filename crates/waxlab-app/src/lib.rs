@@ -17,6 +17,7 @@ extern crate log;
 extern crate anyhow;
 
 pub mod analyzer;
+pub mod autotag;
 pub mod browser;
 pub mod claims;
 pub mod context;

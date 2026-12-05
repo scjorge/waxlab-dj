@@ -1,14 +1,12 @@
 use anyhow::Error;
 use axum::extract::ws::{Message, WebSocket};
-use std::collections::HashMap;
 
 use dunce::canonicalize;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, Mutex};
-use waxlab_autotag::audiofeatures::{AudioFeatures, AudioFeaturesConfig};
-use waxlab_autotag::{AudioFileInfoImpl, Tagger, TaggerConfigExt, AUTOTAGGER_PLATFORMS};
+use std::sync::Arc;
+use waxlab_autotag::TaggerConfigExt;
 use waxlab_loudness::LoudnessConfig;
 use waxlab_platforms::spotify::Spotify;
 use waxlab_player::{AudioPlayer, AudioSources};
@@ -19,12 +17,12 @@ use waxlab_shared::{Settings, COMMIT};
 use waxlab_stream::spotify::PlayerCommand;
 use waxlab_stream::{CollectionKind, LinkKind, Platform, StreamTrack};
 use waxlab_tag::{Field, Tag, TagChanges, TagSeparators};
-use waxlab_tagger::{AudioFileInfo, TaggerConfig, TrackMatch};
+use waxlab_tagger::{TaggerConfig, TrackMatch};
 
 use crate::StartContext;
+use waxlab_app::autotag::{self, TaggerConfigs};
 use waxlab_app::browser::FolderBrowser;
 use waxlab_app::repair::{self, RepairConfig};
-use waxlab_app::scan::{is_m3u_file, m3u_audio_files as resolve_m3u_audio_files};
 use waxlab_app::{converter, edit, explorer, library, loudness, playlists, renamer, tags, transfer};
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -571,31 +569,6 @@ enum Action {
     },
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase", tag = "type")]
-enum TaggerConfigs {
-    AutoTagger(TaggerConfig),
-    AudioFeatures(AudioFeaturesConfig),
-}
-
-impl TaggerConfigs {
-    // Print to log for later easier debug
-    pub fn debug_print(&self) {
-        match self {
-            TaggerConfigs::AutoTagger(c) => {
-                let mut c = c.clone();
-                // don't leak secrets
-                c.custom = HashMap::new().into();
-                c.spotify = None;
-                info!("AutoTagger config: {:?}", c);
-            }
-            TaggerConfigs::AudioFeatures(c) => {
-                info!("AudioFeatures Config: {:?}", c);
-            }
-        }
-    }
-}
-
 // Shared variables in socket
 struct SocketContext {
     player: AudioPlayer,
@@ -1140,140 +1113,19 @@ async fn handle_message(text: &str, websocket: &mut WebSocket, context: &mut Soc
         }
 
         Action::LoadPlatforms => {
-            let platforms = tokio::task::spawn_blocking(|| {
-                let mut platforms = AUTOTAGGER_PLATFORMS.lock().unwrap();
-                platforms.load_all();
-                platforms.platforms.iter().map(|p| p.info.clone()).collect::<Vec<_>>()
-            })
-            .await?;
-            send_socket(
-                websocket,
-                json!({
-                    "action": "loadPlatforms",
-                    "platforms": platforms
-                }),
-            )
-            .await
-            .ok();
+            let msg = tokio::task::spawn_blocking(autotag::platforms).await?;
+            send_socket(websocket, msg).await.ok();
         }
         Action::ConfigCallback { config, platform, id } => {
-            let platform_clone = platform.clone();
-            let response = tokio::task::spawn_blocking(move || {
-                if let Some(p) = AUTOTAGGER_PLATFORMS.lock().unwrap().get_builder(&platform) {
-                    Some(p.config_callback(&id, config))
-                } else {
-                    None
-                }
-            })
-            .await?;
-            if let Some(r) = response {
-                send_socket(
-                    websocket,
-                    json!({
-                        "action": "configCallback",
-                        "platform": platform_clone,
-                        "response": r
-                    }),
-                )
-                .await
-                .ok();
+            let msg = tokio::task::spawn_blocking(move || autotag::config_callback(&platform, &id, config)).await?;
+            if let Some(msg) = msg {
+                send_socket(websocket, msg).await.ok();
             }
         }
         Action::StartTagging { config, playlist } => {
-            config.debug_print();
-
-            // Load playlist
-            let mut files = if let Some(playlist) = playlist {
-                playlist.get_files()?
-            } else {
-                vec![]
-            };
-            let mut file_count = files.len();
-            let mut folder_path = None;
-            let tagger_finished = Arc::new(Mutex::new(None));
-            // Load taggers
-            let (tagger_type, rx) = match config {
-                TaggerConfigs::AutoTagger(c) => {
-                    // Load file list
-                    if files.is_empty() {
-                        let path = c.path.as_ref().map(|p| p.to_owned()).unwrap_or_default();
-                        files = if is_m3u_file(&path) {
-                            resolve_m3u_audio_files(&path)
-                        } else {
-                            AudioFileInfo::get_file_list(&path, c.include_subfolders)
-                        };
-                        file_count = files.len();
-                        folder_path = Some(path);
-                    }
-                    let rx = Tagger::tag_files(&c, files, tagger_finished.clone());
-                    ("autoTagger", rx)
-                }
-                TaggerConfigs::AudioFeatures(c) => {
-                    if files.is_empty() {
-                        let path = c.path.as_ref().map(|i| i.to_owned()).unwrap_or_default().to_owned();
-                        files = if is_m3u_file(&path) {
-                            resolve_m3u_audio_files(&path)
-                        } else {
-                            AudioFileInfo::get_file_list(&path, c.include_subfolders)
-                        };
-                        folder_path = Some(path);
-                        file_count = files.len();
-                    }
-                    // Authorize spotify
-                    let spotify = context
-                        .spotify
-                        .as_ref()
-                        .ok_or(anyhow!("Spotify unauthorized!"))?
-                        .to_owned()
-                        .to_owned();
-                    let rx = AudioFeatures::start_tagging(c.clone(), spotify, files);
-                    ("audioFeatures", rx)
-                }
-            };
-
-            // Start
-            let start = timestamp!();
-            let tx = context.bg_tx.clone();
-            let _ = tx.send(json!({
-                "action": "startTagging",
-                "files": file_count,
-                "type": tagger_type
-            }));
-            // Tagging in background task so WebSocket stays responsive for `stopTagging`
-            tokio::spawn(async move {
-                let (async_tx, mut async_rx) = tokio::sync::mpsc::unbounded_channel();
-                tokio::task::spawn_blocking(move || {
-                    for status in rx {
-                        // Keep Library/Playlists/QuickTag cache in sync with what AutoTag wrote
-                        if matches!(status.status.status, waxlab_autotag::TaggingState::Ok) {
-                            let p = status.status.path.clone();
-                            let _ = waxlab_app::similarity::db::with_db(|db| {
-                                db.on_track_tags_updated(&p);
-                                Ok(())
-                            });
-                        }
-                        if async_tx.send(status).is_err() {
-                            break;
-                        }
-                    }
-                });
-                while let Some(status) = async_rx.recv().await {
-                    let _ = tx.send(json!({
-                        "action": "taggingProgress",
-                        "status": status
-                    }));
-                }
-                info!("Tagging finished, took: {} seconds.", (timestamp!() - start) / 1000);
-                let _ = tx.send(json!({
-                    "action": "taggingDone",
-                    "path": folder_path,
-                    "data": *tagger_finished.lock().unwrap()
-                }));
-            });
+            autotag::start(&context.app, config, playlist, context.spotify.clone())?;
         }
-        Action::StopTagging => {
-            waxlab_autotag::STOP_TAGGING.stop();
-        }
+        Action::StopTagging => autotag::stop(),
         Action::LoudnessStart { config, files } => {
             info!("Loudness config: {config:?}");
             loudness::start(&context.app, config, files);
@@ -1871,38 +1723,20 @@ async fn handle_message(text: &str, websocket: &mut WebSocket, context: &mut Soc
             client_id,
             client_secret,
         } => {
-            // Authorize cached
-            if let Some(spotify) = Spotify::try_cached_token(&client_id, &client_secret) {
-                context.spotify = Some(spotify);
-            // Authorize new
-            } else {
-                let (auth_url, client) = Spotify::generate_auth_url(&client_id, &client_secret)?;
-                webbrowser::open(&auth_url)?;
-                let spotify = tokio::task::spawn_blocking(move || Spotify::auth_server(client)).await??;
-                context.spotify = Some(spotify);
-            }
-            send_socket(
-                websocket,
-                json!({
-                    "action": "spotifyAuthorized",
-                    "value": true
-                }),
-            )
-            .await
-            .ok();
+            let spotify = tokio::task::spawn_blocking(move || {
+                autotag::spotify_authorize(&client_id, &client_secret, |url| Ok(webbrowser::open(url)?))
+            })
+            .await??;
+            context.spotify = Some(spotify);
+            send_socket(websocket, autotag::spotify_authorized_reply(true))
+                .await
+                .ok();
             debug!("Spotify Authorized!");
         }
-        // Check if authorized
         Action::SpotifyAuthorized => {
-            send_socket(
-                websocket,
-                json!({
-                    "action": "spotifyAuthorized",
-                    "value": context.spotify.is_some()
-                }),
-            )
-            .await
-            .ok();
+            send_socket(websocket, autotag::spotify_authorized_reply(context.spotify.is_some()))
+                .await
+                .ok();
         }
         Action::TagEditorFolder {
             path,
@@ -2217,41 +2051,11 @@ async fn handle_message(text: &str, websocket: &mut WebSocket, context: &mut Soc
         Action::ManualTagApply { matches, path, config } => tags::manual_tag_apply(&context.app, matches, path, config),
 
         Action::RepoManifest => {
-            send_socket(
-                websocket,
-                json!({
-                    "action": "repoManifest",
-                    "manifest": waxlab_autotag::repo::fetch_manifest_async().await?
-                }),
-            )
-            .await
-            .ok();
+            send_socket(websocket, autotag::manifest().await?).await.ok();
         }
         Action::InstallPlatform { id, version, is_native } => {
-            match waxlab_autotag::repo::install_platform(&id, &version, is_native) {
-                Ok(_) => send_socket(
-                    websocket,
-                    json!({
-                        "action": "installPlatform",
-                        "status": "ok"
-                    }),
-                )
-                .await
-                .ok(),
-                Err(e) => {
-                    error!("Failed installing platform {id}@{version}: {e}");
-                    send_socket(
-                        websocket,
-                        json!({
-                            "action": "installPlatform",
-                            "status": "error",
-                            "error": e.to_string()
-                        }),
-                    )
-                    .await
-                    .ok()
-                }
-            };
+            let msg = tokio::task::spawn_blocking(move || autotag::install_platform(&id, &version, is_native)).await?;
+            send_socket(websocket, msg).await.ok();
         }
     }
 

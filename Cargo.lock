@@ -6184,6 +6184,7 @@ version = "0.0.0"
 dependencies = [
  "anyhow",
  "base64 0.22.1",
+ "crossbeam-channel",
  "directories",
  "dunce",
  "hound",
@@ -6206,6 +6207,7 @@ dependencies = [
  "waxlab-fs",
  "waxlab-loudness",
  "waxlab-media",
+ "waxlab-platforms",
  "waxlab-playlist",
  "waxlab-renamer",
  "waxlab-shared",

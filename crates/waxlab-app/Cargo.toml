@@ -34,6 +34,8 @@ waxlab-renamer = { path = "../waxlab-renamer" }
 waxlab-tagger = { path = "../waxlab-tagger" }
 waxlab-autotag = { path = "../waxlab-autotag" }
 waxlab-transfer = { path = "../waxlab-transfer" }
+waxlab-platforms = { path = "../waxlab-platforms" }
+crossbeam-channel = "0.5"
 
 [target.'cfg(windows)'.dependencies]
 ort = { version = "2.0.0-rc.10", features = ["directml"] }

@@ -4,8 +4,6 @@ extern crate log;
 extern crate anyhow;
 #[macro_use]
 extern crate include_dir;
-#[macro_use]
-extern crate waxlab_shared;
 
 use anyhow::Error;
 use axum::body::Body;

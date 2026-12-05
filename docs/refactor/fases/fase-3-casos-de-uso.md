@@ -51,7 +51,7 @@ Ordem sugerida (do mais crítico para arquivos ao menos):
       → `app::library`; `LibraryRepo` sobre o SQLite atual.
 - [x] **3.13 Playlists** — `Playlist*`, `GeneratePlaylist` → `app::playlists`.
 - [x] **3.14 Transfer** — `Transfer*` → fino sobre `waxlab-transfer`.
-- [ ] **3.15 Autotag e plataformas** — `StartTagging/StopTagging`, `LoadPlatforms`,
+- [x] **3.15 Autotag e plataformas** — `StartTagging/StopTagging`, `LoadPlatforms`,
       `InstallPlatform`, `RepoManifest`, `ConfigCallback`, `Spotify*`.
 - [ ] **3.16 Player e stream** — `Player*`, `Waveform`, `Stream*`, `Ytdlp*`.
 - [ ] **3.17 Sistema** — `Init`, `Exit`, `Save/LoadSettings`, `GetLog`, `AppSelfUpdate`,
@@ -370,3 +370,29 @@ Ordem sugerida (do mais crítico para arquivos ao menos):
       real do CI;
     - protocolo: `waxlab-ui/tests/protocol_transfer.rs`, só com ações que não sobem o worker
       destacado (num teste, ele seria o próprio binário de teste).
+- 2026-12-05 — **3.15 concluída.** `waxlab_app::autotag`:
+  - `TaggerConfigs` (Auto Tagger / Audio Features) saiu do socket. O log da configuração continua
+    sem os segredos das plataformas.
+  - Funções:
+    - `start(ctx, config, playlist, spotify)`: monta a lista de arquivos (playlist, M3U ou
+      pasta) e dispara o tagger;
+    - `report(…)`: encaminha os status como `startTagging` / `taggingProgress` /
+      `taggingDone`. Cada arquivo gravado com sucesso vai para `ctx.library.tags_updated`
+      (antes chamava o banco direto no handler);
+    - `stop`, `platforms`, `config_callback`, `install_platform`, `manifest`;
+    - `spotify_authorize(id, secret, open_url)`: o navegador é injetado.
+  - A sessão do Spotify continua sendo estado da conexão (`SocketContext.spotify`), como antes.
+  - O sinal de parada continua sendo `waxlab_autotag::STOP_TAGGING`, que pertence ao crate de
+    domínio (os taggers o iniciam por dentro). Trocá-lo por `JobRunner` muda a API do
+    `waxlab-autotag` e fica para a 3.22.
+  - `install_platform` grava em disco dentro do `waxlab-autotag`, mas a feature
+    `custom-platforms` está desligada em todos os builds; anotado para quando for ligada.
+  - Testes:
+    - `tests/autotag.rs`: eventos e notificação à biblioteca só para status `Ok`; execução real
+      sem plataformas sobre uma pasta temporária (arquivo intacto); Audio Features sem Spotify
+      é erro e não emite nada; lista de plataformas, callback desconhecido, instalação
+      desligada;
+    - protocolo: `waxlab-ui/tests/protocol_autotag.rs`.
+  - `test-all.sh`: `stems_models_cache_and_missing_file` (protocolo, 3.11) entrou na lista de
+    testes pulados sob Wine no arm64. Ele dispara um processo filho, o que derruba o emulador
+    ("invalid gdt selector", visto na execução de bb9959d). Roda no Windows real do CI.
