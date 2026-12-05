@@ -84,7 +84,8 @@ async fn scans_the_folder_and_reports_every_file() {
     );
 }
 
-#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+// One thread: the spawned run cannot start before `stop` (a true "stop before start")
+#[tokio::test(flavor = "current_thread")]
 async fn stop_before_start_analyzes_nothing() {
     let d = TestDir::new("an_stop0");
     let list = files(&d, &["a.mp3"]);

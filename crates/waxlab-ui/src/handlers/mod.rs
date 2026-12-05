@@ -30,6 +30,44 @@ mod system;
 mod tags;
 mod transfer;
 
+/// Run a blocking use case off the async runtime and send its reply
+pub(crate) async fn reply(
+    websocket: &mut WebSocket,
+    use_case: impl FnOnce() -> Value + Send + 'static,
+) -> Result<(), Error> {
+    let msg = tokio::task::spawn_blocking(use_case).await?;
+    crate::socket::send_socket(websocket, msg).await
+}
+
+/// Run a blocking use case off the async runtime and send its replies, in order
+pub(crate) async fn replies(
+    websocket: &mut WebSocket,
+    use_case: impl FnOnce() -> Vec<Value> + Send + 'static,
+) -> Result<(), Error> {
+    let msgs = tokio::task::spawn_blocking(use_case).await?;
+    crate::socket::send_all(websocket, msgs).await
+}
+
+/// `reply` where a reply that can't be sent (the page went away) isn't an error
+pub(crate) async fn reply_lossy(
+    websocket: &mut WebSocket,
+    use_case: impl FnOnce() -> Value + Send + 'static,
+) -> Result<(), Error> {
+    let msg = tokio::task::spawn_blocking(use_case).await?;
+    crate::socket::send_socket(websocket, msg).await.ok();
+    Ok(())
+}
+
+/// `reply_lossy` for a use case that can fail (its error is the connection's error)
+pub(crate) async fn try_reply_lossy(
+    websocket: &mut WebSocket,
+    use_case: impl FnOnce() -> Result<Value, Error> + Send + 'static,
+) -> Result<(), Error> {
+    let msg = tokio::task::spawn_blocking(use_case).await??;
+    crate::socket::send_socket(websocket, msg).await.ok();
+    Ok(())
+}
+
 #[derive(Deserialize)]
 struct Name {
     action: String,

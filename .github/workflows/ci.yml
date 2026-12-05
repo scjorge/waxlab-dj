@@ -99,6 +99,29 @@ jobs:
     - name: Coverage
       run: cargo llvm-cov -p waxlab-fs --summary-only --show-missing-lines --fail-under-lines 90
 
+  # Phase 3 done criterion: the waxlab-app features that touch files (explorer, converter,
+  # renamer, loudness, edit, tags, quick tag, tag editor, playlists, stems, repair, transfer,
+  # system, scan, claims, similarity playlists) stay >= 80% covered. The other modules (network,
+  # playback, context plumbing, ML models) and the other crates are left out of the figure.
+  app-coverage:
+    name: waxlab-app coverage (file features >= 80% lines)
+    runs-on: ubuntu-24.04
+    steps:
+    - uses: actions/checkout@v4
+    - name: Linux dependencies
+      run: |
+        if ! grep -rqs "archive.ubuntu.com" /etc/apt/sources.list /etc/apt/sources.list.d/; then
+          printf 'Types: deb\nURIs: http://archive.ubuntu.com/ubuntu\nSuites: noble noble-updates noble-security\nComponents: main universe\nSigned-By: /usr/share/keyrings/ubuntu-archive-keyring.gpg\n' | sudo tee /etc/apt/sources.list.d/ubuntu-fallback.sources
+        fi
+        sudo apt-get update
+        sudo apt-get install -y libasound2-dev pkg-config libssl-dev ffmpeg
+    - name: Install cargo-llvm-cov
+      uses: taiki-e/install-action@cargo-llvm-cov
+    - name: Coverage
+      run: >
+        cargo llvm-cov -p waxlab-app --summary-only --fail-under-lines 80
+        --ignore-filename-regex '(crates/waxlab-(autotag|dj|dj-cli|fs|loudness|media|platforms|player|playlist|renamer|shared|stream|tag|tagger|test-support|transfer|ui)/|waxlab-app/src/(analyzer|autotag|browser|context|events|jobs|lib|library|power|player|stream|testing)\.rs|waxlab-app/src/similarity/(db|discovery|effnet|embedding|identity|mod|roots|search)\.rs|waxlab-app/tests/)'
+
   client-checks:
     name: Client (typecheck, lint, unit tests)
     runs-on: ubuntu-24.04

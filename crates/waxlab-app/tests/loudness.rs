@@ -51,7 +51,8 @@ async fn dry_run_measures_every_file_and_writes_nothing() {
     assert_eq!(before, after, "dry run never writes");
 }
 
-#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+// One thread: the spawned run cannot start before `stop`
+#[tokio::test(flavor = "current_thread")]
 async fn stop_right_after_start_ends_with_done_only() {
     let d = TestDir::new("app_loud_stop");
     fs::write(d.join("a.wav"), b"not really audio").unwrap();

@@ -108,7 +108,8 @@ run_windows() {
         cargo xwin clippy --workspace --release --target x86_64-pc-windows-msvc --lib --bins -- -A clippy::all -D clippy::disallowed_methods
         cargo xwin test --no-run $WL_PKG_ARGS --release --target x86_64-pc-windows-msvc \
             --message-format=json 2>/dev/null \
-            | grep -o "\"executable\":\"[^\"]*\.exe\"" | cut -d\" -f4 > /tmp/test-exes.txt
+            | grep -o "\"executable\":\"[^\"]*\.exe\"" | cut -d\" -f4 \
+            | grep -E -- "-[0-9a-f]{16}\.exe$" > /tmp/test-exes.txt  # test harnesses only, not the app binaries
         apt-get update -qq && apt-get install -y -qq --no-install-recommends wine64 > /dev/null
         # UTF-8 locale: without it Wine cannot convert non-ASCII file names (e.g. "ç")
         export WINEDEBUG=-all WINEPREFIX=/tmp/wineprefix LANG=C.UTF-8 LC_ALL=C.UTF-8
@@ -123,24 +124,33 @@ run_windows() {
             SKIPS=(--skip test_ipc_worker_end_to_end --skip transfer_copy_through_the_worker_end_to_end --skip renamer_preview_changes_nothing_then_rename_moves_the_files --skip loudness_dry_run_reports_and_writes_nothing)
             echo "NOTE: emulated x86 on arm64: skipping ${SKIPS[*]} (runs on the Windows CI)"
         fi
-        status=0
+        status=0; EMU_SKIPPED=()
         while read -r exe; do
             [ -n "$exe" ] || continue
             echo "--- $(basename "$exe")"
             # Test executables live in subfolders: put the runtime DLLs (DirectML, onnxruntime)
             # next to them, as the app bundle does
             cp -n "$REL"/*.dll "$(dirname "$exe")/" 2> /dev/null || true
-            # On an emulated x86, Rosetta itself sometimes crashes a test process ("rosetta
-            # error: invalid gdt selector"), in a different test each run: that is the
-            # emulator, not a failing test. Such a crash is retried (up to 3 runs); a failing
-            # test still fails.
-            for attempt in 1 2 3; do
+            # On an emulated x86, Rosetta itself crashes some test processes ("rosetta error:
+            # invalid gdt selector"), mostly tests that spawn a child process (ffmpeg): that is
+            # the emulator, not a failing test. A crash is retried; a test that crashes the
+            # emulator twice in a row is skipped (listed at the end) so the rest of the binary
+            # still runs. Those tests run on the real Windows CI runner. A failing test still fails.
+            EXTRA=(); crashed=""
+            for attempt in 1 2 3 4 5 6 7 8 9 10 11 12; do
                 set +e
-                /usr/lib/wine/wine64 "$exe" --test-threads=1 "${SKIPS[@]}" 2>&1 | tee /tmp/wl-test-run.log
+                /usr/lib/wine/wine64 "$exe" --test-threads=1 "${SKIPS[@]}" "${EXTRA[@]}" 2>&1 | tee /tmp/wl-test-run.log
                 rc=${PIPESTATUS[0]}
                 set -e
                 if [ $rc -ne 0 ] && [ "${WL_HOST_ARCH:-}" = "arm64" ] && grep -q "rosetta error" /tmp/wl-test-run.log; then
-                    echo "NOTE: emulator crash (rosetta), retrying $(basename "$exe") (attempt $attempt)"
+                    t=$(grep -o "^test [^ ]* \.\.\. rosetta error" /tmp/wl-test-run.log | head -1 | cut -d" " -f2)
+                    if [ -n "$t" ] && [ "$t" = "$crashed" ]; then
+                        EXTRA+=(--skip "$t"); EMU_SKIPPED+=("$(basename "$exe"): $t"); crashed=""
+                        echo "NOTE: emulator crash (rosetta) twice in $t: skipping it here"
+                    else
+                        crashed="$t"
+                        echo "NOTE: emulator crash (rosetta) in ${t:-?}, retrying $(basename "$exe") (attempt $attempt)"
+                    fi
                     continue
                 fi
                 break
@@ -150,6 +160,10 @@ run_windows() {
             fi
             [ $rc -eq 0 ] || status=1
         done < /tmp/test-exes.txt
+        if [ ${#EMU_SKIPPED[@]} -gt 0 ]; then
+            echo "NOTE: skipped here after crashing the emulator (they run on the Windows CI):"
+            printf "    %s\n" "${EMU_SKIPPED[@]}"
+        fi
         exit $status
     '
 }

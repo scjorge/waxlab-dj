@@ -77,7 +77,8 @@ async fn ok_files_are_counted_with_at_most_100_samples() {
     assert!(app.library.calls().is_empty());
 }
 
-#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+// One thread: the spawned run cannot start before `stop` (a true "stop before start")
+#[tokio::test(flavor = "current_thread")]
 async fn stop_before_start_probes_nothing() {
     let app = TestApp::new();
     let h = repair::start(&app.ctx, config(None, true), Some(vec![PathBuf::from("a.mp3")]));

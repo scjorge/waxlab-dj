@@ -10,7 +10,7 @@ use waxlab_app::edit::{self, ExportRequest, MixdownRequest, Projects};
 use waxlab_app::testing::TestApp;
 use waxlab_fs::RealFs;
 use waxlab_media::FakeTranscoder;
-use waxlab_test_support::{list_names, TestDir};
+use waxlab_test_support::{list_names, Fixture, Format, TestDir};
 
 fn touch(p: &Path, data: &[u8]) -> PathBuf {
     fs::write(p, data).unwrap();
@@ -245,4 +245,93 @@ fn r027_a_project_id_never_reaches_outside_the_projects_folder() {
     assert_eq!(fs::read(&settings).unwrap(), b"{}", "the data folder is intact");
     assert!(root.is_dir());
     assert_eq!(list_names(&d.join("data")), ["edit_projects", "settings.json"]);
+}
+
+#[test]
+fn mixdown_builds_each_clip_effect_into_the_filter_chain() {
+    let d = TestDir::new("edit_mix_fx");
+    let a = touch(&d.join("a.wav"), b"a");
+    let b = touch(&d.join("b.wav"), b"b");
+    let c = touch(&d.join("c.wav"), b"c");
+    let mut fx = clip(&a, 0.0);
+    for (k, v) in [
+        ("pitchSemitones", json!(3)),
+        ("tempoRatio", json!(1.25)),
+        ("hpfHz", json!(120.0)),
+        ("lpfHz", json!(9000.0)),
+        ("eqLowDb", json!(-3.0)),
+        ("eqMidDb", json!(2.0)),
+        ("eqHighDb", json!(1.5)),
+        ("comp", json!(true)),
+        ("delayMix", json!(0.4)),
+        ("reverbMix", json!(0.3)),
+        ("normalize", json!(true)),
+        ("gainDb", json!(-2.0)),
+        ("pan", json!(-0.5)),
+        ("fadeIn", json!(0.5)),
+        ("fadeOut", json!(1.0)),
+    ] {
+        fx[k] = v;
+    }
+    // Tempo without keeping the pitch: a resample; pitch without keeping the tempo: both
+    let mut varispeed = clip(&b, 1.0);
+    varispeed["tempoRatio"] = json!(0.8);
+    varispeed["preservePitch"] = json!(false);
+    let mut pitch_only = clip(&c, 2.0);
+    pitch_only["pitchSemitones"] = json!(-2);
+    pitch_only["preservePitch"] = json!(false);
+    let app = TestApp::new();
+    let r = edit::mixdown(
+        &app.ctx,
+        &mix_req(vec![fx, varispeed, pitch_only], d.path(), "fx", "wav"),
+    );
+    assert_eq!(r["status"], "ok", "{r}");
+    let (args, _) = &app.media.calls()[0];
+    let joined = args.join(" ");
+    for part in [
+        "asetrate=44100*1.189207",
+        "atempo=",
+        "highpass=f=120.0",
+        "lowpass=f=9000.0",
+        "bass=g=-3.00",
+        "equalizer=f=1000",
+        "treble=g=1.50",
+        "acompressor=",
+        "aecho=0.85:0.8:250",
+        "aecho=0.85:0.88:55|115|205",
+        "loudnorm=I=-14.0",
+        "volume=-2.00dB",
+        "pan=stereo|c0=1.500*c0|c1=0.500*c1",
+        "afade=t=in:st=0:d=0.500",
+        "afade=t=out:st=3.000:d=1.000",
+        "asetrate=44100*0.80000",
+        "asetrate=44100*0.890899",
+        "amix=inputs=3",
+    ] {
+        assert!(joined.contains(part), "{part} missing from {joined}");
+    }
+}
+
+#[test]
+fn the_editor_loads_tags_and_analyzes_a_clip_key_without_writing() {
+    let d = TestDir::new("edit_load");
+    let Some(song) = Fixture::new(Format::Flac)
+        .name("song.flac")
+        .seconds(4.0)
+        .tag("title", "Loaded")
+        .write(d.path())
+    else {
+        return; // no ffmpeg on this machine
+    };
+    let before = fs::read(&song).unwrap();
+    let r = edit::load(&song);
+    assert_eq!(r["action"], "editLoaded");
+    assert_eq!(r["meta"]["tags"]["TITLE"][0], "Loaded", "{r}");
+    let k = edit::analyze_key(&song, "clip-1");
+    assert_eq!(k["action"], "editKeyAnalyzed");
+    assert_eq!(k["clipId"], "clip-1");
+    assert!(k["error"].is_null() || k["error"].is_string(), "{k}");
+    assert_eq!(fs::read(&song).unwrap(), before, "a dry run writes nothing");
+    let missing = edit::load(&d.join("gone.flac"));
+    assert!(missing["meta"].is_null());
 }

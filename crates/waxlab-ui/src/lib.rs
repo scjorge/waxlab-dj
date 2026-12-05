@@ -128,24 +128,12 @@ struct GetSpectrogramQuery {
     scale: Option<String>,
 }
 
-/// Serve spectrogram PNG generated via ffmpeg
+/// Serve the spectrogram PNG (`waxlab_app::audioview::spectrogram`)
 async fn get_spectrogram(Query(GetSpectrogramQuery { path, scale }): Query<GetSpectrogramQuery>) -> impl IntoResponse {
-    let scale = match scale.as_deref() {
-        Some("log") => "log",
-        _ => "lin",
-    };
-
-    let result = tokio::task::spawn_blocking(move || -> Result<Vec<u8>, String> {
-        let filter = format!("showspectrumpic=s=1200x560:mode=combined:color=intensity:legend=1:scale={scale}");
-        let job =
-            waxlab_media::FfmpegJob::new()
-                .input(&path)
-                .args(["-lavfi", &filter, "-f", "image2pipe", "-vcodec", "png"]);
-        waxlab_media::capture(&job, &waxlab_media::Control::default())
-            .map_err(|e| format!("Failed generating spectrogram: {e}"))
-    })
-    .await
-    .unwrap_or_else(|e| Err(format!("Task failed: {e}")));
+    let log = scale.as_deref() == Some("log");
+    let result = tokio::task::spawn_blocking(move || waxlab_app::audioview::spectrogram(&path, log))
+        .await
+        .unwrap_or_else(|e| Err(format!("Task failed: {e}")));
 
     match result {
         Ok(png) => (StatusCode::OK, [(CONTENT_TYPE, "image/png".to_string())], png),
@@ -198,27 +186,13 @@ async fn get_audio(Query(GetQueryPath { path }): Query<GetQueryPath>) -> impl In
     (StatusCode::OK, [(CONTENT_TYPE, "audio/wav")], data)
 }
 
+/// The time-stretched / pitched preview (`waxlab_app::audioview::stretched_wav`)
 async fn get_audio_stretch(
     Query(GetAudioStretchQuery { path, ratio, semitones }): Query<GetAudioStretchQuery>,
 ) -> impl IntoResponse {
-    let data = tokio::task::spawn_blocking(move || -> Vec<u8> {
-        let r = ratio.clamp(0.25, 4.0);
-        let st = semitones.clamp(-12, 12);
-        let mut chain = String::new();
-        if st != 0 {
-            let p = 2.0f64.powf(st as f64 / 12.0);
-            chain.push_str(&format!("aresample=44100,asetrate=44100*{p:.6},aresample=44100"));
-            waxlab_app::edit::append_atempo_chain(&mut chain, r / p);
-        } else {
-            waxlab_app::edit::append_atempo_chain(&mut chain, r);
-        }
-
-        let job =
-            waxlab_media::FfmpegJob::new()
-                .input(&path)
-                .args(["-filter:a", &chain, "-f", "wav", "-c:a", "pcm_s16le"]);
-        waxlab_media::capture(&job, &waxlab_media::Control::default()).unwrap_or_else(|e| {
-            warn!("ffmpeg atempo failed: {e}");
+    let data = tokio::task::spawn_blocking(move || {
+        waxlab_app::audioview::stretched_wav(&path, ratio, semitones).unwrap_or_else(|e| {
+            warn!("{e}");
             vec![]
         })
     })

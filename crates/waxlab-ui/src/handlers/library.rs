@@ -1,5 +1,6 @@
 //! Library, similarity and discovery (task 3.12): the websocket actions and their handler.
 
+use super::{reply_lossy, try_reply_lossy};
 use crate::socket::{send_socket, SocketContext};
 use anyhow::Error;
 use axum::extract::ws::WebSocket;
@@ -82,96 +83,55 @@ pub(crate) async fn handle(
     websocket: &mut WebSocket,
     context: &mut SocketContext,
 ) -> Result<(), Error> {
+    let ws = websocket;
     match action {
-        Action::SimilarityFind { query } => {
-            let msg = tokio::task::spawn_blocking(move || library::find_similar(query)).await?;
-            send_socket(websocket, msg).await.ok();
-        }
+        Action::SimilarityFind { query } => reply_lossy(ws, move || library::find_similar(query)).await?,
         Action::SimilarityScoreTracks {
             source_path,
             target_track_ids,
-        } => {
-            let msg = tokio::task::spawn_blocking(move || library::score_tracks(source_path, target_track_ids)).await?;
-            send_socket(websocket, msg).await.ok();
-        }
-        Action::DiscoveryBySeeds { query } => {
-            let msg = tokio::task::spawn_blocking(move || library::discover_by_seeds(query)).await?;
-            send_socket(websocket, msg).await.ok();
-        }
-        Action::DiscoveryJourney { query } => {
-            let msg = tokio::task::spawn_blocking(move || library::discover_journey(query)).await?;
-            send_socket(websocket, msg).await.ok();
-        }
-        Action::DiscoveryGalaxyMap { query } => {
-            let msg = tokio::task::spawn_blocking(move || library::discover_galaxy_map(query)).await?;
-            send_socket(websocket, msg).await.ok();
-        }
+        } => reply_lossy(ws, move || library::score_tracks(source_path, target_track_ids)).await?,
+        Action::DiscoveryBySeeds { query } => reply_lossy(ws, move || library::discover_by_seeds(query)).await?,
+        Action::DiscoveryJourney { query } => reply_lossy(ws, move || library::discover_journey(query)).await?,
+        Action::DiscoveryGalaxyMap { query } => reply_lossy(ws, move || library::discover_galaxy_map(query)).await?,
         Action::DiscoveryJourneyAlternatives { query } => {
-            let msg = tokio::task::spawn_blocking(move || library::discover_journey_alternatives(query)).await?;
-            send_socket(websocket, msg).await.ok();
+            reply_lossy(ws, move || library::discover_journey_alternatives(query)).await?
         }
-        Action::DiscoveryClusters { query } => {
-            let msg = tokio::task::spawn_blocking(move || library::discover_clusters(query)).await?;
-            send_socket(websocket, msg).await.ok();
-        }
+        Action::DiscoveryClusters { query } => reply_lossy(ws, move || library::discover_clusters(query)).await?,
         Action::DiscoveryTrackSearch { query, limit } => {
-            let msg = tokio::task::spawn_blocking(move || library::discovery_track_search(&query, limit)).await?;
-            send_socket(websocket, msg).await.ok();
+            reply_lossy(ws, move || library::discovery_track_search(&query, limit)).await?
         }
         Action::LibrarySyncConfig { roots, excluded } => {
-            send_socket(websocket, library::sync_config(roots, excluded)).await.ok();
+            send_socket(ws, library::sync_config(roots, excluded)).await.ok();
         }
-        Action::LibraryGetAnalyzedPaths => {
-            let msg = tokio::task::spawn_blocking(move || library::analyzed_paths()).await?;
-            send_socket(websocket, msg).await.ok();
-        }
+        Action::LibraryGetAnalyzedPaths => reply_lossy(ws, library::analyzed_paths).await?,
         Action::LibraryGetTracks {
             query,
             only_unanalyzed,
             limit,
         } => {
             let app = context.app.clone();
-            let msg = tokio::task::spawn_blocking(move || {
+            reply_lossy(ws, move || {
                 library::tracks(&app, query.as_deref(), only_unanalyzed.unwrap_or(false), limit)
             })
-            .await?;
-            send_socket(websocket, msg).await.ok();
+            .await?
         }
-        Action::LibraryDashboard => {
-            let msg = tokio::task::spawn_blocking(move || library::dashboard()).await?;
-            send_socket(websocket, msg).await.ok();
-        }
-        Action::LibraryDuplicatePaths => {
-            let msg = tokio::task::spawn_blocking(move || library::duplicate_paths()).await?;
-            send_socket(websocket, msg).await.ok();
-        }
+        Action::LibraryDashboard => reply_lossy(ws, library::dashboard).await?,
+        Action::LibraryDuplicatePaths => reply_lossy(ws, library::duplicate_paths).await?,
         Action::LibraryScanCancel => library::scan_cancel(&context.app),
         Action::LibraryScanRoots { roots, excluded } => {
             library::scan(&context.app, roots, excluded);
         }
-        Action::SimilarityStats => {
-            let msg = tokio::task::spawn_blocking(move || library::stats()).await?;
-            send_socket(websocket, msg).await.ok();
-        }
-        Action::SimilarityRebuildIndex => {
-            let msg = tokio::task::spawn_blocking(move || library::rebuild_index()).await?;
-            send_socket(websocket, msg).await.ok();
-        }
-        Action::SimilarityPurgeMissing => {
-            let msg = tokio::task::spawn_blocking(move || library::purge_missing()).await?;
-            send_socket(websocket, msg).await.ok();
-        }
+        Action::SimilarityStats => reply_lossy(ws, library::stats).await?,
+        Action::SimilarityRebuildIndex => reply_lossy(ws, library::rebuild_index).await?,
+        Action::SimilarityPurgeMissing => reply_lossy(ws, library::purge_missing).await?,
         Action::SimilarityRootsList { stream_download_dir } => {
-            let msg = tokio::task::spawn_blocking(move || library::roots(stream_download_dir.as_deref())).await??;
-            send_socket(websocket, msg).await.ok();
+            try_reply_lossy(ws, move || library::roots(stream_download_dir.as_deref())).await?
         }
         Action::SimilarityRootRelink { root_id, new_path } => {
-            let msg = tokio::task::spawn_blocking(move || library::relink_root(&root_id, &new_path)).await??;
-            send_socket(websocket, msg).await.ok();
+            try_reply_lossy(ws, move || library::relink_root(&root_id, &new_path)).await?
         }
         Action::SimilarityRelocateMissing { old_path, new_path } => {
-            let msg = tokio::task::spawn_blocking(move || library::relocate_missing(&old_path, &new_path)).await??;
-            send_socket(websocket, msg).await.ok();
+            try_reply_lossy(ws, move || library::relocate_missing(&old_path, &new_path)).await?
         }
     }
     Ok(())

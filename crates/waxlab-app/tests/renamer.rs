@@ -105,3 +105,58 @@ fn syntax_help_answers_for_any_template() {
     renamer::highlight("");
     renamer::autocomplete("%%{{");
 }
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn r030_plan_preview_and_rename_follow_an_m3u_playlist_or_a_file_list() {
+    let d = TestDir::new("app_ren_m3u");
+    let Some(a) = tagged(&d, "a.flac", "A", "One") else {
+        return;
+    };
+    let b = tagged(&d, "b.flac", "B", "Two").unwrap();
+    tagged(&d, "c.flac", "C", "Three").unwrap();
+    let list = d.join("set.m3u");
+    fs::write(&list, "#EXTM3U\na.flac\nb.flac\n").unwrap();
+    let before = list_names(d.path());
+
+    // The CLI preview: every file of the folder, or of the playlist, renamed nowhere
+    let folder = renamer::plan(&RenamerConfig::default_with_paths(d.path(), "%artist% - %title%")).unwrap();
+    assert_eq!(folder.len(), 3);
+    let playlist = renamer::plan(&RenamerConfig::default_with_paths(&list, "%artist% - %title%")).unwrap();
+    let mut to: Vec<_> = playlist
+        .iter()
+        .map(|(_, t)| t.file_name().unwrap().to_string_lossy().to_string())
+        .collect();
+    to.sort();
+    assert_eq!(to, ["A - One.flac", "B - Two.flac"]);
+    assert!(
+        playlist.iter().all(|(from, to)| from.parent() == to.parent()),
+        "{playlist:?}"
+    );
+    let picked = renamer::preview(
+        &RenamerConfig::default_with_paths(d.path(), "%title%"),
+        Some(vec![b.clone()]),
+    );
+    assert_eq!(picked.len(), 1);
+    assert_eq!(picked[0].0, b);
+    let from_m3u = renamer::preview(&RenamerConfig::default_with_paths(&list, "%title%"), None);
+    assert_eq!(from_m3u.len(), 2);
+    assert_eq!(list_names(d.path()), before, "plan and preview change nothing");
+
+    // A rename over the playlist renames only its files, each in its own folder (R-030: the
+    // new names were inside the playlist file, "set.m3u/A - One.flac", and nothing was renamed)
+    let app = TestApp::new();
+    renamer::start(
+        &app.ctx,
+        RenamerConfig::default_with_paths(&list, "%artist% - %title%"),
+        None,
+    )
+    .await
+    .unwrap();
+    assert_eq!(
+        list_names(d.path()),
+        ["A - One.flac", "B - Two.flac", "c.flac", "set.m3u"],
+        "{:?}",
+        app.events.events()
+    );
+    assert!(!a.exists());
+}

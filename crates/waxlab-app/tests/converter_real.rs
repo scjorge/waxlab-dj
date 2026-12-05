@@ -188,3 +188,69 @@ fn converts_via_temp_and_replaces_in_place() {
     assert_eq!(hidden(&d), 0);
     let _ = std::fs::remove_dir_all(&d);
 }
+
+#[test]
+fn copy_tags_and_art_carries_numbers_dates_ratings_custom_tags_and_pictures() {
+    use waxlab_tag::{CoverType, Field, Tag, TagDate};
+    use waxlab_test_support::{Fixture, Format, TestDir};
+    let d = TestDir::new("conv_copy_tags");
+    let Some(src) = Fixture::new(Format::Flac)
+        .name("src.flac")
+        .tag("title", "Copied")
+        .write(d.path())
+    else {
+        return; // no ffmpeg on this machine
+    };
+    let dst = Fixture::new(Format::Mp3).name("dst.mp3").write(d.path()).unwrap();
+    {
+        let mut t = Tag::load_file(&src, false).unwrap();
+        let tag = t.tag_mut();
+        tag.set_field(Field::Artist, vec!["A".into(), "B".into()], true);
+        tag.set_field(Field::Genre, vec!["".into()], true);
+        tag.set_track_number("3", Some(12), true);
+        tag.set_date(
+            &TagDate {
+                year: 2021,
+                month: Some(4),
+                day: Some(9),
+            },
+            true,
+        );
+        tag.set_rating(4, true);
+        tag.set_raw("1T_CUSTOM", vec!["kept".into()], true);
+        tag.set_art(CoverType::CoverFront, "image/png", None, vec![1, 2, 3, 4]);
+        tag.set_art(CoverType::CoverBack, "image/png", None, vec![5, 6, 7]);
+        tag.save_file(&src).unwrap();
+    }
+    waxlab_app::converter::copy_tags_and_art(&src, &dst).unwrap();
+    let t = Tag::load_file(&dst, false).unwrap();
+    let tag = t.tag();
+    assert_eq!(tag.get_field(Field::Title).unwrap(), ["Copied"]);
+    assert_eq!(
+        tag.get_field(Field::Artist)
+            .unwrap()
+            .join("|")
+            .replace(';', "|")
+            .replace(", ", "|"),
+        "A|B"
+    );
+    assert_eq!(
+        tag.get_field(Field::TrackNumber).unwrap()[0].split('/').next().unwrap(),
+        "3"
+    );
+    assert_eq!(tag.get_date().unwrap().year, 2021);
+    assert_eq!(tag.get_rating(), Some(4));
+    assert_eq!(tag.get_raw("1T_CUSTOM").unwrap(), ["kept"]);
+    let art = tag.get_art();
+    assert_eq!(art.len(), 2, "both pictures");
+    // (FLAC pictures carry no description: only the kind and the bytes travel)
+    assert!(art
+        .iter()
+        .any(|p| matches!(p.kind, CoverType::CoverFront) && p.data == [1, 2, 3, 4]));
+    assert!(art
+        .iter()
+        .any(|p| matches!(p.kind, CoverType::CoverBack) && p.data == [5, 6, 7]));
+    assert!(tag
+        .get_field(Field::Genre)
+        .is_none_or(|g| g.iter().all(|v| !v.is_empty())));
+}

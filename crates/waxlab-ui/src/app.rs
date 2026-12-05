@@ -15,7 +15,7 @@ impl waxlab_app::EventSink for NoEvents {
 static TRANSFERS: OnceLock<Arc<Transfers>> = OnceLock::new();
 
 /// Ports and jobs shared by every connection of this process
-fn base() -> &'static AppContext {
+pub(crate) fn base() -> &'static AppContext {
     static BASE: OnceLock<AppContext> = OnceLock::new();
     BASE.get_or_init(|| {
         let mut ctx = AppContext::real(Arc::new(SqliteLibrary), Arc::new(NoEvents));

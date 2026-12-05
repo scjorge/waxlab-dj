@@ -72,11 +72,14 @@ impl Renamer {
             return Err(anyhow!("Invalid path!"));
         }
 
-        // Get output path
-        let mut out_dir = config.out_dir.clone().unwrap_or(config.path.to_owned());
-        if out_dir.to_string_lossy().trim().is_empty() {
-            out_dir = config.path.to_owned();
-        }
+        // Get output path. With no output folder the files are renamed where they are: the input
+        // folder, or, when the input is a playlist file, each file's own folder (R-030)
+        let out_dir = config
+            .out_dir
+            .clone()
+            .filter(|d| !d.to_string_lossy().trim().is_empty());
+        let in_place_of_each = out_dir.is_none() && input_path.is_file();
+        let out_dir = out_dir.unwrap_or(config.path.to_owned());
 
         let mut output = vec![];
         for file in files.into_iter() {
@@ -92,7 +95,9 @@ impl Renamer {
 
             // Get output dir
             let mut output_dir = Path::new(&out_dir).to_owned();
-            if config.keep_subfolders {
+            if in_place_of_each {
+                output_dir = file.parent().map(|p| p.to_owned()).unwrap_or(output_dir);
+            } else if config.keep_subfolders {
                 // Try to strip prefix and join with original or else fallback to parent
                 output_dir = dunce::canonicalize(file)
                     .ok()

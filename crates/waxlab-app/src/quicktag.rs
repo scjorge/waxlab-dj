@@ -10,7 +10,7 @@ use std::io::Cursor;
 use std::path::Path;
 use std::path::PathBuf;
 use walkdir::WalkDir;
-use waxlab_playlist::{get_files_from_playlist_file, UIPlaylist};
+use waxlab_playlist::get_files_from_playlist_file;
 use waxlab_tag::{AudioFileFormat, Field, Tag, TagImpl, TagSeparators};
 
 pub struct QuickTag {}
@@ -69,29 +69,6 @@ impl QuickTag {
             files.sort();
         }
         Ok(files)
-    }
-
-    /// Load all files from folder
-    pub fn load_files_path(
-        path: impl AsRef<Path>,
-        recursive: bool,
-        separators: &TagSeparators,
-        skip: usize,
-        limit: usize,
-    ) -> Result<QuickTagData, Error> {
-        let max_files = if skip == 0 && limit < usize::MAX {
-            Some(limit)
-        } else {
-            None
-        };
-        let files = Self::collect_folder_files(path, recursive, max_files)?;
-        let files = files.into_iter().skip(skip).take(limit).collect();
-        QuickTag::load_files(files, separators)
-    }
-
-    /// Load all files from playlist
-    pub fn load_files_playlist(playlist: &UIPlaylist, separators: &TagSeparators) -> Result<QuickTagData, Error> {
-        QuickTag::load_files(playlist.get_files()?, separators)
     }
 
     /// Check extension and load file (batch SQLite qt_cache lookup + bounded parallel tag parsing)

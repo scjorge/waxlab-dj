@@ -143,3 +143,137 @@ fn a_newer_manual_tag_request_supersedes_the_older_one() {
     assert!(!old.is_current(), "results of the older lookup are discarded");
     assert!(new.token().is_current());
 }
+
+fn png() -> Vec<u8> {
+    let img = image::RgbImage::from_pixel(64, 48, image::Rgb([200, 30, 90]));
+    let mut out = vec![];
+    image::DynamicImage::ImageRgb8(img)
+        .write_to(&mut std::io::Cursor::new(&mut out), image::ImageFormat::Png)
+        .unwrap();
+    out
+}
+
+#[test]
+fn tag_editor_and_quick_tag_read_the_pictures_without_writing() {
+    use waxlab_tag::{CoverType, Tag};
+    let d = TestDir::new("tags_art");
+    let Some(f) = Fixture::new(Format::Mp3)
+        .name("art.mp3")
+        .tag("title", "Pic")
+        .write(d.path())
+    else {
+        return;
+    };
+    {
+        let mut t = Tag::load_file(&f, false).unwrap();
+        t.tag_mut()
+            .set_art(CoverType::CoverFront, "image/png", Some("front"), png());
+        t.tag_mut()
+            .set_art(CoverType::CoverBack, "image/png", None, b"not an image".to_vec());
+        t.tag_mut().save_file(&f).unwrap();
+    }
+    let before = std::fs::read(&f).unwrap();
+    let r = tags::tag_editor_load(&f).unwrap();
+    assert_eq!(r["action"], "tagEditorLoad");
+    let images = r["data"]["images"].as_array().unwrap();
+    assert_eq!(images.len(), 1, "the unreadable picture is left out: {images:?}");
+    assert_eq!(images[0]["width"], 64);
+    assert_eq!(images[0]["height"], 48);
+    assert_eq!(images[0]["description"], "front");
+    assert!(images[0]["data"]
+        .as_str()
+        .unwrap()
+        .starts_with("data:image/png;base64,"));
+    assert!(r["data"]["id3"].is_object(), "MP3: the ID3 extras");
+
+    let thumb = waxlab_app::quicktag::QuickTagFile::get_art(&f).unwrap();
+    let img = image::load_from_memory(&thumb).unwrap();
+    assert_eq!((img.width(), img.height()), (50, 50));
+    assert_eq!(std::fs::read(&f).unwrap(), before, "reading writes nothing");
+
+    let plain = flac(&d, "plain.flac").unwrap();
+    assert!(
+        waxlab_app::quicktag::QuickTagFile::get_art(&plain).is_err(),
+        "no picture"
+    );
+    // An MP3 without ID3 opens with empty tags (in memory only: nothing is created)
+    let gone = d.join("gone.mp3");
+    let r = tags::tag_editor_load(&gone).unwrap();
+    assert_eq!(r["data"]["tags"], json!({}));
+    assert!(!gone.exists());
+    assert!(tags::tag_editor_load(&d.join("gone.flac")).is_err());
+}
+
+#[test]
+fn quick_tag_file_lists_follow_playlists_and_stop_at_the_limit() {
+    use waxlab_app::quicktag::QuickTag;
+    let d = TestDir::new("tags_lists");
+    for n in ["a.flac", "b.flac", "c.flac"] {
+        if flac(&d, n).is_none() {
+            return;
+        }
+    }
+    std::fs::write(d.join("notes.txt"), b"x").unwrap();
+    std::fs::create_dir_all(d.join("sub")).unwrap();
+    flac(&d, "sub/d.flac").unwrap();
+    std::fs::write(d.join("set.m3u"), "#EXTM3U\nc.flac\na.flac\nsub/d.flac\n").unwrap();
+
+    let all = QuickTag::collect_folder_files(d.path(), false, None).unwrap();
+    assert_eq!(all, [d.join("a.flac"), d.join("b.flac"), d.join("c.flac")]);
+    assert_eq!(
+        QuickTag::collect_folder_files(d.path(), false, Some(2)).unwrap().len(),
+        2
+    );
+    assert_eq!(
+        QuickTag::collect_folder_files(d.path(), true, Some(4)).unwrap().len(),
+        4
+    );
+    let list = QuickTag::collect_folder_files(d.join("set.m3u"), false, None).unwrap();
+    assert_eq!(list.len(), 3);
+    assert!(list[0].ends_with("c.flac"), "playlist order: {list:?}");
+    assert_eq!(
+        QuickTag::collect_folder_files(d.join("set.m3u"), false, Some(1))
+            .unwrap()
+            .len(),
+        1
+    );
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn manual_tag_without_platforms_reports_the_file_and_finishes() {
+    let d = TestDir::new("tags_manual");
+    let Some(f) = Fixture::new(Format::Flac)
+        .name("m.flac")
+        .tag("artist", "Someone")
+        .tag("title", "Manual")
+        .write(d.path())
+    else {
+        return;
+    };
+    let before = std::fs::read(&f).unwrap();
+    let mut config = waxlab_tagger::TaggerConfig::default();
+    config.platforms = vec!["no-such-platform".into()];
+    config.enable_shazam = false;
+    let app = TestApp::new();
+    tags::manual_tag(&app.ctx, config.clone(), f.clone());
+    wait_for(&app, "manualTagDone").await;
+    let info = &app.events.of("manualTagInfo")[0];
+    assert_eq!(info["title"], "Manual", "{info}");
+    assert_eq!(info["usedShazam"], false);
+
+    // A file that can't be read: an error from the file, then done
+    let app = TestApp::new();
+    tags::manual_tag(&app.ctx, config.clone(), d.join("gone.flac"));
+    wait_for(&app, "manualTagDone").await;
+    let err = &app.events.of("manualTag")[0];
+    assert_eq!(err["status"], "error");
+    assert_eq!(err["platform"], "file");
+
+    // Applying no match writes nothing but still refreshes the library
+    let app = TestApp::new();
+    tags::manual_tag_apply(&app.ctx, vec![], f.clone(), config);
+    let applied = wait_for(&app, "manualTagApplied").await;
+    assert_eq!(applied["status"], "ok");
+    assert_eq!(std::fs::read(&f).unwrap(), before);
+    assert_eq!(app.library.calls().len(), 1);
+}

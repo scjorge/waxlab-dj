@@ -1,6 +1,7 @@
 //! Explorer (task 3.3): the websocket actions and their handler.
 
-use crate::socket::{send_socket, SocketContext};
+use super::reply_lossy;
+use crate::socket::SocketContext;
 use anyhow::Error;
 use axum::extract::ws::WebSocket;
 use serde::{Deserialize, Serialize};
@@ -84,22 +85,7 @@ pub(crate) async fn handle(
             path,
             show_hidden,
             pane_id,
-        } => {
-            // A huge folder or a sleeping external drive can take seconds: list off the socket
-            // loop so the player, other panes and transfers stay responsive
-            let app = context.app.clone();
-            let path = path.map(PathBuf::from);
-            tokio::spawn(async move {
-                let (p, id) = (path.clone(), pane_id.clone());
-                let events = app.events.clone();
-                let msg = tokio::task::spawn_blocking(move || {
-                    explorer::list_reply(&app, p, show_hidden.unwrap_or(false), id)
-                })
-                .await
-                .unwrap_or_else(|e| explorer::list_error_reply(pane_id, path, &e.to_string()));
-                events.emit(msg);
-            });
-        }
+        } => list(context, path.map(PathBuf::from), show_hidden.unwrap_or(false), pane_id),
         Action::ExplorerCopy {
             sources,
             dest_dir,
@@ -140,17 +126,31 @@ pub(crate) async fn handle(
             pane_id,
         } => {
             let app = context.app.clone();
-            let msg =
-                tokio::task::spawn_blocking(move || explorer::rename_reply(&app, &path, &new_name, pane_id)).await?;
-            send_socket(websocket, msg).await.ok();
+            reply_lossy(websocket, move || {
+                explorer::rename_reply(&app, &path, &new_name, pane_id)
+            })
+            .await?
         }
         Action::ExplorerMkdir { parent, name, pane_id } => {
             let app = context.app.clone();
-            let msg = tokio::task::spawn_blocking(move || explorer::mkdir_reply(&app, &parent, &name, pane_id)).await?;
-            send_socket(websocket, msg).await.ok();
+            reply_lossy(websocket, move || explorer::mkdir_reply(&app, &parent, &name, pane_id)).await?
         }
     }
     Ok(())
+}
+
+/// List a folder. A huge folder or a sleeping external drive can take seconds: listed off the
+/// socket loop so the player, other panes and transfers stay responsive
+fn list(context: &SocketContext, path: Option<PathBuf>, show_hidden: bool, pane_id: Option<String>) {
+    let app = context.app.clone();
+    tokio::spawn(async move {
+        let (p, id) = (path.clone(), pane_id.clone());
+        let events = app.events.clone();
+        let msg = tokio::task::spawn_blocking(move || explorer::list_reply(&app, p, show_hidden, id))
+            .await
+            .unwrap_or_else(|e| explorer::list_error_reply(pane_id, path, &e.to_string()));
+        events.emit(msg);
+    });
 }
 
 /// Queue an Explorer operation on the transfer worker

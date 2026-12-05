@@ -70,12 +70,12 @@ Ordem sugerida (do mais crítico para arquivos ao menos):
 
 ## Critérios de pronto
 
-- [ ] `socket.rs` < 800 linhas; `handle_message` só despacha; nenhuma função > ~80 linhas nos handlers.
-- [ ] `waxlab-ui` não contém regra de negócio (só handlers, servidor e streaming HTTP).
-- [ ] Cada caso de uso tem testes com `FaultFs` + `FakeTranscoder` + `EventSink` de teste.
-- [ ] Testes de protocolo (harness da Fase 0) cobrindo ao menos uma ação de cada feature.
-- [ ] CLI e GUI compartilham os casos de uso.
-- [ ] Cobertura de `waxlab-app` (features que mexem em arquivos) ≥ 80%.
+- [x] `socket.rs` < 800 linhas; `handle_message` só despacha; nenhuma função > ~80 linhas nos handlers.
+- [x] `waxlab-ui` não contém regra de negócio (só handlers, servidor e streaming HTTP).
+- [x] Cada caso de uso tem testes com `FaultFs` + `FakeTranscoder` + `EventSink` de teste.
+- [x] Testes de protocolo (harness da Fase 0) cobrindo ao menos uma ação de cada feature.
+- [x] CLI e GUI compartilham os casos de uso.
+- [x] Cobertura de `waxlab-app` (features que mexem em arquivos) ≥ 80%.
 
 ## Riscos e rollback
 
@@ -511,8 +511,8 @@ Ordem sugerida (do mais crítico para arquivos ao menos):
       execução.
   - Ficam, de propósito:
     - o contexto base do processo (`app.rs`: `BASE` e a troca de transferências dos testes);
-    - na interface, `PICKING_FILE` (um diálogo nativo por vez) e `WAVE_GENERATION` (o pedido
-      de waveform mais recente vence, no endpoint HTTP);
+    - na interface, `PICKING_FILE` (um diálogo nativo por vez). O `WAVE_GENERATION` saiu depois,
+      no fechamento da fase (ver abaixo);
     - caches e sessões de modelos (ONNX, mel bank, vetores), o banco da biblioteca e o escopo
       da biblioteca, que são recursos do processo e não controle de job.
   - Testes: `tests/states.rs` (compartilhado entre conexões, separado entre apps; parar sem
@@ -520,3 +520,53 @@ Ordem sugerida (do mais crítico para arquivos ao menos):
   - `test-all.sh`: no Windows emulado (arm64), um executável de teste derrubado pelo próprio
     Rosetta ("rosetta error: invalid gdt selector", um teste diferente a cada execução,
     inclusive depois do R-029) é repetido até 3 vezes. Falha de teste continua reprovando.
+- 2026-12-05 — **Fechamento da fase (critérios de pronto).**
+  - **Lógica que restava no `waxlab-ui` → `waxlab-app::audioview`.** Ao conferir o critério
+    "waxlab-ui sem regra de negócio", ainda estavam no `waxlab-ui`:
+    - a waveform RGB e os picos (decodificação com memória constante) com seus caches e a
+      geração (`WAVE_GENERATION`, `WAVE_CACHE`, `PEAK_CACHE`);
+    - o filtro do espectrograma;
+    - a cadeia de tempo/pitch do preview esticado.
+
+    Tudo isso foi para `audioview` (caches e geração no estado do contexto). As rotas HTTP
+    (`/waveform`, `/peaks`, `/spectrogram`, `/audio_stretch`) só servem os bytes. Testes:
+    `tests/audioview.rs` (layout, cache, cancelamento por pedido mais novo, PNG, WAV, filtro).
+  - **Handlers sem funções longas.** `handlers::{reply, replies, reply_lossy, try_reply_lossy}`
+    juntam "rodar o caso de uso fora do runtime e enviar a resposta" (cada braço vira uma linha).
+    `init` e `self_update` (system) e `list` (explorer) viraram funções. Maior função de handler:
+    79 linhas.
+  - **Cobertura de `waxlab-app` (features que mexem em arquivos): 82,6%** (era 75,6%), medida com
+    `-C instrument-coverage` no macOS. Fica na CI como o job `app-coverage`: `cargo llvm-cov` no
+    Linux, `--fail-under-lines 80`; os módulos que não mexem em arquivos e os outros crates
+    ficam fora da conta. Testes novos:
+    - `stems_models.rs`: download do modelo de um servidor HTTP local (verificação SHA-256 antes
+      de trocar, fallback de URL, cancelamento, modelo em cache reaproveitado ou baixado de novo
+      se corrompido) e o cache de stems (só responde com todos os stems completos);
+    - `edit.rs`: cada efeito do clipe na cadeia do mixdown (pitch, tempo com e sem preservar o
+      tom, filtros, EQ, compressor, delay, reverb, loudnorm, pan, fades); `load` e
+      `analyze_key` sem gravar;
+    - `converter_real.rs`: `copy_tags_and_art` leva números de faixa, data, rating, tags
+      customizadas e as imagens;
+    - `tags.rs`: Tag Editor e miniatura do Quick Tag com uma PNG gerada; listas de arquivos
+      (playlist, limite, recursivo); tagger manual sem plataformas e com arquivo ilegível;
+    - `renamer.rs`: plan / preview / renomear sobre playlist M3U e lista de arquivos, o que
+      revelou o **R-030** (renomear a partir de uma playlist calculava o destino dentro do
+      `.m3u`; nada se perdia, mas nada era renomeado). Correção no `waxlab-renamer`: sem pasta
+      de saída, um arquivo de playlist renomeia cada faixa na própria pasta;
+    - `quicktag_load.rs`: carga do Quick Tag (pasta pequena e grande em blocos, cache, carga
+      limitada com arquivo desatualizado, carga nova cancela a antiga, pasta coberta por carga
+      do pai, listas explícitas).
+  - Removido código morto do Quick Tag (`load_files_path`, `load_files_playlist`).
+  - Testes "parar antes de começar" (analyzer, repair, loudness) passaram a usar o runtime de
+    uma thread: no multi-thread a tarefa podia emitir o início antes do `stop()` (2 falhas em
+    300 execuções; 0 em 200 depois).
+  - `test-all.sh` (Windows emulado no arm64): um teste que derruba o Rosetta duas vezes seguidas é
+    pulado ali (listado no fim) e o resto do executável continua; esses testes rodam no Windows
+    real da CI. A lista de executáveis passou a ter só os de teste (o binário da CLI entrava e
+    falhava com `--test-threads`).
+  - Critério "cada caso de uso com FaultFs + FakeTranscoder + EventSink de teste": todo teste de
+    caso de uso usa o `TestApp` (`RecordingSink`, `FakeTranscoder`, `RecordingLibrary`). O
+    `FaultFs` entra onde o caso de uso passa pela porta `ctx.fs` (explorer, converter,
+    playlists, system). As gravações do renamer e das tags usam as primitivas do `waxlab-fs` /
+    `waxlab-tag`, que têm os próprios testes de falha nesses crates.
+
