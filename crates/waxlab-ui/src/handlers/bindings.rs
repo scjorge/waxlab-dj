@@ -66,6 +66,13 @@ pub(crate) fn generate() -> String {
         events,
         waxlab_app::events::CommonEvent,
         waxlab_app::explorer::ExplorerEvent,
+        waxlab_app::transfer::TransferEvent,
+        waxlab_app::converter::ConverterEvent,
+        waxlab_app::renamer::RenamerEvent,
+        waxlab_app::loudness::LoudnessEvent,
+        waxlab_app::repair::RepairEvent,
+        waxlab_app::analyzer::AnalyzerEvent,
+        waxlab_app::scan::ScanEvent,
     );
 
     let mut out = String::from(

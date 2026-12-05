@@ -4,10 +4,31 @@
 //! `transferBatchSynced`, `transferJobRemoved`. A command the worker refuses answers `error`.
 
 use crate::context::AppContext;
+use crate::events::CommonEvent;
 use anyhow::Error;
-use serde_json::{json, Value};
+use serde::Serialize;
+use serde_json::Value;
 use std::sync::{Arc, OnceLock};
-use waxlab_transfer::{CreateJobRequest, TransferBridge, WorkerEvent};
+use ts_rs::TS;
+use waxlab_transfer::{CreateJobRequest, SyncBatch, TransferBridge, TransferJobSummary, WorkerEvent};
+
+/// Transfer events (every connection gets them)
+#[derive(Debug, Clone, Serialize, TS)]
+#[serde(tag = "action", rename_all = "camelCase")]
+pub enum TransferEvent {
+    /// Every job
+    #[serde(rename = "transferSnapshot")]
+    Snapshot { jobs: Vec<TransferJobSummary> },
+    #[serde(rename = "transferJobUpdated")]
+    JobUpdated { job: TransferJobSummary },
+    /// A finished batch of moves / deletes, for the UI to apply
+    #[serde(rename = "transferBatchSynced")]
+    BatchSynced { batch: SyncBatch },
+    #[serde(rename = "transferJobRemoved", rename_all = "camelCase")]
+    JobRemoved { job_id: String },
+}
+
+crate::event_value!(TransferEvent);
 
 /// The connection to the transfer worker, made on first use
 #[derive(Default)]
@@ -61,7 +82,7 @@ pub enum Command {
 
 fn report(ctx: &AppContext, r: Result<(), Error>) {
     if let Err(e) = r {
-        ctx.events.emit(json!({ "action": "error", "message": e.to_string() }));
+        ctx.events.emit(CommonEvent::error(e));
     }
 }
 
@@ -106,21 +127,24 @@ pub fn command(ctx: &AppContext, cmd: Command) -> tokio::task::JoinHandle<()> {
 
 /// Every job: `transferSnapshot {jobs}`
 pub fn snapshot(ctx: &AppContext) -> Result<Value, Error> {
-    Ok(json!({ "action": "transferSnapshot", "jobs": ctx.transfers.bridge()?.list_jobs()? }))
+    Ok(TransferEvent::Snapshot {
+        jobs: ctx.transfers.bridge()?.list_jobs()?,
+    }
+    .into())
 }
 
 /// A worker event as the message for the UI (None: nothing to show). A synced batch moved or
 /// deleted library files: the similarity cache is dropped.
 pub fn event_message(ev: WorkerEvent) -> Option<Value> {
     match ev {
-        WorkerEvent::Snapshot { jobs } => Some(json!({ "action": "transferSnapshot", "jobs": jobs })),
-        WorkerEvent::JobUpdated { job } => Some(json!({ "action": "transferJobUpdated", "job": job })),
+        WorkerEvent::Snapshot { jobs } => Some(TransferEvent::Snapshot { jobs }.into()),
+        WorkerEvent::JobUpdated { job } => Some(TransferEvent::JobUpdated { job }.into()),
         WorkerEvent::BatchSynced { batch } => {
             crate::similarity::search::invalidate_vector_cache();
-            Some(json!({ "action": "transferBatchSynced", "batch": batch }))
+            Some(TransferEvent::BatchSynced { batch }.into())
         }
-        WorkerEvent::JobRemoved { job_id } => Some(json!({ "action": "transferJobRemoved", "jobId": job_id })),
-        WorkerEvent::Error { message } => Some(json!({ "action": "error", "message": message })),
+        WorkerEvent::JobRemoved { job_id } => Some(TransferEvent::JobRemoved { job_id }.into()),
+        WorkerEvent::Error { message } => Some(CommonEvent::Error { message }.into()),
         WorkerEvent::Ack { .. } => None,
     }
 }

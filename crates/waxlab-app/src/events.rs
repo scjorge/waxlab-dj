@@ -33,6 +33,14 @@ macro_rules! event_value {
     };
 }
 
+/// Outcome of a one-off operation (`status: "ok" | "error"`)
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+pub enum Status {
+    Ok,
+    Error,
+}
+
 /// Events any feature can answer
 #[derive(Debug, Clone, Serialize, TS)]
 #[serde(tag = "action", rename_all = "camelCase")]

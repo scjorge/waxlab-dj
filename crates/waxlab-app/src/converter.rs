@@ -6,12 +6,62 @@
 //! output is complete and is not the original itself (R-003).
 
 use crate::context::AppContext;
+use crate::events::Status;
 use crate::jobs::{run_pool, JobKind, Policy, Ticket};
 use anyhow::{anyhow, Error};
 use serde::{Deserialize, Serialize};
-use serde_json::json;
 use std::path::{Path, PathBuf};
 use waxlab_tag::StopToken;
+
+/// Converter events
+#[derive(Debug, Clone, Serialize, ts_rs::TS)]
+#[serde(tag = "action", rename_all = "camelCase")]
+pub enum ConverterEvent {
+    /// One file converted from another feature (Explorer, downloads)
+    #[serde(rename_all = "camelCase")]
+    ConvertAudioDone {
+        status: Status,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        #[ts(optional)]
+        output_path: Option<PathBuf>,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        #[ts(optional)]
+        error: Option<String>,
+    },
+    ConverterStart {
+        files: usize,
+    },
+    ConverterProgress {
+        status: ConvertStatus,
+    },
+    ConverterDone {
+        stopped: bool,
+    },
+}
+
+/// One file of a converter run
+#[derive(Debug, Clone, Serialize, ts_rs::TS)]
+#[serde(rename_all = "camelCase")]
+pub struct ConvertStatus {
+    pub path: PathBuf,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub output_path: Option<PathBuf>,
+    pub state: ConvertState,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub error: Option<String>,
+}
+
+#[derive(Debug, Clone, Copy, Serialize, ts_rs::TS)]
+#[serde(rename_all = "camelCase")]
+pub enum ConvertState {
+    Done,
+    Skipped,
+    Failed,
+}
+
+crate::event_value!(ConverterEvent);
 
 fn default_true() -> bool {
     true
@@ -188,10 +238,18 @@ pub fn convert_one(
     let ctx = ctx.clone();
     tokio::task::spawn_blocking(move || {
         let msg = match convert_audio(&ctx, &path, &format, delete_original.then_some(true)) {
-            Ok(output) => serde_json::json!({ "action": "convertAudioDone", "status": "ok", "outputPath": output }),
-            Err(e) => serde_json::json!({ "action": "convertAudioDone", "status": "error", "error": e.to_string() }),
+            Ok(output) => ConverterEvent::ConvertAudioDone {
+                status: Status::Ok,
+                output_path: Some(output),
+                error: None,
+            },
+            Err(e) => ConverterEvent::ConvertAudioDone {
+                status: Status::Error,
+                output_path: None,
+                error: Some(e.to_string()),
+            },
         };
-        ctx.events.emit(msg);
+        ctx.events.emit(msg.into());
     })
 }
 
@@ -230,7 +288,7 @@ pub async fn run(ctx: AppContext, ticket: Ticket, config: ConverterConfig, files
     .await
     .unwrap_or_default();
     ctx.events
-        .emit(json!({ "action": "converterStart", "files": list.len() }));
+        .emit(ConverterEvent::ConverterStart { files: list.len() }.into());
 
     // A few files at a time: ffmpeg encoders are mostly single threaded
     let workers = std::thread::available_parallelism()
@@ -253,17 +311,29 @@ pub async fn run(ctx: AppContext, ticket: Ticket, config: ConverterConfig, files
                 return;
             }
             let status = match res {
-                Ok((out, true)) => json!({ "path": file, "outputPath": out, "state": "skipped" }),
-                Ok((out, false)) => json!({ "path": file, "outputPath": out, "state": "done" }),
-                Err(e) => json!({ "path": file, "state": "failed", "error": e.to_string() }),
+                Ok((out, skipped)) => ConvertStatus {
+                    path: file,
+                    output_path: Some(out),
+                    state: if skipped {
+                        ConvertState::Skipped
+                    } else {
+                        ConvertState::Done
+                    },
+                    error: None,
+                },
+                Err(e) => ConvertStatus {
+                    path: file,
+                    output_path: None,
+                    state: ConvertState::Failed,
+                    error: Some(e.to_string()),
+                },
             };
-            ctx.events
-                .emit(json!({ "action": "converterProgress", "status": status }));
+            ctx.events.emit(ConverterEvent::ConverterProgress { status }.into());
         },
     )
     .await;
     ctx.events
-        .emit(json!({ "action": "converterDone", "stopped": out.stopped }));
+        .emit(ConverterEvent::ConverterDone { stopped: out.stopped }.into());
 }
 
 /// Copy every tag and picture of `src` into `dst` (a freshly converted file)

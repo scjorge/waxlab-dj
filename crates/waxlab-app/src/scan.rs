@@ -1,6 +1,7 @@
 //! Finding the audio files a batch job works on (Converter, Analyzer, Repair, Loudness, Quick Tag):
 //! a folder (optionally with subfolders) or an M3U playlist. Read-only.
 
+use serde::Serialize;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
@@ -73,12 +74,47 @@ where
     files
 }
 
+/// Which job a folder scan is for (its progress event)
+#[derive(Debug, Clone, Copy)]
+pub enum ScanJob {
+    Analyzer,
+    Repair,
+}
+
+/// Files found so far while scanning a job's folder
+#[derive(Debug, Clone, Serialize, ts_rs::TS)]
+#[serde(tag = "action", rename_all = "camelCase")]
+pub enum ScanEvent {
+    #[serde(rename_all = "camelCase")]
+    AnalyzerScanning { files_found: usize, current_dir: String },
+    #[serde(rename_all = "camelCase")]
+    RepairScanning { files_found: usize, current_dir: String },
+}
+
+crate::event_value!(ScanEvent);
+
+impl ScanJob {
+    fn event(self, files_found: usize, current_dir: String) -> serde_json::Value {
+        match self {
+            ScanJob::Analyzer => ScanEvent::AnalyzerScanning {
+                files_found,
+                current_dir,
+            },
+            ScanJob::Repair => ScanEvent::RepairScanning {
+                files_found,
+                current_dir,
+            },
+        }
+        .into()
+    }
+}
+
 /// The files of a batch job when the UI didn't send a list: the playlist or folder in the config,
 /// reporting `{action, filesFound, currentDir}` while scanning (Analyzer, Repair). Stops early with
 /// `stop`.
 pub async fn scan_reporting(
     events: &crate::Events,
-    action: &'static str,
+    job: ScanJob,
     path: Option<PathBuf>,
     subfolders: bool,
     stop: waxlab_tag::StopToken,
@@ -87,14 +123,14 @@ pub async fn scan_reporting(
         return Vec::new();
     };
     let dir_name = |p: &Path| p.file_name().and_then(|s| s.to_str()).unwrap_or("").to_string();
-    events.emit(serde_json::json!({ "action": action, "filesFound": 0, "currentDir": dir_name(&path) }));
+    events.emit(job.event(0, dir_name(&path)));
     let events = events.clone();
     tokio::task::spawn_blocking(move || {
         if is_m3u_file(&path) {
             return m3u_audio_files(&path);
         }
         audio_files_with_progress(&path, subfolders, stop.flag(), |count, dir| {
-            events.emit(serde_json::json!({ "action": action, "filesFound": count, "currentDir": dir_name(dir) }));
+            events.emit(job.event(count, dir_name(dir)));
         })
     })
     .await

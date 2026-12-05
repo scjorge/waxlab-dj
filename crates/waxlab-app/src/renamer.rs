@@ -8,23 +8,85 @@
 use crate::context::AppContext;
 use crate::jobs::{JobKind, Policy, Ticket};
 use anyhow::Error;
-use serde_json::{json, Value};
+use serde::Serialize;
+use serde_json::Value;
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
 use waxlab_autotag::AudioFileInfoImpl;
-use waxlab_renamer::ac::Autocomplete;
-use waxlab_renamer::{RenameState, Renamer, RenamerConfig, TemplateParser};
+use waxlab_renamer::ac::{Autocomplete, SymbolDoc};
+use waxlab_renamer::{RenameOutcome, RenameState, Renamer, RenamerConfig, TemplateParser};
 use waxlab_tagger::AudioFileInfo;
+
+/// Renamer events
+#[derive(Debug, Clone, Serialize, ts_rs::TS)]
+#[serde(tag = "action", rename_all = "camelCase")]
+pub enum RenamerEvent {
+    RenamerSyntaxHighlight {
+        html: String,
+    },
+    RenamerAutocomplete {
+        suggestions: Vec<SymbolDoc>,
+        offset: usize,
+    },
+    /// The new names of the first files, `[from, to]`
+    RenamerPreview {
+        files: Vec<(PathBuf, PathBuf)>,
+    },
+    /// Tags read so far (before the renaming starts)
+    RenamerLoading {
+        loaded: usize,
+    },
+    RenamerStart {
+        files: usize,
+    },
+    RenamerProgress {
+        done: usize,
+        total: usize,
+        outcome: RenameOutcome,
+    },
+    /// The end: `error` when the names couldn't be generated
+    RenamerDone {
+        #[serde(skip_serializing_if = "Option::is_none")]
+        #[ts(optional)]
+        stopped: Option<bool>,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        #[ts(optional)]
+        error: Option<String>,
+        results: Vec<RenameOutcome>,
+    },
+}
+
+crate::event_value!(RenamerEvent);
+
+/// `renamerSyntaxHighlight {html}`
+pub fn highlight_reply(template: &str) -> Value {
+    RenamerEvent::RenamerSyntaxHighlight {
+        html: highlight(template),
+    }
+    .into()
+}
+
+/// `renamerPreview {files}`
+pub fn preview_reply(config: &RenamerConfig, files: Option<Vec<PathBuf>>) -> Value {
+    RenamerEvent::RenamerPreview {
+        files: preview(config, files),
+    }
+    .into()
+}
 
 /// The template with syntax highlighting, as HTML
 pub fn highlight(template: &str) -> String {
     Renamer::new(TemplateParser::parse(template)).generate_html(template)
 }
 
-/// `{suggestions, offset}` for the cursor at the end of `template`
+/// `renamerAutocomplete {suggestions, offset}` for the cursor at the end of `template`
 pub fn autocomplete(template: &str) -> Value {
     let ac = Autocomplete::parse(template);
-    json!({ "suggestions": ac.suggest_html(), "offset": ac.suggestion_offset() })
+    RenamerEvent::RenamerAutocomplete {
+        suggestions: ac.suggest_html(),
+        offset: ac.suggestion_offset(),
+    }
+    .into()
 }
 
 fn playlist_files(config: &RenamerConfig, files: Option<Vec<PathBuf>>) -> Option<Vec<PathBuf>> {
@@ -93,7 +155,7 @@ fn rename_all(ctx: &AppContext, stop: &crate::jobs::JobToken, config: &RenamerCo
         loaded += 1;
         if last_emit.elapsed() >= Duration::from_millis(200) {
             last_emit = Instant::now();
-            events.emit(json!({ "action": "renamerLoading", "loaded": loaded }));
+            events.emit(RenamerEvent::RenamerLoading { loaded }.into());
         }
         r
     };
@@ -115,16 +177,30 @@ fn rename_all(ctx: &AppContext, stop: &crate::jobs::JobToken, config: &RenamerCo
     let pairs = match generated {
         Ok(p) => p,
         Err(e) => {
-            events.emit(json!({ "action": "renamerDone", "error": e.to_string(), "results": [] }));
+            events.emit(
+                RenamerEvent::RenamerDone {
+                    stopped: None,
+                    error: Some(e.to_string()),
+                    results: vec![],
+                }
+                .into(),
+            );
             return;
         }
     };
     if stop.is_stopped() {
-        events.emit(json!({ "action": "renamerDone", "stopped": true, "results": [] }));
+        events.emit(
+            RenamerEvent::RenamerDone {
+                stopped: Some(true),
+                error: None,
+                results: vec![],
+            }
+            .into(),
+        );
         return;
     }
     let total = pairs.len();
-    events.emit(json!({ "action": "renamerStart", "files": total }));
+    events.emit(RenamerEvent::RenamerStart { files: total }.into());
 
     let mut processed = 0usize;
     let mut last_emit = Instant::now();
@@ -136,7 +212,14 @@ fn rename_all(ctx: &AppContext, stop: &crate::jobs::JobToken, config: &RenamerCo
             processed += 1;
             if o.state == RenameState::Failed || last_emit.elapsed() >= Duration::from_millis(150) {
                 last_emit = Instant::now();
-                events.emit(json!({ "action": "renamerProgress", "done": processed, "total": total, "outcome": o }));
+                events.emit(
+                    RenamerEvent::RenamerProgress {
+                        done: processed,
+                        total,
+                        outcome: o.clone(),
+                    }
+                    .into(),
+                );
             }
         },
     );
@@ -144,5 +227,12 @@ fn rename_all(ctx: &AppContext, stop: &crate::jobs::JobToken, config: &RenamerCo
     for o in results.iter().filter(|o| o.state == RenameState::Done) {
         ctx.library.file_moved(&o.from, &o.to, config.copy);
     }
-    events.emit(json!({ "action": "renamerDone", "stopped": stop.is_stopped(), "results": results }));
+    events.emit(
+        RenamerEvent::RenamerDone {
+            stopped: Some(stop.is_stopped()),
+            error: None,
+            results,
+        }
+        .into(),
+    );
 }

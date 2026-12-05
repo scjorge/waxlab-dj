@@ -8,11 +8,30 @@
 
 use crate::context::AppContext;
 use crate::jobs::{JobKind, Policy, Ticket};
+use crate::scan::ScanJob;
 use serde::{Deserialize, Serialize};
-use serde_json::json;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 use waxlab_tag::repair::RepairFileResult;
+
+/// Repair events (`repairScanning` comes from `scan`)
+#[derive(Debug, Clone, Serialize, ts_rs::TS)]
+#[serde(tag = "action", rename_all = "camelCase")]
+pub enum RepairEvent {
+    #[serde(rename_all = "camelCase")]
+    RepairStart { files: usize, dry_run: bool },
+    /// Files checked since the last batch: the ok ones only counted (a sample listed), the others
+    /// all listed
+    #[serde(rename_all = "camelCase")]
+    RepairProgressBatch {
+        ok_delta: usize,
+        items: Vec<RepairFileResult>,
+    },
+    #[serde(rename_all = "camelCase")]
+    RepairDone { stopped: bool, fixed_count: usize },
+}
+
+crate::event_value!(RepairEvent);
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -63,7 +82,7 @@ where
         None => {
             crate::scan::scan_reporting(
                 &events,
-                "repairScanning",
+                ScanJob::Repair,
                 config.path.clone(),
                 config.subfolders,
                 token.stop_token().clone(),
@@ -72,10 +91,22 @@ where
         }
     };
     if token.is_stopped() {
-        events.emit(json!({ "action": "repairDone", "stopped": true, "fixedCount": 0 }));
+        events.emit(
+            RepairEvent::RepairDone {
+                stopped: true,
+                fixed_count: 0,
+            }
+            .into(),
+        );
         return;
     }
-    events.emit(json!({ "action": "repairStart", "files": list.len(), "dryRun": config.dry_run }));
+    events.emit(
+        RepairEvent::RepairStart {
+            files: list.len(),
+            dry_run: config.dry_run,
+        }
+        .into(),
+    );
 
     let mut fixed: Vec<PathBuf> = Vec::new();
     let mut items: Vec<RepairFileResult> = Vec::new();
@@ -103,11 +134,13 @@ where
             }
             // After a Stop the files in flight are reported together at the end
             if !stopped && (last_flush.elapsed() >= Duration::from_millis(120) || items.len() >= 40) {
-                events.emit(json!({
-                    "action": "repairProgressBatch",
-                    "okDelta": ok_delta,
-                    "items": std::mem::take(&mut items),
-                }));
+                events.emit(
+                    RepairEvent::RepairProgressBatch {
+                        ok_delta,
+                        items: std::mem::take(&mut items),
+                    }
+                    .into(),
+                );
                 ok_delta = 0;
                 last_flush = Instant::now();
             }
@@ -115,7 +148,7 @@ where
     )
     .await;
     if ok_delta > 0 || !items.is_empty() {
-        events.emit(json!({ "action": "repairProgressBatch", "okDelta": ok_delta, "items": items }));
+        events.emit(RepairEvent::RepairProgressBatch { ok_delta, items }.into());
     }
 
     let fixed_count = fixed.len();
@@ -128,6 +161,12 @@ where
         })
         .await;
     }
-    events.emit(json!({ "action": "repairDone", "stopped": token.is_stopped(), "fixedCount": fixed_count }));
+    events.emit(
+        RepairEvent::RepairDone {
+            stopped: token.is_stopped(),
+            fixed_count,
+        }
+        .into(),
+    );
     drop(run);
 }

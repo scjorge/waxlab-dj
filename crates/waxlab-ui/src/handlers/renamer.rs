@@ -4,7 +4,6 @@ use crate::socket::{send_socket, SocketContext};
 use anyhow::Error;
 use axum::extract::ws::WebSocket;
 use serde::{Deserialize, Serialize};
-use serde_json::json;
 use std::path::PathBuf;
 use waxlab_app::renamer;
 use waxlab_renamer::RenamerConfig;
@@ -39,25 +38,15 @@ pub(crate) async fn handle(
     match action {
         // Syntax highlight for renamer
         Action::RenamerSyntaxHighlight { template } => {
-            send_socket(
-                websocket,
-                json!({ "action": "renamerSyntaxHighlight", "html": renamer::highlight(&template) }),
-            )
-            .await
-            .ok();
+            send_socket(websocket, renamer::highlight_reply(&template)).await.ok();
         }
         // Autocomplete data
         Action::RenamerAutocomplete { template } => {
-            let mut msg = renamer::autocomplete(&template);
-            msg["action"] = json!("renamerAutocomplete");
-            send_socket(websocket, msg).await.ok();
+            send_socket(websocket, renamer::autocomplete(&template)).await.ok();
         }
         // Generate new names but don't rename
         Action::RenamerPreview { config, files } => {
-            let files = tokio::task::spawn_blocking(move || renamer::preview(&config, files)).await?;
-            send_socket(websocket, json!({ "action": "renamerPreview", "files": files }))
-                .await
-                .ok();
+            super::reply_lossy(websocket, move || renamer::preview_reply(&config, files)).await?;
         }
         Action::RenamerStart { config, files } => {
             renamer::start(&context.app, config, files);

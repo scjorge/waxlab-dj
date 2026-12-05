@@ -2,6 +2,7 @@ use std::cmp::Ordering;
 
 use pulldown_cmark::{Options, Parser};
 use serde::{Deserialize, Serialize};
+use ts_rs::TS;
 
 use crate::docs::{FUNCTIONS, PROPERTIES, VARIABLES};
 
@@ -139,7 +140,7 @@ pub enum AutocompleteState {
     Function,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
 pub struct SymbolDoc {
     pub name: String,
     /// In markdown format
@@ -188,7 +189,7 @@ impl SymbolDoc {
     }
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, TS)]
 #[serde(rename_all = "camelCase")]
 pub enum DocSymbolType {
     Variable,
@@ -196,7 +197,7 @@ pub enum DocSymbolType {
     Function,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase", tag = "type")]
 pub enum DocParameter {
     Number { name: String, required: bool },

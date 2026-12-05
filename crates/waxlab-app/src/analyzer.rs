@@ -7,6 +7,7 @@ use ort::value::Tensor;
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, OnceLock};
+use ts_rs::TS;
 use waxlab_tag::{Field, Tag};
 
 const SKEY_MODEL_BYTES: &[u8] = include_bytes!("../assets/skey.onnx");
@@ -63,7 +64,7 @@ pub struct AnalyzerConfig {
     pub overwrite_genre: bool,
 }
 
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Serialize, TS)]
 #[serde(rename_all = "camelCase")]
 pub struct AnalyzerFileResult {
     pub path: PathBuf,
@@ -79,6 +80,25 @@ pub struct AnalyzerFileResult {
     pub track_id: Option<String>,
     pub error: Option<String>,
 }
+
+/// Analyzer events (`analyzerScanning` comes from `scan`)
+#[derive(Debug, Clone, Serialize, TS)]
+#[serde(tag = "action", rename_all = "camelCase")]
+pub enum AnalyzerEvent {
+    AnalyzerStart {
+        files: usize,
+    },
+    AnalyzerProgress {
+        status: AnalyzerFileResult,
+    },
+    /// The end; `disconnected` when the folder went away (a drive unplugged) during the run
+    AnalyzerDone {
+        stopped: bool,
+        disconnected: bool,
+    },
+}
+
+crate::event_value!(AnalyzerEvent);
 
 /// Exact keyMap order from `musetric/skey-onnx/config.json`:
 /// 0..11: A Maj .. G# Maj, 12..23: B min .. Bb min
@@ -1100,7 +1120,6 @@ pub async fn run_with<W>(
 ) where
     W: Fn(&Path, &AnalyzerConfig, &waxlab_tag::StopToken) -> AnalyzerFileResult + Send + Sync + 'static,
 {
-    use serde_json::json;
     let run = ticket.run().await;
     let token = run.token.clone();
     let events = ctx.events.clone();
@@ -1109,7 +1128,7 @@ pub async fn run_with<W>(
         None => {
             crate::scan::scan_reporting(
                 &events,
-                "analyzerScanning",
+                crate::scan::ScanJob::Analyzer,
                 config.path.clone(),
                 config.subfolders,
                 token.stop_token().clone(),
@@ -1118,7 +1137,13 @@ pub async fn run_with<W>(
         }
     };
     if token.is_stopped() {
-        events.emit(json!({ "action": "analyzerDone", "stopped": true, "disconnected": false }));
+        events.emit(
+            AnalyzerEvent::AnalyzerDone {
+                stopped: true,
+                disconnected: false,
+            }
+            .into(),
+        );
         return;
     }
     let total = list.len();
@@ -1131,7 +1156,7 @@ pub async fn run_with<W>(
         config.overwrite_genre,
         config.dry_run
     );
-    events.emit(json!({ "action": "analyzerStart", "files": total }));
+    events.emit(AnalyzerEvent::AnalyzerStart { files: total }.into());
     let keep_awake = crate::power::KeepAwake::start();
 
     let mut disconnected = false;
@@ -1145,7 +1170,7 @@ pub async fn run_with<W>(
         |status| {
             // Files cut short by the Stop are not results
             if !(token.is_stopped() && status.state == "cancelled") {
-                events.emit(json!({ "action": "analyzerProgress", "status": status }));
+                events.emit(AnalyzerEvent::AnalyzerProgress { status }.into());
             }
             if !token.is_stopped() && root.as_ref().is_some_and(|r| !r.exists()) {
                 disconnected = true;
@@ -1162,6 +1187,12 @@ pub async fn run_with<W>(
     drop(keep_awake);
     release_skey_session();
     crate::similarity::effnet::release_effnet_session();
-    events.emit(json!({ "action": "analyzerDone", "stopped": was_stopped, "disconnected": disconnected }));
+    events.emit(
+        AnalyzerEvent::AnalyzerDone {
+            stopped: was_stopped,
+            disconnected,
+        }
+        .into(),
+    );
     drop(run);
 }

@@ -7,9 +7,27 @@
 
 use crate::context::AppContext;
 use crate::jobs::{JobKind, Policy, Ticket};
-use serde_json::json;
+use serde::Serialize;
 use std::path::PathBuf;
-use waxlab_loudness::{Loudness, LoudnessConfig};
+use waxlab_loudness::{Loudness, LoudnessConfig, LoudnessStatus};
+
+/// Loudness events
+#[derive(Debug, Clone, Serialize, ts_rs::TS)]
+#[serde(tag = "action", rename_all = "camelCase")]
+pub enum LoudnessEvent {
+    LoudnessStart {
+        files: usize,
+    },
+    LoudnessProgress {
+        status: LoudnessStatus,
+    },
+    /// The end (also when stopped or nothing started), for the folder of the run
+    LoudnessDone {
+        path: PathBuf,
+    },
+}
+
+crate::event_value!(LoudnessEvent);
 
 pub fn start(ctx: &AppContext, config: LoudnessConfig, files: Option<Vec<PathBuf>>) -> tokio::task::JoinHandle<()> {
     // Own token per run, taken before collecting files so a Stop during the scan counts
@@ -47,24 +65,24 @@ pub async fn run(ctx: AppContext, ticket: Ticket, config: LoudnessConfig, files:
     })
     .await;
     let Ok((rx, total)) = started else {
-        ctx.events.emit(json!({ "action": "loudnessDone", "path": path }));
+        ctx.events.emit(LoudnessEvent::LoudnessDone { path }.into());
         return;
     };
     if run.token.is_stopped() {
         // Stopped during the scan: the worker sees the token and ends at once; wait for it
         let _ = tokio::task::spawn_blocking(move || while rx.recv().is_ok() {}).await;
-        ctx.events.emit(json!({ "action": "loudnessDone", "path": path }));
+        ctx.events.emit(LoudnessEvent::LoudnessDone { path }.into());
         return;
     }
-    ctx.events.emit(json!({ "action": "loudnessStart", "files": total }));
+    ctx.events.emit(LoudnessEvent::LoudnessStart { files: total }.into());
 
     // Forward until the worker ends (its sender drops)
     let events = ctx.events.clone();
     let _ = tokio::task::spawn_blocking(move || {
         while let Ok(status) = rx.recv() {
-            events.emit(json!({ "action": "loudnessProgress", "status": status }));
+            events.emit(LoudnessEvent::LoudnessProgress { status }.into());
         }
     })
     .await;
-    ctx.events.emit(json!({ "action": "loudnessDone", "path": path }));
+    ctx.events.emit(LoudnessEvent::LoudnessDone { path }.into());
 }

@@ -12,6 +12,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::mpsc::{channel, Receiver, Sender};
 use std::sync::Mutex;
 use std::thread;
+use ts_rs::TS;
 use walkdir::WalkDir;
 use waxlab_player::AudioSources;
 use waxlab_tag::{AudioFileFormat, Tag};
@@ -111,7 +112,7 @@ pub enum ApplyMode {
     Album,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase")]
 pub enum TrackState {
     Analyzed,
@@ -121,7 +122,7 @@ pub enum TrackState {
 }
 
 /// Loudness info about single track
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase")]
 pub struct TrackLoudness {
     pub path: PathBuf,
@@ -170,7 +171,7 @@ impl TrackLoudness {
 }
 
 /// Status sent for every processed track
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase")]
 pub struct LoudnessStatus {
     pub track: TrackLoudness,

@@ -8,6 +8,7 @@ extern crate lazy_static;
 use anyhow::Error;
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
+use ts_rs::TS;
 use waxlab_fs::{Conflict, FileSystem};
 use waxlab_tagger::AudioFileInfo;
 
@@ -237,7 +238,7 @@ impl Renamer {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase")]
 pub enum RenameState {
     Done,
@@ -246,7 +247,7 @@ pub enum RenameState {
 }
 
 /// Result of renaming a single file
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase")]
 pub struct RenameOutcome {
     pub from: PathBuf,
