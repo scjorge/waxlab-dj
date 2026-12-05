@@ -142,11 +142,19 @@ impl Renamer {
         mut on_result: impl FnMut(&RenameOutcome),
     ) -> Vec<RenameOutcome> {
         let mut out = Vec::with_capacity(files.len());
+        // Names this batch already wrote: "overwrite" is for files outside the batch
+        let mut produced: Vec<&Path> = Vec::new();
         for (from, to) in files {
             if should_stop() {
                 break;
             }
-            let result = Self::rename_one(from, to, config);
+            let result = match Self::batch_conflict(from, to, files, &produced, config) {
+                Some(e) => Err(e),
+                None => Self::rename_one(from, to, config),
+            };
+            if matches!(result, Ok(true)) {
+                produced.push(to);
+            }
             let outcome = RenameOutcome {
                 from: from.to_owned(),
                 to: to.to_owned(),
@@ -161,6 +169,40 @@ impl Renamer {
             out.push(outcome);
         }
         out
+    }
+
+    /// With "overwrite" on, `to` must still not be a file of this batch: one an earlier file was
+    /// renamed to (two files with the same new name), or another source not renamed yet
+    fn batch_conflict(
+        from: &Path,
+        to: &Path,
+        files: &[(PathBuf, PathBuf)],
+        produced: &[&Path],
+        config: &RenamerConfig,
+    ) -> Option<Error> {
+        if !config.overwrite || to.symlink_metadata().is_err() {
+            return None;
+        }
+        let fs = waxlab_fs::real();
+        if fs.same_file(from, to) {
+            return None;
+        }
+        if produced.iter().any(|p| fs.same_file(p, to)) {
+            return Some(anyhow!(
+                "Another file of this batch was already renamed to {:?}",
+                to.file_name().unwrap_or_default()
+            ));
+        }
+        if files
+            .iter()
+            .any(|(src, _)| src.as_path() != from && fs.same_file(src, to))
+        {
+            return Some(anyhow!(
+                "{:?} is another file of this batch: not replaced",
+                to.file_name().unwrap_or_default()
+            ));
+        }
+        None
     }
 
     /// Ok(true) = renamed/copied, Ok(false) = skipped (destination exists / same path)
@@ -355,6 +397,69 @@ mod rename_tests {
             .filter(|e| e.file_name().to_string_lossy().starts_with('.'))
             .count();
         assert_eq!(hidden, 0);
+    }
+
+    // With "overwrite" on, two files of one batch that got the same new name replaced each other,
+    // and a file renamed onto another source of the batch destroyed it before it was renamed
+    #[test]
+    fn overwrite_never_replaces_a_file_of_the_same_batch() {
+        let d = tmpdir("batch_collisions");
+        let a = d.join("a.mp3");
+        let b = d.join("b.mp3");
+        let c = d.join("c.mp3");
+        let outside = d.join("outside.mp3");
+        for (p, body) in [(&a, "aaa"), (&b, "bbb"), (&c, "ccc"), (&outside, "old")] {
+            std::fs::write(p, body).unwrap();
+        }
+        let same = d.join("Same.mp3");
+        let pairs = vec![
+            (a.clone(), same.clone()),
+            (b.clone(), same.clone()),
+            // c takes the name of a source renamed later in the batch
+            (c.clone(), d.join("later.mp3")),
+        ];
+        let later = d.join("later.mp3");
+        std::fs::write(&later, b"lll").unwrap();
+        let mut pairs = pairs;
+        pairs.push((later.clone(), d.join("moved-later.mp3")));
+        pairs.push((outside.clone(), d.join("outside-renamed.mp3")));
+        let mut r = Renamer::new(TemplateParser::parse("%title%"));
+        let out = r.rename_with(&pairs, &cfg(false, true), || false, |_| {});
+
+        assert_eq!(out[0].state, RenameState::Done);
+        assert_eq!(
+            std::fs::read(&same).unwrap(),
+            b"aaa",
+            "the first file keeps the shared name"
+        );
+        assert_eq!(out[1].state, RenameState::Failed);
+        assert_eq!(
+            std::fs::read(&b).unwrap(),
+            b"bbb",
+            "the second file is left where it was"
+        );
+        assert_eq!(out[2].state, RenameState::Failed);
+        assert_eq!(std::fs::read(&c).unwrap(), b"ccc");
+        assert_eq!(out[3].state, RenameState::Done);
+        assert_eq!(
+            std::fs::read(d.join("moved-later.mp3")).unwrap(),
+            b"lll",
+            "the later source survived"
+        );
+        assert_eq!(out[4].state, RenameState::Done);
+
+        // A file outside the batch is still replaced when overwrite is on
+        let e = d.join("e.mp3");
+        std::fs::write(&e, b"eee").unwrap();
+        let out = r.rename_with(
+            &[(e.clone(), d.join("moved-later.mp3"))],
+            &cfg(false, true),
+            || false,
+            |_| {},
+        );
+        assert_eq!(out[0].state, RenameState::Done);
+        assert_eq!(std::fs::read(d.join("moved-later.mp3")).unwrap(), b"eee");
+        let _ = std::fs::remove_dir_all(&d);
     }
 
     #[test]
