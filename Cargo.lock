@@ -6197,6 +6197,7 @@ dependencies = [
  "serde",
  "serde_json",
  "sha2",
+ "sysinfo",
  "thiserror 2.0.12",
  "tokio",
  "uuid",

@@ -37,6 +37,8 @@ waxlab-transfer = { path = "../waxlab-transfer" }
 
 [target.'cfg(windows)'.dependencies]
 ort = { version = "2.0.0-rc.10", features = ["directml"] }
+# Drive letters / removable drives (browser, library roots)
+sysinfo = "0.35"
 
 [target.'cfg(target_os = "macos")'.dependencies]
 ort = { version = "2.0.0-rc.10", features = ["coreml"] }
