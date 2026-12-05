@@ -19,7 +19,7 @@ Componentes pequenos e testáveis, estado por feature e lógica fora da camada v
       `explorer`, `tags`, `tools` (converter/loudness/renamer/analyzer/repair), `settings`, `stream`.
 - [x] **6.2 Lógica para composables/scripts testáveis** (sem DOM): ordenação, filtros, contadores,
       buffers de progresso (ex.: o buffer do Converter, R-013).
-- [ ] **6.3 Quebrar componentes** (meta: < 600 linhas cada):
+- [x] **6.3 Quebrar componentes** (meta: < 600 linhas cada):
   - `views/Edit.vue` (5.779)
   - `views/QuickTag.vue` (2.939)
   - `components/PlayerBar.vue` (2.423)
@@ -40,7 +40,7 @@ Componentes pequenos e testáveis, estado por feature e lógica fora da camada v
 ## Critérios de pronto
 
 - [x] `$1t` removido ou reduzido a fachada fina sobre as stores.
-- [ ] Nenhum componente > 600 linhas.
+- [x] Nenhum componente > 600 linhas.
 - [ ] `vitest` e smoke Playwright verdes no CI.
 - [ ] i18n verificado por teste.
 
@@ -124,3 +124,46 @@ Componentes pequenos e testáveis, estado por feature e lógica fora da camada v
   - Bugs achados e corrigidos: R-037 (grupo "OU" com regra vazia na Biblioteca), R-038
     (ordenar por título diferenciava maiúsculas). R-013 ganhou teste e saiu de ⚠️.
   - vitest 46/46 (eram 17); Playwright 17/17; vue-tsc limpo.
+- 2026-12-05 — **6.3 concluída** (9 commits, `6c16650` → `3522167`).
+  - Nenhum `.vue` passa de 600 linhas (o maior é `TagEditorDialog.vue`, 598). Antes: Edit 5.779,
+    QuickTag 2.939, PlayerBar 2.423, Playlists 2.246, Discovery 2.141, HelpButton 1.836,
+    ExplorerPaneView 1.505, Library 1.381. Agora: Edit 141, QuickTag 224, PlayerBar 54.
+  - Ainda acima de 600, sem ser componente: `i18n.ts` (sai na 6.4), `generated/protocol.ts`
+    (gerado), `scripts/quicktag.ts` (754), `components/quicktag/context.ts` (677),
+    `components/playlists/context.ts` (622) e `scripts/explorer.ts` (603). Ficam abaixo do
+    limite de revisão (~800) da regra 6.
+  - Padrão das telas grandes: um `context.ts` com `provideX()` / `useX()` (provide/inject). A
+    tela chama o `provide`, e cada componente filho desestrutura do contexto o que usa. Os
+    `ref` desestruturados funcionam com `ref="nome"`, `v-model` e atribuição no template. O
+    estado que atravessa módulos foi para um objeto `rt`.
+  - Edit: o estado e o comportamento estão em módulos (`editState`, `editAudio`,
+    `editPlayback`, `editClips`, `editStems`, `editSidebar`, `editScroll`, `editInput`,
+    `editRender`, `editProjects`, `editKeys`, `editLifecycle`). Eles se chamam por `d.X`. O tipo
+    de `d` é `EditState & EditorLinks`, e `links.ts` declara as funções que um módulo chama no
+    outro. Isso evita o ciclo de tipos (TS2456/TS2502) de cada módulo inferir o tipo de todos.
+    Componentes: `EditProjectsHub`, `EditToolbar`, `EditSideTracks`, `EditSideExplorer`,
+    `EditSidePlaylists`, `EditClipInspector`, `EditExportDialog`. Captura antes/depois do editor
+    idêntica byte a byte.
+  - QuickTag: um componente por ferramenta em lote (`tools/Qt*Dialog.vue`, com `open()`
+    exposto). O `SpectrogramDialog` agora é um só para Playlists e QuickTag.
+  - PlayerBar: estado do deck, render da onda, scratch, motor de áudio e controles viraram
+    composables. Regras CSS mortas (`dj-key-badge`, `dj-wheel`, `dj-camelot`) saíram.
+  - HelpButton: uma página de ajuda por tela.
+  - Lógica pura com vitest: `explorerPaths`, `discoveryView`, `playlistHelpers`, `playerDeck`,
+    `editModel` (vitest 88, eram 46).
+  - E2E novos em `screens.spec.ts` (Settings, Explorer, Help, Discovery, Playlists, player, Tag
+    e Edit). Playwright 27/27.
+  - Bugs achados no caminho:
+    - R-039 (mover para a raiz do próprio drive no Windows), com teste.
+    - Renamer: a lista de sugestões usava `${suggestionsTop}` (o `ref`, não o `.value`), e o
+      `margin-top` não acompanhava a rolagem. Corrigido na extração.
+    - O zoom do mapa galáxia da Discovery volta a 1 quando o componente remonta (troca de
+      modo). Antes ficava no módulo; aceito como comportamento novo.
+  - Testes instáveis corrigidos:
+    - `renamer`/`converter` "stop antes do start" rodam num runtime `current_thread`. Havia
+      corrida na CI do Ubuntu (`6e13f47`).
+    - `visual.spec.ts` espera o diálogo abrir antes da captura.
+    - Abrir uma pasta na tela Tag a deixa como raiz da Biblioteca, e esse estado ficava entre
+      arquivos de teste. Agora a captura da Biblioteca remove as raízes antes, e o e2e do Edit
+      apaga o projeto que criou.
+  - Pendente para a 6.4: o texto "Critérios" fixo em `DiscoverySeedsResults.vue`.
