@@ -4,7 +4,6 @@
     "crates/waxlab-app/src/similarity/discovery.rs": 1746,
     "crates/waxlab-app/src/similarity/playlists.rs": 1050,
     "crates/waxlab-app/src/tags.rs": 924,
-    "crates/waxlab-autotag/src/lib.rs": 1854,
     "crates/waxlab-platforms/src/bandcamp_genres.rs": 2206,
     "crates/waxlab-renamer/src/parser.rs": 820,
     "crates/waxlab-stream/src/lib.rs": 1079,
