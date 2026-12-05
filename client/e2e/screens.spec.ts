@@ -195,6 +195,33 @@ test('Playlists: tracks added from the Explorer; row menu, duplicate, remove and
     expect(errors).toEqual([]);
 });
 
+test('Playlists: on a narrow window the track table scrolls sideways to the last column', async ({ page }) => {
+    // Regression: the table block grew to the sum of the column widths inside the clipped main
+    // panel, so its scroll box never got narrower than its content and the right-hand columns
+    // were cut off with no horizontal scroll
+    await openApp(page, '/playlists');
+    await page.locator('.pl-tree-root').getByText('E2E Peak', { exact: true }).click();
+    await expect(page.locator('.playlists-table tbody tr.track-row').first()).toBeVisible();
+    await page.setViewportSize({ width: 900, height: 700 });
+
+    const table = page.locator('.playlists-table');
+    await expect.poll(() => table.evaluate((el) => {
+        const main = el.closest('.playlists-main') as HTMLElement;
+        return el.getBoundingClientRect().right <= main.getBoundingClientRect().right + 1;
+    })).toBe(true);
+    const box = await table.evaluate((el) => ({ client: el.clientWidth, scroll: el.scrollWidth }));
+    expect(box.scroll).toBeGreaterThan(box.client);
+
+    // The last header cell can be scrolled into the visible part of the panel
+    await table.evaluate((el) => { el.scrollLeft = el.scrollWidth; });
+    const lastTh = table.locator('thead th').last();
+    const visible = await lastTh.evaluate((th) => {
+        const main = th.closest('.playlists-main') as HTMLElement;
+        return th.getBoundingClientRect().right <= main.getBoundingClientRect().right + 1;
+    });
+    expect(visible).toBe(true);
+});
+
 test('Player deck: play, hot cue set and clear, loop, key shift, tap tempo, waveform colour', async ({ page }) => {
     const errors: string[] = [];
     page.on('pageerror', (e) => errors.push(e.message));

@@ -1,6 +1,6 @@
 <!-- Playlists: the track table (virtualized), with sortable, resizable columns -->
 <template>
-<div v-if="selectedNode" class="col column no-wrap" style="min-height: 0;">
+<div v-if="selectedNode" class="col column no-wrap" style="min-height: 0; max-width: 100%;">
     <div v-if="state.loadingTracks" class="row flex-center q-pa-xl">
         <q-circular-progress indeterminate color="primary" size="36px" />
     </div>
