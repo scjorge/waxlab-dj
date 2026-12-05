@@ -1,17 +1,17 @@
 //! OAuth 2.0 Authorization Code + PKCE (S256), callback is received by the OneTagger web server
 
 use anyhow::Error;
-use base64::Engine;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
+use base64::Engine;
 use rand::Rng;
 use serde::Deserialize;
 use sha2::{Digest, Sha256};
-use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::Arc;
 use std::time::{Duration, Instant};
 use waxlab_shared::{PORT, WEBSERVER_CALLBACKS};
 
-use crate::{Platform, PlatformAuth, Token, now};
+use crate::{now, Platform, PlatformAuth, Token};
 
 /// OAuth endpoints of a platform
 pub struct OAuthConfig {
@@ -48,11 +48,7 @@ fn random_string(len: usize) -> String {
 }
 
 /// Generate authorize URL using effective credentials
-pub fn start_with_creds(
-    platform: Platform,
-    config: &OAuthConfig,
-    client_id: &str,
-) -> Result<PendingLogin, Error> {
+pub fn start_with_creds(platform: Platform, config: &OAuthConfig, client_id: &str) -> Result<PendingLogin, Error> {
     if client_id.trim().is_empty() {
         return Err(anyhow!("Missing Client ID"));
     }
@@ -71,9 +67,20 @@ pub fn start_with_creds(
         params.push(("scope", config.scopes.to_string()));
     }
     params.extend(config.extra.iter().map(|(k, v)| (*k, v.to_string())));
-    let query = params.iter().map(|(k, v)| format!("{k}={}", urlencoding::encode(v))).collect::<Vec<_>>().join("&");
-    WEBSERVER_CALLBACKS.lock().unwrap().remove(&callback_key(platform));
-    Ok(PendingLogin { url: format!("{}?{query}", config.auth_url), verifier, state })
+    let query = params
+        .iter()
+        .map(|(k, v)| format!("{k}={}", urlencoding::encode(v)))
+        .collect::<Vec<_>>()
+        .join("&");
+    WEBSERVER_CALLBACKS
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .remove(&callback_key(platform));
+    Ok(PendingLogin {
+        url: format!("{}?{query}", config.auth_url),
+        verifier,
+        state,
+    })
 }
 
 /// Generate authorize URL
@@ -82,10 +89,21 @@ pub fn start(platform: Platform, config: &OAuthConfig, auth: &PlatformAuth) -> R
 }
 
 /// Wait for the redirect to the local web server and exchange the code for token
-pub fn finish(platform: Platform, config: &OAuthConfig, auth: &PlatformAuth, pending: PendingLogin, timeout: Duration, cancel: Arc<AtomicBool>) -> Result<Token, Error> {
+pub fn finish(
+    platform: Platform,
+    config: &OAuthConfig,
+    auth: &PlatformAuth,
+    pending: PendingLogin,
+    timeout: Duration,
+    cancel: Arc<AtomicBool>,
+) -> Result<Token, Error> {
     let start = Instant::now();
     let uri = loop {
-        if let Some(uri) = WEBSERVER_CALLBACKS.lock().unwrap().remove(&callback_key(platform)) {
+        if let Some(uri) = WEBSERVER_CALLBACKS
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .remove(&callback_key(platform))
+        {
             break uri;
         }
         if cancel.load(Ordering::SeqCst) {
@@ -99,12 +117,22 @@ pub fn finish(platform: Platform, config: &OAuthConfig, auth: &PlatformAuth, pen
 
     // Parse ?code=...&state=... or ?error=...
     let query = uri.split_once('?').map(|q| q.1).unwrap_or_default();
-    let param = |name: &str| query.split('&')
-        .filter_map(|p| p.split_once('='))
-        .find(|(k, _)| *k == name)
-        .map(|(_, v)| urlencoding::decode(&v.replace('+', " ")).map(|v| v.to_string()).unwrap_or_default());
+    let param = |name: &str| {
+        query
+            .split('&')
+            .filter_map(|p| p.split_once('='))
+            .find(|(k, _)| *k == name)
+            .map(|(_, v)| {
+                urlencoding::decode(&v.replace('+', " "))
+                    .map(|v| v.to_string())
+                    .unwrap_or_default()
+            })
+    };
     if let Some(error) = param("error") {
-        return Err(anyhow!("Login failed: {error} {}", param("error_description").unwrap_or_default()));
+        return Err(anyhow!(
+            "Login failed: {error} {}",
+            param("error_description").unwrap_or_default()
+        ));
     }
     if param("state").as_deref() != Some(pending.state.as_str()) {
         return Err(anyhow!("Login failed: invalid state"));
@@ -145,13 +173,20 @@ struct TokenResponse {
 }
 
 fn token_request(config: &OAuthConfig, form: &[(&str, String)], old_refresh: Option<&str>) -> Result<Token, Error> {
-    let response = reqwest::blocking::Client::builder().timeout(Duration::from_secs(30)).build()?
-        .post(config.token_url).form(form).send()
+    let response = waxlab_shared::http::blocking()
+        .timeout(Duration::from_secs(30))
+        .build()?
+        .post(config.token_url)
+        .form(form)
+        .send()
         .map_err(|e| anyhow!("Can't reach the login server: {}", crate::network_error(&e)))?;
     if !response.status().is_success() {
         let status = response.status();
         let body = response.text().unwrap_or_default();
-        return Err(anyhow!("Token request failed ({status}): {}", crate::Session::error_message(&body)));
+        return Err(anyhow!(
+            "Token request failed ({status}): {}",
+            crate::Session::error_message(&body)
+        ));
     }
     let token: TokenResponse = response.json()?;
     Ok(Token {

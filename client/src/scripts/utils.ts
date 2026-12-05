@@ -1,3 +1,4 @@
+import type { UIPlaylist } from '../generated/protocol';
 // Returns the WebSocket server URL
 // Backend port in dev mode (`VITE_BACKEND_PORT` env, matches `ONETAGGER_PORT` of the backend)
 const DEV_PORT = import.meta.env.VITE_BACKEND_PORT ?? '36913';
@@ -81,7 +82,7 @@ class Keybind {
     public static check(e: KeyboardEvent, keybind?: Keybind) {
         if (!keybind) return false;
         if (e.code.match(/F\d{1,2}/) || e.code.startsWith('Key') || e.code.startsWith("Digit") || e.code.startsWith("Numpad")) {
-            let key = e.code.toLowerCase().replace("key", "").replace("digit", "").replace("numpad", "");
+            const key = e.code.toLowerCase().replace("key", "").replace("digit", "").replace("numpad", "");
             return (key == keybind.key && 
                 e.altKey == keybind.alt && 
                 e.shiftKey == keybind.shift && 
@@ -126,4 +127,10 @@ function formatBpm(bpm: number | string | null | undefined): string {
 }
 
 export type { Playlist, RustDuration };
+
+/// The playlist as the backend reads it (null while it has no data)
+export function toUIPlaylist(p: Playlist | null | undefined): UIPlaylist | null {
+    if (!p?.data) return null;
+    return { data: p.data, filename: p.filename ?? '', format: 'm3u' };
+}
 export { wsUrl, httpUrl, spotifyUrl, Separators, FrameName, Keybind, Spotify, formatBpm };

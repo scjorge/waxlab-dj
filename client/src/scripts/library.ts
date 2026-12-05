@@ -2,6 +2,7 @@ import { markRaw, reactive, shallowReactive } from 'vue';
 import { Notify } from 'quasar';
 import { t } from './i18n';
 import { get1t } from './onetagger';
+import { events } from './events';
 
 export interface LibraryTrackItem {
     trackId: string;
@@ -292,8 +293,7 @@ export function loadLibraryDashboard() {
 let libRegistered = false;
 export function registerLibraryEvents() {
     if (libRegistered) return;
-    const $1t = get1t();
-    $1t.onLibraryEvent = (json: any) => {
+    events.onPrefix('library', (json) => {
         if (json.action === 'libraryScanProgress') {
             libraryState.scanning = true;
             libraryState.scanProgress = {
@@ -329,7 +329,7 @@ export function registerLibraryEvents() {
                     if (tr.analyzed) analyzedPaths.add(tr.path);
                 }
             } else {
-                libraryState.error = String(json.error || 'Library error');
+                libraryState.error = String(('error' in json && json.error) || 'Library error');
             }
             if (json.action === 'libraryScanDone' && libraryState.dashboard) {
                 loadLibraryDashboard();
@@ -340,6 +340,6 @@ export function registerLibraryEvents() {
                 libraryState.dashboard = json.data;
             }
         }
-    };
+    });
     libRegistered = true;
 }

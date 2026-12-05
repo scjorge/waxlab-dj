@@ -1,11 +1,14 @@
 use anyhow::Error;
-use reqwest::header::{HeaderMap, HeaderValue};
-use std::time::Duration;
 use chrono::NaiveDate;
-use waxlab_tagger::{Track, AutotaggerSourceBuilder, PlatformInfo, TaggerConfig, AutotaggerSource, PlatformCustomOptions, PlatformCustomOptionValue, AudioFileInfo, MatchingUtils, TrackNumber, supported_tags, TrackMatch};
 use reqwest::blocking::Client;
+use reqwest::header::{HeaderMap, HeaderValue};
 use serde::de::DeserializeOwned;
-use serde::{Serialize, Deserialize};
+use serde::{Deserialize, Serialize};
+use std::time::Duration;
+use waxlab_tagger::{
+    supported_tags, AudioFileInfo, AutotaggerSource, AutotaggerSourceBuilder, MatchingUtils, PlatformCustomOptionValue,
+    PlatformCustomOptions, PlatformInfo, TaggerConfig, Track, TrackMatch, TrackNumber,
+};
 
 /// Rate limit error code
 const RATE_LIMIT_CODE: i32 = 4;
@@ -17,25 +20,25 @@ struct Deezer {
 
 impl Deezer {
     /// Create new instance
-    pub fn new(config: DeezerConfig) -> Deezer {
+    pub fn new(config: DeezerConfig) -> Result<Deezer, Error> {
         let mut headers = HeaderMap::new();
-        headers.append("Content-Language", HeaderValue::from_str(&config.content_language).unwrap());
-        headers.append("Accept-Language", HeaderValue::from_str(&config.content_language).unwrap());
+        headers.append("Content-Language", HeaderValue::from_str(&config.content_language)?);
+        headers.append("Accept-Language", HeaderValue::from_str(&config.content_language)?);
 
-        Deezer {
-            client: Client::builder()
-                .default_headers(headers)
-                .build()
-                .unwrap(),
-            config
-        }
+        Ok(Deezer {
+            client: waxlab_shared::http::blocking().default_headers(headers).build()?,
+            config,
+        })
     }
 
     /// GET with rate limit wrap
     fn get<D: DeserializeOwned>(&self, path: &str, query: &[(&str, &str)]) -> Result<D, Error> {
-        let r: DeezerResponse<D> = self.client.get(format!("https://api.deezer.com{path}"))
+        let r: DeezerResponse<D> = self
+            .client
+            .get(format!("https://api.deezer.com{path}"))
             .query(query)
-            .send()?.json()?;
+            .send()?
+            .json()?;
         if r.error_code() == Some(RATE_LIMIT_CODE) {
             warn!("Deezer Rate Limit, sleeping for 3s...");
             std::thread::sleep(Duration::from_secs(3));
@@ -69,17 +72,27 @@ impl AutotaggerSource for Deezer {
     fn match_track(&mut self, info: &AudioFileInfo, config: &TaggerConfig) -> Result<Vec<TrackMatch>, Error> {
         // Search
         let query = format!("{} {}", info.artist()?, MatchingUtils::clean_title(info.title()?));
-        let tracks = self.search_tracks(&query)?.data.into_iter().map(|t| t.into()).collect::<Vec<_>>();
+        let tracks = self
+            .search_tracks(&query)?
+            .data
+            .into_iter()
+            .map(|t| t.into())
+            .collect::<Vec<_>>();
         let mut tracks = MatchingUtils::match_track(info, &tracks, config, true);
         // Inject art
-        tracks.iter_mut().for_each(|track| track.track.art = Some(Self::image_url("cover", track.track.art.as_ref().unwrap(), self.config.art_resolution)));
+        tracks.iter_mut().for_each(|track| {
+            let Some(art) = track.track.art.as_ref() else {
+                return;
+            };
+            track.track.art = Some(Self::image_url("cover", art, self.config.art_resolution))
+        });
         Ok(tracks)
     }
 
     fn extend_track(&mut self, track: &mut Track, config: &TaggerConfig) -> Result<(), Error> {
         // Extend with full track data
         if config.any_tag_enabled(&supported_tags!(TrackNumber, DiscNumber, BPM, ISRC, ReleaseDate)) {
-            let id = track.track_id.as_ref().unwrap().parse().unwrap();
+            let id = track.track_id.as_ref().ok_or(anyhow!("Track without id"))?.parse()?;
             match self.track(id) {
                 Ok(t) => {
                     track.track_number = t.track_position.map(|t| TrackNumber::Number(t));
@@ -91,35 +104,37 @@ impl AutotaggerSource for Deezer {
                     }
                     track.isrc = t.isrc;
                     track.release_date = NaiveDate::parse_from_str(&t.release_date, "%Y-%m-%d").ok();
-                },
-                Err(e) => warn!("Failed extending Deezer track ID {id}: {e}")
+                }
+                Err(e) => warn!("Failed extending Deezer track ID {id}: {e}"),
             }
         }
 
         // Extend with album data
         if config.any_tag_enabled(&supported_tags!(Genre, TrackTotal, Label, AlbumArtist)) {
-            let id = track.release_id.as_ref().ok_or(anyhow!("Missing release_id"))?.parse()?;
+            let id = track
+                .release_id
+                .as_ref()
+                .ok_or(anyhow!("Missing release_id"))?
+                .parse()?;
             match self.album(id) {
                 Ok(album) => {
                     track.genres = album.genres.data.into_iter().map(|g| g.name).collect();
                     track.track_total = Some(album.nb_tracks);
                     track.label = Some(album.label);
                     track.album_artists = album.contributors.into_iter().map(|a| a.name).collect();
-                },
-                Err(e) => warn!("Failed extending Deezer track (album {id}): {e}")
+                }
+                Err(e) => warn!("Failed extending Deezer track (album {id}): {e}"),
             }
         }
         Ok(())
     }
-
 }
-
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(untagged)]
 enum DeezerResponse<D> {
     Ok(D),
-    Error { error: DeezerError }
+    Error { error: DeezerError },
 }
 
 impl<D> DeezerResponse<D> {
@@ -127,32 +142,36 @@ impl<D> DeezerResponse<D> {
     pub fn into_result(self) -> Result<D, Error> {
         match self {
             DeezerResponse::Ok(data) => Ok(data),
-            DeezerResponse::Error { error: DeezerError { message, code, .. } } => Err(anyhow!("Deezer API Error {code}: {message}").into()),
+            DeezerResponse::Error {
+                error: DeezerError { message, code, .. },
+            } => Err(anyhow!("Deezer API Error {code}: {message}").into()),
         }
     }
 
     /// Get error code
     pub fn error_code(&self) -> Option<i32> {
         match self {
-            Self::Error { error: DeezerError { code, .. } } => Some(*code),
-            _ => None
+            Self::Error {
+                error: DeezerError { code, .. },
+            } => Some(*code),
+            _ => None,
         }
     }
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 struct DeezerError {
-    pub code: i32, 
+    pub code: i32,
     #[serde(rename = "type")]
     pub error_type: String,
-    pub message: String
+    pub message: String,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 struct SearchResults<I> {
     pub data: Vec<I>,
     pub total: usize,
-    pub next: Option<String>
+    pub next: Option<String>,
 }
 
 #[derive(Debug, Clone, Deserialize, Serialize)]
@@ -168,7 +187,7 @@ struct DeezerTrack {
     pub artist: DeezerArtist,
     pub album: DeezerAlbum,
     pub explicit_lyrics: Option<bool>,
-    pub explicit_content_lyrics: Option<i8>
+    pub explicit_content_lyrics: Option<i8>,
 }
 
 impl Into<Track> for DeezerTrack {
@@ -262,12 +281,12 @@ pub struct DeezerAlbumFull {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct DeezerGenre {
     pub id: i64,
-    pub name: String
+    pub name: String,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct DeezerGenres {
-    pub data: Vec<DeezerGenre>
+    pub data: Vec<DeezerGenre>,
 }
 
 #[derive(Debug, Clone)]
@@ -280,7 +299,7 @@ impl AutotaggerSourceBuilder for DeezerBuilder {
 
     fn get_source(&mut self, config: &TaggerConfig) -> Result<Box<dyn AutotaggerSource>, Error> {
         let deezer_config: DeezerConfig = config.get_custom("deezer")?;
-        Ok(Box::new(Deezer::new(deezer_config)))
+        Ok(Box::new(Deezer::new(deezer_config)?))
     }
 
     fn info(&self) -> PlatformInfo {
@@ -291,18 +310,55 @@ impl AutotaggerSourceBuilder for DeezerBuilder {
             version: "1.0.0".to_string(),
             icon: include_bytes!("../assets/deezer.png"),
             max_threads: 2,
-            requires_auth: false, 
-            supported_tags: supported_tags!(Title, Version, Album, AlbumArtist, Artist, AlbumArt, URL, CatalogNumber, TrackId, ReleaseId, Duration, Genre, TrackTotal, Label, ISRC, ReleaseDate, TrackNumber, DiscNumber, Explicit, BPM),
+            requires_auth: false,
+            supported_tags: supported_tags!(
+                Title,
+                Version,
+                Album,
+                AlbumArtist,
+                Artist,
+                AlbumArt,
+                URL,
+                CatalogNumber,
+                TrackId,
+                ReleaseId,
+                Duration,
+                Genre,
+                TrackTotal,
+                Label,
+                ISRC,
+                ReleaseDate,
+                TrackNumber,
+                DiscNumber,
+                Explicit,
+                BPM
+            ),
             custom_options: PlatformCustomOptions::new()
-                .add("art_resolution", "Album Art Resolution", PlatformCustomOptionValue::Number { min: 100, max: 1600, step: 100, value: 1200 })
-                .add_tooltip("content_language", "Content Language", "Enter a locale to use with Deezer API", PlatformCustomOptionValue::String { value: "en-US".to_string(), hidden: Some(false) })
+                .add(
+                    "art_resolution",
+                    "Album Art Resolution",
+                    PlatformCustomOptionValue::Number {
+                        min: 100,
+                        max: 1600,
+                        step: 100,
+                        value: 1200,
+                    },
+                )
+                .add_tooltip(
+                    "content_language",
+                    "Content Language",
+                    "Enter a locale to use with Deezer API",
+                    PlatformCustomOptionValue::String {
+                        value: "en-US".to_string(),
+                        hidden: Some(false),
+                    },
+                ),
         }
     }
 }
 
-
 #[derive(Debug, Clone, Serialize, Deserialize)]
 struct DeezerConfig {
     pub art_resolution: u16,
-    pub content_language: String
+    pub content_language: String,
 }

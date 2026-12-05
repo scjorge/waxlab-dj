@@ -1,10 +1,13 @@
 use anyhow::Error;
-use std::time::Duration;
-use std::thread::sleep;
 use chrono::NaiveDate;
 use reqwest::blocking::{Client, Response};
-use serde::{Serialize, Deserialize};
-use waxlab_tagger::{AutotaggerSource, AudioFileInfo, TaggerConfig, Track, MatchingUtils, AutotaggerSourceBuilder, PlatformInfo, PlatformCustomOptions, PlatformCustomOptionValue, supported_tags, TrackMatch};
+use serde::{Deserialize, Serialize};
+use std::thread::sleep;
+use std::time::Duration;
+use waxlab_tagger::{
+    supported_tags, AudioFileInfo, AutotaggerSource, AutotaggerSourceBuilder, MatchingUtils, PlatformCustomOptionValue,
+    PlatformCustomOptions, PlatformInfo, TaggerConfig, Track, TrackMatch,
+};
 
 pub struct ITunes {
     client: Client,
@@ -15,15 +18,12 @@ pub struct ITunes {
 
 impl ITunes {
     /// Create new instance
-    pub fn new() -> ITunes {
-        ITunes {
-            client: Client::builder()
-                .user_agent("OneTagger/1.0")
-                .build()
-                .unwrap(),
+    pub fn new() -> Result<ITunes, Error> {
+        Ok(ITunes {
+            client: waxlab_shared::http::blocking().user_agent("OneTagger/1.0").build()?,
             rate_limit: 20,
-            last_request: 0
-        }
+            last_request: 0,
+        })
     }
 
     /// Make get request to API
@@ -41,7 +41,9 @@ impl ITunes {
         }
 
         // Do request
-        let res = self.client.get(&format!("https://itunes.apple.com{}", path))
+        let res = self
+            .client
+            .get(&format!("https://itunes.apple.com{}", path))
             .query(query)
             .send()?;
         self.last_request = timestamp!();
@@ -50,7 +52,9 @@ impl ITunes {
 
     /// Search the iTunes API
     pub fn search(&mut self, query: &str) -> Result<SearchResults, Error> {
-        Ok(self.get("/search", &[("term", query), ("media", "music"), ("entity", "song")])?.json()?)
+        Ok(self
+            .get("/search", &[("term", query), ("media", "music"), ("entity", "song")])?
+            .json()?)
     }
 }
 
@@ -62,7 +66,11 @@ impl AutotaggerSource for ITunes {
         // Search
         let query = format!("{} {}", info.artist()?, MatchingUtils::clean_title(info.title()?));
         let results = self.search(&query)?;
-        let tracks: Vec<Track> = results.results.iter().filter_map(|r| r.into_track(custom_config.art_resolution)).collect();
+        let tracks: Vec<Track> = results
+            .results
+            .iter()
+            .filter_map(|r| r.into_track(custom_config.art_resolution))
+            .collect();
 
         Ok(MatchingUtils::match_track(info, &tracks, config, true))
     }
@@ -70,17 +78,14 @@ impl AutotaggerSource for ITunes {
     fn extend_track(&mut self, _track: &mut Track, _config: &TaggerConfig) -> Result<(), Error> {
         Ok(())
     }
-
-    
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct SearchResults {
     pub result_count: usize,
-    pub results: Vec<SearchResult>
+    pub results: Vec<SearchResult>,
 }
-
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", tag = "wrapperType")]
@@ -103,38 +108,57 @@ pub enum SearchResult {
         track_time_millis: Option<u64>,
         primary_genre_name: String,
         release_date: Option<String>,
-        artwork_url100: Option<String>
+        artwork_url100: Option<String>,
     },
     #[serde(other)]
-    Unknown
+    Unknown,
 }
 
 impl SearchResult {
     pub fn into_track(&self, art_resolution: u32) -> Option<Track> {
         match self {
-            SearchResult::Track { collection_id, track_id, artist_name, collection_name, track_name, track_view_url, track_time_millis, primary_genre_name, release_date, track_number, artwork_url100, track_count, .. } => {
-                Some(Track {
-                    platform: "itunes".to_string(),
-                    title: track_name.clone(),
-                    artists: artist_name.clone().map(|a| vec![a]).unwrap_or(vec![]),
-                    album: collection_name.clone(),
-                    url: track_view_url.to_string(),
-                    track_id: Some(track_id.to_string()),
-                    release_id: collection_id.map(|c| c.to_string()),
-                    duration: track_time_millis.map(|d| Duration::from_millis(d)).unwrap_or(Duration::ZERO).into(),
-                    genres: vec![primary_genre_name.to_string()],
-                    release_date: release_date.as_ref().map(|release_date| NaiveDate::parse_from_str(&release_date[0..10], "%Y-%m-%d").ok()).flatten(),
-                    track_number: track_number.map(|t| t.into()),
-                    track_total: *track_count,
-                    art: artwork_url100.clone().map(|a| a.replace("100x100bb.jpg", &format!("{art_resolution}x{art_resolution}bb.jpg"))),
-                    ..Default::default()
-                })
-            },
+            SearchResult::Track {
+                collection_id,
+                track_id,
+                artist_name,
+                collection_name,
+                track_name,
+                track_view_url,
+                track_time_millis,
+                primary_genre_name,
+                release_date,
+                track_number,
+                artwork_url100,
+                track_count,
+                ..
+            } => Some(Track {
+                platform: "itunes".to_string(),
+                title: track_name.clone(),
+                artists: artist_name.clone().map(|a| vec![a]).unwrap_or(vec![]),
+                album: collection_name.clone(),
+                url: track_view_url.to_string(),
+                track_id: Some(track_id.to_string()),
+                release_id: collection_id.map(|c| c.to_string()),
+                duration: track_time_millis
+                    .map(|d| Duration::from_millis(d))
+                    .unwrap_or(Duration::ZERO)
+                    .into(),
+                genres: vec![primary_genre_name.to_string()],
+                release_date: release_date
+                    .as_ref()
+                    .map(|release_date| NaiveDate::parse_from_str(&release_date[0..10], "%Y-%m-%d").ok())
+                    .flatten(),
+                track_number: track_number.map(|t| t.into()),
+                track_total: *track_count,
+                art: artwork_url100
+                    .clone()
+                    .map(|a| a.replace("100x100bb.jpg", &format!("{art_resolution}x{art_resolution}bb.jpg"))),
+                ..Default::default()
+            }),
             SearchResult::Unknown => None,
         }
     }
 }
-
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -142,7 +166,7 @@ pub enum TrackKind {
     Song,
     Podcast,
     #[serde(other)]
-    Other
+    Other,
 }
 
 #[derive(Debug, Clone)]
@@ -154,7 +178,7 @@ impl AutotaggerSourceBuilder for ITunesBuilder {
     }
 
     fn get_source(&mut self, _config: &TaggerConfig) -> Result<Box<dyn AutotaggerSource>, Error> {
-        Ok(Box::new(ITunes::new()))
+        Ok(Box::new(ITunes::new()?))
     }
 
     fn info(&self) -> PlatformInfo {
@@ -166,19 +190,39 @@ impl AutotaggerSourceBuilder for ITunesBuilder {
             max_threads: 1,
             version: "1.0.0".to_string(),
             requires_auth: false,
-            supported_tags: supported_tags!(Title, Artist, Album, URL, TrackId, ReleaseId, Duration, Genre, ReleaseDate, TrackNumber, TrackTotal, AlbumArt),
+            supported_tags: supported_tags!(
+                Title,
+                Artist,
+                Album,
+                URL,
+                TrackId,
+                ReleaseId,
+                Duration,
+                Genre,
+                ReleaseDate,
+                TrackNumber,
+                TrackTotal,
+                AlbumArt
+            ),
             custom_options: PlatformCustomOptions::new()
                 // Album art resolution
-                .add("art_resolution", "Album art resolution", PlatformCustomOptionValue::Number {
-                    min: 100, max: 5000, step: 100, value: 1000 
-                })
+                .add(
+                    "art_resolution",
+                    "Album art resolution",
+                    PlatformCustomOptionValue::Number {
+                        min: 100,
+                        max: 5000,
+                        step: 100,
+                        value: 1000,
+                    },
+                ),
         }
     }
 }
 
 #[derive(Deserialize)]
 struct ITunesConfig {
-    pub art_resolution: u32
+    pub art_resolution: u32,
 }
 
 #[cfg(test)]
@@ -186,8 +230,9 @@ mod tests {
     use super::*;
 
     #[test]
+    #[ignore = "live network: run with --ignored"]
     fn test_itunes_search() {
-        let mut itunes = ITunes::new();
+        let mut itunes = ITunes::new().unwrap();
         let res = itunes.search("Daft Punk Around the World").unwrap();
         assert!(!res.results.is_empty(), "iTunes search returned 0 results");
         let tracks: Vec<Track> = res.results.iter().filter_map(|r| r.into_track(1000)).collect();

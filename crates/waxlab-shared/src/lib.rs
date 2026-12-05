@@ -1,31 +1,37 @@
-#[macro_use] extern crate log;
-#[macro_use] extern crate anyhow;
+// Phase 5: no panics in production code (tests may unwrap)
+#![cfg_attr(not(test), deny(clippy::unwrap_used, clippy::expect_used))]
+#[macro_use]
+extern crate log;
+#[macro_use]
+extern crate anyhow;
 
-pub mod sys;
+pub mod http;
 
-use std::collections::HashMap;
-use std::io::{Write, BufReader};
-use std::sync::{Arc, Mutex};
-use std::sync::atomic::{AtomicU64, Ordering};
-use std::time::{Duration, SystemTime};
 use anyhow::Error;
-use std::path::{Path, PathBuf};
-use std::fs::{File, OpenOptions};
 use backtrace::Backtrace;
 use chrono::{DateTime, Local, NaiveDate};
-use directories::ProjectDirs;
-use fern::Dispatch;
-use fern::colors::{ColoredLevelConfig, Color};
-use log::LevelFilter;
-use serde::{Serialize, Deserialize};
-use serde_json::Value;
 use crossterm::style::Stylize;
+use directories::ProjectDirs;
+use fern::colors::{Color, ColoredLevelConfig};
+use fern::Dispatch;
+use log::LevelFilter;
+use serde::{Deserialize, Serialize};
+use serde_json::Value;
+use std::collections::HashMap;
+use std::fs::{File, OpenOptions};
+use std::io::{BufReader, Write};
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, SystemTime};
 
 /// Get timestamp macro
 #[macro_export]
 macro_rules! timestamp {
     () => {
-        std::time::SystemTime::now().duration_since(std::time::SystemTime::UNIX_EPOCH).unwrap().as_millis()
+        std::time::SystemTime::now()
+            .duration_since(std::time::SystemTime::UNIX_EPOCH)
+            .unwrap()
+            .as_millis()
     };
 }
 
@@ -61,7 +67,11 @@ impl DailyLogWriter {
     fn new(log_dir: PathBuf) -> Result<Self, std::io::Error> {
         let current_date = Local::now().date_naive();
         let file = Self::open_for_date(&log_dir, current_date)?;
-        Ok(Self { log_dir, current_date, file })
+        Ok(Self {
+            log_dir,
+            current_date,
+            file,
+        })
     }
 }
 
@@ -87,7 +97,9 @@ impl Write for DailyLogWriter {
 pub fn cleanup_old_files(dir: &Path, max_age_days: i64) {
     let Ok(entries) = std::fs::read_dir(dir) else { return };
     let max_age = Duration::from_secs((max_age_days.max(0) as u64) * 24 * 60 * 60);
-    let Some(cutoff) = SystemTime::now().checked_sub(max_age) else { return };
+    let Some(cutoff) = SystemTime::now().checked_sub(max_age) else {
+        return;
+    };
 
     for entry in entries.flatten() {
         let path = entry.path();
@@ -98,7 +110,7 @@ pub fn cleanup_old_files(dir: &Path, max_age_days: i64) {
         let modified = meta.modified().or_else(|_| meta.created());
         if let Ok(ts) = modified {
             if ts < cutoff {
-                let _ = std::fs::remove_file(path);
+                let _ = waxlab_fs::delete_permanently(waxlab_fs::real(), &path);
             }
         }
     }
@@ -116,7 +128,7 @@ fn migrate_legacy_log_layout(base_dir: &Path, log_dir: &Path, runs_dir: &Path) {
         if target.exists() {
             target = log_dir.join(format!("waxlab-dj-{}-legacy.log", date_str));
         }
-        let _ = std::fs::rename(&legacy_log, &target);
+        let _ = waxlab_fs::move_(waxlab_fs::real(), &legacy_log, &target, waxlab_fs::Conflict::Skip);
     }
 
     let legacy_runs = base_dir.join("runs");
@@ -126,25 +138,70 @@ fn migrate_legacy_log_layout(base_dir: &Path, log_dir: &Path, runs_dir: &Path) {
                 let src = entry.path();
                 let dst = runs_dir.join(entry.file_name());
                 if !dst.exists() {
-                    let _ = std::fs::rename(&src, &dst);
+                    let _ = waxlab_fs::move_(waxlab_fs::real(), &src, &dst, waxlab_fs::Conflict::Skip);
                 }
             }
         }
-        let _ = std::fs::remove_dir(&legacy_runs);
+        // Only when empty (entries skipped above stay)
+        let _ = waxlab_fs::FileSystem::remove_dir(waxlab_fs::real(), &legacy_runs);
     }
 }
 
-/// Setup onetagger logging and panic hooks
-pub fn setup() {
-    let log_dir = Settings::get_log_folder().unwrap();
-    let runs_dir = Settings::get_runs_folder().unwrap();
-    if let Ok(base_dir) = Settings::get_folder() {
-        migrate_legacy_log_layout(&base_dir, &log_dir, &runs_dir);
+/// Whether a log record is kept: our crates up to `ours`, everything else from warnings up
+pub fn log_wanted(target: &str, level: log::Level, ours: LevelFilter) -> bool {
+    let own = ["waxlab", "onetagger", "songrec"].iter().any(|p| target.starts_with(p));
+    level <= if own { ours } else { LevelFilter::Warn }
+}
+
+/// Above `debug` the log carries no personal data from paths (5.6): the home folder, which holds
+/// the user's name, becomes `~`. Paths outside it (an external drive) keep only what the user
+/// named themselves.
+pub fn redact_home<'a>(message: &'a str, level: log::Level, home: Option<&str>) -> std::borrow::Cow<'a, str> {
+    use std::borrow::Cow;
+    let Some(home) = home.map(|h| h.trim_end_matches(['/', '\\'])).filter(|h| h.len() > 2) else {
+        return Cow::Borrowed(message);
+    };
+    if level >= log::Level::Debug {
+        return Cow::Borrowed(message);
     }
+    // A Windows path may be written with `/`, or with doubled `\\` by `{:?}`
+    let mut out = Cow::Borrowed(message);
+    for variant in [home.to_string(), home.replace('\\', "/"), home.replace('\\', "\\\\")] {
+        if out.contains(variant.as_str()) {
+            out = Cow::Owned(out.replace(variant.as_str(), "~"));
+        }
+    }
+    out
+}
+
+/// A regex written in the code (not built from user input): the tests run every one, so it can't
+/// fail at runtime. The single place where building one may panic.
+#[allow(clippy::expect_used)]
+pub fn literal_regex(pattern: &str) -> regex::Regex {
+    regex::Regex::new(pattern).expect("literal regex")
+}
+
+/// Setup onetagger logging and panic hooks
+///
+/// When the log folder can't be created (read-only home, full drive), the app still starts and
+/// logs to the console only.
+pub fn setup() {
+    let log_dir = match (Settings::get_log_folder(), Settings::get_runs_folder()) {
+        (Ok(log_dir), Ok(runs_dir)) => {
+            if let Ok(base_dir) = Settings::get_folder() {
+                migrate_legacy_log_layout(&base_dir, &log_dir, &runs_dir);
+            }
+            cleanup_old_files(&log_dir, LOG_RETENTION_DAYS);
+            cleanup_old_files(&runs_dir, LOG_RETENTION_DAYS);
+            Some(log_dir)
+        }
+        (Err(e), _) | (_, Err(e)) => {
+            eprintln!("No log folder ({e}), logging to the console only");
+            None
+        }
+    };
     let _ = Settings::migrate_legacy_config_file("settings.json");
     let _ = Settings::migrate_legacy_config_file("stream.json");
-    cleanup_old_files(&log_dir, LOG_RETENTION_DAYS);
-    cleanup_old_files(&runs_dir, LOG_RETENTION_DAYS);
 
     // Fern logger setup
     let colors = ColoredLevelConfig::new()
@@ -153,28 +210,26 @@ pub fn setup() {
         .info(Color::Green)
         .warn(Color::Yellow)
         .error(Color::Red);
-    let level = if cfg!(debug_assertions) { LevelFilter::Debug } else { LevelFilter::Info };
+    let level = if cfg!(debug_assertions) {
+        LevelFilter::Debug
+    } else {
+        LevelFilter::Info
+    };
 
-    Dispatch::new()
-        .level(LevelFilter::Warn)
-        .level_for("waxlab_shared", level)
-        .level_for("waxlab_autotag", level)
-        .level_for("waxlab_platforms", level)
-        .level_for("waxlab_player", level)
-        .level_for("waxlab_playlist", level)
-        .level_for("waxlab_renamer", level)
-        .level_for("waxlab_tag", level)
-        .level_for("waxlab_dj_cli", level)
-        .level_for("waxlab_dj_cli", level)
-        .level_for("waxlab_tagger", level)
-        .level_for("waxlab_ui", level)
-        .level_for("waxlab_stream", level)
-        .level_for("waxlab_dj", level)
-        .level_for("onetagger", level)
-        // Custom platforms
-        .level_for("onetagger_custom_platform", level)
-        // Songrec fork log
-        .level_for("songrec", level)
+    let file_log = log_dir.and_then(|dir| match DailyLogWriter::new(dir) {
+        Ok(writer) => Some(writer),
+        Err(e) => {
+            eprintln!("Can't open the log file ({e}), logging to the console only");
+            None
+        }
+    });
+    // 5.6: every crate of ours logs at the app's level (the old per-crate list had missed the
+    // ones added by the refactor); dependencies only from warnings up
+    let home = directories::BaseDirs::new().map(|d| d.home_dir().to_string_lossy().into_owned());
+    let home2 = home.clone();
+    let mut dispatch = Dispatch::new()
+        .level(level)
+        .filter(move |m| log_wanted(m.target(), m.level(), level))
         // Colored
         .chain(
             Dispatch::new()
@@ -184,13 +239,14 @@ pub fn setup() {
                         Local::now().format("%Y-%m-%d %H:%M:%S").to_string().bold(),
                         colors.color(record.level()),
                         record.target().bold(),
-                        message
+                        redact_home(&message.to_string(), record.level(), home.as_deref())
                     ))
                 })
-                .chain(std::io::stdout())
-        )
-        // Log file
-        .chain(
+                .chain(std::io::stdout()),
+        );
+    // Log file
+    if let Some(writer) = file_log {
+        dispatch = dispatch.chain(
             Dispatch::new()
                 .format(move |out, message, record| {
                     out.finish(format_args!(
@@ -198,13 +254,16 @@ pub fn setup() {
                         Local::now().format("%Y-%m-%d %H:%M:%S"),
                         record.level(),
                         record.target(),
-                        message
+                        redact_home(&message.to_string(), record.level(), home2.as_deref())
                     ))
                 })
-                .chain(Box::new(DailyLogWriter::new(log_dir).unwrap()) as Box<dyn Write + Send>)
-        )
-        .apply()
-        .unwrap();
+                .chain(Box::new(writer) as Box<dyn Write + Send>),
+        );
+    }
+    // A logger already installed (a second setup call, tests) keeps working
+    if let Err(e) = dispatch.apply() {
+        eprintln!("Logger not installed: {e}");
+    }
 
     // Panic hook
     std::panic::set_hook(Box::new(|p| {
@@ -224,7 +283,7 @@ pub fn setup() {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Settings {
     pub ui: Value,
-    pub version: Option<i32>
+    pub version: Option<i32>,
 }
 
 impl Settings {
@@ -232,7 +291,7 @@ impl Settings {
     pub fn from_ui(ui: &Value) -> Settings {
         Settings {
             ui: ui.to_owned(),
-            version: Some(2)
+            version: Some(2),
         }
     }
 
@@ -244,9 +303,13 @@ impl Settings {
         // v1.0 are not compatible with 1.1, create backup
         if settings.version.unwrap_or(1) == 1 {
             let new_path = format!("{}-1.0.bak", &path);
-            std::fs::copy(&path, &new_path)?;
+            waxlab_fs::move_(
+                waxlab_fs::real(),
+                Path::new(&path),
+                Path::new(&new_path),
+                waxlab_fs::Conflict::KeepBoth,
+            )?;
             info!("Backup of settings created: {}", new_path);
-            std::fs::remove_file(&path)?;
             return Settings::load();
         }
 
@@ -257,7 +320,7 @@ impl Settings {
     pub fn devtools(&self) -> bool {
         self.ui["devtools"].as_bool().unwrap_or(false)
     }
-    
+
     /// Save settings to file atomically
     pub fn save(&self) -> Result<(), Error> {
         let path = Settings::get_path()?;
@@ -272,6 +335,14 @@ impl Settings {
             return Ok(PathBuf::from(dir));
         }
 
+        // Explicit override (tests and portable setups). On Windows the default location doesn't
+        // follow HOME, so this is the only way to keep tests away from the user's real data.
+        if let Some(dir) = std::env::var_os("WAXLAB_DATA_DIR").filter(|d| !d.is_empty()) {
+            let dir = PathBuf::from(dir);
+            waxlab_fs::create_dir_all(waxlab_fs::real(), &dir)?;
+            return Ok(dir);
+        }
+
         let root = ProjectDirs::from("com", "WaxLabDJ", "WaxLab DJ").ok_or(anyhow!("Error getting dir!"))?;
         let new_dir = root.preference_dir();
         if !new_dir.exists() {
@@ -283,7 +354,7 @@ impl Settings {
                 }
             }
             if !new_dir.exists() {
-                std::fs::create_dir_all(new_dir)?;
+                waxlab_fs::create_dir_all(waxlab_fs::real(), new_dir)?;
             }
         }
         Ok(new_dir.to_owned())
@@ -292,9 +363,7 @@ impl Settings {
     /// Get config folder (`<app_data>/config`)
     pub fn get_config_folder() -> Result<PathBuf, Error> {
         let dir = Settings::get_folder()?.join("config");
-        if !dir.exists() {
-            std::fs::create_dir_all(&dir)?;
-        }
+        waxlab_fs::create_dir_all(waxlab_fs::real(), &dir)?;
         Ok(dir)
     }
 
@@ -304,7 +373,7 @@ impl Settings {
         if !target.exists() {
             let legacy = Settings::get_folder()?.join(filename);
             if legacy.is_file() {
-                let _ = std::fs::rename(&legacy, &target);
+                let _ = waxlab_fs::move_(waxlab_fs::real(), &legacy, &target, waxlab_fs::Conflict::Skip);
             }
         }
         Ok(target)
@@ -313,9 +382,7 @@ impl Settings {
     /// Get log folder (`<app_data>/log`)
     pub fn get_log_folder() -> Result<PathBuf, Error> {
         let dir = Settings::get_folder()?.join("log");
-        if !dir.exists() {
-            std::fs::create_dir_all(&dir)?;
-        }
+        waxlab_fs::create_dir_all(waxlab_fs::real(), &dir)?;
         Ok(dir)
     }
 
@@ -328,51 +395,26 @@ impl Settings {
     /// Get runs folder (`<app_data>/log/runs`)
     pub fn get_runs_folder() -> Result<PathBuf, Error> {
         let dir = Settings::get_log_folder()?.join("runs");
-        if !dir.exists() {
-            std::fs::create_dir_all(&dir)?;
-        }
+        waxlab_fs::create_dir_all(waxlab_fs::real(), &dir)?;
         Ok(dir)
     }
 
     /// Get settings path (`<app_data>/config/settings.json`)
     fn get_path() -> Result<String, Error> {
         let path = Settings::migrate_legacy_config_file("settings.json")?;
-        Ok(path.to_str().ok_or(anyhow!("Error converting path to string!"))?.to_string())
+        Ok(path
+            .to_str()
+            .ok_or(anyhow!("Error converting path to string!"))?
+            .to_string())
     }
 }
 
-static ATOMIC_TMP_COUNTER: AtomicU64 = AtomicU64::new(0);
-
-/// Atomically write bytes to `path` via a temp file in the same directory + `sync_all` + `rename`
+/// Atomically write bytes to `path` (temp + flush + rename, via waxlab-fs); creates the parent
 pub fn write_atomic(path: &Path, bytes: &[u8]) -> Result<(), Error> {
-    if let Some(parent) = path.parent() {
-        if !parent.as_os_str().is_empty() && !parent.exists() {
-            std::fs::create_dir_all(parent)?;
-        }
+    if let Some(parent) = path.parent().filter(|p| !p.as_os_str().is_empty()) {
+        waxlab_fs::create_dir_all(waxlab_fs::real(), parent)?;
     }
-    let seq = ATOMIC_TMP_COUNTER.fetch_add(1, Ordering::Relaxed);
-    let base = path.file_name().and_then(|n| n.to_str()).unwrap_or("file");
-    let tmp_path = path.with_file_name(format!(".{}.{}.{}.tmp", base, std::process::id(), seq));
-
-    let write_res = (|| -> Result<(), Error> {
-        let mut file = OpenOptions::new()
-            .write(true)
-            .create_new(true)
-            .open(&tmp_path)?;
-        file.write_all(bytes)?;
-        file.sync_all()?;
-        Ok(())
-    })();
-
-    if let Err(e) = write_res {
-        let _ = std::fs::remove_file(&tmp_path);
-        return Err(e);
-    }
-
-    if let Err(e) = std::fs::rename(&tmp_path, path) {
-        let _ = std::fs::remove_file(&tmp_path);
-        return Err(e.into());
-    }
+    waxlab_fs::write_atomic(waxlab_fs::real(), path, bytes)?;
     Ok(())
 }
 
@@ -382,31 +424,110 @@ pub fn write_json_atomic<T: Serialize + ?Sized>(path: &Path, value: &T) -> Resul
     write_atomic(path, json.as_bytes())
 }
 
-/// Recursively copy directory contents for safe data migration
+/// Copy a directory for data migration: merged, existing files kept (waxlab-fs)
 fn copy_dir_recursive(src: &std::path::Path, dst: &std::path::Path) -> Result<(), Error> {
-    std::fs::create_dir_all(dst)?;
-    for entry in std::fs::read_dir(src)? {
-        let entry = entry?;
-        let ty = entry.file_type()?;
-        let dst_path = dst.join(entry.file_name());
-        if ty.is_dir() {
-            copy_dir_recursive(&entry.path(), &dst_path)?;
-        } else if !dst_path.exists() {
-            std::fs::copy(entry.path(), dst_path)?;
-        }
-    }
+    waxlab_fs::copy(waxlab_fs::real(), src, dst, waxlab_fs::Conflict::Skip)?;
     Ok(())
 }
-
 
 /// Capitalize every word
 /// https://stackoverflow.com/questions/38406793/why-is-capitalizing-the-first-letter-of-a-string-so-convoluted-in-rust/38406885#38406885
 pub fn capitalize(input: &str) -> String {
-    input.split(" ").map(|w| {
-        let mut c = w.trim().chars();
-        match c.next() {
-            None => String::new(),
-            Some(f) => f.to_uppercase().collect::<String>() + c.as_str()
+    input
+        .split(" ")
+        .map(|w| {
+            let mut c = w.trim().chars();
+            match c.next() {
+                None => String::new(),
+                Some(f) => f.to_uppercase().collect::<String>() + c.as_str(),
+            }
+        })
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
+#[cfg(test)]
+mod log_tests {
+    use super::*;
+    use log::Level;
+
+    #[test]
+    fn our_crates_log_at_the_app_level_and_dependencies_only_warn() {
+        for target in [
+            "waxlab_app::jobs",
+            "waxlab_fs::ops",
+            "waxlab_media",
+            "waxlab_transfer",
+            "songrec",
+        ] {
+            assert!(log_wanted(target, Level::Info, LevelFilter::Info), "{target}");
+            assert!(!log_wanted(target, Level::Debug, LevelFilter::Info), "{target}");
         }
-    }).collect::<Vec<_>>().join(" ")
+        assert!(!log_wanted("hyper::proto", Level::Info, LevelFilter::Debug));
+        assert!(log_wanted("hyper::proto", Level::Warn, LevelFilter::Info));
+    }
+
+    #[test]
+    fn the_home_folder_leaves_the_log_above_debug() {
+        let home = Some("/Users/maria");
+        let msg = "Failed writing tags to \"/Users/maria/Music/a.mp3\": no space";
+        assert_eq!(
+            redact_home(msg, Level::Warn, home),
+            "Failed writing tags to \"~/Music/a.mp3\": no space"
+        );
+        assert_eq!(redact_home(msg, Level::Debug, home), msg, "debug keeps the full path");
+        assert_eq!(
+            redact_home("/Volumes/USB/a.mp3", Level::Error, home),
+            "/Volumes/USB/a.mp3"
+        );
+
+        let win = Some("C:\\Users\\Maria");
+        assert_eq!(
+            redact_home("open C:\\Users\\Maria\\Music\\a.mp3", Level::Info, win),
+            "open ~\\Music\\a.mp3"
+        );
+        assert_eq!(
+            redact_home("open \"C:\\\\Users\\\\Maria\\\\a.mp3\"", Level::Info, win),
+            "open \"~\\\\a.mp3\""
+        );
+        assert_eq!(
+            redact_home("open C:/Users/Maria/a.mp3", Level::Info, win),
+            "open ~/a.mp3"
+        );
+        assert_eq!(
+            redact_home("anything /", Level::Info, Some("/")),
+            "anything /",
+            "a root home changes nothing"
+        );
+    }
+
+    #[test]
+    fn log_rotation_removes_only_files_past_the_retention() {
+        let dir = std::env::temp_dir().join(format!("wl_shared_logs_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(dir.join("sub")).unwrap();
+        let old = dir.join("waxlab-dj-2026-01-01.log");
+        let new = dir.join("waxlab-dj-2026-12-05.log");
+        std::fs::write(&old, b"old").unwrap();
+        std::fs::write(&new, b"new").unwrap();
+        let days = |n: u64| SystemTime::now() - Duration::from_secs(n * 24 * 3600);
+        File::options()
+            .write(true)
+            .open(&old)
+            .unwrap()
+            .set_modified(days(20))
+            .unwrap();
+        File::options()
+            .write(true)
+            .open(&new)
+            .unwrap()
+            .set_modified(days(3))
+            .unwrap();
+
+        cleanup_old_files(&dir, LOG_RETENTION_DAYS);
+        assert!(!old.exists(), "20 days old: removed");
+        assert!(new.exists(), "3 days old: kept");
+        assert!(dir.join("sub").is_dir(), "folders are never touched");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 }

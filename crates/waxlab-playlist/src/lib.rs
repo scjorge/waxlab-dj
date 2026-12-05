@@ -1,23 +1,27 @@
-#[macro_use] extern crate log;
-#[macro_use] extern crate anyhow;
+// Phase 5: no panics in production code (tests may unwrap)
+#![cfg_attr(not(test), deny(clippy::unwrap_used, clippy::expect_used))]
+#[macro_use]
+extern crate log;
+#[macro_use]
+extern crate anyhow;
 
 use anyhow::Error;
+use base64::Engine;
+use serde::{Deserialize, Serialize};
 use std::fs::File;
 use std::io::prelude::*;
 use std::path::{Path, PathBuf};
-use serde::{Serialize, Deserialize};
-use base64::Engine;
-use waxlab_tag::EXTENSIONS;
 
 pub const PLAYLIST_EXTENSIONS: [&str; 2] = ["m3u", "m3u8"];
 
 // Playlist info from UI
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, ts_rs::TS)]
+#[ts(optional_fields = nullable)]
 pub struct UIPlaylist {
     // base64
     pub data: String,
     pub filename: String,
-    pub format: PlaylistFormat
+    pub format: PlaylistFormat,
 }
 
 impl UIPlaylist {
@@ -25,7 +29,8 @@ impl UIPlaylist {
         let files = match self.format {
             PlaylistFormat::M3U => {
                 // Decode base64 from JS
-                let bytes = base64::engine::general_purpose::STANDARD.decode(self.data[self.data.find(';').ok_or(anyhow!("Invalid data!"))? + 8..].trim())?;
+                let bytes = base64::engine::general_purpose::STANDARD
+                    .decode(self.data[self.data.find(';').ok_or(anyhow!("Invalid data!"))? + 8..].trim())?;
                 let m3u = String::from_utf8(bytes)?;
                 get_files_from_m3u(&m3u, None)
             }
@@ -33,26 +38,34 @@ impl UIPlaylist {
         // Filter extensions
         let out = files
             .iter()
-            .filter(|f| EXTENSIONS.iter().any(|e| f.extension().unwrap_or_default().to_ascii_lowercase() == *e))
-            .map(PathBuf::from).collect();
+            .filter(|f| waxlab_media::formats::by_path(f).is_some())
+            .map(PathBuf::from)
+            .collect();
         Ok(out)
     }
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, ts_rs::TS)]
 #[serde(rename_all = "lowercase")]
 pub enum PlaylistFormat {
-    M3U
+    M3U,
 }
-
 
 /// Get files from any playlist format
 pub fn get_files_from_playlist_file(path: impl AsRef<Path>) -> Result<Vec<PathBuf>, Error> {
     // Validate extension
-    if !PLAYLIST_EXTENSIONS.iter().any(|e| &&path.as_ref().extension().unwrap_or_default().to_string_lossy().to_lowercase() == e) {
+    if !PLAYLIST_EXTENSIONS.iter().any(|e| {
+        &&path
+            .as_ref()
+            .extension()
+            .unwrap_or_default()
+            .to_string_lossy()
+            .to_lowercase()
+            == e
+    }) {
         return Err(anyhow!("Unsupported playlist!").into());
     };
-    
+
     // Load file
     let mut file = File::open(&path)?;
     let mut buf = vec![];
@@ -62,9 +75,8 @@ pub fn get_files_from_playlist_file(path: impl AsRef<Path>) -> Result<Vec<PathBu
 
     // M3U
     let data = String::from_utf8(buf)?;
-    Ok(get_files_from_m3u(&data, Some(path.as_ref().parent().unwrap().to_owned())))
+    Ok(get_files_from_m3u(&data, path.as_ref().parent().map(Path::to_path_buf)))
 }
-
 
 /// Get file list from M3U playlist
 pub fn get_files_from_m3u(m3u: &str, base_path: Option<PathBuf>) -> Vec<PathBuf> {

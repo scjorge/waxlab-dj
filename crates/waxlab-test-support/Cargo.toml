@@ -1,0 +1,12 @@
+[package]
+name = "waxlab-test-support"
+version = "0.0.0"
+edition = "2021"
+publish = false
+description = "Test-only helpers: generated audio fixtures and isolated temp dirs (dev-dependency only)"
+
+[dependencies]
+waxlab-shared = { path = "../waxlab-shared" }
+waxlab-fs = { path = "../waxlab-fs" }
+waxlab-media = { path = "../waxlab-media" }
+tempfile = "3"

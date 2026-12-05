@@ -1,5 +1,5 @@
 use anyhow::Error;
-use log::{Record, Level, RecordBuilder};
+use log::{Level, Record, RecordBuilder};
 
 use crate::TrackMatch;
 
@@ -12,14 +12,15 @@ pub extern "C" fn write_log(record: *mut FFIRecord) {
     unsafe {
         let mut builder = RecordBuilder::new();
         let target = format!("onetagger_custom_platform::{}", (*record).target);
-        log::logger().log(&builder
-            .args(format_args!("{}", (*record).body))
-            .level((*record).level)
-            .target(target.as_str())
-            .file((*record).file.as_ref().map(|x| &**x))
-            .line((*record).line)
-            .module_path((*record).module_path.as_ref().map(|x| &**x))
-            .build()
+        log::logger().log(
+            &builder
+                .args(format_args!("{}", (*record).body))
+                .level((*record).level)
+                .target(target.as_str())
+                .file((*record).file.as_ref().map(|x| &**x))
+                .line((*record).line)
+                .module_path((*record).module_path.as_ref().map(|x| &**x))
+                .build(),
         );
     }
 }
@@ -35,7 +36,7 @@ macro_rules! create_plugin {
         /// 1T logging
         struct _OnetaggerCustomPlatformLogger;
 
-        static mut _1T_LOG_FN: Option<extern fn(*mut waxlab_tagger::custom::FFIRecord)> = None;
+        static mut _1T_LOG_FN: Option<extern "C" fn(*mut waxlab_tagger::custom::FFIRecord)> = None;
         static _1T_LOGGER: _OnetaggerCustomPlatformLogger = _OnetaggerCustomPlatformLogger;
 
         impl log::Log for _OnetaggerCustomPlatformLogger {
@@ -60,7 +61,7 @@ macro_rules! create_plugin {
 
         /// Pass the logging callback to the plugin
         #[no_mangle]
-        pub extern "C" fn _1t_register_logger(f: extern fn (*mut waxlab_tagger::custom::FFIRecord)) {
+        pub extern "C" fn _1t_register_logger(f: extern "C" fn(*mut waxlab_tagger::custom::FFIRecord)) {
             unsafe { _1T_LOG_FN = Some(f) }
             log::set_logger(&_1T_LOGGER).ok();
             log::set_max_level(log::LevelFilter::Trace);
@@ -92,8 +93,8 @@ macro_rules! create_plugin {
         /// Call .get_source() on the builder, returns result the Source object and String error
         #[no_mangle]
         pub extern "C" fn _1t_builder_get_source(
-            ptr: *mut std::ffi::c_void, 
-            config: &waxlab_tagger::TaggerConfig
+            ptr: *mut std::ffi::c_void,
+            config: &waxlab_tagger::TaggerConfig,
         ) -> *mut std::ffi::c_void {
             let mut builder: Box<$builder_type> = unsafe { Box::from_raw(ptr as *mut $builder_type) };
             let source = builder.get_source(config);
@@ -110,7 +111,7 @@ macro_rules! create_plugin {
         pub extern "C" fn _1t_builder_config_callback(
             ptr: *mut std::ffi::c_void,
             name: &str,
-            config: *mut serde_json::Value
+            config: *mut serde_json::Value,
         ) -> *mut waxlab_tagger::ConfigCallbackResponse {
             let mut builder: Box<$builder_type> = unsafe { Box::from_raw(ptr as *mut $builder_type) };
             let output = Box::new(builder.config_callback(name, *unsafe { Box::from_raw(config) }));
@@ -123,11 +124,10 @@ macro_rules! create_plugin {
         pub extern "C" fn _1t_match_track(
             ptr: *mut std::ffi::c_void,
             info: &waxlab_tagger::AudioFileInfo,
-            config: &waxlab_tagger::TaggerConfig
+            config: &waxlab_tagger::TaggerConfig,
         ) -> *mut waxlab_tagger::custom::MatchTrackResult {
-            let mut source: Box<dyn waxlab_tagger::AutotaggerSource> = unsafe { 
-                Box::from_raw(ptr as *mut $plugin_type) 
-            };
+            let mut source: Box<dyn waxlab_tagger::AutotaggerSource> =
+                unsafe { Box::from_raw(ptr as *mut $plugin_type) };
             let r = waxlab_tagger::custom::MatchTrackResult::from_result(source.match_track(info, config));
             std::mem::forget(source);
             Box::into_raw(Box::new(r))
@@ -138,16 +138,18 @@ macro_rules! create_plugin {
         pub extern "C" fn _1t_extend_track(
             ptr: *mut std::ffi::c_void,
             track: &mut waxlab_tagger::Track,
-            config: &waxlab_tagger::TaggerConfig
+            config: &waxlab_tagger::TaggerConfig,
         ) -> *mut ::std::option::Option<::std::string::String> {
-            let mut source: Box<dyn waxlab_tagger::AutotaggerSource> = unsafe { 
-                Box::from_raw(ptr as *mut $plugin_type) 
-            };
-            let r = source.extend_track(track, config).map_err(|e| e.to_string()).err();
+            let mut source: Box<dyn waxlab_tagger::AutotaggerSource> =
+                unsafe { Box::from_raw(ptr as *mut $plugin_type) };
+            let r = source
+                .extend_track(track, config)
+                .map_err(|e| e.to_string())
+                .err();
             std::mem::forget(source);
             Box::into_raw(Box::new(r))
         }
-    }
+    };
 }
 
 /// Custom result for returning from FFI
@@ -155,7 +157,7 @@ macro_rules! create_plugin {
 #[repr(u8)]
 pub enum MatchTrackResult {
     Ok(Vec<TrackMatch>),
-    Err(String)
+    Err(String),
 }
 
 impl MatchTrackResult {
@@ -163,7 +165,7 @@ impl MatchTrackResult {
     pub fn from_result(r: Result<Vec<TrackMatch>, Error>) -> MatchTrackResult {
         match r {
             Ok(r) => MatchTrackResult::Ok(r),
-            Err(e) => MatchTrackResult::Err(e.to_string())
+            Err(e) => MatchTrackResult::Err(e.to_string()),
         }
     }
 }

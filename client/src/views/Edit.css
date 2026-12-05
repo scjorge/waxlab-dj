@@ -1,0 +1,354 @@
+.edit-root {
+    height: calc(100vh - 60px);
+    background: #121316;
+    user-select: none;
+}
+.edit-project-title {
+    min-height: 32px;
+    flex-shrink: 0;
+    background: #141518;
+    font-size: var(--fs-lg);
+    border-bottom: 1px solid rgba(255, 255, 255, 0.05);
+}
+.edit-toolbar {
+    background: #141518;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+}
+.edit-lcd {
+    background: #0e0f12;
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    border-radius: var(--radius-sm);
+    font-size: var(--fs-sm);
+    font-variant-numeric: tabular-nums;
+    width: 228px;
+    min-width: 228px;
+    flex-shrink: 0;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    white-space: nowrap;
+}
+.edit-lcd.edit-lcd-hours {
+    width: 288px;
+    min-width: 288px;
+}
+.edit-lcd-time {
+    display: inline-block;
+    width: 9ch;
+    text-align: left;
+    flex-shrink: 0;
+}
+.edit-lcd.edit-lcd-hours .edit-lcd-time {
+    width: 12ch;
+}
+.edit-lcd-total {
+    text-align: left;
+}
+.edit-lcd-sep {
+    display: inline-block;
+    padding: 0 3px;
+    flex-shrink: 0;
+}
+.edit-lcd-bar {
+    display: inline-block;
+    width: 5.5ch;
+    margin-left: 8px;
+    text-align: left;
+    flex-shrink: 0;
+}
+.edit-lcd.edit-lcd-hours .edit-lcd-bar {
+    width: 6.5ch;
+}
+.edit-hscroll {
+    height: 16px;
+    background: #141518;
+    border-top: 1px solid rgba(255, 255, 255, 0.08);
+}
+.edit-hscroll-track {
+    height: 10px;
+    background: #10101044;
+    border-radius: var(--radius-sm);
+    cursor: pointer;
+}
+.edit-hscroll-thumb {
+    position: absolute;
+    top: 1px;
+    height: 8px;
+    background: #363636;
+    border-radius: var(--radius-sm);
+    transition: background 0.12s;
+}
+.edit-hscroll-thumb:hover {
+    background: #404040;
+}
+.edit-vscroll {
+    width: 14px;
+    background: #141518;
+    border-left: 1px solid rgba(255, 255, 255, 0.08);
+}
+.edit-vscroll-track {
+    width: 8px;
+    background: #10101044;
+    border-radius: var(--radius-sm);
+    cursor: pointer;
+}
+.edit-vscroll-thumb {
+    position: absolute;
+    left: 1px;
+    width: 6px;
+    background: #363636;
+    border-radius: var(--radius-sm);
+    cursor: pointer;
+}
+.edit-vscroll-thumb:hover {
+    background: #404040;
+}
+.edit-arrangement {
+    min-height: 0;
+    min-width: 0;
+    overflow: hidden;
+}
+.edit-track-headers {
+    flex-shrink: 0;
+    overflow: hidden;
+    box-sizing: border-box;
+    background: #141518;
+    border-right: 1px solid rgba(255, 255, 255, 0.08);
+}
+.edit-tracks-scroll {
+    overflow-y: auto;
+    overflow-x: hidden;
+    min-height: 0;
+    width: 100%;
+}
+.edit-ruler-corner {
+    height: 34px;
+    background: #121316;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+    overflow: hidden;
+    flex-shrink: 0;
+}
+.edit-mode-strip {
+    height: 24px;
+}
+.edit-mode-btn {
+    height: 22px;
+    padding: 0 5px;
+    border: 1px solid transparent;
+    border-radius: var(--radius-sm);
+    background: transparent;
+    color: #8f95a3;
+    font-size: var(--fs-xs);
+    font-weight: 600;
+    cursor: pointer;
+    min-width: 0;
+    transition: background 0.12s ease, color 0.12s ease, border-color 0.12s ease;
+}
+.edit-mode-btn:hover {
+    color: #e5e7eb;
+    background: rgba(255, 255, 255, 0.06);
+}
+.edit-mode-btn-active {
+    color: var(--q-primary);
+    background: rgba(0, 210, 191, 0.12);
+    border-color: rgba(0, 210, 191, 0.35);
+}
+.edit-panel-resizer {
+    width: 5px;
+    flex-shrink: 0;
+    cursor: col-resize;
+    background: transparent;
+    border-right: 1px solid rgba(255, 255, 255, 0.05);
+    transition: background 0.12s ease;
+}
+.edit-panel-resizer:hover,
+.edit-panel-resizer-active {
+    background: rgba(0, 210, 191, 0.38);
+}
+.edit-track-header {
+    height: 96px;
+    width: 100%;
+    max-width: 100%;
+    box-sizing: border-box;
+    overflow: hidden;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+    background: rgba(255, 255, 255, 0.02);
+}
+.edit-track-active {
+    background: rgba(255, 255, 255, 0.06);
+    box-shadow: inset 3px 0 0 var(--q-primary);
+}
+.edit-track-color {
+    width: 4px;
+    height: 16px;
+    border-radius: var(--radius-sm);
+    flex-shrink: 0;
+}
+.edit-track-name {
+    display: block;
+    flex: 0 1 auto;
+    min-width: 0;
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+.edit-side-browser {
+    background: #141518;
+}
+.edit-side-nav {
+    border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+    background: #121316;
+}
+.edit-side-filter :deep(.q-field__control) {
+    min-height: 28px;
+    height: 28px;
+    font-size: var(--fs-sm);
+}
+.edit-side-pl-tree {
+    max-height: 38%;
+    flex-shrink: 0;
+}
+.edit-side-item {
+    height: 30px;
+    border-radius: var(--radius-sm);
+    overflow: hidden;
+}
+.edit-side-item:hover {
+    background: rgba(255, 255, 255, 0.06);
+}
+.edit-side-item-active {
+    background: rgba(0, 210, 191, 0.14);
+    color: #ffffff;
+}
+.edit-side-pl-track {
+    height: 38px;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.04);
+    overflow: hidden;
+}
+.edit-side-pl-track:hover {
+    background: rgba(255, 255, 255, 0.06);
+}
+.edit-side-draggable {
+    cursor: grab;
+}
+.edit-side-draggable:active {
+    cursor: grabbing;
+}
+.edit-side-track-missing {
+    opacity: 0.45;
+}
+.edit-side-add-btn {
+    opacity: 0.55;
+    flex-shrink: 0;
+}
+.edit-side-item:hover .edit-side-add-btn,
+.edit-side-pl-track:hover .edit-side-add-btn {
+    opacity: 1;
+}
+.edit-ext-drag-ghost {
+    position: fixed;
+    z-index: 9999;
+    pointer-events: none;
+    background: rgba(20, 22, 28, 0.94);
+    border: 1px solid rgba(0, 210, 191, 0.55);
+    box-shadow: 0 6px 20px rgba(0, 0, 0, 0.5);
+}
+.edit-clip-color-dot {
+    width: 14px;
+    height: 14px;
+    border-radius: 50%;
+    border: 1px solid rgba(255, 255, 255, 0.35);
+}
+.edit-color-swatch {
+    width: 20px;
+    height: 20px;
+    border-radius: var(--radius-sm);
+}
+.edit-canvas {
+    width: 100%;
+    height: 100%;
+    display: block;
+    cursor: crosshair;
+}
+.edit-inspector {
+    background: #141518;
+    border-top: 1px solid rgba(255, 255, 255, 0.08);
+}
+.edit-hub {
+    background: #121316;
+    min-height: 0;
+}
+.edit-hub-sidebar {
+    width: 240px;
+    background: #141518;
+    border-right: 1px solid rgba(255, 255, 255, 0.08);
+}
+.edit-hub-folder-active {
+    background: rgba(255, 255, 255, 0.08);
+    color: #ffffff;
+}
+.edit-hub-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+    gap: var(--space-4);
+}
+.edit-hub-card {
+    background: rgba(255, 255, 255, 0.04);
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    border-radius: var(--radius-md);
+    padding: var(--space-4) var(--space-5);
+    min-width: 0;
+    overflow: hidden;
+    cursor: pointer;
+    transition: background 0.12s ease, border-color 0.12s ease;
+}
+.edit-hub-card:hover {
+    background: rgba(255, 255, 255, 0.07);
+    border-color: rgba(255, 255, 255, 0.18);
+}
+.edit-hub-list-row {
+    background: rgba(255, 255, 255, 0.03);
+    border: 1px solid rgba(255, 255, 255, 0.06);
+    border-radius: var(--radius-md);
+    padding: 8px 12px;
+    cursor: pointer;
+    transition: background 0.12s ease, border-color 0.12s ease;
+}
+.edit-hub-list-row:hover {
+    background: rgba(255, 255, 255, 0.07);
+    border-color: rgba(255, 255, 255, 0.16);
+}
+.dj-pill-group {
+    background: rgba(255, 255, 255, 0.04);
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    border-radius: var(--radius-sm);
+    padding: 1px 4px;
+}
+.edit-clip-row {
+    background: #141518;
+    border-top: 1px solid rgba(255, 255, 255, 0.08);
+    padding: 6px 14px;
+    gap: var(--space-3);
+    overflow-x: auto;
+}
+.edit-fx-rack {
+    background: #121316;
+    border-top: 1px solid rgba(255, 255, 255, 0.06);
+    padding: 6px 14px;
+    gap: var(--space-3);
+    overflow-x: auto;
+}
+.edit-panel {
+    background: #1c1c1c;
+    border: 1px solid #333;
+    border-radius: var(--radius-sm);
+    padding: 4px 10px;
+}
+.edit-panel-label {
+    font-size: var(--fs-2xs);
+    font-weight: 700;
+    color: #ff9d00;
+    letter-spacing: 0.06em;
+    margin-right: 4px;
+}

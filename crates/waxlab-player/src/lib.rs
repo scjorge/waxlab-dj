@@ -1,23 +1,27 @@
-#[macro_use] extern crate log;
-#[macro_use] extern crate anyhow;
+// Phase 5: no panics in production code (tests may unwrap)
+#![cfg_attr(not(test), deny(clippy::unwrap_used, clippy::expect_used))]
+#[macro_use]
+extern crate log;
+#[macro_use]
+extern crate anyhow;
 
 use anyhow::Error;
+use hound::{SampleFormat, WavSpec, WavWriter};
+use rodio::{Sink, Source};
 use std::io::Cursor;
 use std::path::Path;
-use std::sync::mpsc::{Sender, Receiver, channel, RecvTimeoutError};
+use std::sync::mpsc::{channel, Receiver, RecvTimeoutError, Sender};
 use std::thread;
 use std::time::{Duration, Instant, SystemTime};
-use hound::{WavSpec, SampleFormat, WavWriter};
-use rodio::{Sink, Source};
 
+pub mod aiff;
+pub mod alac;
+pub mod ffmpeg;
+pub mod flac;
 pub mod mp3;
 pub mod mp4;
-pub mod wav;
 pub mod ogg;
-pub mod alac;
-pub mod flac;
-pub mod aiff;
-pub mod ffmpeg;
+pub mod wav;
 
 pub use ffmpeg::find_ffmpeg;
 
@@ -128,7 +132,8 @@ impl AudioPlayer {
                             PlayerAction::Pause => {
                                 if is_playing {
                                     if let Some(started) = play_started_at.take() {
-                                        accumulated_ms = accumulated_ms.saturating_add(started.elapsed().as_millis() as u64);
+                                        accumulated_ms =
+                                            accumulated_ms.saturating_add(started.elapsed().as_millis() as u64);
                                     }
                                     is_playing = false;
                                 }
@@ -231,7 +236,7 @@ impl AudioPlayer {
 
         AudioPlayer {
             tx: tx_main,
-            rx: rx_main
+            rx: rx_main,
         }
     }
 
@@ -250,8 +255,8 @@ impl AudioPlayer {
 
     pub fn seek(&self, pos: u64) -> bool {
         self.tx.send(PlayerAction::Seek(pos)).ok();
-        // Wait for ready
-        self.rx.recv().unwrap()
+        // Wait for ready (a player thread that died answers "not seeked")
+        self.rx.recv().unwrap_or(false)
     }
 
     pub fn volume(&self, volume: f32) {
@@ -279,9 +284,13 @@ pub struct AudioSources {}
 impl AudioSources {
     pub fn from_path(path: impl AsRef<Path>) -> Result<Box<dyn AudioSource + Send + 'static>, Error> {
         let path = path.as_ref();
-        let p = path.extension().ok_or(anyhow!("Missing extension"))?.to_ascii_lowercase();
-        // Opus / Speex: the native OGG decoder is Vorbis only
-        if p == "opus" || p == "spx" {
+        let p = path
+            .extension()
+            .ok_or(anyhow!("Missing extension"))?
+            .to_ascii_lowercase();
+        let format = waxlab_media::formats::by_extension(&p.to_string_lossy());
+        // No native decoder (Opus/Speex: the OGG decoder is Vorbis only; AAC, WMA): ffmpeg
+        if format.is_some_and(|f| !f.native_decode) {
             return Ok(Box::new(ffmpeg::FfmpegSource::new(path)?));
         }
         match Self::native(path, &p) {
@@ -293,8 +302,7 @@ impl AudioSources {
                     .map(|f| Box::new(f) as Box<dyn AudioSource + Send + 'static>)
                     .map_err(|fe| anyhow!("{e} (ffmpeg fallback: {fe})")),
             },
-            Err(e) if p != "mp3" && p != "flac" && p != "wav" && p != "aif" && p != "aiff"
-                && p != "m4a" && p != "mp4" && p != "ogg" && p != "oga" => Err(e),
+            Err(e) if format.is_none() => Err(e),
             Err(e) => ffmpeg::FfmpegSource::new(path)
                 .map(|f| Box::new(f) as Box<dyn AudioSource + Send + 'static>)
                 .map_err(|fe| anyhow!("{e} (ffmpeg fallback: {fe})")),
@@ -394,7 +402,7 @@ pub trait AudioSource {
             channels: source.channels(),
             sample_rate: source.sample_rate(),
             bits_per_sample: 16,
-            sample_format: SampleFormat::Int
+            sample_format: SampleFormat::Int,
         };
         // Generate wav
         let mut buf = vec![];

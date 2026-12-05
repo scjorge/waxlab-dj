@@ -1,18 +1,23 @@
-#[macro_use] extern crate log;
-#[macro_use] extern crate anyhow;
+// Phase 5: no panics in production code (tests may unwrap)
+#![cfg_attr(not(test), deny(clippy::unwrap_used, clippy::expect_used))]
+#[macro_use]
+extern crate log;
+#[macro_use]
+extern crate anyhow;
 
 use anyhow::Error;
 use ebur128::{EbuR128, Mode};
-use waxlab_player::AudioSources;
-use waxlab_tag::{AudioFileFormat, Tag};
-use serde::{Serialize, Deserialize};
+use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, VecDeque};
 use std::path::{Path, PathBuf};
-use std::sync::Mutex;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::mpsc::{channel, Receiver, Sender};
+use std::sync::Mutex;
 use std::thread;
+use ts_rs::TS;
 use walkdir::WalkDir;
+use waxlab_player::AudioSources;
+use waxlab_tag::{AudioFileFormat, Tag};
 
 pub mod apply;
 
@@ -35,25 +40,36 @@ const R128_ALBUM_GAIN: &str = "R128_ALBUM_GAIN";
 /// Stop switch of the running analysis
 pub static STOP_LOUDNESS: waxlab_tag::StopSignal = waxlab_tag::StopSignal::new();
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, ts_rs::TS)]
 #[serde(rename_all = "camelCase", default)]
+#[ts(optional_fields = nullable)]
 pub struct LoudnessConfig {
+    #[ts(as = "Option<PathBuf>", optional)]
     pub path: PathBuf,
+    #[ts(as = "Option<bool>", optional)]
     pub subfolders: bool,
     /// Target loudness in LUFS (-18 = ReplayGain 2.0, -23 = EBU R128)
+    #[ts(as = "Option<f64>", optional)]
     pub target: f64,
+    #[ts(as = "Option<GainMode>", optional)]
     pub mode: GainMode,
     /// Lower the gain so the (true) peak doesn't go over 0 dBFS
+    #[ts(as = "Option<bool>", optional)]
     pub prevent_clipping: bool,
     /// Skip files / folders which already have ReplayGain tags
+    #[ts(as = "Option<bool>", optional)]
     pub skip_tagged: bool,
     /// Only analyze, don't write tags
+    #[ts(as = "Option<bool>", optional)]
     pub dry_run: bool,
     /// 0 = number of CPUs
+    #[ts(as = "Option<usize>", optional)]
     pub threads: usize,
     /// Change the volume of the audio itself (destructive)
+    #[ts(as = "Option<ApplyMode>", optional)]
     pub apply: ApplyMode,
     /// Copy originals into `BACKUP_FOLDER` before changing their volume
+    #[ts(as = "Option<bool>", optional)]
     pub backup: bool,
 }
 
@@ -75,7 +91,7 @@ impl Default for LoudnessConfig {
 }
 
 /// Which gain should be calculated & written
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS)]
 #[cfg_attr(feature = "clap", derive(clap::ValueEnum))]
 #[serde(rename_all = "camelCase")]
 pub enum GainMode {
@@ -83,7 +99,7 @@ pub enum GainMode {
     Track,
     /// Every folder is treated as an album
     Album,
-    Both
+    Both,
 }
 
 impl GainMode {
@@ -97,7 +113,7 @@ impl GainMode {
 }
 
 /// Which gain should be applied to the audio data
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS)]
 #[cfg_attr(feature = "clap", derive(clap::ValueEnum))]
 #[serde(rename_all = "camelCase")]
 pub enum ApplyMode {
@@ -109,17 +125,17 @@ pub enum ApplyMode {
     Album,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase")]
 pub enum TrackState {
     Analyzed,
     Written,
     Skipped,
-    Failed
+    Failed,
 }
 
 /// Loudness info about single track
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase")]
 pub struct TrackLoudness {
     pub path: PathBuf,
@@ -167,13 +183,8 @@ impl TrackLoudness {
     }
 }
 
-/// ffmpeg binary, if installed (used to decode formats the native decoders can't read)
-fn find_ffmpeg() -> Option<&'static str> {
-    waxlab_shared::sys::ffmpeg()
-}
-
 /// Status sent for every processed track
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase")]
 pub struct LoudnessStatus {
     pub track: TrackLoudness,
@@ -205,7 +216,11 @@ impl Loudness {
     }
 
     /// Start with a token from `STOP_LOUDNESS.begin()` taken by the caller (before collecting files)
-    pub fn start_files_with_stop(config: LoudnessConfig, files: Vec<PathBuf>, stop: waxlab_tag::StopToken) -> (Receiver<LoudnessStatus>, usize) {
+    pub fn start_files_with_stop(
+        config: LoudnessConfig,
+        files: Vec<PathBuf>,
+        stop: waxlab_tag::StopToken,
+    ) -> (Receiver<LoudnessStatus>, usize) {
         let total = files.len();
         let (tx, rx) = channel();
         thread::spawn(move || {
@@ -220,7 +235,8 @@ impl Loudness {
         if !subfolders {
             walker = walker.max_depth(1);
         }
-        walker.into_iter()
+        walker
+            .into_iter()
             // Don't process the backups
             .filter_entry(|e| e.file_name() != BACKUP_FOLDER)
             .filter_map(|e| e.ok())
@@ -245,12 +261,18 @@ impl Loudness {
         let done = AtomicUsize::new(0);
         let send = |track: TrackLoudness, step: usize| {
             let done = done.fetch_add(step, Ordering::SeqCst) + step;
-            tx.send(LoudnessStatus { track, progress: done as f64 / steps.max(1) as f64 }).ok();
+            tx.send(LoudnessStatus {
+                track,
+                progress: done as f64 / steps.max(1) as f64,
+            })
+            .ok();
         };
 
         let threads = match config.threads {
-            0 => thread::available_parallelism().map(|n| n.get().clamp(2, 4)).unwrap_or(4),
-            n => n.clamp(1, 8)
+            0 => thread::available_parallelism()
+                .map(|n| n.get().clamp(2, 4))
+                .unwrap_or(4),
+            n => n.clamp(1, 8),
         };
 
         // Album values need every track of a folder together; otherwise folders don't matter and
@@ -289,7 +311,8 @@ impl Loudness {
             // Skip already tagged
             let mut files = files;
             if config.skip_tagged && !config.dry_run {
-                let (tagged, untagged): (Vec<_>, Vec<_>) = files.into_iter().partition(|f| Self::has_tags(f, config.mode));
+                let (tagged, untagged): (Vec<_>, Vec<_>) =
+                    files.into_iter().partition(|f| Self::has_tags(f, config.mode));
                 // Album gain is calculated from all tracks in folder, so in album mode folder is skipped only as a whole
                 if untagged.is_empty() {
                     for f in tagged {
@@ -305,7 +328,13 @@ impl Loudness {
     }
 
     /// Analyze a group of files in parallel, then calculate album gain (group = one folder in album mode) & write tags
-    fn process_folder(config: &LoudnessConfig, files: Vec<PathBuf>, threads: usize, send: &(dyn Fn(TrackLoudness, usize) + Sync), stop: &waxlab_tag::StopToken) {
+    fn process_folder(
+        config: &LoudnessConfig,
+        files: Vec<PathBuf>,
+        threads: usize,
+        send: &(dyn Fn(TrackLoudness, usize) + Sync),
+        stop: &waxlab_tag::StopToken,
+    ) {
         let folder_of = |p: &Path| p.parent().map(|d| d.to_path_buf()).unwrap_or_default();
         let queue = Mutex::new(files.iter().cloned().collect::<VecDeque<_>>());
         let results: Mutex<Vec<(PathBuf, Measurement)>> = Mutex::new(vec![]);
@@ -316,7 +345,13 @@ impl Loudness {
             for _ in 0..threads.min(files.len()) {
                 s.spawn(|| {
                     loop {
-                        let Some(path) = queue.lock().unwrap().pop_front() else { break };
+                        let Some(path) = queue
+                            .lock()
+                            .unwrap_or_else(std::sync::PoisonError::into_inner)
+                            .pop_front()
+                        else {
+                            break;
+                        };
                         if stop.is_stopped() {
                             break;
                         }
@@ -331,8 +366,11 @@ impl Loudness {
                                 track.true_peak = Some(m.true_peak);
                                 track.track_gain = Some(Self::gain(config, m.loudness, m.true_peak));
                                 send(track, 1);
-                                results.lock().unwrap().push((path, m));
-                            },
+                                results
+                                    .lock()
+                                    .unwrap_or_else(std::sync::PoisonError::into_inner)
+                                    .push((path, m));
+                            }
                             // Interrupted by stop, not a failure
                             Err(_) if stop.is_stopped() => break,
                             Err(e) => {
@@ -349,18 +387,23 @@ impl Loudness {
         }
 
         // Keep original order
-        let mut results = results.into_inner().unwrap();
+        let mut results = results.into_inner().unwrap_or_else(std::sync::PoisonError::into_inner);
         results.sort_by(|a, b| a.0.cmp(&b.0));
 
         // Album (folder) values
         let album = match (config.mode.album() || config.apply == ApplyMode::Album) && !results.is_empty() {
             true => {
-                let loudness = EbuR128::loudness_global_multiple(results.iter().map(|(_, m)| &m.ebu)).ok().filter(|l| l.is_finite());
+                let loudness = EbuR128::loudness_global_multiple(results.iter().map(|(_, m)| &m.ebu))
+                    .ok()
+                    .filter(|l| l.is_finite());
                 let peak = results.iter().map(|(_, m)| m.peak).fold(0.0, f64::max);
-                let true_peak = results.iter().map(|(_, m)| m.true_peak).fold(f64::NEG_INFINITY, f64::max);
+                let true_peak = results
+                    .iter()
+                    .map(|(_, m)| m.true_peak)
+                    .fold(f64::NEG_INFINITY, f64::max);
                 loudness.map(|l| (l, peak, Self::gain(config, l, true_peak), true_peak))
-            },
-            false => None
+            }
+            false => None,
         };
 
         // Write (in parallel too: applying gain re-encodes the audio)
@@ -394,9 +437,12 @@ impl Loudness {
                 };
                 if let Some(gain) = gain.filter(|g| g.abs() >= 0.01) {
                     if !apply::is_supported(&path) {
-                        track.error = Some("Changing volume of this format is not supported, only tags were written".to_string());
+                        track.error =
+                            Some("Changing volume of this format is not supported, only tags were written".to_string());
                     } else {
-                        match Self::backup(config, &path).and_then(|_| apply::apply_gain(&path, gain, config.prevent_clipping.then_some(true_peak))) {
+                        match Self::backup(config, &path)
+                            .and_then(|_| apply::apply_gain(&path, gain, config.prevent_clipping.then_some(true_peak)))
+                        {
                             Ok(a) => applied = a,
                             Err(e) => {
                                 warn!("Failed changing volume of {path:?}: {e}");
@@ -413,10 +459,15 @@ impl Loudness {
 
             // Tags describe the audio after the volume change (MP3 leaves a residual gain)
             let scale = 10f64.powf(applied / 20.0);
-            let track_tags = config.mode.track().then(|| (track.track_gain.unwrap() - applied, m.peak * scale, m.loudness + applied));
+            let track_tags = track
+                .track_gain
+                .filter(|_| config.mode.track())
+                .map(|gain| (gain - applied, m.peak * scale, m.loudness + applied));
             // Per track change makes the measured album values invalid
             let album_valid = config.apply != ApplyMode::Track || applied == 0.0;
-            let album_tags = album.filter(|_| config.mode.album() && album_valid).map(|(l, p, g, _)| (g - applied, p * scale, l + applied));
+            let album_tags = album
+                .filter(|_| config.mode.album() && album_valid)
+                .map(|(l, p, g, _)| (g - applied, p * scale, l + applied));
             match Self::write_tags(&path, track_tags, album_tags, !album_valid) {
                 Ok(_) => track.state = TrackState::Written,
                 Err(e) => {
@@ -435,7 +486,13 @@ impl Loudness {
                     if stop.is_stopped() {
                         break;
                     }
-                    let Some((path, m)) = queue.lock().unwrap().pop_front() else { break };
+                    let Some((path, m)) = queue
+                        .lock()
+                        .unwrap_or_else(std::sync::PoisonError::into_inner)
+                        .pop_front()
+                    else {
+                        break;
+                    };
                     write_one(path, m);
                 });
             }
@@ -453,14 +510,20 @@ impl Loudness {
         let native = AudioSources::from_path(path).and_then(|s| s.get_source());
         let source = match native {
             Ok(s) => s,
-            Err(native_err) => return match Self::analyze_with_ffmpeg(path, stop) {
-                Ok(m) => Ok(m),
-                Err(e) if stop.is_stopped() => Err(e),
-                Err(e) => Err(anyhow!("{native_err} (ffmpeg fallback: {e})")),
-            },
+            Err(native_err) => {
+                return match Self::analyze_with_ffmpeg(path, stop) {
+                    Ok(m) => Ok(m),
+                    Err(e) if stop.is_stopped() => Err(e),
+                    Err(e) => Err(anyhow!("{native_err} (ffmpeg fallback: {e})")),
+                }
+            }
         };
         let channels = source.channels() as u32;
-        let mut ebu = EbuR128::new(channels, source.sample_rate(), Mode::I | Mode::LRA | Mode::TRUE_PEAK | Mode::HISTOGRAM)?;
+        let mut ebu = EbuR128::new(
+            channels,
+            source.sample_rate(),
+            Mode::I | Mode::LRA | Mode::TRUE_PEAK | Mode::HISTOGRAM,
+        )?;
 
         // Feed in chunks of whole frames
         let chunk = channels as usize * 4096;
@@ -484,22 +547,18 @@ impl Loudness {
     /// (so the measurement matches the native path) and feed EBU R128 while reading
     fn analyze_with_ffmpeg(path: &Path, stop: &waxlab_tag::StopToken) -> Result<Measurement, Error> {
         use std::io::Read;
-        let ffmpeg = find_ffmpeg().ok_or_else(|| anyhow!("ffmpeg not found"))?;
-        let mut child = waxlab_shared::sys::command(ffmpeg)
-            .args(["-v", "error", "-nostdin", "-i"])
-            .arg(path)
-            .args(["-vn", "-map_metadata", "-1", "-fflags", "+bitexact", "-f", "wav", "-acodec", "pcm_s16le", "-"])
-            .stdin(std::process::Stdio::null())
-            .stdout(std::process::Stdio::piped())
-            .stderr(std::process::Stdio::piped())
-            .spawn()?;
-        let stderr = child.stderr.take();
-        let err_reader = std::thread::spawn(move || {
-            let mut buf = String::new();
-            if let Some(mut e) = stderr { let _ = e.read_to_string(&mut buf); }
-            buf
-        });
-        let mut out = std::io::BufReader::with_capacity(1 << 16, child.stdout.take().ok_or_else(|| anyhow!("No ffmpeg stdout"))?);
+        let job = waxlab_media::FfmpegJob::new().input(path).args([
+            "-vn",
+            "-map_metadata",
+            "-1",
+            "-fflags",
+            "+bitexact",
+            "-f",
+            "wav",
+            "-acodec",
+            "pcm_s16le",
+        ]);
+        let mut out = std::io::BufReader::with_capacity(1 << 16, waxlab_media::stream(&job)?);
         let result = (|| -> Result<Measurement, Error> {
             let mut riff = [0u8; 12];
             out.read_exact(&mut riff)?;
@@ -548,16 +607,20 @@ impl Loudness {
             }
             Self::finish_measurement(ebu, channels)
         })();
-        if result.is_err() {
-            let _ = child.kill();
-        }
-        let status = child.wait()?;
-        let err = err_reader.join().unwrap_or_default();
+        let stream = out.into_inner();
         match result {
-            Ok(m) if status.success() => Ok(m),
-            Ok(_) => Err(anyhow!("ffmpeg failed: {}", err.trim())),
-            Err(e) if !err.trim().is_empty() && !stop.is_stopped() => Err(anyhow!("{e}: {}", err.trim())),
-            Err(e) => Err(e),
+            Ok(m) => {
+                stream.finish()?;
+                Ok(m)
+            }
+            Err(e) => {
+                let err = stream.abort();
+                if !err.trim().is_empty() && !stop.is_stopped() {
+                    Err(anyhow!("{e}: {}", err.trim()))
+                } else {
+                    Err(e)
+                }
+            }
         }
     }
 
@@ -594,10 +657,16 @@ impl Loudness {
 
     /// Check if the file already has ReplayGain tags for this mode
     fn has_tags(path: &Path, mode: GainMode) -> bool {
-        let Ok(tag) = Tag::load_file(path, false) else { return false };
+        let Ok(tag) = Tag::load_file(path, false) else {
+            return false;
+        };
         let format = tag.format();
         let tag = tag.tag();
-        let has = |name: &str| tag.get_raw(&Self::tag_name(name, &format)).map(|v| !v.is_empty()).unwrap_or(false);
+        let has = |name: &str| {
+            tag.get_raw(&Self::tag_name(name, &format))
+                .map(|v| !v.is_empty())
+                .unwrap_or(false)
+        };
         (!mode.track() || has(TRACK_GAIN)) && (!mode.album() || has(ALBUM_GAIN))
     }
 
@@ -605,7 +674,7 @@ impl Loudness {
     fn tag_name(name: &str, format: &AudioFileFormat) -> String {
         match format {
             AudioFileFormat::MP4 => format!("iTunes:{}", name.to_lowercase()),
-            _ => name.to_string()
+            _ => name.to_string(),
         }
     }
 
@@ -614,32 +683,38 @@ impl Loudness {
         if !config.backup {
             return Ok(());
         }
-        let root = if config.path.is_dir() { config.path.as_path() } else { path.parent().unwrap_or(Path::new("")) };
-        let relative = path.strip_prefix(root).unwrap_or(Path::new(path.file_name().unwrap_or_default()));
+        let root = if config.path.is_dir() {
+            config.path.as_path()
+        } else {
+            path.parent().unwrap_or(Path::new(""))
+        };
+        let relative = path
+            .strip_prefix(root)
+            .unwrap_or(Path::new(path.file_name().unwrap_or_default()));
         let target = root.join(BACKUP_FOLDER).join(relative);
         if !target.exists() {
-            let dir = target.parent().unwrap_or(root);
-            std::fs::create_dir_all(dir)?;
-            // Copy to a temp and rename: a crash mid-copy must never leave a truncated file that
-            // a later run would take as a valid backup
-            let name = target.file_name().and_then(|n| n.to_str()).unwrap_or("backup");
-            let tmp = dir.join(format!(".{name}.wltmp-bak{}", std::process::id()));
-            let res = std::fs::copy(path, &tmp)
-                .and_then(|_| waxlab_shared::sys::sync_file(&tmp))
-                .and_then(|_| std::fs::rename(&tmp, &target));
-            if let Err(e) = res {
-                let _ = std::fs::remove_file(&tmp);
-                return Err(e.into());
-            }
+            let fs = waxlab_fs::real();
+            waxlab_fs::create_dir_all(fs, target.parent().unwrap_or(root))?;
+            // Verified temp + flush + rename (waxlab-fs): a crash mid-copy never leaves a truncated
+            // file that a later run would take as a valid backup
+            waxlab_fs::copy(fs, path, &target, waxlab_fs::Conflict::Skip)?;
         }
         Ok(())
     }
 
     /// Write ReplayGain tags. Values are (gain dB, sample peak, loudness LUFS)
-    pub fn write_tags(path: &Path, track: Option<(f64, f64, f64)>, album: Option<(f64, f64, f64)>, remove_album: bool) -> Result<(), Error> {
+    pub fn write_tags(
+        path: &Path,
+        track: Option<(f64, f64, f64)>,
+        album: Option<(f64, f64, f64)>,
+        remove_album: bool,
+    ) -> Result<(), Error> {
         let mut tag_wrap = Tag::load_file(path, true)?;
         let format = tag_wrap.format();
-        let opus = path.extension().map(|e| e.eq_ignore_ascii_case("opus")).unwrap_or(false);
+        let opus = path
+            .extension()
+            .map(|e| e.eq_ignore_ascii_case("opus"))
+            .unwrap_or(false);
         let tag = tag_wrap.tag_mut();
 
         let mut set = |name: &str, value: String| {
@@ -674,7 +749,9 @@ impl Loudness {
 
     /// Opus R128 gain (RFC 7845): Q7.8 fixed point gain to reach -23 LUFS
     fn r128_gain(loudness: f64) -> i16 {
-        ((EBU_R128_REFERENCE - loudness) * 256.0).round().clamp(i16::MIN as f64, i16::MAX as f64) as i16
+        ((EBU_R128_REFERENCE - loudness) * 256.0)
+            .round()
+            .clamp(i16::MIN as f64, i16::MAX as f64) as i16
     }
 
     /// Stop the running analysis
@@ -690,14 +767,27 @@ mod tests {
     /// Write stereo 1 kHz sine at given dBFS into a temp WAV
     #[test]
     fn opus_measured_via_ffmpeg_matches_wav() {
-        let Some(ff) = find_ffmpeg() else { return };
+        let Some(ff) = waxlab_media::ffmpeg_for_test("opus_measured_via_ffmpeg_matches_wav") else {
+            return;
+        };
         let wav = sine_wav("opus_src.wav", -20.0, 4);
         let opus = wav.with_file_name("opus_src.opus");
-        assert!(std::process::Command::new(ff).args(["-v", "error", "-y", "-i"]).arg(&wav)
-            .args(["-c:a", "libopus", "-b:a", "160k"]).arg(&opus).status().unwrap().success());
+        assert!(std::process::Command::new(ff)
+            .args(["-v", "error", "-y", "-i"])
+            .arg(&wav)
+            .args(["-c:a", "libopus", "-b:a", "160k"])
+            .arg(&opus)
+            .status()
+            .unwrap()
+            .success());
         let a = Loudness::analyze_file(&wav).unwrap();
         let b = Loudness::analyze_file(&opus).unwrap();
-        assert!((a.loudness - b.loudness).abs() < 0.5, "{} vs {}", a.loudness, b.loudness);
+        assert!(
+            (a.loudness - b.loudness).abs() < 0.5,
+            "{} vs {}",
+            a.loudness,
+            b.loudness
+        );
         // Tags can be written to the Opus file too
         Loudness::write_tags(&opus, Some((-1.0, 0.1, -17.0)), None, false).unwrap();
         assert!(Loudness::has_tags(&opus, GainMode::Track));
@@ -707,7 +797,12 @@ mod tests {
         let dir = std::env::temp_dir().join("onetagger-loudness-tests");
         std::fs::create_dir_all(&dir).unwrap();
         let path = dir.join(name);
-        let spec = hound::WavSpec { channels: 2, sample_rate: 48000, bits_per_sample: 16, sample_format: hound::SampleFormat::Int };
+        let spec = hound::WavSpec {
+            channels: 2,
+            sample_rate: 48000,
+            bits_per_sample: 16,
+            sample_format: hound::SampleFormat::Int,
+        };
         let mut writer = hound::WavWriter::create(&path, spec).unwrap();
         let amp = 10f64.powf(dbfs / 20.0) * i16::MAX as f64;
         for n in 0..48000 * seconds {
@@ -729,7 +824,10 @@ mod tests {
 
     #[test]
     fn gain_and_clipping() {
-        let mut config = LoudnessConfig { prevent_clipping: false, ..Default::default() };
+        let mut config = LoudnessConfig {
+            prevent_clipping: false,
+            ..Default::default()
+        };
         assert_eq!(Loudness::gain(&config, -30.0, -2.0), 12.0);
         config.prevent_clipping = true;
         // Peak at -2 dBTP allows only +2 dB
@@ -770,10 +868,18 @@ mod tests {
         let b = sine_wav("album/b.wav", -30.0, 3);
         Loudness::write_tags(&a, Some((0.0, 0.1, -18.0)), Some((0.0, 0.1, -18.0)), false).unwrap();
 
-        let config = LoudnessConfig { path: dir, skip_tagged: true, ..Default::default() };
+        let config = LoudnessConfig {
+            path: dir,
+            skip_tagged: true,
+            ..Default::default()
+        };
         let (rx, total) = Loudness::start(config);
         assert_eq!(total, 2);
-        let mut written: Vec<_> = rx.iter().filter(|s| s.track.state == TrackState::Written).map(|s| s.track.path).collect();
+        let mut written: Vec<_> = rx
+            .iter()
+            .filter(|s| s.track.state == TrackState::Written)
+            .map(|s| s.track.path)
+            .collect();
         // Writes run in parallel: order isn't fixed
         written.sort();
         assert_eq!(written, vec![a, b]);

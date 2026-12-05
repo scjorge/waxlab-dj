@@ -7,7 +7,10 @@ use anyhow::Error;
 use serde_json::{json, Value};
 
 use crate::oauth::OAuthConfig;
-use crate::{s, parse_iso_duration, CollectionKind, Platform, Provider, SearchResults, Session, StreamCollection, StreamTrack, TrackPage};
+use crate::{
+    parse_iso_duration, s, CollectionKind, Platform, Provider, SearchResults, Session, StreamCollection, StreamTrack,
+    TrackPage,
+};
 
 const API: &str = "https://www.googleapis.com/youtube/v3";
 const WEB_SEARCH: &str = "https://www.youtube.com/youtubei/v1/search?prettyPrint=false";
@@ -28,12 +31,17 @@ const IOS_UA: &str = "com.google.ios.youtube/20.10.4 (iPhone16,2; U; CPU iOS 18_
 const ANDROID_VR_UA: &str = "com.google.android.apps.youtube.vr.oculus/1.57.29 (Linux; U; Android 12L; eureka-user Build/SQ3A.220605.009.A1) gzip";
 
 fn fetch_visitor_data() -> Option<String> {
-    let client = reqwest::blocking::Client::builder()
+    let client = waxlab_shared::http::blocking()
         .user_agent("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36")
         .timeout(std::time::Duration::from_secs(10))
         .build()
         .ok()?;
-    let text = client.get("https://www.youtube.com/sw.js_data").send().ok()?.text().ok()?;
+    let text = client
+        .get("https://www.youtube.com/sw.js_data")
+        .send()
+        .ok()?
+        .text()
+        .ok()?;
     let trimmed = text.strip_prefix(")]}'").unwrap_or(&text).trim();
     let json: Value = serde_json::from_str(trimmed).ok()?;
     json[0][2][0][0][13].as_str().map(String::from)
@@ -47,24 +55,26 @@ fn try_player_audio(
     client_version: &str,
     visitor_data: Option<&str>,
 ) -> Result<Option<(String, String, &'static str)>, Error> {
-    let client = reqwest::blocking::Client::builder()
+    let client = waxlab_shared::http::blocking()
         .user_agent(ua)
         .timeout(std::time::Duration::from_secs(20))
         .build()?;
-    let mut req = client.post(WEB_PLAYER)
+    let mut req = client
+        .post(WEB_PLAYER)
         .header("X-YouTube-Client-Name", client_name_id)
         .header("X-YouTube-Client-Version", client_version);
     if let Some(vd) = visitor_data {
         req = req.header("X-Goog-Visitor-Id", vd);
     }
-    let resp = req.json(&json!({
-        "context": { "client": client_ctx },
-        "videoId": video_id,
-        "contentCheckOk": true,
-        "racyCheckOk": true
-    }))
-    .send()
-    .map_err(|e| anyhow!("Can't reach YouTube: {}", crate::network_error(&e)))?;
+    let resp = req
+        .json(&json!({
+            "context": { "client": client_ctx },
+            "videoId": video_id,
+            "contentCheckOk": true,
+            "racyCheckOk": true
+        }))
+        .send()
+        .map_err(|e| anyhow!("Can't reach YouTube: {}", crate::network_error(&e)))?;
 
     if !resp.status().is_success() {
         return Err(anyhow!("YouTube player returned HTTP {}", resp.status()));
@@ -76,8 +86,14 @@ fn try_player_audio(
         }
         return Ok(None);
     };
-    let mut audio: Vec<&Value> = formats.iter()
-        .filter(|f| f["mimeType"].as_str().map(|m| m.starts_with("audio/") && f["url"].as_str().is_some()).unwrap_or(false))
+    let mut audio: Vec<&Value> = formats
+        .iter()
+        .filter(|f| {
+            f["mimeType"]
+                .as_str()
+                .map(|m| m.starts_with("audio/") && f["url"].as_str().is_some())
+                .unwrap_or(false)
+        })
         .collect();
     // Prefer audio/mp4 (.m4a, natively taggable in QuickTag) then highest bitrate
     audio.sort_by_key(|f| {
@@ -88,7 +104,9 @@ fn try_player_audio(
     let Some(best) = audio.first() else {
         return Ok(None);
     };
-    let url = best["url"].as_str().unwrap().to_string();
+    let Some(url) = best["url"].as_str().map(String::from) else {
+        return Ok(None);
+    };
     let mime = best["mimeType"].as_str().unwrap_or("");
     let ext = if mime.contains("audio/mp4") { "m4a" } else { "webm" }.to_string();
     Ok(Some((url, ext, ua)))
@@ -110,7 +128,7 @@ pub fn resolve_audio_url(video_id: &str) -> Result<Option<(String, String, &'sta
     }
     match try_player_audio(video_id, ios_ctx, IOS_UA, "5", "20.10.4", visitor.as_deref()) {
         Ok(Some(res)) => return Ok(Some(res)),
-        Ok(None) | Err(_) => {},
+        Ok(None) | Err(_) => {}
     }
 
     let mut vr_ctx = json!({
@@ -134,7 +152,9 @@ pub struct YouTube {
 
 /// Check API key with a cheap request (1 quota unit)
 pub fn validate_api_key(key: &str) -> Result<(), Error> {
-    let response = reqwest::blocking::Client::builder().timeout(std::time::Duration::from_secs(20)).build()?
+    let response = waxlab_shared::http::blocking()
+        .timeout(std::time::Duration::from_secs(20))
+        .build()?
         .get(format!("{API}/videos"))
         .query(&[("part", "id"), ("id", "dQw4w9WgXcQ"), ("key", key)])
         .send()
@@ -173,7 +193,8 @@ impl YouTube {
     fn parse_playlist(p: &Value) -> Option<StreamCollection> {
         let id = s(&p["id"])?;
         Some(StreamCollection {
-            platform: Platform::Youtube, kind: CollectionKind::Playlist,
+            platform: Platform::Youtube,
+            kind: CollectionKind::Playlist,
             name: s(&p["snippet"]["title"]).unwrap_or_default(),
             subtitle: s(&p["snippet"]["channelTitle"]),
             art: Self::thumbnail(&p["snippet"]),
@@ -224,7 +245,13 @@ impl YouTube {
     /// videoRenderer of youtube.com search results
     fn parse_web_video(v: &Value) -> Option<StreamTrack> {
         let id = s(&v["videoId"])?;
-        let text = |v: &Value| s(&v["simpleText"]).or_else(|| v["runs"].as_array().map(|r| r.iter().filter_map(|r| s(&r["text"])).collect()));
+        let text = |v: &Value| {
+            s(&v["simpleText"]).or_else(|| {
+                v["runs"]
+                    .as_array()
+                    .map(|r| r.iter().filter_map(|r| s(&r["text"])).collect())
+            })
+        };
         Some(Self::video_track(
             id,
             &text(&v["title"]).unwrap_or_default(),
@@ -238,7 +265,7 @@ impl YouTube {
     fn web_request(url: &str, mut body: Value) -> Result<Value, Error> {
         // No language / region: YouTube picks them like for the user's browser (by IP)
         body["context"] = json!({ "client": { "clientName": "WEB", "clientVersion": WEB_CLIENT_VERSION } });
-        let response = reqwest::blocking::Client::builder()
+        let response = waxlab_shared::http::blocking()
             .user_agent("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36")
             .timeout(std::time::Duration::from_secs(30))
             .build()?
@@ -248,9 +275,13 @@ impl YouTube {
             .map_err(|e| anyhow!("Can't reach YouTube: {}", crate::network_error(&e)))?;
         let status = response.status().as_u16();
         if !(200..300).contains(&status) {
-            return Err(anyhow!("YouTube request failed ({status}), try again later or add an API key in Connection settings"));
+            return Err(anyhow!(
+                "YouTube request failed ({status}), try again later or add an API key in Connection settings"
+            ));
         }
-        response.json().map_err(|_| anyhow!("YouTube returned something unexpected, add an API key in Connection settings"))
+        response
+            .json()
+            .map_err(|_| anyhow!("YouTube returned something unexpected, add an API key in Connection settings"))
     }
 
     /// Video by id without API key
@@ -262,14 +293,22 @@ impl YouTube {
             id,
             &s(&v["title"]).unwrap_or_default(),
             &s(&v["author"]).unwrap_or_default(),
-            v["lengthSeconds"].as_str().and_then(|l| l.parse::<u64>().ok()).map(|l| l * 1000),
+            v["lengthSeconds"]
+                .as_str()
+                .and_then(|l| l.parse::<u64>().ok())
+                .map(|l| l * 1000),
             None,
         )))
     }
 
     /// Search like youtube.com (videos of the page, without shorts / channels / playlists).
     /// `videos_only` filter for matching. Next page with the continuation token.
-    fn web_search(&self, query: &str, videos_only: bool, cursor: Option<&str>) -> Result<(Vec<StreamTrack>, Option<String>), Error> {
+    fn web_search(
+        &self,
+        query: &str,
+        videos_only: bool,
+        cursor: Option<&str>,
+    ) -> Result<(Vec<StreamTrack>, Option<String>), Error> {
         let body = match cursor {
             Some(token) => json!({ "continuation": token }),
             None if videos_only => json!({ "query": query, "params": "EgIQAQ==" }),
@@ -280,7 +319,10 @@ impl YouTube {
         collect_renderers(&json, "videoRenderer", &mut renderers);
         let mut continuations = vec![];
         collect_renderers(&json, "continuationItemRenderer", &mut continuations);
-        let next = continuations.iter().filter_map(|c| s(&c["continuationEndpoint"]["continuationCommand"]["token"])).last();
+        let next = continuations
+            .iter()
+            .filter_map(|c| s(&c["continuationEndpoint"]["continuationCommand"]["token"]))
+            .last();
         Ok((renderers.into_iter().filter_map(Self::parse_web_video).collect(), next))
     }
 
@@ -288,10 +330,17 @@ impl YouTube {
     fn videos(&self, ids: &[String]) -> Result<Vec<StreamTrack>, Error> {
         let mut out = vec![];
         for chunk in ids.chunks(50) {
-            let json = self.get("/videos", &[("part", "snippet,contentDetails".to_string()), ("id", chunk.join(","))])?;
+            let json = self.get(
+                "/videos",
+                &[("part", "snippet,contentDetails".to_string()), ("id", chunk.join(","))],
+            )?;
             let items = json["items"].as_array().cloned().unwrap_or_default();
             for id in chunk {
-                if let Some(t) = items.iter().find(|v| v["id"].as_str() == Some(id)).and_then(Self::parse_video) {
+                if let Some(t) = items
+                    .iter()
+                    .find(|v| v["id"].as_str() == Some(id))
+                    .and_then(Self::parse_video)
+                {
                     out.push(t);
                 }
             }
@@ -301,7 +350,12 @@ impl YouTube {
 
     /// `browse`: search shown in the app, all of YouTube like youtube.com, paged (with an API key
     /// only videos that play outside YouTube). Otherwise matching: music videos, first page.
-    fn search_videos(&self, query: &str, browse: bool, cursor: Option<&str>) -> Result<(Vec<StreamTrack>, Option<String>), Error> {
+    fn search_videos(
+        &self,
+        query: &str,
+        browse: bool,
+        cursor: Option<&str>,
+    ) -> Result<(Vec<StreamTrack>, Option<String>), Error> {
         if self.session.anonymous {
             let (tracks, next) = self.web_search(query, !browse, cursor)?;
             return Ok(match browse {
@@ -310,18 +364,26 @@ impl YouTube {
             });
         }
         let mut params = vec![
-            ("part", "snippet".to_string()), ("type", "video".to_string()),
-            ("maxResults", if browse { "20" } else { "10" }.to_string()), ("q", query.to_string()),
+            ("part", "snippet".to_string()),
+            ("type", "video".to_string()),
+            ("maxResults", if browse { "20" } else { "10" }.to_string()),
+            ("q", query.to_string()),
         ];
         match browse {
-            true => params.extend([("videoEmbeddable", "true".to_string()), ("videoSyndicated", "true".to_string())]),
+            true => params.extend([
+                ("videoEmbeddable", "true".to_string()),
+                ("videoSyndicated", "true".to_string()),
+            ]),
             false => params.push(("videoCategoryId", "10".to_string())),
         }
         if let Some(token) = cursor {
             params.push(("pageToken", token.to_string()));
         }
         let json = self.get("/search", &params)?;
-        let ids: Vec<String> = json["items"].as_array().map(|a| a.iter().filter_map(|i| s(&i["id"]["videoId"])).collect()).unwrap_or_default();
+        let ids: Vec<String> = json["items"]
+            .as_array()
+            .map(|a| a.iter().filter_map(|i| s(&i["id"]["videoId"])).collect())
+            .unwrap_or_default();
         Ok((self.videos(&ids)?, s(&json["nextPageToken"]).filter(|_| browse)))
     }
 }
@@ -337,37 +399,60 @@ fn collect_renderers<'a>(v: &'a Value, key: &str, out: &mut Vec<&'a Value>) {
                     collect_renderers(child, key, out);
                 }
             }
-        },
+        }
         Value::Array(items) => items.iter().for_each(|i| collect_renderers(i, key, out)),
-        _ => {},
+        _ => {}
     }
 }
 
 /// "3:45" / "1:02:03" to ms
 fn parse_clock(input: &str) -> Option<u64> {
-    input.trim().split(':').try_fold(0u64, |acc, part| part.parse::<u64>().ok().map(|n| acc * 60 + n)).map(|s| s * 1000)
+    input
+        .trim()
+        .split(':')
+        .try_fold(0u64, |acc, part| part.parse::<u64>().ok().map(|n| acc * 60 + n))
+        .map(|s| s * 1000)
 }
 
 impl Provider for YouTube {
     fn user(&self) -> Result<String, Error> {
-        let json = self.get("/channels", &[("part", "snippet".to_string()), ("mine", "true".to_string())])?;
+        let json = self.get(
+            "/channels",
+            &[("part", "snippet".to_string()), ("mine", "true".to_string())],
+        )?;
         Ok(s(&json["items"][0]["snippet"]["title"]).unwrap_or_else(|| "YouTube user".to_string()))
     }
 
     fn library(&self) -> Result<Vec<StreamCollection>, Error> {
         self.require_user()?;
         let mut out = vec![StreamCollection {
-            platform: Platform::Youtube, kind: CollectionKind::Liked, id: "liked".to_string(), name: "Liked videos".to_string(),
-            subtitle: None, art: None, count: None, url: Some("https://www.youtube.com/playlist?list=LL".to_string()), locked: false,
+            platform: Platform::Youtube,
+            kind: CollectionKind::Liked,
+            id: "liked".to_string(),
+            name: "Liked videos".to_string(),
+            subtitle: None,
+            art: None,
+            count: None,
+            url: Some("https://www.youtube.com/playlist?list=LL".to_string()),
+            locked: false,
         }];
         let mut page: Option<String> = None;
         for _ in 0..10 {
-            let mut query = vec![("part", "snippet,contentDetails".to_string()), ("mine", "true".to_string()), ("maxResults", "50".to_string())];
+            let mut query = vec![
+                ("part", "snippet,contentDetails".to_string()),
+                ("mine", "true".to_string()),
+                ("maxResults", "50".to_string()),
+            ];
             if let Some(p) = &page {
                 query.push(("pageToken", p.clone()));
             }
             let json = self.get("/playlists", &query)?;
-            out.extend(json["items"].as_array().map(|a| a.iter().filter_map(Self::parse_playlist).collect::<Vec<_>>()).unwrap_or_default());
+            out.extend(
+                json["items"]
+                    .as_array()
+                    .map(|a| a.iter().filter_map(Self::parse_playlist).collect::<Vec<_>>())
+                    .unwrap_or_default(),
+            );
             page = s(&json["nextPageToken"]);
             if page.is_none() {
                 break;
@@ -384,20 +469,33 @@ impl Provider for YouTube {
         match kind {
             CollectionKind::Liked => {
                 self.require_user()?;
-                query.extend([("part", "snippet,contentDetails".to_string()), ("myRating", "like".to_string())]);
+                query.extend([
+                    ("part", "snippet,contentDetails".to_string()),
+                    ("myRating", "like".to_string()),
+                ]);
                 let json = self.get("/videos", &query)?;
                 Ok(TrackPage {
-                    tracks: json["items"].as_array().map(|a| a.iter().filter_map(Self::parse_video).collect()).unwrap_or_default(),
+                    tracks: json["items"]
+                        .as_array()
+                        .map(|a| a.iter().filter_map(Self::parse_video).collect())
+                        .unwrap_or_default(),
                     next: s(&json["nextPageToken"]),
                     total: json["pageInfo"]["totalResults"].as_u64(),
                 })
-            },
+            }
             CollectionKind::Playlist => {
                 query.extend([("part", "contentDetails".to_string()), ("playlistId", id.to_string())]);
                 let json = self.get("/playlistItems", &query)?;
-                let ids: Vec<String> = json["items"].as_array().map(|a| a.iter().filter_map(|i| s(&i["contentDetails"]["videoId"])).collect()).unwrap_or_default();
-                Ok(TrackPage { tracks: self.videos(&ids)?, next: s(&json["nextPageToken"]), total: json["pageInfo"]["totalResults"].as_u64() })
-            },
+                let ids: Vec<String> = json["items"]
+                    .as_array()
+                    .map(|a| a.iter().filter_map(|i| s(&i["contentDetails"]["videoId"])).collect())
+                    .unwrap_or_default();
+                Ok(TrackPage {
+                    tracks: self.videos(&ids)?,
+                    next: s(&json["nextPageToken"]),
+                    total: json["pageInfo"]["totalResults"].as_u64(),
+                })
+            }
             _ => Err(anyhow!("Not supported on YouTube")),
         }
     }
@@ -412,7 +510,11 @@ impl Provider for YouTube {
 
     fn search_more(&self, query: &str, cursor: Option<&str>) -> Result<SearchResults, Error> {
         let (tracks, next) = self.search_videos(query, true, cursor)?;
-        Ok(SearchResults { tracks, next, ..Default::default() })
+        Ok(SearchResults {
+            tracks,
+            next,
+            ..Default::default()
+        })
     }
 
     /// Matching looks at all videos
@@ -437,10 +539,19 @@ impl Provider for YouTube {
             return Err(anyhow!("Only video and playlist links work on YouTube"));
         }
         if self.session.anonymous {
-            return Err(anyhow!("Opening YouTube playlists needs an API key (Connection settings), video links work without"));
+            return Err(anyhow!(
+                "Opening YouTube playlists needs an API key (Connection settings), video links work without"
+            ));
         }
-        let json = self.get("/playlists", &[("part", "snippet,contentDetails".to_string()), ("id", id.to_string())])?;
-        json["items"].as_array().and_then(|a| a.first()).and_then(Self::parse_playlist).ok_or(anyhow!("Playlist not found or private"))
+        let json = self.get(
+            "/playlists",
+            &[("part", "snippet,contentDetails".to_string()), ("id", id.to_string())],
+        )?;
+        json["items"]
+            .as_array()
+            .and_then(|a| a.first())
+            .and_then(Self::parse_playlist)
+            .ok_or(anyhow!("Playlist not found or private"))
     }
 
     fn platform(&self) -> Platform {
@@ -456,11 +567,17 @@ mod tests {
     fn parse_titles() {
         let topic: Value = serde_json::from_str(r#"{"id": "x", "snippet": {"title": "Tadow", "channelTitle": "Masego - Topic"}, "contentDetails": {"duration": "PT5M1S"}}"#).unwrap();
         let t = YouTube::parse_video(&topic).unwrap();
-        assert_eq!((t.artists, t.title.as_str(), t.duration), (vec!["Masego".to_string()], "Tadow", Some(301_000)));
+        assert_eq!(
+            (t.artists, t.title.as_str(), t.duration),
+            (vec!["Masego".to_string()], "Tadow", Some(301_000))
+        );
 
         let dash: Value = serde_json::from_str(r#"{"id": "y", "snippet": {"title": "Masego & FKJ - Tadow (Official Video)", "channelTitle": "MasegoVEVO"}}"#).unwrap();
         let t = YouTube::parse_video(&dash).unwrap();
-        assert_eq!((t.artists[0].as_str(), t.title.as_str()), ("Masego & FKJ", "Tadow (Official Video)"));
+        assert_eq!(
+            (t.artists[0].as_str(), t.title.as_str()),
+            ("Masego & FKJ", "Tadow (Official Video)")
+        );
     }
 
     #[test]
@@ -473,7 +590,14 @@ mod tests {
         let mut found = vec![];
         collect_renderers(&json, "videoRenderer", &mut found);
         let tracks: Vec<StreamTrack> = found.into_iter().filter_map(YouTube::parse_web_video).collect();
-        assert_eq!((tracks[0].artists[0].as_str(), tracks[0].title.as_str(), tracks[0].duration), ("Daft Punk", "One More Time (Official Video)", Some(322_000)));
+        assert_eq!(
+            (
+                tracks[0].artists[0].as_str(),
+                tracks[0].title.as_str(),
+                tracks[0].duration
+            ),
+            ("Daft Punk", "One More Time (Official Video)", Some(322_000))
+        );
         assert_eq!(tracks[1].duration, Some(3_723_000));
         assert_eq!(tracks[1].art.as_deref(), Some("https://i.ytimg.com/vi/b/mqdefault.jpg"));
     }
@@ -482,14 +606,21 @@ mod tests {
     #[test]
     #[ignore]
     fn live_web_search() {
-        let session = Session { platform: Platform::Youtube, client: reqwest::blocking::Client::new(), api_key: None, anonymous: true };
+        let session = Session {
+            platform: Platform::Youtube,
+            client: waxlab_shared::http::blocking().build().unwrap(),
+            api_key: None,
+            anonymous: true,
+        };
         let youtube = YouTube { session };
         let first = youtube.search("daft punk one more time").unwrap();
         assert!(!first.tracks.is_empty());
         for t in &first.tracks {
             println!("{} | {} | {:?} | {}", t.artists.join(", "), t.title, t.duration, t.url);
         }
-        let second = youtube.search_more("daft punk one more time", first.next.as_deref()).unwrap();
+        let second = youtube
+            .search_more("daft punk one more time", first.next.as_deref())
+            .unwrap();
         println!("page 1: {}, page 2: {}", first.tracks.len(), second.tracks.len());
         assert!(!second.tracks.is_empty());
     }

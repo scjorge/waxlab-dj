@@ -1,7 +1,8 @@
 import { markRaw, ref, watch } from 'vue';
 import { Notify } from 'quasar';
-import { t } from './i18n';
+import { t, translateError } from './i18n';
 import { transferState } from './transfers';
+import type { Send , EventOf } from './protocol';
 
 export interface ExplorerEntry {
     path: string;
@@ -235,7 +236,7 @@ function parentDirPath(path: string): string | null {
     return parent;
 }
 
-export function useExplorerActions(send: (action: string, params?: any) => void, onSavedPathsSync?: (op: string, pairs: [string, string][], deleted: string[]) => void) {
+export function useExplorerActions(send: Send, onSavedPathsSync?: (op: string, pairs: [string, string][], deleted: string[]) => void) {
     function loadTabDir(tab: ExplorerTab, paneKey: string, path?: string, pushHistory = true) {
         if (path === '__library__') {
             tab.loading = false;
@@ -471,7 +472,7 @@ export function useExplorerActions(send: (action: string, params?: any) => void,
         send('explorerReveal', { path });
     }
 
-    function handleExplorerEvent(json: any) {
+    function handleExplorerEvent(json: EventOf<'externalStorages' | 'explorerList' | 'explorerOpDone' | 'similarityRoots' | 'similarityRootRelinked' | 'similarityMissingRelocated'>) {
         if (json.action === 'externalStorages' && Array.isArray(json.storages)) {
             explorerState.value.externalStorages = json.storages;
             return;
@@ -513,9 +514,9 @@ export function useExplorerActions(send: (action: string, params?: any) => void,
             // navigated elsewhere must not overwrite the newer listing
             if (seq !== undefined && tab.reqSeq !== undefined && seq !== tab.reqSeq) return;
             tab.loading = false;
-            if (json.error) {
+            if ('error' in json) {
                 Notify.create({
-                    message: t('notify.explorerError', { error: json.error }),
+                    message: t('notify.explorerError', { error: translateError(json.error) }),
                     color: 'warning',
                     textColor: 'black',
                     position: 'top-right',
@@ -531,7 +532,7 @@ export function useExplorerActions(send: (action: string, params?: any) => void,
             tab.path = json.path || tab.path;
             tab.title = folderTitle(tab.path);
             // Entries are read-only data: skip deep reactivity (big folders have tens of thousands)
-            tab.entries = markRaw(Array.isArray(json.entries) ? json.entries : []);
+            tab.entries = markRaw(json.entries);
             if (tab.history.length === 0 && tab.path) {
                 tab.history = [tab.path];
                 tab.historyIndex = 0;
@@ -554,12 +555,12 @@ export function useExplorerActions(send: (action: string, params?: any) => void,
         if (json.action === 'explorerOpDone') {
             const op: string = json.op || '';
             const pairs: [string, string][] = Array.isArray(json.pairs) ? json.pairs : [];
-            const deleted: string[] = Array.isArray(json.deleted) ? json.deleted : [];
-            onSavedPathsSync?.(op, pairs, deleted);
+            // Deletes run as transfer jobs; their saved-path sync comes with the job batches
+            onSavedPathsSync?.(op, pairs, []);
 
             refreshVisiblePanes();
 
-            const count = pairs.length || deleted.length || (json.createdPath ? 1 : 0);
+            const count = pairs.length || (json.createdPath ? 1 : 0);
             if (count > 0) {
                 Notify.create({
                     message: t('notify.explorerSynced', { op: (t(`transfer.op.${op}`) !== `transfer.op.${op}` ? t(`transfer.op.${op}`) : op), count }),

@@ -1,12 +1,13 @@
-use std::path::{Path, PathBuf};
-use serde::{Deserialize, Serialize};
 use id3::TagLike;
+use serde::{Deserialize, Serialize};
+use std::path::{Path, PathBuf};
+use ts_rs::TS;
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase")]
 pub struct RepairFileResult {
     pub path: PathBuf,
-    /// "ok" | "needs_fix" | "fixed" | "failed"
+    #[ts(type = "\"ok\" | \"needs_fix\" | \"fixed\" | \"failed\"")]
     pub state: String,
     pub issues: Vec<String>,
     pub actions: Vec<String>,
@@ -80,13 +81,15 @@ fn salvage_iso8601_date(raw: &str) -> Option<String> {
     }
     // Check YYYY-MM-DD with single-digit month/day or trailing space
     let parts: Vec<&str> = trimmed.split('-').collect();
-    if parts.len() == 3
-        && parts[0].len() == 4
-        && parts[0].bytes().all(|b| b.is_ascii_digit())
-    {
+    if parts.len() == 3 && parts[0].len() == 4 && parts[0].bytes().all(|b| b.is_ascii_digit()) {
         let y: u32 = parts[0].parse().ok()?;
         let m: u32 = parts[1].parse().ok()?;
-        let d: u32 = parts[2].chars().take_while(|c| c.is_ascii_digit()).collect::<String>().parse().ok()?;
+        let d: u32 = parts[2]
+            .chars()
+            .take_while(|c| c.is_ascii_digit())
+            .collect::<String>()
+            .parse()
+            .ok()?;
         if y >= 1000 && (1..=12).contains(&m) && (1..=31).contains(&d) {
             return Some(format!("{y:04}-{m:02}-{d:02}"));
         }
@@ -126,49 +129,72 @@ fn strict_lofty_probe(path: &Path) -> Result<(), String> {
 }
 
 fn remux_with_ffmpeg(path: &Path, ffmpeg: &Path) -> Result<(), String> {
-    let parent = path.parent().ok_or_else(|| "Missing parent dir".to_string())?;
-    let ext = path.extension().and_then(|e| e.to_str()).unwrap_or("mp3");
-    let stem = path.file_stem().and_then(|s| s.to_str()).unwrap_or("track");
-    let tmp_name = format!(".{stem}.waxlab_repair.{ext}");
-    let tmp_path = parent.join(tmp_name);
-
-    let mut cmd = waxlab_shared::sys::command(ffmpeg);
-    cmd.args(["-y", "-v", "error", "-i"])
-        .arg(path)
+    let ext = path.extension().and_then(|e| e.to_str()).unwrap_or("mp3").to_string();
+    // ffmpeg writes a new file next to the original; waxlab-fs flushes and swaps it in atomically
+    let mut job = waxlab_media::FfmpegJob::new()
+        .input(path)
         .args(["-c", "copy", "-map_metadata", "0"]);
     if ext.eq_ignore_ascii_case("mp3") {
-        cmd.args(["-id3v2_version", "4"]);
+        job = job.args(["-id3v2_version", "4"]);
     }
-    cmd.arg(&tmp_path);
-
-    let output = cmd.output().map_err(|e| format!("ffmpeg spawn failed: {e}"))?;
-    if !output.status.success() {
-        let _ = std::fs::remove_file(&tmp_path);
-        let err = String::from_utf8_lossy(&output.stderr).trim().to_string();
-        return Err(if err.is_empty() {
-            "ffmpeg failed".to_string()
-        } else {
-            err
-        });
-    }
-    let meta = std::fs::metadata(&tmp_path).map_err(|e| format!("ffmpeg output missing: {e}"))?;
-    if meta.len() < 128 {
-        let _ = std::fs::remove_file(&tmp_path);
-        return Err("ffmpeg output unexpectedly small".to_string());
-    }
-    let _ = waxlab_shared::sys::sync_file(&tmp_path);
-    std::fs::rename(&tmp_path, path).map_err(|e| {
-        let _ = std::fs::remove_file(&tmp_path);
-        format!("replace failed: {e}")
-    })?;
-    Ok(())
+    let transcoder = waxlab_media::FfmpegTranscoder {
+        ffmpeg: Some(ffmpeg.to_path_buf()),
+    };
+    use waxlab_media::Transcoder;
+    transcoder
+        .transcode_with(&job, path, &waxlab_media::Control::default(), &|tmp| {
+            let len = std::fs::metadata(tmp).map(|m| m.len()).unwrap_or(0);
+            if len < 128 {
+                return Err(waxlab_media::MediaError::Ffmpeg {
+                    detail: "output unexpectedly small".into(),
+                });
+            }
+            Ok(())
+        })
+        .map_err(|e| e.to_string())
 }
 
-pub fn probe_and_repair_file(
+/// The result of one file
+fn finish(
     path: &Path,
-    fix: bool,
-    ffmpeg_path: Option<&Path>,
+    state: &str,
+    issues: Vec<String>,
+    actions: Vec<String>,
+    error: Option<String>,
 ) -> RepairFileResult {
+    RepairFileResult {
+        path: path.to_path_buf(),
+        state: state.to_string(),
+        issues,
+        actions,
+        error,
+    }
+}
+
+/// Rebuild the container with ffmpeg and probe it again: "fixed", or "failed" with the reason
+/// (`no_ffmpeg` when there is no ffmpeg to rebuild with)
+fn remux_and_verify(
+    path: &Path,
+    ffmpeg_path: Option<&Path>,
+    issues: Vec<String>,
+    mut actions: Vec<String>,
+    done: &str,
+    no_ffmpeg: String,
+) -> RepairFileResult {
+    let Some(ff) = ffmpeg_path else {
+        return finish(path, "failed", issues, actions, Some(no_ffmpeg));
+    };
+    if let Err(fe) = remux_with_ffmpeg(path, ff) {
+        return finish(path, "failed", issues, actions, Some(fe));
+    }
+    actions.push(done.to_string());
+    match strict_lofty_probe(path) {
+        Err(e3) => finish(path, "failed", issues, actions, Some(e3)),
+        Ok(()) => finish(path, "fixed", issues, actions, None),
+    }
+}
+
+pub fn probe_and_repair_file(path: &Path, fix: bool, ffmpeg_path: Option<&Path>) -> RepairFileResult {
     let mut issues: Vec<String> = Vec::new();
     let mut actions: Vec<String> = Vec::new();
 
@@ -235,23 +261,11 @@ pub fn probe_and_repair_file(
                 issues.dedup();
 
                 if issues.is_empty() {
-                    return RepairFileResult {
-                        path: path.to_path_buf(),
-                        state: "ok".to_string(),
-                        issues,
-                        actions,
-                        error: None,
-                    };
+                    return finish(path, "ok", issues, actions, None);
                 }
 
                 if !fix {
-                    return RepairFileResult {
-                        path: path.to_path_buf(),
-                        state: "needs_fix".to_string(),
-                        issues,
-                        actions,
-                        error: None,
-                    };
+                    return finish(path, "needs_fix", issues, actions, None);
                 }
 
                 // Apply ID3 fixes
@@ -269,14 +283,17 @@ pub fn probe_and_repair_file(
 
                 if modified {
                     let ver = tag.version();
-                    if let Err(e) = crate::safe_rewrite(path, |tmp| { tag.write_to_path(tmp, ver)?; Ok(()) }) {
-                        return RepairFileResult {
-                            path: path.to_path_buf(),
-                            state: "failed".to_string(),
+                    if let Err(e) = crate::safe_rewrite(path, |tmp| {
+                        tag.write_to_path(tmp, ver)?;
+                        Ok(())
+                    }) {
+                        return finish(
+                            path,
+                            "failed",
                             issues,
                             actions,
-                            error: Some(format!("Falha ao gravar ID3: {e}")),
-                        };
+                            Some(format!("Falha ao gravar ID3: {e}")),
+                        );
                     }
                 }
 
@@ -288,148 +305,83 @@ pub fn probe_and_repair_file(
                                 actions.push("Cabeçalho ID3 reconstruído via ffmpeg".to_string());
                             }
                             Err(fe) => {
-                                return RepairFileResult {
-                                    path: path.to_path_buf(),
-                                    state: "failed".to_string(),
-                                    issues,
-                                    actions,
-                                    error: Some(format!("{e2} | ffmpeg: {fe}")),
-                                };
+                                return finish(path, "failed", issues, actions, Some(format!("{e2} | ffmpeg: {fe}")));
                             }
                         }
                     } else {
-                        return RepairFileResult {
-                            path: path.to_path_buf(),
-                            state: "failed".to_string(),
-                            issues,
-                            actions,
-                            error: Some(e2),
-                        };
+                        return finish(path, "failed", issues, actions, Some(e2));
                     }
                 }
 
                 if let Err(e3) = strict_lofty_probe(path) {
-                    return RepairFileResult {
-                        path: path.to_path_buf(),
-                        state: "failed".to_string(),
-                        issues,
-                        actions,
-                        error: Some(e3),
-                    };
+                    return finish(path, "failed", issues, actions, Some(e3));
                 }
 
-                RepairFileResult {
-                    path: path.to_path_buf(),
-                    state: "fixed".to_string(),
-                    issues,
-                    actions,
-                    error: None,
-                }
+                finish(path, "fixed", issues, actions, None)
             }
             Err(e) => {
                 issues.push(format!("id3: {e}"));
                 if !fix {
-                    return RepairFileResult {
-                        path: path.to_path_buf(),
-                        state: "needs_fix".to_string(),
-                        issues,
-                        actions,
-                        error: None,
-                    };
+                    return finish(path, "needs_fix", issues, actions, None);
                 }
-                if let Some(ff) = ffmpeg_path {
-                    if let Err(fe) = remux_with_ffmpeg(path, ff) {
-                        return RepairFileResult {
-                            path: path.to_path_buf(),
-                            state: "failed".to_string(),
-                            issues,
-                            actions,
-                            error: Some(fe),
-                        };
-                    }
-                    actions.push("Tag ID3 reconstruída via ffmpeg".to_string());
-                    if let Err(e3) = strict_lofty_probe(path) {
-                        return RepairFileResult {
-                            path: path.to_path_buf(),
-                            state: "failed".to_string(),
-                            issues,
-                            actions,
-                            error: Some(e3),
-                        };
-                    }
-                    RepairFileResult {
-                        path: path.to_path_buf(),
-                        state: "fixed".to_string(),
-                        issues,
-                        actions,
-                        error: None,
-                    }
-                } else {
-                    RepairFileResult {
-                        path: path.to_path_buf(),
-                        state: "failed".to_string(),
-                        issues,
-                        actions,
-                        error: Some(format!("id3: {e} (ffmpeg não encontrado)")),
-                    }
-                }
+                remux_and_verify(
+                    path,
+                    ffmpeg_path,
+                    issues,
+                    actions,
+                    "Tag ID3 reconstruída via ffmpeg",
+                    format!("id3: {e} (ffmpeg não encontrado)"),
+                )
             }
         }
     } else {
         // Non-ID3 format (FLAC, M4A, OGG, WAV, etc.)
         if issues.is_empty() {
-            return RepairFileResult {
-                path: path.to_path_buf(),
-                state: "ok".to_string(),
-                issues,
-                actions,
-                error: None,
-            };
+            return finish(path, "ok", issues, actions, None);
         }
         if !fix {
-            return RepairFileResult {
-                path: path.to_path_buf(),
-                state: "needs_fix".to_string(),
-                issues,
-                actions,
-                error: None,
-            };
+            return finish(path, "needs_fix", issues, actions, None);
         }
-        if let Some(ff) = ffmpeg_path {
-            if let Err(fe) = remux_with_ffmpeg(path, ff) {
-                return RepairFileResult {
-                    path: path.to_path_buf(),
-                    state: "failed".to_string(),
-                    issues,
-                    actions,
-                    error: Some(fe),
-                };
-            }
-            actions.push("Metadados reconstruídos via ffmpeg".to_string());
-            if let Err(e3) = strict_lofty_probe(path) {
-                return RepairFileResult {
-                    path: path.to_path_buf(),
-                    state: "failed".to_string(),
-                    issues,
-                    actions,
-                    error: Some(e3),
-                };
-            }
-            RepairFileResult {
-                path: path.to_path_buf(),
-                state: "fixed".to_string(),
-                issues,
-                actions,
-                error: None,
-            }
-        } else {
-            RepairFileResult {
-                path: path.to_path_buf(),
-                state: "failed".to_string(),
-                issues,
-                actions,
-                error: Some("ffmpeg não encontrado para reconstruir container".to_string()),
-            }
-        }
+        remux_and_verify(
+            path,
+            ffmpeg_path,
+            issues,
+            actions,
+            "Metadados reconstruídos via ffmpeg",
+            "ffmpeg não encontrado para reconstruir container".to_string(),
+        )
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn remux_rewrites_through_a_temporary_and_keeps_the_audio() {
+        let Some(ff) = waxlab_media::ffmpeg_for_test("remux_rewrites_through_a_temporary") else {
+            return;
+        };
+        let d = std::env::temp_dir().join(format!("wl_remux_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        waxlab_fs::create_dir_all(waxlab_fs::real(), &d).unwrap();
+        let mp3 = d.join("a.mp3");
+        let enc = waxlab_media::presets::preset("mp3_192").unwrap().resolve().unwrap();
+        use waxlab_media::Transcoder;
+        let t = waxlab_media::FfmpegTranscoder::default();
+        let job = waxlab_media::FfmpegJob::new()
+            .input_with(["-f", "lavfi"], "sine=frequency=440:duration=1")
+            .encoding(&enc);
+        t.transcode(&job, &mp3, &waxlab_media::Control::default()).unwrap();
+        remux_with_ffmpeg(&mp3, Path::new(ff)).unwrap();
+        let p = t.probe(&mp3).unwrap();
+        assert!((p.duration_ms.unwrap() as i64 - 1000).abs() < 80, "{p:?}");
+        assert_eq!(std::fs::read_dir(&d).unwrap().count(), 1, "no temporary left");
+        // A broken input fails and stays as it was
+        let bad = d.join("bad.mp3");
+        waxlab_fs::write_atomic(waxlab_fs::real(), &bad, b"garbage").unwrap();
+        assert!(remux_with_ffmpeg(&bad, Path::new(ff)).is_err());
+        assert_eq!(std::fs::read(&bad).unwrap(), b"garbage");
+        waxlab_fs::delete_permanently(waxlab_fs::real(), &d).unwrap();
     }
 }

@@ -9,7 +9,7 @@
 
     <!-- Platforms -->
     <div style='overflow-y: scroll; height: 480px;'>
-        <div v-for="platform in platforms">
+        <div v-for="platform in platforms" :key="platform.id">
             <q-card flat class='bg-darker q-ma-md'>
                 <q-card-section horizontal class='row justify-between'>
                     <q-card-section>
@@ -82,7 +82,7 @@
 
     <!-- Versions -->
     <div>
-        <div v-for='(compat, version) in selectedPlatform.versions' class='q-pa-sm'>
+        <div v-for='(compat, version) in selectedPlatform.versions' :key='version' class='q-pa-sm'>
             <div class='row items-center'>
                 <div class='text-body1 q-pb-xs q-px-sm'>{{ t('repo.version') }} <b>{{ version }}</b>, 
                     {{ t('repo.compatibility') }} <span class='text-bold' :class='{"text-red": compat != $1t.info.value.customPlatformCompat, "text-green": compat == $1t.info.value.customPlatformCompat}'>{{ compat }}</span>
@@ -115,8 +115,8 @@ const ICON_URL = 'https://raw.githubusercontent.com/Marekkon5/onetagger-platform
 const { manifest } = defineProps({
     manifest: { required: true, type: Object as PropType<RepoPlatform[]> }
 });
-const { dialogRef, onDialogHide, onDialogOK, onDialogCancel } = useDialogPluginComponent();
-const emit = defineEmits([...useDialogPluginComponent.emits]);
+const { dialogRef, onDialogHide } = useDialogPluginComponent();
+defineEmits([...useDialogPluginComponent.emits]);
 const $q = useQuasar();
 const $1t = get1t();
 const selectedPlatform = ref<RepoPlatform|undefined>(undefined);

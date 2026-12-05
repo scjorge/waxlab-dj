@@ -258,7 +258,6 @@ const status = computed(() => p.value.status);
 
 const clientId = ref(status.value?.clientId ?? '');
 const clientSecret = ref('');
-const showSecret = ref(false);
 // Status can arrive after mount
 watch(status, (s) => {
     if (s && !clientId.value) clientId.value = s.clientId;

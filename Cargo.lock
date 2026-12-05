@@ -5525,6 +5525,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "termcolor"
+version = "1.4.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "06794f8f6c5c898b3275aebefa6b8a1cb24cd2c6c79397ab15774837a0bc5755"
+dependencies = [
+ "winapi-util",
+]
+
+[[package]]
 name = "thiserror"
 version = "1.0.69"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -5857,6 +5866,29 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "e421abadd41a4225275504ea4d6566923418b7f05506fbc9c0fe86ba7396114b"
 
 [[package]]
+name = "ts-rs"
+version = "12.0.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "756050066659291d47a554a9f558125db17428b073c5ffce1daf5dcb0f7231d8"
+dependencies = [
+ "serde_json",
+ "thiserror 2.0.12",
+ "ts-rs-macros",
+]
+
+[[package]]
+name = "ts-rs-macros"
+version = "12.0.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "38d90eea51bc7988ef9e674bf80a85ba6804739e535e9cab48e4bb34a8b652aa"
+dependencies = [
+ "proc-macro2",
+ "quote",
+ "syn 2.0.104",
+ "termcolor",
+]
+
+[[package]]
 name = "tungstenite"
 version = "0.26.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -6179,6 +6211,48 @@ dependencies = [
 ]
 
 [[package]]
+name = "waxlab-app"
+version = "0.0.0"
+dependencies = [
+ "anyhow",
+ "base64 0.22.1",
+ "crossbeam-channel",
+ "directories",
+ "dunce",
+ "hound",
+ "image",
+ "log",
+ "opener",
+ "ort",
+ "reqwest",
+ "rusqlite",
+ "rustfft",
+ "serde",
+ "serde_json",
+ "sha2",
+ "sysinfo",
+ "thiserror 2.0.12",
+ "tokio",
+ "ts-rs",
+ "uuid",
+ "walkdir",
+ "waxlab-autotag",
+ "waxlab-fs",
+ "waxlab-loudness",
+ "waxlab-media",
+ "waxlab-platforms",
+ "waxlab-player",
+ "waxlab-playlist",
+ "waxlab-renamer",
+ "waxlab-shared",
+ "waxlab-stream",
+ "waxlab-tag",
+ "waxlab-tagger",
+ "waxlab-test-support",
+ "waxlab-transfer",
+]
+
+[[package]]
 name = "waxlab-autotag"
 version = "0.1.0"
 dependencies = [
@@ -6198,7 +6272,9 @@ dependencies = [
  "serde",
  "serde_json",
  "songrec",
+ "ts-rs",
  "walkdir",
+ "waxlab-fs",
  "waxlab-platforms",
  "waxlab-player",
  "waxlab-renamer",
@@ -6224,6 +6300,7 @@ dependencies = [
  "tao",
  "urlencoding",
  "waxlab-autotag",
+ "waxlab-media",
  "waxlab-platforms",
  "waxlab-player",
  "waxlab-playlist",
@@ -6246,15 +6323,28 @@ dependencies = [
  "convert_case 0.8.0",
  "log",
  "serde_json",
+ "tokio",
+ "waxlab-app",
  "waxlab-autotag",
  "waxlab-loudness",
  "waxlab-platforms",
- "waxlab-playlist",
  "waxlab-renamer",
  "waxlab-shared",
  "waxlab-tagger",
+ "waxlab-test-support",
  "waxlab-ui",
  "winres",
+]
+
+[[package]]
+name = "waxlab-fs"
+version = "0.0.0"
+dependencies = [
+ "log",
+ "tempfile",
+ "thiserror 2.0.12",
+ "trash",
+ "windows-sys 0.59.0",
 ]
 
 [[package]]
@@ -6270,10 +6360,25 @@ dependencies = [
  "lazy_static",
  "log",
  "serde",
+ "ts-rs",
  "walkdir",
+ "waxlab-fs",
+ "waxlab-media",
  "waxlab-player",
  "waxlab-shared",
  "waxlab-tag",
+]
+
+[[package]]
+name = "waxlab-media"
+version = "0.0.0"
+dependencies = [
+ "libc",
+ "log",
+ "tempfile",
+ "thiserror 2.0.12",
+ "waxlab-fs",
+ "windows-sys 0.59.0",
 ]
 
 [[package]]
@@ -6309,6 +6414,8 @@ dependencies = [
  "mp4parse 0.17.0",
  "pacmog",
  "rodio",
+ "waxlab-fs",
+ "waxlab-media",
  "waxlab-shared",
 ]
 
@@ -6320,7 +6427,9 @@ dependencies = [
  "base64 0.22.1",
  "log",
  "serde",
+ "ts-rs",
  "urlencoding",
+ "waxlab-media",
  "waxlab-tag",
 ]
 
@@ -6337,6 +6446,8 @@ dependencies = [
  "regex",
  "serde",
  "titlecase",
+ "ts-rs",
+ "waxlab-fs",
  "waxlab-shared",
  "waxlab-tag",
  "waxlab-tagger",
@@ -6354,9 +6465,11 @@ dependencies = [
  "fern",
  "lazy_static",
  "log",
+ "regex",
+ "reqwest",
  "serde",
  "serde_json",
- "windows-sys 0.59.0",
+ "waxlab-fs",
 ]
 
 [[package]]
@@ -6375,7 +6488,10 @@ dependencies = [
  "serde_json",
  "sha2",
  "strsim",
+ "ts-rs",
  "urlencoding",
+ "waxlab-fs",
+ "waxlab-media",
  "waxlab-shared",
  "waxlab-tag",
  "waxlab-tagger",
@@ -6396,6 +6512,9 @@ dependencies = [
  "once_cell",
  "riff",
  "serde",
+ "ts-rs",
+ "waxlab-fs",
+ "waxlab-media",
  "waxlab-shared",
 ]
 
@@ -6410,8 +6529,19 @@ dependencies = [
  "serde",
  "serde_json",
  "strsim",
+ "ts-rs",
  "unidecode",
  "waxlab-tag",
+]
+
+[[package]]
+name = "waxlab-test-support"
+version = "0.0.0"
+dependencies = [
+ "tempfile",
+ "waxlab-fs",
+ "waxlab-media",
+ "waxlab-shared",
 ]
 
 [[package]]
@@ -6430,8 +6560,11 @@ dependencies = [
  "sha2",
  "tokio",
  "trash",
+ "ts-rs",
  "uuid",
  "walkdir",
+ "waxlab-fs",
+ "waxlab-media",
  "waxlab-shared",
  "windows-sys 0.59.0",
 ]
@@ -6446,29 +6579,27 @@ dependencies = [
  "directories",
  "dunce",
  "futures-util",
- "hound",
- "image",
  "include_dir",
  "log",
  "mime",
  "mime_guess",
  "opener",
- "ort",
  "reqwest",
  "rusqlite",
- "rustfft",
  "serde",
  "serde_json",
- "sha2",
  "sysinfo",
  "tinyfiledialogs",
  "tokio",
- "trash",
- "urlencoding",
+ "tokio-tungstenite",
+ "ts-rs",
  "uuid",
  "walkdir",
+ "waxlab-app",
  "waxlab-autotag",
+ "waxlab-fs",
  "waxlab-loudness",
+ "waxlab-media",
  "waxlab-platforms",
  "waxlab-player",
  "waxlab-playlist",
@@ -6477,6 +6608,7 @@ dependencies = [
  "waxlab-stream",
  "waxlab-tag",
  "waxlab-tagger",
+ "waxlab-test-support",
  "waxlab-transfer",
  "webbrowser",
 ]

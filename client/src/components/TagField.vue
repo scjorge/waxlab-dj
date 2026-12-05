@@ -25,7 +25,7 @@
 </template>
 
 <script lang='ts' setup>
-import { Ref, computed, ref, toRef, watch } from 'vue';
+import { Ref, computed, ref, watch } from 'vue';
 import {MP4, VORBIS, ID3} from '../scripts/tags';
 
 type BannedTags = { id3: string[], vorbis: string[], mp4: string[] };
@@ -104,8 +104,7 @@ function onInputValue(v: string) {
     if (v.includes(' ') && !(format == 'id3' && v.length != 4))
         error.value = "Tag names shouldn't contain spaces!"
 
-    // @ts-ignore
-    if ((tageditor ? bannedTagEditor : banned)[format].includes(v.toUpperCase()))
+    if ((tageditor ? bannedTagEditor : banned)[format as keyof BannedTags]?.includes(v.toUpperCase()))
         error.value = "tag.value is reserved, might cause corruption!"
 
     if (!v)
@@ -127,6 +126,7 @@ const label = computed(() => {
         case 'id3': return 'ID3 (MP3/AIFF/WAV)';
         case 'vorbis': return 'Vorbis (FLAC/OGG/OPUS)';
         case 'mp4': return 'MP4/M4A';
+        default: return undefined;
     }
 });
 

@@ -1,3 +1,6 @@
+use anyhow::{anyhow, Error};
+use log::warn;
+use sha2::{Digest, Sha256};
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::fs::{self, File, OpenOptions};
 use std::io::{Read, Seek, SeekFrom, Write};
@@ -5,24 +8,44 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
-use anyhow::{anyhow, Error};
-use log::warn;
-use sha2::{Digest, Sha256};
 use tokio::sync::{broadcast, Notify};
 use uuid::Uuid;
 use walkdir::WalkDir;
 
 use crate::db::{check_not_self_nested, now_ts, NewTransferItem, TransferDb, TransferItemRow};
 use crate::fs_utils::{
-    apply_mtime, cleanup_part_files_under, clear_readonly_if_windows, durability_barrier, files_look_identical, light_sync,
-    human_bytes, inspect_volume, is_fat32, is_job_part_file, mtime_secs, part_path_for,
-    same_device, sanitize_fat_rel_path, send_os_notification, try_clonefile,
-    unique_dest_path_typed, volume_queue_key, SleepInhibitor,
+    apply_mtime, cleanup_part_files_under, clear_readonly_if_windows, durability_barrier, files_look_identical,
+    human_bytes, inspect_volume, is_fat32, is_job_part_file, light_sync, mtime_secs, part_path_for, same_device,
+    sanitize_fat_rel_path, send_os_notification, try_clonefile, unique_dest_path_typed, volume_queue_key,
+    SleepInhibitor,
 };
 use crate::types::{
-    ConflictPolicy, CreateJobRequest, ItemStatus, JobStatus, SyncBatch,
-    TransferJobSummary, TransferOp, WorkerEvent,
+    ConflictPolicy, CreateJobRequest, ItemStatus, JobStatus, SyncBatch, TransferJobSummary, TransferOp, WorkerEvent,
 };
+
+/// Disk changes of the engine go through waxlab-fs primitives (refactor 1.13). The queue, resume
+/// and batched durability model stay here; the primitives give typed errors and one audit point.
+mod wfs {
+    use std::path::Path;
+    use waxlab_fs::{FileSystem, FsResult};
+
+    pub fn remove_file(p: impl AsRef<Path>) -> FsResult<()> {
+        waxlab_fs::real().remove_file(p.as_ref())
+    }
+    /// Only removes an empty folder
+    pub fn remove_dir(p: impl AsRef<Path>) -> FsResult<()> {
+        waxlab_fs::real().remove_dir(p.as_ref())
+    }
+    pub fn rename(from: impl AsRef<Path>, to: impl AsRef<Path>) -> FsResult<()> {
+        waxlab_fs::real().rename(from.as_ref(), to.as_ref())
+    }
+    pub fn create_dir_all(p: impl AsRef<Path>) -> FsResult<()> {
+        waxlab_fs::create_dir_all(waxlab_fs::real(), p.as_ref())
+    }
+    pub fn trash(p: &Path) -> FsResult<()> {
+        waxlab_fs::trash(waxlab_fs::real(), &[p.to_path_buf()])
+    }
+}
 
 const CHUNK_SIZE: usize = 2 * 1024 * 1024; // 2 MiB
 const SYNC_DATA_MIN_BYTES: u64 = 512 * 1024; // 512 KiB: every audio track gets sync_data(); tiny files batch-sync
@@ -93,10 +116,7 @@ pub struct TransferEngine {
 }
 
 impl TransferEngine {
-    pub fn new(
-        db: TransferDb,
-        sync_cb: Option<SyncCallback>,
-    ) -> (Arc<Self>, broadcast::Receiver<WorkerEvent>) {
+    pub fn new(db: TransferDb, sync_cb: Option<SyncCallback>) -> (Arc<Self>, broadcast::Receiver<WorkerEvent>) {
         let (events_tx, events_rx) = broadcast::channel(512);
         let engine = Arc::new(Self {
             db: Arc::new(Mutex::new(db)),
@@ -121,10 +141,7 @@ impl TransferEngine {
     }
 
     pub fn idle_duration(&self) -> Duration {
-        self.last_activity_ts
-            .lock()
-            .map(|t| t.elapsed())
-            .unwrap_or_default()
+        self.last_activity_ts.lock().map(|t| t.elapsed()).unwrap_or_default()
     }
 
     fn touch_activity(&self) {
@@ -199,10 +216,7 @@ impl TransferEngine {
         };
 
         let vol_info = if req.op.is_delete() {
-            req.sources
-                .first()
-                .map(|p| inspect_volume(p))
-                .unwrap_or_default()
+            req.sources.first().map(|p| inspect_volume(p)).unwrap_or_default()
         } else {
             inspect_volume(&dest_dir_path)
         };
@@ -220,11 +234,7 @@ impl TransferEngine {
             job_id: job_id.clone(),
             op: req.op,
             status: JobStatus::Queued,
-            sources: req
-                .sources
-                .iter()
-                .map(|p| p.to_string_lossy().to_string())
-                .collect(),
+            sources: req.sources.iter().map(|p| p.to_string_lossy().to_string()).collect(),
             dest_dir: dest_dir_path.to_string_lossy().to_string(),
             dest_label,
             pane_id: req.pane_id,
@@ -264,9 +274,7 @@ impl TransferEngine {
             map.insert(job_id.clone(), ctrl);
         }
 
-        self.emit(WorkerEvent::JobUpdated {
-            job: summary.clone(),
-        });
+        self.emit(WorkerEvent::JobUpdated { job: summary.clone() });
 
         self.enqueue_for_volume(&queue_key, &job_id, fast_lane);
         Ok(summary)
@@ -300,7 +308,11 @@ impl TransferEngine {
             }
             let interrupted = job.status == JobStatus::Interrupted;
             db.update_job_status(job_id, JobStatus::Queued, None, None)?;
-            (db.get_job(job_id)?.unwrap(), interrupted)
+            (
+                db.get_job(job_id)?
+                    .ok_or_else(|| anyhow!("transfer job {job_id} disappeared"))?,
+                interrupted,
+            )
         };
 
         if was_interrupted {
@@ -312,9 +324,7 @@ impl TransferEngine {
         let ctrl = self.get_or_create_control(job_id);
         ctrl.reset_for_resume();
         let fast_lane = ctrl.fast_lane.load(Ordering::SeqCst);
-        self.emit(WorkerEvent::JobUpdated {
-            job: summary.clone(),
-        });
+        self.emit(WorkerEvent::JobUpdated { job: summary.clone() });
 
         let queue_key = if summary.op.is_delete() {
             summary
@@ -345,7 +355,11 @@ impl TransferEngine {
             if job.status.can_resume() {
                 db.update_job_status(job_id, JobStatus::Queued, None, None)?;
             }
-            (db.get_job(job_id)?.unwrap(), interrupted)
+            (
+                db.get_job(job_id)?
+                    .ok_or_else(|| anyhow!("transfer job {job_id} disappeared"))?,
+                interrupted,
+            )
         };
 
         if was_interrupted {
@@ -357,9 +371,7 @@ impl TransferEngine {
         let ctrl = self.get_or_create_control(job_id);
         ctrl.reset_for_resume();
         ctrl.fast_lane.store(true, Ordering::SeqCst);
-        self.emit(WorkerEvent::JobUpdated {
-            job: summary.clone(),
-        });
+        self.emit(WorkerEvent::JobUpdated { job: summary.clone() });
 
         let queue_key = if summary.op.is_delete() {
             summary
@@ -409,15 +421,14 @@ impl TransferEngine {
                 // Job failed during pre-flight before items were populated: reset to Queued for rescan
             }
             db.update_job_status(job_id, JobStatus::Queued, None, None)?;
-            db.get_job(job_id)?.unwrap()
+            db.get_job(job_id)?
+                .ok_or_else(|| anyhow!("transfer job {job_id} disappeared"))?
         };
 
         let ctrl = self.get_or_create_control(job_id);
         ctrl.reset_for_resume();
         let fast_lane = ctrl.fast_lane.load(Ordering::SeqCst);
-        self.emit(WorkerEvent::JobUpdated {
-            job: summary.clone(),
-        });
+        self.emit(WorkerEvent::JobUpdated { job: summary.clone() });
 
         let queue_key = if summary.op.is_delete() {
             summary
@@ -472,9 +483,7 @@ impl TransferEngine {
             }
         }
         for id in &ids {
-            self.emit(WorkerEvent::JobRemoved {
-                job_id: id.clone(),
-            });
+            self.emit(WorkerEvent::JobRemoved { job_id: id.clone() });
         }
         Ok(ids)
     }
@@ -492,7 +501,7 @@ impl TransferEngine {
     }
 
     fn get_or_create_control(&self, job_id: &str) -> Arc<JobControl> {
-        let mut map = self.controls.lock().unwrap();
+        let mut map = self.controls.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
         map.entry(job_id.to_string())
             .or_insert_with(|| Arc::new(JobControl::default()))
             .clone()
@@ -500,7 +509,7 @@ impl TransferEngine {
 
     fn enqueue_for_volume(self: &Arc<Self>, volume_key: &str, job_id: &str, high_priority: bool) {
         let handle = {
-            let mut queues = self.queues.lock().unwrap();
+            let mut queues = self.queues.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
             let entry = queues.entry(volume_key.to_string()).or_insert_with(|| {
                 let state = Arc::new(Mutex::new(VolumeQueueState::new()));
                 let notify = Arc::new(Notify::new());
@@ -511,7 +520,7 @@ impl TransferEngine {
                 tokio::spawn(async move {
                     loop {
                         let next_job = {
-                            let mut st = q_state.lock().unwrap();
+                            let mut st = q_state.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
                             if let Some(id) = st.priority.pop_front() {
                                 st.current = Some(id.clone());
                                 Some((id, false))
@@ -534,9 +543,7 @@ impl TransferEngine {
 
                         if is_preempted_resume {
                             let ctrl = engine.get_or_create_control(&jid);
-                            if ctrl.user_paused.load(Ordering::SeqCst)
-                                || ctrl.cancelled.load(Ordering::SeqCst)
-                            {
+                            if ctrl.user_paused.load(Ordering::SeqCst) || ctrl.cancelled.load(Ordering::SeqCst) {
                                 continue;
                             }
                             let can_auto_resume = {
@@ -569,7 +576,7 @@ impl TransferEngine {
                             warn!("Transfer worker task panicked: {e}");
                         }
                         {
-                            let mut st = q_state.lock().unwrap();
+                            let mut st = q_state.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
                             if st.current.as_deref() == Some(&jid) {
                                 st.current = None;
                             }
@@ -586,7 +593,7 @@ impl TransferEngine {
 
         let mut preempt_target: Option<String> = None;
         {
-            let mut st = handle.0.lock().unwrap();
+            let mut st = handle.0.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
             st.priority.retain(|id| id != job_id);
             st.normal.retain(|id| id != job_id);
             if st.preempted.as_deref() == Some(job_id) {
@@ -703,11 +710,7 @@ impl TransferEngine {
         }
     }
 
-    fn scan_and_prepare(
-        &self,
-        summary: &mut TransferJobSummary,
-        ctrl: &Arc<JobControl>,
-    ) -> Result<(), Error> {
+    fn scan_and_prepare(&self, summary: &mut TransferJobSummary, ctrl: &Arc<JobControl>) -> Result<(), Error> {
         summary.status = JobStatus::Scanning;
         summary.error_message = None;
         summary.missing_volume = None;
@@ -720,10 +723,7 @@ impl TransferEngine {
 
         let dest_dir = PathBuf::from(&summary.dest_dir);
         if !dest_dir.exists() || !dest_dir.is_dir() {
-            return Err(anyhow!(
-                "Destination directory does not exist: {}",
-                dest_dir.display()
-            ));
+            return Err(anyhow!("Destination directory does not exist: {}", dest_dir.display()));
         }
 
         let vol = inspect_volume(&dest_dir);
@@ -736,11 +736,7 @@ impl TransferEngine {
             } else {
                 " (check disk or repair filesystem if dirty after power loss)"
             };
-            return Err(anyhow!(
-                "Destination volume '{}' is read-only{}",
-                vol.label,
-                hint
-            ));
+            return Err(anyhow!("Destination volume '{}' is read-only{}", vol.label, hint));
         }
 
         // Check fast-path for same-volume Move
@@ -890,9 +886,7 @@ impl TransferEngine {
             summary.total_bytes = total_bytes;
             if total_files % 500 == 0 {
                 summary.updated_at = now_ts();
-                self.emit(WorkerEvent::JobUpdated {
-                    job: summary.clone(),
-                });
+                self.emit(WorkerEvent::JobUpdated { job: summary.clone() });
             }
         }
 
@@ -940,11 +934,7 @@ impl TransferEngine {
         Ok(())
     }
 
-    fn try_fast_same_volume_move(
-        &self,
-        summary: &mut TransferJobSummary,
-        dest_dir: &Path,
-    ) -> Result<(), Error> {
+    fn try_fast_same_volume_move(&self, summary: &mut TransferJobSummary, dest_dir: &Path) -> Result<(), Error> {
         let mut pairs: Vec<(String, String)> = Vec::new();
         let mut moved_items: Vec<NewTransferItem> = Vec::new();
         let mut total_bytes: u64 = 0;
@@ -967,8 +957,12 @@ impl TransferEngine {
                     let cand = dest_dir.join(name);
                     if cand.exists() && !is_dir {
                         let smeta = fs::metadata(&src)?;
-                        if files_look_identical(&cand, smeta.len(), mtime_secs(&smeta)) {
-                            let _ = fs::remove_file(&src);
+                        // Same size and date is not proof: the source is only dropped when the
+                        // content is byte-identical (R-022)
+                        if files_look_identical(&cand, smeta.len(), mtime_secs(&smeta))
+                            && crate::verify_files_equal(&src, &cand).unwrap_or(false)
+                        {
+                            waxlab_fs::delete_permanently(waxlab_fs::real(), &src)?;
                             summary.skipped_files += 1;
                             continue;
                         }
@@ -983,22 +977,17 @@ impl TransferEngine {
             if dst == src {
                 continue;
             }
-            if summary.options.conflict_policy == ConflictPolicy::Overwrite && dst.exists() {
-                let backup = unique_dest_path_typed(dest_dir, &format!(".{name}.waxlab.bak"), is_dir);
-                fs::rename(&dst, &backup)?;
-                if let Err(e) = fs::rename(&src, &dst) {
-                    let _ = fs::rename(&backup, &dst);
-                    return Err(e.into());
+            // waxlab-fs: an existing file is replaced atomically, an existing folder is merged —
+            // never renamed away and deleted (R-021)
+            let conflict = if summary.options.conflict_policy == ConflictPolicy::Overwrite {
+                if dst.is_file() {
+                    clear_readonly_if_windows(&dst);
                 }
-                if backup.is_dir() {
-                    let _ = fs::remove_dir_all(&backup);
-                } else {
-                    clear_readonly_if_windows(&backup);
-                    let _ = fs::remove_file(&backup);
-                }
+                waxlab_fs::Conflict::Replace
             } else {
-                fs::rename(&src, &dst)?;
-            }
+                waxlab_fs::Conflict::KeepBoth
+            };
+            waxlab_fs::move_(waxlab_fs::real(), &src, &dst, conflict)?;
 
             let sz = if !is_dir {
                 fs::metadata(&dst).map(|m| m.len()).unwrap_or(0)
@@ -1037,11 +1026,7 @@ impl TransferEngine {
         Ok(())
     }
 
-    fn scan_delete_job(
-        &self,
-        summary: &mut TransferJobSummary,
-        ctrl: &Arc<JobControl>,
-    ) -> Result<(), Error> {
+    fn scan_delete_job(&self, summary: &mut TransferJobSummary, ctrl: &Arc<JobControl>) -> Result<(), Error> {
         let mut items: Vec<NewTransferItem> = Vec::new();
         let mut total_bytes: u64 = 0;
         let mut total_files: u64 = 0;
@@ -1056,7 +1041,11 @@ impl TransferEngine {
             }
             if summary.op == TransferOp::Delete {
                 // Trash deletes top-level entries
-                let sz = if src.is_dir() { 0 } else { fs::metadata(&src).map(|m| m.len()).unwrap_or(0) };
+                let sz = if src.is_dir() {
+                    0
+                } else {
+                    fs::metadata(&src).map(|m| m.len()).unwrap_or(0)
+                };
                 total_files += 1;
                 total_bytes = total_bytes.saturating_add(sz);
                 items.push(NewTransferItem {
@@ -1107,11 +1096,7 @@ impl TransferEngine {
         Ok(())
     }
 
-    fn reconcile_before_resume(
-        &self,
-        summary: &mut TransferJobSummary,
-        full_verify: bool,
-    ) -> Result<(), Error> {
+    fn reconcile_before_resume(&self, summary: &mut TransferJobSummary, full_verify: bool) -> Result<(), Error> {
         if !summary.op.is_delete() {
             let dest_dir = Path::new(&summary.dest_dir);
             if !dest_dir.exists() {
@@ -1168,7 +1153,7 @@ impl TransferEngine {
                         if !valid {
                             // Interrupted before FAT32 flushed file or size truncated -> remove truncated target & recopy
                             if dst.exists() {
-                                let _ = fs::remove_file(dst);
+                                let _ = wfs::remove_file(dst);
                             }
                             status_updates.push((item.id, ItemStatus::Pending));
                             continue;
@@ -1186,8 +1171,11 @@ impl TransferEngine {
                         if files_look_identical(dst, item.size, item.mtime_sec) {
                             let src = Path::new(&item.src_path);
                             if src.is_file() && !crate::verify_files_equal(src, dst).unwrap_or(false) {
-                                warn!("Discarding unverified destination left by an interrupted copy: {}", dst.display());
-                                let _ = fs::remove_file(dst);
+                                warn!(
+                                    "Discarding unverified destination left by an interrupted copy: {}",
+                                    dst.display()
+                                );
+                                let _ = wfs::remove_file(dst);
                                 if item.status == ItemStatus::Copying {
                                     status_updates.push((item.id, ItemStatus::Pending));
                                 }
@@ -1235,11 +1223,7 @@ impl TransferEngine {
         Ok(())
     }
 
-    fn execute_copy_or_move_job(
-        &self,
-        summary: &mut TransferJobSummary,
-        ctrl: &Arc<JobControl>,
-    ) {
+    fn execute_copy_or_move_job(&self, summary: &mut TransferJobSummary, ctrl: &Arc<JobControl>) {
         summary.status = JobStatus::Running;
         summary.error_message = None;
         summary.missing_volume = None;
@@ -1247,7 +1231,12 @@ impl TransferEngine {
         summary.updated_at = now_ts();
         self.save_and_emit(summary);
 
-        let items = match self.db.lock().ok().and_then(|d| d.list_pending_items_for_job(&summary.job_id).ok()) {
+        let items = match self
+            .db
+            .lock()
+            .ok()
+            .and_then(|d| d.list_pending_items_for_job(&summary.job_id).ok())
+        {
             Some(list) => list,
             None => {
                 summary.status = JobStatus::Failed;
@@ -1268,7 +1257,7 @@ impl TransferEngine {
                 self.mark_paused(summary);
                 return;
             }
-            match fs::create_dir_all(&item.dst_path) {
+            match wfs::create_dir_all(&item.dst_path) {
                 Ok(_) => {
                     if let Ok(mut db) = self.db.lock() {
                         let _ = db.update_item_status(item.id, ItemStatus::Done, None);
@@ -1403,9 +1392,7 @@ impl TransferEngine {
 
                     if last_emit.elapsed() >= PROGRESS_EMIT_INTERVAL {
                         summary.updated_at = now_ts();
-                        self.emit(WorkerEvent::JobUpdated {
-                            job: summary.clone(),
-                        });
+                        self.emit(WorkerEvent::JobUpdated { job: summary.clone() });
                         last_emit = Instant::now();
                     }
                 },
@@ -1506,7 +1493,10 @@ impl TransferEngine {
                 .and_then(|d| d.list_copied_and_dir_items_for_job(&summary.job_id).ok())
                 .unwrap_or_default();
 
-            for item in current_items.iter().filter(|i| !i.is_dir && i.status == ItemStatus::Copied) {
+            for item in current_items
+                .iter()
+                .filter(|i| !i.is_dir && i.status == ItemStatus::Copied)
+            {
                 if ctrl.paused.load(Ordering::SeqCst) {
                     self.mark_paused(summary);
                     return;
@@ -1525,12 +1515,12 @@ impl TransferEngine {
                     continue;
                 }
                 clear_readonly_if_windows(Path::new(&item.src_path));
-                match fs::remove_file(&item.src_path) {
+                match wfs::remove_file(&item.src_path) {
                     // Already gone: removed before a crash lost the DB update
                     Ok(_) => {
                         let _ = self.update_item(item.id, ItemStatus::Done, None);
                     }
-                    Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+                    Err(e) if e.is_not_found() => {
                         let _ = self.update_item(item.id, ItemStatus::Done, None);
                     }
                     Err(e) => {
@@ -1544,7 +1534,7 @@ impl TransferEngine {
             let mut dirs: Vec<&TransferItemRow> = current_items.iter().filter(|i| i.is_dir).collect();
             dirs.sort_by(|a, b| b.src_path.len().cmp(&a.src_path.len()));
             for dir_item in dirs {
-                let _ = fs::remove_dir(&dir_item.src_path);
+                let _ = wfs::remove_dir(&dir_item.src_path);
             }
         }
 
@@ -1576,7 +1566,12 @@ impl TransferEngine {
         summary.updated_at = now_ts();
         self.save_and_emit(summary);
 
-        let items = match self.db.lock().ok().and_then(|d| d.list_pending_items_for_job(&summary.job_id).ok()) {
+        let items = match self
+            .db
+            .lock()
+            .ok()
+            .and_then(|d| d.list_pending_items_for_job(&summary.job_id).ok())
+        {
             Some(list) => list,
             None => {
                 summary.status = JobStatus::Failed;
@@ -1602,19 +1597,19 @@ impl TransferEngine {
 
             let res: Result<(), Error> = if summary.op == TransferOp::Delete {
                 if p.exists() {
-                    trash::delete(p).map_err(|e| anyhow!("Trash error: {e}"))
+                    wfs::trash(p).map_err(|e| anyhow!("Trash error: {e}"))
                 } else {
                     Ok(())
                 }
             } else if item.is_dir {
                 if p.exists() {
-                    fs::remove_dir(p).map_err(|e| e.into())
+                    wfs::remove_dir(p).map_err(|e| e.into())
                 } else {
                     Ok(())
                 }
             } else if p.exists() {
                 clear_readonly_if_windows(p);
-                fs::remove_file(p).map_err(|e| e.into())
+                wfs::remove_file(p).map_err(|e| e.into())
             } else {
                 Ok(())
             };
@@ -1635,9 +1630,7 @@ impl TransferEngine {
 
             if last_emit.elapsed() >= PROGRESS_EMIT_INTERVAL {
                 summary.updated_at = now_ts();
-                self.emit(WorkerEvent::JobUpdated {
-                    job: summary.clone(),
-                });
+                self.emit(WorkerEvent::JobUpdated { job: summary.clone() });
                 last_emit = Instant::now();
             }
         }
@@ -1672,12 +1665,12 @@ impl TransferEngine {
         on_progress: &mut F,
     ) -> Result<FileCopyOutcome, Error> {
         if let Some(parent) = dst.parent() {
-            fs::create_dir_all(parent)?;
+            wfs::create_dir_all(parent)?;
         }
 
         let part = part_path_for(dst, job_id);
         if part.exists() {
-            let _ = fs::remove_file(&part);
+            let _ = wfs::remove_file(&part);
         }
 
         // Fast APFS copy-on-write clone when on same device and checksum isn't requested
@@ -1685,8 +1678,8 @@ impl TransferEngine {
             if let Ok(f) = OpenOptions::new().write(true).open(&part) {
                 apply_mtime(&f, item.mtime_sec);
             }
-            if let Err(e) = fs::rename(&part, dst) {
-                let _ = fs::remove_file(&part);
+            if let Err(e) = wfs::rename(&part, dst) {
+                let _ = wfs::remove_file(&part);
                 return Err(e.into());
             }
             on_progress(item.size);
@@ -1701,23 +1694,19 @@ impl TransferEngine {
             .truncate(true)
             .open(&part)?;
 
-        let mut src_hasher = if verify_checksum {
-            Some(Sha256::new())
-        } else {
-            None
-        };
+        let mut src_hasher = if verify_checksum { Some(Sha256::new()) } else { None };
 
         let mut copied: u64 = 0;
 
         loop {
             if ctrl.cancelled.load(Ordering::SeqCst) {
                 drop(writer);
-                let _ = fs::remove_file(&part);
+                let _ = wfs::remove_file(&part);
                 return Ok(FileCopyOutcome::Cancelled);
             }
             if ctrl.paused.load(Ordering::SeqCst) {
                 drop(writer);
-                let _ = fs::remove_file(&part);
+                let _ = wfs::remove_file(&part);
                 return Ok(FileCopyOutcome::Paused);
             }
 
@@ -1730,7 +1719,7 @@ impl TransferEngine {
             }
             if let Err(e) = writer.write_all(&buf[..n]) {
                 drop(writer);
-                let _ = fs::remove_file(&part);
+                let _ = wfs::remove_file(&part);
                 return Err(e.into());
             }
             copied = copied.saturating_add(n as u64);
@@ -1755,7 +1744,7 @@ impl TransferEngine {
             loop {
                 if ctrl.cancelled.load(Ordering::SeqCst) {
                     drop(writer);
-                    let _ = fs::remove_file(&part);
+                    let _ = wfs::remove_file(&part);
                     return Ok(FileCopyOutcome::Cancelled);
                 }
                 let n = writer.read(buf)?;
@@ -1767,11 +1756,8 @@ impl TransferEngine {
             let actual = dst_hasher.finalize();
             if actual != expected {
                 drop(writer);
-                let _ = fs::remove_file(&part);
-                return Err(anyhow!(
-                    "Checksum mismatch after writing {}",
-                    dst.display()
-                ));
+                let _ = wfs::remove_file(&part);
+                return Err(anyhow!("Checksum mismatch after writing {}", dst.display()));
             }
         }
 
@@ -1781,8 +1767,8 @@ impl TransferEngine {
         if dst.exists() {
             clear_readonly_if_windows(dst);
         }
-        if let Err(e) = fs::rename(&part, dst) {
-            let _ = fs::remove_file(&part);
+        if let Err(e) = wfs::rename(&part, dst) {
+            let _ = wfs::remove_file(&part);
             return Err(e.into());
         }
 
@@ -1836,20 +1822,26 @@ impl TransferEngine {
                 cleanup_part_files_under(dest_dir, job_id);
             }
             if cleanup_partial {
+                let fs_real = waxlab_fs::real();
                 for item in items.iter().filter(|i| !i.is_dir && !i.dst_path.is_empty()) {
                     let dst = Path::new(&item.dst_path);
+                    let src = Path::new(&item.src_path);
                     if dst.exists() && is_job_part_file(dst, job_id) {
-                        let _ = fs::remove_file(dst);
+                        let _ = waxlab_fs::delete_permanently(fs_real, dst);
                     } else if dst.exists()
                         && matches!(item.status, ItemStatus::Done | ItemStatus::Copied | ItemStatus::Copying)
+                        // Only while the source still exists: in a move the destination of a Done
+                        // item is the only copy left (R-023)
+                        && src.is_file()
+                        && !waxlab_fs::FileSystem::same_file(fs_real, src, dst)
                     {
-                        let _ = fs::remove_file(dst);
+                        let _ = waxlab_fs::delete_permanently(fs_real, dst);
                     }
                 }
                 let mut dirs: Vec<&TransferItemRow> = items.iter().filter(|i| i.is_dir).collect();
                 dirs.sort_by(|a, b| b.dst_path.len().cmp(&a.dst_path.len()));
                 for d in dirs {
-                    let _ = fs::remove_dir(&d.dst_path);
+                    let _ = wfs::remove_dir(&d.dst_path);
                 }
             }
         }

@@ -17,9 +17,9 @@ import { useI18n } from '../scripts/i18n';
 const { t } = useI18n();
 import type { SidePanel } from '../scripts/settings';
 
+/// The panel's size and visibility (a `settings.sidePanels` entry, bound with `v-model:panel`)
+const panel = defineModel<SidePanel>('panel', { required: true });
 const props = withDefaults(defineProps<{
-    /// Key in settings.sidePanels
-    panel: SidePanel,
     /// Which side of the handle the panel is on
     side: 'left' | 'right',
     min?: number,
@@ -29,7 +29,7 @@ const props = withDefaults(defineProps<{
 const $1t = get1t();
 const dragging = ref(false);
 
-const icon = computed(() => (props.side == 'left') != props.panel.hidden ? 'mdi-chevron-left' : 'mdi-chevron-right');
+const icon = computed(() => (props.side == 'left') != panel.value.hidden ? 'mdi-chevron-left' : 'mdi-chevron-right');
 
 /// Layouts that size to the window (Quick Tag tracklist) also listen for this
 function changed() {
@@ -37,7 +37,7 @@ function changed() {
 }
 
 function toggle() {
-    props.panel.hidden = !props.panel.hidden;
+    panel.value = { ...panel.value, hidden: !panel.value.hidden };
     changed();
     // Again after the drawer animation
     setTimeout(changed, 300);
@@ -45,15 +45,15 @@ function toggle() {
 }
 
 function start(e: PointerEvent) {
-    if (props.panel.hidden || e.button != 0) return;
+    if (panel.value.hidden || e.button != 0) return;
     e.preventDefault();
     const startX = e.clientX;
-    const startWidth = props.panel.width;
+    const startWidth = panel.value.width;
     dragging.value = true;
 
     const move = (e: PointerEvent) => {
         const dx = (e.clientX - startX) * (props.side == 'left' ? 1 : -1);
-        props.panel.width = Math.round(Math.min(props.max, Math.max(props.min, startWidth + dx)));
+        panel.value = { ...panel.value, width: Math.round(Math.min(props.max, Math.max(props.min, startWidth + dx))) };
         changed();
     };
     const up = () => {

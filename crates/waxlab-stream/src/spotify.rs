@@ -1,7 +1,7 @@
 //! Spotify Web API (Development Mode rules since February 2026: `/playlists/{id}/items`, search limit 10, no batch lookups)
 
 use anyhow::Error;
-use serde::{Serialize, Deserialize};
+use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use crate::oauth::OAuthConfig;
@@ -40,7 +40,10 @@ impl Spotify {
         Some(StreamTrack {
             platform: Platform::Spotify,
             title: s(&v["name"]).unwrap_or_default(),
-            artists: v["artists"].as_array().map(|a| a.iter().filter_map(|a| s(&a["name"])).collect()).unwrap_or_default(),
+            artists: v["artists"]
+                .as_array()
+                .map(|a| a.iter().filter_map(|a| s(&a["name"])).collect())
+                .unwrap_or_default(),
             album: s(&v["album"]["name"]),
             album_id: s(&v["album"]["id"]),
             duration: v["duration_ms"].as_u64(),
@@ -56,7 +59,9 @@ impl Spotify {
         let id = s(&v["id"])?;
         let subtitle = match kind {
             CollectionKind::Playlist => s(&v["owner"]["display_name"]),
-            CollectionKind::Album => v["artists"].as_array().map(|a| a.iter().filter_map(|a| s(&a["name"])).collect::<Vec<_>>().join(", ")),
+            CollectionKind::Album => v["artists"]
+                .as_array()
+                .map(|a| a.iter().filter_map(|a| s(&a["name"])).collect::<Vec<_>>().join(", ")),
             _ => None,
         };
         Some(StreamCollection {
@@ -66,7 +71,10 @@ impl Spotify {
             subtitle,
             art: Self::image(v),
             // Playlist `tracks` was renamed to `items` in 2026
-            count: v["items"]["total"].as_u64().or(v["tracks"]["total"].as_u64()).or(v["total_tracks"].as_u64()),
+            count: v["items"]["total"]
+                .as_u64()
+                .or(v["tracks"]["total"].as_u64())
+                .or(v["total_tracks"].as_u64()),
             url: s(&v["external_urls"]["spotify"]),
             locked: false,
             id,
@@ -83,25 +91,35 @@ impl Spotify {
 }
 
 /// Playback on the user's Spotify app (Connect), requires Premium
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, ts_rs::TS)]
 #[serde(rename_all = "camelCase", tag = "command")]
 pub enum PlayerCommand {
     State,
     /// List devices (in `PlayerState.devices`)
     Devices,
     /// `device`: play there, otherwise the active / first device
-    Play { uri: String, device: Option<String> },
+    Play {
+        uri: String,
+        device: Option<String>,
+    },
     /// Move playback to a device
-    Transfer { device: String, play: bool },
+    Transfer {
+        device: String,
+        play: bool,
+    },
     Resume,
     Pause,
     Next,
     Previous,
-    Seek { position: u64 },
-    Volume { volume: u8 },
+    Seek {
+        position: u64,
+    },
+    Volume {
+        volume: u8,
+    },
 }
 
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize, ts_rs::TS)]
 #[serde(rename_all = "camelCase")]
 pub struct PlayerState {
     pub playing: bool,
@@ -114,7 +132,7 @@ pub struct PlayerState {
     pub devices: Option<Vec<Device>>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, ts_rs::TS)]
 #[serde(rename_all = "camelCase")]
 pub struct Device {
     pub id: String,
@@ -125,7 +143,13 @@ pub struct Device {
 }
 
 impl Spotify {
-    fn player_request(&self, method: reqwest::Method, url: &str, query: &[(&str, String)], body: Option<&Value>) -> Result<Value, Error> {
+    fn player_request(
+        &self,
+        method: reqwest::Method,
+        url: &str,
+        query: &[(&str, String)],
+        body: Option<&Value>,
+    ) -> Result<Value, Error> {
         self.session.request(method, API, url, query, None, body).map_err(|e| {
             let msg = e.to_string();
             if msg.contains("PREMIUM_REQUIRED") || msg.contains("Premium required") {
@@ -141,44 +165,86 @@ impl Spotify {
     /// Devices that can be controlled
     pub fn devices(&self) -> Result<Vec<Device>, Error> {
         let json = self.player_request(reqwest::Method::GET, "/me/player/devices", &[], None)?;
-        Ok(json["devices"].as_array().cloned().unwrap_or_default().iter()
+        Ok(json["devices"]
+            .as_array()
+            .cloned()
+            .unwrap_or_default()
+            .iter()
             .filter(|d| !d["is_restricted"].as_bool().unwrap_or(false))
-            .filter_map(|d| Some(Device {
-                id: s(&d["id"])?,
-                name: s(&d["name"]).unwrap_or_default(),
-                kind: s(&d["type"]).unwrap_or_default(),
-                active: d["is_active"].as_bool().unwrap_or(false),
-            }))
+            .filter_map(|d| {
+                Some(Device {
+                    id: s(&d["id"])?,
+                    name: s(&d["name"]).unwrap_or_default(),
+                    kind: s(&d["type"]).unwrap_or_default(),
+                    active: d["is_active"].as_bool().unwrap_or(false),
+                })
+            })
             .collect())
     }
 
     /// Device to play on: the wanted one if available, else the active one, else the first
     fn device(&self, wanted: Option<&str>) -> Result<String, Error> {
         let devices = self.devices()?;
-        let device = devices.iter().find(|d| Some(d.id.as_str()) == wanted)
+        let device = devices
+            .iter()
+            .find(|d| Some(d.id.as_str()) == wanted)
             .or(devices.iter().find(|d| d.active))
             .or(devices.first())
-            .ok_or(anyhow!("No Spotify app found, open Spotify on this computer or your phone and try again"))?;
+            .ok_or(anyhow!(
+                "No Spotify app found, open Spotify on this computer or your phone and try again"
+            ))?;
         Ok(device.id.clone())
     }
 
     pub fn player(&self, command: PlayerCommand) -> Result<PlayerState, Error> {
         use reqwest::Method;
         match &command {
-            PlayerCommand::State | PlayerCommand::Devices => {},
+            PlayerCommand::State | PlayerCommand::Devices => {}
             PlayerCommand::Play { uri, device } => {
                 let device = self.device(device.as_deref())?;
-                self.player_request(Method::PUT, "/me/player/play", &[("device_id", device)], Some(&serde_json::json!({ "uris": [uri] })))?;
-            },
+                self.player_request(
+                    Method::PUT,
+                    "/me/player/play",
+                    &[("device_id", device)],
+                    Some(&serde_json::json!({ "uris": [uri] })),
+                )?;
+            }
             PlayerCommand::Transfer { device, play } => {
-                self.player_request(Method::PUT, "/me/player", &[], Some(&serde_json::json!({ "device_ids": [device], "play": play })))?;
-            },
-            PlayerCommand::Resume => { self.player_request(Method::PUT, "/me/player/play", &[], None)?; },
-            PlayerCommand::Pause => { self.player_request(Method::PUT, "/me/player/pause", &[], None)?; },
-            PlayerCommand::Next => { self.player_request(Method::POST, "/me/player/next", &[], None)?; },
-            PlayerCommand::Previous => { self.player_request(Method::POST, "/me/player/previous", &[], None)?; },
-            PlayerCommand::Seek { position } => { self.player_request(Method::PUT, "/me/player/seek", &[("position_ms", position.to_string())], None)?; },
-            PlayerCommand::Volume { volume } => { self.player_request(Method::PUT, "/me/player/volume", &[("volume_percent", volume.min(&100).to_string())], None)?; },
+                self.player_request(
+                    Method::PUT,
+                    "/me/player",
+                    &[],
+                    Some(&serde_json::json!({ "device_ids": [device], "play": play })),
+                )?;
+            }
+            PlayerCommand::Resume => {
+                self.player_request(Method::PUT, "/me/player/play", &[], None)?;
+            }
+            PlayerCommand::Pause => {
+                self.player_request(Method::PUT, "/me/player/pause", &[], None)?;
+            }
+            PlayerCommand::Next => {
+                self.player_request(Method::POST, "/me/player/next", &[], None)?;
+            }
+            PlayerCommand::Previous => {
+                self.player_request(Method::POST, "/me/player/previous", &[], None)?;
+            }
+            PlayerCommand::Seek { position } => {
+                self.player_request(
+                    Method::PUT,
+                    "/me/player/seek",
+                    &[("position_ms", position.to_string())],
+                    None,
+                )?;
+            }
+            PlayerCommand::Volume { volume } => {
+                self.player_request(
+                    Method::PUT,
+                    "/me/player/volume",
+                    &[("volume_percent", volume.min(&100).to_string())],
+                    None,
+                )?;
+            }
         }
         // Commands are applied asynchronously by the device
         let devices = match command {
@@ -191,7 +257,10 @@ impl Spotify {
         // 204 = nothing playing
         let json = self.player_request(Method::GET, "/me/player", &[], None)?;
         if json.is_null() {
-            return Ok(PlayerState { devices, ..Default::default() });
+            return Ok(PlayerState {
+                devices,
+                ..Default::default()
+            });
         }
         Ok(PlayerState {
             playing: json["is_playing"].as_bool().unwrap_or(false),
@@ -208,24 +277,39 @@ impl Spotify {
 impl Provider for Spotify {
     fn user(&self) -> Result<String, Error> {
         let me = self.get("/me", &[])?;
-        Ok(s(&me["display_name"]).or(s(&me["id"])).unwrap_or_else(|| "Spotify user".to_string()))
+        Ok(s(&me["display_name"])
+            .or(s(&me["id"]))
+            .unwrap_or_else(|| "Spotify user".to_string()))
     }
 
     fn library(&self) -> Result<Vec<StreamCollection>, Error> {
         let mut out = vec![StreamCollection {
-            platform: Platform::Spotify, kind: CollectionKind::Liked, id: "liked".to_string(), name: "Liked Songs".to_string(),
-            subtitle: None, art: None, count: None, url: Some("https://open.spotify.com/collection/tracks".to_string()), locked: false,
+            platform: Platform::Spotify,
+            kind: CollectionKind::Liked,
+            id: "liked".to_string(),
+            name: "Liked Songs".to_string(),
+            subtitle: None,
+            art: None,
+            count: None,
+            url: Some("https://open.spotify.com/collection/tracks".to_string()),
+            locked: false,
         }];
         // Since 2026 only items of own / collaborative playlists can be read
         let me = s(&self.get("/me", &[])?["id"]).unwrap_or_default();
         let mut offset = 0;
         loop {
-            let json = self.get("/me/playlists", &[("limit", PAGE.to_string()), ("offset", offset.to_string())])?;
+            let json = self.get(
+                "/me/playlists",
+                &[("limit", PAGE.to_string()), ("offset", offset.to_string())],
+            )?;
             let items = json["items"].as_array().cloned().unwrap_or_default();
-            out.extend(items.iter().filter_map(|p| Self::parse_collection(p, CollectionKind::Playlist).map(|mut c| {
-                c.locked = s(&p["owner"]["id"]).as_deref() != Some(me.as_str()) && !p["collaborative"].as_bool().unwrap_or(false);
-                c
-            })));
+            out.extend(items.iter().filter_map(|p| {
+                Self::parse_collection(p, CollectionKind::Playlist).map(|mut c| {
+                    c.locked = s(&p["owner"]["id"]).as_deref() != Some(me.as_str())
+                        && !p["collaborative"].as_bool().unwrap_or(false);
+                    c
+                })
+            }));
             if json["next"].is_null() || items.is_empty() || offset > 2000 {
                 break;
             }
@@ -249,22 +333,40 @@ impl Provider for Spotify {
                 })?;
                 let items = json["items"].as_array().cloned().unwrap_or_default();
                 // Playlist items moved from `track` to `item` in 2026
-                let tracks = items.iter().filter_map(|i| Self::parse_track(if i["item"].is_object() { &i["item"] } else { &i["track"] }, None)).collect();
-                Ok(TrackPage { tracks, next: Self::next(&json, offset, items.len()), total: json["total"].as_u64() })
-            },
+                let tracks = items
+                    .iter()
+                    .filter_map(|i| {
+                        Self::parse_track(if i["item"].is_object() { &i["item"] } else { &i["track"] }, None)
+                    })
+                    .collect();
+                Ok(TrackPage {
+                    tracks,
+                    next: Self::next(&json, offset, items.len()),
+                    total: json["total"].as_u64(),
+                })
+            }
             CollectionKind::Album => {
                 // Album track list has no album / ISRC, take art from album
                 let album = self.get(&format!("/albums/{id}"), &[])?;
                 let art = Self::image(&album);
                 let json = self.get(&format!("/albums/{id}/tracks"), &query)?;
                 let items = json["items"].as_array().cloned().unwrap_or_default();
-                let tracks = items.iter().filter_map(|t| Self::parse_track(t, art.as_deref()).map(|mut t| {
-                    t.album = s(&album["name"]);
-                    t.album_id = Some(id.to_string());
-                    t
-                })).collect();
-                Ok(TrackPage { tracks, next: Self::next(&json, offset, items.len()), total: json["total"].as_u64() })
-            },
+                let tracks = items
+                    .iter()
+                    .filter_map(|t| {
+                        Self::parse_track(t, art.as_deref()).map(|mut t| {
+                            t.album = s(&album["name"]);
+                            t.album_id = Some(id.to_string());
+                            t
+                        })
+                    })
+                    .collect();
+                Ok(TrackPage {
+                    tracks,
+                    next: Self::next(&json, offset, items.len()),
+                    total: json["total"].as_u64(),
+                })
+            }
             CollectionKind::Artist => Err(anyhow!("Use artist albums")),
         }
     }
@@ -273,10 +375,24 @@ impl Provider for Spotify {
     fn artist_albums(&self, id: &str) -> Result<Vec<StreamCollection>, Error> {
         let mut out = vec![];
         for page in 0..10 {
-            let json = self.get(&format!("/artists/{id}/albums"), &[
-                ("limit", "10".to_string()), ("offset", (page * 10).to_string()), ("include_groups", "album,single,compilation".to_string()),
-            ])?;
-            out.extend(json["items"].as_array().map(|a| a.iter().filter_map(|a| Self::parse_collection(a, CollectionKind::Album)).collect::<Vec<_>>()).unwrap_or_default());
+            let json = self.get(
+                &format!("/artists/{id}/albums"),
+                &[
+                    ("limit", "10".to_string()),
+                    ("offset", (page * 10).to_string()),
+                    ("include_groups", "album,single,compilation".to_string()),
+                ],
+            )?;
+            out.extend(
+                json["items"]
+                    .as_array()
+                    .map(|a| {
+                        a.iter()
+                            .filter_map(|a| Self::parse_collection(a, CollectionKind::Album))
+                            .collect::<Vec<_>>()
+                    })
+                    .unwrap_or_default(),
+            );
             if json["next"].is_null() {
                 break;
             }
@@ -285,25 +401,57 @@ impl Provider for Spotify {
     }
 
     fn search(&self, query: &str) -> Result<SearchResults, Error> {
-        let json = self.get("/search", &[("q", query.to_string()), ("type", "track,album,artist,playlist".to_string()), ("limit", "10".to_string())])?;
+        let json = self.get(
+            "/search",
+            &[
+                ("q", query.to_string()),
+                ("type", "track,album,artist,playlist".to_string()),
+                ("limit", "10".to_string()),
+            ],
+        )?;
         let list = |key: &str| json[key]["items"].as_array().cloned().unwrap_or_default();
         Ok(SearchResults {
-            tracks: list("tracks").iter().filter_map(|t| Self::parse_track(t, None)).collect(),
-            albums: list("albums").iter().filter_map(|a| Self::parse_collection(a, CollectionKind::Album)).collect(),
-            artists: list("artists").iter().filter_map(|a| Self::parse_collection(a, CollectionKind::Artist)).collect(),
-            playlists: list("playlists").iter().filter_map(|p| Self::parse_collection(p, CollectionKind::Playlist)).collect(),
+            tracks: list("tracks")
+                .iter()
+                .filter_map(|t| Self::parse_track(t, None))
+                .collect(),
+            albums: list("albums")
+                .iter()
+                .filter_map(|a| Self::parse_collection(a, CollectionKind::Album))
+                .collect(),
+            artists: list("artists")
+                .iter()
+                .filter_map(|a| Self::parse_collection(a, CollectionKind::Artist))
+                .collect(),
+            playlists: list("playlists")
+                .iter()
+                .filter_map(|p| Self::parse_collection(p, CollectionKind::Playlist))
+                .collect(),
             next: None,
         })
     }
 
     fn search_tracks(&self, query: &str) -> Result<Vec<StreamTrack>, Error> {
-        let json = self.get("/search", &[("q", query.to_string()), ("type", "track".to_string()), ("limit", "10".to_string())])?;
-        Ok(json["tracks"]["items"].as_array().map(|a| a.iter().filter_map(|t| Self::parse_track(t, None)).collect()).unwrap_or_default())
+        let json = self.get(
+            "/search",
+            &[
+                ("q", query.to_string()),
+                ("type", "track".to_string()),
+                ("limit", "10".to_string()),
+            ],
+        )?;
+        Ok(json["tracks"]["items"]
+            .as_array()
+            .map(|a| a.iter().filter_map(|t| Self::parse_track(t, None)).collect())
+            .unwrap_or_default())
     }
 
     fn by_isrc(&self, isrc: &str) -> Result<Vec<StreamTrack>, Error> {
         let tracks = self.search_tracks(&format!("isrc:{isrc}"))?;
-        Ok(tracks.into_iter().filter(|t| t.isrc.as_deref().map(|i| i.eq_ignore_ascii_case(isrc)).unwrap_or(true)).collect())
+        Ok(tracks
+            .into_iter()
+            .filter(|t| t.isrc.as_deref().map(|i| i.eq_ignore_ascii_case(isrc)).unwrap_or(true))
+            .collect())
     }
 
     fn track(&self, id: &str) -> Result<Option<StreamTrack>, Error> {

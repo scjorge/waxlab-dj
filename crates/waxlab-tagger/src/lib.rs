@@ -1,32 +1,59 @@
-#[macro_use] extern crate log;
-#[macro_use] extern crate anyhow;
+// Phase 5: no panics in production code (tests may unwrap)
+#![cfg_attr(not(test), deny(clippy::unwrap_used, clippy::expect_used))]
+#[macro_use]
+extern crate log;
+#[macro_use]
+extern crate anyhow;
 
 use anyhow::Error;
-use std::collections::HashMap;
+use chrono::NaiveDate;
+use regex::Regex;
+use serde::de::DeserializeOwned;
+use serde::{Deserialize, Serialize};
+use serde_json::Value;
 use std::any::Any;
 use std::cmp::Ordering;
+use std::collections::HashMap;
 use std::ops::Deref;
 use std::path::PathBuf;
 use std::time::Duration;
-use chrono::NaiveDate;
-use regex::Regex;
-use serde::{Serialize, Deserialize};
-use serde::de::DeserializeOwned;
-use serde_json::Value;
 use strsim::normalized_levenshtein;
 use unidecode::unidecode;
 
 pub mod custom;
 
-const ATTRIBUTES_TO_REMOVE: [&'static str; 23] = ["(intro)", "(clean)", "(intro clean)", "(dirty)", "(intro dirty)", "(clean extended)",
-    "(intro outro)", "(extended)", "(instrumental)", "(quick hit)", "(club version)", "(radio version)", "(club)", "(radio)", "(main)", 
-    "(radio edit)", "(ck cut)", "(super cut)", "(mega cutz)", "(snip hitz)", "(jd live cut)", "(djcity intro)", "(vdj jd edit)"];
+const ATTRIBUTES_TO_REMOVE: [&'static str; 23] = [
+    "(intro)",
+    "(clean)",
+    "(intro clean)",
+    "(dirty)",
+    "(intro dirty)",
+    "(clean extended)",
+    "(intro outro)",
+    "(extended)",
+    "(instrumental)",
+    "(quick hit)",
+    "(club version)",
+    "(radio version)",
+    "(club)",
+    "(radio)",
+    "(main)",
+    "(radio edit)",
+    "(ck cut)",
+    "(super cut)",
+    "(mega cutz)",
+    "(snip hitz)",
+    "(jd live cut)",
+    "(djcity intro)",
+    "(vdj jd edit)",
+];
 
 // Re-export
-pub use waxlab_tag::{TagSeparators, FrameName, AudioFileFormat, Field, Lyrics, LyricsLine, LyricsLinePart};
+pub use waxlab_tag::{AudioFileFormat, Field, FrameName, Lyrics, LyricsLine, LyricsLinePart, TagSeparators};
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, ts_rs::TS)]
 #[serde(rename_all = "camelCase")]
+#[ts(optional_fields = nullable)]
 pub struct TaggerConfig {
     // Global
     pub platforms: Vec<String>,
@@ -96,7 +123,10 @@ pub struct TaggerConfig {
 impl TaggerConfig {
     /// Get platform's custom config
     pub fn get_custom<T: DeserializeOwned>(&self, platform_id: &str) -> Result<T, Error> {
-        let config = self.custom.get(platform_id).ok_or(anyhow!("Missing {platform_id} custom config!"))?;
+        let config = self
+            .custom
+            .get(platform_id)
+            .ok_or(anyhow!("Missing {platform_id} custom config!"))?;
         Ok(serde_json::from_value(config.to_owned())?)
     }
 
@@ -119,47 +149,50 @@ impl TaggerConfig {
     }
 }
 
-
 impl Default for TaggerConfig {
     fn default() -> Self {
         Self {
-            platforms: vec!["beatport".to_string()], 
-            threads: 16, 
-            strictness: 0.7, 
-            path: None, 
+            platforms: vec!["beatport".to_string()],
+            threads: 16,
+            strictness: 0.7,
+            path: None,
             tags: vec![
-                SupportedTag::Genre, SupportedTag::BPM, SupportedTag::Style, SupportedTag::Label, SupportedTag::ReleaseDate, 
+                SupportedTag::Genre,
+                SupportedTag::BPM,
+                SupportedTag::Style,
+                SupportedTag::Label,
+                SupportedTag::ReleaseDate,
             ],
-            separators: TagSeparators::default(), 
-            id3v24: true, 
+            separators: TagSeparators::default(),
+            id3v24: true,
             only_year: false,
-            overwrite: true, 
+            overwrite: true,
             overwrite_tags: vec![],
-            merge_genres: false, 
-            album_art_file: false, 
-            camelot: false, 
+            merge_genres: false,
+            album_art_file: false,
+            camelot: false,
             styles_options: StylesOptions::Default,
-            parse_filename: false, 
-            filename_template: Some("%artists% - %title%".to_string()), 
-            short_title: false, 
-            match_duration: false, 
+            parse_filename: false,
+            filename_template: Some("%artists% - %title%".to_string()),
+            short_title: false,
+            match_duration: false,
             multiplatform: false,
-            max_duration_difference: 30, 
-            match_by_id: false, 
-            multiple_matches: MultipleMatchesSort::Default, 
+            max_duration_difference: 30,
+            match_by_id: false,
+            multiple_matches: MultipleMatchesSort::Default,
             title_regex: None,
-            post_command: None, 
-            styles_custom_tag: Some(FrameName::same("STYLE")), 
-            spotify: None, 
-            custom: Default::default(), 
+            post_command: None,
+            styles_custom_tag: Some(FrameName::same("STYLE")),
+            spotify: None,
+            custom: Default::default(),
             include_subfolders: true,
-            track_number_leading_zeroes: 0, 
-            enable_shazam: false, 
-            force_shazam: false, 
-            skip_tagged: false, 
-            move_success: false, 
-            move_success_path: None, 
-            move_failed: false, 
+            track_number_leading_zeroes: 0,
+            enable_shazam: false,
+            force_shazam: false,
+            skip_tagged: false,
+            move_success: false,
+            move_success_path: None,
+            move_failed: false,
             move_failed_path: None,
             write_lrc: false,
             enhanced_lrc: false,
@@ -169,12 +202,14 @@ impl Default for TaggerConfig {
             fetch_all_results: false,
             album_tagging: false,
             album_tagging_ratio: 0.5,
-            cover_filename: None
+            cover_filename: None,
         }
     }
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize, Default)]
+#[derive(Debug, Clone, Serialize, Deserialize, Default, ts_rs::TS)]
+/// `{ platform: { option: value } }`
+#[ts(type = "Record<string, Record<string, JsonValue>>")]
 #[repr(transparent)]
 pub struct PlatformTaggerConfig(pub HashMap<String, Value>);
 
@@ -198,20 +233,19 @@ impl Into<HashMap<String, Value>> for PlatformTaggerConfig {
     }
 }
 
-
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, ts_rs::TS)]
 #[serde(rename_all = "camelCase")]
+#[ts(optional_fields = nullable)]
 pub struct SpotifyConfig {
     pub client_id: String,
-    pub client_secret: String
+    pub client_secret: String,
 }
 
-
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, ts_rs::TS)]
 pub enum MultipleMatchesSort {
     Default,
     Oldest,
-    Newest
+    Newest,
 }
 
 impl Default for MultipleMatchesSort {
@@ -226,13 +260,14 @@ impl From<String> for MultipleMatchesSort {
             "default" => MultipleMatchesSort::Default,
             "oldest" => MultipleMatchesSort::Oldest,
             "newest" => MultipleMatchesSort::Newest,
-            _ => MultipleMatchesSort::Default
+            _ => MultipleMatchesSort::Default,
         }
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize, ts_rs::TS)]
 #[repr(C)]
+#[ts(optional_fields = nullable)]
 pub struct Track {
     /// Use platform id
     pub platform: String,
@@ -254,6 +289,7 @@ pub struct Track {
     pub other: Vec<(FrameName, Vec<String>)>,
     pub track_id: Option<String>,
     pub release_id: Option<String>,
+    #[ts(type = "{ secs: number, nanos: number }")]
     pub duration: Duration,
     pub remixers: Vec<String>,
     pub track_number: Option<TrackNumber>,
@@ -265,18 +301,20 @@ pub struct Track {
     pub explicit: Option<bool>,
 
     pub lyrics: Option<Lyrics>,
-    
+
     // Only year OR date should be available
     pub release_year: Option<i16>,
+    #[ts(type = "string | null")]
     pub release_date: Option<NaiveDate>,
     pub publish_year: Option<i16>,
+    #[ts(type = "string | null")]
     pub publish_date: Option<NaiveDate>,
 
     /// URL to cover thumbnail
     pub thumbnail: Option<String>,
 
     /// Custom fields for passing into extend_track
-    pub custom: HashMap<String, String>
+    pub custom: HashMap<String, String>,
 }
 
 impl Track {
@@ -290,7 +328,7 @@ impl Track {
                 if v.starts_with("(") || v.starts_with("[") || v.starts_with("{") {
                     format!("{} {}", self.title, v)
                 } else {
-                    format!("{} ({})", self.title, v)                    
+                    format!("{} ({})", self.title, v)
                 }
             }
         } else {
@@ -314,9 +352,27 @@ impl Track {
                 $( self.$a = self.$a.or(other.$a); )*
             }
         }
-        gen_track_merge_option!(version, album, key, bpm, art, label, catalog_number, track_number, 
-                track_total, disc_number, isrc, mood, explicit, lyrics, release_date, release_year, 
-                publish_date, publish_year, thumbnail);
+        gen_track_merge_option!(
+            version,
+            album,
+            key,
+            bpm,
+            art,
+            label,
+            catalog_number,
+            track_number,
+            track_total,
+            disc_number,
+            isrc,
+            mood,
+            explicit,
+            lyrics,
+            release_date,
+            release_year,
+            publish_date,
+            publish_year,
+            thumbnail
+        );
 
         // Generate merge_array(&mut self.value, other.value)
         macro_rules! gen_track_merge_array {
@@ -330,30 +386,41 @@ impl Track {
     }
 }
 
-
 /// Matched track
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, ts_rs::TS)]
 #[repr(C)]
 pub struct TrackMatch {
     pub accuracy: f64,
     pub track: Track,
-    pub reason: MatchReason
+    pub reason: MatchReason,
 }
 
 impl TrackMatch {
     /// Create new instance
     pub fn new(accuracy: f64, track: Track) -> TrackMatch {
-        TrackMatch { accuracy, track, reason: MatchReason::Fuzzy }
+        TrackMatch {
+            accuracy,
+            track,
+            reason: MatchReason::Fuzzy,
+        }
     }
 
     /// Create new ISRC matched match
     pub fn new_isrc(track: Track) -> TrackMatch {
-        TrackMatch { accuracy: 1.0, track, reason: MatchReason::ISRC }
+        TrackMatch {
+            accuracy: 1.0,
+            track,
+            reason: MatchReason::ISRC,
+        }
     }
 
     /// Create new ID matched match
     pub fn new_id(track: Track) -> TrackMatch {
-        TrackMatch { accuracy: 1.0, track, reason: MatchReason::ID }
+        TrackMatch {
+            accuracy: 1.0,
+            track,
+            reason: MatchReason::ID,
+        }
     }
 }
 
@@ -364,7 +431,7 @@ impl PartialOrd for TrackMatch {
 }
 
 /// Why was this track matched
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, Ord, PartialOrd, Copy)]
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, Ord, PartialOrd, Copy, ts_rs::TS)]
 #[serde(rename_all = "camelCase")]
 pub enum MatchReason {
     Fuzzy,
@@ -372,16 +439,16 @@ pub enum MatchReason {
     ISRC,
     #[serde(rename = "id")]
     ID,
-    Album
+    Album,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, ts_rs::TS)]
 #[repr(C)]
 #[serde(untagged)]
 pub enum TrackNumber {
     Number(i32),
     /// Custom format (Discogs)
-    Custom(String)
+    Custom(String),
 }
 
 impl TrackNumber {
@@ -408,9 +475,8 @@ impl ToString for TrackNumber {
     }
 }
 
-
 /// For Discogs & Beatport
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, ts_rs::TS)]
 #[serde(rename_all = "camelCase")]
 #[repr(C)]
 pub enum StylesOptions {
@@ -421,7 +487,7 @@ pub enum StylesOptions {
     MergeToStyles,
     StylesToGenre,
     GenresToStyle,
-    CustomTag
+    CustomTag,
 }
 
 impl Default for StylesOptions {
@@ -441,7 +507,7 @@ impl From<String> for StylesOptions {
             "stylesToGenre" => StylesOptions::StylesToGenre,
             "genresToStyle" => StylesOptions::GenresToStyle,
             "customTag" => StylesOptions::CustomTag,
-            _ => StylesOptions::Default
+            _ => StylesOptions::Default,
         }
     }
 }
@@ -449,39 +515,39 @@ impl From<String> for StylesOptions {
 pub const CAMELOT_NOTES: [(&str, &str); 35] = [
     ("Abm", "1A"),
     ("G#m", "1A"),
-    ("B",   "1B"),
+    ("B", "1B"),
     ("D#m", "2A"),
     ("Ebm", "2A"),
-    ("Gb",  "2B"),
-    ("F#",  "2B"),
+    ("Gb", "2B"),
+    ("F#", "2B"),
     ("A#m", "3A"),
     ("Bbm", "3A"),
-    ("C#",  "3B"),
-    ("Db",  "3B"),
-    ("Dd",  "3B"),
-    ("Fm",  "4A"),
-    ("G#",  "4B"),
-    ("Ab",  "4B"),
-    ("Cm",  "5A"),
-    ("D#",  "5B"),
-    ("Eb",  "5B"),
-    ("Gm",  "6A"),
-    ("A#",  "6B"),
-    ("Bb",  "6B"),
-    ("Dm",  "7A"),
-    ("F",   "7B"),
-    ("Am",  "8A"),
-    ("C",   "8B"),
-    ("Em",  "9A"),
-    ("G",   "9B"),
-    ("Bm",  "10A"),
-    ("D",   "10B"),
+    ("C#", "3B"),
+    ("Db", "3B"),
+    ("Dd", "3B"),
+    ("Fm", "4A"),
+    ("G#", "4B"),
+    ("Ab", "4B"),
+    ("Cm", "5A"),
+    ("D#", "5B"),
+    ("Eb", "5B"),
+    ("Gm", "6A"),
+    ("A#", "6B"),
+    ("Bb", "6B"),
+    ("Dm", "7A"),
+    ("F", "7B"),
+    ("Am", "8A"),
+    ("C", "8B"),
+    ("Em", "9A"),
+    ("G", "9B"),
+    ("Bm", "10A"),
+    ("D", "10B"),
     ("Gbm", "11A"),
     ("F#m", "11A"),
-    ("A",   "11B"),
+    ("A", "11B"),
     ("C#m", "12A"),
     ("Dbm", "12A"),
-    ("E",   "12B"),
+    ("E", "12B"),
 ];
 
 /// Convert to camelot or return original
@@ -500,7 +566,6 @@ pub fn from_camelot(key: &str) -> &str {
     key
 }
 
-
 pub trait LyricsExt {
     /// Generate LRC data
     /// If meta is present, will be written
@@ -510,7 +575,12 @@ pub trait LyricsExt {
 
 /// Format LRC timestamp
 fn format_lrc_ts(ts: Duration) -> String {
-    format!("{:02}:{}{:.2}", ts.as_secs() / 60, if (ts.as_secs() % 60) < 10 { "0" } else { "" }, ts.as_secs_f32() % 60.0)
+    format!(
+        "{:02}:{}{:.2}",
+        ts.as_secs() / 60,
+        if (ts.as_secs() % 60) < 10 { "0" } else { "" },
+        ts.as_secs_f32() % 60.0
+    )
 }
 
 impl LyricsExt for Lyrics {
@@ -527,7 +597,11 @@ impl LyricsExt for Lyrics {
                     output.push_str(&format!("[ar:{artist}]\n"));
                 }
                 if track.duration != Duration::ZERO {
-                    output.push_str(&format!("[length: {}:{:02}]\n", track.duration.as_secs() / 60, track.duration.as_secs() % 60));
+                    output.push_str(&format!(
+                        "[length: {}:{:02}]\n",
+                        track.duration.as_secs() / 60,
+                        track.duration.as_secs() % 60
+                    ));
                 }
                 output.push('\n');
             }
@@ -558,13 +632,12 @@ impl LyricsExt for Lyrics {
         // No lyrics if aren't synced
         match written {
             true => Some(output),
-            false => None
+            false => None,
         }
     }
-
 }
 
-/// Representation of an Album / Release. 
+/// Representation of an Album / Release.
 /// Very slim, since `Track` should have all the relevant information
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[repr(C)]
@@ -572,9 +645,8 @@ pub struct Album {
     pub id: String,
     pub name: String,
 
-    pub tracks: Vec<Track>
+    pub tracks: Vec<Track>,
 }
-
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[repr(C)]
@@ -587,28 +659,27 @@ pub struct AudioFileInfo {
     pub duration: Option<Duration>,
     pub track_number: Option<u16>,
     pub tagged: FileTaggedStatus,
-    pub tags: HashMap<String, Vec<String>>
+    pub tags: HashMap<String, Vec<String>>,
 }
 
 impl AudioFileInfo {
     /// Get title (or error shorthand)
     pub fn title(&self) -> Result<&str, Error> {
-        if self.title.is_none() {
+        let Some(title) = self.title.as_ref() else {
             error!("Track is missing title tag. {:?}", self.path);
             return Err(anyhow!("Missing title tag!"));
-        }
-        Ok(self.title.as_ref().unwrap().as_str())
+        };
+        Ok(title.as_str())
     }
 
     /// Get first artist (or error shorthand)
     pub fn artist(&self) -> Result<&str, Error> {
-        if self.artists.is_empty() {
+        let Some(artist) = self.artists.first() else {
             error!("Track is missing artist tag. {:?}", self.path);
             return Err(anyhow!("Missing artist tag!"));
-        }
-        Ok(self.artists.first().unwrap().as_str())
+        };
+        Ok(artist.as_str())
     }
-
 }
 
 impl AudioFileInfo {
@@ -618,15 +689,32 @@ impl AudioFileInfo {
         if input.len() > 1 {
             return input.into_iter().map(|v| v.to_owned()).collect();
         }
-        let src = input.first().unwrap();
+        let Some(src) = input.first() else {
+            return vec![];
+        };
         if src.contains(';') {
-            return src.split(';').collect::<Vec<&str>>().into_iter().map(|v| v.to_owned()).collect();
+            return src
+                .split(';')
+                .collect::<Vec<&str>>()
+                .into_iter()
+                .map(|v| v.to_owned())
+                .collect();
         }
         if src.contains(',') {
-            return src.split(',').collect::<Vec<&str>>().into_iter().map(|v| v.to_owned()).collect();
+            return src
+                .split(',')
+                .collect::<Vec<&str>>()
+                .into_iter()
+                .map(|v| v.to_owned())
+                .collect();
         }
         if src.contains('/') {
-            return src.split('/').collect::<Vec<&str>>().into_iter().map(|v| v.to_owned()).collect();
+            return src
+                .split('/')
+                .collect::<Vec<&str>>()
+                .into_iter()
+                .map(|v| v.to_owned())
+                .collect();
         }
         vec![src.to_owned().to_owned()]
     }
@@ -642,7 +730,7 @@ pub enum FileTaggedStatus {
     /// Tagged using 1T AutoTagger
     AutoTagger,
     /// Tagged using older version of 1T (can be either AT or AF)
-    Tagged
+    Tagged,
 }
 
 impl FileTaggedStatus {
@@ -660,7 +748,9 @@ impl FileTaggedStatus {
 /// For generating `AutotaggerSource`
 pub trait AutotaggerSourceBuilder: Any + Send + Sync {
     /// Constructor so creation can be generalized
-    fn new() -> Self where Self: Sized;
+    fn new() -> Self
+    where
+        Self: Sized;
 
     /// Get AutotaggerSource for tagging
     fn get_source(&mut self, config: &TaggerConfig) -> Result<Box<dyn AutotaggerSource>, Error>;
@@ -692,17 +782,17 @@ pub trait AutotaggerSource: Any + Send + Sync {
 }
 
 /// Response from Config callback
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, ts_rs::TS)]
 #[serde(rename_all = "camelCase", tag = "type")]
 #[repr(C)]
 pub enum ConfigCallbackResponse {
     UpdateConfig { config: Value },
     Error { error: String },
-    Empty
+    Empty,
 }
 
 /// Platform info for GUI platform selector
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, ts_rs::TS)]
 #[serde(rename_all = "camelCase")]
 #[repr(C)]
 pub struct PlatformInfo {
@@ -728,21 +818,43 @@ pub struct PlatformInfo {
 }
 
 /// All the different tags a platform can support
-#[derive(Debug, Clone, Serialize, Deserialize, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Serialize, Deserialize, Copy, PartialEq, Eq, ts_rs::TS)]
 #[serde(rename_all = "camelCase")]
 #[repr(C)]
 pub enum SupportedTag {
-    Title, Artist, Album, Key, Genre, Style, ReleaseDate, PublishDate,
-    AlbumArt, OtherTags, CatalogNumber, TrackId, ReleaseId, Version,
-    Duration, AlbumArtist, Remixer, TrackNumber, TrackTotal, DiscNumber,
-    Mood, SyncedLyrics, UnsyncedLyrics, Label, Explicit, MetaTags,
+    Title,
+    Artist,
+    Album,
+    Key,
+    Genre,
+    Style,
+    ReleaseDate,
+    PublishDate,
+    AlbumArt,
+    OtherTags,
+    CatalogNumber,
+    TrackId,
+    ReleaseId,
+    Version,
+    Duration,
+    AlbumArtist,
+    Remixer,
+    TrackNumber,
+    TrackTotal,
+    DiscNumber,
+    Mood,
+    SyncedLyrics,
+    UnsyncedLyrics,
+    Label,
+    Explicit,
+    MetaTags,
     #[serde(rename = "bpm")]
     BPM,
     #[serde(rename = "url")]
     URL,
     #[serde(rename = "isrc")]
-    ISRC
-} 
+    ISRC,
+}
 
 /// Generate supported tags list quickly
 /// Use: `supported_tags!(Title, Artist, Album...)`
@@ -753,7 +865,7 @@ macro_rules! supported_tags {
     }
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, ts_rs::TS)]
 #[serde(tag = "type")]
 #[serde(rename_all = "camelCase")]
 #[repr(C)]
@@ -773,27 +885,27 @@ pub enum PlatformCustomOptionValue {
 }
 
 impl PlatformCustomOptionValue {
-    /// Get JSON value 
+    /// Get JSON value
     pub fn json_value(&self) -> Value {
         match self {
             PlatformCustomOptionValue::Boolean { value } => Value::from(*value),
             PlatformCustomOptionValue::Number { value, .. } => Value::from(*value),
             PlatformCustomOptionValue::String { value, .. } => Value::from(value.clone()),
-            PlatformCustomOptionValue::Tag { value } => serde_json::to_value(&value).unwrap(),
+            PlatformCustomOptionValue::Tag { value } => serde_json::to_value(value).unwrap_or(Value::Null),
             PlatformCustomOptionValue::Option { value, .. } => Value::from(value.to_string()),
             PlatformCustomOptionValue::Button => Value::Null,
         }
     }
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, ts_rs::TS)]
 #[serde(rename_all = "camelCase")]
 #[repr(C)]
 pub struct PlatformCustomOption {
     pub id: String,
     pub label: String,
     pub tooltip: Option<String>,
-    pub value: PlatformCustomOptionValue
+    pub value: PlatformCustomOptionValue,
 }
 
 impl PlatformCustomOption {
@@ -814,18 +926,16 @@ impl PlatformCustomOption {
     }
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize, Default)]
+#[derive(Debug, Clone, Serialize, Deserialize, Default, ts_rs::TS)]
 #[repr(C)]
 pub struct PlatformCustomOptions {
-    pub options: Vec<PlatformCustomOption>
+    pub options: Vec<PlatformCustomOption>,
 }
 
 impl PlatformCustomOptions {
     /// Create new empty instance
     pub fn new() -> PlatformCustomOptions {
-        PlatformCustomOptions {
-            options: vec![]
-        }
+        PlatformCustomOptions { options: vec![] }
     }
 
     /// Add new option
@@ -835,8 +945,15 @@ impl PlatformCustomOptions {
     }
 
     /// Add new option with tooltip
-    pub fn add_tooltip(mut self, id: &str, label: &str, tooltip: &str, value: PlatformCustomOptionValue) -> PlatformCustomOptions {
-        self.options.push(PlatformCustomOption::new(id, label, value).tooltip(tooltip));
+    pub fn add_tooltip(
+        mut self,
+        id: &str,
+        label: &str,
+        tooltip: &str,
+        value: PlatformCustomOptionValue,
+    ) -> PlatformCustomOptions {
+        self.options
+            .push(PlatformCustomOption::new(id, label, value).tooltip(tooltip));
         self
     }
 
@@ -846,7 +963,7 @@ impl PlatformCustomOptions {
         for option in &self.options {
             out.insert(option.id.to_owned(), option.value.json_value());
         }
-        serde_json::to_value(&out).unwrap()
+        serde_json::to_value(&out).unwrap_or(Value::Null)
     }
 }
 
@@ -876,13 +993,13 @@ impl MatchingUtils {
 
     /// Step 2: Remove initial a/an/the
     fn clean_title_step2(input: &str) -> String {
-        let re = Regex::new(r"^( (a|an|the) )").unwrap();
+        let re = literal_regex(r"^( (a|an|the) )");
         re.replace(input, "").into_owned()
     }
 
     /// Step 3: Remove original mix/edit/version
     fn clean_title_step3(input: &str) -> String {
-        let re = Regex::new(r"((\(|\[)*)original( (mix|version|edit))*((\)|\])*)$").unwrap();
+        let re = literal_regex(r"((\(|\[)*)original( (mix|version|edit))*((\)|\])*)$");
         re.replace(input, "").into_owned()
     }
 
@@ -897,7 +1014,7 @@ impl MatchingUtils {
 
     /// Step 5: Remove feat/ft
     fn clean_title_step5(input: &str) -> String {
-        let re = Regex::new(r" (\(|\[)?(feat|ft)\.? .+?(\)|\]|\(|$)").unwrap();
+        let re = literal_regex(r" (\(|\[)?(feat|ft)\.? .+?(\)|\]|\(|$)");
         re.replace(input, "").into_owned()
     }
 
@@ -924,9 +1041,10 @@ impl MatchingUtils {
 
     /// Clean list of artists
     pub fn clean_artists(input: &Vec<String>) -> Vec<String> {
-        let mut clean: Vec<String> = input.into_iter().map(
-            |a| MatchingUtils::remove_special(&a.to_lowercase()).trim().to_string()
-        ).collect();
+        let mut clean: Vec<String> = input
+            .into_iter()
+            .map(|a| MatchingUtils::remove_special(&a.to_lowercase()).trim().to_string())
+            .collect();
         clean.sort();
         clean
     }
@@ -981,10 +1099,20 @@ impl MatchingUtils {
     }
 
     /// Do exact matches on each step of track cleaning
-    pub fn match_track_exact_fallback(info: &AudioFileInfo, tracks: &Vec<Track>, config: &TaggerConfig, match_artist: bool) -> Vec<Track> {
+    pub fn match_track_exact_fallback(
+        info: &AudioFileInfo,
+        tracks: &Vec<Track>,
+        config: &TaggerConfig,
+        match_artist: bool,
+    ) -> Vec<Track> {
         let cleaning_steps = [
-            Self::clean_title_step1, Self::clean_title_step2, Self::clean_title_step3, Self::clean_title_step4,
-            Self::clean_title_step5, Self::clean_title_step6, Self::clean_title_step7
+            Self::clean_title_step1,
+            Self::clean_title_step2,
+            Self::clean_title_step3,
+            Self::clean_title_step4,
+            Self::clean_title_step5,
+            Self::clean_title_step6,
+            Self::clean_title_step7,
         ];
 
         // Execute cleaning steps in order
@@ -1030,17 +1158,23 @@ impl MatchingUtils {
 
     /// Default track matching algo (v2 with exact match fallabck)
     /// NOTE: Output is unsorted, sorted later in AT
-    pub fn match_track(info: &AudioFileInfo, tracks: &Vec<Track>, config: &TaggerConfig, match_artist: bool) -> Vec<TrackMatch> {
+    pub fn match_track(
+        info: &AudioFileInfo,
+        tracks: &Vec<Track>,
+        config: &TaggerConfig,
+        match_artist: bool,
+    ) -> Vec<TrackMatch> {
         // Exact fallback match
         let mut output = vec![];
         output.extend(
             MatchingUtils::match_track_exact_fallback(info, tracks, config, match_artist)
-            .into_iter().map(|t| TrackMatch::new(1.0, t))
+                .into_iter()
+                .map(|t| TrackMatch::new(1.0, t)),
         );
         if !config.fetch_all_results && !output.is_empty() {
             return output;
         }
-        
+
         // Get clean title
         let clean_title = match info.title() {
             Ok(title) => title,
@@ -1069,40 +1203,38 @@ impl MatchingUtils {
             return output;
         }
 
-        output.extend(fuzz.into_iter().map(|(acc, track)| TrackMatch::new(acc, track.to_owned())));
+        output.extend(
+            fuzz.into_iter()
+                .map(|(acc, track)| TrackMatch::new(acc, track.to_owned())),
+        );
         output
     }
 
     /// Sort matched tracks by accuracy or release dates
     pub fn sort_tracks(tracks: &mut Vec<TrackMatch>, config: &TaggerConfig) {
         match config.multiple_matches {
-            MultipleMatchesSort::Default => {
-                tracks.sort_by(|a, b| b.partial_cmp(&a).unwrap())
-            },
-            MultipleMatchesSort::Oldest => tracks.sort_by(|a, b| {
-                if a.track.release_date.is_none() || b.track.release_date.is_none() {
-                    Ordering::Equal
-                } else {
-                    a.track.release_date.as_ref().unwrap().cmp(b.track.release_date.as_ref().unwrap())
-                }
-            }),
-            MultipleMatchesSort::Newest => tracks.sort_by(|a, b| {
-                if a.track.release_date.is_none() || b.track.release_date.is_none() {
-                    Ordering::Equal
-                } else {
-                    b.track.release_date.as_ref().unwrap().cmp(a.track.release_date.as_ref().unwrap())
-                }
-            }),
+            MultipleMatchesSort::Default => tracks.sort_by(|a, b| b.partial_cmp(a).unwrap_or(Ordering::Equal)),
+            MultipleMatchesSort::Oldest => {
+                tracks.sort_by(|a, b| match (&a.track.release_date, &b.track.release_date) {
+                    (Some(a), Some(b)) => a.cmp(b),
+                    _ => Ordering::Equal,
+                })
+            }
+            MultipleMatchesSort::Newest => {
+                tracks.sort_by(|a, b| match (&a.track.release_date, &b.track.release_date) {
+                    (Some(a), Some(b)) => b.cmp(a),
+                    _ => Ordering::Equal,
+                })
+            }
         }
     }
 
     /// Match duration
     pub fn match_duration(info: &AudioFileInfo, track: &Track, config: &TaggerConfig) -> bool {
         // Disabled
-        if !config.match_duration || info.duration.is_none() {
+        let Some(duration) = info.duration.filter(|_| config.match_duration) else {
             return true;
-        }
-        let duration = *info.duration.as_ref().unwrap();
+        };
         //  No duration available
         if duration == Duration::ZERO || track.duration == Duration::ZERO {
             return true;
@@ -1125,4 +1257,10 @@ impl MatchingUtils {
         }
         Ok(Duration::from_secs(seconds))
     }
+}
+
+/// A regex written in the code: the tests run every one, so it can't fail at runtime
+#[allow(clippy::expect_used)]
+fn literal_regex(pattern: &str) -> Regex {
+    Regex::new(pattern).expect("literal regex")
 }

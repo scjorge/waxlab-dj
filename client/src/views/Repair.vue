@@ -158,9 +158,12 @@
 </template>
 
 <script lang='ts' setup>
+import { baseName, filterRepairResults } from '../logic/toolResults';
 import { computed, onMounted, onUnmounted } from 'vue';
 import { useQuasar } from 'quasar';
 import { get1t } from '../scripts/onetagger';
+import { useServerEvents } from '../scripts/events';
+import type { EventsWithPrefix } from '../scripts/protocol';
 import { useI18n } from '../scripts/i18n';
 import { RepairResult, repairState, resetRepairRun } from '../scripts/repair';
 import ToolInputExplorer from '../components/ToolInputExplorer.vue';
@@ -185,16 +188,8 @@ const filterOptions = computed(() => [
     { label: t('repair.filterAll'), value: 'all' },
 ]);
 
-const displayedResults = computed(() => {
-    if (repairState.resultsFilter === 'issues') return repairState.results.filter(r => r.state === 'needs_fix');
-    if (repairState.resultsFilter === 'fixed') return repairState.results.filter(r => r.state === 'fixed');
-    if (repairState.resultsFilter === 'failed') return repairState.results.filter(r => r.state === 'failed');
-    return repairState.results;
-});
-
-function fileName(p: string) {
-    return p.split(/[\\/]/).pop() || p;
-}
+const displayedResults = computed(() => filterRepairResults(repairState.results, repairState.resultsFilter));
+const fileName = baseName;
 
 function badgeColor(state: RepairResult['state']) {
     if (state === 'fixed') return 'positive';
@@ -256,7 +251,7 @@ function stop() {
 }
 
 onMounted(() => {
-    $1t.onRepairEvent = (json: any) => {
+    const onRepairEvent = (json: EventsWithPrefix<'repair'>) => {
         if (json.action === 'repairDone') {
             $q.notify({
                 message: json.stopped ? `${t('repair.done')} (Stopped)` : t('repair.done'),
@@ -267,10 +262,10 @@ onMounted(() => {
             });
         }
     };
+    useServerEvents('repair', onRepairEvent);
 });
 
 onUnmounted(() => {
-    $1t.onRepairEvent = () => {};
 });
 </script>
 

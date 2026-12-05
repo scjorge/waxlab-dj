@@ -1,0 +1,33 @@
+# Clippy configuration. The rules and why they exist: CLAUDE.md, "What the build blocks".
+too-many-lines-threshold = 80
+
+# Every disk change goes through waxlab-fs. These calls are only allowed inside
+# waxlab-fs; anywhere else an exception needs `#[allow(clippy::disallowed_methods)]` plus a
+# `// fs-exempt: <reason>` comment. Checked in CI on library/binary code (tests may set up files).
+disallowed-methods = [
+    { path = "std::fs::rename", reason = "use waxlab_fs::move_ / waxlab_fs::rename" },
+    { path = "std::fs::remove_file", reason = "use waxlab_fs::delete_permanently / remove_temp_file" },
+    { path = "std::fs::remove_dir", reason = "use waxlab-fs" },
+    { path = "std::fs::remove_dir_all", reason = "use waxlab_fs::delete_permanently" },
+    { path = "std::fs::copy", reason = "use waxlab_fs::copy (verified temp + atomic rename)" },
+    { path = "std::fs::write", reason = "use waxlab_fs::write_atomic" },
+    { path = "std::fs::create_dir", reason = "use waxlab_fs::create_dir" },
+    { path = "std::fs::create_dir_all", reason = "use waxlab_fs::create_dir_all" },
+    { path = "std::fs::File::create", reason = "use waxlab_fs::write_atomic / write_via_temp" },
+    { path = "trash::delete", reason = "use waxlab_fs::trash" },
+    { path = "trash::delete_all", reason = "use waxlab_fs::trash" },
+    # Phase 2 (task 2.7): child processes start through waxlab_media::command (hidden console on
+    # Windows); ffmpeg only through waxlab_media's Transcoder / capture / stream
+    { path = "std::process::Command::new", reason = "use waxlab_media::command (ffmpeg: waxlab_media::Transcoder)" },
+    # Phase 5 (task 5.7): nothing waits on a helper or the network without a deadline
+    { path = "std::process::Command::output", reason = "use waxlab_media::output_with_timeout" },
+    { path = "std::process::Command::status", reason = "use waxlab_media::output_with_timeout" },
+    { path = "reqwest::get", reason = "use waxlab_shared::http (connect and total timeouts)" },
+    { path = "reqwest::blocking::get", reason = "use waxlab_shared::http (connect and total timeouts)" },
+    { path = "reqwest::Client::new", reason = "use waxlab_shared::http::client()" },
+    { path = "reqwest::Client::builder", reason = "use waxlab_shared::http::client()" },
+    { path = "reqwest::ClientBuilder::new", reason = "use waxlab_shared::http::client()" },
+    { path = "reqwest::blocking::Client::new", reason = "use waxlab_shared::http::blocking()" },
+    { path = "reqwest::blocking::Client::builder", reason = "use waxlab_shared::http::blocking()" },
+    { path = "reqwest::blocking::ClientBuilder::new", reason = "use waxlab_shared::http::blocking()" },
+]

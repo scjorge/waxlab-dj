@@ -13,7 +13,6 @@ import App from './App.vue';
 
 
 // Handle WebView events
-// @ts-ignore
 window.onWebviewEvent = (e) => {
     get1t().onOSMessage(e);
 }

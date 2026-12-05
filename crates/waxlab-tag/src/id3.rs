@@ -1,38 +1,21 @@
-use std::collections::HashMap;
+use crate::{CoverType, Field, TagDate, TagImpl};
 use anyhow::Error;
+use id3::frame::{
+    Comment, ExtendedText, Lyrics, Picture, PictureType, Popularimeter, SynchronisedLyrics, SynchronisedLyricsType,
+    TimestampFormat,
+};
+use id3::{Content, Encoder, Encoding, Frame, Tag, TagLike, Timestamp, Version};
+use serde::{Deserialize, Serialize};
+use std::collections::HashMap;
 use std::path::Path;
-use id3::{Version, Tag, Timestamp, Content, TagLike, Encoder, Frame, Encoding};
-use id3::frame::{Picture, PictureType, Comment, Lyrics, Popularimeter, ExtendedText, SynchronisedLyrics, TimestampFormat, SynchronisedLyricsType};
-use serde::{Serialize, Deserialize};
-use crate::{TagDate, CoverType, Field, TagImpl};
 
-const COVER_TYPES: [(PictureType, CoverType); 21] = [
-    (PictureType::Other, CoverType::Other),
-    (PictureType::Icon, CoverType::Icon),
-    (PictureType::OtherIcon, CoverType::OtherIcon),
-    (PictureType::CoverFront, CoverType::CoverFront),
-    (PictureType::CoverBack, CoverType::CoverBack),
-    (PictureType::Leaflet, CoverType::Leaflet),
-    (PictureType::Media, CoverType::Media),
-    (PictureType::LeadArtist, CoverType::LeadArtist),
-    (PictureType::Artist, CoverType::Artist),
-    (PictureType::Conductor, CoverType::Conductor),
-    (PictureType::Band, CoverType::Band),
-    (PictureType::Composer, CoverType::Composer),
-    (PictureType::Lyricist, CoverType::Lyricist),
-    (PictureType::RecordingLocation, CoverType::RecordingLocation),
-    (PictureType::DuringRecording, CoverType::DuringRecording),
-    (PictureType::DuringPerformance, CoverType::DuringPerformance),
-    (PictureType::ScreenCapture, CoverType::ScreenCapture),
-    (PictureType::BrightFish, CoverType::BrightFish),
-    (PictureType::Illustration, CoverType::Illustration),
-    (PictureType::BandLogo, CoverType::BandLogo),
-    (PictureType::PublisherLogo, CoverType::PublisherLogo),
-];
+const COVER_TYPES: [(PictureType, CoverType); 21] = crate::cover_types!(PictureType);
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum ID3AudioFormat {
-    MP3, AIFF, WAV
+    MP3,
+    AIFF,
+    WAV,
 }
 
 pub struct ID3Tag {
@@ -57,10 +40,11 @@ impl ID3Tag {
                 id3_separator: String::from(", "),
                 id3v24: match version {
                     Version::Id3v24 => true,
-                    _ => false
+                    _ => false,
                 },
-                comm_lang: "eng".to_string()
-            }.into());
+                comm_lang: "eng".to_string(),
+            }
+            .into());
         }
         // AIFF
         if ext == "aif" || ext == "aiff" {
@@ -72,27 +56,28 @@ impl ID3Tag {
                 id3_separator: String::from(", "),
                 id3v24: match version {
                     Version::Id3v24 => true,
-                    _ => false
+                    _ => false,
                 },
-                comm_lang: "eng".to_string()
-            }.into());
+                comm_lang: "eng".to_string(),
+            }
+            .into());
         }
         // WAV
         if ext == "wav" {
             let tag = crate::wav::read_wav(path)?;
             let version = tag.version();
-            return Ok(ID3Tag { 
+            return Ok(ID3Tag {
                 tag,
                 format: ID3AudioFormat::WAV,
                 id3_separator: String::from(", "),
                 id3v24: match version {
                     Version::Id3v24 => true,
-                    _ => false
+                    _ => false,
                 },
-                comm_lang: "eng".to_string()
-            }.into());
+                comm_lang: "eng".to_string(),
+            }
+            .into());
         }
-
 
         // Unsupported
         Err(std::io::Error::new(std::io::ErrorKind::InvalidData, "Unsupported format!").into())
@@ -118,7 +103,7 @@ impl ID3Tag {
                     format,
                     id3_separator: String::from(", "),
                     id3v24: true,
-                    comm_lang: "eng".to_string()
+                    comm_lang: "eng".to_string(),
                 }
             }
         }
@@ -177,14 +162,19 @@ impl ID3Tag {
 
     // Convert between different cover/picture types
     fn picture_type(&self, cover_type: &CoverType) -> PictureType {
-        COVER_TYPES.iter().find(|(_, c)| c == cover_type).unwrap().0
+        COVER_TYPES
+            .iter()
+            .find(|(_, c)| c == cover_type)
+            .map_or(PictureType::Other, |(p, _)| *p)
     }
     fn cover_type(&self, picture_type: &PictureType) -> CoverType {
-        COVER_TYPES.iter().find(|(p, _)| p == picture_type).unwrap_or(
-            &(PictureType::Undefined(20u8), CoverType::Undefined)
-        ).1.clone()
+        COVER_TYPES
+            .iter()
+            .find(|(p, _)| p == picture_type)
+            .unwrap_or(&(PictureType::Undefined(20u8), CoverType::Undefined))
+            .1
+            .clone()
     }
-
 }
 
 impl TagImpl for ID3Tag {
@@ -192,7 +182,7 @@ impl TagImpl for ID3Tag {
     fn save_file(&mut self, path: &Path) -> Result<(), Error> {
         let version = match self.id3v24 {
             true => Version::Id3v24,
-            false => Version::Id3v23
+            false => Version::Id3v23,
         };
 
         // Fix art for serato
@@ -200,7 +190,9 @@ impl TagImpl for ID3Tag {
             let pictures = self.tag.pictures().map(|p| p.clone()).collect::<Vec<_>>();
             self.tag.remove_all_pictures();
             for picture in pictures {
-                self.tag.add_frame(Frame::with_content("APIC", Content::Picture(picture)).set_encoding(Some(Encoding::Latin1)));
+                self.tag.add_frame(
+                    Frame::with_content("APIC", Content::Picture(picture)).set_encoding(Some(Encoding::Latin1)),
+                );
             }
         }
 
@@ -218,11 +210,8 @@ impl TagImpl for ID3Tag {
         crate::safe_rewrite(path, |tmp| {
             match format {
                 ID3AudioFormat::MP3 => {
-                    Encoder::new()
-                        .version(version)
-                        .padding(2048)
-                        .write_to_path(tag, tmp)?;
-                },
+                    Encoder::new().version(version).padding(2048).write_to_path(tag, tmp)?;
+                }
                 ID3AudioFormat::AIFF => tag.write_to_path(tmp, version)?,
                 ID3AudioFormat::WAV => crate::wav::write_wav(tmp, tag.clone(), version)?,
             }
@@ -246,7 +235,10 @@ impl TagImpl for ID3Tag {
         }
         // Add TXXX
         for extended in self.tag.extended_texts() {
-            tags.insert(extended.description.to_string(), extended.value.split(&self.id3_separator).map(String::from).collect());
+            tags.insert(
+                extended.description.to_string(),
+                extended.value.split(&self.id3_separator).map(String::from).collect(),
+            );
         }
         tags
     }
@@ -262,9 +254,11 @@ impl TagImpl for ID3Tag {
                 self.tag.set_text("TYER", date.year.to_string());
             }
             // Date
-            if date.has_md() && (overwrite || self.tag.get("TDAT").is_none()) {
-                self.tag.remove_date_recorded();
-                self.tag.set_text("TDAT", &format!("{:02}{:02}", date.day.unwrap(), date.month.unwrap()));
+            if let (Some(month), Some(day)) = (date.month, date.day) {
+                if overwrite || self.tag.get("TDAT").is_none() {
+                    self.tag.remove_date_recorded();
+                    self.tag.set_text("TDAT", &format!("{day:02}{month:02}"));
+                }
             }
             return;
         }
@@ -276,7 +270,7 @@ impl TagImpl for ID3Tag {
                 day: date.day,
                 hour: None,
                 minute: None,
-                second: None
+                second: None,
             };
             self.tag.set_date_recorded(ts);
         }
@@ -291,7 +285,7 @@ impl TagImpl for ID3Tag {
                 day: date.day,
                 hour: None,
                 minute: None,
-                second: None
+                second: None,
             };
             self.tag.set_date_released(ts);
         }
@@ -303,13 +297,13 @@ impl TagImpl for ID3Tag {
         if let Content::Popularimeter(popm) = tag.content() {
             let rating = (popm.rating as f32 / 51.0).ceil() as u8;
             if rating == 0 {
-                return Some(1)
+                return Some(1);
             }
-            return Some(rating)
+            return Some(rating);
         }
         None
     }
-    
+
     fn set_rating(&mut self, rating: u8, overwrite: bool) {
         let frame: Popularimeter = ID3Popularimeter::new("no@email", rating * 51, 0).into();
         if overwrite || self.tag.get("POPM").is_none() {
@@ -325,7 +319,7 @@ impl TagImpl for ID3Tag {
                 let value = match rating {
                     1 => 1,
                     5 => 255,
-                    i => (i - 1) * 64
+                    i => (i - 1) * 64,
                 };
                 self.set_raw("RATING WMP", vec![value.to_string()], overwrite);
             }
@@ -340,28 +334,30 @@ impl TagImpl for ID3Tag {
             mime_type: mime.to_string(),
             picture_type,
             description: description.unwrap_or("Cover").to_owned(),
-            data
+            data,
         });
     }
     // Get album art by type
     fn get_art(&self) -> Vec<crate::Picture> {
-        self.tag.pictures().map(
-            |p| crate::Picture {
+        self.tag
+            .pictures()
+            .map(|p| crate::Picture {
                 kind: self.cover_type(&p.picture_type),
                 description: p.description.to_string(),
                 data: p.data.clone(),
-                mime: p.mime_type.to_string()
-            }
-        ).collect()
+                mime: p.mime_type.to_string(),
+            })
+            .collect()
     }
     // Check if has album art
     fn has_art(&self) -> bool {
         self.tag.pictures().next().is_some()
     }
-    fn remove_art(&mut self, kind: CoverType) { 
+    fn remove_art(&mut self, kind: CoverType) {
         // Remove all undefined kinds
         if kind == CoverType::Undefined {
-            self.tag.pictures()
+            self.tag
+                .pictures()
                 .filter(|p| matches!(p.picture_type, PictureType::Undefined(_)))
                 .map(|p| p.picture_type)
                 .collect::<Vec<_>>()
@@ -393,7 +389,9 @@ impl TagImpl for ID3Tag {
         }
         if field == Field::Genre {
             // Old taggers store ID3v1 genre indices ("(15)", "(7)Hip-Hop", "17"): show names
-            return self.get_raw(field.id3()).map(|vals| vals.into_iter().map(|v| resolve_id3v1_genre(&v)).collect());
+            return self
+                .get_raw(field.id3())
+                .map(|vals| vals.into_iter().map(|v| resolve_id3v1_genre(&v)).collect());
         }
 
         self.get_raw(field.id3())
@@ -425,8 +423,8 @@ impl TagImpl for ID3Tag {
                     None => Comment {
                         lang: self.comm_lang.to_string(),
                         description: String::new(),
-                        text: String::new()
-                    }
+                        text: String::new(),
+                    },
                 };
                 comment.lang = self.comm_lang.to_owned();
                 // Add value
@@ -452,7 +450,6 @@ impl TagImpl for ID3Tag {
             return;
         }
 
-        
         // Normal
         if overwrite || self.tag.get(tag).is_none() {
             // Remove if empty
@@ -478,7 +475,7 @@ impl TagImpl for ID3Tag {
         if tag.to_uppercase() == "COMM" {
             return match self.tag.comments().next() {
                 Some(comment) => Some(comment.text.split(&self.id3_separator).map(String::from).collect()),
-                None => None
+                None => None,
             };
         }
 
@@ -486,7 +483,7 @@ impl TagImpl for ID3Tag {
         if tag.to_uppercase() == "USLT" {
             return match self.tag.lyrics().next() {
                 Some(lyrics) => Some(lyrics.text.split(&self.id3_separator).map(String::from).collect()),
-                None => None
+                None => None,
             };
         }
 
@@ -495,8 +492,16 @@ impl TagImpl for ID3Tag {
             if let Some(content) = t.content().text() {
                 // In ID3v2.2/3 strings are NULL terminated, so they can't contain null bytes.
                 // Because of that the ID3 library replaces \0 with / and then back
-                if (self.tag.version() == Version::Id3v22 || self.tag.version() == Version::Id3v23) && content.contains("\0") {
-                    return Some(content.replace("\0", "/").split(&self.id3_separator).map(String::from).collect());
+                if (self.tag.version() == Version::Id3v22 || self.tag.version() == Version::Id3v23)
+                    && content.contains("\0")
+                {
+                    return Some(
+                        content
+                            .replace("\0", "/")
+                            .split(&self.id3_separator)
+                            .map(String::from)
+                            .collect(),
+                    );
                 }
                 Some(content.split(&self.id3_separator).map(String::from).collect())
             } else {
@@ -522,7 +527,7 @@ impl TagImpl for ID3Tag {
             return Some(TagDate {
                 year: date.year,
                 month: date.month,
-                day: date.day
+                day: date.day,
             });
         }
         // ID3v2.3
@@ -530,7 +535,7 @@ impl TagImpl for ID3Tag {
             return Some(TagDate {
                 year: tag[0].parse().ok()?,
                 month: None,
-                day: None
+                day: None,
             });
         }
         None
@@ -556,10 +561,13 @@ impl TagImpl for ID3Tag {
                 timestamp_format: TimestampFormat::Ms,
                 content_type: SynchronisedLyricsType::Lyrics,
                 description: "Lyrics".to_string(),
-                content: lyrics.iter_lines().filter_map(|l| match l.start {
-                    Some(start) => Some((start.as_millis() as u32, l.text.to_string())),
-                    None => None
-                }).collect(),
+                content: lyrics
+                    .iter_lines()
+                    .filter_map(|l| match l.start {
+                        Some(start) => Some((start.as_millis() as u32, l.text.to_string())),
+                        None => None,
+                    })
+                    .collect(),
             });
         }
         // Add unsynced
@@ -570,35 +578,40 @@ impl TagImpl for ID3Tag {
         self.tag.add_frame(Lyrics {
             lang: lyrics.language.to_string(),
             description: "Lyrics".to_string(),
-            text: lyrics.text()
+            text: lyrics.text(),
         });
     }
 
     fn set_explicit(&mut self, explicit: bool) {
-        self.set_raw("ITUNESADVISORY", vec![
-            match explicit { true => "1", false => "2" }.to_string()
-        ], true)
+        self.set_raw(
+            "ITUNESADVISORY",
+            vec![match explicit {
+                true => "1",
+                false => "2",
+            }
+            .to_string()],
+            true,
+        )
     }
 
     fn get_separator(&self) -> Option<String> {
         Some(self.id3_separator.clone())
     }
-    
-    
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, ts_rs::TS)]
 pub struct ID3Popularimeter {
     pub email: String,
     pub rating: u8,
-    pub counter: u64
+    pub counter: u64,
 }
 
 impl ID3Popularimeter {
     pub fn new(email: &str, rating: u8, counter: u64) -> ID3Popularimeter {
         ID3Popularimeter {
             email: email.to_string(),
-            rating, counter
+            rating,
+            counter,
         }
     }
 }
@@ -618,17 +631,17 @@ impl From<Popularimeter> for ID3Popularimeter {
         ID3Popularimeter {
             email: p.user,
             rating: p.rating,
-            counter: p.counter
+            counter: p.counter,
         }
     }
 }
 
 // Reimplementations of rust-id3 for serialization
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, ts_rs::TS)]
 pub struct ID3Comment {
     pub lang: String,
     pub description: String,
-    pub text: String
+    pub text: String,
 }
 
 impl From<Comment> for ID3Comment {
@@ -636,7 +649,7 @@ impl From<Comment> for ID3Comment {
         Self {
             lang: c.lang,
             description: c.description,
-            text: c.text.replace("\0", "")
+            text: c.text.replace("\0", ""),
         }
     }
 }
@@ -646,7 +659,7 @@ impl From<ID3Comment> for Comment {
         Self {
             lang: c.lang,
             description: c.description,
-            text: c.text
+            text: c.text,
         }
     }
 }
@@ -657,7 +670,7 @@ impl From<Lyrics> for ID3Comment {
         Self {
             lang: l.lang,
             description: l.description,
-            text: l.text.replace("\0", "")
+            text: l.text.replace("\0", ""),
         }
     }
 }
@@ -667,7 +680,7 @@ impl From<ID3Comment> for Lyrics {
         Self {
             lang: c.lang,
             description: c.description,
-            text: c.text
+            text: c.text,
         }
     }
 }

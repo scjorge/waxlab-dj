@@ -1,27 +1,31 @@
 use anyhow::Error;
 use chrono::NaiveDate;
-use std::time::Duration;
 use rspotify::clients::{BaseClient, OAuthClient};
-use rspotify::model::{SearchType, TrackId, Id, AlbumId, ArtistId, Modality};
-use rspotify::{Credentials, Config, AuthCodeSpotify, OAuth, scopes, ClientError, ClientResult};
 use rspotify::model::album::FullAlbum;
 use rspotify::model::artist::FullArtist;
+use rspotify::model::audio::AudioFeatures;
 use rspotify::model::search::SearchResult;
 use rspotify::model::track::FullTrack;
-use rspotify::model::audio::AudioFeatures;
-use waxlab_shared::{Settings, WEBSERVER_CALLBACKS, PORT};
-use waxlab_tagger::{AutotaggerSource, Track, TaggerConfig, AudioFileInfo, MatchingUtils, TrackNumber, AutotaggerSourceBuilder, PlatformInfo, supported_tags, SupportedTag, TrackMatch};
+use rspotify::model::{AlbumId, ArtistId, Id, Modality, SearchType, TrackId};
+use rspotify::{scopes, AuthCodeSpotify, ClientError, ClientResult, Config, Credentials, OAuth};
+use std::time::Duration;
+use waxlab_shared::{Settings, PORT, WEBSERVER_CALLBACKS};
+use waxlab_tagger::{
+    supported_tags, AudioFileInfo, AutotaggerSource, AutotaggerSourceBuilder, MatchingUtils, PlatformInfo,
+    SupportedTag, TaggerConfig, Track, TrackMatch, TrackNumber,
+};
 
 /// Reexport, beacause the rspotify dependency is git
 pub use rspotify;
 
-
-static PITCH_CLASS_MAJOR: [&'static str; 12] = ["C", "C#",   "D",  "D#",  "E",  "F",  "F#",  "G",  "G#",  "A",  "A#",  "B" ];
-static PITCH_CLASS_MINOR: [&'static str; 12] = ["Cm", "Dbm", "Dm", "Ebm", "Em", "Fm", "Gbm", "Gm", "Abm", "Am", "Bbm", "Bm"];
+static PITCH_CLASS_MAJOR: [&'static str; 12] = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"];
+static PITCH_CLASS_MINOR: [&'static str; 12] = [
+    "Cm", "Dbm", "Dm", "Ebm", "Em", "Fm", "Gbm", "Gm", "Abm", "Am", "Bbm", "Bm",
+];
 
 #[derive(Clone)]
 pub struct Spotify {
-    pub spotify: AuthCodeSpotify
+    pub spotify: AuthCodeSpotify,
 }
 
 impl Spotify {
@@ -29,8 +33,14 @@ impl Spotify {
     pub fn create_client(client_id: &str, client_secret: &str) -> AuthCodeSpotify {
         let credentials = Credentials::new(client_id, client_secret);
         let mut config = Config::default();
-        config.cache_path = Settings::get_folder().unwrap().join("spotify_token_cache.json");
-        config.token_cached = true;
+        // Without an app folder the token is just not cached
+        match Settings::get_folder() {
+            Ok(folder) => {
+                config.cache_path = folder.join("spotify_token_cache.json");
+                config.token_cached = true;
+            }
+            Err(e) => warn!("Spotify token not cached: {e}"),
+        }
         config.token_refreshing = true;
         let mut oauth = OAuth::default();
         oauth.scopes = scopes!("user-read-private");
@@ -42,38 +52,49 @@ impl Spotify {
     /// Generate OAuth authorization URL
     pub fn generate_auth_url(client_id: &str, client_secret: &str) -> Result<(String, AuthCodeSpotify), Error> {
         let client = Self::create_client(client_id, client_secret);
-        Ok((client.get_authorize_url(false)?, client ))
+        Ok((client.get_authorize_url(false)?, client))
     }
 
     /// Try to authorize spotify from cached token
     pub fn try_cached_token(client_id: &str, client_secret: &str) -> Option<Spotify> {
         let client = Self::create_client(client_id, client_secret);
         let token = client.read_token_cache(true).ok()??;
-        *client.token.lock().unwrap() = Some(token);
+        *client.token.lock().unwrap_or_else(std::sync::PoisonError::into_inner) = Some(token);
         client.refresh_token().ok()?;
         client.auto_reauth().ok()?;
         Some(Spotify { spotify: client })
     }
 
-     /// Authentication server for callback from spotify
-     pub fn auth_server(spotify: AuthCodeSpotify) -> Result<Spotify, Error> {
+    /// Authentication server for callback from spotify
+    pub fn auth_server(spotify: AuthCodeSpotify) -> Result<Spotify, Error> {
         // Wait for auth token
-        { WEBSERVER_CALLBACKS.lock().unwrap().remove("spotify") };
+        {
+            WEBSERVER_CALLBACKS
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner)
+                .remove("spotify")
+        };
         let token = loop {
-            if let Some(token) = { WEBSERVER_CALLBACKS.lock().unwrap().get("spotify").map(String::from) } {
+            if let Some(token) = {
+                WEBSERVER_CALLBACKS
+                    .lock()
+                    .unwrap_or_else(std::sync::PoisonError::into_inner)
+                    .get("spotify")
+                    .map(String::from)
+            } {
                 break format!("http://127.0.0.1:{}{}", *PORT, token);
             }
             std::thread::sleep(Duration::from_millis(100));
         };
 
         // Auth
-        let code = spotify.parse_response_code(token.trim()).ok_or(anyhow!("Invalid token url!"))?;
+        let code = spotify
+            .parse_response_code(token.trim())
+            .ok_or(anyhow!("Invalid token url!"))?;
         spotify.request_token(&code)?;
         spotify.auto_reauth()?;
         spotify.write_token_cache()?;
-        Ok(Spotify {
-            spotify
-        })
+        Ok(Spotify { spotify })
     }
 
     /// Authorize from URL
@@ -82,22 +103,20 @@ impl Spotify {
         spotify.request_token(&code)?;
         spotify.auto_reauth()?;
         spotify.write_token_cache()?;
-        Ok(Spotify {
-            spotify
-        })
+        Ok(Spotify { spotify })
     }
 
-    /// Wrapper for rate limit 
+    /// Wrapper for rate limit
     fn rate_limit_wrap<F, R>(&self, f: F) -> Result<R, Error>
     where
-        F: Fn(&Spotify) -> ClientResult<R>
+        F: Fn(&Spotify) -> ClientResult<R>,
     {
         match f(self) {
             Ok(r) => {
                 // Intentionally slow down to prevent rate limits
                 std::thread::sleep(Duration::from_millis(250));
                 Ok(r)
-            },
+            }
             Err(ClientError::Http(http)) => {
                 match *http {
                     rspotify::http::HttpError::StatusCode(r) => {
@@ -114,17 +133,20 @@ impl Spotify {
                             return self.rate_limit_wrap(f);
                         }
                         return Err(anyhow!("Unknown Spotify status code: {}", r.status()));
-                    },
-                    e => return Err(e.into())
+                    }
+                    e => return Err(e.into()),
                 }
-            },
+            }
             Err(e) => Err(e.into()),
         }
     }
 
     /// Search tracks by query
     pub fn search_tracks(&self, query: &str, limit: u32) -> Result<Vec<FullTrack>, Error> {
-        let results = self.rate_limit_wrap(|s| s.spotify.search(query, SearchType::Track, None, None, Some(limit), None))?;
+        let results = self.rate_limit_wrap(|s| {
+            s.spotify
+                .search(query, SearchType::Track, None, None, Some(limit), None)
+        })?;
         let mut tracks = vec![];
         if let SearchResult::Tracks(tracks_page) = results {
             tracks = tracks_page.items;
@@ -135,7 +157,7 @@ impl Spotify {
     /// Fetch audio features for track id
     pub fn audio_features(&self, _id: &TrackId) -> Result<AudioFeatures, Error> {
         // self.rate_limit_wrap(|s| s.spotify.track_features(id.to_owned()))
-        return Err(anyhow!("Spotify deprecated AudioFeatures"))
+        return Err(anyhow!("Spotify deprecated AudioFeatures"));
     }
 
     /// Fetch full album
@@ -148,12 +170,13 @@ impl Spotify {
         self.rate_limit_wrap(|s| s.spotify.artist(id.to_owned()))
     }
 
-
     /// Extend track for autotagger
     fn extend_track_spotify(&self, track: &mut Track, config: &TaggerConfig) -> Result<(), Error> {
         // Fetch album
         if config.tag_enabled(SupportedTag::Label) || config.tag_enabled(SupportedTag::Genre) {
-            match self.album(&AlbumId::from_id(track.release_id.as_ref().ok_or(anyhow!("Missing release_id"))?)?) {
+            match self.album(&AlbumId::from_id(
+                track.release_id.as_ref().ok_or(anyhow!("Missing release_id"))?,
+            )?) {
                 Ok(album) => {
                     track.label = album.label;
                     track.genres.extend(album.genres.into_iter());
@@ -163,8 +186,12 @@ impl Spotify {
         }
 
         // Fetch genres from artist if album has them unavailable
-        if config.tag_enabled(SupportedTag::Genre) && track.custom.get("artist_ids").is_some() {
-            for id in track.custom.get("artist_ids").unwrap().split("\0") {
+        if let Some(artist_ids) = track
+            .custom
+            .get("artist_ids")
+            .filter(|_| config.tag_enabled(SupportedTag::Genre))
+        {
+            for id in artist_ids.split('\0') {
                 debug!("artist id: {id}");
                 match self.artist(&ArtistId::from_uri(id)?) {
                     Ok(artist) => {
@@ -173,7 +200,7 @@ impl Spotify {
                                 track.genres.push(genre);
                             }
                         }
-                    },
+                    }
                     Err(e) => warn!("Failed to fetch artist data: {e}"),
                 }
             }
@@ -188,13 +215,17 @@ impl Spotify {
                             warn!("Spotify returned unkown key!");
                         } else {
                             match features.mode {
-                                Modality::Major => track.key = Some(PITCH_CLASS_MAJOR[features.key as usize].to_string()),
-                                Modality::Minor => track.key = Some(PITCH_CLASS_MINOR[features.key as usize].to_string()),
-                                v => warn!("Invalid audio features mode: {v:?}")
+                                Modality::Major => {
+                                    track.key = Some(PITCH_CLASS_MAJOR[features.key as usize].to_string())
+                                }
+                                Modality::Minor => {
+                                    track.key = Some(PITCH_CLASS_MINOR[features.key as usize].to_string())
+                                }
+                                v => warn!("Invalid audio features mode: {v:?}"),
                             }
                         }
-                    },
-                    Err(e) => warn!("Failed to fetch audio features: {e}")
+                    }
+                    Err(e) => warn!("Failed to fetch audio features: {e}"),
                 }
             }
         }
@@ -226,9 +257,6 @@ impl AutotaggerSource for Spotify {
         Self::extend_track_spotify(&self, track, config)?;
         Ok(())
     }
-
-    
-   
 }
 
 /// Convert rspotify FullTrack into 1T Track
@@ -237,21 +265,59 @@ fn full_track_to_track(track: FullTrack) -> Track {
         platform: "spotify".to_string(),
         title: track.name,
         version: None,
-        custom: [("artist_ids".to_string(), track.artists.iter().filter_map(|a| a.id.as_ref().map(|a| a.to_string())).collect::<Vec<_>>().join("\0"))].into_iter().collect(),
+        custom: [(
+            "artist_ids".to_string(),
+            track
+                .artists
+                .iter()
+                .filter_map(|a| a.id.as_ref().map(|a| a.to_string()))
+                .collect::<Vec<_>>()
+                .join("\0"),
+        )]
+        .into_iter()
+        .collect(),
         artists: track.artists.into_iter().map(|a| a.name).collect(),
         album_artists: track.album.artists.into_iter().map(|a| a.name).collect(),
         album: Some(track.album.name),
         art: track.album.images.first().map(|i| i.url.to_string()),
-        url: format!("https://open.spotify.com/track/{}", track.id.as_ref().map(|i| i.id()).unwrap_or("")),
+        url: format!(
+            "https://open.spotify.com/track/{}",
+            track.id.as_ref().map(|i| i.id()).unwrap_or("")
+        ),
         track_id: track.id.map(|i| i.id().to_string()),
         release_id: track.album.id.map(|i| i.id().to_string()),
-        duration: track.duration.to_std().unwrap().into(),
+        duration: track.duration.to_std().unwrap_or_default().into(),
         track_number: Some(TrackNumber::Number(track.track_number as i32)),
-        isrc: track.external_ids.into_iter().find(|(k, _)| k == "isrc").map(|(_, v)| v.to_string()),
-        release_year: track.album.release_date.as_ref().map(|d| if d.len() > 4 { d[0..4].to_string().parse().ok() } else { None }).flatten(),
-        release_date: track.album.release_date.as_ref().map(|d| NaiveDate::parse_from_str(d, "%Y-%m-%d").ok()).flatten(),
+        isrc: track
+            .external_ids
+            .into_iter()
+            .find(|(k, _)| k == "isrc")
+            .map(|(_, v)| v.to_string()),
+        release_year: track
+            .album
+            .release_date
+            .as_ref()
+            .map(|d| {
+                if d.len() > 4 {
+                    d[0..4].to_string().parse().ok()
+                } else {
+                    None
+                }
+            })
+            .flatten(),
+        release_date: track
+            .album
+            .release_date
+            .as_ref()
+            .map(|d| NaiveDate::parse_from_str(d, "%Y-%m-%d").ok())
+            .flatten(),
         explicit: Some(track.explicit),
-        thumbnail: track.album.images.iter().min_by(|a, b| a.width.unwrap_or(1000).partial_cmp(&b.width.unwrap_or(1000)).unwrap()).map(|i| i.url.to_string()),
+        thumbnail: track
+            .album
+            .images
+            .iter()
+            .min_by_key(|i| i.width.unwrap_or(1000))
+            .map(|i| i.url.to_string()),
         ..Default::default()
     }
 }
@@ -267,7 +333,8 @@ impl AutotaggerSourceBuilder for SpotifyBuilder {
 
     fn get_source(&mut self, config: &TaggerConfig) -> Result<Box<dyn AutotaggerSource>, Error> {
         let config = config.spotify.clone().ok_or(anyhow!("Missing Spotify config!"))?;
-        let spotify = Spotify::try_cached_token(&config.client_id, &config.client_secret).ok_or(anyhow!("Spotify not authorized!"))?;
+        let spotify = Spotify::try_cached_token(&config.client_id, &config.client_secret)
+            .ok_or(anyhow!("Spotify not authorized!"))?;
         Ok(Box::new(spotify))
     }
 
@@ -281,7 +348,24 @@ impl AutotaggerSourceBuilder for SpotifyBuilder {
             version: "1.0.0".to_string(),
             custom_options: Default::default(),
             requires_auth: true,
-            supported_tags: supported_tags!(Title, Artist, AlbumArtist, Album, AlbumArt, URL, TrackId, ReleaseId, Duration, TrackNumber, ISRC, ReleaseDate, Genre, Key, Label, Explicit)
+            supported_tags: supported_tags!(
+                Title,
+                Artist,
+                AlbumArtist,
+                Album,
+                AlbumArt,
+                URL,
+                TrackId,
+                ReleaseId,
+                Duration,
+                TrackNumber,
+                ISRC,
+                ReleaseDate,
+                Genre,
+                Key,
+                Label,
+                Explicit
+            ),
         }
     }
 }

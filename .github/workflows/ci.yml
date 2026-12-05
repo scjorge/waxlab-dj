@@ -1,0 +1,216 @@
+name: CI
+on:
+  push:
+    branches: [ main, master, refact ]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+  # Tests that need ffmpeg fail instead of skipping (CLAUDE.md, "What the build blocks")
+  WL_REQUIRE_FFMPEG: "1"
+
+jobs:
+  rust-tests:
+    name: Tests (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ ubuntu-24.04, macos-latest, windows-2022 ]
+    runs-on: ${{ matrix.os }}
+
+    steps:
+    - name: Checkout
+      uses: actions/checkout@v4
+
+    - name: Rust Cache
+      uses: actions/cache@v4
+      with:
+        path: |
+          ~/.cargo/bin/
+          ~/.cargo/registry/index/
+          ~/.cargo/registry/cache/
+          ~/.cargo/git/db/
+          target/
+        key: ci-${{ runner.os }}-cargo-${{ hashFiles('**/Cargo.lock') }}
+        restore-keys: ci-${{ runner.os }}-cargo-
+
+    - name: Linux dependencies
+      if: runner.os == 'Linux'
+      run: |
+        # Some runner images come up without the Ubuntu archive configured (only the Microsoft
+        # repo): add it back so apt can find the packages
+        if ! grep -rqs "archive.ubuntu.com" /etc/apt/sources.list /etc/apt/sources.list.d/; then
+          printf 'Types: deb\nURIs: http://archive.ubuntu.com/ubuntu\nSuites: noble noble-updates noble-security\nComponents: main universe\nSigned-By: /usr/share/keyrings/ubuntu-archive-keyring.gpg\n' | sudo tee /etc/apt/sources.list.d/ubuntu-fallback.sources
+        fi
+        sudo apt-get update
+        sudo apt-get install -y lld autogen libasound2-dev pkg-config make libssl-dev gcc g++ curl wget git libwebkit2gtk-4.1-dev ffmpeg
+
+    - name: macOS dependencies
+      if: runner.os == 'macOS'
+      run: brew install ffmpeg
+
+    - name: Windows dependencies
+      if: runner.os == 'Windows'
+      run: choco install ffmpeg -y --no-progress
+
+    - name: ffmpeg version
+      shell: bash
+      run: ffmpeg -version | head -1
+
+    - name: Install NodeJS
+      uses: actions/setup-node@v4
+      with:
+        node-version: 20
+
+    - name: Install pnpm
+      uses: pnpm/action-setup@v4
+      with:
+        version: 12
+
+    # The UI is embedded into the binary, so it must exist before cargo builds waxlab-ui
+    - name: Build client
+      shell: bash
+      run: cd client && pnpm install --no-frozen-lockfile && pnpm run build
+
+    # Phase 5: a panic while holding a lock must not take the feature down with it
+    - name: No poisoned-lock panics (.lock().unwrap())
+      shell: bash
+      run: |
+        if ! git ls-files '*.rs' | xargs perl -0ne 'while (/\.(?:lock|read|write)\(\)\s*\.(?:unwrap|expect)\(/g) { print "$ARGV\n"; $f = 1 } END { exit($f ? 1 : 0) }'; then
+          echo "::error::use .lock().unwrap_or_else(PoisonError::into_inner)"; exit 1
+        fi
+
+    - name: File-operation lock (no disk changes outside waxlab-fs, per OS)
+      shell: bash
+      run: |
+        rustup component add clippy
+        cargo clippy --workspace --release --lib --bins -- -A clippy::all -D clippy::disallowed_methods -D clippy::await_holding_lock
+
+    # Phase 4: client/src/generated/protocol.ts must match the Rust messages (the client-checks
+    # job then typechecks the client against it)
+    - name: TypeScript contract is up to date
+      shell: bash
+      run: cargo test --release -p waxlab-ui --lib bindings
+
+    - name: Tests
+      shell: bash
+      env:
+        WL_CONTRACT_SAMPLES: ${{ runner.temp }}/contract-samples
+      run: cargo test --workspace --release
+
+    # Phase 4 contract test: every event the server sent during the protocol tests typechecks
+    # against the generated ServerEvent (a missing, mistyped or extra field fails)
+    - name: Contract samples match the TypeScript contract
+      shell: bash
+      run: node scripts/check-contract.mjs "${{ runner.temp }}/contract-samples"
+
+    # Phase 6 smoke (6.6): the real app, driven by Playwright, against an isolated HOME and data
+    # dir; every flow is checked on disk (client/e2e)
+    - name: Build the app for the smoke tests
+      shell: bash
+      run: cargo build --release -p waxlab-dj
+
+    - name: Smoke tests (Playwright)
+      shell: bash
+      run: |
+        cd client
+        npx playwright install --with-deps chromium
+        npx playwright test
+
+    - name: Smoke report
+      if: failure()
+      uses: actions/upload-artifact@v4
+      with:
+        name: smoke-report-${{ matrix.os }}
+        path: |
+          client/playwright-report/
+          client/test-results/
+        retention-days: 7
+
+  fs-coverage:
+    name: waxlab-fs coverage (>= 90% lines)
+    runs-on: ubuntu-24.04
+    steps:
+    - uses: actions/checkout@v4
+    - name: Install cargo-llvm-cov
+      uses: taiki-e/install-action@cargo-llvm-cov
+    - name: Coverage
+      run: cargo llvm-cov -p waxlab-fs --summary-only --show-missing-lines --fail-under-lines 90
+
+  # Phase 3 done criterion: the waxlab-app features that touch files (explorer, converter,
+  # renamer, loudness, edit, tags, quick tag, tag editor, playlists, stems, repair, transfer,
+  # system, scan, claims, similarity playlists) stay >= 80% covered. The other modules (network,
+  # playback, context plumbing, ML models) and the other crates are left out of the figure.
+  app-coverage:
+    name: waxlab-app coverage (file features >= 80% lines)
+    runs-on: ubuntu-24.04
+    steps:
+    - uses: actions/checkout@v4
+    - name: Linux dependencies
+      run: |
+        if ! grep -rqs "archive.ubuntu.com" /etc/apt/sources.list /etc/apt/sources.list.d/; then
+          printf 'Types: deb\nURIs: http://archive.ubuntu.com/ubuntu\nSuites: noble noble-updates noble-security\nComponents: main universe\nSigned-By: /usr/share/keyrings/ubuntu-archive-keyring.gpg\n' | sudo tee /etc/apt/sources.list.d/ubuntu-fallback.sources
+        fi
+        sudo apt-get update
+        sudo apt-get install -y libasound2-dev pkg-config libssl-dev ffmpeg
+    - name: Install cargo-llvm-cov
+      uses: taiki-e/install-action@cargo-llvm-cov
+    - name: Coverage
+      run: >
+        cargo llvm-cov -p waxlab-app --summary-only --fail-under-lines 80
+        --ignore-filename-regex '(crates/waxlab-(autotag|dj|dj-cli|fs|loudness|media|platforms|player|playlist|renamer|shared|stream|tag|tagger|test-support|transfer|ui)/|waxlab-app/src/(analyzer|autotag|browser|context|events|jobs|lib|library|power|player|stream|testing)\.rs|waxlab-app/src/similarity/(db|discovery|effnet|embedding|identity|mod|roots|search)\.rs|waxlab-app/src/stems/inference\.rs|waxlab-app/tests/)'
+
+  client-checks:
+    name: Client (typecheck, lint, unit tests)
+    runs-on: ubuntu-24.04
+    steps:
+    - uses: actions/checkout@v4
+    - uses: actions/setup-node@v4
+      with:
+        node-version: 20
+    - uses: pnpm/action-setup@v4
+      with:
+        version: 12
+    - name: Install
+      run: cd client && pnpm install --no-frozen-lockfile
+    - name: Typecheck
+      run: cd client && npx vue-tsc --noEmit -p .
+    - name: Lint (blocking, no errors and no warnings)
+      run: cd client && pnpm run lint
+    - name: Unit tests
+      run: cd client && pnpm run test
+
+  rust-quality:
+    name: Format & clippy (report)
+    runs-on: ubuntu-24.04
+    steps:
+    - uses: actions/checkout@v4
+    - name: Linux dependencies
+      run: |
+        # Some runner images come up without the Ubuntu archive configured (only the Microsoft
+        # repo): add it back so apt can find the packages
+        if ! grep -rqs "archive.ubuntu.com" /etc/apt/sources.list /etc/apt/sources.list.d/; then
+          printf 'Types: deb\nURIs: http://archive.ubuntu.com/ubuntu\nSuites: noble noble-updates noble-security\nComponents: main universe\nSigned-By: /usr/share/keyrings/ubuntu-archive-keyring.gpg\n' | sudo tee /etc/apt/sources.list.d/ubuntu-fallback.sources
+        fi
+        sudo apt-get update
+        sudo apt-get install -y libasound2-dev pkg-config libssl-dev libwebkit2gtk-4.1-dev
+    - uses: actions/setup-node@v4
+      with:
+        node-version: 20
+    - uses: pnpm/action-setup@v4
+      with:
+        version: 12
+    - name: Build client
+      run: cd client && pnpm install --no-frozen-lockfile && pnpm run build
+    - name: rustfmt
+      run: cargo fmt --all --check
+    # Report only: the blocking lints run in the lock step
+    - name: clippy
+      run: cargo clippy --workspace --all-targets -- --cap-lints warn

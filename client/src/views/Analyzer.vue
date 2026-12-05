@@ -22,11 +22,7 @@
                 <div class='text-subtitle2 text-bold text-primary'>{{ t('analyzer.targetTitle') }}</div>
                 <div class='text-subtitle2 q-mb-md text-grey-6'>{{ t('analyzer.targetDesc') }}</div>
                 <div class='column flex-center'>
-                    <q-toggle left-label class='justify-between' style='width: 320px;' :label='t("analyzer.analyzeBpm")' v-model='config.analyzeBpm' :disable='running' />
-                    <q-toggle left-label class='justify-between' style='width: 320px;' :label='t("analyzer.analyzeKey")' v-model='config.analyzeKey' :disable='running' />
-                    <q-toggle left-label class='justify-between' style='width: 320px;' :label='t("analyzer.analyzeSimilarity")' v-model='config.analyzeSimilarity' :disable='running' />
-                    <q-toggle left-label class='justify-between' style='width: 320px;' :label='t("analyzer.useDiscogsEffnet")' v-model='config.useDiscogsEffnet' :disable='running || !config.analyzeSimilarity' />
-                    <q-toggle left-label class='justify-between' style='width: 320px;' :label='t("analyzer.saveGenreFromModel")' v-model='config.saveGenreFromModel' :disable='running || !config.analyzeSimilarity || !config.useDiscogsEffnet || config.dryRun' />
+                    <q-toggle v-for='o in TARGETS' :key='o.key' left-label class='justify-between' style='width: 320px;' :label='o.label' v-model='config[o.key]' :disable='o.disable' />
                 </div>
 
                 <!-- Similarity index card -->
@@ -67,93 +63,46 @@
                 <q-separator class='q-mx-auto' style='max-width: 513px; margin-top: 30px;' inset color='dark' />
                 <div class='text-subtitle2 text-bold text-primary custom-margin' style='margin-bottom: var(--space-3);'>{{ t('renamer.options') }}</div>
                 <div class='column flex-center'>
-                    <q-toggle left-label class='justify-between' style='width: 340px;' :label='t("renamer.subfolders")' v-model='config.subfolders' :disable='running' />
-                    <q-toggle left-label class='justify-between' style='width: 340px;' :label='t("analyzer.roundBpm")' v-model='config.roundBpm' :disable='running || !config.analyzeBpm' />
-                    <q-toggle left-label class='justify-between' style='width: 340px;' :label='t("analyzer.overwriteBpm")' v-model='config.overwriteBpm' :disable='running || !config.analyzeBpm || config.dryRun' />
-                    <q-toggle left-label class='justify-between' style='width: 340px;' :label='t("analyzer.overwriteKey")' v-model='config.overwriteKey' :disable='running || !config.analyzeKey || config.dryRun' />
-                    <q-toggle left-label class='justify-between' style='width: 340px;' :label='t("analyzer.overwriteGenre")' v-model='config.overwriteGenre' :disable='running || !config.saveGenreFromModel || config.dryRun' />
-                    <q-toggle left-label class='justify-between' style='width: 340px;' :label='t("analyzer.dryRun")' v-model='config.dryRun' :disable='running' />
-                    <q-toggle left-label class='justify-between' style='width: 340px;' :label='t("analyzer.forceReanalyzeSimilarity")' v-model='config.forceReanalyzeSimilarity' :disable='running || !config.analyzeSimilarity' />
+                    <q-toggle v-for='o in OPTIONS' :key='o.key' left-label class='justify-between' style='width: 340px;' :label='o.label' v-model='config[o.key]' :disable='o.disable' />
                 </div>
             </div>
         </div>
 
         <!-- Bottom profile bar -->
-        <div class='an-profile-bar row items-center no-wrap q-px-md'>
-            <div class='col row items-center no-wrap' style='min-width: 0;'>
-                <ToolProfileBar
-                    :model-value='$1t.settings.value.analyzerProfile'
-                    :profiles='profileNames'
-                    @select='loadProfile'
-                    @save='saveProfile'
-                    @save-as='saveProfileAs'
-                    @new-profile='newProfile'
-                    @remove='removeProfile'
-                />
-            </div>
-            <div class='col-auto row items-center justify-center q-px-md'>
-                <q-btn dense unelevated color='primary' icon='mdi-play-circle-outline' class='rounded-borders q-px-md text-black text-weight-medium' @click='activeTab = "run"'>
-                    {{ t('at.goToRun') }}
-                </q-btn>
-            </div>
-            <div class='col'></div>
-        </div>
+        <ToolProfileFooter
+            :model-value='$1t.settings.value.analyzerProfile'
+            :profiles='profileNames'
+            @select='loadProfile'
+            @save='saveProfile'
+            @save-as='saveProfileAs'
+            @new-profile='newProfile'
+            @remove='removeProfile'
+            @run='activeTab = "run"'
+        />
     </div>
 
     <!-- TAB: EXECUTAR -->
     <div v-if='activeTab === "run"' class='an-run-container'>
         <div style='max-width: 860px; margin: auto;'>
-            <div class='text-subtitle2 text-bold text-primary'>{{ t('at.selectInput') }}</div>
-            <div class='text-subtitle2 q-mb-md text-grey-6'>{{ t('tools.inputExplorerHint') }}</div>
-
-            <div style='max-width: 760px; margin: auto;'>
-                <ToolInputExplorer v-model='config.path' :disable='running' />
-            </div>
-
-            <q-separator class='q-mx-auto q-my-lg' style='max-width: 513px;' color='dark' />
-
-            <div style='max-width: 526px; margin: 0 auto;' class='text-left'>
-                <div class='text-subtitle2 text-bold text-primary text-center q-mb-xs'>{{ t('at.profiles') }}</div>
-                <div class='text-subtitle2 text-grey-6 text-center q-mb-md'>{{ t('qt.atModal.profile') }}</div>
-
-                <div class='row items-center q-gutter-sm'>
-                    <q-select
-                        filled
-                        dense
-                        class='col'
-                        v-model='$1t.settings.value.analyzerProfile'
-                        :options='profileNames'
-                        :label='t("qt.atModal.profile")'
-                        :disable='running'
-                        popup-content-class='no-shadow'
-                        @update:model-value='loadProfile'
-                    />
-                    <q-btn
-                        outline
-                        dense
-                        no-caps
-                        color='primary'
-                        icon='mdi-tune-variant'
-                        class='q-px-sm'
-                        :disable='running'
-                        :label='t("at.editProfiles")'
-                        @click='activeTab = "profiles"'
-                    />
+            <ToolRunSetup
+                v-model:path='config.path'
+                v-model:profile='$1t.settings.value.analyzerProfile'
+                @update:profile='loadProfile'
+                :profiles='profileNames'
+                :disable='running'
+                @edit-profiles='activeTab = "profiles"'
+            >
+                <div class='text-grey-4'>
+                    <span class='text-grey-6'>BPM:</span>
+                    <span class='text-white q-ml-xs'>{{ config.analyzeBpm ? (config.overwriteBpm ? 'ON (Overwrite)' : 'ON') : 'OFF' }}</span>
+                    <span class='text-grey-6 q-ml-md'>{{ fieldLabel('key') }}:</span>
+                    <span class='text-white q-ml-xs'>{{ config.analyzeKey ? `${config.keyFormat.toUpperCase()}${config.overwriteKey ? ' (Overwrite)' : ''}` : 'OFF' }}</span>
                 </div>
-
-                <div class='q-pa-sm bg-darker rounded-borders text-caption q-mt-sm' style='border: 1px solid rgba(255,255,255,0.08);'>
-                    <div class='text-grey-4'>
-                        <span class='text-grey-6'>BPM:</span>
-                        <span class='text-white q-ml-xs'>{{ config.analyzeBpm ? (config.overwriteBpm ? 'ON (Overwrite)' : 'ON') : 'OFF' }}</span>
-                        <span class='text-grey-6 q-ml-md'>{{ fieldLabel('key') }}:</span>
-                        <span class='text-white q-ml-xs'>{{ config.analyzeKey ? `${config.keyFormat.toUpperCase()}${config.overwriteKey ? ' (Overwrite)' : ''}` : 'OFF' }}</span>
-                    </div>
-                    <div class='text-grey-4 q-mt-xs'>
-                        <span class='text-grey-6'>{{ t('analyzer.dryRun') }}:</span>
-                        <span class='text-white q-ml-xs'>{{ config.dryRun ? 'ON' : 'OFF' }}</span>
-                    </div>
+                <div class='text-grey-4 q-mt-xs'>
+                    <span class='text-grey-6'>{{ t('analyzer.dryRun') }}:</span>
+                    <span class='text-white q-ml-xs'>{{ config.dryRun ? 'ON' : 'OFF' }}</span>
                 </div>
-            </div>
+            </ToolRunSetup>
 
             <!-- Start / Stop -->
             <div class='row justify-center q-mt-lg q-pb-md'>
@@ -258,14 +207,18 @@
 </template>
 
 <script lang='ts' setup>
+import { baseName, isAnalyzerFailure, pushRecent } from '../logic/toolResults';
+import type { AnalyzerFileResult } from '../generated/protocol';
 import { computed, onMounted, onUnmounted, ref } from 'vue';
 import { useRoute } from 'vue-router';
 import { useQuasar } from 'quasar';
 import { get1t } from '../scripts/onetagger';
+import { useServerEvent, useServerEvents } from '../scripts/events';
+import type { EventOf, EventsWithPrefix } from '../scripts/protocol';
 import { translateError, useI18n, fieldLabel } from '../scripts/i18n';
 import { formatBpm } from '../scripts/utils';
-import ToolProfileBar from '../components/ToolProfileBar.vue';
-import ToolInputExplorer from '../components/ToolInputExplorer.vue';
+import ToolProfileFooter from '../components/tools/ToolProfileFooter.vue';
+import ToolRunSetup from '../components/tools/ToolRunSetup.vue';
 
 const KEY_FORMATS = computed(() => [
     { label: 'Camelot (8A / 8B)', value: 'camelot' },
@@ -336,17 +289,7 @@ function removeProfile() {
     $1t.saveSettings();
 }
 
-interface AnalyzerResult {
-    path: string;
-    state: string;
-    bpm?: number;
-    key?: string;
-    confidence?: number;
-    detectedGenre?: string;
-    similarityStatus?: string;
-    trackId?: string;
-    error?: string;
-}
+type AnalyzerResult = AnalyzerFileResult;
 
 const similarityStats = ref<any>(null);
 const rebuildingIndex = ref(false);
@@ -387,6 +330,27 @@ function confirmPurgeMissing() {
 
 const MAX_VISIBLE_RESULTS = 200;
 const running = ref(false);
+
+/** What to analyze, in the order shown */
+const TARGETS = computed(() => [
+    { key: 'analyzeBpm', label: t('analyzer.analyzeBpm'), disable: running.value },
+    { key: 'analyzeKey', label: t('analyzer.analyzeKey'), disable: running.value },
+    { key: 'analyzeSimilarity', label: t('analyzer.analyzeSimilarity'), disable: running.value },
+    { key: 'useDiscogsEffnet', label: t('analyzer.useDiscogsEffnet'), disable: running.value || !config.value.analyzeSimilarity },
+    { key: 'saveGenreFromModel', label: t('analyzer.saveGenreFromModel'), disable: running.value || !config.value.analyzeSimilarity || !config.value.useDiscogsEffnet || config.value.dryRun },
+] as const);
+
+/** The option switches, in the order shown */
+const OPTIONS = computed(() => [
+    { key: 'subfolders', label: t('renamer.subfolders'), disable: running.value },
+    { key: 'roundBpm', label: t('analyzer.roundBpm'), disable: running.value || !config.value.analyzeBpm },
+    { key: 'overwriteBpm', label: t('analyzer.overwriteBpm'), disable: running.value || !config.value.analyzeBpm || config.value.dryRun },
+    { key: 'overwriteKey', label: t('analyzer.overwriteKey'), disable: running.value || !config.value.analyzeKey || config.value.dryRun },
+    { key: 'overwriteGenre', label: t('analyzer.overwriteGenre'), disable: running.value || !config.value.saveGenreFromModel || config.value.dryRun },
+    { key: 'dryRun', label: t('analyzer.dryRun'), disable: running.value },
+    { key: 'forceReanalyzeSimilarity', label: t('analyzer.forceReanalyzeSimilarity'), disable: running.value || !config.value.analyzeSimilarity },
+] as const);
+
 const stopping = ref(false);
 const scanningDirs = ref(false);
 const scanFilesFound = ref(0);
@@ -406,9 +370,7 @@ const displayedResults = computed(() =>
     resultsFilter.value === 'failed' ? failedResults.value : results.value
 );
 
-function fileName(p: string) {
-    return p.split(/[\\/]/).pop() || p;
-}
+const fileName = baseName;
 
 function start() {
     if (!config.value.path || running.value) return;
@@ -435,7 +397,7 @@ function stop() {
 }
 
 onMounted(() => {
-    $1t.onAnalyzerEvent = (json: any) => {
+    const onAnalyzerEvent = (json: EventsWithPrefix<'analyzer'> | EventOf<'browse'>) => {
         if (json.action === 'browse') {
             config.value.path = json.path;
         } else if (json.action === 'analyzerScanning') {
@@ -454,20 +416,13 @@ onMounted(() => {
         } else if (json.action === 'analyzerProgress' && json.status) {
             // Results after Stop are files that were in flight and did finish
             const item: AnalyzerResult = json.status;
-            const isFail = item.state === 'failed' || !!item.similarityStatus?.startsWith('failed');
-            if (isFail) {
+            if (isAnalyzerFailure(item)) {
                 failedCount.value += 1;
-                failedResults.value.unshift(item);
-                if (failedResults.value.length > MAX_VISIBLE_RESULTS) {
-                    failedResults.value.pop();
-                }
+                pushRecent(failedResults.value, item, MAX_VISIBLE_RESULTS);
             } else {
                 okCount.value += 1;
             }
-            results.value.unshift(item);
-            if (results.value.length > MAX_VISIBLE_RESULTS) {
-                results.value.pop();
-            }
+            pushRecent(results.value, item, MAX_VISIBLE_RESULTS);
         } else if (json.action === 'analyzerDone') {
             running.value = false;
             stopping.value = false;
@@ -486,7 +441,9 @@ onMounted(() => {
             });
         }
     };
-    $1t.onSimilarityEvent = (json: any) => {
+    useServerEvents('analyzer', onAnalyzerEvent);
+    useServerEvent('browse', (e) => { if (e.context === 'an') onAnalyzerEvent(e); });
+    const onSimilarityEvent = (json: EventsWithPrefix<'similarity'>) => {
         if (json.action === 'similarityStats') {
             const wasRebuilding = rebuildingIndex.value;
             rebuildingIndex.value = false;
@@ -530,6 +487,7 @@ onMounted(() => {
             }
         }
     };
+    useServerEvents('similarity', onSimilarityEvent);
     const activeProf = $1t.settings.value.analyzerProfiles.find(
         p => p.name === $1t.settings.value.analyzerProfile,
     );
@@ -541,8 +499,6 @@ onMounted(() => {
 });
 
 onUnmounted(() => {
-    $1t.onAnalyzerEvent = () => {};
-    $1t.onSimilarityEvent = () => {};
 });
 </script>
 
@@ -575,12 +531,6 @@ onUnmounted(() => {
     min-height: 0;
     overflow-y: auto;
     padding: 28px 24px 48px;
-}
-.an-profile-bar {
-    flex-shrink: 0;
-    width: 100%;
-    height: 64px;
-    background-color: var(--q-accent);
 }
 .an-row {
     border-bottom: 1px solid rgba(255, 255, 255, 0.05);

@@ -1,5 +1,7 @@
 import { ref } from 'vue';
 import { get1t } from './onetagger';
+import type { EventsWithPrefix } from './protocol';
+import { events } from './events';
 
 export interface StemModelInfo {
     id: string;
@@ -67,7 +69,7 @@ function newJobId() {
     return `stems_${Date.now()}_${jobCounter}`;
 }
 
-function handleStemsEvent(json: any) {
+function handleStemsEvent(json: EventsWithPrefix<'stems'>) {
     switch (json.action) {
         case 'stemsModels':
             stemsState.value.models = json.models ?? [];
@@ -126,8 +128,11 @@ function handleStemsEvent(json: any) {
 }
 
 /// Idempotent, safe to call from any component (kept after unmount like stream events)
+let stemsRegistered = false;
 export function registerStemsEvents() {
-    get1t().onStemsEvent = handleStemsEvent;
+    if (stemsRegistered) return;
+    stemsRegistered = true;
+    events.onPrefix('stems', handleStemsEvent);
 }
 
 export function fetchStemModels() {

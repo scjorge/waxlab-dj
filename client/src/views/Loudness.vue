@@ -58,10 +58,7 @@
                 <q-separator class='q-mx-auto' :style='"max-width: 513px; margin-top: 34px;"' inset color="dark"/>
                 <div class='text-subtitle2 text-bold text-primary custom-margin' style='margin-bottom: var(--space-3);'>{{ t('renamer.options') }}</div>
                 <div class='column flex-center'>
-                    <q-toggle left-label class='justify-between' style='width: 300px;' :label='t("renamer.subfolders")' v-model='config.subfolders' :disable='running'></q-toggle>
-                    <q-toggle left-label class='justify-between' style='width: 300px;' :label='t("loudness.preventClipping")' v-model='config.preventClipping' :disable='running'></q-toggle>
-                    <q-toggle left-label class='justify-between' style='width: 300px;' :label='t("loudness.skipTagged")' v-model='config.skipTagged' :disable='running || config.dryRun'></q-toggle>
-                    <q-toggle left-label class='justify-between' style='width: 300px;' :label='t("loudness.dryRun")' v-model='config.dryRun' :disable='running'></q-toggle>
+                    <q-toggle v-for='o in OPTIONS' :key='o.key' left-label class='justify-between' style='width: 300px;' :label='o.label' v-model='config[o.key]' :disable='o.disable'></q-toggle>
                 </div>
                 <div class='text-caption text-grey-6 q-mt-sm'>
                     {{ t('loudness.tagsHint') }}
@@ -94,84 +91,44 @@
         </div>
 
         <!-- Bottom profile bar -->
-        <div class='ln-profile-bar row items-center no-wrap q-px-md'>
-            <div class='col row items-center no-wrap' style='min-width: 0;'>
-                <ToolProfileBar
-                    :model-value='$1t.settings.value.loudnessProfile'
-                    :profiles='profileNames'
-                    @select='loadProfile'
-                    @save='saveProfile'
-                    @save-as='saveProfileAs'
-                    @new-profile='newProfile'
-                    @remove='removeProfile'
-                />
-            </div>
-            <div class='col-auto row items-center justify-center q-px-md'>
-                <q-btn dense unelevated color='primary' icon='mdi-play-circle-outline' class='rounded-borders q-px-md text-black text-weight-medium' @click='activeTab = "run"'>
-                    {{ t('at.goToRun') }}
-                </q-btn>
-            </div>
-            <div class='col'></div>
-        </div>
+        <ToolProfileFooter
+            :model-value='$1t.settings.value.loudnessProfile'
+            :profiles='profileNames'
+            @select='loadProfile'
+            @save='saveProfile'
+            @save-as='saveProfileAs'
+            @new-profile='newProfile'
+            @remove='removeProfile'
+            @run='activeTab = "run"'
+        />
     </div>
 
     <!-- TAB: EXECUTAR -->
     <div v-if='activeTab === "run"' class='ln-run-container'>
         <div style='max-width: 800px; margin: auto;'>
             <!-- Input folder -->
-            <div class='text-subtitle2 text-bold text-primary'>{{ t('loudness.selectFolder') }}</div>
-            <div class='text-subtitle2 q-mb-md text-grey-6'>{{ t('tools.inputExplorerHint') }}</div>
-
-            <div style='max-width: 760px; margin: auto;'>
-                <ToolInputExplorer v-model='config.path' :disable='running' />
-            </div>
-
-            <q-separator class='q-mx-auto q-my-lg' style='max-width: 513px;' color='dark' />
-
-            <div style='max-width: 526px; margin: 0 auto;' class='text-left'>
-                <div class='text-subtitle2 text-bold text-primary text-center q-mb-xs'>{{ t('at.profiles') }}</div>
-                <div class='text-subtitle2 text-grey-6 text-center q-mb-md'>{{ t('qt.atModal.profile') }}</div>
-
-                <div class='row items-center q-gutter-sm'>
-                    <q-select
-                        filled
-                        dense
-                        class='col'
-                        v-model='$1t.settings.value.loudnessProfile'
-                        :options='profileNames'
-                        :label='t("qt.atModal.profile")'
-                        :disable='running'
-                        popup-content-class='no-shadow'
-                        @update:model-value='loadProfile'
-                    />
-                    <q-btn
-                        outline
-                        dense
-                        no-caps
-                        color='primary'
-                        icon='mdi-tune-variant'
-                        class='q-px-sm'
-                        :disable='running'
-                        :label='t("at.editProfiles")'
-                        @click='activeTab = "profiles"'
-                    />
+            <ToolRunSetup
+                v-model:path='config.path'
+                v-model:profile='$1t.settings.value.loudnessProfile'
+                @update:profile='loadProfile'
+                :profiles='profileNames'
+                :disable='running'
+                :input-title='t("loudness.selectFolder")'
+                @edit-profiles='activeTab = "profiles"'
+            >
+                <div class='text-grey-4'>
+                    <span class='text-grey-6'>{{ t('qt.modal.target') }}:</span>
+                    <span class='text-white monospace q-ml-xs'>{{ config.target }} LUFS</span>
+                    <span class='text-grey-6 q-ml-md'>{{ t('loudness.gainTitle') }}:</span>
+                    <span class='text-white q-ml-xs'>{{ config.mode }}</span>
                 </div>
-
-                <div class='q-pa-sm bg-darker rounded-borders text-caption q-mt-sm' style='border: 1px solid rgba(255,255,255,0.08);'>
-                    <div class='text-grey-4'>
-                        <span class='text-grey-6'>{{ t('qt.modal.target') }}:</span>
-                        <span class='text-white monospace q-ml-xs'>{{ config.target }} LUFS</span>
-                        <span class='text-grey-6 q-ml-md'>{{ t('loudness.gainTitle') }}:</span>
-                        <span class='text-white q-ml-xs'>{{ config.mode }}</span>
-                    </div>
-                    <div class='text-grey-4 q-mt-xs'>
-                        <span class='text-grey-6'>{{ t('loudness.dryRun') }}:</span>
-                        <span class='text-white q-ml-xs'>{{ config.dryRun ? 'ON' : 'OFF' }}</span>
-                        <span class='text-grey-6 q-ml-md'>{{ t('loudness.changeVolTitle') }}:</span>
-                        <span class='text-white q-ml-xs'>{{ config.apply }}</span>
-                    </div>
+                <div class='text-grey-4 q-mt-xs'>
+                    <span class='text-grey-6'>{{ t('loudness.dryRun') }}:</span>
+                    <span class='text-white q-ml-xs'>{{ config.dryRun ? 'ON' : 'OFF' }}</span>
+                    <span class='text-grey-6 q-ml-md'>{{ t('loudness.changeVolTitle') }}:</span>
+                    <span class='text-white q-ml-xs'>{{ config.apply }}</span>
                 </div>
-            </div>
+            </ToolRunSetup>
 
             <!-- Start -->
             <div class='row justify-center q-mt-lg'>
@@ -272,29 +229,19 @@
 </template>
 
 <script lang='ts' setup>
+import { LoudnessResults, estimateEta, fmtTime, type LoudnessCounts, type LoudnessRow } from '../logic/loudnessResults';
+import type { TrackLoudness as GeneratedTrackLoudness, TrackState as GeneratedTrackState } from '../generated/protocol';
 import { computed, nextTick, onMounted, onUnmounted, reactive, ref, shallowRef } from 'vue';
 import { useQuasar } from 'quasar';
 import { get1t } from '../scripts/onetagger';
+import { useServerEvent, useServerEvents } from '../scripts/events';
+import type { EventOf, EventsWithPrefix } from '../scripts/protocol';
 import { useI18n } from '../scripts/i18n';
-import ToolProfileBar from '../components/ToolProfileBar.vue';
-import ToolInputExplorer from '../components/ToolInputExplorer.vue';
+import ToolProfileFooter from '../components/tools/ToolProfileFooter.vue';
+import ToolRunSetup from '../components/tools/ToolRunSetup.vue';
 
-type TrackState = 'analyzed' | 'written' | 'skipped' | 'failed';
-
-interface TrackLoudness {
-    path: string;
-    folder: string;
-    state: TrackState;
-    error?: string;
-    loudness?: number;
-    range?: number;
-    peak?: number;
-    truePeak?: number;
-    trackGain?: number;
-    albumGain?: number;
-    albumLoudness?: number;
-    appliedGain?: number;
-}
+type TrackState = GeneratedTrackState;
+type TrackLoudness = GeneratedTrackLoudness;
 
 const TARGETS = [
     { label: 'ReplayGain 2.0', value: -18 },
@@ -370,19 +317,26 @@ function removeProfile() {
     loadProfile($1t.settings.value.loudnessProfiles[0].name);
     $1t.saveSettings();
 }
-// Plain (non reactive) store + counters updated per event; the flattened view is rebuilt at most
-// a few times per second, so huge runs don't re-group/sort everything on every event.
-let tracks = new Map<string, TrackLoudness>();
-const counts = reactive({ analyzed: 0, written: 0, skipped: 0, failed: 0 });
+// Plain (non reactive) store + counters updated per event (`logic/loudnessResults`); the
+// flattened view is rebuilt at most a few times per second, so huge runs don't re-group/sort
+// everything on every event.
+const counts = reactive<LoudnessCounts>({ analyzed: 0, written: 0, skipped: 0, failed: 0 });
 const processed = ref(0);
-type Row = { kind: 'folder', path: string, albumLoudness?: number, albumGain?: number }
-    | { kind: 'cols', path: string }
-    | { kind: 'track', track: TrackLoudness, odd: boolean };
-const rows = shallowRef<Row[]>([]);
+const results = new LoudnessResults(counts, (d) => { processed.value += d; }, () => lastDryRun.value);
+const rows = shallowRef<LoudnessRow[]>([]);
 let rebuildTimer: ReturnType<typeof setTimeout> | undefined;
 const total = ref(0);
 const progress = ref(0);
 const running = ref(false);
+
+/** The option switches, in the order shown */
+const OPTIONS = computed(() => [
+    { key: 'subfolders', label: t('renamer.subfolders'), disable: running.value },
+    { key: 'preventClipping', label: t('loudness.preventClipping'), disable: running.value },
+    { key: 'skipTagged', label: t('loudness.skipTagged'), disable: running.value || config.value.dryRun },
+    { key: 'dryRun', label: t('loudness.dryRun'), disable: running.value },
+] as const);
+
 const started = ref(false);
 const stopping = ref(false);
 const wasStopped = ref(false);
@@ -445,35 +399,18 @@ function stop() {
 
 const elapsed = computed(() => (now.value - startTime.value) / 1000);
 /// Remaining seconds, estimated from progress so far
-const eta = computed(() => {
-    if (progress.value < 0.02 || elapsed.value < 2) return undefined;
-    return elapsed.value / progress.value * (1 - progress.value);
-});
-function isFinal(t: TrackLoudness) {
-    return t.state != 'analyzed' || lastDryRun.value;
-}
+const eta = computed(() => estimateEta(progress.value, elapsed.value));
 
 function resetTracks() {
-    tracks = new Map();
-    counts.analyzed = 0; counts.written = 0; counts.skipped = 0; counts.failed = 0;
+    results.reset();
     processed.value = 0;
     clearTimeout(rebuildTimer);
     rebuildTimer = undefined;
     rows.value = [];
 }
 
-function countTrack(t: TrackLoudness, sign: 1 | -1) {
-    counts[t.state] += sign;
-    if (t.state == 'written') counts.analyzed += sign;
-    if (isFinal(t)) processed.value += sign;
-}
-
-/// Same track is sent after analysis and again after writing
 function updateTrack(t: TrackLoudness) {
-    const old = tracks.get(t.path);
-    if (old) countTrack(old, -1);
-    tracks.set(t.path, t);
-    countTrack(t, 1);
+    results.update(t);
     scheduleRebuild();
 }
 
@@ -486,27 +423,13 @@ function scheduleRebuild(now = false) {
     }
     if (rebuildTimer) return;
     // Rebuilding is O(n log n): space it out more as the list grows
-    const delay = tracks.size > 20000 ? 1500 : tracks.size > 2000 ? 500 : 120;
+    const delay = results.size > 20000 ? 1500 : results.size > 2000 ? 500 : 120;
     rebuildTimer = setTimeout(() => { rebuildTimer = undefined; rebuildRows(); }, delay);
 }
 
 /// Tracks grouped by folder (album), flattened for the virtual list
 function rebuildRows() {
-    const byFolder = new Map<string, TrackLoudness[]>();
-    for (const t of tracks.values()) {
-        let list = byFolder.get(t.folder);
-        if (!list) { list = []; byFolder.set(t.folder, list); }
-        list.push(t);
-    }
-    const out: Row[] = [];
-    for (const folder of [...byFolder.keys()].sort((a, b) => a.localeCompare(b))) {
-        const list = byFolder.get(folder)!.sort((a, b) => a.path.localeCompare(b.path));
-        const album = list.find(t => t.albumLoudness != null);
-        out.push({ kind: 'folder', path: folder, albumLoudness: album?.albumLoudness, albumGain: album?.albumGain });
-        out.push({ kind: 'cols', path: folder });
-        list.forEach((track, i) => out.push({ kind: 'track', track, odd: i % 2 == 0 }));
-    }
-    rows.value = out;
+    rows.value = results.rows();
 }
 
 const status = computed(() => {
@@ -519,11 +442,6 @@ const status = computed(() => {
     if (counts.failed > 0) return { label: t('loudness.statusDoneErrors'), icon: 'mdi-alert-circle', color: 'amber-5' };
     return { label: t('qt.lnModal.done'), icon: 'mdi-check-circle', color: 'primary' };
 });
-
-function fmtTime(seconds: number) {
-    const s = Math.max(0, Math.round(seconds));
-    return `${Math.floor(s / 60)}:${(s % 60).toString().padStart(2, '0')}`;
-}
 
 function fileName(path: string) {
     return path.split(/[\\/]/).pop();
@@ -546,7 +464,7 @@ function gainColor(v?: number) {
 }
 
 onMounted(() => {
-    $1t.onLoudnessEvent = (json: any) => {
+    const onLoudnessEvent = (json: EventsWithPrefix<'loudness'> | EventOf<'browse'>) => {
         switch (json.action) {
             case 'browse':
                 config.value.path = json.path;
@@ -577,113 +495,14 @@ onMounted(() => {
                 break;
         }
     };
+    useServerEvents('loudness', onLoudnessEvent);
+    useServerEvent('browse', (e) => { if (e.context === 'ln') onLoudnessEvent(e); });
 });
 
 onUnmounted(() => {
-    $1t.onLoudnessEvent = () => {};
     clearInterval(timer);
     clearTimeout(rebuildTimer);
 });
 </script>
 
-<style lang='scss'>
-.ln-progress {
-    position: sticky;
-    top: 0;
-    z-index: 5;
-    max-width: 1100px;
-    margin-left: auto;
-    margin-right: auto;
-    border-radius: var(--radius-md);
-    box-shadow: 0 4px 12px #00000080;
-}
-
-.ln-spin {
-    animation: ln-spin 1s linear infinite;
-}
-
-@keyframes ln-spin {
-    from { transform: rotate(0deg); }
-    to { transform: rotate(360deg); }
-}
-
-.ln-folder {
-    max-width: 1100px;
-    margin-left: auto;
-    margin-right: auto;
-    border-radius: var(--radius-sm);
-    overflow: hidden;
-}
-
-.ln-root {
-    height: calc(100vh - 96px);
-    display: flex;
-    flex-direction: column;
-    overflow: hidden;
-}
-
-.ln-subtabs {
-    flex-shrink: 0;
-    border-bottom: 1px solid rgba(255, 255, 255, 0.08);
-}
-
-.ln-tab-panel {
-    flex: 1 1 0;
-    min-height: 0;
-    display: flex;
-    flex-direction: column;
-    overflow: hidden;
-}
-
-.ln-profiles-scroll {
-    flex: 1 1 0;
-    min-height: 0;
-    overflow-y: auto;
-    padding: 20px 16px 32px;
-}
-
-.ln-run-container {
-    flex: 1 1 0;
-    min-height: 0;
-    overflow-y: auto;
-    padding: 28px 24px 48px;
-}
-
-.ln-profile-bar {
-    flex-shrink: 0;
-    width: 100%;
-    height: 64px;
-    background-color: var(--q-accent);
-}
-
-.ln-row {
-    min-height: 32px;
-}
-
-.ln-list {
-    max-height: 70vh;
-}
-
-.ln-folder-head {
-    margin-top: 12px;
-}
-
-.ln-track.ln-odd {
-    background: #99999908;
-}
-
-.ln-track:hover {
-    background: #1A1A1A;
-}
-
-.ln-cell {
-    width: 110px;
-    text-align: right;
-    font-size: var(--fs-sm);
-}
-
-.ln-state {
-    width: 40px;
-    text-align: right;
-}
-</style>
+<style lang='scss' src='./Loudness.scss'></style>

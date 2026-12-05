@@ -1,24 +1,24 @@
 use anyhow::Error;
-use std::time::Duration;
 use chrono::NaiveDate;
 use rand::Rng;
-use reqwest::StatusCode;
 use reqwest::blocking::Client;
-use serde::{Deserialize, Serialize, de::DeserializeOwned};
-use waxlab_tagger::{Track, AutotaggerSource, AudioFileInfo, TaggerConfig, MatchingUtils, TrackNumber, AutotaggerSourceBuilder, PlatformInfo, supported_tags, TrackMatch};
+use reqwest::StatusCode;
+use serde::{de::DeserializeOwned, Deserialize, Serialize};
+use std::time::Duration;
+use waxlab_tagger::{
+    supported_tags, AudioFileInfo, AutotaggerSource, AutotaggerSourceBuilder, MatchingUtils, PlatformInfo,
+    TaggerConfig, Track, TrackMatch, TrackNumber,
+};
 
 pub struct MusicBrainz {
-    client: Client
+    client: Client,
 }
 
 impl MusicBrainz {
-    pub fn new() -> MusicBrainz {
-        MusicBrainz {
-            client: Client::builder()
-                .user_agent("OneTagger/1.0")
-                .build()
-                .unwrap()
-        }
+    pub fn new() -> Result<MusicBrainz, Error> {
+        Ok(MusicBrainz {
+            client: waxlab_shared::http::blocking().user_agent("OneTagger/1.0").build()?,
+        })
     }
 
     /// Make GET request to MusicBrainz, rate limit inlcuded
@@ -27,7 +27,9 @@ impl MusicBrainz {
         new_query.push(("fmt", "json"));
         debug!("MusicBrainz GET: {} {:?}", path, new_query);
 
-        let response = self.client.get(&format!("https://musicbrainz.org/ws/2{}", path))
+        let response = self
+            .client
+            .get(&format!("https://musicbrainz.org/ws/2{}", path))
             .query(&new_query)
             .send()?;
         if response.status() == StatusCode::SERVICE_UNAVAILABLE {
@@ -41,19 +43,19 @@ impl MusicBrainz {
 
     /// Search tracks (recordings)
     pub fn search(&self, query: &str) -> Result<RecordingSearchResults, Error> {
-        let results: RecordingSearchResults = self.get("/recording", &[
-            ("query", query),
-            ("limit", "100")
-        ])?;
+        let results: RecordingSearchResults = self.get("/recording", &[("query", query), ("limit", "100")])?;
         Ok(results)
     }
 
     /// Get full release for recording
     pub fn full_release(&self, recording_id: &str) -> Result<BrowseReleases, Error> {
-        let results: BrowseReleases = self.get("/release", &[
-            ("recording", recording_id),
-            ("inc", "labels isrcs recordings genres tags")
-        ])?;
+        let results: BrowseReleases = self.get(
+            "/release",
+            &[
+                ("recording", recording_id),
+                ("inc", "labels isrcs recordings genres tags"),
+            ],
+        )?;
         Ok(results)
     }
 
@@ -62,10 +64,14 @@ impl MusicBrainz {
         if let Some(release) = releases.releases.first() {
             // Add cover
             if release.cover_art_archive.back || release.cover_art_archive.front {
-                track.art = Some(format!("https://coverartarchive.org/release/{}/{}", release.id, match release.cover_art_archive.front {
-                    true => "front",
-                    false => "back"
-                }));
+                track.art = Some(format!(
+                    "https://coverartarchive.org/release/{}/{}",
+                    release.id,
+                    match release.cover_art_archive.front {
+                        true => "front",
+                        false => "back",
+                    }
+                ));
             }
             track.album = Some(release.title.to_string());
             track.release_id = Some(release.id.to_string());
@@ -80,9 +86,16 @@ impl MusicBrainz {
                 track.catalog_number = label_info.catalog_number.clone();
             }
             // Get track for track number
-            if let Some(mb_track) = release.media.iter().filter_map(
-                |m| m.tracks.iter().find(|t| &t.recording.id == track.track_id.as_ref().unwrap())
-            ).next() {
+            if let Some(mb_track) = release
+                .media
+                .iter()
+                .filter_map(|m| {
+                    m.tracks
+                        .iter()
+                        .find(|t| Some(&t.recording.id) == track.track_id.as_ref())
+                })
+                .next()
+            {
                 track.track_number = Some(TrackNumber::Number(mb_track.position as i32));
             }
 
@@ -105,23 +118,20 @@ impl AutotaggerSource for MusicBrainz {
                 return Err(e);
             }
         }
-
     }
 
     fn extend_track(&mut self, track: &mut Track, _config: &TaggerConfig) -> Result<(), Error> {
-        let releases = self.full_release(track.track_id.as_ref().unwrap())?;
+        let releases = self.full_release(track.track_id.as_ref().ok_or(anyhow!("Track without id"))?)?;
         MusicBrainz::extend_track(track, releases);
         Ok(())
     }
-
-    
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct RecordingSearchResults {
     pub count: usize,
     pub offset: usize,
-    pub recordings: Vec<Recording>
+    pub recordings: Vec<Recording>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -133,7 +143,7 @@ pub struct Recording {
     pub artist_credit: Option<Vec<ArtistCredit>>,
     pub first_release_date: Option<String>,
     pub releases: Option<Vec<ReleaseSmall>>,
-    pub isrcs: Option<Vec<String>>
+    pub isrcs: Option<Vec<String>>,
 }
 
 impl Into<Track> for Recording {
@@ -142,7 +152,13 @@ impl Into<Track> for Recording {
         let mut release = None;
         if let Some(releases) = self.releases.as_ref() {
             for r in releases {
-                if !r.release_group.secondary_types.as_ref().unwrap_or(&vec![]).contains(&"compilation".to_string()) {
+                if !r
+                    .release_group
+                    .secondary_types
+                    .as_ref()
+                    .unwrap_or(&vec![])
+                    .contains(&"compilation".to_string())
+                {
                     release = Some(r);
                     break;
                 }
@@ -156,17 +172,38 @@ impl Into<Track> for Recording {
             platform: "musicbrainz".to_string(),
             title: self.title,
             version: None,
-            artists: self.artist_credit.unwrap_or(Vec::new()).into_iter().map(|a| a.name).collect(),
+            artists: self
+                .artist_credit
+                .unwrap_or(Vec::new())
+                .into_iter()
+                .map(|a| a.name)
+                .collect(),
             album_artists: release
-                .map(|r| r.artist_credit.as_ref().map(|a| a.into_iter().map(|artist| artist.name.to_string()).collect()))
-                .flatten().unwrap_or(vec![]),
+                .map(|r| {
+                    r.artist_credit
+                        .as_ref()
+                        .map(|a| a.into_iter().map(|artist| artist.name.to_string()).collect())
+                })
+                .flatten()
+                .unwrap_or(vec![]),
             album: release.map(|a| a.title.to_string()),
             url: format!("https://musicbrainz.org/recording/{}", self.id),
             track_id: Some(self.id),
             release_id: release.map(|r| r.id.to_string()),
-            duration: self.length.map(|l| Duration::from_millis(l)).unwrap_or(Duration::ZERO).into(),
-            release_year: self.first_release_date.clone().map(|d| (d.len() >= 4).then(|| d[0..4].parse().ok()).flatten()).flatten(),
-            release_date: self.first_release_date.map(|d| NaiveDate::parse_from_str(&d, "%Y-%m-%d").ok()).flatten(),
+            duration: self
+                .length
+                .map(|l| Duration::from_millis(l))
+                .unwrap_or(Duration::ZERO)
+                .into(),
+            release_year: self
+                .first_release_date
+                .clone()
+                .map(|d| (d.len() >= 4).then(|| d[0..4].parse().ok()).flatten())
+                .flatten(),
+            release_date: self
+                .first_release_date
+                .map(|d| NaiveDate::parse_from_str(&d, "%Y-%m-%d").ok())
+                .flatten(),
             isrc: self.isrcs.map(|v| v.first().map(String::from)).flatten(),
             ..Default::default()
         }
@@ -194,7 +231,7 @@ pub struct Release {
     pub genres: Vec<Genre>,
     pub label_info: LabelInfoResult,
     pub media: Vec<ReleaseMedia>,
-    pub cover_art_archive: CoverArtArchive
+    pub cover_art_archive: CoverArtArchive,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -203,20 +240,20 @@ pub struct CoverArtArchive {
     pub back: bool,
     pub front: bool,
     pub artwork: bool,
-    pub count: usize
+    pub count: usize,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(untagged)]
 pub enum LabelInfoResult {
     Array(Vec<LabelInfo>),
-    Single(LabelInfo)
+    Single(LabelInfo),
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub struct ReleaseMedia {
-    pub tracks: Vec<MusicBrainzTrack>
+    pub tracks: Vec<MusicBrainzTrack>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -224,28 +261,28 @@ pub struct ReleaseMedia {
 pub struct MusicBrainzTrack {
     pub id: String,
     pub position: usize,
-    pub recording: Recording
+    pub recording: Recording,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub struct Genre {
     pub id: String,
-    pub name: String
+    pub name: String,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub struct ArtistCredit {
     pub name: String,
-    pub artist: Artist
+    pub artist: Artist,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub struct Artist {
     pub name: String,
-    pub id: String
+    pub id: String,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -260,14 +297,14 @@ pub struct ReleaseGroup {
 #[serde(rename_all = "kebab-case")]
 pub struct LabelInfo {
     pub catalog_number: Option<String>,
-    pub label: Option<Label>
+    pub label: Option<Label>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub struct Label {
     pub name: String,
-    pub id: String
+    pub id: String,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -275,7 +312,7 @@ pub struct Label {
 pub struct BrowseReleases {
     pub release_offset: usize,
     pub release_count: usize,
-    pub releases: Vec<Release>
+    pub releases: Vec<Release>,
 }
 
 #[derive(Debug, Clone)]
@@ -287,7 +324,7 @@ impl AutotaggerSourceBuilder for MusicBrainzBuilder {
     }
 
     fn get_source(&mut self, _config: &TaggerConfig) -> Result<Box<dyn AutotaggerSource>, Error> {
-        Ok(Box::new(MusicBrainz::new()))
+        Ok(Box::new(MusicBrainz::new()?))
     }
 
     fn info(&self) -> PlatformInfo {
@@ -300,17 +337,32 @@ impl AutotaggerSourceBuilder for MusicBrainzBuilder {
             version: "1.0.0".to_string(),
             custom_options: Default::default(),
             requires_auth: false,
-            supported_tags: supported_tags!(Title, Artist, AlbumArtist, Album, URL, ReleaseId, TrackId, Duration, ISRC, Label, CatalogNumber, TrackNumber, Genre),
+            supported_tags: supported_tags!(
+                Title,
+                Artist,
+                AlbumArtist,
+                Album,
+                URL,
+                ReleaseId,
+                TrackId,
+                Duration,
+                ISRC,
+                Label,
+                CatalogNumber,
+                TrackNumber,
+                Genre
+            ),
         }
     }
 }
 
-
 /// Test if API works properly
+#[cfg(test)]
 mod tests {
     #[test]
+    #[ignore = "live network: run with --ignored"]
     pub fn test_search_serialization() {
-        let m = super::MusicBrainz::new();
+        let m = super::MusicBrainz::new().unwrap();
         m.search("marting garrix animals").expect("Search 1 failed");
         m.search("illenium needed you").expect("Search 2 failed");
         m.search("michael jackson").expect("Search 3 failed");
@@ -318,8 +370,9 @@ mod tests {
     }
 
     #[test]
+    #[ignore = "live network: run with --ignored"]
     pub fn text_full_release_serialization() {
-        let m = super::MusicBrainz::new();
+        let m = super::MusicBrainz::new().unwrap();
         let results = m.search("illenium needed you").expect("Search failed!");
         for r in results.recordings {
             println!("ID: {}", r.id);

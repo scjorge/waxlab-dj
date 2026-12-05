@@ -31,6 +31,7 @@
 <script lang='ts' setup>
 import { onMounted, ref } from 'vue';
 import { get1t } from '../scripts/onetagger.js';
+import { useServerEvent } from '../scripts/events';
 import { useI18n, fieldLabel } from '../scripts/i18n';
 const { t } = useI18n();
 
@@ -106,7 +107,7 @@ function save() {
 const folderList = ref<any>();
 onMounted(() => {
     // Register events
-    $1t.onFolderBrowserEvent = (json) => {
+    useServerEvent('folderBrowser', (json) => {
         switch (json.action) {
             case 'folderBrowser':
                 // Base folder structure
@@ -143,7 +144,7 @@ onMounted(() => {
                 path.value = json.path;
                 break;
         }
-    }
+    });
 
     // Load base
     if (base) {

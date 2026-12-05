@@ -1,12 +1,9 @@
 import { reactive } from 'vue';
+import type { EventsWithPrefix } from './protocol';
+import type { RepairFileResult } from '../generated/protocol';
+import type { BrowseEvent } from './onetagger';
 
-export interface RepairResult {
-    path: string;
-    state: 'ok' | 'needs_fix' | 'fixed' | 'failed';
-    issues: string[];
-    actions: string[];
-    error?: string;
-}
+export type RepairResult = RepairFileResult;
 
 export const repairState = reactive({
     path: '',
@@ -44,7 +41,7 @@ export function resetRepairRun(dryRun: boolean) {
     repairState.running = true;
 }
 
-export function handleRepairSocketEvent(json: any) {
+export function handleRepairSocketEvent(json: EventsWithPrefix<'repair'> | BrowseEvent) {
     if (json.action === 'browse') {
         repairState.path = json.path;
     } else if (json.action === 'repairScanning') {

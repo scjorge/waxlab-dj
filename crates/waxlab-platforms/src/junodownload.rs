@@ -1,35 +1,39 @@
+use anyhow::Error;
+use chrono::NaiveDate;
 use reqwest::blocking::Client;
 use reqwest::StatusCode;
-use scraper::{Html, Selector, ElementRef};
-use chrono::NaiveDate;
-use regex::Regex;
+use scraper::{ElementRef, Html, Selector};
 use std::thread::sleep;
 use std::time::Duration;
-use anyhow::Error;
-use waxlab_tagger::{Track, AutotaggerSource, AudioFileInfo, TaggerConfig, MatchingUtils, TrackNumber, AutotaggerSourceBuilder, PlatformInfo, supported_tags, TrackMatch};
+use waxlab_tagger::{
+    supported_tags, AudioFileInfo, AutotaggerSource, AutotaggerSourceBuilder, MatchingUtils, PlatformInfo,
+    TaggerConfig, Track, TrackMatch, TrackNumber,
+};
 
 pub struct JunoDownload {
-    client: Client
+    client: Client,
 }
 
 impl JunoDownload {
     // New instance
-    pub fn new() -> JunoDownload {
-        let client = Client::builder()
+    pub fn new() -> Result<JunoDownload, Error> {
+        let client = waxlab_shared::http::blocking()
             .user_agent("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/138.0.0.0 Safari/537.36")
-            .build()
-            .unwrap();
+            .build()?;
 
-        JunoDownload {
-            client
-        }
+        Ok(JunoDownload { client })
     }
 
     // Search releases, generate tracks
     pub fn search(&self, query: &str) -> Result<Vec<Track>, Error> {
-        let response = self.client
+        let response = self
+            .client
             .get("https://www.junodownload.com/search/")
-            .query(&[("q[all][]", query), ("solrorder", "relevancy"), ("items_per_page", "50")])
+            .query(&[
+                ("q[all][]", query),
+                ("solrorder", "relevancy"),
+                ("items_per_page", "50"),
+            ])
             .header("Referer", "https://www.junodownload.com/")
             .send()?;
 
@@ -48,7 +52,7 @@ impl JunoDownload {
         let document = Html::parse_document(&data);
 
         let mut out = vec![];
-        let release_selector = Selector::parse("div.jd-listing-item").unwrap();
+        let release_selector = Selector::parse("div.jd-listing-item").map_err(|e| anyhow!("selector: {e}"))?;
         for (index, release_element) in document.select(&release_selector).enumerate() {
             // Release
             if let Some(tracks) = self.parse_release(&release_element) {
@@ -68,22 +72,26 @@ impl JunoDownload {
     fn parse_release(&self, elem: &ElementRef) -> Option<Vec<Track>> {
         let mut out = vec![];
         // Artists
-        let mut selector = Selector::parse("div.juno-artist").unwrap();
+        let mut selector = Selector::parse("div.juno-artist").ok()?;
         let artist_element = elem.select(&selector).next()?;
-        let artists = artist_element.text().map(|a| a.trim()).filter(|a| a != &"/").collect::<Vec<_>>();
+        let artists = artist_element
+            .text()
+            .map(|a| a.trim())
+            .filter(|a| a != &"/")
+            .collect::<Vec<_>>();
         // Release title
-        selector = Selector::parse("a.juno-title").unwrap();
+        selector = Selector::parse("a.juno-title").ok()?;
         let title_elem = elem.select(&selector).next()?;
         let title = title_elem.text().collect::<Vec<_>>().join(" ");
         let url = title_elem.value().attr("href")?;
         let mut release_id = url.split("/").collect::<Vec<&str>>();
         release_id.pop();
-        let release_id = release_id.last().unwrap().to_string();
+        let release_id = release_id.last()?.to_string();
         // Label
-        selector = Selector::parse("a.juno-label").unwrap();
+        selector = Selector::parse("a.juno-label").ok()?;
         let label = elem.select(&selector).next()?.text().collect::<Vec<_>>().join(" ");
         // Info text
-        selector = Selector::parse("div.col.text-right div.text-sm").unwrap();
+        selector = Selector::parse("div.col.text-right div.text-sm").ok()?;
         let mut info_text = elem.select(&selector).next()?.text().collect::<Vec<_>>();
         // Date, genres, catalog number
         let mut catalog_number = None;
@@ -94,7 +102,7 @@ impl JunoDownload {
         let release_date = NaiveDate::parse_from_str(info_text[0], "%d %b %y").ok()?;
         let genres: Vec<String> = info_text[1].split("/").map(|g| g.to_string()).collect();
         // Album art
-        selector = Selector::parse("img.li-img").unwrap();
+        selector = Selector::parse("img.li-img").ok()?;
         let image_elem = elem.select(&selector).next()?;
         let mut album_art_small = image_elem.value().attr("src")?;
         // Placeholder image
@@ -102,23 +110,33 @@ impl JunoDownload {
             album_art_small = image_elem.value().attr("data-src")?;
         }
         // Full resolution img
-        let album_art = format!("https://imagescdn.junodownload.com/full/{}-BIG.jpg", 
-            album_art_small.split("/").last().unwrap().replace(".jpg", ""));
+        let album_art = format!(
+            "https://imagescdn.junodownload.com/full/{}-BIG.jpg",
+            album_art_small
+                .split('/')
+                .next_back()
+                .unwrap_or_default()
+                .replace(".jpg", "")
+        );
 
         // Tracks
-        let track_selector = Selector::parse("div.jd-listing-tracklist div.col").unwrap();
+        let track_selector = Selector::parse("div.jd-listing-tracklist div.col").ok()?;
         let track_total = elem.select(&track_selector).count() as u16;
         for (track_index, track_elem) in elem.select(&track_selector).enumerate() {
             let text = track_elem.text().collect::<Vec<_>>();
             if let Some(full) = text.get(0) {
                 let full = full.replace("\u{a0}", " ");
                 // Duration
-                let re = Regex::new(r" - \((\d+:\d\d)\) ?$").unwrap();
+                let re = waxlab_shared::literal_regex(r" - \((\d+:\d\d)\) ?$");
                 let duration = if let Some(captures) = re.captures(&full) {
                     if let Some(m) = captures.get(1) {
                         MatchingUtils::parse_duration(m.as_str()).unwrap_or(Duration::ZERO)
-                    } else { Duration::ZERO }
-                } else { Duration::ZERO };
+                    } else {
+                        Duration::ZERO
+                    }
+                } else {
+                    Duration::ZERO
+                };
                 //  Remove duration
                 let no_duration = re.replace(&full, "");
                 // Check if title or artist - title
@@ -168,7 +186,6 @@ impl JunoDownload {
             } else {
                 warn!("Failed to get track info, skipping, index: {}", track_index);
             }
-            
         }
 
         Some(out)
@@ -187,8 +204,6 @@ impl AutotaggerSource for JunoDownload {
     fn extend_track(&mut self, _track: &mut Track, _config: &TaggerConfig) -> Result<(), Error> {
         Ok(())
     }
-
-    
 }
 
 #[derive(Debug, Clone)]
@@ -200,7 +215,7 @@ impl AutotaggerSourceBuilder for JunoDownloadBuilder {
     }
 
     fn get_source(&mut self, _config: &TaggerConfig) -> Result<Box<dyn AutotaggerSource>, Error> {
-        Ok(Box::new(JunoDownload::new()))
+        Ok(Box::new(JunoDownload::new()?))
     }
 
     fn info(&self) -> PlatformInfo {
@@ -213,7 +228,23 @@ impl AutotaggerSourceBuilder for JunoDownloadBuilder {
             version: "1.0.0".to_string(),
             custom_options: Default::default(),
             requires_auth: false,
-            supported_tags: supported_tags!(Title, Artist, AlbumArtist, Album, BPM, Genre, Label, ReleaseDate, AlbumArt, URL, CatalogNumber, ReleaseId, TrackNumber, TrackTotal, Duration)
+            supported_tags: supported_tags!(
+                Title,
+                Artist,
+                AlbumArtist,
+                Album,
+                BPM,
+                Genre,
+                Label,
+                ReleaseDate,
+                AlbumArt,
+                URL,
+                CatalogNumber,
+                ReleaseId,
+                TrackNumber,
+                TrackTotal,
+                Duration
+            ),
         }
     }
 }

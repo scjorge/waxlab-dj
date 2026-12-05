@@ -1,6 +1,6 @@
 use serde::Serialize;
 
-use crate::ac::{SymbolDoc, DocParameter};
+use crate::ac::{DocParameter, SymbolDoc};
 
 lazy_static! {
     pub static ref VARIABLES: [SymbolDoc; 30] = [
@@ -64,17 +64,21 @@ lazy_static! {
 }
 
 /// Holds all of the docs for sending into UI
-#[derive(Debug, Serialize)]
+#[derive(Debug, Serialize, ts_rs::TS)]
 pub struct FullDocs {
     pub variables: Vec<SymbolDoc>,
     pub properties: Vec<SymbolDoc>,
-    pub functions: Vec<SymbolDoc>
+    pub functions: Vec<SymbolDoc>,
 }
 
 impl FullDocs {
     /// Get all of the docs
     pub fn get() -> FullDocs {
-        FullDocs { variables: VARIABLES.to_vec(), properties: PROPERTIES.to_vec(), functions: FUNCTIONS.to_vec() }
+        FullDocs {
+            variables: VARIABLES.to_vec(),
+            properties: PROPERTIES.to_vec(),
+            functions: FUNCTIONS.to_vec(),
+        }
     }
 
     /// Convert to html

@@ -116,7 +116,7 @@
                 <q-item :key='i'>
                     <q-item-section>
                         <q-item-label overline>
-                            <span v-for='(i, index) in item'>
+                            <span v-for='(i, index) in item' :key='index'>
                                 <span v-if='$1t.taggerStatus.value.type != "audioFeatures"' class='selectable text-white'>{{platformText(i.platform)}}</span>
                                 <span v-if='$1t.taggerStatus.value.type == "audioFeatures"' class='selectable text-white'>AUDIO FEATURES</span>
                                 <q-badge v-if='i.status.usedShazam' color='blue-8' text-color='white' class='q-ml-sm q-px-xs' style='vertical-align: middle;'>
@@ -170,6 +170,7 @@ import { useQuasar } from 'quasar';
 import { computed, onMounted, ref } from 'vue';
 import { useRouter } from 'vue-router';
 import { get1t } from '../scripts/onetagger.js';
+import { useServerEvent } from '../scripts/events';
 import { useI18n } from '../scripts/i18n';
 import { TaggingStatusWrap } from '../scripts/autotagger';
 
@@ -265,7 +266,8 @@ onMounted(() => {
         time.value = `${Math.floor((s/60))}:${Math.round(s%60).toString().padStart(2, '0')}`;
     }, 400);
     // Done callback
-    $1t.onTaggingDone = (path) => {
+    useServerEvent('taggingDone', (json) => {
+        const path = json.path;
         $q.dialog({
             title: t('common.done'),
             message: t('at.doneMsg'),
@@ -286,7 +288,7 @@ onMounted(() => {
             }
         });
         stopping.value = false;
-    }
+    });
 });
 
 </script>

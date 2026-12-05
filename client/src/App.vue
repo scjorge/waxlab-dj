@@ -112,11 +112,11 @@
                 <!-- Hidden panels keep a strip with the button to show them -->
                 <q-drawer :breakpoint="1000" v-model="left" side="left" :width="panels.quickTagLeft.hidden ? 14 : panels.quickTagLeft.width" class='side-drawer'>
                     <QuickTagFileBrowser v-if='left && !panels.quickTagLeft.hidden'></QuickTagFileBrowser>
-                    <PanelResizer :panel='panels.quickTagLeft' side='left' class='side-drawer-resizer side-drawer-resizer-left'></PanelResizer>
+                    <PanelResizer v-model:panel='panels.quickTagLeft' side='left' class='side-drawer-resizer side-drawer-resizer-left'></PanelResizer>
                 </q-drawer>
                 <q-drawer :breakpoint="1000" v-model="right" side="right" :width="panels.quickTagRight.hidden ? 14 : panels.quickTagRight.width" class='side-drawer'>
                     <QuickTagRight v-if='!panels.quickTagRight.hidden'></QuickTagRight>
-                    <PanelResizer :panel='panels.quickTagRight' side='right' class='side-drawer-resizer side-drawer-resizer-right'></PanelResizer>
+                    <PanelResizer v-model:panel='panels.quickTagRight' side='right' class='side-drawer-resizer side-drawer-resizer-right'></PanelResizer>
                 </q-drawer>
             </div>
 
@@ -218,6 +218,7 @@ import {computed, nextTick, onBeforeUnmount, onMounted, onUpdated, ref, watch} f
 import { useRoute, useRouter } from "vue-router";
 import { get1t } from "./scripts/onetagger.js";
 import { useI18n } from "./scripts/i18n";
+import { useServerEvent } from "./scripts/events";
 
 import HelpButton from './components/HelpButton.vue';
 import Settings from './components/Settings.vue';
@@ -428,18 +429,21 @@ function installUpdate() {
     if (!update.value?.assetUrl || updatingApp.value) return;
     updatingApp.value = true;
     updateStatusText.value = t('app.downloadingUpdate');
-    $1t.onAppUpdateEvent = (json: any) => {
-        if (json.status === 'downloading') {
-            updateStatusText.value = t('app.downloadingUpdate');
-        } else if (json.status === 'restarting') {
-            updateStatusText.value = t('app.restartingUpdate');
-        } else if (json.status === 'error') {
-            updatingApp.value = false;
-            updateStatusText.value = `${t('app.updateError')}: ${json.message || ''}`;
-        }
-    };
     $1t.send('appSelfUpdate', { url: update.value.assetUrl });
 }
+
+// Status of an update started from this dialog (Settings listens to its own)
+useServerEvent('appUpdateStatus', (json) => {
+    if (!updatingApp.value) return;
+    if (json.status === 'downloading') {
+        updateStatusText.value = t('app.downloadingUpdate');
+    } else if (json.status === 'restarting') {
+        updateStatusText.value = t('app.restartingUpdate');
+    } else if (json.status === 'error') {
+        updatingApp.value = false;
+        updateStatusText.value = `${t('app.updateError')}: ${json.message || ''}`;
+    }
+});
 
 // When settings closed
 function settingsClosed() {
@@ -478,9 +482,8 @@ onMounted(() => {
 });
 
 // Dont show scrollbar while transition
-const contentContainer = ref(null);
+const contentContainer = ref<{ $el: HTMLElement } | null>(null);
 watch(useRoute(), (r) => {
-    // @ts-ignore
     contentContainer.value!.$el.style.overflowY = "hidden";
     if (r.path == '/tag') showSide();
 });
@@ -488,7 +491,6 @@ watch(useRoute(), (r) => {
 // Show again scrollbar after transition
 onUpdated(() => {
     setTimeout(() => {
-        // @ts-ignore
         contentContainer.value!.$el.style.overflowY = "auto";
     }, 250);
 });

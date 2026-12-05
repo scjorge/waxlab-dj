@@ -1,0 +1,22 @@
+// Quasar color names offered for the primary color and moods (6.3, from Settings)
+export const colors = [
+    'amber',
+    'blue', 'blue-4',
+    'blue-grey', 'blue-grey-9',
+    'brown',
+    'cyan', 'cyan-10',
+    'deep-orange', 'deep-orange-10',
+    'deep-purple', 'deep-purple-4',
+    'green', 'green-10',
+    'grey', 'grey-8',
+    'indigo', 'indigo-5',
+    'light-blue', 'light-blue-10',
+    'light-green', 
+    'lime', 'lime-9',
+    'orange',
+    'pink', 'pink-4',
+    'purple', 'purple-4',
+    'red', 'red-10',
+    'teal', 'teal-10',
+    'yellow',
+];

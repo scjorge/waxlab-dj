@@ -1,18 +1,21 @@
+// Phase 5: no panics in production code (tests may unwrap)
+#![cfg_attr(not(test), deny(clippy::unwrap_used, clippy::expect_used))]
 #![windows_subsystem = "windows"]
 
-#[macro_use] extern crate log;
+#[macro_use]
+extern crate log;
 
 use anyhow::Error;
 use clap::Parser;
 use std::path::PathBuf;
+use tao::dpi::{LogicalSize, Size};
+use tao::event::{Event, StartCause, WindowEvent};
+use tao::event_loop::{ControlFlow, EventLoopBuilder};
+use tao::window::{Icon, Theme, WindowBuilder};
 use waxlab_shared::Settings;
 use wry::{WebContext, WebViewBuilder};
-use tao::dpi::{LogicalSize, Size};
-use tao::event::{StartCause, Event, WindowEvent};
-use tao::event_loop::{EventLoopBuilder, ControlFlow};
-use tao::window::{WindowBuilder, Icon, Theme};
 
-use waxlab_shared::{VERSION, COMMIT, PORT};
+use waxlab_shared::{COMMIT, PORT, VERSION};
 use waxlab_ui::StartContext;
 
 fn main() {
@@ -47,34 +50,50 @@ fn main() {
     waxlab_shared::setup();
     let cli = Cli::parse();
 
-    info!("\n\nStarting WaxLab DJ v{VERSION} Commit: {COMMIT} OS: {}\n\n", std::env::consts::OS);
-    
+    info!(
+        "\n\nStarting WaxLab DJ v{VERSION} Commit: {COMMIT} OS: {}\n\n",
+        std::env::consts::OS
+    );
+
     // MacOS
     if !cli.server {
         old_macos_warning().ok();
     }
-            
+
     // Start
     let context = StartContext {
-        start_path: cli.path, 
-        server_mode: cli.server, 
+        start_path: cli.path,
+        server_mode: cli.server,
         expose: cli.expose,
-        browser: cli.browser
+        browser: cli.browser,
     };
 
     // Server mode
     if cli.server {
-        waxlab_ui::start_all(context).expect("Failed to start servers!");
+        if let Err(e) = waxlab_ui::start_all(context) {
+            fatal("Failed to start servers", e);
+        }
         return;
     }
 
     // GUI Mode
     std::thread::spawn(move || {
-        waxlab_ui::start_all(context).expect("Failed to start servers!");
+        if let Err(e) = waxlab_ui::start_all(context) {
+            fatal("Failed to start servers", e);
+        }
     });
-    start_webview().expect("Failed to start webview!");
+    if let Err(e) = start_webview() {
+        fatal("Failed to start the window", e);
+    }
     waxlab_ui::shutdown_transfer_worker_if_idle();
     debug!("Exitting gracefully...");
+}
+
+/// A startup failure: logged, shown on the console, and the process ends with an error code
+fn fatal(what: &str, e: impl std::fmt::Display) -> ! {
+    error!("{what}: {e}");
+    eprintln!("{what}: {e}");
+    std::process::exit(1);
 }
 
 #[derive(Parser, Debug, Clone)]
@@ -104,14 +123,14 @@ struct Cli {
 /// Show warning for old macOS
 #[cfg(target_os = "macos")]
 fn old_macos_warning() -> Result<(), Error> {
-    use std::process::Command;
     use native_dialog::DialogBuilder;
 
     // Get version
-    let output = Command::new("sw_vers")
-        .arg("-productVersion")
-        .output()?
-        .stdout;
+    let output = waxlab_media::output_with_timeout(
+        waxlab_media::command("sw_vers").arg("-productVersion"),
+        waxlab_media::HELPER_TIMEOUT,
+    )?
+    .stdout;
     let version = String::from_utf8(output)?;
     // Show warning
     if version.starts_with("10.") && !version.contains("10.15") {
@@ -122,25 +141,25 @@ fn old_macos_warning() -> Result<(), Error> {
             .show()?;
 
         if server_version {
-            Command::new("osascript")
-                .arg("-e")
-                .arg(format!(
+            waxlab_media::output_with_timeout(
+                waxlab_media::command("osascript").arg("-e").arg(format!(
                     "tell application \"Terminal\" to do script \"{} --server --browser\"",
-                    std::env::args().next().unwrap()
-                ))
-                .output()
-                .ok();
+                    std::env::args().next().unwrap_or_default()
+                )),
+                waxlab_media::HELPER_TIMEOUT,
+            )
+            .ok();
             std::process::exit(0);
         }
     }
     Ok(())
-
 }
 
 /// Show warning for old macOS
 #[cfg(not(target_os = "macos"))]
-fn old_macos_warning() -> Result<(), Error> { Ok(()) }
-
+fn old_macos_warning() -> Result<(), Error> {
+    Ok(())
+}
 
 /// Start webview window
 pub fn start_webview() -> Result<(), Error> {
@@ -152,7 +171,7 @@ pub fn start_webview() -> Result<(), Error> {
         .with_min_inner_size(Size::Logical(LogicalSize::new(1150.0, 550.0)))
         .with_inner_size(Size::Logical(LogicalSize::new(1280.0, 720.0)))
         .with_resizable(true)
-        .with_window_icon(Some(Icon::from_rgba(include_bytes!("../../../assets/64x64.bin").to_vec(), 64, 64).unwrap()))
+        .with_window_icon(Icon::from_rgba(include_bytes!("../../../assets/64x64.bin").to_vec(), 64, 64).ok())
         .with_theme(Some(Theme::Dark))
         .build(&event_loop)?;
     window.set_inner_size(Size::Logical(LogicalSize::new(1280.0, 720.0)));
@@ -162,7 +181,7 @@ pub fn start_webview() -> Result<(), Error> {
     // Register menu for MacOS shortcuts to work
     #[cfg(target_os = "macos")]
     let _menu = {
-        use muda::{Menu, Submenu, PredefinedMenuItem};
+        use muda::{Menu, PredefinedMenuItem, Submenu};
         let menu = Menu::new();
 
         let submenu = Submenu::new("Edit", true);
@@ -178,11 +197,11 @@ pub fn start_webview() -> Result<(), Error> {
 
         menu.append(&submenu)?;
         menu.init_for_nsapp();
-	    debug!("Added menu");
+        debug!("Added menu");
 
         menu
     };
-    
+
     // Configure
     let mut webview = WebViewBuilder::new_with_web_context(&mut context)
         // localhost, YouTube blocks most music videos embedded on IP origins
@@ -211,13 +230,16 @@ pub fn start_webview() -> Result<(), Error> {
             debug!("Navigation/NewWindow to: {url}");
             if url.starts_with("file://") {
                 let url = url.replace("file:///", "");
-                let path = urlencoding::decode(&url).map(|r| r.to_string()).unwrap_or(url).replace("/", "\\");
+                let path = urlencoding::decode(&url)
+                    .map(|r| r.to_string())
+                    .unwrap_or(url)
+                    .replace("/", "\\");
                 proxy.send_event(CustomWindowEvent::DropFolder(path.into())).ok();
                 return false;
             }
             true
         };
-        
+
         // Register
         webview = webview.with_navigation_handler(handle_url.clone());
         webview = webview.with_new_window_req_handler(handle_url);
@@ -227,25 +249,17 @@ pub fn start_webview() -> Result<(), Error> {
     webview = webview.with_drag_drop_handler(|_| true);
 
     // Non-linux Webview
-    #[cfg(any(
-        target_os = "windows",
-        target_os = "macos",
-        target_os = "ios",
-        target_os = "android",
-    ))]
+    #[cfg(any(target_os = "windows", target_os = "macos", target_os = "ios", target_os = "android",))]
     let webview = webview.build(&window)?;
 
-    #[cfg(not(any(
-        target_os = "windows",
-        target_os = "macos",
-        target_os = "ios",
-        target_os = "android"
-    )))]
+    #[cfg(not(any(target_os = "windows", target_os = "macos", target_os = "ios", target_os = "android")))]
     let webview = {
         use tao::platform::unix::WindowExtUnix;
         use wry::WebViewBuilderExtUnix;
-        let vbox = window.default_vbox().unwrap();
-        webview.build_gtk(vbox).unwrap()
+        let vbox = window
+            .default_vbox()
+            .ok_or_else(|| anyhow::anyhow!("the window has no GTK container"))?;
+        webview.build_gtk(vbox)?
     };
 
     #[cfg(target_os = "macos")]
@@ -261,48 +275,49 @@ pub fn start_webview() -> Result<(), Error> {
         match event {
             Event::NewEvents(StartCause::Init) => {
                 debug!("Started webview!");
-            },
+            }
             // Check for unsaved progress
-            Event::WindowEvent { event: WindowEvent::CloseRequested, .. } => {
-                match webview.evaluate_script("window.onWebviewEvent({\"action\": \"exit\"})") {
-                    Ok(_) => {},
-                    Err(e) => {
-                        warn!("Failed to ask for exit: {e}");
-                        *control_flow = ControlFlow::Exit;
-                    }
+            Event::WindowEvent {
+                event: WindowEvent::CloseRequested,
+                ..
+            } => match webview.evaluate_script("window.onWebviewEvent({\"action\": \"exit\"})") {
+                Ok(_) => {}
+                Err(e) => {
+                    warn!("Failed to ask for exit: {e}");
+                    *control_flow = ControlFlow::Exit;
                 }
-
             },
             // Drop folder to client
             Event::UserEvent(CustomWindowEvent::DropFolder(path)) => {
-                match webview.evaluate_script(&format!("window.onWebviewEvent({{\"action\": \"browse\", \"path\": \"{}\"}})", path.to_string_lossy().replace("\\", "\\\\").replace("\"", "\\\""))) {
-                    Ok(_) => {},
+                match webview.evaluate_script(&format!(
+                    "window.onWebviewEvent({{\"action\": \"browse\", \"path\": \"{}\"}})",
+                    path.to_string_lossy().replace("\\", "\\\\").replace("\"", "\\\"")
+                )) {
+                    Ok(_) => {}
                     Err(e) => error!("Failed executing JS on webview: {e}"),
                 }
-            },
+            }
             // macOS sleep wake / screen unlock -> notify WebAudio recovery
             Event::UserEvent(CustomWindowEvent::SystemWake) => {
                 let _ = webview.evaluate_script("window.dispatchEvent(new Event('waxlab-system-wake'))");
-            },
+            }
             // The UI dropped large audio buffers: reclaim them now instead of whenever JSC gets to it
             Event::UserEvent(CustomWindowEvent::CollectGarbage) => {
                 #[cfg(target_os = "macos")]
                 collect_webview_garbage(&webview);
-            },
+            }
             // Open devtools
             Event::UserEvent(CustomWindowEvent::DevTools) => {
                 webview.open_devtools();
-            },
+            }
             // Exit from UI
             Event::UserEvent(CustomWindowEvent::Exit) => {
                 debug!("Exitting webview loop...");
                 *control_flow = ControlFlow::Exit;
             }
-            _ => ()
+            _ => (),
         }
-
     });
-
 }
 
 /// WebKit frees dropped AudioBuffers (hundreds of MB in the Edit view) only when JSC runs a
@@ -329,16 +344,13 @@ fn collect_webview_garbage(webview: &wry::WebView) {
 }
 
 #[cfg(target_os = "macos")]
-fn setup_macos_audio_guards(
-    proxy: tao::event_loop::EventLoopProxy<CustomWindowEvent>,
-) -> Box<dyn std::any::Any> {
+fn setup_macos_audio_guards(proxy: tao::event_loop::EventLoopProxy<CustomWindowEvent>) -> Box<dyn std::any::Any> {
     use objc2_app_kit::{
         NSWorkspace, NSWorkspaceDidWakeNotification, NSWorkspaceScreensDidWakeNotification,
         NSWorkspaceSessionDidBecomeActiveNotification,
     };
     use objc2_foundation::{
-        ns_string, NSActivityOptions, NSDistributedNotificationCenter, NSNotification,
-        NSProcessInfo,
+        ns_string, NSActivityOptions, NSDistributedNotificationCenter, NSNotification, NSProcessInfo,
     };
 
     unsafe {
@@ -389,5 +401,5 @@ enum CustomWindowEvent {
     SystemWake,
     CollectGarbage,
     DevTools,
-    Exit
+    Exit,
 }

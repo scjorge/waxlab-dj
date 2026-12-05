@@ -1,11 +1,11 @@
+use anyhow::{anyhow, Error};
 use std::collections::HashSet;
 use std::fs::{self, File, OpenOptions};
 use std::path::{Path, PathBuf};
 #[cfg(any(target_os = "macos", target_os = "linux"))]
 use std::process::Child;
-use std::process::{Command, Stdio};
+use std::process::Stdio;
 use std::time::{SystemTime, UNIX_EPOCH};
-use anyhow::{anyhow, Error};
 use walkdir::WalkDir;
 
 #[derive(Debug, Clone, Default)]
@@ -23,21 +23,9 @@ pub fn is_fat32(fs_type: &str) -> bool {
     upper == "FAT32" || upper == "MSDOS" || upper == "VFAT" || upper == "FAT"
 }
 
+/// Valid name on FAT/exFAT (and every OS): delegates to `waxlab_fs::sanitize_component`
 pub fn sanitize_fat_component(name: &str) -> String {
-    let mut out = String::with_capacity(name.len());
-    for ch in name.chars() {
-        match ch {
-            '<' | '>' | ':' | '"' | '/' | '\\' | '|' | '?' | '*' => out.push('_'),
-            c if (c as u32) < 32 => {}
-            c => out.push(c),
-        }
-    }
-    let trimmed = out.trim_end_matches([' ', '.']).to_string();
-    if trimmed.is_empty() {
-        "_".to_string()
-    } else {
-        trimmed
-    }
+    waxlab_fs::sanitize_component(name, "_")
 }
 
 pub fn sanitize_fat_rel_path(rel: &Path) -> (PathBuf, bool) {
@@ -56,30 +44,9 @@ pub fn sanitize_fat_rel_path(rel: &Path) -> (PathBuf, bool) {
     (out, changed)
 }
 
+/// Free destination name (`name (copy).ext`, `name (copy 2)`…); lives in `waxlab-fs` since 1.10
 pub fn unique_dest_path_typed(dst_dir: &Path, name: &str, is_dir: bool) -> PathBuf {
-    let candidate = dst_dir.join(name);
-    if !candidate.exists() {
-        return candidate;
-    }
-    let p = Path::new(name);
-    let stem = p.file_stem().and_then(|s| s.to_str()).unwrap_or(name);
-    let ext = p.extension().and_then(|s| s.to_str());
-    for idx in 1..10000 {
-        let suffix = if idx == 1 {
-            " (copy)".to_string()
-        } else {
-            format!(" (copy {idx})")
-        };
-        let new_name = match ext {
-            Some(e) if !is_dir => format!("{stem}{suffix}.{e}"),
-            _ => format!("{name}{suffix}"),
-        };
-        let next = dst_dir.join(new_name);
-        if !next.exists() {
-            return next;
-        }
-    }
-    dst_dir.join(format!("{name}_{}", std::process::id()))
+    waxlab_fs::unique_dest_path(waxlab_fs::real(), dst_dir, name, is_dir)
 }
 
 pub fn short_job_tag(job_id: &str) -> &str {
@@ -88,10 +55,7 @@ pub fn short_job_tag(job_id: &str) -> &str {
 }
 
 pub fn part_path_for(dst: &Path, job_id: &str) -> PathBuf {
-    let name = dst
-        .file_name()
-        .and_then(|s| s.to_str())
-        .unwrap_or("file");
+    let name = dst.file_name().and_then(|s| s.to_str()).unwrap_or("file");
     let tag = short_job_tag(job_id);
     dst.with_file_name(format!(".{name}.waxlab.{tag}.part"))
 }
@@ -110,7 +74,7 @@ pub fn cleanup_part_files_under(root: &Path, job_id: &str) {
     }
     for entry in WalkDir::new(root).into_iter().flatten() {
         if entry.file_type().is_file() && is_job_part_file(entry.path(), job_id) {
-            let _ = fs::remove_file(entry.path());
+            let _ = waxlab_fs::delete_permanently(waxlab_fs::real(), &entry.path());
         }
     }
 }
@@ -261,7 +225,11 @@ fn statvfs_space(path: &Path) -> (Option<u64>, Option<u64>, Option<bool>) {
         if libc::statvfs(cpath.as_ptr(), &mut st) != 0 {
             return (None, None, None);
         }
-        let frsize = if st.f_frsize > 0 { st.f_frsize as u64 } else { st.f_bsize as u64 };
+        let frsize = if st.f_frsize > 0 {
+            st.f_frsize as u64
+        } else {
+            st.f_bsize as u64
+        };
         let total = (st.f_blocks as u64).saturating_mul(frsize);
         let free = (st.f_bavail as u64).saturating_mul(frsize);
         let ro = ((st.f_flag as u64) & (libc::ST_RDONLY as u64)) != 0;
@@ -350,9 +318,7 @@ fn inspect_volume_linux(target: &Path) -> VolumeInfo {
             let cols: Vec<&str> = line.split_whitespace().collect();
             if cols.len() >= 4 {
                 let mpath = cols[1].replace("\\040", " ");
-                let matches = canon_str == mpath
-                    || mpath == "/"
-                    || canon_str.starts_with(&format!("{mpath}/"));
+                let matches = canon_str == mpath || mpath == "/" || canon_str.starts_with(&format!("{mpath}/"));
                 if matches && mpath.len() >= best_mount.len() {
                     best_mount = mpath;
                     best_fs = cols[2].to_uppercase();
@@ -467,11 +433,7 @@ pub fn try_clonefile(src: &Path, dst: &Path) -> bool {
     use std::os::unix::ffi::OsStrExt;
 
     extern "C" {
-        fn clonefile(
-            src: *const libc::c_char,
-            dst: *const libc::c_char,
-            flags: u32,
-        ) -> libc::c_int;
+        fn clonefile(src: *const libc::c_char, dst: *const libc::c_char, flags: u32) -> libc::c_int;
     }
 
     let Ok(c_src) = CString::new(src.as_os_str().as_bytes()) else {
@@ -521,7 +483,7 @@ impl SleepInhibitor {
         #[cfg(target_os = "macos")]
         {
             let pid = std::process::id().to_string();
-            let child = Command::new("caffeinate")
+            let child = waxlab_media::command("caffeinate")
                 .args(["-i", "-w", &pid])
                 .stdin(Stdio::null())
                 .stdout(Stdio::null())
@@ -533,7 +495,7 @@ impl SleepInhibitor {
         #[cfg(target_os = "linux")]
         {
             use std::os::unix::process::CommandExt;
-            let mut cmd = Command::new("systemd-inhibit");
+            let mut cmd = waxlab_media::command("systemd-inhibit");
             cmd.args([
                 "--what=idle",
                 "--who=WaxLab DJ",
@@ -609,7 +571,7 @@ pub fn send_os_notification(title: &str, body: &str) {
         let escaped_title = title.replace('\\', "\\\\").replace('"', "\\\"");
         let escaped_body = body.replace('\\', "\\\\").replace('"', "\\\"");
         let script = format!("display notification \"{escaped_body}\" with title \"{escaped_title}\"");
-        let _ = Command::new("osascript")
+        let _ = waxlab_media::command("osascript")
             .args(["-e", &script])
             .stdin(Stdio::null())
             .stdout(Stdio::null())
@@ -618,7 +580,7 @@ pub fn send_os_notification(title: &str, body: &str) {
     }
     #[cfg(target_os = "linux")]
     {
-        let _ = Command::new("notify-send")
+        let _ = waxlab_media::command("notify-send")
             .args([title, body])
             .stdin(Stdio::null())
             .stdout(Stdio::null())
@@ -637,7 +599,7 @@ pub struct WorkerLockGuard {
 
 /// Kernel-enforced non-blocking single-instance lock for the detached transfer worker.
 pub fn acquire_worker_lock(app_data_dir: &Path) -> Result<Option<WorkerLockGuard>, Error> {
-    fs::create_dir_all(app_data_dir)?;
+    waxlab_fs::create_dir_all(waxlab_fs::real(), app_data_dir)?;
     let lock_path = app_data_dir.join("transfer.lock");
 
     #[cfg(unix)]
@@ -700,7 +662,7 @@ pub fn is_worker_lock_held(app_data_dir: &Path) -> bool {
 
 pub fn spawn_detached_worker() -> Result<(), Error> {
     let exe = std::env::current_exe().map_err(|e| anyhow!("Failed resolving current_exe: {e}"))?;
-    let mut cmd = Command::new(&exe);
+    let mut cmd = waxlab_media::command(&exe);
     cmd.arg("--transfer-worker")
         .stdin(Stdio::null())
         .stdout(Stdio::null())
@@ -747,10 +709,7 @@ pub fn human_bytes(bytes: u64) -> String {
 }
 
 pub fn dir_has_any_entry(dir: &Path) -> bool {
-    fs::read_dir(dir)
-        .ok()
-        .and_then(|mut it| it.next())
-        .is_some()
+    fs::read_dir(dir).ok().and_then(|mut it| it.next()).is_some()
 }
 
 pub fn timestamp_now() -> i64 {

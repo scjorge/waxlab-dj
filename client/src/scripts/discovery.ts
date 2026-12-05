@@ -1,6 +1,6 @@
 import { reactive } from 'vue';
-import { get1t } from './onetagger';
 import type { PlaylistNode } from './playlists';
+import { events } from './events';
 
 export interface DiscoveryTrackSummary {
     trackId: string;
@@ -152,9 +152,11 @@ export function setDiscoveryPickerSearchHandler(fn: ((tracks: DiscoveryTrackSumm
     pickerSearchHandler = fn;
 }
 
+let discoveryOff: (() => void) | null = null;
+/// The latest registration wins (the Discovery view registers on mount with its callback)
 export function registerDiscoveryEvents(onSearchResults?: (tracks: DiscoveryTrackSummary[]) => void) {
-    const $1t = get1t();
-    $1t.onDiscoveryEvent = (json: any) => {
+    discoveryOff?.();
+    discoveryOff = events.onPrefix('discovery', (json) => {
         if (json.action === 'discoveryResults') {
             discoveryState.loading = false;
             if (json.ok && json.data) {
@@ -214,7 +216,7 @@ export function registerDiscoveryEvents(onSearchResults?: (tracks: DiscoveryTrac
                 else if (onSearchResults) onSearchResults(json.data);
             }
         }
-    };
+    });
     registered = true;
 }
 

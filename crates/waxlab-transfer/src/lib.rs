@@ -1,15 +1,17 @@
+// Phase 5: no panics in production code (tests may unwrap)
+#![cfg_attr(not(test), deny(clippy::unwrap_used, clippy::expect_used))]
 pub mod db;
 pub mod engine;
 pub mod fs_utils;
 pub mod ipc;
 pub mod types;
 
-use std::fs::OpenOptions;
-use std::path::Path;
 use anyhow::Error;
 use chrono::Local;
 use fern::Dispatch;
 use log::LevelFilter;
+use std::fs::OpenOptions;
+use std::path::Path;
 use waxlab_shared::{cleanup_old_files, Settings, LOG_RETENTION_DAYS};
 
 pub use db::TransferDb;
@@ -76,14 +78,12 @@ pub fn verify_files_equal(a: &Path, b: &Path) -> Result<bool, Error> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::db::NewTransferItem;
+    use crate::fs_utils::{acquire_worker_lock, part_path_for, sanitize_fat_component, unique_dest_path_typed};
     use std::fs;
     use std::sync::atomic::{AtomicUsize, Ordering};
     use std::sync::{Arc, Mutex};
     use std::time::{Duration, UNIX_EPOCH};
-    use crate::db::NewTransferItem;
-    use crate::fs_utils::{
-        acquire_worker_lock, part_path_for, sanitize_fat_component, unique_dest_path_typed,
-    };
 
     fn temp_dir(name: &str) -> PathBuf {
         let dir = std::env::temp_dir()
@@ -349,7 +349,10 @@ mod tests {
                 job_id: job_id.clone(),
                 op: TransferOp::Move,
                 status: JobStatus::Running,
-                sources: vec![f_zero.to_string_lossy().to_string(), f_gone.to_string_lossy().to_string()],
+                sources: vec![
+                    f_zero.to_string_lossy().to_string(),
+                    f_gone.to_string_lossy().to_string(),
+                ],
                 dest_dir: dst_dir.to_string_lossy().to_string(),
                 dest_label: "USB".to_string(),
                 pane_id: None,
@@ -408,7 +411,10 @@ mod tests {
         let finished = wait_terminal(&engine, &job_id).await;
         assert_eq!(finished.status, JobStatus::Completed, "{:?}", finished.error_message);
         assert_eq!(finished.failed_files, 0);
-        assert!(verify_files_equal_bytes(&dst_zero, &[7u8; 6000]), "zeroed destination must be recopied");
+        assert!(
+            verify_files_equal_bytes(&dst_zero, &[7u8; 6000]),
+            "zeroed destination must be recopied"
+        );
         assert!(verify_files_equal_bytes(&dst_gone, &[5u8; 3000]));
         assert!(!f_zero.exists());
 
@@ -524,7 +530,17 @@ mod tests {
         let g2 = acquire_worker_lock(&dir).unwrap();
         assert!(g2.is_none());
         drop(g1);
-        let g3 = acquire_worker_lock(&dir).unwrap();
+        // Released, but not always at once: a test running in parallel that spawns a process
+        // forks while g1 is open, and the child holds a copy of its descriptor (and so the
+        // `flock`) until its exec closes it. Seen once on the macOS CI
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+        let g3 = loop {
+            let g = acquire_worker_lock(&dir).unwrap();
+            if g.is_some() || std::time::Instant::now() > deadline {
+                break g;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(20));
+        };
         assert!(g3.is_some());
         let _ = fs::remove_dir_all(&dir);
     }
@@ -542,7 +558,10 @@ mod tests {
         let synced = Arc::new(Mutex::new(Vec::<(String, String)>::new()));
         let synced_cl = Arc::clone(&synced);
         let sync_cb: SyncCallback = Arc::new(move |batch| {
-            synced_cl.lock().unwrap().extend(batch.pairs.clone());
+            synced_cl
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner)
+                .extend(batch.pairs.clone());
         });
 
         let app_data_worker = app_data.clone();
@@ -587,7 +606,10 @@ mod tests {
                     }
                 }
                 if let Ok(list) = bridge.list_jobs() {
-                    if list.iter().any(|j| j.job_id == job.job_id && j.status == JobStatus::Completed) {
+                    if list
+                        .iter()
+                        .any(|j| j.job_id == job.job_id && j.status == JobStatus::Completed)
+                    {
                         completed = true;
                         break;
                     }
@@ -597,7 +619,10 @@ mod tests {
         });
 
         assert!(dst_dir.join("mix.mp3").exists());
-        assert_eq!(synced.lock().unwrap().len(), 1);
+        assert_eq!(
+            synced.lock().unwrap_or_else(std::sync::PoisonError::into_inner).len(),
+            1
+        );
 
         let bridge = rt.block_on(async { TransferBridge::new_at(app_data.clone(), false) });
         bridge.shutdown_worker_if_idle();
@@ -730,9 +755,12 @@ mod tests {
             missing_volume: None,
         };
         let expired_ts = now - (20 * 86_400);
-        db2.insert_job(&make_dummy("expired-1", JobStatus::Completed, expired_ts)).unwrap();
-        db2.insert_job(&make_dummy("paused-keep", JobStatus::Paused, expired_ts)).unwrap();
-        db2.insert_job(&make_dummy("interrupted-keep", JobStatus::Interrupted, expired_ts)).unwrap();
+        db2.insert_job(&make_dummy("expired-1", JobStatus::Completed, expired_ts))
+            .unwrap();
+        db2.insert_job(&make_dummy("paused-keep", JobStatus::Paused, expired_ts))
+            .unwrap();
+        db2.insert_job(&make_dummy("interrupted-keep", JobStatus::Interrupted, expired_ts))
+            .unwrap();
 
         let pruned = db2.prune_old_finished_jobs(15, 1).unwrap();
         assert!(pruned.contains(&"expired-1".to_string()));
@@ -867,9 +895,7 @@ mod tests {
             db.reclaim_space();
         }
         let conn = rusqlite::Connection::open(app_data.join("database").join("transfers.db")).unwrap();
-        let freelist: i64 = conn
-            .query_row("PRAGMA freelist_count;", [], |r| r.get(0))
-            .unwrap();
+        let freelist: i64 = conn.query_row("PRAGMA freelist_count;", [], |r| r.get(0)).unwrap();
         assert_eq!(freelist, 0);
         let _ = fs::remove_dir_all(&root);
     }
@@ -931,6 +957,178 @@ mod tests {
             .unwrap();
         assert_eq!(big_after.status, JobStatus::Paused);
 
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    // ---------- regressions found in refactor phase 1 ----------
+
+    fn paused_job(
+        id: &str,
+        op: TransferOp,
+        sources: &[&std::path::Path],
+        dest: &std::path::Path,
+    ) -> TransferJobSummary {
+        let now = db::now_ts();
+        TransferJobSummary {
+            job_id: id.to_string(),
+            op,
+            status: JobStatus::Paused,
+            sources: sources.iter().map(|p| p.to_string_lossy().to_string()).collect(),
+            dest_dir: dest.to_string_lossy().to_string(),
+            dest_label: "Disk".to_string(),
+            pane_id: None,
+            options: TransferJobOptions::default(),
+            total_files: sources.len() as u64,
+            done_files: 0,
+            skipped_files: 0,
+            failed_files: 0,
+            total_bytes: 0,
+            done_bytes: 0,
+            speed_bps: 0,
+            eta_sec: None,
+            current_file: None,
+            current_file_bytes: 0,
+            current_file_total_bytes: 0,
+            error_message: None,
+            warnings: Vec::new(),
+            recent_errors: Vec::new(),
+            created_at: now,
+            updated_at: now,
+            started_at: Some(now),
+            finished_at: None,
+            ui_synced: false,
+            can_resume: true,
+            missing_volume: None,
+        }
+    }
+
+    /// R-023: a move whose source was already deleted (item Done) holds the only copy at the
+    /// destination: cancelling with cleanup must never delete it.
+    #[tokio::test]
+    async fn r023_cancel_cleanup_never_deletes_the_only_copy_of_a_moved_file() {
+        let root = temp_dir("r023");
+        let app_data = root.join("app_data");
+        let (src_dir, dst_dir) = (root.join("src"), root.join("dst"));
+        fs::create_dir_all(&src_dir).unwrap();
+        fs::create_dir_all(&dst_dir).unwrap();
+        let moved_src = src_dir.join("moved.flac"); // already deleted by phase 2
+        let moved_dst = dst_dir.join("moved.flac");
+        fs::write(&moved_dst, vec![5u8; 4096]).unwrap();
+        let copied_src = src_dir.join("copied.flac"); // source still there
+        let copied_dst = dst_dir.join("copied.flac");
+        fs::write(&copied_src, vec![6u8; 4096]).unwrap();
+        fs::write(&copied_dst, vec![6u8; 4096]).unwrap();
+        let id = "33333333-4444-5555-6666-777777777777";
+        {
+            let mut db = TransferDb::open_at(&app_data).unwrap();
+            db.insert_job(&paused_job(id, TransferOp::Move, &[&moved_src, &copied_src], &dst_dir))
+                .unwrap();
+            let item = |src: &PathBuf, dst: &PathBuf, status| NewTransferItem {
+                src_path: src.to_string_lossy().to_string(),
+                dst_path: dst.to_string_lossy().to_string(),
+                is_dir: false,
+                size: 4096,
+                mtime_sec: 0,
+                status,
+            };
+            db.replace_items_bulk(
+                id,
+                &[
+                    item(&moved_src, &moved_dst, ItemStatus::Done),
+                    item(&copied_src, &copied_dst, ItemStatus::Copied),
+                ],
+            )
+            .unwrap();
+        }
+        let (engine, _rx) = TransferEngine::new(TransferDb::open_at(&app_data).unwrap(), None);
+        engine.cancel_job(id, true).unwrap();
+        assert!(
+            verify_files_equal_bytes(&moved_dst, &[5u8; 4096]),
+            "only copy of a moved file deleted"
+        );
+        assert!(
+            !copied_dst.exists(),
+            "a destination whose source still exists is cleaned"
+        );
+        assert!(copied_src.exists());
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    /// R-021: moving a folder on the same drive with Overwrite renamed the whole destination
+    /// folder away and deleted it: files only present at the destination were lost. Must merge.
+    #[tokio::test]
+    async fn r021_same_volume_move_overwrite_merges_folders() {
+        let root = temp_dir("r021");
+        let (src_dir, dst_dir) = (root.join("src"), root.join("dst"));
+        fs::create_dir_all(src_dir.join("Album")).unwrap();
+        fs::create_dir_all(dst_dir.join("Album")).unwrap();
+        fs::write(src_dir.join("Album/01.mp3"), b"new 01").unwrap();
+        fs::write(dst_dir.join("Album/01.mp3"), b"old 01").unwrap();
+        fs::write(dst_dir.join("Album/02.mp3"), b"only in destination").unwrap();
+        let (engine, _rx) = TransferEngine::new(TransferDb::open_at(&root.join("app_data")).unwrap(), None);
+        let job = engine
+            .submit_job(CreateJobRequest {
+                op: TransferOp::Move,
+                sources: vec![src_dir.join("Album")],
+                dest_dir: Some(dst_dir.clone()),
+                pane_id: None,
+                options: TransferJobOptions {
+                    conflict_policy: ConflictPolicy::Overwrite,
+                    ..Default::default()
+                },
+            })
+            .unwrap();
+        let _ = wait_terminal(&engine, &job.job_id).await;
+        assert_eq!(fs::read(dst_dir.join("Album/02.mp3")).unwrap(), b"only in destination");
+        assert_eq!(fs::read(dst_dir.join("Album/01.mp3")).unwrap(), b"new 01");
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    /// R-022: "skip identical" deleted the source of a move when a destination file merely had the
+    /// same size and date, without comparing content.
+    #[tokio::test]
+    async fn r022_skip_identical_move_compares_content_before_deleting_source() {
+        let root = temp_dir("r022");
+        let (src_dir, dst_dir) = (root.join("src"), root.join("dst"));
+        fs::create_dir_all(&src_dir).unwrap();
+        fs::create_dir_all(&dst_dir).unwrap();
+        let src = src_dir.join("track.mp3");
+        let dst = dst_dir.join("track.mp3");
+        fs::write(&src, b"AAAA precious").unwrap();
+        fs::write(&dst, b"BBBB othersng").unwrap(); // same size
+        let mtime = fs::metadata(&src).unwrap().modified().unwrap();
+        fs::File::options()
+            .write(true)
+            .open(&dst)
+            .unwrap()
+            .set_modified(mtime)
+            .unwrap();
+        let (engine, _rx) = TransferEngine::new(TransferDb::open_at(&root.join("app_data")).unwrap(), None);
+        let job = engine
+            .submit_job(CreateJobRequest {
+                op: TransferOp::Move,
+                sources: vec![src.clone()],
+                dest_dir: Some(dst_dir.clone()),
+                pane_id: None,
+                options: TransferJobOptions {
+                    conflict_policy: ConflictPolicy::SkipIdentical,
+                    ..Default::default()
+                },
+            })
+            .unwrap();
+        let _ = wait_terminal(&engine, &job.job_id).await;
+        let mut found = false;
+        for e in fs::read_dir(&dst_dir)
+            .unwrap()
+            .flatten()
+            .chain(fs::read_dir(&src_dir).unwrap().flatten())
+        {
+            if fs::read(e.path()).map(|b| b == b"AAAA precious").unwrap_or(false) {
+                found = true;
+            }
+        }
+        assert!(found, "the moved file's content must exist somewhere");
+        assert_eq!(fs::read(&dst).unwrap(), b"BBBB othersng");
         let _ = fs::remove_dir_all(&root);
     }
 }

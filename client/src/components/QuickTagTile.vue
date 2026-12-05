@@ -25,18 +25,18 @@
                 </div>
                 <!-- Title -->
                 <div class='col-4 q-pl-sm'>
-                    <span class='text-subtitle2 text-grey-4 text-weight-medium text-no-wrap title-span qt-tile-main'>{{track.title}}</span>
-                    <span class='text-subtitle2 text-grey-6 text-weight-medium text-no-wrap title-span'>{{track.artists.join(", ")}}</span>
+                    <span class='text-subtitle2 text-grey-4 text-weight-medium text-no-wrap title-span qt-tile-main'>{{shown.title}}</span>
+                    <span class='text-subtitle2 text-grey-6 text-weight-medium text-no-wrap title-span'>{{shown.artists.join(", ")}}</span>
                 </div>
                 <!-- Details -->
                 <div class='col-7 row text-center text-subtitle2 text-weight-medium items-center'>
-                    <div class='col-3 qt-tile-col' @click='removeMood(track.mood)'>
+                    <div class='col-3 qt-tile-col' @click='removeMood(shown.mood)'>
                         <!-- Mood -->
                         <q-chip 
-                            v-if='getMood(track.mood)'
-                            :color='getMood(track.mood)!.color + ""'
-                            :outline='getMood(track.mood)!.outline'
-                            :label='getMood(track.mood)!.mood'
+                            v-if='getMood(shown.mood)'
+                            :color='getMood(shown.mood)!.color + ""'
+                            :outline='getMood(shown.mood)!.outline'
+                            :label='getMood(shown.mood)!.mood'
                             class='cursor-pointer'
                         ></q-chip>
                     </div>
@@ -44,7 +44,7 @@
                         <!-- Track rating -->
                         <q-rating 
                             size='1.2em' 
-                            v-model='track.energy'
+                            v-model='shown.energy'
                             no-reset
                             :readonly='!selected'
                         ></q-rating>
@@ -54,22 +54,22 @@
                         <!-- Genres -->
                         <div v-if='selected'>
                             <span 
-                                v-for='(genre, i) in track.genres' 
+                                v-for='(genre, i) in shown.genres' 
                                 :key='"gen"+i'
                                 :class='{"hover-strike": selected}'
                                 @click='removeGenre(genre)'
                             >
-                                {{genre}}<span v-if='i != track.genres.length - 1'>, </span>
+                                {{genre}}<span v-if='i != shown.genres.length - 1'>, </span>
                             </span>
                         </div>
-                        <div v-if='!selected'>{{track.genres.join(', ')}}</div>
+                        <div v-if='!selected'>{{shown.genres.join(', ')}}</div>
 
-                        <div class='text-grey-6 text-weight-medium monospace'>{{track.year}}</div>
+                        <div class='text-grey-6 text-weight-medium monospace'>{{shown.year}}</div>
                     </div>
                     <div class='mt-3 col-1 qt-tile-col text-caption text-grey-4 text-weight-medium'>
-                        <span class='monospace' v-if='track.bpm'>{{formatBpm(track.bpm)}}</span>
-                        <br v-if='track.bpm && track.key'>
-                        <span :style='keyColor(track.key)'>{{track.key}}</span>
+                        <span class='monospace' v-if='shown.bpm'>{{formatBpm(shown.bpm)}}</span>
+                        <br v-if='shown.bpm && shown.key'>
+                        <span :style='keyColor(shown.key)'>{{shown.key}}</span>
                     </div>
                     <div class='col-1 q-mt-xs'>
                         <!-- <q-btn round flat icon='mdi-dots-horizontal' color='primary'></q-btn> -->
@@ -81,7 +81,7 @@
 
         <!-- Custom tags -->
         <div class='row q-mx-sm no-wrap overflow-hidden custom-tag-chips text-subtitle2'>
-            <div v-for='(tag, i) in track.getAllCustom()' :key='"qtc"+i'  @click='removeCustom(tag)'>
+            <div v-for='(tag, i) in shown.getAllCustom()' :key='"qtc"+i'  @click='removeCustom(tag)'>
                 <q-chip 
                     icon='mdi-close'
                     dense 
@@ -101,7 +101,8 @@
 <script lang='ts' setup>
 import { computed, toRef } from 'vue';
 import { get1t } from '../scripts/onetagger.js';
-import { CAMELOT_KEYS, CustomTagInfo, KEY_COLORS, OPENKEY_KEYS, PLACEHOLDER_IMG, QTTrack } from '../scripts/quicktag.js';
+import { keyColor, PLACEHOLDER_IMG, QTTrack } from '../scripts/quicktag.js';
+import { useTileTrack } from './quicktag/useTileTrack';
 import { formatBpm, httpUrl } from '../scripts/utils.js';
 
 
@@ -111,6 +112,7 @@ const props = defineProps({
     noArtCache: { default: false, type: Boolean }
 });
 const inputTrack = toRef(props, 'track');
+const { shown, selected, getMood, removeCustom } = useTileTrack(inputTrack);
 const noArtCache = toRef(props, 'noArtCache');
 
 const isTrackPlaying = computed(() => $1t.player.value.playing && $1t.player.value.path === inputTrack.value.path);
@@ -127,69 +129,22 @@ function toggleTrackPlay() {
     }
 }
 
-// Get mood by name
-function getMood(name?: string) {
-    if (!name) return;
-    let mood = $1t.settings.value.quickTag.moods.find(m => m.mood == name);
-    // Inject outline if unknown mood
-    if (mood) {
-        mood.outline = false;
-        return mood;
-    }
-    return { mood: name, color: 'white', outline: true };
-}
 
 function removeMood(mood?: string) {
     if (!mood || !selected.value) return;
-    track.value.mood = undefined;
+    shown.value.mood = undefined;
 }
 
 // Remove genre from track
 function removeGenre(genre: string) {
-    track.value.toggleGenre(genre);
-}
-
-// Get color for musical key
-function keyColor(key?: string) {
-    if (!key) return;
-    key = key.trim().toUpperCase();
-    // Camelot or OpenKey
-    let color = KEY_COLORS[CAMELOT_KEYS[key.toUpperCase()]] || KEY_COLORS[OPENKEY_KEYS[key.toLowerCase()]];
-    // Normal
-    if (!color) {
-        if (key.length < 3) key = `0${key}`;
-        color = KEY_COLORS[key.toUpperCase()];
-    }
-    if (color) {
-        return `color: ${color};`;
-    }
-}
-
-/// Remove custom tag chip
-function removeCustom(tag: CustomTagInfo) {
-    if (!selected.value) return;
-
-    if (tag.type === 'custom') {
-        track.value.removeCustom(tag.index, tag.value);
-        return;
-    }    
-    // Note
-    let values = track.value.getNote().split(",")
-                .map(n => n.trim())
-                .filter(n => n && n != tag.value);
-    track.value.setNote(values.join(", "));  // Note the space after comma
+    shown.value.toggleGenre(genre);
 }
 
 
-/// If selected, use selected track, else input track
-const track = computed(() => {
-    let track = $1t.quickTag.value.track.getTrack(inputTrack.value.path);
-    if (!track) track = inputTrack.value;
-    return track;
-});
 
-const selected = computed(() => $1t.quickTag.value.track.isSelected(track.value));
-const art = computed(() => `${httpUrl()}/thumb?path=${encodeURIComponent(track.value.path)}${noArtCache.value ? "&_=" + Math.random().toString() : ""}`);
+
+
+const art = computed(() => `${httpUrl()}/thumb?path=${encodeURIComponent(shown.value.path)}${noArtCache.value ? "&_=" + Math.random().toString() : ""}`);
 
 </script>
 

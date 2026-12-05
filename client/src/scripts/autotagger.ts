@@ -1,4 +1,5 @@
 import { FrameName, RustDuration, Separators } from "./utils";
+import type { MultipleMatchesSort, StylesOptions, TaggingStatusWrap as GeneratedTaggingStatusWrap, SupportedTag as GeneratedSupportedTag } from '../generated/protocol';
 
 interface AutotaggerPlatform {
     builtIn: boolean;
@@ -20,7 +21,7 @@ interface PlatformInfo {
 interface CustomPlatformOption {
     id: string;
     label: string;
-    tooltip?: string;
+    tooltip?: string | null;
     value: CustomPlatformValue
 }
 
@@ -28,8 +29,8 @@ interface CustomPlatformOption {
 type CustomPlatformValue = 
     | { type: "boolean", value: boolean }
     | { type: "number", min: number, max: number, step: number, value: number }
-    | { type: "string", value: string, hidden?: boolean }
-    | { type: "tag", value: FrameName }
+    | { type: "string", value: string, hidden?: boolean | null }
+    | { type: "tag", value: { id3: string, vorbis: string, mp4: string } }
     | { type: "option", values: string[], value: string }
     | { type: "button" }
 
@@ -58,9 +59,9 @@ class AutotaggerConfig {
     matchDuration: boolean = false;
     maxDurationDifference: number = 30;
     matchById: boolean = false;
-    multipleMatches: string = 'Default';
+    multipleMatches: MultipleMatchesSort = 'Default';
     postCommand?: string;
-    stylesOptions: string = 'default';
+    stylesOptions: StylesOptions = 'default';
     trackNumberLeadingZeroes: number = 0;
     enableShazam: boolean = false;
     forceShazam: boolean = false;
@@ -90,7 +91,7 @@ class AutotaggerConfig {
     custom: Record<string, Record<string, any>> = {};
 
     // autotagger or audiofeatures, not actually serialized, dynamically changed
-    type?: string;
+    type?: 'autoTagger' | 'audioFeatures';
 
     /// Load settings from JSON
     loadSettings(data: any) {
@@ -127,51 +128,42 @@ class TaggerStatus {
     }
 }
 
-interface TaggingStatusWrap {
-    status: TaggingStatus;
-    platform: string;
-    progress: number;
-}
+/// A tagging status, as the backend sends it (generated from Rust)
+type TaggingStatusWrap = GeneratedTaggingStatusWrap;
 
-interface TaggingStatus {
-    status: 'ok' | 'error' | 'skipped';
-    path: 'string',
-    message?: string;
-    accuracy?: number;
-    usedShazam: boolean
-}
-
-enum SupportedTag {
-    Title = "title",
-    Artist = "artist",
-    Album = "album",
-    Key = "key",
-    Genre = "genre",
-    Style = "style",
-    ReleaseDate = "releaseDate",
-    PublishDate = "publishDate",
-    AlbumArt = "albumArt",
-    OtherTags = "otherTags",
-    CatalogNumber = "catalogNumber",
-    TrackId = "trackId",
-    ReleaseId = "releaseId",
-    Version = "version",
-    Duration = "duration",
-    AlbumArtist = "albumArtist",
-    Remixer = "remixer",
-    TrackNumber = "trackNumber",
-    TrackTotal = "trackTotal",
-    DiscNumber = "discNumber",
-    Mood = "mood",
-    SyncedLyrics = "syncedLyrics",
-    UnsyncedLyrics = "unsyncedLyrics",
-    Label = "label",
-    Explicit = "explicit",
-    MetaTags = "metaTags",
-    BPM = "bpm",
-    URL = "url",
-    ISRC = "isrc"
-}
+/// The tags a platform can fill (`SupportedTag` of the generated contract)
+const SupportedTag = {
+    Title: "title",
+    Artist: "artist",
+    Album: "album",
+    Key: "key",
+    Genre: "genre",
+    Style: "style",
+    ReleaseDate: "releaseDate",
+    PublishDate: "publishDate",
+    AlbumArt: "albumArt",
+    OtherTags: "otherTags",
+    CatalogNumber: "catalogNumber",
+    TrackId: "trackId",
+    ReleaseId: "releaseId",
+    Version: "version",
+    Duration: "duration",
+    AlbumArtist: "albumArtist",
+    Remixer: "remixer",
+    TrackNumber: "trackNumber",
+    TrackTotal: "trackTotal",
+    DiscNumber: "discNumber",
+    Mood: "mood",
+    SyncedLyrics: "syncedLyrics",
+    UnsyncedLyrics: "unsyncedLyrics",
+    Label: "label",
+    Explicit: "explicit",
+    MetaTags: "metaTags",
+    BPM: "bpm",
+    URL: "url",
+    ISRC: "isrc",
+} as const satisfies Record<string, GeneratedSupportedTag>;
+type SupportedTag = GeneratedSupportedTag;
 
 /// All supported tags with labels and tooltips
 const SUPPORTED_TAGS = [
@@ -222,7 +214,7 @@ interface Track {
     url: string;
     label?: string;
     catalog_number?: string;
-    other: [FrameName, String][];
+    other: [FrameName, string][];
     track_id?: string;
     release_id: string;
     duration: RustDuration;

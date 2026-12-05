@@ -1,0 +1,57 @@
+[package]
+name = "waxlab-app"
+version = "0.0.0"
+edition = "2021"
+description = "Use cases of WaxLab DJ: the application layer shared by the GUI and the CLI (refactor phase 3)"
+
+[dependencies]
+anyhow = "1.0"
+base64 = "0.22"
+hound = "3.5"
+image = "0.25"
+ort = "2.0.0-rc.10"
+reqwest = { version = "0.12", features = ["blocking", "rustls-tls"], default-features = false }
+rusqlite = { version = "0.32", features = ["bundled"] }
+rustfft = "6.2"
+sha2 = "0.10"
+uuid = { version = "1.17", features = ["v4"] }
+directories = "6.0"
+dunce = "1.0"
+log = "0.4"
+opener = "0.8"
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
+thiserror = "2"
+tokio = { version = "1.45", features = ["rt", "sync", "macros"] }
+walkdir = "2.5"
+waxlab-fs = { path = "../waxlab-fs" }
+waxlab-shared = { path = "../waxlab-shared" }
+waxlab-media = { path = "../waxlab-media" }
+waxlab-tag = { path = "../waxlab-tag" }
+waxlab-playlist = { path = "../waxlab-playlist" }
+waxlab-loudness = { path = "../waxlab-loudness" }
+waxlab-renamer = { path = "../waxlab-renamer" }
+waxlab-tagger = { path = "../waxlab-tagger" }
+waxlab-autotag = { path = "../waxlab-autotag" }
+waxlab-transfer = { path = "../waxlab-transfer" }
+waxlab-platforms = { path = "../waxlab-platforms" }
+waxlab-player = { path = "../waxlab-player" }
+waxlab-stream = { path = "../waxlab-stream" }
+crossbeam-channel = "0.5"
+ts-rs = { version = "12", features = ["serde-json-impl", "no-serde-warnings"] }
+
+[target.'cfg(windows)'.dependencies]
+ort = { version = "2.0.0-rc.10", features = ["directml"] }
+# Drive letters / removable drives (browser, library roots)
+sysinfo = "0.35"
+
+[target.'cfg(target_os = "macos")'.dependencies]
+ort = { version = "2.0.0-rc.10", features = ["coreml"] }
+
+[target.'cfg(target_os = "linux")'.dependencies]
+ort = { version = "2.0.0-rc.10", features = ["cuda"] }
+
+[dev-dependencies]
+anyhow = "1.0"
+waxlab-test-support = { path = "../waxlab-test-support" }
+tokio = { version = "1.45", features = ["rt-multi-thread", "macros", "time"] }

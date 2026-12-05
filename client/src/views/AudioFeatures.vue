@@ -182,6 +182,7 @@ import { Playlist } from '../scripts/utils';
 import { onMounted, ref } from 'vue';
 import { AudioFeaturesConfig } from '../scripts/settings';
 import { get1t } from '../scripts/onetagger';
+import { useServerEvent } from '../scripts/events';
 import { useRouter } from 'vue-router';
 
 const $1t = get1t();
@@ -224,13 +225,9 @@ onMounted(() => {
         config.value = AudioFeaturesConfig.fromJson($1t.settings.value.audioFeatures.config);
     }
     // Register events
-    $1t.onAudioFeaturesEvent = (json) => {
-        switch (json.action) {
-            case 'browse':
-                config.value.path = json.path;
-                break;
-        }
-    }
+    useServerEvent('browse', (json) => {
+        if (json.context === 'af') config.value.path = json.path;
+    });
 });
 </script>
 

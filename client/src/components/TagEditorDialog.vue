@@ -21,7 +21,7 @@
                 <div v-for='(tag, i) in Object.keys(file.tags)' :key='i' class='row q-my-sm'>
                     <div class='col-3 text-body2 text-uppercase text-primary text-weight-medium q-mt-sm q-pr-xs' style='text-overflow: ellipsis; overflow: hidden;'>
 
-                        <span v-if='ABSTRACTIONS[tag]'><span class='text-uppercase text-primary text-weight-medium'>{{ABSTRACTIONS[tag]}} </span><span class="text-grey-4 monospace text-caption"> {{tag}}</span></span>
+                        <span v-if='ABSTRACTIONS[tag]'><span class='text-uppercase text-primary text-weight-medium'>{{ABSTRACTIONS[tag]}} </span><span class="text-grey-4 monospace text-caption">&#x2008;{{tag}}</span></span>
                         <span v-if='!ABSTRACTIONS[tag]'>{{tag}}</span>
                     </div>
 
@@ -249,6 +249,7 @@ import TagEditorAlbumArt from './TagEditorAlbumArt.vue';
 import { ABSTRACTIONS } from '../scripts/tags';
 import { computed, onBeforeUnmount, ref, watch } from 'vue';
 import { get1t } from '../scripts/onetagger';
+import { useServerEvents } from '../scripts/events';
 import { useQuasar } from 'quasar';
 import { useI18n } from '../scripts/i18n';
 
@@ -276,14 +277,20 @@ watch(() => props.path, (path) => {
     saved = false;
     closeAfterSave = false;
     if (!path) {
-        $1t.onTagEditorEvent = () => {};
+        if ($1t.tagEditorSave === saveShortcut) $1t.tagEditorSave = null;
         return;
     }
-    $1t.onTagEditorEvent = wsCallback;
+    $1t.tagEditorSave = saveShortcut;
     $1t.send('tagEditorLoad', { path });
 }, { immediate: true });
 
-onBeforeUnmount(() => $1t.onTagEditorEvent = () => {});
+// Several screens hold a tag editor; only the open one (with a path) takes the answers
+useServerEvents('tagEditor', (e) => {
+    if (props.path) wsCallback(e);
+});
+onBeforeUnmount(() => {
+    if ($1t.tagEditorSave === saveShortcut) $1t.tagEditorSave = null;
+});
 
 /*
     Text Tags
@@ -535,11 +542,12 @@ function wsCallback(e: any) {
             });
             if (closeAfterSave) emit('exit', true);
             break;
-        // Internal callback (Ctrl + S outside of an input)
-        case '_tagEditorSave':
-            save();
-            break;
     }
+}
+
+/// Ctrl/Cmd + S outside of an input
+function saveShortcut() {
+    save();
 }
 
 const tagFormat = computed(() => {

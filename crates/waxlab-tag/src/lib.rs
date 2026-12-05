@@ -1,13 +1,17 @@
+// Phase 5: no panics in production code (tests may unwrap)
+#![cfg_attr(not(test), deny(clippy::unwrap_used, clippy::expect_used))]
 // TODO: Use log & anyhow somewhere
 #[cfg(feature = "tag")]
-#[macro_use] extern crate log;
+#[macro_use]
+extern crate log;
 #[cfg(feature = "tag")]
-#[macro_use] extern crate anyhow;
+#[macro_use]
+extern crate anyhow;
 
-use serde::{Serialize, Deserialize};
+use anyhow::Error;
+use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
 use std::time::Duration;
-use anyhow::Error;
 
 #[cfg(feature = "tag")]
 use std::collections::HashMap;
@@ -15,37 +19,34 @@ use std::collections::HashMap;
 use std::path::Path;
 
 #[cfg(feature = "tag")]
-pub mod id3;
-#[cfg(feature = "tag")]
 pub mod flac;
 #[cfg(feature = "tag")]
-pub mod mp4;
+pub mod id3;
 #[cfg(feature = "tag")]
-pub mod vorbis;
+pub mod mp4;
 #[cfg(feature = "tag")]
 pub mod repair;
 #[cfg(feature = "tag")]
 pub mod serato;
 #[cfg(feature = "tag")]
+pub mod vorbis;
+#[cfg(feature = "tag")]
 mod wav;
-
-// Supported extensions
-pub static EXTENSIONS : [&'static str; 10] = ["mp3", "flac", "aif", "aiff", "m4a", 
-    "wav", "ogg", "opus", "spx", "oga"];
 
 /// macOS stores extended attributes of files on exFAT/FAT/SMB drives in hidden `._<name>`
 /// "AppleDouble" companions. They carry the audio extension but contain no audio.
 pub fn is_appledouble(path: &std::path::Path) -> bool {
-    path.file_name().map_or(false, |n| n.to_string_lossy().starts_with("._"))
+    path.file_name()
+        .map_or(false, |n| n.to_string_lossy().starts_with("._"))
 }
 
-/// Supported audio extension and not an AppleDouble companion file
+/// Audio file whose tags can be read and written (`waxlab_media::formats`), and not an
+/// AppleDouble companion file
 pub fn is_supported_audio_path(path: &std::path::Path) -> bool {
     !is_appledouble(path)
-        && path.extension().map_or(false, |e| {
-            let e = e.to_string_lossy().to_ascii_lowercase();
-            EXTENSIONS.iter().any(|x| *x == e)
-        })
+        && path
+            .extension()
+            .is_some_and(|e| waxlab_media::formats::is_taggable(&e.to_string_lossy()))
 }
 
 #[cfg(feature = "tag")]
@@ -53,13 +54,17 @@ pub enum Tag {
     FLAC(flac::FLACTag),
     ID3(id3::ID3Tag),
     MP4(mp4::MP4Tag),
-    Vorbis(vorbis::VorbisTag)
+    Vorbis(vorbis::VorbisTag),
 }
 
 #[cfg(feature = "tag")]
 impl Tag {
     pub fn load_file(path: impl AsRef<Path>, allow_new: bool) -> Result<Tag, Error> {
-        let ext = path.as_ref().extension().ok_or(anyhow!("Missing extension"))?.to_ascii_lowercase();
+        let ext = path
+            .as_ref()
+            .extension()
+            .ok_or(anyhow!("Missing extension"))?
+            .to_ascii_lowercase();
         // FLAC
         if ext == "flac" {
             return Ok(Tag::FLAC(flac::FLACTag::load_file(path)?));
@@ -107,7 +112,7 @@ impl Tag {
             Tag::FLAC(tag) => Box::new(tag),
             Tag::ID3(tag) => Box::new(tag),
             Tag::MP4(tag) => Box::new(tag),
-            Tag::Vorbis(tag) => Box::new(tag)
+            Tag::Vorbis(tag) => Box::new(tag),
         }
     }
 
@@ -119,98 +124,28 @@ impl Tag {
             Tag::ID3(id3) => match id3.format {
                 id3::ID3AudioFormat::MP3 => AudioFileFormat::MP3,
                 id3::ID3AudioFormat::AIFF => AudioFileFormat::AIFF,
-                id3::ID3AudioFormat::WAV => AudioFileFormat::WAV
+                id3::ID3AudioFormat::WAV => AudioFileFormat::WAV,
             },
-            Tag::Vorbis(_) => AudioFileFormat::OGG
+            Tag::Vorbis(_) => AudioFileFormat::OGG,
         }
     }
 }
 
-#[cfg(feature = "tag")]
-static SAFE_REWRITE_SEQ: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
-
-/// Crash/power-loss safe in-place rewrite of an audio file.
-///
-/// The original file is cloned (APFS/btrfs clone = instant, otherwise a real copy) to a hidden
-/// temp file in the same directory, `write` modifies that copy, the copy is flushed to stable
-/// storage and then atomically renamed over the original. At any instant the path holds either
-/// the complete old file or the complete new file, never a half-written one.
+/// Crash/power-loss safe in-place rewrite of an audio file: `write` edits a hidden clone that
+/// is then flushed and renamed over the original, so the path always holds the complete old or
+/// the complete new file. Implemented by `waxlab_fs::rewrite_in_place` (refactor 1.6 / 1.14).
 #[cfg(feature = "tag")]
 pub fn safe_rewrite<F>(path: &Path, write: F) -> Result<(), Error>
 where
     F: FnOnce(&Path) -> Result<(), Error>,
 {
-    // Operate on the real file so symlinks stay symlinks
-    let target = std::fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf());
-    let meta = std::fs::metadata(&target)?;
-
-    // Hard-linked files can't be replaced by rename without splitting the link: keep old behavior
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::MetadataExt;
-        if meta.nlink() > 1 {
-            return write(&target);
-        }
-    }
-    let _ = &meta;
-
-    let stem = target.file_stem().map(|s| s.to_string_lossy().to_string()).unwrap_or_default();
-    let ext = target.extension().map(|s| s.to_string_lossy().to_string()).unwrap_or_default();
-    let seq = SAFE_REWRITE_SEQ.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-    // Keep the real extension: format detection in several writers relies on it
-    let tmp = target.with_file_name(format!(".{stem}.wltmp{}-{seq}.{ext}", std::process::id()));
-
-    let result = (|| -> Result<(), Error> {
-        copy_for_rewrite(&target, &tmp)?;
-        write(&tmp)?;
-        waxlab_shared::sys::sync_file(&tmp)?;
-        std::fs::rename(&tmp, &target)?;
-        Ok(())
-    })();
-    if let Err(e) = result {
-        let _ = std::fs::remove_file(&tmp);
-        return Err(e);
-    }
-    // Persist the rename itself
-    if let Some(dir) = target.parent() {
-        waxlab_shared::sys::sync_dir(dir);
-    }
-    Ok(())
-}
-
-/// Clone/copy `src` to `tmp` keeping metadata when possible. Full copies also carry extended
-/// attributes, and on exFAT/FAT drives those live in `._name` AppleDouble files that are often
-/// broken (copied from Windows, half-deleted...). A broken one makes the whole copy fail with
-/// "Attribute not found", so fall back to copying just the bytes + permissions: the audio and
-/// its tags are what matter, a broken Finder attribute blob is not worth refusing the save.
-#[cfg(feature = "tag")]
-fn copy_for_rewrite(src: &Path, tmp: &Path) -> std::io::Result<()> {
-    match std::fs::copy(src, tmp) {
-        Ok(_) => Ok(()),
-        Err(e) => {
-            warn!("Full copy of {src:?} failed ({e}), retrying without extended attributes");
-            let _ = std::fs::remove_file(tmp);
-            #[cfg(target_os = "macos")]
-            {
-                // AppleDouble companion of the temp file, if the failed copy left one
-                if let (Some(dir), Some(name)) = (tmp.parent(), tmp.file_name()) {
-                    let _ = std::fs::remove_file(dir.join(format!("._{}", name.to_string_lossy())));
-                }
-            }
-            let mut input = std::fs::File::open(src)?;
-            let mut output = std::fs::OpenOptions::new().write(true).create_new(true).open(tmp)?;
-            std::io::copy(&mut input, &mut output)?;
-            if let Ok(meta) = std::fs::metadata(src) {
-                let _ = std::fs::set_permissions(tmp, meta.permissions());
-            }
-            Ok(())
-        }
-    }
+    waxlab_fs::rewrite_in_place(waxlab_fs::real(), path, write)
 }
 
 /// Stop switch for a long running job. Every run gets its own [`StopToken`] from [`StopSignal::begin`],
 /// which also stops whatever run was still going: a Stop followed quickly by a new Start can never
 /// revive the old run (a single shared flag reset on Start would).
+#[derive(Default)]
 pub struct StopSignal(std::sync::Mutex<Option<StopToken>>);
 
 impl StopSignal {
@@ -262,12 +197,7 @@ impl StopToken {
 /// the temp is renamed over it (tag writes, loudness, repair remux, converter output).
 /// Safe to ignore in scanners and to delete once stale.
 pub fn is_safe_rewrite_temp(name: &str) -> bool {
-    name.starts_with('.') && (
-        name.contains(".wltmp")
-        || name.contains(".wlconv.")
-        || name.contains(".waxlab_repair.")
-        || name.ends_with(".onetagger-tmp")
-    )
+    waxlab_fs::is_leftover_temp(name)
 }
 
 #[cfg(feature = "tag")]
@@ -319,11 +249,12 @@ pub trait TagImpl {
     fn set_explicit(&mut self, explicit: bool);
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, ts_rs::TS)]
+#[ts(optional_fields = nullable)]
 pub struct TagSeparators {
     pub id3: String,
     pub vorbis: Option<String>,
-    pub mp4: String
+    pub mp4: String,
 }
 
 impl Default for TagSeparators {
@@ -331,40 +262,45 @@ impl Default for TagSeparators {
         TagSeparators {
             id3: ", ".to_string(),
             vorbis: None,
-            mp4: ", ".to_string()
+            mp4: ", ".to_string(),
         }
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, ts_rs::TS)]
 #[serde(rename_all = "lowercase")]
 pub enum AudioFileFormat {
-    FLAC, AIFF, MP3, MP4, WAV, OGG
+    FLAC,
+    AIFF,
+    MP3,
+    MP4,
+    WAV,
+    OGG,
 }
 
 impl AudioFileFormat {
     // Recognize format from extension
     pub fn from_extension(ext: &str) -> Option<AudioFileFormat> {
-        match &ext.to_lowercase()[..] {
-            "flac" => Some(AudioFileFormat::FLAC),
-            "aiff" | "aif" => Some(AudioFileFormat::AIFF),
-            "mp3" => Some(AudioFileFormat::MP3),
-            "m4a" | "mp4" => Some(AudioFileFormat::MP4),
-            "wav" => Some(AudioFileFormat::WAV),
-            "ogg" | "opus" | "spx" | "oga" => Some(AudioFileFormat::OGG),
-            _ => None
-        }
+        use waxlab_media::formats::TagFamily;
+        Some(match waxlab_media::formats::by_extension(ext)?.tag_family? {
+            TagFamily::Flac => AudioFileFormat::FLAC,
+            TagFamily::Aiff => AudioFileFormat::AIFF,
+            TagFamily::Id3 => AudioFileFormat::MP3,
+            TagFamily::Mp4 => AudioFileFormat::MP4,
+            TagFamily::Wav => AudioFileFormat::WAV,
+            TagFamily::Ogg => AudioFileFormat::OGG,
+        })
     }
 }
 
 /// Tag fields from UI
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, ts_rs::TS)]
 #[serde(rename_all = "camelCase")]
 #[repr(C)]
 pub struct FrameName {
     pub id3: String,
     pub vorbis: String,
-    pub mp4: String
+    pub mp4: String,
 }
 
 impl FrameName {
@@ -373,13 +309,17 @@ impl FrameName {
         FrameName {
             id3: name.to_string(),
             vorbis: name.to_string(),
-            mp4: name.to_string()
+            mp4: name.to_string(),
         }
     }
 
     /// Shorthand for creating
     pub fn new(id3: &str, vorbis: &str, mp4: &str) -> FrameName {
-        FrameName { id3: id3.to_string(), vorbis: vorbis.to_string(), mp4: mp4.to_string() }
+        FrameName {
+            id3: id3.to_string(),
+            vorbis: vorbis.to_string(),
+            mp4: mp4.to_string(),
+        }
     }
 
     /// Get raw value by format
@@ -390,7 +330,7 @@ impl FrameName {
             AudioFileFormat::WAV => self.id3.to_string(),
             AudioFileFormat::FLAC => self.vorbis.to_string(),
             AudioFileFormat::MP4 => self.mp4.to_string(),
-            AudioFileFormat::OGG => self.vorbis.to_string()
+            AudioFileFormat::OGG => self.vorbis.to_string(),
         }
     }
 }
@@ -400,10 +340,10 @@ pub struct Picture {
     pub kind: CoverType,
     pub data: Vec<u8>,
     pub description: String,
-    pub mime: String
+    pub mime: String,
 }
 
-#[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq, ts_rs::TS)]
 pub enum CoverType {
     CoverFront,
     CoverBack,
@@ -426,18 +366,120 @@ pub enum CoverType {
     Illustration,
     BandLogo,
     PublisherLogo,
-    Undefined
+    Undefined,
 }
 
 impl CoverType {
     // Get all the types
     pub fn types() -> [CoverType; 22] {
-        [CoverType::CoverFront, CoverType::CoverBack, CoverType::Other, CoverType::Artist,
-        CoverType::Icon, CoverType::OtherIcon, CoverType::Leaflet, CoverType::Media, CoverType::LeadArtist,
-        CoverType::Conductor, CoverType::Band, CoverType::Composer, CoverType::Lyricist,
-        CoverType::RecordingLocation, CoverType::DuringRecording, CoverType::DuringPerformance,
-        CoverType::ScreenCapture, CoverType::BrightFish, CoverType::Illustration, CoverType::BandLogo,
-        CoverType::PublisherLogo, CoverType::Undefined]
+        [
+            CoverType::CoverFront,
+            CoverType::CoverBack,
+            CoverType::Other,
+            CoverType::Artist,
+            CoverType::Icon,
+            CoverType::OtherIcon,
+            CoverType::Leaflet,
+            CoverType::Media,
+            CoverType::LeadArtist,
+            CoverType::Conductor,
+            CoverType::Band,
+            CoverType::Composer,
+            CoverType::Lyricist,
+            CoverType::RecordingLocation,
+            CoverType::DuringRecording,
+            CoverType::DuringPerformance,
+            CoverType::ScreenCapture,
+            CoverType::BrightFish,
+            CoverType::Illustration,
+            CoverType::BandLogo,
+            CoverType::PublisherLogo,
+            CoverType::Undefined,
+        ]
+    }
+}
+
+/// The table between a tag library's picture types and `CoverType`. Each library (`id3`,
+/// `metaflac`, `lofty`) has its own `PictureType` with the same variants; not a HashMap, because
+/// they do not implement `Hash`
+macro_rules! cover_types {
+    ($pt:ident) => {
+        [
+            ($pt::Other, CoverType::Other),
+            ($pt::Icon, CoverType::Icon),
+            ($pt::OtherIcon, CoverType::OtherIcon),
+            ($pt::CoverFront, CoverType::CoverFront),
+            ($pt::CoverBack, CoverType::CoverBack),
+            ($pt::Leaflet, CoverType::Leaflet),
+            ($pt::Media, CoverType::Media),
+            ($pt::LeadArtist, CoverType::LeadArtist),
+            ($pt::Artist, CoverType::Artist),
+            ($pt::Conductor, CoverType::Conductor),
+            ($pt::Band, CoverType::Band),
+            ($pt::Composer, CoverType::Composer),
+            ($pt::Lyricist, CoverType::Lyricist),
+            ($pt::RecordingLocation, CoverType::RecordingLocation),
+            ($pt::DuringRecording, CoverType::DuringRecording),
+            ($pt::DuringPerformance, CoverType::DuringPerformance),
+            ($pt::ScreenCapture, CoverType::ScreenCapture),
+            ($pt::BrightFish, CoverType::BrightFish),
+            ($pt::Illustration, CoverType::Illustration),
+            ($pt::BandLogo, CoverType::BandLogo),
+            ($pt::PublisherLogo, CoverType::PublisherLogo),
+        ]
+    };
+}
+pub(crate) use cover_types;
+
+/// A Vorbis comment date: `YYYY-MM-DD` or `YYYY`
+pub(crate) fn vorbis_date(data: &str) -> Option<TagDate> {
+    if data.len() >= 10 {
+        return Some(TagDate {
+            year: data[0..4].parse().ok()?,
+            month: data[5..7].parse().ok(),
+            day: data[8..10].parse().ok(),
+        });
+    }
+    if data.len() >= 4 {
+        return Some(TagDate {
+            year: data.parse().ok()?,
+            month: None,
+            day: None,
+        });
+    }
+    None
+}
+
+/// A rating saved as 20, 40, 60, 80, 100 (Vorbis comments): 1 to 5
+pub(crate) fn rating_from_percent(raw: &str) -> Option<u8> {
+    let rating = raw.parse::<i32>().ok()? / 20;
+    if rating <= 5 {
+        if rating == 0 {
+            return Some(1);
+        }
+        return Some(rating as u8);
+    }
+    None
+}
+
+/// Save a rating as 20 to 100 under `key` (0 removes it), and as Windows Media Player's
+/// (1, 64, 128, 192, 255) under "RATING WMP"
+pub(crate) fn set_percent_rating<T: TagImpl + ?Sized>(tag: &mut T, key: &str, rating: u8, overwrite: bool) {
+    if rating > 0 {
+        tag.set_raw(key, vec![(rating * 20).to_string()], overwrite);
+    } else {
+        tag.remove_raw(key);
+    }
+    if overwrite || tag.get_raw("RATING WMP").is_none() {
+        tag.remove_raw("RATING WMP");
+        if rating > 0 {
+            let value = match rating {
+                1 => 1,
+                5 => 255,
+                i => (i - 1) * 64,
+            };
+            tag.set_raw("RATING WMP", vec![value.to_string()], overwrite);
+        }
     }
 }
 
@@ -445,7 +487,7 @@ impl CoverType {
 pub struct TagDate {
     pub year: i32,
     pub month: Option<u8>,
-    pub day: Option<u8>
+    pub day: Option<u8>,
 }
 
 impl TagDate {
@@ -563,41 +605,63 @@ impl Field {
     }
 }
 
-
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, ts_rs::TS)]
 #[serde(rename_all = "camelCase", tag = "type")]
 pub enum TagChange {
-    Raw { tag: String, value: Vec<String> },
-    Rating { value: u8 },
-    Genre { value: Vec<String> },
-    Remove { tag: String },
-    RemovePicture { kind: CoverType },
+    Raw {
+        tag: String,
+        value: Vec<String>,
+    },
+    Rating {
+        value: u8,
+    },
+    Genre {
+        value: Vec<String>,
+    },
+    Remove {
+        tag: String,
+    },
+    RemovePicture {
+        kind: CoverType,
+    },
 
     // For adding from UI
     #[cfg(feature = "tag")]
-    AddPictureBase64 { kind: CoverType, description: String, data: String, mime: String },
+    AddPictureBase64 {
+        kind: CoverType,
+        description: String,
+        data: String,
+        mime: String,
+    },
 
     #[cfg(feature = "tag")]
     #[serde(rename = "id3Comments")]
-    ID3Comments { comments: Vec<id3::ID3Comment> },
+    ID3Comments {
+        comments: Vec<id3::ID3Comment>,
+    },
 
     #[cfg(feature = "tag")]
     #[serde(rename = "id3UnsynchronizedLyrics")]
-    ID3UnsynchronizedLyrics { lyrics: Vec<id3::ID3Comment> },
+    ID3UnsynchronizedLyrics {
+        lyrics: Vec<id3::ID3Comment>,
+    },
 
     #[cfg(feature = "tag")]
     #[serde(rename = "id3Popularimeter")]
-    ID3Popularimeter { popm: id3::ID3Popularimeter }
+    ID3Popularimeter {
+        popm: id3::ID3Popularimeter,
+    },
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, ts_rs::TS)]
 #[serde(rename_all = "camelCase")]
+#[ts(optional_fields = nullable)]
 pub struct TagChanges {
     changes: Vec<TagChange>,
     pub path: PathBuf,
     separators: TagSeparators,
     id3v24: bool,
-    id3_comm_lang: Option<String>
+    id3_comm_lang: Option<String>,
 }
 
 #[cfg(feature = "tag")]
@@ -605,7 +669,7 @@ impl TagChanges {
     // Save all changes to file
     pub fn commit(&self) -> Result<Tag, Error> {
         use base64::Engine;
-        
+
         // Allow saving into files without any tag yet
         let mut tag_wrap = Tag::load_file(&self.path, true)?;
         tag_wrap.set_separators(&self.separators);
@@ -621,9 +685,9 @@ impl TagChanges {
 
             for change in self.changes.clone() {
                 match change {
-                    TagChange::ID3Comments {comments} => id3.set_comments(&comments),
-                    TagChange::ID3UnsynchronizedLyrics {lyrics} => id3.set_unsync_lyrics(&lyrics),
-                    TagChange::ID3Popularimeter {popm} => id3.set_popularimeter(&popm),
+                    TagChange::ID3Comments { comments } => id3.set_comments(&comments),
+                    TagChange::ID3UnsynchronizedLyrics { lyrics } => id3.set_unsync_lyrics(&lyrics),
+                    TagChange::ID3Popularimeter { popm } => id3.set_popularimeter(&popm),
                     _ => {}
                 }
             }
@@ -633,17 +697,21 @@ impl TagChanges {
         // Not very efficient, but rarely used and should work
         if let Tag::MP4(mp4) = &mut tag_wrap {
             // Get album art indexes
-            let mut indicies: Vec<usize> = self.changes.iter().filter_map(|c| match c {
-                TagChange::RemovePicture {kind} => CoverType::types().iter().position(|k| k == kind),
-                _ => None
-            }).collect();
+            let mut indicies: Vec<usize> = self
+                .changes
+                .iter()
+                .filter_map(|c| match c {
+                    TagChange::RemovePicture { kind } => CoverType::types().iter().position(|k| k == kind),
+                    _ => None,
+                })
+                .collect();
             // Last to first
             indicies.sort();
             indicies.reverse();
             let types = CoverType::types();
             for i in indicies {
                 mp4.remove_art(types[i].to_owned());
-            };
+            }
         }
 
         let format = tag_wrap.format();
@@ -651,12 +719,26 @@ impl TagChanges {
         // Match changes
         for change in self.changes.clone() {
             match change {
-                TagChange::Raw {tag: t, value} => tag.set_raw(&t, value, true),
-                TagChange::Rating {value} => tag.set_rating(value, true),
-                TagChange::Genre {value} => tag.set_field(Field::Genre, value, true),
-                TagChange::Remove {tag: t} => tag.remove_raw(&t),
-                TagChange::RemovePicture {kind} => if format != AudioFileFormat::MP4 { tag.remove_art(kind) },
-                TagChange::AddPictureBase64 {kind, description, data, mime} => tag.set_art(kind, &mime, Some(&description), base64::engine::general_purpose::STANDARD.decode(&data)?),
+                TagChange::Raw { tag: t, value } => tag.set_raw(&t, value, true),
+                TagChange::Rating { value } => tag.set_rating(value, true),
+                TagChange::Genre { value } => tag.set_field(Field::Genre, value, true),
+                TagChange::Remove { tag: t } => tag.remove_raw(&t),
+                TagChange::RemovePicture { kind } => {
+                    if format != AudioFileFormat::MP4 {
+                        tag.remove_art(kind)
+                    }
+                }
+                TagChange::AddPictureBase64 {
+                    kind,
+                    description,
+                    data,
+                    mime,
+                } => tag.set_art(
+                    kind,
+                    &mime,
+                    Some(&description),
+                    base64::engine::general_purpose::STANDARD.decode(&data)?,
+                ),
                 _ => {}
             }
         }
@@ -667,8 +749,7 @@ impl TagChanges {
     }
 }
 
-
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, ts_rs::TS)]
 #[serde(rename_all = "camelCase")]
 #[repr(C)]
 pub struct Lyrics {
@@ -680,9 +761,11 @@ pub struct Lyrics {
 impl Lyrics {
     /// Join into text
     pub fn text(&self) -> String {
-        self.paragraphs.iter().map(|p| 
-            p.iter().map(|l| l.text.as_str()).collect::<Vec<_>>().join("\n")
-        ).collect::<Vec<_>>().join("\n\n")
+        self.paragraphs
+            .iter()
+            .map(|p| p.iter().map(|l| l.text.as_str()).collect::<Vec<_>>().join("\n"))
+            .collect::<Vec<_>>()
+            .join("\n\n")
     }
 
     /// Parse MM:SS.ms (optionally just SS.ms)
@@ -695,12 +778,16 @@ impl Lyrics {
         } else {
             parts[0].parse()?
         };
-        return Ok(Duration::from_secs_f32(seconds + minutes as f32 * 60.0))
+        return Ok(Duration::from_secs_f32(seconds + minutes as f32 * 60.0));
     }
 
     /// Are the lyrics synced?
     pub fn synced(&self) -> bool {
-        self.paragraphs.first().map(|p| p.first().map(|l| l.start.is_some())).flatten().unwrap_or(false)
+        self.paragraphs
+            .first()
+            .map(|p| p.first().map(|l| l.start.is_some()))
+            .flatten()
+            .unwrap_or(false)
     }
 
     /// Iterate over lines
@@ -714,24 +801,28 @@ impl Lyrics {
     }
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, ts_rs::TS)]
 #[serde(rename_all = "camelCase")]
 #[repr(C)]
 pub struct LyricsLine {
     pub text: String,
+    #[ts(type = "{ secs: number, nanos: number } | null")]
     pub start: Option<Duration>,
+    #[ts(type = "{ secs: number, nanos: number } | null")]
     pub end: Option<Duration>,
     /// Optional
-    pub parts: Vec<LyricsLinePart>
+    pub parts: Vec<LyricsLinePart>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, ts_rs::TS)]
 #[serde(rename_all = "camelCase")]
 #[repr(C)]
 pub struct LyricsLinePart {
     pub text: String,
+    #[ts(type = "{ secs: number, nanos: number } | null")]
     pub start: Option<Duration>,
-    pub end: Option<Duration>
+    #[ts(type = "{ secs: number, nanos: number } | null")]
+    pub end: Option<Duration>,
 }
 
 /// Technical audio properties read from file headers
@@ -753,7 +844,8 @@ pub fn read_audio_properties(path: impl AsRef<Path>) -> AudioProperties {
     use lofty::prelude::AudioFile;
     let meta = std::fs::metadata(path.as_ref()).ok();
     let file_size = meta.as_ref().map(|m| m.len());
-    let modified_at = meta.as_ref()
+    let modified_at = meta
+        .as_ref()
         .and_then(|m| m.modified().ok())
         .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
         .map(|d| d.as_secs());
@@ -764,7 +856,11 @@ pub fn read_audio_properties(path: impl AsRef<Path>) -> AudioProperties {
         .ok()
         .and_then(|p| p.options(opts).read().ok());
     let Some(tagged) = tagged else {
-        return AudioProperties { file_size, modified_at, ..Default::default() };
+        return AudioProperties {
+            file_size,
+            modified_at,
+            ..Default::default()
+        };
     };
     let props = tagged.properties();
     let duration_ms = match props.duration() {
@@ -776,7 +872,9 @@ pub fn read_audio_properties(path: impl AsRef<Path>) -> AudioProperties {
         (Some(sz), Some(ms)) if ms > 0 => Some(((sz * 8) / ms) as u32),
         _ => None,
     };
-    let bitrate = props.audio_bitrate().filter(|&b| b >= 32)
+    let bitrate = props
+        .audio_bitrate()
+        .filter(|&b| b >= 32)
         .or_else(|| props.overall_bitrate().filter(|&b| b >= 32))
         .or(estimated_bitrate)
         .or_else(|| props.audio_bitrate());
@@ -791,7 +889,6 @@ pub fn read_audio_properties(path: impl AsRef<Path>) -> AudioProperties {
         modified_at,
     }
 }
-
 
 #[cfg(test)]
 mod stop_signal_tests {
@@ -818,5 +915,41 @@ mod stop_signal_tests {
         assert!(!second.is_stopped());
         sig.stop();
         assert!(second.is_stopped());
+    }
+}
+
+#[cfg(test)]
+mod shared_value_tests {
+    use super::*;
+
+    #[test]
+    fn vorbis_dates_with_and_without_month_and_day() {
+        let d = vorbis_date("2024-03-09").unwrap();
+        assert_eq!((d.year, d.month, d.day), (2024, Some(3), Some(9)));
+        let d = vorbis_date("1999").unwrap();
+        assert_eq!((d.year, d.month, d.day), (1999, None, None));
+        assert!(vorbis_date("99").is_none());
+        assert!(vorbis_date("abcd").is_none());
+    }
+
+    #[test]
+    fn percent_ratings_read_as_1_to_5() {
+        assert_eq!(rating_from_percent("100"), Some(5));
+        assert_eq!(rating_from_percent("60"), Some(3));
+        assert_eq!(rating_from_percent("10"), Some(1));
+        assert_eq!(rating_from_percent("200"), None);
+        assert_eq!(rating_from_percent("x"), None);
+    }
+
+    #[test]
+    fn the_cover_table_covers_every_defined_type_both_ways() {
+        let table: [(CoverType, CoverType); 21] = cover_types!(CoverType);
+        for (a, b) in &table {
+            assert_eq!(a, b);
+        }
+        let kinds: Vec<_> = table.iter().map(|(_, c)| c.clone()).collect();
+        for c in CoverType::types() {
+            assert!(c == CoverType::Undefined || kinds.contains(&c), "{c:?}");
+        }
     }
 }

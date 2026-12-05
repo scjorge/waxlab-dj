@@ -1,123 +1,165 @@
-#[macro_use] extern crate log;
-#[macro_use] extern crate waxlab_shared;
+// Phase 5: no panics in production code (tests may unwrap)
+#![cfg_attr(not(test), deny(clippy::unwrap_used, clippy::expect_used))]
+use anyhow::Context;
+#[macro_use]
+extern crate log;
 
 use anyhow::Error;
-use waxlab_ui::StartContext;
+use clap::{Parser, Subcommand};
+use convert_case::{Case, Casing};
 use std::fs::File;
 use std::path::PathBuf;
-use std::sync::{Arc, Mutex};
-use clap::{Parser, Subcommand};
-use convert_case::{Casing, Case};
+use std::sync::Arc;
+use waxlab_app::autotag::{self, TaggerConfigs};
+use waxlab_app::library::SqliteLibrary;
+use waxlab_app::{loudness, renamer, AppContext};
+use waxlab_autotag::audiofeatures::AudioFeaturesConfig;
+use waxlab_autotag::TaggerConfigExt;
+use waxlab_loudness::{ApplyMode, GainMode, LoudnessConfig};
 use waxlab_platforms::spotify::Spotify;
-use waxlab_renamer::{RenamerConfig, Renamer, TemplateParser};
-use waxlab_loudness::{ApplyMode, GainMode, Loudness, LoudnessConfig, TrackState};
-use waxlab_shared::{VERSION, COMMIT};
-use waxlab_autotag::audiofeatures::{AudioFeaturesConfig, AudioFeatures};
-use waxlab_autotag::{Tagger, TaggerConfigExt, AudioFileInfoImpl};
-use waxlab_tagger::{TaggerConfig, AudioFileInfo, SupportedTag};
+use waxlab_renamer::RenamerConfig;
+use waxlab_shared::{COMMIT, VERSION};
+use waxlab_tagger::{SupportedTag, TaggerConfig};
+use waxlab_ui::StartContext;
 
-fn main() {
+mod output;
+
+/// The use cases' context for one CLI run: real disk, ffmpeg and library; events to the terminal
+fn context(dry_run: bool) -> AppContext {
+    AppContext::real(Arc::new(SqliteLibrary), Arc::new(output::CliEvents { dry_run }))
+}
+
+fn runtime() -> anyhow::Result<tokio::runtime::Runtime> {
+    tokio::runtime::Runtime::new().context("Failed starting the async runtime!")
+}
+
+fn main() -> std::process::ExitCode {
+    match run() {
+        Ok(()) => std::process::ExitCode::SUCCESS,
+        Err(e) => {
+            eprintln!("Error: {e:#}");
+            error!("{e:#}");
+            std::process::ExitCode::FAILURE
+        }
+    }
+}
+
+fn run() -> anyhow::Result<()> {
     let cli = Cli::parse();
 
     // Default configs
     if cli.autotagger_config {
-        let config = serde_json::to_string_pretty(&TaggerConfig::custom_default()).expect("Failed serializing default config!");
+        let config = serde_json::to_string_pretty(&TaggerConfig::custom_default())
+            .context("Failed serializing default config!")?;
         println!("{config}");
-        return;
+        return Ok(());
     }
     if cli.audiofeatures_config {
-        let config = serde_json::to_string_pretty(&AudioFeaturesConfig::default()).expect("Failed serializing config!");
+        let config =
+            serde_json::to_string_pretty(&AudioFeaturesConfig::default()).context("Failed serializing config!")?;
         println!("{config}");
-        return;
+        return Ok(());
     }
 
-    if cli.action.is_none() {
-        println!("No action. Use onetagger-cli --help to get print help.");
-        return;
-    }
+    let Some(action) = cli.action.clone() else {
+        println!("No action. Use waxlab-dj-cli --help to print help.");
+        return Ok(());
+    };
 
     // Setup logging
     waxlab_shared::setup();
-    info!("\n\nStarting OneTagger v{VERSION} Commit: {COMMIT} OS: {}\n\n", std::env::consts::OS);
+    info!(
+        "\n\nStarting WaxLab DJ v{VERSION} Commit: {COMMIT} OS: {}\n\n",
+        std::env::consts::OS
+    );
 
-
-    let action = cli.action.unwrap();
     match &action {
         Actions::Autotagger { path, .. } => {
-            let config = action.get_at_config().expect("Failed loading config file!");
+            let mut config = action.get_at_config().context("Failed loading config file!")?;
             debug!("{:?}", config);
-
-            // Get files
-            let files = if path.is_file() {
-                waxlab_playlist::get_files_from_playlist_file(path).expect("Not a valid playlist file")
-            } else {
-                AudioFileInfo::get_file_list(&path, config.include_subfolders)
-            };
-
-            let rx = Tagger::tag_files(&config, files, Arc::new(Mutex::new(None)));
-            let start = timestamp!();
-            for status in rx {
-                debug!("{status:?}");
-            }
-            info!("Tagging finished, took: {} seconds.", (timestamp!() - start) / 1000);
-        },
-        Actions::Audiofeatures { path, config, client_id, client_secret, no_subfolders } => {
-            let file = File::open(config).expect("Failed reading config file!");
-            let config: AudioFeaturesConfig = serde_json::from_reader(&file).expect("Failed parsing config file!");
-            // Cli subfolders override
-            let mut subfolders = config.include_subfolders;
+            // A folder or an M3U playlist file
+            config.path = Some(path.clone());
+            let run = autotag::start(&context(false), TaggerConfigs::AutoTagger(config), None, None)
+                .context("Failed starting the tagger!")?;
+            let _ = run.join();
+        }
+        Actions::Audiofeatures {
+            path,
+            config,
+            client_id,
+            client_secret,
+            no_subfolders,
+        } => {
+            let file = File::open(config).context("Failed reading config file!")?;
+            let mut config: AudioFeaturesConfig =
+                serde_json::from_reader(&file).context("Failed parsing config file!")?;
             if *no_subfolders {
-                subfolders = false;
+                config.include_subfolders = false;
             }
-            // Auth spotify
+            config.path = Some(path.clone());
             let spotify = Spotify::try_cached_token(client_id, client_secret)
-                .expect("Spotify unauthorized, please run the authorize-spotify option or login to Spotify in UI at least once!");
-
-            // Get files
-            let files = if path.is_file() {
-                waxlab_playlist::get_files_from_playlist_file(path).expect("Not a valid playlist file")
-            } else {
-                AudioFileInfo::get_file_list(&path, subfolders)
-            };
-
-            let rx = AudioFeatures::start_tagging(config, spotify, files);
-            let start = timestamp!();
-            for status in rx {
-                debug!("{status:?}");
-            }
-            info!("Tagging finished, took: {} seconds.", (timestamp!() - start) / 1000);
-        },
+                .context("Spotify unauthorized, please run the authorize-spotify option or login to Spotify in UI at least once!")?;
+            let run = autotag::start(
+                &context(false),
+                TaggerConfigs::AudioFeatures(config),
+                None,
+                Some(spotify),
+            )
+            .context("Failed starting Audio Features!")?;
+            let _ = run.join();
+        }
         // Spotify OAuth flow
-        Actions::AuthorizeSpotify { client_id, client_secret, prompt, expose } => {
-            let (auth_url, client) = Spotify::generate_auth_url(&client_id, &client_secret).expect("Failed generating auth URL!");
-            println!("\nPlease go to the following URL and authorize 1T:\n{auth_url}");
+        Actions::AuthorizeSpotify {
+            client_id,
+            client_secret,
+            prompt,
+            expose,
+        } => {
+            let (auth_url, client) =
+                Spotify::generate_auth_url(client_id, client_secret).context("Failed generating auth URL!")?;
+            println!("\nPlease go to the following URL and authorize WaxLab DJ:\n{auth_url}");
             // should cache the token
             match prompt {
                 true => {
                     println!("\nEnter the URL you were redirected to and press enter: ");
                     let mut url = String::new();
-                    std::io::stdin().read_line(&mut url).expect("Couldn't read from stdin!");
-                    let _spotify = Spotify::auth_token_code(client, url.trim()).expect("Spotify authentication failed!");
-                },
+                    std::io::stdin()
+                        .read_line(&mut url)
+                        .context("Couldn't read from stdin!")?;
+                    let _spotify =
+                        Spotify::auth_token_code(client, url.trim()).context("Spotify authentication failed!")?;
+                }
                 false => {
                     let expose = *expose;
                     std::thread::spawn(move || {
-                        waxlab_ui::start_all(StartContext {
+                        if let Err(e) = waxlab_ui::start_all(StartContext {
                             server_mode: true,
                             start_path: None,
                             expose,
                             browser: false,
-                        }).expect("Failed starting server!");
+                        }) {
+                            error!("Failed starting server: {e:#}");
+                            std::process::exit(1);
+                        }
                     });
-                    let _spotify = Spotify::auth_server(client).expect("Spotify authentication failed!");
+                    let _spotify = Spotify::auth_server(client).context("Spotify authentication failed!")?;
                 }
             }
             info!("Succesfully authorized Spotify!");
             // Exit because of webserver
             std::process::exit(0);
-        },
-        // Renamer
-        Actions::Renamer { path, output, template, copy, no_subfolders, preview, overwrite, separator, keep_subfolders } => {
+        }
+        Actions::Renamer {
+            path,
+            output,
+            template,
+            copy,
+            no_subfolders,
+            preview,
+            overwrite,
+            separator,
+            keep_subfolders,
+        } => {
             let config = RenamerConfig {
                 path: path.to_owned(),
                 out_dir: output.to_owned(),
@@ -128,21 +170,28 @@ fn main() {
                 separator: separator.to_string(),
                 keep_subfolders: *keep_subfolders,
             };
-            let mut renamer = Renamer::new(TemplateParser::parse(&template));
-            let files = AudioFileInfo::load_files_iter(&config.path, config.subfolders, None, None);
-            let names = renamer.generate(files, &config).expect("Failed generating filenames!");
-
-            // Only preview
             if *preview {
+                let names = renamer::plan(&config).context("Failed generating filenames!")?;
                 for (i, (from, to)) in names.iter().enumerate() {
                     println!("{}. {:?} -> {:?}", i + 1, from, to);
                 }
-                return;
+                return Ok(());
             }
-
-            renamer.rename(&names, &config).expect("Failed renaming!");
-        },
-        Actions::Loudness { path, target, mode, no_subfolders, allow_clipping, skip_tagged, dry_run, threads, apply, no_backup } => {
+            let ctx = context(false);
+            runtime()?.block_on(async { renamer::start(&ctx, config, None).await.ok() });
+        }
+        Actions::Loudness {
+            path,
+            target,
+            mode,
+            no_subfolders,
+            allow_clipping,
+            skip_tagged,
+            dry_run,
+            threads,
+            apply,
+            no_backup,
+        } => {
             let config = LoudnessConfig {
                 path: path.to_owned(),
                 subfolders: !*no_subfolders,
@@ -155,29 +204,9 @@ fn main() {
                 apply: *apply,
                 backup: !*no_backup,
             };
-            let (rx, total) = Loudness::start(config);
-            info!("Analyzing loudness of {total} files");
-            let db = |v: Option<f64>| v.map(|v| format!("{v:+.2}")).unwrap_or("-".to_string());
-            for status in rx {
-                let t = status.track;
-                // Print only final state of every track
-                if t.state == TrackState::Analyzed && !*dry_run {
-                    continue;
-                }
-                println!(
-                    "[{:>3.0}%] {:?} {:?}: {} LUFS, peak {} dBTP, track gain {} dB, album gain {} dB, applied {} dB {}",
-                    status.progress * 100.0,
-                    t.state,
-                    t.path.file_name().unwrap_or_default(),
-                    t.loudness.map(|l| format!("{l:.2}")).unwrap_or("-".to_string()),
-                    db(t.true_peak),
-                    db(t.track_gain),
-                    db(t.album_gain),
-                    db(t.applied_gain),
-                    t.error.unwrap_or_default()
-                );
-            }
-        },
+            let ctx = context(*dry_run);
+            runtime()?.block_on(async { loudness::start(&ctx, config, None).await.ok() });
+        }
         // Server mode
         Actions::Server { expose, path, browser } => {
             waxlab_ui::start_all(StartContext {
@@ -185,11 +214,12 @@ fn main() {
                 start_path: path.clone().map(String::from),
                 expose: *expose,
                 browser: *browser,
-            }).expect("Failed starting the server");
+            })
+            .context("Failed starting the server")?;
         }
     }
+    Ok(())
 }
-
 
 #[derive(Parser, Debug, Clone)]
 #[clap(version)]
@@ -197,7 +227,7 @@ struct Cli {
     /// What should OneTagger do
     #[clap(subcommand)]
     action: Option<Actions>,
-    
+
     /// Prints the default Autotagger config and exits
     #[clap(long)]
     autotagger_config: bool,
@@ -339,9 +369,9 @@ enum Actions {
         #[clap(long)]
         expose: bool,
 
-        /// Don't start server, prompt for the redirected URL 
+        /// Don't start server, prompt for the redirected URL
         #[clap(long)]
-        prompt: bool
+        prompt: bool,
     },
     /// Analyze loudness (EBU R128) and write ReplayGain tags. Every folder is treated as an album
     Loudness {
@@ -402,7 +432,7 @@ enum Actions {
         #[clap(long)]
         copy: bool,
 
-        /// Exclude subfolders 
+        /// Exclude subfolders
         #[clap(long)]
         no_subfolders: bool,
 
@@ -433,7 +463,7 @@ enum Actions {
         /// Open web browser
         #[clap(long, short)]
         browser: bool,
-    }
+    },
 }
 
 /// For easily generating CLI -> config
@@ -452,11 +482,31 @@ impl Actions {
     //. Create tagger config
     pub fn get_at_config(&self) -> Result<TaggerConfig, Error> {
         match self {
-            Actions::Autotagger { path, config, platforms, tags, id3v24, 
-                overwrite, threads, strictness, album_art_file, merge_genres, camelot, 
-                short_title, match_duration, max_duration_difference, match_by_id, enable_shazam, force_shazam, 
-                skip_tagged, parse_filename, filename_template, no_subfolders, only_year, multiplatform } => {
-
+            Actions::Autotagger {
+                path,
+                config,
+                platforms,
+                tags,
+                id3v24,
+                overwrite,
+                threads,
+                strictness,
+                album_art_file,
+                merge_genres,
+                camelot,
+                short_title,
+                match_duration,
+                max_duration_difference,
+                match_by_id,
+                enable_shazam,
+                force_shazam,
+                skip_tagged,
+                parse_filename,
+                filename_template,
+                no_subfolders,
+                only_year,
+                multiplatform,
+            } => {
                 // Load config
                 let mut config = if let Some(config_path) = config {
                     let config = serde_json::from_reader(&File::open(config_path)?)?;
@@ -474,21 +524,36 @@ impl Actions {
                 if let Some(tags) = tags {
                     let tags: Vec<SupportedTag> = tags
                         .split(",")
-                        .filter_map(|t| {
-                            match serde_json::from_str(&format!("\"{}\"", t.to_case(Case::Camel))) {
+                        .filter_map(
+                            |t| match serde_json::from_str(&format!("\"{}\"", t.to_case(Case::Camel))) {
                                 Ok(tag) => Some(tag),
                                 Err(_) => {
                                     warn!("Invalid tag: {t}");
                                     None
-                                },
-                            }
-                        })
+                                }
+                            },
+                        )
                         .collect();
                     config.tags = tags;
                 }
                 // Boolean options
-                config_option!(config, id3v24, overwrite, album_art_file, merge_genres, camelot, short_title, match_duration,
-                    match_by_id, enable_shazam, force_shazam, skip_tagged, parse_filename, only_year, multiplatform);
+                config_option!(
+                    config,
+                    id3v24,
+                    overwrite,
+                    album_art_file,
+                    merge_genres,
+                    camelot,
+                    short_title,
+                    match_duration,
+                    match_by_id,
+                    enable_shazam,
+                    force_shazam,
+                    skip_tagged,
+                    parse_filename,
+                    only_year,
+                    multiplatform
+                );
                 // Remaining options
                 if let Some(threads) = threads {
                     config.threads = *threads;
@@ -510,9 +575,8 @@ impl Actions {
                     config.include_subfolders = false;
                 }
                 return Ok(config);
-            },
-            _ => unreachable!()
+            }
+            _ => unreachable!(),
         }
     }
 }
-

@@ -1,7 +1,7 @@
 use anyhow::Error;
 use base64::{engine::general_purpose::STANDARD as BASE64_STANDARD, Engine as _};
 use id3::frame::{Content, EncapsulatedObject, ExtendedText};
-use id3::{Encoding, Encoder, Frame, Tag as Id3Tag, TagLike, Version};
+use id3::{Encoder, Encoding, Frame, Tag as Id3Tag, TagLike, Version};
 use lofty::config::WriteOptions;
 use lofty::file::{AudioFile, TaggedFileExt};
 use lofty::ogg::VorbisComments;
@@ -24,7 +24,7 @@ const FLAC_SERATO_MARKERS_V1: &str = "SERATO_MARKERS";
 const FLAC_SERATO_BEATGRID: &str = "SERATO_BEATGRID";
 const FLAC_SERATO_AUTOTAGS: &str = "SERATO_AUTOTAGS";
 
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, ts_rs::TS)]
 #[serde(rename_all = "camelCase")]
 pub struct HotCuePoint {
     pub index: u8,
@@ -34,7 +34,7 @@ pub struct HotCuePoint {
     pub name: String,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, ts_rs::TS)]
 #[serde(rename_all = "camelCase")]
 pub struct SavedLoopPoint {
     pub index: u8,
@@ -47,21 +47,21 @@ pub struct SavedLoopPoint {
     pub name: String,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, ts_rs::TS)]
 #[serde(rename_all = "camelCase")]
 pub struct BeatGridNonTerminalMarker {
     pub position_sec: f32,
     pub beats_till_next: u32,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, ts_rs::TS)]
 #[serde(rename_all = "camelCase")]
 pub struct BeatGridTerminalMarker {
     pub position_sec: f32,
     pub bpm: f32,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, ts_rs::TS)]
 #[serde(rename_all = "camelCase")]
 pub struct SeratoBeatGrid {
     #[serde(default)]
@@ -69,7 +69,7 @@ pub struct SeratoBeatGrid {
     pub terminal: BeatGridTerminalMarker,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize, Default, PartialEq)]
+#[derive(Debug, Clone, Serialize, Deserialize, Default, PartialEq, ts_rs::TS)]
 #[serde(rename_all = "camelCase")]
 pub struct SeratoAutotags {
     #[serde(default)]
@@ -80,7 +80,7 @@ pub struct SeratoAutotags {
     pub gain_db: Option<f64>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize, Default, PartialEq)]
+#[derive(Debug, Clone, Serialize, Deserialize, Default, PartialEq, ts_rs::TS)]
 #[serde(rename_all = "camelCase")]
 pub struct TrackCueData {
     pub main_cue_ms: Option<u32>,
@@ -552,7 +552,12 @@ fn parse_markers_v1_all(geob_data: &[u8]) -> ParsedMarkersV1 {
     }
     let tail = 6 + count * 22;
     if geob_data.len() >= tail + 4 {
-        let col_bytes: [u8; 4] = [geob_data[tail], geob_data[tail + 1], geob_data[tail + 2], geob_data[tail + 3]];
+        let col_bytes: [u8; 4] = [
+            geob_data[tail],
+            geob_data[tail + 1],
+            geob_data[tail + 2],
+            geob_data[tail + 3],
+        ];
         if let Some(c) = decode_serato32(&col_bytes) {
             out.track_color = Some(format_hex_color([
                 ((c >> 16) & 0xff) as u8,
@@ -689,8 +694,18 @@ pub fn parse_beatgrid_geob(geob_data: &[u8]) -> Option<SeratoBeatGrid> {
     let mut non_terminal = Vec::with_capacity(count.saturating_sub(1));
     for i in 0..(count - 1) {
         let off = 6 + i * 8;
-        let position_sec = f32::from_be_bytes([geob_data[off], geob_data[off + 1], geob_data[off + 2], geob_data[off + 3]]);
-        let beats_till_next = u32::from_be_bytes([geob_data[off + 4], geob_data[off + 5], geob_data[off + 6], geob_data[off + 7]]);
+        let position_sec = f32::from_be_bytes([
+            geob_data[off],
+            geob_data[off + 1],
+            geob_data[off + 2],
+            geob_data[off + 3],
+        ]);
+        let beats_till_next = u32::from_be_bytes([
+            geob_data[off + 4],
+            geob_data[off + 5],
+            geob_data[off + 6],
+            geob_data[off + 7],
+        ]);
         if !position_sec.is_finite() {
             return None;
         }
@@ -700,8 +715,18 @@ pub fn parse_beatgrid_geob(geob_data: &[u8]) -> Option<SeratoBeatGrid> {
         });
     }
     let term_off = 6 + (count - 1) * 8;
-    let position_sec = f32::from_be_bytes([geob_data[term_off], geob_data[term_off + 1], geob_data[term_off + 2], geob_data[term_off + 3]]);
-    let bpm = f32::from_be_bytes([geob_data[term_off + 4], geob_data[term_off + 5], geob_data[term_off + 6], geob_data[term_off + 7]]);
+    let position_sec = f32::from_be_bytes([
+        geob_data[term_off],
+        geob_data[term_off + 1],
+        geob_data[term_off + 2],
+        geob_data[term_off + 3],
+    ]);
+    let bpm = f32::from_be_bytes([
+        geob_data[term_off + 4],
+        geob_data[term_off + 5],
+        geob_data[term_off + 6],
+        geob_data[term_off + 7],
+    ]);
     if !position_sec.is_finite() || !bpm.is_finite() || bpm <= 0.0 {
         return None;
     }
@@ -854,7 +879,10 @@ fn load_id3_tag_for_read(path: &Path, ext: &str) -> Result<Option<Id3Tag>, Error
 
 fn save_id3_tag(path: &Path, ext: &str, tag: Id3Tag, version: Version) -> Result<(), Error> {
     if ext == "mp3" {
-        Encoder::new().version(version).padding(2048).write_to_path(&tag, path)?;
+        Encoder::new()
+            .version(version)
+            .padding(2048)
+            .write_to_path(&tag, path)?;
     } else if ext == "wav" {
         crate::wav::write_wav(path, tag, version)?;
     } else {
@@ -1340,7 +1368,9 @@ mod tests {
         assert!(!updated[2..].contains(&b'='));
 
         let entries = parse_markers2_entries(&updated);
-        assert!(entries.iter().any(|e| e.entry_type == "FLIP" && e.data == vec![0xaa, 0xbb]));
+        assert!(entries
+            .iter()
+            .any(|e| e.entry_type == "FLIP" && e.data == vec![0xaa, 0xbb]));
 
         let parsed = parse_markers2_all(&updated);
         assert_eq!(parsed.bpm_lock, Some(true));
@@ -1438,7 +1468,11 @@ mod tests {
 
         let mut init_tag = Id3Tag::new();
         init_tag.set_title("Full Test");
-        Encoder::new().version(Version::Id3v24).padding(512).write_to_path(&init_tag, &path).unwrap();
+        Encoder::new()
+            .version(Version::Id3v24)
+            .padding(512)
+            .write_to_path(&init_tag, &path)
+            .unwrap();
 
         let full = TrackCueData {
             main_cue_ms: Some(15_432),

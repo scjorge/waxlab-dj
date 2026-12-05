@@ -1,31 +1,33 @@
 use anyhow::Error;
-use std::time::Duration;
-use chrono::{NaiveDate, Datelike};
-use waxlab_tagger::{supported_tags, AudioFileInfo, AutotaggerSource, AutotaggerSourceBuilder, MatchingUtils, PlatformCustomOptionValue, PlatformCustomOptions, PlatformInfo, TaggerConfig, Track, TrackMatch};
+use chrono::{Datelike, NaiveDate};
 use reqwest::blocking::Client;
 use scraper::{Html, Selector};
+use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
-use serde::{Serialize, Deserialize};
+use std::time::Duration;
+use waxlab_tagger::{
+    supported_tags, AudioFileInfo, AutotaggerSource, AutotaggerSourceBuilder, MatchingUtils, PlatformCustomOptionValue,
+    PlatformCustomOptions, PlatformInfo, TaggerConfig, Track, TrackMatch,
+};
 
 pub struct Bandcamp {
-    client: Client
+    client: Client,
 }
 
 impl Bandcamp {
     /// Create new instance
-    pub fn new() -> Bandcamp {
-        let client = Client::builder()
+    pub fn new() -> Result<Bandcamp, Error> {
+        let client = waxlab_shared::http::blocking()
             .user_agent("Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:85.0) Gecko/20100101 Firefox/85.0")
-            .build()
-            .unwrap();
-        Bandcamp {
-            client
-        }
+            .build()?;
+        Ok(Bandcamp { client })
     }
 
     /// Search for tracks
     fn search_tracks(&self, query: &str) -> Result<Vec<BandcampSearchResult>, Error> {
-        let response = self.client.post("https://bandcamp.com/api/bcsearch_public_api/1/autocomplete_elastic")
+        let response = self
+            .client
+            .post("https://bandcamp.com/api/bcsearch_public_api/1/autocomplete_elastic")
             .json(&json!({
                 "fan_id": null,
                 "full_page": false,
@@ -37,7 +39,7 @@ impl Bandcamp {
         if response.status().is_success() {
             let r: Value = response.json()?;
             let results = serde_json::from_value(r["auto"]["results"].to_owned())?;
-            return Ok(results)
+            return Ok(results);
         }
         // Rate limit
         warn!("Bandcamp rate limit... Waiting for few seconds");
@@ -57,12 +59,14 @@ impl Bandcamp {
         let response = response.text()?;
         // Get <script> tag
         let document = Html::parse_document(&response);
-        let selector = Selector::parse("script[type=\"application/ld+json\"]").unwrap();
-        let elem = document.select(&selector).next().ok_or(anyhow!("Missing <script> tag with data on: {url}"))?;
+        let selector = Selector::parse("script[type=\"application/ld+json\"]").map_err(|e| anyhow!("selector: {e}"))?;
+        let elem = document
+            .select(&selector)
+            .next()
+            .ok_or(anyhow!("Missing <script> tag with data on: {url}"))?;
         let data: BandcampTrack = serde_json::from_str(&elem.text().collect::<Vec<_>>().join(""))?;
         Ok(data)
     }
-
 }
 
 impl AutotaggerSource for Bandcamp {
@@ -73,7 +77,12 @@ impl AutotaggerSource for Bandcamp {
         debug!("Bandcamp q: {query}");
         let results = self.search_tracks(&query)?;
         let results: Vec<Track> = results.into_iter().map(|r| r.into()).collect();
-        Ok(MatchingUtils::match_track(info, &results, config, bandcamp_config.match_artist))
+        Ok(MatchingUtils::match_track(
+            info,
+            &results,
+            config,
+            bandcamp_config.match_artist,
+        ))
     }
 
     fn extend_track(&mut self, track: &mut Track, _config: &TaggerConfig) -> Result<(), Error> {
@@ -81,26 +90,26 @@ impl AutotaggerSource for Bandcamp {
         *track = t.into();
         Ok(())
     }
-
-    
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 struct BandcampConfig {
-    match_artist: bool
+    match_artist: bool,
 }
-
 
 #[derive(Debug, Clone)]
 pub struct BandcampBuilder;
 
 impl AutotaggerSourceBuilder for BandcampBuilder {
-    fn new() -> Self where Self: Sized {
+    fn new() -> Self
+    where
+        Self: Sized,
+    {
         BandcampBuilder
     }
 
     fn get_source(&mut self, _config: &TaggerConfig) -> Result<Box<dyn AutotaggerSource>, Error> {
-        Ok(Box::new(Bandcamp::new()))
+        Ok(Box::new(Bandcamp::new()?))
     }
 
     fn info(&self) -> PlatformInfo {
@@ -111,10 +120,27 @@ impl AutotaggerSourceBuilder for BandcampBuilder {
             version: "1.0.0".to_string(),
             icon: include_bytes!("../assets/bandcamp.png"),
             max_threads: 4,
-            custom_options: PlatformCustomOptions::new()
-                .add("match_artist", "Match Artist", PlatformCustomOptionValue::Boolean { value: true }),
+            custom_options: PlatformCustomOptions::new().add(
+                "match_artist",
+                "Match Artist",
+                PlatformCustomOptionValue::Boolean { value: true },
+            ),
             requires_auth: false,
-            supported_tags: supported_tags!(Title, Artist, ReleaseDate, Album, Artist, Label, AlbumArt, Style, Genre, TrackId, URL, ReleaseId, TrackTotal)
+            supported_tags: supported_tags!(
+                Title,
+                Artist,
+                ReleaseDate,
+                Album,
+                Artist,
+                Label,
+                AlbumArt,
+                Style,
+                Genre,
+                TrackId,
+                URL,
+                ReleaseId,
+                TrackTotal
+            ),
         }
     }
 }
@@ -127,7 +153,7 @@ struct BandcampSearchResult {
     pub band_name: String,
     pub album_name: Option<String>,
     pub name: String,
-    pub item_url_path: String
+    pub item_url_path: String,
 }
 
 impl Into<Track> for BandcampSearchResult {
@@ -158,7 +184,7 @@ struct BandcampTrack {
     pub keywords: Option<Vec<String>>,
     pub image: String,
     #[serde(rename = "@id")]
-    pub id: String
+    pub id: String,
 }
 
 impl BandcampTrack {
@@ -166,7 +192,7 @@ impl BandcampTrack {
     pub fn date_published(&self) -> Option<NaiveDate> {
         let d = self.date_published.chars().take(11).collect::<String>();
         NaiveDate::parse_from_str(&d, "%d %b %Y").ok()
-    }  
+    }
 }
 
 impl Into<Track> for BandcampTrack {
@@ -179,13 +205,20 @@ impl Into<Track> for BandcampTrack {
             title: self.name,
             album: Some(self.in_album.name),
             // Prioritize album artist, because it is more likely the artist
-            artists: vec![self.in_album.by_artist.map(|a| a.name.to_owned()).unwrap_or(self.by_artist.name)],
+            artists: vec![self
+                .in_album
+                .by_artist
+                .map(|a| a.name.to_owned())
+                .unwrap_or(self.by_artist.name)],
             label: Some(self.publisher.name),
-            styles: self.keywords.unwrap_or(vec![]).into_iter()
-                .filter(|k| 
-                    Some(k.to_lowercase()) != genre.as_ref().map(|g| g.to_lowercase()) && 
-                    crate::bandcamp_genres::GENRES.contains(&k.to_lowercase().trim())
-                )
+            styles: self
+                .keywords
+                .unwrap_or(vec![])
+                .into_iter()
+                .filter(|k| {
+                    Some(k.to_lowercase()) != genre.as_ref().map(|g| g.to_lowercase())
+                        && crate::bandcamp_genres::GENRES.contains(&k.to_lowercase().trim())
+                })
                 .map(|s| waxlab_shared::capitalize(&s.replace(" and ", " & ")))
                 .collect::<Vec<_>>(),
             genres: genre.map(|g| vec![g]).unwrap_or(vec![]),
@@ -207,34 +240,34 @@ struct BandcampAlbumSmall {
     pub num_tracks: Option<u16>,
     #[serde(rename = "@id")]
     pub id: Option<String>,
-    pub by_artist: Option<BandcampArtistSmall>
+    pub by_artist: Option<BandcampArtistSmall>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct BandcampArtistSmall {
-    pub name: String
+    pub name: String,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct BandcampPublisherSmall {
     pub name: String,
-    pub genre: Option<String>
+    pub genre: Option<String>,
 }
 
 impl BandcampPublisherSmall {
     /// Get genre of this song from url
     pub fn genre(&self) -> Option<String> {
-        let genre = self.genre.as_ref()?.rsplit("/").next().unwrap().to_string();
+        let genre = self.genre.as_ref()?.rsplit('/').next()?.to_string();
         Some(waxlab_shared::capitalize(&genre))
     }
 }
 
-
 #[test]
+#[ignore = "live network: run with --ignored"]
 fn test_bandcamp() {
-    let b = Bandcamp::new();
+    let b = Bandcamp::new().unwrap();
     let results = b.search_tracks("mr kill myself").unwrap();
     for result in results {
         println!("{}", result.item_url_path);

@@ -2,10 +2,10 @@
 
 use anyhow::Error;
 use chrono::{Datelike, NaiveDate};
-use waxlab_tag::{CoverType, Field, Tag, TagDate};
 use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
+use waxlab_tag::{CoverType, Field, Tag, TagDate};
 
 use crate::{bandcamp, soundcloud, tidal, youtube, ytdlp, Platform, Session, StreamTrack};
 
@@ -31,19 +31,27 @@ fn parse_tag_date(raw: &str) -> Option<TagDate> {
     let s = raw.trim();
     if s.len() >= 10 {
         if let Ok(d) = NaiveDate::parse_from_str(&s[..10], "%Y-%m-%d") {
-            return Some(TagDate { year: d.year(), month: Some(d.month() as u8), day: Some(d.day() as u8) });
+            return Some(TagDate {
+                year: d.year(),
+                month: Some(d.month() as u8),
+                day: Some(d.day() as u8),
+            });
         }
     }
     if s.len() >= 4 {
         if let Ok(year) = s[..4].parse::<i32>() {
-            return Some(TagDate { year, month: None, day: None });
+            return Some(TagDate {
+                year,
+                month: None,
+                day: None,
+            });
         }
     }
     None
 }
 
 fn download_art_bytes(urls: &[&str]) -> Option<(Vec<u8>, &'static str)> {
-    let client = reqwest::blocking::Client::builder()
+    let client = waxlab_shared::http::blocking()
         .timeout(Duration::from_secs(20))
         .build()
         .ok()?;
@@ -85,15 +93,26 @@ fn tag_downloaded_file(dest: &Path, track: &StreamTrack, meta: DownloadMetadata)
     };
 
     let tag = tag_wrap.tag_mut();
-    let title = meta.title.filter(|s| !s.trim().is_empty()).unwrap_or_else(|| track.title.clone());
+    let title = meta
+        .title
+        .filter(|s| !s.trim().is_empty())
+        .unwrap_or_else(|| track.title.clone());
     if !title.trim().is_empty() {
         tag.set_field(Field::Title, vec![title], true);
     }
-    let artists = if meta.artists.is_empty() { track.artists.clone() } else { meta.artists };
+    let artists = if meta.artists.is_empty() {
+        track.artists.clone()
+    } else {
+        meta.artists
+    };
     if !artists.is_empty() {
         tag.set_field(Field::Artist, artists, true);
     }
-    if let Some(album) = meta.album.or_else(|| track.album.clone()).filter(|s| !s.trim().is_empty()) {
+    if let Some(album) = meta
+        .album
+        .or_else(|| track.album.clone())
+        .filter(|s| !s.trim().is_empty())
+    {
         tag.set_field(Field::Album, vec![album], true);
     }
     if !meta.album_artists.is_empty() {
@@ -111,7 +130,11 @@ fn tag_downloaded_file(dest: &Path, track: &StreamTrack, meta: DownloadMetadata)
     if let Some(key) = meta.key.filter(|s| !s.trim().is_empty()) {
         tag.set_field(Field::Key, vec![key], true);
     }
-    if let Some(isrc) = meta.isrc.or_else(|| track.isrc.clone()).filter(|s| !s.trim().is_empty()) {
+    if let Some(isrc) = meta
+        .isrc
+        .or_else(|| track.isrc.clone())
+        .filter(|s| !s.trim().is_empty())
+    {
         tag.set_field(Field::ISRC, vec![isrc], true);
     }
     if let Some(date_str) = meta.release_date.as_deref() {
@@ -152,21 +175,18 @@ const DEFAULT_TEMPLATE: &str = "${artists} - ${title}";
 
 /// Sanitize a filename (without directory separators) for macOS / Windows / Linux
 pub fn sanitize_filename(name: &str) -> String {
-    let cleaned: String = name.chars().map(|c| match c {
-        '/' | '\\' | ':' | '*' | '?' | '"' | '<' | '>' | '|' | '\0'..='\x1f' => '_',
-        _ => c,
-    }).collect();
-    let trimmed = cleaned.trim().trim_matches('.');
-    if trimmed.is_empty() {
-        "track".to_string()
-    } else {
-        trimmed.to_string()
-    }
+    // No leading dots/spaces either: a download must never become a hidden file
+    let name = name.trim().trim_start_matches('.');
+    waxlab_fs::sanitize_component(name, "track")
 }
 
 /// Render a filename template like `"${title} - ${album}"` using `StreamTrack` metadata
 pub fn render_template(template: &str, track: &StreamTrack) -> String {
-    let tmpl = if template.trim().is_empty() { DEFAULT_TEMPLATE } else { template.trim() };
+    let tmpl = if template.trim().is_empty() {
+        DEFAULT_TEMPLATE
+    } else {
+        template.trim()
+    };
     let artists = track.artists.join(", ");
     let first_artist = track.artists.first().cloned().unwrap_or_default();
     let album = track.album.clone().unwrap_or_default();
@@ -194,8 +214,11 @@ pub fn render_template(template: &str, track: &StreamTrack) -> String {
 
 fn default_download_dir() -> Result<PathBuf, Error> {
     if let Some(home) = std::env::var_os("HOME").or_else(|| std::env::var_os("USERPROFILE")) {
-        let dl = PathBuf::from(home).join("Music").join("waxlab").join("stream_downloads");
-        let _ = std::fs::create_dir_all(&dl);
+        let dl = PathBuf::from(home)
+            .join("Music")
+            .join("waxlab")
+            .join("stream_downloads");
+        let _ = waxlab_fs::create_dir_all(waxlab_fs::real(), &dl);
         return Ok(dl);
     }
     waxlab_shared::Settings::get_folder()
@@ -218,17 +241,32 @@ pub(crate) fn unique_path(dir: &Path, stem: &str, ext: &str) -> PathBuf {
 fn ext_from_mime_or_url(mime: Option<&str>, url: &str, fallback: &str) -> String {
     if let Some(m) = mime {
         let lower = m.to_lowercase();
-        if lower.contains("flac") { return "flac".to_string(); }
-        if lower.contains("mp4") || lower.contains("aac") || lower.contains("m4a") { return "m4a".to_string(); }
-        if lower.contains("mpeg") || lower.contains("mp3") { return "mp3".to_string(); }
-        if lower.contains("opus") { return "opus".to_string(); }
-        if lower.contains("ogg") || lower.contains("vorbis") { return "ogg".to_string(); }
-        if lower.contains("webm") { return "webm".to_string(); }
+        if lower.contains("flac") {
+            return "flac".to_string();
+        }
+        if lower.contains("mp4") || lower.contains("aac") || lower.contains("m4a") {
+            return "m4a".to_string();
+        }
+        if lower.contains("mpeg") || lower.contains("mp3") {
+            return "mp3".to_string();
+        }
+        if lower.contains("opus") {
+            return "opus".to_string();
+        }
+        if lower.contains("ogg") || lower.contains("vorbis") {
+            return "ogg".to_string();
+        }
+        if lower.contains("webm") {
+            return "webm".to_string();
+        }
     }
     let path_part = url.split('?').next().unwrap_or(url);
     if let Some((_, ext)) = path_part.rsplit_once('.') {
         let ext = ext.to_lowercase();
-        if matches!(ext.as_str(), "flac" | "mp3" | "m4a" | "mp4" | "ogg" | "opus" | "wav" | "webm") {
+        if matches!(
+            ext.as_str(),
+            "flac" | "mp3" | "m4a" | "mp4" | "ogg" | "opus" | "wav" | "webm"
+        ) {
             return if ext == "mp4" { "m4a".to_string() } else { ext };
         }
     }
@@ -236,44 +274,47 @@ fn ext_from_mime_or_url(mime: Option<&str>, url: &str, fallback: &str) -> String
 }
 
 pub(crate) fn download_http_file(url: &str, dest: &Path, user_agent: Option<&str>) -> Result<(), Error> {
-    let mut builder = reqwest::blocking::Client::builder()
-        .timeout(Duration::from_secs(120));
+    let mut builder = waxlab_shared::http::blocking().timeout(Duration::from_secs(120));
     if let Some(ua) = user_agent {
         builder = builder.user_agent(ua);
     }
     let client = builder.build()?;
-    let mut resp = client.get(url)
+    let mut resp = client
+        .get(url)
         .send()
         .map_err(|e| anyhow!("Download failed: {}", crate::network_error(&e)))?;
     if !resp.status().is_success() {
         return Err(anyhow!("Download server returned HTTP {}", resp.status()));
     }
-    let mut file = std::fs::File::create(dest)?;
-    std::io::copy(&mut resp, &mut file)?;
-    file.flush()?;
-    Ok(())
+    // Downloaded into a temp: a dropped connection never leaves a truncated track under the
+    // final name (R-020)
+    waxlab_fs::write_via_temp(waxlab_fs::real(), dest, |tmp| -> Result<(), Error> {
+        let mut file = std::fs::OpenOptions::new().write(true).create_new(true).open(tmp)?;
+        std::io::copy(&mut resp, &mut file)?;
+        file.flush()?;
+        Ok(())
+    })
 }
 
 pub(crate) fn download_http_segments(urls: &[String], dest: &Path) -> Result<(), Error> {
-    let client = reqwest::blocking::Client::builder()
+    let client = waxlab_shared::http::blocking()
         .timeout(Duration::from_secs(60))
         .build()?;
-    let mut file = std::fs::File::create(dest)?;
-    for url in urls {
-        let mut resp = client.get(url)
-            .send()
-            .map_err(|e| anyhow!("Segment download failed: {}", crate::network_error(&e)))?;
-        if !resp.status().is_success() {
-            return Err(anyhow!("Segment server returned HTTP {}", resp.status()));
+    waxlab_fs::write_via_temp(waxlab_fs::real(), dest, |tmp| -> Result<(), Error> {
+        let mut file = std::fs::OpenOptions::new().write(true).create_new(true).open(tmp)?;
+        for url in urls {
+            let mut resp = client
+                .get(url)
+                .send()
+                .map_err(|e| anyhow!("Segment download failed: {}", crate::network_error(&e)))?;
+            if !resp.status().is_success() {
+                return Err(anyhow!("Segment server returned HTTP {}", resp.status()));
+            }
+            std::io::copy(&mut resp, &mut file)?;
         }
-        std::io::copy(&mut resp, &mut file)?;
-    }
-    file.flush()?;
-    Ok(())
-}
-
-pub(crate) fn find_bin(name: &str) -> Option<String> {
-    waxlab_shared::sys::find_bin(name)
+        file.flush()?;
+        Ok(())
+    })
 }
 
 fn next_unique_stem(dir: &Path, stem: &str) -> String {
@@ -290,23 +331,32 @@ fn next_unique_stem(dir: &Path, stem: &str) -> String {
     format!("{stem}-{}", crate::now())
 }
 
+/// One track through yt-dlp: a long mix on a slow connection still fits
+const YTDLP_DOWNLOAD_TIMEOUT: Duration = Duration::from_secs(15 * 60);
+
 fn download_with_ytdlp(target: &str, dir: &Path, stem: &str) -> Result<PathBuf, Error> {
     let ytdlp_bin = ytdlp::ensure_ytdlp()?;
     let unique_stem = next_unique_stem(dir, stem);
     let out_tpl = dir.join(format!("{unique_stem}.%(ext)s"));
-    let out = waxlab_shared::sys::command(&ytdlp_bin)
-        .args([
-            "--no-playlist",
-            "--no-warnings",
-            "-f", "bestaudio[ext=m4a]/bestaudio",
-            "-o",
-        ])
-        .arg(&out_tpl)
-        .arg(target)
-        .output()?;
+    let out = waxlab_media::output_with_timeout(
+        waxlab_media::command(&ytdlp_bin)
+            .args([
+                "--no-playlist",
+                "--no-warnings",
+                "-f",
+                "bestaudio[ext=m4a]/bestaudio",
+                "-o",
+            ])
+            .arg(&out_tpl)
+            .arg(target),
+        YTDLP_DOWNLOAD_TIMEOUT,
+    )?;
     if !out.status.success() {
         let err = String::from_utf8_lossy(&out.stderr);
-        return Err(anyhow!("yt-dlp download failed: {}", err.chars().take(250).collect::<String>()));
+        return Err(anyhow!(
+            "yt-dlp download failed: {}",
+            err.chars().take(250).collect::<String>()
+        ));
     }
     for ext in ["m4a", "mp3", "webm", "opus", "ogg", "mp4"] {
         let p = dir.join(format!("{unique_stem}.{ext}"));
@@ -329,7 +379,7 @@ pub fn download_track(
     } else {
         PathBuf::from(output_dir.trim())
     };
-    std::fs::create_dir_all(&dir)?;
+    waxlab_fs::create_dir_all(waxlab_fs::real(), &dir)?;
 
     let stem = render_template(template, track);
     let session = Session::new(track.platform)?;
@@ -351,14 +401,14 @@ pub fn download_track(
                 download_with_ytdlp(&format!("ytsearch1:{}", query.trim()), &dir, &stem)?
             };
             (dest, DownloadMetadata::default())
-        },
+        }
         Platform::Tidal => {
             let quality = tidal_quality.unwrap_or("LOSSLESS");
             let t = tidal::Tidal { session };
             let meta = t.fetch_track_metadata(&track.id).unwrap_or_default();
             let dest = t.download_audio(&track.id, quality, &dir, &stem)?;
             (dest, meta)
-        },
+        }
         Platform::Bandcamp => {
             let target = if track.url.is_empty() { &track.id } else { &track.url };
             let url = bandcamp::Bandcamp { session }.resolve_stream_url(target)?;
@@ -366,39 +416,45 @@ pub fn download_track(
             let dest = unique_path(&dir, &stem, &ext);
             download_http_file(&url, &dest, None)?;
             (dest, DownloadMetadata::default())
-        },
+        }
         Platform::Soundcloud => {
             let target = if track.url.is_empty() { &track.id } else { &track.url };
-            let (url, is_hls, meta) = soundcloud::SoundCloud { session }.resolve_track_stream_with_meta(target, &track.id)?;
+            let (url, is_hls, meta) =
+                soundcloud::SoundCloud { session }.resolve_track_stream_with_meta(target, &track.id)?;
             if !is_hls {
                 let ext = ext_from_mime_or_url(None, &url, "mp3");
                 let dest = unique_path(&dir, &stem, &ext);
                 download_http_file(&url, &dest, None)?;
                 (dest, meta)
             } else {
-                let ffmpeg = find_bin("ffmpeg")
-                    .ok_or_else(|| anyhow!("SoundCloud track only provides HLS stream and ffmpeg was not found"))?;
-                let ext = if url.contains("opus") { "opus" } else if url.contains("aac") { "m4a" } else { "mp3" };
-                let dest = unique_path(&dir, &stem, ext);
-                let out = waxlab_shared::sys::command(ffmpeg)
-                    .args(["-y", "-i", &url, "-c", "copy"])
-                    .arg(&dest)
-                    .output()?;
-                if !out.status.success() {
-                    let err = String::from_utf8_lossy(&out.stderr);
-                    return Err(anyhow!("ffmpeg failed downloading SoundCloud HLS: {}", err.chars().take(200).collect::<String>()));
+                if waxlab_media::ffmpeg().is_none() {
+                    return Err(anyhow!(
+                        "SoundCloud track only provides HLS stream and ffmpeg was not found"
+                    ));
                 }
+                let ext = if url.contains("opus") {
+                    "opus"
+                } else if url.contains("aac") {
+                    "m4a"
+                } else {
+                    "mp3"
+                };
+                let dest = unique_path(&dir, &stem, ext);
+                let job = waxlab_media::FfmpegJob::new().input(&url).args(["-c", "copy"]);
+                use waxlab_media::Transcoder;
+                waxlab_media::FfmpegTranscoder::default()
+                    .transcode(&job, &dest, &waxlab_media::Control::default())
+                    .map_err(|e| anyhow!("ffmpeg failed downloading SoundCloud HLS: {e}"))?;
                 (dest, meta)
             }
-        },
+        }
         Platform::Youtube => {
             let mut downloaded = None;
             if let Ok(Some((url, ext, ua))) = youtube::resolve_audio_url(&track.id) {
                 let dest = unique_path(&dir, &stem, &ext);
+                // A failed attempt leaves nothing behind (temp removed by waxlab-fs)
                 if download_http_file(&url, &dest, Some(ua)).is_ok() {
                     downloaded = Some(dest);
-                } else {
-                    let _ = std::fs::remove_file(&dest);
                 }
             }
             let dest = match downloaded {
@@ -406,7 +462,7 @@ pub fn download_track(
                 None => download_with_ytdlp(&track.url, &dir, &stem)?,
             };
             (dest, DownloadMetadata::default())
-        },
+        }
     };
 
     tag_downloaded_file(&dest, track, meta);
@@ -432,10 +488,19 @@ mod tests {
             art: None,
             explicit: false,
         };
-        assert_eq!(render_template("${title} - ${album}", &track), "One More Time _ Edit - Discovery");
-        assert_eq!(render_template("${artists} - ${title}", &track), "Daft Punk - One More Time _ Edit");
+        assert_eq!(
+            render_template("${title} - ${album}", &track),
+            "One More Time _ Edit - Discovery"
+        );
+        assert_eq!(
+            render_template("${artists} - ${title}", &track),
+            "Daft Punk - One More Time _ Edit"
+        );
 
         let no_album = StreamTrack { album: None, ..track };
-        assert_eq!(render_template("${title} - ${album}", &no_album), "One More Time _ Edit");
+        assert_eq!(
+            render_template("${title} - ${album}", &no_album),
+            "One More Time _ Edit"
+        );
     }
 }

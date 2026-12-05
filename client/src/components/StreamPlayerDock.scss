@@ -1,0 +1,85 @@
+.stream-dock {
+    position: fixed;
+    z-index: 2100;
+    border-radius: var(--radius-md);
+    border: 1px solid #ffffff18;
+    box-shadow: 0 6px 24px #000a;
+    overflow: hidden;
+}
+
+/// Under the Stream sidebar
+.stream-dock-side {
+    left: 16px;
+    bottom: 8px;
+    width: 270px;
+}
+
+.stream-dock-float {
+    transition: left 0.2s, right 0.2s;
+    width: 340px;
+}
+
+.stream-dock-grab {
+    cursor: grab;
+    touch-action: none;
+    user-select: none;
+}
+
+.stream-dock-art {
+    width: 36px;
+    height: 36px;
+    border-radius: var(--radius-sm);
+    object-fit: cover;
+}
+
+.stream-dock-video {
+    aspect-ratio: 16 / 9;
+    background: #000;
+    iframe { display: block; }
+}
+
+.stream-dock-soundcloud {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    opacity: 0;
+    pointer-events: none;
+    overflow: hidden;
+    iframe { display: block; width: 1px; height: 1px; }
+}
+
+.stream-dock-spotify {
+    height: 80px;
+    iframe { display: block; border-radius: 0 !important; }
+}
+
+.stream-dock-tidal {
+    position: relative;
+    overflow: hidden;
+    margin-bottom: 4px;
+    iframe {
+        position: absolute;
+        left: 0;
+        top: 0;
+        display: block;
+        transform-origin: 0 0;
+        // White widget to the dark theme
+        filter: invert(1) hue-rotate(180deg);
+    }
+}
+
+.stream-dock-tidal-loading {
+    position: absolute;
+    inset: 0;
+}
+
+.stream-dock-device {
+    max-width: 100%;
+    .q-btn__content { flex-wrap: nowrap; }
+}
+
+.stream-dock-error {
+    background: #5c1a1a;
+    color: #fff;
+    border-radius: var(--radius-sm);
+}

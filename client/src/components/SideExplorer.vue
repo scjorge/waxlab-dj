@@ -170,8 +170,10 @@
 import { computed, onMounted, onBeforeUnmount, reactive, ref } from 'vue';
 import { get1t } from '../scripts/onetagger';
 import { useI18n } from '../scripts/i18n';
-import { explorerState, getActiveTab, playlistDrop, PLAYLIST_DROP_TARGET, type ExplorerEntry } from '../scripts/explorer';
+import { explorerState, getActiveTab, playlistDrop, PLAYLIST_DROP_TARGET } from '../scripts/explorer';
 import { libraryState, loadLibraryTracks, registerLibraryEvents } from '../scripts/library';
+import { filenameOf } from '../logic/editModel';
+import { sideEntries, sideHeaderLabel, sideSpecialTracks, togglePreview as togglePreviewIn, type SideView } from '../logic/sideExplorer';
 
 const $1t = get1t();
 const { t } = useI18n();
@@ -185,55 +187,13 @@ const favorites = computed<string[]>(() =>
 );
 const audioOnly = ref(true);
 const filter = ref('');
-const specialView = ref<'none' | 'saved' | 'library'>('none');
+const specialView = ref<SideView>('none');
 
-function filenameOf(p: string): string {
-    return p.split(/[/\\]/).filter(Boolean).pop() || p;
-}
+const headerLabel = computed(() => sideHeaderLabel(specialView.value, tab.value, t));
 
-const headerLabel = computed(() => {
-    if (specialView.value === 'library') return t('nav.library');
-    if (specialView.value === 'saved') return t('explorer.savedTracks');
-    if (!tab.value.path) return t('exp.homePlaces');
-    return tab.value.title || filenameOf(tab.value.path);
-});
+const filteredSpecial = computed(() => sideSpecialTracks(specialView.value, filter.value, libraryState.tracks, $1t.settings.value.savedTracks));
 
-const filteredSpecial = computed<{ path: string; label: string }[]>(() => {
-    const q = (filter.value || '').trim().toLowerCase();
-    if (specialView.value === 'library') {
-        return libraryState.tracks
-            .filter(item => {
-                if (!item.available) return false;
-                if (!q) return true;
-                return (
-                    item.title.toLowerCase().includes(q) ||
-                    item.artist.toLowerCase().includes(q) ||
-                    item.filename.toLowerCase().includes(q) ||
-                    item.path.toLowerCase().includes(q)
-                );
-            })
-            .map(item => ({
-                path: item.path,
-                label: item.artist && item.title ? `${item.artist} - ${item.title}` : filenameOf(item.path),
-            }));
-    }
-    const list: string[] = Array.isArray($1t.settings.value.savedTracks) ? $1t.settings.value.savedTracks : [];
-    const filtered = q ? list.filter(p => filenameOf(p).toLowerCase().includes(q) || p.toLowerCase().includes(q)) : list;
-    return filtered.map(p => ({ path: p, label: filenameOf(p) }));
-});
-
-const entries = computed<ExplorerEntry[]>(() => {
-    const q = (filter.value || '').trim().toLowerCase();
-    const list = tab.value.entries.filter(entry => {
-        if (!entry.dir && audioOnly.value && !entry.isAudio) return false;
-        if (q && !entry.filename.toLowerCase().includes(q)) return false;
-        return true;
-    });
-    return [...list].sort((a, b) => {
-        if (a.dir !== b.dir) return a.dir ? -1 : 1;
-        return a.filename.localeCompare(b.filename, undefined, { sensitivity: 'base' });
-    });
-});
+const entries = computed(() => sideEntries(tab.value.entries, filter.value, audioOnly.value));
 
 function openLibrary() {
     specialView.value = 'library';
@@ -280,13 +240,7 @@ function refresh() {
 }
 
 function togglePreview(path: string) {
-    if ($1t.player.value.path === path) {
-        if ($1t.player.value.playing) $1t.player.value.pause();
-        else $1t.player.value.play();
-        return;
-    }
-    $1t.player.value.loadTrack(path);
-    $1t.player.value.play();
+    togglePreviewIn($1t.player.value, path);
 }
 
 function addToPlaylist(paths: string[]) {

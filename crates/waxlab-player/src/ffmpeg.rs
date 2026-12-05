@@ -1,13 +1,13 @@
 //! Fallback decoder through an `ffmpeg` child process, for formats the native decoders can't
 //! read (Opus, Speex, Opus-in-.ogg, unusual M4A/ALAC...). Decodes to 16-bit PCM on a pipe.
 
-use std::io::{BufReader, Read};
-use std::path::{Path, PathBuf};
-use std::process::{Child, ChildStdout, Stdio};
-use std::time::Duration;
 use anyhow::Error;
 use lofty::file::AudioFile;
 use rodio::Source;
+use std::io::{BufReader, Read};
+use std::path::{Path, PathBuf};
+use std::time::Duration;
+use waxlab_media::{FfmpegTranscoder, PcmSpec, PcmStream, Transcoder};
 
 use crate::AudioSource;
 
@@ -16,7 +16,7 @@ const RATE: u32 = 48000;
 
 /// ffmpeg binary, if installed
 pub fn find_ffmpeg() -> Option<&'static str> {
-    waxlab_shared::sys::ffmpeg()
+    waxlab_media::ffmpeg()
 }
 
 pub struct FfmpegSource {
@@ -28,36 +28,31 @@ pub struct FfmpegSource {
 impl FfmpegSource {
     pub fn new(path: impl AsRef<Path>) -> Result<FfmpegSource, Error> {
         let path = path.as_ref().to_path_buf();
-        let ffmpeg = find_ffmpeg().ok_or_else(|| anyhow!("ffmpeg not found"))?;
-        // Duration/channels from the container when lofty can read it, else from ffmpeg's banner
+        find_ffmpeg().ok_or_else(|| anyhow!("ffmpeg not found"))?;
+        // Duration/channels from the container when lofty can read it, else from ffmpeg
         let opts = lofty::config::ParseOptions::new()
             .read_tags(false)
             .parsing_mode(lofty::config::ParsingMode::Relaxed);
-        let probed = lofty::probe::Probe::open(&path).ok()
+        let probed = lofty::probe::Probe::open(&path)
+            .ok()
             .and_then(|p| p.options(opts).read().ok())
             .map(|f| (f.properties().duration(), f.properties().channels()));
         let (duration, channels) = match probed {
             Some((d, ch)) if !d.is_zero() => (d, ch.unwrap_or(2)),
             _ => {
-                let out = waxlab_shared::sys::command(ffmpeg).args(["-hide_banner", "-nostdin", "-i"]).arg(&path)
-                    .stdin(Stdio::null()).output()?;
-                let text = String::from_utf8_lossy(&out.stderr);
-                let duration = parse_duration(&text).ok_or_else(|| anyhow!("ffmpeg can't read this file"))?;
-                let channels = if text.contains(" mono") { 1 } else { 2 };
-                (duration, channels)
+                let p = FfmpegTranscoder::default()
+                    .probe(&path)
+                    .map_err(|e| anyhow!("ffmpeg can't read this file: {e}"))?;
+                let ms = p.duration_ms.ok_or_else(|| anyhow!("ffmpeg can't read this file"))?;
+                (Duration::from_millis(ms), p.channels.unwrap_or(2) as u8)
             }
         };
-        Ok(FfmpegSource { path, duration, channels: channels.clamp(1, 2) as u16 })
+        Ok(FfmpegSource {
+            path,
+            duration,
+            channels: channels.clamp(1, 2) as u16,
+        })
     }
-}
-
-/// "Duration: 00:03:21.45," from ffmpeg's stderr
-fn parse_duration(text: &str) -> Option<Duration> {
-    let rest = &text[text.find("Duration: ")? + 10..];
-    let hms = rest.split(',').next()?.trim();
-    let mut it = hms.split(':');
-    let (h, m, s) = (it.next()?.parse::<f64>().ok()?, it.next()?.parse::<f64>().ok()?, it.next()?.parse::<f64>().ok()?);
-    Some(Duration::from_secs_f64(h * 3600.0 + m * 60.0 + s))
 }
 
 impl AudioSource for FfmpegSource {
@@ -71,29 +66,21 @@ impl AudioSource for FfmpegSource {
 
     /// ffmpeg seeks itself (-ss before -i): no decoding of everything before the position
     fn get_source_from(&self, pos_ms: u64) -> Result<Box<dyn Source<Item = i16> + Send>, Error> {
-        let ffmpeg = find_ffmpeg().ok_or_else(|| anyhow!("ffmpeg not found"))?;
-        let mut cmd = waxlab_shared::sys::command(ffmpeg);
-        cmd.args(["-v", "error", "-nostdin"]);
-        if pos_ms > 0 {
-            cmd.arg("-ss").arg(format!("{:.3}", pos_ms as f64 / 1000.0));
-        }
-        cmd.arg("-i").arg(&self.path)
-            .args(["-vn", "-f", "s16le", "-acodec", "pcm_s16le"])
-            .args(["-ac", &self.channels.to_string(), "-ar", &RATE.to_string(), "-"])
-            .stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::null());
-        let mut child = cmd.spawn()?;
-        let stdout = child.stdout.take().ok_or_else(|| anyhow!("No ffmpeg stdout"))?;
+        let spec = PcmSpec {
+            sample_rate: RATE,
+            channels: self.channels,
+        };
+        // Dropping the stream (stop, seek, next track) kills the decoder
+        let pcm = FfmpegTranscoder::default().decode_pcm(&self.path, spec, pos_ms)?;
         Ok(Box::new(FfmpegStream {
-            child,
-            reader: BufReader::with_capacity(1 << 16, stdout),
+            reader: BufReader::with_capacity(1 << 16, pcm),
             channels: self.channels,
         }))
     }
 }
 
 struct FfmpegStream {
-    child: Child,
-    reader: BufReader<ChildStdout>,
+    reader: BufReader<PcmStream>,
     channels: u16,
 }
 
@@ -107,17 +94,17 @@ impl Iterator for FfmpegStream {
 }
 
 impl Source for FfmpegStream {
-    fn current_frame_len(&self) -> Option<usize> { None }
-    fn channels(&self) -> u16 { self.channels }
-    fn sample_rate(&self) -> u32 { RATE }
-    fn total_duration(&self) -> Option<Duration> { None }
-}
-
-impl Drop for FfmpegStream {
-    // Stopped/seeked/replaced mid-file: don't leave the decoder running
-    fn drop(&mut self) {
-        let _ = self.child.kill();
-        let _ = self.child.wait();
+    fn current_frame_len(&self) -> Option<usize> {
+        None
+    }
+    fn channels(&self) -> u16 {
+        self.channels
+    }
+    fn sample_rate(&self) -> u32 {
+        RATE
+    }
+    fn total_duration(&self) -> Option<Duration> {
+        None
     }
 }
 
@@ -127,12 +114,30 @@ mod tests {
 
     #[test]
     fn decodes_opus_and_seeks() {
-        let Some(ff) = find_ffmpeg() else { return };
+        let Some(ff) = waxlab_media::ffmpeg_for_test("decodes_opus_and_seeks") else {
+            return;
+        };
         let dir = std::env::temp_dir().join(format!("wl_player_ff_{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         let opus = dir.join("t.opus");
-        assert!(std::process::Command::new(ff).args(["-v", "error", "-y", "-f", "lavfi", "-i", "sine=frequency=440:duration=4", "-ac", "2", "-c:a", "libopus"])
-            .arg(&opus).status().unwrap().success());
+        assert!(std::process::Command::new(ff)
+            .args([
+                "-v",
+                "error",
+                "-y",
+                "-f",
+                "lavfi",
+                "-i",
+                "sine=frequency=440:duration=4",
+                "-ac",
+                "2",
+                "-c:a",
+                "libopus"
+            ])
+            .arg(&opus)
+            .status()
+            .unwrap()
+            .success());
 
         // Native path can't decode it, the wrapper must pick ffmpeg
         let src = crate::AudioSources::from_path(&opus).unwrap();
@@ -151,12 +156,30 @@ mod tests {
 
     #[test]
     fn ogg_holding_opus_falls_back_to_ffmpeg() {
-        let Some(ff) = find_ffmpeg() else { return };
+        let Some(ff) = waxlab_media::ffmpeg_for_test("ogg_holding_opus_falls_back_to_ffmpeg") else {
+            return;
+        };
         let dir = std::env::temp_dir().join(format!("wl_player_ogg_{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         let ogg = dir.join("opus-inside.ogg");
-        assert!(std::process::Command::new(ff).args(["-v", "error", "-y", "-f", "lavfi", "-i", "sine=frequency=330:duration=3", "-c:a", "libopus", "-f", "ogg"])
-            .arg(&ogg).status().unwrap().success());
+        assert!(std::process::Command::new(ff)
+            .args([
+                "-v",
+                "error",
+                "-y",
+                "-f",
+                "lavfi",
+                "-i",
+                "sine=frequency=330:duration=3",
+                "-c:a",
+                "libopus",
+                "-f",
+                "ogg"
+            ])
+            .arg(&ogg)
+            .status()
+            .unwrap()
+            .success());
         let src = crate::AudioSources::from_path(&ogg).unwrap();
         assert!((src.duration() as i64 - 3000).abs() < 100, "{}", src.duration());
         let s = src.get_source().unwrap();
@@ -166,8 +189,40 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
     }
 
+    /// Formats without a native decoder (aac, wma) used to fail; they play via ffmpeg
     #[test]
-    fn parses_ffmpeg_duration() {
-        assert_eq!(parse_duration("  Duration: 00:03:21.50, start: 0").unwrap().as_millis(), 201500);
+    fn aac_and_wma_play_through_ffmpeg() {
+        let Some(ff) = waxlab_media::ffmpeg_for_test("aac_and_wma_play_through_ffmpeg") else {
+            return;
+        };
+        let encoders = waxlab_media::presets::available_encoders(ff).expect("encoders");
+        let dir = tempfile_dir("wl_player_aac");
+        for (ext, codec) in [("aac", "aac"), ("wma", "wmav2")] {
+            if !encoders.contains(codec) {
+                eprintln!("SKIP {ext}: no {codec} encoder");
+                continue;
+            }
+            let file = dir.join(format!("t.{ext}"));
+            let job = waxlab_media::FfmpegJob::new()
+                .input_with(["-f", "lavfi"], "sine=frequency=440:duration=2")
+                .args(["-c:a", codec]);
+            FfmpegTranscoder::default()
+                .transcode(&job, &file, &waxlab_media::Control::default())
+                .unwrap();
+            let src = crate::AudioSources::from_path(&file).unwrap_or_else(|e| panic!("{ext}: {e}"));
+            assert!((src.duration() as i64 - 2000).abs() < 150, "{ext}: {}", src.duration());
+            let s = src.get_source().unwrap();
+            let per_sec = s.sample_rate() as f64 * s.channels() as f64;
+            let n = s.count();
+            assert!((n as f64 / per_sec - 2.0).abs() < 0.15, "{ext}: {n}");
+        }
+        let _ = waxlab_fs::delete_permanently(waxlab_fs::real(), &dir);
+    }
+
+    fn tempfile_dir(prefix: &str) -> std::path::PathBuf {
+        let d = std::env::temp_dir().join(format!("{prefix}_{}", std::process::id()));
+        let _ = waxlab_fs::delete_permanently(waxlab_fs::real(), &d);
+        waxlab_fs::create_dir_all(waxlab_fs::real(), &d).unwrap();
+        d
     }
 }

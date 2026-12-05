@@ -1,0 +1,15 @@
+.playlists-toolbar {
+    border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+}
+.pl-sim-group {
+    gap: var(--space-2);
+}
+.pl-sim-pct-btn {
+    padding: 0 6px;
+    min-height: 22px;
+    font-size: var(--fs-xs);
+    border-radius: var(--radius-sm);
+}
+.pl-sim-menu {
+    border: 1px solid rgba(186, 104, 200, 0.35);
+}

@@ -1,19 +1,19 @@
 //! TIDAL Device Authorization, API v1 + ISRC v2 lookup, and stream playback info
 
 use anyhow::Error;
-use base64::Engine;
 use base64::engine::general_purpose::{STANDARD, STANDARD_NO_PAD};
+use base64::Engine;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::collections::HashSet;
-use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use crate::config;
 use crate::{
-    now, s, CollectionKind, Platform, PlatformAuth, Provider, SearchResults, Session, Store,
-    StreamCollection, StreamTrack, Token, TrackPage,
+    now, s, CollectionKind, Platform, PlatformAuth, Provider, SearchResults, Session, Store, StreamCollection,
+    StreamTrack, Token, TrackPage,
 };
 
 const ACCEPT_JSON: &str = "application/json";
@@ -55,7 +55,7 @@ pub struct DeviceAuthResult {
 }
 
 /// Playback stream manifest info returned to the UI player
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, ts_rs::TS)]
 #[serde(rename_all = "camelCase")]
 pub struct PlaybackInfo {
     pub track_id: String,
@@ -74,14 +74,11 @@ pub fn start_device_auth(auth: &PlatformAuth) -> Result<PendingDeviceAuth, Error
     }
 
     let url = format!("{}/device_authorization", config::TIDAL_AUTH_BASE);
-    let response = reqwest::blocking::Client::builder()
+    let response = waxlab_shared::http::blocking()
         .timeout(Duration::from_secs(30))
         .build()?
         .post(&url)
-        .form(&[
-            ("client_id", client_id.as_str()),
-            ("scope", config::TIDAL_AUTH_SCOPE),
-        ])
+        .form(&[("client_id", client_id.as_str()), ("scope", config::TIDAL_AUTH_SCOPE)])
         .send()
         .map_err(|e| anyhow!("Can't reach TIDAL auth server: {}", crate::network_error(&e)))?;
 
@@ -94,8 +91,7 @@ pub fn start_device_auth(auth: &PlatformAuth) -> Result<PendingDeviceAuth, Error
         ));
     }
 
-    let json: Value = serde_json::from_str(&body)
-        .map_err(|e| anyhow!("Invalid TIDAL device auth response: {e}"))?;
+    let json: Value = serde_json::from_str(&body).map_err(|e| anyhow!("Invalid TIDAL device auth response: {e}"))?;
 
     let device_code = s(&json["deviceCode"])
         .or_else(|| s(&json["device_code"]))
@@ -135,7 +131,7 @@ pub fn poll_device_token(
     cancel: Arc<AtomicBool>,
 ) -> Result<DeviceAuthResult, Error> {
     let (client_id, client_secret) = effective_credentials(auth);
-    let client = reqwest::blocking::Client::builder()
+    let client = waxlab_shared::http::blocking()
         .timeout(Duration::from_secs(30))
         .build()?;
     let token_url = format!("{}/token", config::TIDAL_AUTH_BASE);
@@ -181,8 +177,7 @@ pub fn poll_device_token(
         let json: Value = serde_json::from_str(&body).unwrap_or(Value::Null);
 
         if status.is_success() {
-            let access_token = s(&json["access_token"])
-                .ok_or(anyhow!("TIDAL token response missing access_token"))?;
+            let access_token = s(&json["access_token"]).ok_or(anyhow!("TIDAL token response missing access_token"))?;
             let refresh_token = s(&json["refresh_token"]);
             let expires_in = json["expires_in"].as_u64().unwrap_or(3600);
 
@@ -239,7 +234,7 @@ pub fn refresh(auth: &PlatformAuth, refresh_token: &str) -> Result<Token, Error>
     }
 
     let url = format!("{}/token", config::TIDAL_AUTH_BASE);
-    let response = reqwest::blocking::Client::builder()
+    let response = waxlab_shared::http::blocking()
         .timeout(Duration::from_secs(30))
         .build()?
         .post(&url)
@@ -261,10 +256,8 @@ pub fn refresh(auth: &PlatformAuth, refresh_token: &str) -> Result<Token, Error>
         ));
     }
 
-    let json: Value = serde_json::from_str(&body)
-        .map_err(|e| anyhow!("Invalid TIDAL refresh response: {e}"))?;
-    let access_token = s(&json["access_token"])
-        .ok_or(anyhow!("TIDAL refresh response missing access_token"))?;
+    let json: Value = serde_json::from_str(&body).map_err(|e| anyhow!("Invalid TIDAL refresh response: {e}"))?;
+    let access_token = s(&json["access_token"]).ok_or(anyhow!("TIDAL refresh response missing access_token"))?;
     let new_refresh = s(&json["refresh_token"]).or_else(|| Some(refresh_token.to_string()));
     let expires_in = json["expires_in"].as_u64().unwrap_or(3600);
 
@@ -286,8 +279,7 @@ impl Tidal {
     }
 
     fn get_v2(&self, url: &str, query: &[(&str, String)]) -> Result<Value, Error> {
-        self.session
-            .get(config::TIDAL_API_BASE_V2, url, query, Some(ACCEPT_V2))
+        self.session.get(config::TIDAL_API_BASE_V2, url, query, Some(ACCEPT_V2))
     }
 
     /// Return `(user_id, country_code)`, querying `/v1/sessions` if missing
@@ -334,9 +326,7 @@ impl Tidal {
     }
 
     fn id_str(v: &Value) -> Option<String> {
-        v.as_u64()
-            .map(|n| n.to_string())
-            .or_else(|| s(v))
+        v.as_u64().map(|n| n.to_string()).or_else(|| s(v))
     }
 
     fn parse_artists(v: &Value) -> Vec<String> {
@@ -410,9 +400,7 @@ impl Tidal {
         let art = s(&p["squareImage"])
             .map(|u| Self::image_url(&u, "640x640"))
             .or_else(|| s(&p["image"]).map(|u| Self::image_url(&u, "480x320")));
-        let count = p["numberOfTracks"]
-            .as_u64()
-            .or_else(|| p["numberOfItems"].as_u64());
+        let count = p["numberOfTracks"].as_u64().or_else(|| p["numberOfItems"].as_u64());
         let url = s(&p["url"]).unwrap_or_else(|| format!("https://tidal.com/browse/playlist/{id}"));
 
         Some(StreamCollection {
@@ -429,11 +417,7 @@ impl Tidal {
     }
 
     fn parse_album(raw: &Value) -> Option<StreamCollection> {
-        let a = if raw["item"].is_object() {
-            &raw["item"]
-        } else {
-            raw
-        };
+        let a = if raw["item"].is_object() { &raw["item"] } else { raw };
         let id = Self::id_str(&a["id"])?;
         let name = s(&a["title"]).or_else(|| s(&a["name"])).unwrap_or_default();
         let artists = Self::parse_artists(a).join(", ");
@@ -524,14 +508,13 @@ impl Tidal {
             Some(ACCEPT_PLAYBACK),
         )?;
 
-        let manifest_b64 = s(&data["manifest"])
-            .ok_or(anyhow!("TIDAL playback info missing manifest"))?;
+        let manifest_b64 = s(&data["manifest"]).ok_or(anyhow!("TIDAL playback info missing manifest"))?;
         let manifest_bytes = STANDARD
             .decode(manifest_b64.trim())
             .or_else(|_| STANDARD_NO_PAD.decode(manifest_b64.trim()))
             .map_err(|e| anyhow!("Invalid TIDAL manifest base64: {e}"))?;
-        let manifest_text = String::from_utf8(manifest_bytes)
-            .map_err(|e| anyhow!("Invalid TIDAL manifest UTF-8: {e}"))?;
+        let manifest_text =
+            String::from_utf8(manifest_bytes).map_err(|e| anyhow!("Invalid TIDAL manifest UTF-8: {e}"))?;
 
         let manifest_mime = s(&data["manifestMimeType"]).unwrap_or_default();
         let resolved_track_id = Self::id_str(&data["trackId"]).unwrap_or_else(|| track_id.to_string());
@@ -549,12 +532,8 @@ impl Tidal {
             self.fetch_raw_manifest(track_id, audio_quality, country_code)?;
 
         match manifest_mime.as_str() {
-            "application/vnd.tidal.bts" => {
-                parse_bts_manifest(&manifest_text, resolved_track_id, resolved_quality)
-            }
-            "application/dash+xml" => {
-                Ok(parse_dash_manifest(&manifest_text, resolved_track_id, resolved_quality))
-            }
+            "application/vnd.tidal.bts" => parse_bts_manifest(&manifest_text, resolved_track_id, resolved_quality),
+            "application/dash+xml" => Ok(parse_dash_manifest(&manifest_text, resolved_track_id, resolved_quality)),
             other => Err(anyhow!("Unsupported TIDAL manifest type: {other}")),
         }
     }
@@ -562,11 +541,18 @@ impl Tidal {
     /// Download TIDAL track in requested quality (supports both BTS and segmented DASH LOSSLESS FLAC)
     pub(crate) fn fetch_track_metadata(&self, track_id: &str) -> Option<crate::download::DownloadMetadata> {
         let cc = self.country_code();
-        let v = self.get_v1(&format!("https://api.tidal.com/v1/tracks/{track_id}"), &[("countryCode", cc)]).ok()?;
+        let v = self
+            .get_v1(
+                &format!("https://api.tidal.com/v1/tracks/{track_id}"),
+                &[("countryCode", cc)],
+            )
+            .ok()?;
         let base_title = s(&v["title"]);
         let version = s(&v["version"]);
         let title = match (base_title, version) {
-            (Some(t), Some(ver)) if !ver.is_empty() && !t.to_lowercase().contains(&ver.to_lowercase()) => Some(format!("{t} ({ver})")),
+            (Some(t), Some(ver)) if !ver.is_empty() && !t.to_lowercase().contains(&ver.to_lowercase()) => {
+                Some(format!("{t} ({ver})"))
+            }
             (t, _) => t,
         };
         let artists = Self::parse_artists(&v);
@@ -636,32 +622,37 @@ impl Tidal {
             let is_flac = codecs.to_lowercase().contains("flac");
             info!("TIDAL DASH codecs={codecs}");
             if let Some(segs) = parse_dash_segments(&manifest_text) {
-                let tmp_mp4 = dest_dir.join(format!(".{stem}.{}.tmp.mp4", crate::now()));
-                let dl_res = crate::download::download_http_segments(&segs, &tmp_mp4);
-                if let Err(e) = dl_res {
-                    let _ = std::fs::remove_file(&tmp_mp4);
-                    return Err(e);
-                }
+                // Segments are joined into a recognizable waxlab-fs temporary (cleaned on error)
+                let tmp_mp4 = waxlab_fs::ops::temp_path_keeping_ext(&dest_dir.join(format!("{stem}.mp4")))?;
+                crate::download::download_http_segments(&segs, &tmp_mp4)?;
                 if is_flac {
-                    if let Some(ffmpeg) = crate::download::find_bin("ffmpeg") {
+                    if waxlab_media::ffmpeg().is_some() {
                         let dest = crate::download::unique_path(dest_dir, stem, "flac");
-                        let out = waxlab_shared::sys::command(ffmpeg)
-                            .args(["-y", "-i"])
-                            .arg(&tmp_mp4)
-                            .args(["-vn", "-c:a", "flac"])
-                            .arg(&dest)
-                            .output()?;
-                        let _ = std::fs::remove_file(&tmp_mp4);
-                        if out.status.success() {
-                            return Ok(dest);
+                        let job = waxlab_media::FfmpegJob::new()
+                            .input(&tmp_mp4)
+                            .args(["-vn", "-c:a", "flac"]);
+                        use waxlab_media::Transcoder;
+                        let res = waxlab_media::FfmpegTranscoder::default().transcode(
+                            &job,
+                            &dest,
+                            &waxlab_media::Control::default(),
+                        );
+                        match res {
+                            Ok(()) => {
+                                let _ = waxlab_fs::remove_temp_file(waxlab_fs::real(), &tmp_mp4);
+                                return Ok(dest);
+                            }
+                            Err(e) => warn!("ffmpeg DASH->FLAC failed: {e}"),
                         }
-                        warn!("ffmpeg DASH->FLAC failed: {}", String::from_utf8_lossy(&out.stderr));
                     } else {
                         warn!("ffmpeg not found for TIDAL DASH FLAC conversion");
                     }
                 }
                 let dest = crate::download::unique_path(dest_dir, stem, "m4a");
-                std::fs::rename(&tmp_mp4, &dest)?;
+                if let Err(e) = waxlab_fs::move_(waxlab_fs::real(), &tmp_mp4, &dest, waxlab_fs::Conflict::KeepBoth) {
+                    let _ = waxlab_fs::remove_temp_file(waxlab_fs::real(), &tmp_mp4);
+                    return Err(e.into());
+                }
                 return Ok(dest);
             }
             let info = parse_dash_manifest(&manifest_text, resolved_id, resolved_quality);
@@ -671,7 +662,10 @@ impl Tidal {
                 crate::download::download_http_file(url, &dest, None)?;
                 return Ok(dest);
             }
-            warn!("TIDAL DASH manifest could not be parsed: {}", manifest_text.chars().take(300).collect::<String>());
+            warn!(
+                "TIDAL DASH manifest could not be parsed: {}",
+                manifest_text.chars().take(300).collect::<String>()
+            );
         }
 
         if audio_quality != "HIGH" {
@@ -694,13 +688,9 @@ fn is_playable_info(info: &PlaybackInfo) -> bool {
     }
 }
 
-fn parse_bts_manifest(
-    manifest_text: &str,
-    track_id: String,
-    audio_quality: String,
-) -> Result<PlaybackInfo, Error> {
-    let manifest: Value = serde_json::from_str(manifest_text)
-        .map_err(|e| anyhow!("Invalid TIDAL BTS manifest JSON: {e}"))?;
+fn parse_bts_manifest(manifest_text: &str, track_id: String, audio_quality: String) -> Result<PlaybackInfo, Error> {
+    let manifest: Value =
+        serde_json::from_str(manifest_text).map_err(|e| anyhow!("Invalid TIDAL BTS manifest JSON: {e}"))?;
     let urls = manifest["urls"]
         .as_array()
         .map(|arr| arr.iter().filter_map(s).collect())
@@ -716,11 +706,7 @@ fn parse_bts_manifest(
     })
 }
 
-fn parse_dash_manifest(
-    manifest_text: &str,
-    track_id: String,
-    audio_quality: String,
-) -> PlaybackInfo {
+fn parse_dash_manifest(manifest_text: &str, track_id: String, audio_quality: String) -> PlaybackInfo {
     let mime_type = extract_xml_attr(manifest_text, "AdaptationSet", "mimeType");
     let codecs = extract_xml_attr(manifest_text, "Representation", "codecs");
     // Segmented MPD uses <SegmentTemplate>; direct <BaseURL> only applies when unsegmented
@@ -988,10 +974,7 @@ impl Provider for Tidal {
         let cc = self.country_code();
         let doc = self.get_v2(
             "/tracks",
-            &[
-                ("filter[isrc]", isrc.to_string()),
-                ("countryCode", cc.clone()),
-            ],
+            &[("filter[isrc]", isrc.to_string()), ("countryCode", cc.clone())],
         )?;
         let ids: Vec<String> = doc["data"]
             .as_array()

@@ -1,14 +1,14 @@
+use alac::{Reader, Samples, StreamInfo};
 use anyhow::Error;
-use std::path::Path;
+use rodio::Source;
 use std::fs::File;
 use std::io::BufReader;
+use std::path::Path;
 use std::time::Duration;
-use rodio::Source;
-use alac::{Reader, Samples, StreamInfo};
 
 pub struct ALACSource {
     samples: Samples<BufReader<File>, i32>,
-    stream_info: StreamInfo
+    stream_info: StreamInfo,
 }
 
 impl ALACSource {
@@ -20,7 +20,7 @@ impl ALACSource {
         let stream_info = reader.stream_info().to_owned();
         Ok(ALACSource {
             samples: reader.into_samples(),
-            stream_info
+            stream_info,
         })
     }
 }

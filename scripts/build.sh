@@ -134,7 +134,7 @@ build_windows() {
         fi
         ln -sf directml.lib "$UM_LIB/DirectML.lib"
         ln -sf pathcch.lib "$UM_LIB/PathCch.lib"
-        CARGO_TARGET_DIR="/src/target/docker-windows" CL="-D_WIN32_WINNT=0x0A00" cargo xwin build --release --target x86_64-pc-windows-msvc
+        CARGO_TARGET_DIR="/src/target/docker-windows" CL="-D_WIN32_WINNT=0x0A00" WAXLAB_REQUIRE_ICON=1 cargo xwin build --release --target x86_64-pc-windows-msvc
     '
     local bin="$ROOT/target/docker-windows/x86_64-pc-windows-msvc/release"
     local dir="$OUT/windows"

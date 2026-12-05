@@ -96,11 +96,7 @@
                 <q-separator class='q-mx-auto' style='max-width: 513px; margin-top: 30px;' inset color='dark' />
                 <div class='text-subtitle2 text-bold text-primary custom-margin' style='margin-bottom: var(--space-3);'>{{ t('renamer.options') }}</div>
                 <div class='column flex-center'>
-                    <q-toggle left-label class='justify-between' style='width: 340px;' :label='t("renamer.subfolders")' v-model='config.subfolders' :disable='running' />
-                    <q-toggle left-label class='justify-between' style='width: 340px;' :label='t("renamer.keepSubfolders")' v-model='config.keepSubfolders' :disable='running || !config.outDir' />
-                    <q-toggle left-label class='justify-between' style='width: 340px;' :label='t("converter.skipSame")' v-model='config.skipSameFormat' :disable='running' />
-                    <q-toggle left-label class='justify-between' style='width: 340px;' :label='t("renamer.overwrite")' v-model='config.overwrite' :disable='running' />
-                    <q-toggle left-label class='justify-between' style='width: 340px;' :label='t("converter.copyTags")' v-model='config.copyTags' :disable='running' />
+                    <q-toggle v-for='o in OPTIONS' :key='o.key' left-label class='justify-between' style='width: 340px;' :label='o.label' v-model='config[o.key]' :disable='o.disable' />
                 </div>
 
                 <!-- Original Files -->
@@ -123,88 +119,47 @@
         </div>
 
         <!-- Bottom profile bar -->
-        <div class='cv-profile-bar row items-center no-wrap q-px-md'>
-            <div class='col row items-center no-wrap' style='min-width: 0;'>
-                <ToolProfileBar
-                    :model-value='$1t.settings.value.converterProfile'
-                    :profiles='profileNames'
-                    @select='loadProfile'
-                    @save='saveProfile'
-                    @save-as='saveProfileAs'
-                    @new-profile='newProfile'
-                    @remove='removeProfile'
-                />
-            </div>
-            <div class='col-auto row items-center justify-center q-px-md'>
-                <q-btn dense unelevated color='primary' icon='mdi-play-circle-outline' class='rounded-borders q-px-md text-black text-weight-medium' @click='activeTab = "run"'>
-                    {{ t('at.goToRun') }}
-                </q-btn>
-            </div>
-            <div class='col'></div>
-        </div>
+        <ToolProfileFooter
+            :model-value='$1t.settings.value.converterProfile'
+            :profiles='profileNames'
+            @select='loadProfile'
+            @save='saveProfile'
+            @save-as='saveProfileAs'
+            @new-profile='newProfile'
+            @remove='removeProfile'
+            @run='activeTab = "run"'
+        />
     </div>
 
     <!-- TAB: EXECUTAR -->
     <div v-if='activeTab === "run"' class='cv-run-container'>
         <div style='max-width: 800px; margin: auto;'>
             <!-- Input folder -->
-            <div class='text-subtitle2 text-bold text-primary'>{{ t('at.selectInput') }}</div>
-            <div class='text-subtitle2 q-mb-md text-grey-6'>{{ t('tools.inputExplorerHint') }}</div>
-
-            <div style='max-width: 760px; margin: auto;'>
-                <ToolInputExplorer v-model='config.path' :disable='running' />
-            </div>
-
-            <q-separator class='q-mx-auto q-my-lg' style='max-width: 513px;' color='dark' />
-
-            <div style='max-width: 526px; margin: 0 auto;' class='text-left'>
-                <div class='text-subtitle2 text-bold text-primary text-center q-mb-xs'>{{ t('at.profiles') }}</div>
-                <div class='text-subtitle2 text-grey-6 text-center q-mb-md'>{{ t('qt.atModal.profile') }}</div>
-
-                <div class='row items-center q-gutter-sm'>
-                    <q-select
-                        filled
-                        dense
-                        class='col'
-                        v-model='$1t.settings.value.converterProfile'
-                        :options='profileNames'
-                        :label='t("qt.atModal.profile")'
-                        :disable='running'
-                        popup-content-class='no-shadow'
-                        @update:model-value='loadProfile'
-                    />
-                    <q-btn
-                        outline
-                        dense
-                        no-caps
-                        color='primary'
-                        icon='mdi-tune-variant'
-                        class='q-px-sm'
-                        :disable='running'
-                        :label='t("at.editProfiles")'
-                        @click='activeTab = "profiles"'
-                    />
+            <ToolRunSetup
+                v-model:path='config.path'
+                v-model:profile='$1t.settings.value.converterProfile'
+                @update:profile='loadProfile'
+                :profiles='profileNames'
+                :disable='running'
+                @edit-profiles='activeTab = "profiles"'
+            >
+                <div class='text-grey-4'>
+                    <span class='text-grey-6'>{{ t('qt.convert.format') }}:</span>
+                    <span class='text-white text-bold q-ml-xs'>{{ formatLabel(config.format) }}</span>
+                    <span class='text-grey-6 q-ml-md'>{{ t('converter.sampleRate') }}:</span>
+                    <span class='text-white q-ml-xs'>{{ config.sampleRate ? `${config.sampleRate} Hz` : t('converter.original') }}</span>
                 </div>
-
-                <div class='q-pa-sm bg-darker rounded-borders text-caption q-mt-sm' style='border: 1px solid rgba(255,255,255,0.08);'>
-                    <div class='text-grey-4'>
-                        <span class='text-grey-6'>{{ t('qt.convert.format') }}:</span>
-                        <span class='text-white text-bold q-ml-xs'>{{ formatLabel(config.format) }}</span>
-                        <span class='text-grey-6 q-ml-md'>{{ t('converter.sampleRate') }}:</span>
-                        <span class='text-white q-ml-xs'>{{ config.sampleRate ? `${config.sampleRate} Hz` : t('converter.original') }}</span>
-                    </div>
-                    <div class='text-grey-4 q-mt-xs ellipsis' v-if='config.outDir'>
-                        <span class='text-grey-6'>{{ t('renamer.outputFolder') }}:</span>
-                        <span class='text-white q-ml-xs'>{{ config.outDir }}</span>
-                    </div>
-                    <div class='text-grey-4 q-mt-xs'>
-                        <span class='text-grey-6'>{{ t('converter.copyTags') }}:</span>
-                        <span class='text-white q-ml-xs'>{{ config.copyTags ? 'ON' : 'OFF' }}</span>
-                        <span class='text-grey-6 q-ml-md'>{{ t('converter.originalActionTitle') }}:</span>
-                        <span class='text-white q-ml-xs'>{{ originalActionLabel(config.originalAction) }}</span>
-                    </div>
+                <div class='text-grey-4 q-mt-xs ellipsis' v-if='config.outDir'>
+                    <span class='text-grey-6'>{{ t('renamer.outputFolder') }}:</span>
+                    <span class='text-white q-ml-xs'>{{ config.outDir }}</span>
                 </div>
-            </div>
+                <div class='text-grey-4 q-mt-xs'>
+                    <span class='text-grey-6'>{{ t('converter.copyTags') }}:</span>
+                    <span class='text-white q-ml-xs'>{{ config.copyTags ? 'ON' : 'OFF' }}</span>
+                    <span class='text-grey-6 q-ml-md'>{{ t('converter.originalActionTitle') }}:</span>
+                    <span class='text-white q-ml-xs'>{{ originalActionLabel(config.originalAction) }}</span>
+                </div>
+            </ToolRunSetup>
 
             <!-- Start / Stop -->
             <div class='row justify-center q-mt-lg q-pb-md'>
@@ -272,11 +227,16 @@
 </template>
 
 <script lang='ts' setup>
-import { computed, onMounted, onUnmounted, reactive, ref, shallowRef } from 'vue';
+import { baseName } from '../logic/toolResults';
+import { useResultBuffer } from '../composables/useResultBuffer';
+import { computed, onMounted, onUnmounted, ref } from 'vue';
 import { useQuasar } from 'quasar';
 import { get1t } from '../scripts/onetagger';
+import { useServerEvents } from '../scripts/events';
+import type { EventsWithPrefix } from '../scripts/protocol';
 import { useI18n } from '../scripts/i18n';
-import ToolProfileBar from '../components/ToolProfileBar.vue';
+import ToolProfileFooter from '../components/tools/ToolProfileFooter.vue';
+import ToolRunSetup from '../components/tools/ToolRunSetup.vue';
 import ToolInputExplorer from '../components/ToolInputExplorer.vue';
 
 const FORMAT_OPTIONS = [
@@ -394,43 +354,29 @@ interface ConvertResult {
 }
 
 const running = ref(false);
+
+/** The option switches, in the order shown */
+const OPTIONS = computed(() => [
+    { key: 'subfolders', label: t('renamer.subfolders'), disable: running.value },
+    { key: 'keepSubfolders', label: t('renamer.keepSubfolders'), disable: running.value || !config.value.outDir },
+    { key: 'skipSameFormat', label: t('converter.skipSame'), disable: running.value },
+    { key: 'overwrite', label: t('renamer.overwrite'), disable: running.value },
+    { key: 'copyTags', label: t('converter.copyTags'), disable: running.value },
+] as const);
+
 const started = ref(false);
 const total = ref(0);
-// Plain buffer + batched publish: huge runs (100k files) must not deep-proxy the list or re-render
-// per event. q-virtual-scroll only notices a new array reference, so each flush publishes a copy.
-let buffer: ConvertResult[] = [];
-const results = shallowRef<ConvertResult[]>([]);
-const counts = reactive({ done: 0, skipped: 0, failed: 0 });
-const processed = ref(0);
-let flushQueued = false;
-function flushResults() {
-    flushQueued = false;
-    results.value = buffer.slice();
-}
-function pushResult(r: ConvertResult) {
-    buffer.push(r);
-    counts[r.state] = (counts[r.state] ?? 0) + 1;
-    processed.value++;
-    if (!flushQueued) {
-        flushQueued = true;
-        // Copy cost grows with the list: publish less often on very large runs
-        setTimeout(flushResults, buffer.length > 20000 ? 500 : 100);
-    }
-}
+const { results, counts, processed, push: pushResult, flush: flushResults, reset: resetResults } =
+    useResultBuffer<ConvertResult['state'], ConvertResult>(['done', 'skipped', 'failed']);
 const progress = computed(() => total.value > 0 ? Math.min(1, processed.value / total.value) : 0);
 
-function fileName(p: string) {
-    return p.split(/[\\/]/).pop() || p;
-}
+const fileName = baseName;
 
 function start() {
     if (!config.value.path || running.value) return;
     $1t.settings.value.converter = JSON.parse(JSON.stringify(config.value));
     $1t.saveSettings(false);
-    buffer = [];
-    results.value = [];
-    counts.done = 0; counts.skipped = 0; counts.failed = 0;
-    processed.value = 0;
+    resetResults();
     total.value = 0;
     started.value = true;
     running.value = true;
@@ -447,7 +393,7 @@ function stop() {
 }
 
 onMounted(() => {
-    $1t.onConverterEvent = (json: any) => {
+    const onConverterEvent = (json: EventsWithPrefix<'converter'>) => {
         if (json.action === 'converterStart') {
             running.value = true;
             started.value = true;
@@ -466,10 +412,10 @@ onMounted(() => {
             });
         }
     };
+    useServerEvents('converter', onConverterEvent);
 });
 
 onUnmounted(() => {
-    $1t.onConverterEvent = () => {};
 });
 </script>
 
@@ -502,12 +448,6 @@ onUnmounted(() => {
     min-height: 0;
     overflow-y: auto;
     padding: 28px 24px 48px;
-}
-.cv-profile-bar {
-    flex-shrink: 0;
-    width: 100%;
-    height: 64px;
-    background-color: var(--q-accent);
 }
 .cv-list {
     max-height: 55vh;

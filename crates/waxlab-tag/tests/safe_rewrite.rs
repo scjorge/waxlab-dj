@@ -3,18 +3,22 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 use waxlab_tag::{Field, Tag};
 
-fn ffmpeg() -> Option<&'static str> {
-    ["/opt/homebrew/bin/ffmpeg", "/usr/local/bin/ffmpeg", "/usr/bin/ffmpeg"]
-        .into_iter()
-        .find(|p| Path::new(p).exists())
+fn ffmpeg(test: &str) -> Option<&'static str> {
+    waxlab_media::ffmpeg_for_test(test)
 }
 
 fn pcm_md5(ff: &str, p: &Path) -> String {
     let out = Command::new(ff)
-        .args(["-v", "error", "-i"]).arg(p)
+        .args(["-v", "error", "-i"])
+        .arg(p)
         .args(["-map", "0:a", "-f", "md5", "-"])
-        .output().unwrap();
-    assert!(out.status.success(), "ffmpeg decode failed for {p:?}: {}", String::from_utf8_lossy(&out.stderr));
+        .output()
+        .unwrap();
+    assert!(
+        out.status.success(),
+        "ffmpeg decode failed for {p:?}: {}",
+        String::from_utf8_lossy(&out.stderr)
+    );
     String::from_utf8_lossy(&out.stdout).trim().to_string()
 }
 
@@ -27,7 +31,9 @@ fn tmpdir(name: &str) -> PathBuf {
 
 #[test]
 fn tag_save_is_atomic_and_preserves_audio() {
-    let Some(ff) = ffmpeg() else { eprintln!("ffmpeg missing, skipping"); return; };
+    let Some(ff) = ffmpeg("tag_save_is_atomic_and_preserves_audio") else {
+        return;
+    };
     let dir = tmpdir("main");
     let cases: &[(&str, &[&str])] = &[
         ("mp3", &["-c:a", "libmp3lame", "-b:a", "128k"]),
@@ -40,9 +46,23 @@ fn tag_save_is_atomic_and_preserves_audio() {
     for (ext, codec) in cases {
         let p = dir.join(format!("track.{ext}"));
         let st = Command::new(ff)
-            .args(["-v", "error", "-y", "-f", "lavfi", "-i", "sine=frequency=440:duration=5"])
-            .args(*codec).arg(&p).status().unwrap();
-        if !st.success() { eprintln!("encoder for {ext} unavailable, skipping"); continue; }
+            .args([
+                "-v",
+                "error",
+                "-y",
+                "-f",
+                "lavfi",
+                "-i",
+                "sine=frequency=440:duration=5",
+            ])
+            .args(*codec)
+            .arg(&p)
+            .status()
+            .unwrap();
+        if !st.success() {
+            eprintln!("encoder for {ext} unavailable, skipping");
+            continue;
+        }
         let before = pcm_md5(ff, &p);
 
         // A symlink pointing at the file must keep being a symlink
@@ -59,13 +79,22 @@ fn tag_save_is_atomic_and_preserves_audio() {
             tag.tag_mut().save_file(target).unwrap();
 
             let t2 = Tag::load_file(&p, false).unwrap();
-            assert_eq!(t2.tag().get_field(Field::Title).unwrap_or_default().first().cloned(), Some(title), "{ext}");
+            assert_eq!(
+                t2.tag().get_field(Field::Title).unwrap_or_default().first().cloned(),
+                Some(title),
+                "{ext}"
+            );
             assert_eq!(pcm_md5(ff, &p), before, "audio changed for {ext}");
         }
         #[cfg(unix)]
-        assert!(std::fs::symlink_metadata(&link).unwrap().file_type().is_symlink(), "{ext} symlink replaced");
+        assert!(
+            std::fs::symlink_metadata(&link).unwrap().file_type().is_symlink(),
+            "{ext} symlink replaced"
+        );
     }
-    let leftovers: Vec<_> = std::fs::read_dir(&dir).unwrap().flatten()
+    let leftovers: Vec<_> = std::fs::read_dir(&dir)
+        .unwrap()
+        .flatten()
         .filter(|e| waxlab_tag::is_safe_rewrite_temp(&e.file_name().to_string_lossy()))
         .collect();
     assert!(leftovers.is_empty(), "temp files left behind: {leftovers:?}");

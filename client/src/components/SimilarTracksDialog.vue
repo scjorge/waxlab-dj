@@ -223,9 +223,11 @@
 </template>
 
 <script lang='ts' setup>
+import { isJKey, isKKey } from '../logic/keys';
 import { computed, nextTick, onUnmounted, ref, watch } from 'vue';
 import { useRouter } from 'vue-router';
 import { get1t } from '../scripts/onetagger';
+import { events } from '../scripts/events';
 import { useI18n } from '../scripts/i18n';
 import { formatBpm } from '../scripts/utils';
 import { playbackOpt } from '../scripts/playbackOptions';
@@ -300,14 +302,24 @@ function openInEdit(path: string) {
     router.push('/edit');
 }
 
+// One listener per request kind: a new request replaces the previous one's
+const runListeners = new Map<string, () => void>();
+function listen(key: string, off: () => void) {
+    runListeners.get(key)?.();
+    runListeners.set(key, off);
+}
+function stopListener(key: string) {
+    runListeners.get(key)?.();
+    runListeners.delete(key);
+}
+
 function fetchSimilar() {
     if (!props.trackPath) return;
     loading.value = true;
     notAnalyzedError.value = false;
     errorMsg.value = null;
 
-    $1t.onSimilarityEvent = (json: any) => {
-        if (json.action !== 'similarityResults') return;
+    listen('similarity', events.on('similarityResults', (json) => {
         loading.value = false;
         if (json.ok && json.data) {
             sourceInfo.value = json.data.source;
@@ -321,7 +333,7 @@ function fetchSimilar() {
                 errorMsg.value = err;
             }
         }
-    };
+    }));
 
     $1t.send('similarityFind', {
         query: {
@@ -340,14 +352,11 @@ function analyzeSourceNow() {
     analyzingSource.value = true;
     notAnalyzedError.value = false;
 
-    const prevHandler = $1t.onAnalyzerEvent;
-    $1t.onAnalyzerEvent = (json: any) => {
-        if (json.action === 'analyzerDone') {
-            $1t.onAnalyzerEvent = prevHandler;
-            analyzingSource.value = false;
-            fetchSimilar();
-        }
-    };
+    listen('analyzer', events.on('analyzerDone', () => {
+        stopListener('analyzer');
+        analyzingSource.value = false;
+        fetchSimilar();
+    }));
 
     $1t.send('analyzerStart', {
         config: {
@@ -421,8 +430,8 @@ function onSimilarKeyDown(ev: KeyboardEvent) {
     const baseIdx = focusedIndex.value >= 0
         ? focusedIndex.value
         : list.findIndex(t => t.path === $1t.player.value.path);
-    const isJ = code === 'KeyJ' || key === 'j' || key === 'J' || key === '∆' || (ev as any).keyCode === 74;
-    const isK = code === 'KeyK' || key === 'k' || key === 'K' || key === '˚' || (ev as any).keyCode === 75;
+    const isJ = isJKey(ev);
+    const isK = isKKey(ev);
     if (key === 'ArrowDown' || code === 'ArrowDown' || isJ) {
         ev.preventDefault();
         ev.stopPropagation();
@@ -486,7 +495,7 @@ function detachModalHandlers() {
 }
 
 function onHide() {
-    $1t.onSimilarityEvent = () => {};
+    stopListener('similarity');
     detachModalHandlers();
 }
 
@@ -507,7 +516,8 @@ watch(
 );
 
 onUnmounted(() => {
-    $1t.onSimilarityEvent = () => {};
+    runListeners.forEach((off) => off());
+    runListeners.clear();
     detachModalHandlers();
 });
 </script>

@@ -1,0 +1,161 @@
+# WaxLab DJ — guide for development sessions
+
+## Product premise
+
+**Never lose, corrupt or wrongly overwrite a user's file, on Windows, macOS or Linux.** The
+architecture and the tests guarantee this premise; it does not rely on manual review. Every change
+keeps that guarantee: a change that weakens one of the rules below is wrong, even if it works.
+
+## Architecture
+
+Layers (*ports and adapters*). Dependencies point inward only: the interface calls the application,
+the application uses the domain and the ports, and the adapters implement the ports. The domain
+does not know that a disk, ffmpeg, SQLite or a websocket exist.
+
+| Layer | Crates | What goes there |
+|---|---|---|
+| Interface | `waxlab-ui` (axum, websocket, HTTP streaming), `waxlab-dj`, `waxlab-dj-cli` | **Thin** handlers: deserialize the action, call the use case, no business rules |
+| Application | `waxlab-app` (one module per feature), `waxlab-transfer` | Use cases; `JobRunner`/`JobToken` (`jobs.rs`) for long work: one at a time, stop, progress |
+| Domain | `waxlab-tag` (model), `waxlab-renamer`, `waxlab-loudness` (core) | Pure rules, testable without IO |
+| Ports + adapters | `waxlab-fs`, `waxlab-media`, `waxlab-player`, `waxlab-platforms`, `waxlab-stream`, … | Disk, ffmpeg, audio, network |
+| Base | `waxlab-shared` (settings, logging, `http`), `waxlab-test-support` (tests only) | |
+
+### Disk: only `waxlab-fs`
+
+- The `FileSystem` trait (`fs.rs`) holds only primitives. The safe operations (`copy`, `move_`,
+  `write_atomic`, `rename`, `create_dir_all`, `trash`, `delete_permanently`, `unique_dest_path`)
+  live in `ops.rs` and run on `&dyn FileSystem`: `RealFs` in production, `FaultFs` in tests.
+  `FaultFs` fails at any step and simulates a power loss.
+- There is one conflict policy, `Conflict`: `Skip`, `Replace` (atomic) or `KeepBoth`
+  (`song (copy).mp3`). Folders are always merged.
+- Invariants every operation keeps, at any point of failure:
+  1. Either the original is intact **or** the complete result exists. Never a half-written file
+     under the final name.
+  2. Nothing is overwritten unless asked. Overwriting is atomic: the old file goes away only after
+     the new one is complete and `fsync`ed.
+  3. Folders are merged, never replaced whole.
+  4. `same_file` uses the real identity (inode or file index). A case-only rename works on
+     case-insensitive disks.
+  5. Moving across drives = copy, verify, and only then delete the source.
+  6. Temporary files are hidden and recognizable (`is_safe_rewrite_temp`), and they get cleaned up.
+  7. Errors are typed (`FsError`) and become clear messages.
+
+### Formats and processes: only `waxlab-media`
+
+- `waxlab_media::formats::FORMATS` is the **only** format table (extensions, mime, tag family,
+  lossless, native decoding). Use the `is_supported(ext)` and `is_taggable(ext)` views. Never write
+  an extension list anywhere else.
+- ffmpeg runs only through the `Transcoder`, capture or streaming. Every child process starts with
+  `waxlab_media::command` and waits with `output_with_timeout`. The network goes through
+  `waxlab_shared::http` (with timeouts).
+
+### Typed contract between frontend and backend
+
+- Each `waxlab-app` feature has an event enum (`#[serde(tag = "action")]`) and each handler has an
+  `Action` enum, all with the `TS` derive (`ts-rs`). Never build events with `json!`.
+- `client/src/generated/protocol.ts` is generated and checked by the `waxlab-ui` test
+  `protocol_bindings`. Changed a message? Run that test with `WL_UPDATE_BINDINGS=1` and commit the
+  generated file. Never edit it by hand. An untyped payload is `unknown`, never `any`.
+- In the client, use the typed `send` and `on` (`scripts/protocol.ts`), and `useServerEvent(s)` in
+  views (they unsubscribe on their own).
+
+### Errors and concurrency
+
+- Errors per crate with `thiserror` (`FsError`, `MediaError`, `TagError`, `AppError`…). `anyhow`
+  only at the edge. Every error shown to the user maps to an i18n key with data (`translateError`).
+- No `unwrap`/`expect` in production code (`deny` in each crate's `lib.rs`). Locks without
+  poisoning (`parking_lot` or `PoisonError::into_inner`), never held across `.await`.
+- Background tasks handle panics and `JoinError` and tell the user with an error event instead of
+  dying silently.
+- No wait without a deadline (network, external process). No personal paths in logs above `debug`.
+
+### Frontend (`client/src`, Vue 3 + Quasar + TypeScript)
+
+| Folder | Role |
+|---|---|
+| `views/` | Screens: assemble components and wire stores. No logic that could be tested outside the DOM |
+| `components/<area>/` | Components by area (`tools/`, `help/`, `edit/`, `playlists/`, `quicktag/`…) |
+| `stores/` | State per area, as ES modules (`ref`s + actions + `registerXEvents()`). New code imports from here |
+| `logic/` | Pure functions (sorting, filtering, counting, models), always with a `*.spec.ts` |
+| `composables/`, `scripts/` | Reusable hooks; protocol, events, utilities (`canvas.ts`, `dragWidth.ts`…) |
+| `i18n/en`, `i18n/pt-BR` | Translations per feature. Every key exists in both languages (`i18n.spec.ts` checks) |
+| `generated/` | Generated contract. Do not edit |
+
+`$1t` (`scripts/onetagger.ts`) is only a facade over the stores, kept for compatibility. New code
+should not depend on it.
+
+## Changing the app while keeping this quality
+
+**New feature** (in this order):
+
+1. A use case in `waxlab-app/src/<feature>.rs`, with a typed event enum, using `waxlab-fs` and
+   `waxlab-media`. Long work goes through the `JobRunner`.
+2. Use-case tests with `FaultFs` / a fake `Transcoder`, covering a failure midway and cancellation,
+   besides the happy path.
+3. A thin handler in `waxlab-ui/src/handlers/<feature>.rs` and the regenerated contract.
+4. Frontend: state in `stores/`, pure logic in `logic/` (with a spec), small components, texts in
+   `i18n/en` and `i18n/pt-BR`.
+5. A Playwright e2e test if it is a critical flow.
+
+**Bug:** first the failing test, then the fix. The test says which bug it prevents (comment or
+name). Older tests cite `R-0xx` IDs from the refactor's regression log, which lives in git history
+(`docs/refactor/regressoes.md`, up to commit `fea736e`).
+
+**No repetition:** before copying a block, look for what exists and reuse it. Examples:
+`ToolRunSetup`, `ToolProfileFooter`, `QtToolProgress`, `HelpRow`/`HelpOpt`/`HelpKey`,
+`PlaylistMenuItem`, `EditFxKnob`, `logic/keys.ts`, `scripts/dragWidth.ts`, `waxlab-app/volumes.rs`
+and the `cover_types!` macro. Lists of alike items (toggles, menus, sliders) are data with a
+`v-for`. If the same code appears twice, it becomes a component or a function. The reference is the
+`jscpd` measure (`--min-lines 10 --min-tokens 70`): frontend ~0.2% and Rust ~0.1%. Don't let it
+grow.
+
+**Help pages:** one layout, with the text in both languages side by side:
+`{{ tr('English', 'Português') }}` (`components/help/helpText.ts`). Use the `Help*` components.
+
+**Size:** Rust files over ~800 lines, Vue components over ~600 and functions over ~80 are a sign to
+split.
+
+**Refactoring** does not change visible behavior. Prove it: `visual.spec.ts` screenshots or
+before/after screenshots, and identical rendered HTML when possible.
+
+**Comments and commits** in English, describing the code and what changed for the user.
+
+## What the build blocks (do not work around it)
+
+- `clippy.toml` → `disallowed-methods`: disk-changing `std::fs`, `trash`,
+  `Command::new/output/status` and direct `reqwest`. A real exception needs
+  `#[allow(clippy::disallowed_methods)]` with a `// fs-exempt: <reason>` comment. CI runs
+  `-D clippy::disallowed_methods -D clippy::await_holding_lock`.
+- `deny(clippy::unwrap_used, clippy::expect_used)` in the crates.
+- `cargo fmt --check`, ESLint with `--max-warnings 0`, vue-tsc, the contract test and coverage
+  (`waxlab-fs` ≥ 90%, `waxlab-app` file use cases ≥ 80%).
+- CI (`.github/workflows/ci.yml`): tests on `windows-2022`, `macos-latest` and `ubuntu-24.04`, with
+  ffmpeg installed. Tests that need ffmpeg fail in CI instead of skipping.
+
+## Build and tests
+
+macOS:
+
+```bash
+cd client && npx vue-tsc --noEmit -p . && npx eslint --max-warnings 0 src && npx vitest run && npx vite build && cd ..
+touch crates/waxlab-ui/src/lib.rs   # the frontend is embedded in the binary
+SDKROOT=/Library/Developer/CommandLineTools/SDKs/MacOSX26.5.sdk cargo build --release -p waxlab-dj --offline
+SDKROOT=/Library/Developer/CommandLineTools/SDKs/MacOSX26.5.sdk cargo test --workspace --release --offline
+cargo fmt --all
+cd client && npx playwright test   # e2e against the release binary, with an isolated HOME
+```
+
+Linux and Windows: `scripts/test-all.sh linux` uses the `waxlabdj-builder:amd64` Docker image and
+the cache volumes of `scripts/build.sh`. For Windows without running tests, use `cargo xwin check
+--target x86_64-pc-windows-msvc` in the same container. `scripts/test-all.sh windows` installs Wine
+in the container: run it only if the user asks.
+
+A change is done only when vue-tsc, ESLint, vitest, Playwright, the Rust tests, clippy and fmt pass
+locally and CI is green on all 3 systems.
+
+## Test isolation (mandatory)
+
+- Never use the user's real database or settings: backend and tests run with a temporary `HOME`.
+- Never read from or write to the user's external drives.
+- Test audio files are generated with ffmpeg in a temporary directory. Never open personal files.
+- Audio always goes to the system's default output.

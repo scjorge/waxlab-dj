@@ -6,6 +6,9 @@ members = [
     "crates/waxlab-dj-cli",
     "crates/waxlab-tag",
     "crates/waxlab-shared",
+    "crates/waxlab-fs",
+    "crates/waxlab-media",
+    "crates/waxlab-app",
     "crates/waxlab-player",
     "crates/waxlab-tagger",
     "crates/waxlab-renamer",
@@ -14,7 +17,8 @@ members = [
     "crates/waxlab-platforms",
     "crates/waxlab-loudness",
     "crates/waxlab-stream",
-    "crates/waxlab-transfer"
+    "crates/waxlab-transfer",
+    "crates/waxlab-test-support"
 ]
 
 # Workaround for MacOS

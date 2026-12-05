@@ -1,19 +1,18 @@
 use anyhow::Error;
-use std::collections::HashMap;
-use std::convert::TryInto;
-use std::path::Path;
-use mp4ameta::{Tag, Data, Img, ImgFmt, AdvisoryRating};
+use chrono::{DateTime, Datelike, NaiveDate, NaiveTime, Utc};
 use mp4ameta::ident::DataIdent;
-use chrono::{DateTime, NaiveDate, Utc, Datelike, NaiveTime};
+use mp4ameta::{AdvisoryRating, Data, Img, ImgFmt, Tag};
+use std::collections::HashMap;
+use std::path::Path;
 
-use crate::{TagImpl, TagDate, CoverType, Picture, Field, Lyrics};
+use crate::{CoverType, Field, Lyrics, Picture, TagDate, TagImpl};
 
 const MAGIC: u8 = 0xa9;
 
 pub struct MP4Tag {
     tag: Tag,
     date_year_only: bool,
-    separator: String
+    separator: String,
 }
 
 impl MP4Tag {
@@ -22,7 +21,7 @@ impl MP4Tag {
         Ok(MP4Tag {
             tag,
             date_year_only: false,
-            separator: ", ".to_string()
+            separator: ", ".to_string(),
         })
     }
 
@@ -30,7 +29,7 @@ impl MP4Tag {
     pub fn ident_to_string(ident: &DataIdent) -> String {
         match ident {
             DataIdent::Fourcc(d) => format!("{}", d),
-            DataIdent::Freeform { mean, name } => format!("{}:{}", mean, name)
+            DataIdent::Freeform { mean, name } => format!("{}:{}", mean, name),
         }
     }
 
@@ -41,8 +40,8 @@ impl MP4Tag {
             bytes = vec![MAGIC, bytes[2], bytes[3], bytes[4]];
         }
         // Fourcc
-        if bytes.len() == 4 {
-            return DataIdent::fourcc(bytes.try_into().unwrap());
+        if let Ok(fourcc) = <[u8; 4]>::try_from(bytes.as_slice()) {
+            return DataIdent::fourcc(fourcc);
         }
         // Convert string freeform
         let mut ident = ident.replacen("----:", "", 1);
@@ -87,19 +86,28 @@ impl MP4Tag {
 
     // Get raw tag value by identifier
     fn raw_by_ident(&self, ident: &DataIdent) -> Option<Vec<String>> {
-        let data: Vec<String> = self.tag.data_of(ident).filter_map(|data| {
-            // Save only text values
-            match data {
-                Data::Utf8(d) => Some(d.to_owned()),
-                Data::Utf16(d) => Some(d.to_owned()),
-                _ => None
-            }
-        }).collect();
+        let data: Vec<String> = self
+            .tag
+            .data_of(ident)
+            .filter_map(|data| {
+                // Save only text values
+                match data {
+                    Data::Utf8(d) => Some(d.to_owned()),
+                    Data::Utf16(d) => Some(d.to_owned()),
+                    _ => None,
+                }
+            })
+            .collect();
         if data.is_empty() {
             return None;
         }
         // Convert multi tag to single with separator
-        Some(data.join(&self.separator).split(&self.separator).map(String::from).collect())
+        Some(
+            data.join(&self.separator)
+                .split(&self.separator)
+                .map(String::from)
+                .collect(),
+        )
     }
 
     // Raw version of set_art
@@ -121,7 +129,10 @@ impl MP4Tag {
 impl TagImpl for MP4Tag {
     fn save_file(&mut self, path: &Path) -> Result<(), Error> {
         let tag = &self.tag;
-        crate::safe_rewrite(path, |tmp| { tag.write_to_path(tmp)?; Ok(()) })
+        crate::safe_rewrite(path, |tmp| {
+            tag.write_to_path(tmp)?;
+            Ok(())
+        })
     }
 
     fn set_separator(&mut self, separator: &str) {
@@ -142,7 +153,9 @@ impl TagImpl for MP4Tag {
                     while i.len() < 8 {
                         i.insert(0, 0);
                     }
-                    values = vec![i64::from_be_bytes(i[..8].try_into().unwrap()).to_string()]
+                    if let Ok(be) = <[u8; 8]>::try_from(&i[..8]) {
+                        values = vec![i64::from_be_bytes(be).to_string()]
+                    }
                 }
                 _ => {}
             }
@@ -150,7 +163,7 @@ impl TagImpl for MP4Tag {
                 out.insert(MP4Tag::ident_to_string(ident), values);
             }
         }
-        
+
         out
     }
 
@@ -158,13 +171,17 @@ impl TagImpl for MP4Tag {
         let ident = DataIdent::fourcc(*b"\xa9day");
         if self.raw_by_ident(&ident).is_none() || overwrite {
             // Write year or ISO timestamp
-            let value = if self.date_year_only || !date.has_md() {
-                date.year.to_string()
-            } else {
-                let naive_date =NaiveDate::from_ymd_opt(date.year, date.month.unwrap() as u32, date.day.unwrap() as u32).unwrap()
-                    .and_time(NaiveTime::from_hms_opt(0, 0, 0).unwrap());
-                let date: DateTime<Utc> = DateTime::from_naive_utc_and_offset(naive_date, Utc);
-                format!("{}", date.format("%+"))
+            // R-033: a day that does not exist (2023-02-31) keeps just the year
+            let full = match (self.date_year_only, date.month, date.day) {
+                (false, Some(month), Some(day)) => NaiveDate::from_ymd_opt(date.year, month.into(), day.into()),
+                _ => None,
+            };
+            let value = match full {
+                Some(day) => {
+                    let date: DateTime<Utc> = DateTime::from_naive_utc_and_offset(day.and_time(NaiveTime::MIN), Utc);
+                    format!("{}", date.format("%+"))
+                }
+                None => date.year.to_string(),
             };
 
             self.tag.set_data(ident, Data::Utf8(value));
@@ -188,25 +205,7 @@ impl TagImpl for MP4Tag {
     }
 
     fn set_rating(&mut self, rating: u8, overwrite: bool) {
-        let val = rating * 20;
-        if rating > 0 {
-            self.set_raw("rate", vec![val.to_string()], overwrite);
-        } else {
-            self.remove_raw("rate");
-        }
-
-        // Rating WMP
-        if overwrite || self.get_raw("RATING WMP").is_none() {
-            self.remove_raw("RATING WMP");
-            if rating > 0 {
-                let value = match rating {
-                    1 => 1,
-                    5 => 255,
-                    i => (i - 1) * 64
-                };
-                self.set_raw("RATING WMP", vec![value.to_string()], overwrite);
-            }
-        }
+        crate::set_percent_rating(self, "rate", rating, overwrite);
     }
 
     fn set_art(&mut self, _kind: CoverType, mime: &str, _description: Option<&str>, data: Vec<u8>) {
@@ -220,20 +219,29 @@ impl TagImpl for MP4Tag {
     fn get_art(&self) -> Vec<Picture> {
         let types = CoverType::types();
         let mut type_i = 0;
-        self.tag.artworks().filter_map(|img| {
-            // Use all cover types in order to not break removing covers
-            let kind = types[type_i].clone();
-            type_i += 1;
-            let description = String::new();
-            // Convert to mime from type
-            let mime = match img.fmt {
-                ImgFmt::Bmp => "image/bmp",
-                ImgFmt::Jpeg => "image/jpeg",
-                ImgFmt::Png => "image/png"
-            }.to_string();
-            let data = img.data.to_vec();
-            Some(Picture {data, mime, description, kind})
-        }).collect()
+        self.tag
+            .artworks()
+            .filter_map(|img| {
+                // Use all cover types in order to not break removing covers
+                let kind = types[type_i].clone();
+                type_i += 1;
+                let description = String::new();
+                // Convert to mime from type
+                let mime = match img.fmt {
+                    ImgFmt::Bmp => "image/bmp",
+                    ImgFmt::Jpeg => "image/jpeg",
+                    ImgFmt::Png => "image/png",
+                }
+                .to_string();
+                let data = img.data.to_vec();
+                Some(Picture {
+                    data,
+                    mime,
+                    description,
+                    kind,
+                })
+            })
+            .collect()
     }
 
     fn remove_art(&mut self, kind: CoverType) {
@@ -266,7 +274,8 @@ impl TagImpl for MP4Tag {
                     self.tag.add_data(ident.clone(), Data::Utf8(v));
                 }
             } else {
-                self.tag.add_data(ident.clone(), Data::Utf8(value.join(&self.separator)));
+                self.tag
+                    .add_data(ident.clone(), Data::Utf8(value.join(&self.separator)));
             }
         }
     }
@@ -293,7 +302,8 @@ impl TagImpl for MP4Tag {
         if self.get_raw(tag).is_none() || overwrite {
             let ident = MP4Tag::string_to_ident(tag);
             self.tag.remove_data_of(&ident);
-            self.tag.add_data(ident.clone(), Data::Utf8(value.join(&self.separator)));
+            self.tag
+                .add_data(ident.clone(), Data::Utf8(value.join(&self.separator)));
         }
     }
 
@@ -314,15 +324,15 @@ impl TagImpl for MP4Tag {
             return Some(TagDate {
                 year: year,
                 month: None,
-                day: None
+                day: None,
             });
         }
-        // Parse ISO timestamp 
+        // Parse ISO timestamp
         let date = DateTime::parse_from_str(&data, "%+").ok()?;
         Some(TagDate {
             year: date.year(),
             month: Some(date.month() as u8),
-            day: Some(date.day() as u8)
+            day: Some(date.day() as u8),
         })
     }
 
@@ -366,5 +376,4 @@ impl TagImpl for MP4Tag {
     fn get_separator(&self) -> Option<String> {
         Some(self.separator.clone())
     }
-    
 }

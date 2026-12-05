@@ -1,6 +1,7 @@
 import { ref } from 'vue';
 import { Notify } from 'quasar';
 import { t } from './i18n';
+import type { Send , EventsWithPrefix } from './protocol';
 
 export interface PlaylistNode {
     nodeId: string;
@@ -61,7 +62,7 @@ export const playlistState = ref({
     loadingTracks: false,
 });
 
-export function usePlaylistActions(send: (action: string, params?: any) => void) {
+export function usePlaylistActions(send: Send) {
     let pendingCreatedTracks: { name: string; paths: string[] } | null = null;
     let pendingCopyTarget: { sourceNodeId: string; parentId?: string | null; name: string; color?: string } | null = null;
 
@@ -175,7 +176,7 @@ export function usePlaylistActions(send: (action: string, params?: any) => void)
         send('playlistGetTracks', { nodeId: node.nodeId });
     }
 
-    function handlePlaylistEvent(json: any) {
+    function handlePlaylistEvent(json: EventsWithPrefix<'playlist'>) {
         switch (json.action) {
             case 'playlistTree':
                 playlistState.value.nodes = json.nodes || [];

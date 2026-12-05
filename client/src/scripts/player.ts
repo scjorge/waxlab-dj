@@ -1,6 +1,7 @@
-import { get1t, OneTagger } from "./onetagger";
+import { get1t } from "./onetagger";
 import { playbackOpt } from "./playbackOptions";
 import { httpUrl, wsUrl } from "./utils";
+import { encodeAction } from './protocol';
 
 const WAVES = 180;
 
@@ -40,12 +41,13 @@ class Player {
         stop: () => void;
     };
 
-    constructor($1t: OneTagger) {
+    constructor() {
         // Setup
         this.generateDefaultWaveform();
         setInterval(() => {
             if (this._djEngine) return;
             if (this.position > this.duration) {
+                const $1t = get1t();
                 // Auto play next track
                 if (playbackOpt($1t.settings.value, 'autoPlayNext')) {
                     $1t.onQuickTagEvent('changeTrack', { offset: 1 });
@@ -103,7 +105,7 @@ class Player {
         this.generateDefaultWaveform();
         let waveformIndex = 0;
         // Separate socket = separate thread
-        let ws = new WebSocket(wsUrl());
+        const ws = new WebSocket(wsUrl());
         ws.addEventListener('message', (event) => {
             // Lock
             if (this._waveformLock.length > 1) {
@@ -112,7 +114,7 @@ class Player {
                 return;
             }
 
-            let json = JSON.parse(event.data);
+            const json = JSON.parse(event.data);
             // New wave
             if (json.action == 'waveformWave') {
                 this.waveform[waveformIndex] = json.wave;
@@ -132,14 +134,11 @@ class Player {
                 }, 100);
             }
             // Will be ignored, just for updating
-            ws.send(JSON.stringify({action: '_waveformRead'}));
+            ws.send(encodeAction('_waveformRead'));
         });
         // Start loading on connection
         ws.addEventListener('open', (_) => {
-            ws.send(JSON.stringify({
-                action: 'waveform',
-                path
-            }));
+            ws.send(encodeAction('waveform', { path }));
         });
 
         // Auto play on unix systems (on Windows it causes errors, because file is read twice)
@@ -187,7 +186,8 @@ class Player {
             this.wasPlaying = false;
             return;
         }
-        $1t.settings.value.clientSidePlayer ? this.audio.pause() : $1t.send("playerPause");
+        if ($1t.settings.value.clientSidePlayer) this.audio.pause();
+        else $1t.send("playerPause");
         this.playing = false;
         this.wasPlaying = false;
     }

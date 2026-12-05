@@ -214,6 +214,7 @@ import { computed, ref } from 'vue';
 import { useRouter } from 'vue-router';
 import { get1t } from '../scripts/onetagger';
 import { useI18n } from '../scripts/i18n';
+import { toUIPlaylist } from '../scripts/utils';
 
 import AutotaggerPlatforms from '../components/AutotaggerPlatforms.vue';
 import AutotaggerTags from '../components/AutotaggerTags.vue';
@@ -266,8 +267,8 @@ async function startTagging() {
     // Start bit later because router wouldn't redirect
     setTimeout(() => {
         $1t.send('startTagging', {
-            config: $1t.config.value,
-            playlist
+            config: { ...$1t.config.value, type: 'autoTagger' },
+            playlist: toUIPlaylist(playlist)
         });
     }, 100);
 

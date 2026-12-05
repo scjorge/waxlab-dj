@@ -1,67 +1,19 @@
 import { ref } from 'vue';
 import { Notify } from 'quasar';
-import { t } from './i18n';
+import { t, translateError } from './i18n';
 import { get1t } from './onetagger';
 import { onStreamPlayerEvent, onStreamTidalEvent, onStreamAudioEvent } from './streamplayer';
+import type { Send, EventsWithPrefix } from './protocol';
+import type * as Generated from '../generated/protocol';
+import { events } from './events';
 
-type Platform = 'spotify' | 'tidal' | 'youtube' | 'soundcloud' | 'bandcamp';
-type CollectionKind = 'liked' | 'playlist' | 'album' | 'artist';
-
-interface StreamTrack {
-    platform: Platform;
-    id: string;
-    title: string;
-    artists: string[];
-    album?: string;
-    albumId?: string;
-    duration?: number;
-    isrc?: string;
-    url: string;
-    art?: string;
-    explicit: boolean;
-}
-
-interface StreamCollection {
-    platform: Platform;
-    kind: CollectionKind;
-    id: string;
-    name: string;
-    subtitle?: string;
-    art?: string;
-    count?: number;
-    url?: string;
-    /// Tracks can't be read (Spotify playlists of other users)
-    locked?: boolean;
-}
-
-interface SearchResults {
-    tracks: StreamTrack[];
-    albums: StreamCollection[];
-    artists: StreamCollection[];
-    playlists: StreamCollection[];
-    /// More tracks (YouTube)
-    next?: string;
-}
-
-interface PlatformStatus {
-    platform: Platform;
-    clientId: string;
-    hasSecret: boolean;
-    hasApiKey: boolean;
-    connected: boolean;
-    user?: string;
-    redirectUri: string;
-    loginPending: boolean;
-    userCode?: string;
-    loginError?: string;
-    lastError?: string;
-}
-
-interface TrackMatch {
-    track: StreamTrack;
-    reason: 'isrc' | 'name';
-    score: number;
-}
+type Platform = Generated.Platform;
+type CollectionKind = Generated.CollectionKind;
+type StreamTrack = Generated.StreamTrack;
+type StreamCollection = Generated.StreamCollection;
+type SearchResults = Generated.SearchResults;
+type PlatformStatus = Generated.PlatformStatus;
+type TrackMatch = Generated.StreamTrackMatch;
 
 /// Result of matching one track on other platforms
 interface MatchEntry {
@@ -151,9 +103,7 @@ function isUsable(status?: PlatformStatus) {
     return status.connected || status.platform == 'youtube' || status.platform == 'soundcloud' || status.platform == 'bandcamp';
 }
 
-function send(action: string, params: any = {}) {
-    get1t().send(action, params);
-}
+const send: Send = (action, ...params) => get1t().send(action, ...params);
 
 function loadLibrary(platform: Platform) {
     const p = state.value.platforms[platform];
@@ -245,7 +195,7 @@ function openTrack(track: StreamTrack) {
     if (track.albumId) {
         openCollection({
             platform: track.platform, kind: 'album', id: track.albumId, name: track.album ?? track.title,
-            subtitle: track.artists.join(', '), art: track.art,
+            subtitle: track.artists.join(', '), art: track.art ?? null, count: null, url: null, locked: false,
         });
     } else {
         pushHistory(p);
@@ -337,8 +287,8 @@ function downloadTrack(track: StreamTrack) {
 }
 
 /// Handle `stream*` events from backend
-function onStreamEvent(json: any) {
-    const p: PlatformState | undefined = json.platform ? state.value.platforms[json.platform as Platform] : undefined;
+function onStreamEvent(json: EventsWithPrefix<'stream'>) {
+    const p: PlatformState | undefined = 'platform' in json && json.platform ? state.value.platforms[json.platform] : undefined;
     switch (json.action) {
         case 'streamStatus':
             for (const status of json.platforms as PlatformStatus[]) {
@@ -403,7 +353,7 @@ function onStreamEvent(json: any) {
             p!.loading = false;
             if (json.target != json.platform) p!.view = { type: 'home' };
             state.value.active = json.target;
-            if (json.track) openTrack(json.track); else openCollection(json.collection);
+            if ('track' in json) openTrack(json.track); else openCollection(json.collection);
             break;
         case 'streamMatch': {
             const key = matchKey(json);
@@ -454,7 +404,7 @@ function onStreamEvent(json: any) {
         case 'streamError':
             if (json.context == 'download') {
                 if (json.trackId) delete state.value.downloading[`${json.platform}:${json.trackId}`];
-                Notify.create({ message: json.message, color: 'negative', timeout: 5000, position: 'top-right' });
+                Notify.create({ message: translateError(json.message), color: 'negative', timeout: 5000, position: 'top-right' });
                 break;
             }
             if (json.context == 'player') {
@@ -468,7 +418,7 @@ function onStreamEvent(json: any) {
                 p!.loginPending = false;
                 p!.saving = false;
             }
-            p!.error = json.message;
+            p!.error = translateError(json.message);
             // Session was removed, refresh status (shows the connect screen with the reason)
             if (json.needsLogin) {
                 p!.retry = undefined;
@@ -478,7 +428,7 @@ function onStreamEvent(json: any) {
     }
 }
 
-function formatDuration(ms?: number) {
+function formatDuration(ms?: number | null) {
     if (!ms) return '';
     const s = Math.round(ms / 1000);
     const pad = (n: number) => n.toString().padStart(2, '0');
@@ -488,8 +438,11 @@ function formatDuration(ms?: number) {
 
 /// Register event handler, kept after the view is unmounted (eg. login finishing later).
 /// Not done on import because of the router <-> onetagger import cycle.
+let streamRegistered = false;
 function registerStreamEvents() {
-    get1t().onStreamEvent = onStreamEvent;
+    if (streamRegistered) return;
+    streamRegistered = true;
+    events.onPrefix('stream', onStreamEvent);
 }
 
 export type { Platform, CollectionKind, StreamTrack, StreamCollection, SearchResults, PlatformStatus, TrackMatch, MatchEntry, View };
