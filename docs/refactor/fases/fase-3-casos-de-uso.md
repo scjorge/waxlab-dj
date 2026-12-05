@@ -321,3 +321,16 @@ Ordem sugerida (do mais crítico para arquivos ao menos):
   `sysinfo` (só do Windows, usada em `browser.rs` e `similarity/roots.rs`) não veio para o
   `waxlab-app`. A rodada local nos 3 SOs pegou; corrigido no commit 03a6322. O mac e o Linux não
   usam esse código.
+- 2026-12-05 — **R-028 (JobRunner).** A rodada nos 3 SOs (Windows/Wine) falhou em
+  `converter::a_new_start_stops_the_running_batch`. Não era instabilidade do Wine, era uma
+  corrida real:
+  - com dois Starts seguidos, cada tarefa pedia o slot só quando rodava, e a mais nova podia
+    chegar primeiro;
+  - o run antigo, já parado, rodava depois e mandava `converterDone {stopped: true}` por cima do
+    resultado do novo, e a UI mostrava "parado".
+  - Primeiro veio o teste determinístico (`tests/jobs.rs::r028_…`).
+  - Correção: o `begin` entra na fila do slot na hora. O futuro do lock é consultado uma vez com
+    um waker vazio, o que o põe na fila FIFO do tokio, e fica guardado no `Ticket`; o `run()` só
+    o aguarda. Um ticket descartado sem rodar sai da fila (teste
+    `a_ticket_dropped_without_running_does_not_block_the_next`).
+  - Os testes sensíveis à ordem rodaram 15 vezes seguidas sem falha.

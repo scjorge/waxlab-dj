@@ -189,3 +189,40 @@ async fn a_panicking_worker_is_counted_and_the_batch_goes_on() {
     .await;
     assert_eq!((out.finished, out.panicked, ok), (3, 1, 3));
 }
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn r028_runs_take_the_slot_in_the_order_they_began() {
+    // Two Starts in a row: even when the newer task asks for the slot first, the older (stopped)
+    // run goes first, so its "done, stopped" can never arrive after the new run's result
+    let jobs = JobRunner::new();
+    let order = Arc::new(Mutex::new(Vec::new()));
+    let first = jobs.begin(JobKind::Converter, Policy::Restart).unwrap();
+    let second = jobs.begin(JobKind::Converter, Policy::Restart).unwrap();
+    let o = order.clone();
+    let newer = tokio::spawn(async move {
+        let run = second.run().await;
+        o.lock().unwrap().push(("second", run.token.is_stopped()));
+    });
+    tokio::time::sleep(Duration::from_millis(50)).await;
+    let o = order.clone();
+    let older = tokio::spawn(async move {
+        let run = first.run().await;
+        o.lock().unwrap().push(("first", run.token.is_stopped()));
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    });
+    older.await.unwrap();
+    newer.await.unwrap();
+    assert_eq!(*order.lock().unwrap(), [("first", true), ("second", false)]);
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_ticket_dropped_without_running_does_not_block_the_next() {
+    let jobs = JobRunner::new();
+    let a = jobs.begin(JobKind::ManualTag, Policy::Restart).unwrap();
+    let b = jobs.begin(JobKind::ManualTag, Policy::Restart).unwrap();
+    let c = jobs.begin(JobKind::ManualTag, Policy::Restart).unwrap();
+    drop(b);
+    drop(a);
+    let run = tokio::time::timeout(Duration::from_secs(2), c.run()).await;
+    assert!(run.is_ok(), "the slot passed on");
+}

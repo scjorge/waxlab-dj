@@ -7,6 +7,9 @@
 //! 2. [`Ticket::run`], in the spawned task: waits until the previous run of the same kind has
 //!    drained (nothing of it is writing any more), then holds the slot until dropped.
 //!
+//! Runs get the slot in the order they began (R-028): `begin` takes the place in line, so a
+//! stopped older run can't end after the newer one and report "stopped" over its result.
+//!
 //! Policies: [`Policy::Restart`] stops the previous run (Start while running = start over; the old
 //! generation's late results are recognisable through [`JobToken::is_current`]);
 //! [`Policy::Exclusive`] refuses a new run while one is active.
@@ -83,10 +86,25 @@ impl JobToken {
     }
 }
 
+type SlotWait = std::pin::Pin<Box<dyn std::future::Future<Output = OwnedMutexGuard<()>> + Send>>;
+
 /// A begun run that hasn't got its slot yet
 pub struct Ticket {
     token: JobToken,
     guard: Option<OwnedMutexGuard<()>>,
+    /// Its place in the slot's (first come, first served) line
+    queued: Option<SlotWait>,
+}
+
+/// Ask for the slot now, keeping the place in line: the lock future is polled once (a waiting
+/// lock joins tokio's FIFO queue on its first poll and keeps its place while it lives)
+fn queue_for(slot: &Slot) -> (Option<OwnedMutexGuard<()>>, Option<SlotWait>) {
+    use std::task::{Context, Poll, Waker};
+    let mut wait: SlotWait = Box::pin(slot.run.clone().lock_owned());
+    match wait.as_mut().poll(&mut Context::from_waker(Waker::noop())) {
+        Poll::Ready(g) => (Some(g), None),
+        Poll::Pending => (None, Some(wait)),
+    }
 }
 
 impl Ticket {
@@ -96,9 +114,10 @@ impl Ticket {
 
     /// Wait for the previous run to drain, then hold the slot until the returned `Run` drops
     pub async fn run(self) -> Run {
-        let guard = match self.guard {
-            Some(g) => g,
-            None => self.token.slot.run.clone().lock_owned().await,
+        let guard = match (self.guard, self.queued) {
+            (Some(g), _) => g,
+            (None, Some(wait)) => wait.await,
+            (None, None) => self.token.slot.run.clone().lock_owned().await,
         };
         Run {
             token: self.token,
@@ -142,15 +161,19 @@ impl JobRunner {
     pub fn begin(&self, kind: JobKind, policy: Policy) -> Result<Ticket, JobError> {
         let slot = self.slot(kind);
         let mut current = slot.current.lock().unwrap_or_else(|e| e.into_inner());
-        let guard = match policy {
+        let (guard, queued) = match policy {
             Policy::Restart => {
                 if let Some(old) = current.take() {
                     old.stop();
                 }
-                None
+                // In line while `current` is held: the line follows the order of `begin`
+                queue_for(&slot)
             }
             // Take the slot now: two quick Starts can't both pass the check
-            Policy::Exclusive => Some(slot.run.clone().try_lock_owned().map_err(|_| JobError::Busy(kind))?),
+            Policy::Exclusive => (
+                Some(slot.run.clone().try_lock_owned().map_err(|_| JobError::Busy(kind))?),
+                None,
+            ),
         };
         let stop = StopToken::default();
         *current = Some(stop.clone());
@@ -159,6 +182,7 @@ impl JobRunner {
         Ok(Ticket {
             token: JobToken { stop, generation, slot },
             guard,
+            queued,
         })
     }
 
