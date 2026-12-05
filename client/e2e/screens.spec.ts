@@ -1,6 +1,6 @@
 // Screens split in 6.3: the parts moved into child components still work against the backend.
 import { expect, test } from '@playwright/test';
-import { copyFileSync, existsSync, mkdirSync, readdirSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, readdirSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { explorerAt, inbox, music, openApp, row } from './helpers';
 
@@ -64,6 +64,8 @@ test('Explorer: context menu duplicates, a row drag moves into a folder, a new t
     page.on('pageerror', (e) => errors.push(e.message));
     const dir = join(music, 'split-explorer');
     const dest = join(dir, 'dest');
+    // A retry starts from the same folder as the first attempt
+    rmSync(dir, { recursive: true, force: true });
     mkdirSync(dest, { recursive: true });
     copyFileSync(join(inbox, 'tone_b.mp3'), join(dir, 'tone_b.mp3'));
     await explorerAt(page, dir);
@@ -73,6 +75,9 @@ test('Explorer: context menu duplicates, a row drag moves into a folder, a new t
     await page.locator('.q-menu').getByText('Duplicate', { exact: true }).click();
     await expect.poll(() => readdirSync(dir).filter((f) => f.endsWith('.mp3')).length).toBe(2);
     expect(existsSync(join(dir, 'tone_b.mp3'))).toBe(true);
+    // The list shows the copy before rows are measured: a re-render mid-drag moved the copy
+    // instead (CI, Windows and Linux)
+    await expect(page.locator('.exp-row')).toHaveCount(3);
 
     // Row drag (useRowDrag) onto the "dest" folder moves the file
     await page.keyboard.press('Escape');

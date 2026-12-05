@@ -296,3 +296,11 @@ Componentes pequenos e testáveis, estado por feature e lógica fora da camada v
     save chegar ao backend pelo websocket (o mesmo achado da 6.7). A configuração vazava para o
     spec seguinte. Agora `resetAlwaysStream` recarrega a página e confere que o backend gravou
     "desligado", repetindo até gravar. É só isolamento de teste: o app não mudou.
+  - CI 47542735218: o Player deck passou no Windows. Apareceram duas instabilidades de teste,
+    sem mudança no app:
+    - Explorer (Windows e Linux): o arraste mediu as linhas antes de a lista mostrar a cópia do
+      "Duplicar". A re-renderização no meio do arraste moveu a cópia em vez do original. O teste
+      agora espera as 3 linhas e começa de uma pasta limpa (o retry herdava a pasta suja).
+    - `waxlab-transfer` `test_worker_single_instance_lock` (macOS): outro teste do crate cria
+      processos (fork e depois exec), e o filho segura uma cópia do descritor, e com ela o
+      `flock`, até o exec. O teste espera até 5 s pela liberação.
