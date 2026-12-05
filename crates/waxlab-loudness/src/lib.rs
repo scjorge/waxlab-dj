@@ -506,17 +506,22 @@ impl Loudness {
     }
 
     fn analyze_file_stop(path: &Path, stop: &waxlab_tag::StopToken) -> Result<Measurement, Error> {
-        // The native decoders don't cover every format (Opus, some M4A/AAC): fall back to ffmpeg
-        let native = AudioSources::from_path(path).and_then(|s| s.get_source());
-        let source = match native {
-            Ok(s) => s,
-            Err(native_err) => {
-                return match Self::analyze_with_ffmpeg(path, stop) {
-                    Ok(m) => Ok(m),
-                    Err(e) if stop.is_stopped() => Err(e),
-                    Err(e) => Err(anyhow!("{native_err} (ffmpeg fallback: {e})")),
-                }
+        // ffmpeg decodes to float, so peaks above full scale survive (L1); the native 16-bit
+        // decoders are the fallback when ffmpeg is missing or can't read the file
+        let ffmpeg_err = if waxlab_media::ffmpeg().is_some() {
+            match Self::analyze_with_ffmpeg(path, stop) {
+                Ok(m) => return Ok(m),
+                Err(e) if stop.is_stopped() => return Err(e),
+                Err(e) => Some(e),
             }
+        } else {
+            None
+        };
+        let native = AudioSources::from_path(path).and_then(|s| s.get_source());
+        let source = match (native, ffmpeg_err) {
+            (Ok(s), _) => s,
+            (Err(native_err), Some(e)) => return Err(anyhow!("{e} (native decoder: {native_err})")),
+            (Err(native_err), None) => return Err(native_err.into()),
         };
         let channels = source.channels() as u32;
         let mut ebu = EbuR128::new(
@@ -543,8 +548,8 @@ impl Loudness {
         Self::finish_measurement(ebu, channels)
     }
 
-    /// Decode with ffmpeg into 16-bit WAV on a pipe, keeping the file's own channel count and rate
-    /// (so the measurement matches the native path) and feed EBU R128 while reading
+    /// Decode with ffmpeg into 32-bit float WAV on a pipe, keeping the file's own channel count
+    /// and rate, and feed EBU R128 while reading
     fn analyze_with_ffmpeg(path: &Path, stop: &waxlab_tag::StopToken) -> Result<Measurement, Error> {
         use std::io::Read;
         let job = waxlab_media::FfmpegJob::new().input(path).args([
@@ -556,7 +561,7 @@ impl Loudness {
             "-f",
             "wav",
             "-acodec",
-            "pcm_s16le",
+            "pcm_f32le",
         ]);
         let mut out = std::io::BufReader::with_capacity(1 << 16, waxlab_media::stream(&job)?);
         let result = (|| -> Result<Measurement, Error> {
@@ -585,10 +590,10 @@ impl Loudness {
                 return Err(anyhow!("Invalid audio stream"));
             }
             let mut ebu = EbuR128::new(channels, rate, Mode::I | Mode::LRA | Mode::TRUE_PEAK | Mode::HISTOGRAM)?;
-            let frame_bytes = channels as usize * 2;
+            let frame_bytes = channels as usize * 4;
             let mut bytes = vec![0u8; frame_bytes * 4096];
             let mut pending = 0usize;
-            let mut samples: Vec<i16> = Vec::with_capacity(channels as usize * 4096);
+            let mut samples: Vec<f32> = Vec::with_capacity(channels as usize * 4096);
             loop {
                 if stop.is_stopped() {
                     return Err(anyhow!("Stopped"));
@@ -600,8 +605,12 @@ impl Loudness {
                 pending += n;
                 let whole = pending - pending % frame_bytes;
                 samples.clear();
-                samples.extend(bytes[..whole].chunks_exact(2).map(|b| i16::from_le_bytes([b[0], b[1]])));
-                ebu.add_frames_i16(&samples)?;
+                samples.extend(
+                    bytes[..whole]
+                        .chunks_exact(4)
+                        .map(|b| f32::from_le_bytes([b[0], b[1], b[2], b[3]])),
+                );
+                ebu.add_frames_f32(&samples)?;
                 bytes.copy_within(whole..pending, 0);
                 pending -= whole;
             }
@@ -812,6 +821,34 @@ mod tests {
         }
         writer.finalize().unwrap();
         path
+    }
+
+    /// L1: a float file peaking above full scale was decoded to 16-bit, which clipped it: the
+    /// peak read as 0 dBFS and "prevent clipping" chose a gain that was too loud
+    #[test]
+    fn float_peaks_above_full_scale_are_measured() {
+        if waxlab_media::ffmpeg_for_test("float_peaks_above_full_scale_are_measured").is_none() {
+            return;
+        }
+        let dir = std::env::temp_dir().join("onetagger-loudness-tests");
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("float_over.wav");
+        let spec = hound::WavSpec {
+            channels: 2,
+            sample_rate: 48000,
+            bits_per_sample: 32,
+            sample_format: hound::SampleFormat::Float,
+        };
+        let mut writer = hound::WavWriter::create(&path, spec).unwrap();
+        for n in 0..48000 * 3 {
+            let s = (1.5 * (2.0 * std::f64::consts::PI * 1000.0 * n as f64 / 48000.0).sin()) as f32;
+            writer.write_sample(s).unwrap();
+            writer.write_sample(s).unwrap();
+        }
+        writer.finalize().unwrap();
+        let m = Loudness::analyze_file(&path).unwrap();
+        assert!((m.peak - 1.5).abs() < 0.01, "sample peak {}", m.peak);
+        assert!((m.true_peak - 3.52).abs() < 0.1, "true peak {} dBTP", m.true_peak);
     }
 
     #[test]
