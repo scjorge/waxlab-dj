@@ -40,7 +40,8 @@ async fn renames_from_tags_and_tells_the_library() {
     assert!(calls.iter().all(|c| c.ends_with("keep=false")), "{calls:?}");
 }
 
-#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+// One thread: the spawned job can't run (and finish) before `stop`, so the Stop really comes first
+#[tokio::test(flavor = "current_thread")]
 async fn stop_before_start_renames_nothing() {
     let d = TestDir::new("app_ren_stop");
     let Some(_) = tagged(&d, "x1.flac", "A", "B") else {

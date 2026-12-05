@@ -78,7 +78,8 @@ async fn failure_is_reported_and_leaves_the_original_and_no_output() {
     assert!(app.library.calls().is_empty());
 }
 
-#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+// One thread: the spawned job can't run (and finish) before `stop`, so the Stop really comes first
+#[tokio::test(flavor = "current_thread")]
 async fn stop_before_start_converts_nothing_and_says_stopped() {
     let d = TestDir::new("conv_stop");
     let src = touch(&d.join("a.wav"));
