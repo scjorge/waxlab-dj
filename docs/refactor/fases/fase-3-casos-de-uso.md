@@ -54,7 +54,7 @@ Ordem sugerida (do mais crítico para arquivos ao menos):
 - [x] **3.15 Autotag e plataformas** — `StartTagging/StopTagging`, `LoadPlatforms`,
       `InstallPlatform`, `RepoManifest`, `ConfigCallback`, `Spotify*`.
 - [x] **3.16 Player e stream** — `Player*`, `Waveform`, `Stream*`, `Ytdlp*`.
-- [ ] **3.17 Sistema** — `Init`, `Exit`, `Save/LoadSettings`, `GetLog`, `AppSelfUpdate`,
+- [x] **3.17 Sistema** — `Init`, `Exit`, `Save/LoadSettings`, `GetLog`, `AppSelfUpdate`,
       `ExternalStorages`, `FolderBrowser`, `Browse`, `Browser`.
 
 ### 3.C Interface
@@ -421,3 +421,26 @@ Ordem sugerida (do mais crítico para arquivos ao menos):
       erro;
     - protocolo: `waxlab-ui/tests/protocol_stream.rs` (o waveform já é coberto por
       `protocol_audio.rs`).
+- 2026-12-05 — **3.17 concluída.** `waxlab_app::system`:
+  - `save_settings` / `load_settings` (com o escopo da biblioteca derivado das configurações),
+    `default_custom_platform_settings`, `log`, `init`, `open_settings_folder` (pelo `Desktop`),
+    `folder_browser`, `external_storages` (lista + raízes montadas da biblioteca),
+    `read_image` e `update_status`. Moveram do socket `perform_self_update` e
+    `list_external_storages` (com os auxiliares `df` por SO).
+  - `init` agora é montado em JSON no app; `startContext` vem da interface. As pastas padrão de
+    download e de edits são criadas por `ctx.fs`; antes era `waxlab_fs::real()` direto. Saíram do
+    socket as structs `InitData` e `SystemDirs`.
+  - `converter::convert_one` (o `ConvertAudio` avulso) emite `convertAudioDone` pelos eventos do
+    contexto.
+  - Diálogos nativos (`Browse`, `EditPickFile`, `GeneratePlaylist`) ficam na interface:
+    `waxlab-ui/src/dialogs.rs`. O `PICKING_FILE` (um seletor por vez) mudou para lá; é estado
+    de janela do processo, e a 3.22 decide se fica.
+  - Testes:
+    - `tests/system.rs`: ida e volta das configurações; `init` com disco que recusa tudo
+      responde e não cria nada; navegador de pastas; imagem como data URL (formato não suportado,
+      acima de 30 MB e arquivo ausente são erro); `convert_one` com sucesso e com falha, sem
+      apagar o original;
+    - protocolo: `waxlab-ui/tests/protocol_system.rs`. Ele não envia `init`, que criaria pastas na
+      pasta Música do usuário.
+  - Verificação ao vivo (HOME temporário, porta 36915): `init` chega com todos os campos e a
+    pasta Música resolvida dentro do HOME temporário; `streamStatus` e `loadPlatforms` respondem.

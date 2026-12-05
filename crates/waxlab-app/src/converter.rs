@@ -177,6 +177,24 @@ pub fn convert_audio(
     Ok(convert_file(ctx, path, &ConverterConfig::single(format, delete_original), None, None)?.0)
 }
 
+/// Convert one file (player / context menu) in the background:
+/// `convertAudioDone {status: ok, outputPath}` or `{status: error, error}`
+pub fn convert_one(
+    ctx: &AppContext,
+    path: PathBuf,
+    format: String,
+    delete_original: bool,
+) -> tokio::task::JoinHandle<()> {
+    let ctx = ctx.clone();
+    tokio::task::spawn_blocking(move || {
+        let msg = match convert_audio(&ctx, &path, &format, delete_original.then_some(true)) {
+            Ok(output) => serde_json::json!({ "action": "convertAudioDone", "status": "ok", "outputPath": output }),
+            Err(e) => serde_json::json!({ "action": "convertAudioDone", "status": "error", "error": e.to_string() }),
+        };
+        ctx.events.emit(msg);
+    })
+}
+
 /// Start a batch: stops a previous one, which drains before this one converts anything
 pub fn start(ctx: &AppContext, config: ConverterConfig, files: Option<Vec<PathBuf>>) -> tokio::task::JoinHandle<()> {
     let ticket = ctx.jobs.begin(JobKind::Converter, Policy::Restart);

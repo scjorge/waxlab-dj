@@ -38,6 +38,7 @@ pub mod scan;
 pub mod similarity;
 pub mod stems;
 pub mod stream;
+pub mod system;
 pub mod tageditor;
 pub mod tags;
 pub mod testing;

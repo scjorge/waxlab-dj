@@ -1,30 +1,26 @@
 use anyhow::Error;
 use axum::extract::ws::{Message, WebSocket};
 
-use dunce::canonicalize;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
-use waxlab_autotag::TaggerConfigExt;
 use waxlab_loudness::LoudnessConfig;
 use waxlab_platforms::spotify::Spotify;
 use waxlab_player::AudioPlayer;
 use waxlab_playlist::UIPlaylist;
-use waxlab_renamer::docs::FullDocs;
 use waxlab_renamer::RenamerConfig;
-use waxlab_shared::{Settings, COMMIT};
 use waxlab_stream::spotify::PlayerCommand;
 use waxlab_stream::{CollectionKind, Platform, StreamTrack};
 use waxlab_tag::{TagChanges, TagSeparators};
 use waxlab_tagger::{TaggerConfig, TrackMatch};
 
+use crate::dialogs;
 use crate::StartContext;
 use waxlab_app::autotag::{self, TaggerConfigs};
-use waxlab_app::browser::FolderBrowser;
 use waxlab_app::repair::{self, RepairConfig};
 use waxlab_app::{converter, edit, explorer, library, loudness, playlists, renamer, tags, transfer};
-use waxlab_app::{player, stream};
+use waxlab_app::{player, stream, system};
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(tag = "action", rename_all = "camelCase")]
@@ -585,85 +581,6 @@ impl SocketContext {
     }
 }
 
-/// System user directories
-#[derive(Serialize, Default)]
-#[serde(rename_all = "camelCase")]
-struct SystemDirs {
-    music: Option<PathBuf>,
-    downloads: Option<PathBuf>,
-    documents: Option<PathBuf>,
-    desktop: Option<PathBuf>,
-    default_stream_dir: Option<PathBuf>,
-    default_edits_dir: Option<PathBuf>,
-}
-
-/// Reply to init call
-#[derive(Serialize)]
-#[serde(rename_all = "camelCase")]
-struct InitData {
-    action: &'static str,
-    version: &'static str,
-    os: &'static str,
-    arch: &'static str,
-    custom_platform_compat: i32,
-    start_context: StartContext,
-    renamer_docs: FullDocs,
-    commit: &'static str,
-    work_dir: PathBuf,
-    data_dir: PathBuf,
-    system_dirs: SystemDirs,
-}
-
-impl InitData {
-    /// Create new default instance
-    pub fn new(start_context: StartContext) -> InitData {
-        let user_dirs = directories::UserDirs::new();
-        let music_dir = user_dirs
-            .as_ref()
-            .and_then(|d| d.audio_dir().map(|p| p.to_path_buf()))
-            .or_else(|| {
-                std::env::var_os("HOME")
-                    .or_else(|| std::env::var_os("USERPROFILE"))
-                    .map(|h| PathBuf::from(h).join("Music"))
-            });
-        let default_stream_dir = music_dir.as_ref().map(|m| m.join("waxlab").join("stream_downloads"));
-        let default_edits_dir = music_dir.as_ref().map(|m| m.join("waxlab").join("edits"));
-        if let Some(ref d) = default_stream_dir {
-            let _ = waxlab_fs::create_dir_all(waxlab_fs::real(), d);
-        }
-        if let Some(ref d) = default_edits_dir {
-            let _ = waxlab_fs::create_dir_all(waxlab_fs::real(), d);
-        }
-        let system_dirs = SystemDirs {
-            music: music_dir,
-            downloads: user_dirs
-                .as_ref()
-                .and_then(|d| d.download_dir().map(|p| p.to_path_buf())),
-            documents: user_dirs
-                .as_ref()
-                .and_then(|d| d.document_dir().map(|p| p.to_path_buf())),
-            desktop: user_dirs
-                .as_ref()
-                .and_then(|d| d.desktop_dir().map(|p| p.to_path_buf())),
-            default_stream_dir,
-            default_edits_dir,
-        };
-        InitData {
-            action: "init",
-            version: waxlab_shared::VERSION,
-            os: std::env::consts::OS,
-            arch: std::env::consts::ARCH,
-            custom_platform_compat: waxlab_tagger::custom::CUSTOM_PLATFORM_COMPATIBILITY,
-            start_context,
-            renamer_docs: FullDocs::get().html(),
-            commit: COMMIT,
-            work_dir: std::env::current_dir().unwrap_or_default(),
-            data_dir: Settings::get_folder().unwrap_or_default(),
-            system_dirs,
-        }
-    }
-}
-
 pub(crate) async fn handle_ws_connection(mut websocket: WebSocket, context: StartContext) -> Result<(), Error> {
     let (bg_tx, mut bg_rx) = tokio::sync::mpsc::unbounded_channel::<Value>();
     let mut context = SocketContext::new(context, bg_tx);
@@ -767,7 +684,8 @@ async fn handle_message(text: &str, websocket: &mut WebSocket, context: &mut Soc
     match action {
         // Get initial info
         Action::Init => {
-            send_socket(websocket, InitData::new(context.start_context.clone()))
+            let start_context = serde_json::to_value(&context.start_context)?;
+            send_socket(websocket, system::init(&context.app, start_context))
                 .await
                 .ok();
             let app = context.app.clone();
@@ -782,79 +700,32 @@ async fn handle_message(text: &str, websocket: &mut WebSocket, context: &mut Soc
             context.app.transfers.shutdown_if_idle();
             std::process::exit(0);
         }
-        Action::SaveSettings { settings } => {
-            sync_library_scope_from_ui(&settings);
-            Settings::from_ui(&settings).save()?;
-        }
-        Action::LoadSettings => match Settings::load() {
-            Ok(settings) => {
-                sync_library_scope_from_ui(&settings.ui);
-                send_socket(
-                    websocket,
-                    json!({
-                        "action": "loadSettings",
-                        "settings": settings.ui
-                    }),
-                )
-                .await
-                .ok();
+        Action::SaveSettings { settings } => system::save_settings(&settings)?,
+        Action::LoadSettings => {
+            if let Some(msg) = system::load_settings() {
+                send_socket(websocket, msg).await.ok();
             }
-            // Ignore settings if they don't exist (might be initial load)
-            Err(e) => error!("Failed loading settings, using defaults. {}", e),
-        },
-        // Get the default custom platform options
+        }
         Action::DefaultCustomPlatformSettings => {
-            send_socket(
-                websocket,
-                json!({
-                    "action": "defaultCustomPlatformSettings",
-                    "custom": TaggerConfig::custom_default().custom
-                }),
-            )
-            .await
-            .ok();
+            send_socket(websocket, system::default_custom_platform_settings())
+                .await
+                .ok();
         }
-        // Browse for folder
         Action::Browse { path, context } => {
-            let mut initial = path.unwrap_or(".".to_string());
-            if initial.is_empty() || !Path::new(&initial).exists() {
-                initial = ".".to_string()
-            }
-            if let Some(path) = tinyfiledialogs::select_folder_dialog("Select path", &initial) {
+            if let Some(path) = tokio::task::spawn_blocking(move || dialogs::pick_folder(path)).await? {
                 send_socket(
                     websocket,
-                    json!({
-                        "action": "browse",
-                        "path": path,
-                        "context": context
-                    }),
+                    json!({ "action": "browse", "path": path, "context": context }),
                 )
                 .await
                 .ok();
             }
         }
-        // Get 1t Log
         Action::GetLog => {
-            log::logger().flush();
-            let log = Settings::get_current_log_path()
-                .ok()
-                .and_then(|p| std::fs::read_to_string(p).ok())
-                .unwrap_or_default();
-            send_socket(
-                websocket,
-                json!({
-                    "action": "log",
-                    "log": log
-                }),
-            )
-            .await
-            .ok();
+            send_socket(websocket, system::log()).await.ok();
         }
-        // Open URL in external browser
-        Action::Browser { url } => {
-            webbrowser::open(&url)?;
-        }
-        Action::OpenSettingsFolder => opener::open(Settings::get_folder()?.to_str().unwrap())?,
+        Action::Browser { url } => webbrowser::open(&url)?,
+        Action::OpenSettingsFolder => system::open_settings_folder(&context.app)?,
         Action::OpenFolder { path } | Action::OpenFile { path } => explorer::open(&context.app, &path),
         Action::RevealFile { path } | Action::ExplorerReveal { path } => explorer::reveal(&context.app, &path),
         Action::ConvertAudio {
@@ -862,82 +733,19 @@ async fn handle_message(text: &str, websocket: &mut WebSocket, context: &mut Soc
             format,
             delete_original,
         } => {
-            // Runs in the background: a long ffmpeg job must not freeze the socket loop
-            let tx = context.bg_tx.clone();
-            let app = context.app.clone();
-            tokio::spawn(async move {
-                let result = tokio::task::spawn_blocking(move || {
-                    converter::convert_audio(&app, &path, &format, delete_original.then_some(true))
-                })
-                .await
-                .unwrap_or_else(|e| Err(anyhow!("{e}")));
-                let _ = tx.send(match result {
-                    Ok(output_path) => json!({
-                        "action": "convertAudioDone",
-                        "status": "ok",
-                        "outputPath": output_path
-                    }),
-                    Err(e) => json!({
-                        "action": "convertAudioDone",
-                        "status": "error",
-                        "error": e.to_string()
-                    }),
-                });
-            });
+            converter::convert_one(&context.app, path, format, delete_original);
         }
         Action::EditPickFile => {
-            use std::sync::atomic::{AtomicBool, Ordering};
-            static PICKING_FILE: AtomicBool = AtomicBool::new(false);
-            if PICKING_FILE
-                .compare_exchange(false, true, Ordering::SeqCst, Ordering::SeqCst)
-                .is_ok()
-            {
-                let picked = tokio::task::spawn_blocking(|| {
-                    tinyfiledialogs::open_file_dialog(
-                        "Open audio file",
-                        "",
-                        Some((
-                            &["*.mp3", "*.flac", "*.wav", "*.aiff", "*.aif", "*.m4a", "*.ogg"],
-                            "Audio files",
-                        )),
-                    )
-                })
-                .await
-                .unwrap_or(None);
-                PICKING_FILE.store(false, Ordering::SeqCst);
-                send_socket(
-                    websocket,
-                    json!({
-                        "action": "editFilePicked",
-                        "path": picked
-                    }),
-                )
-                .await
-                .ok();
+            if let Some(picked) = tokio::task::spawn_blocking(dialogs::pick_audio_file).await? {
+                send_socket(websocket, json!({ "action": "editFilePicked", "path": picked }))
+                    .await
+                    .ok();
             }
         }
-        // Native picker for cover art (drag & drop into the webview is disabled)
-        // Cover art chosen in the in-app image picker (the native Finder dialog is not used)
+        // Cover art chosen in the in-app image picker (drag & drop into the webview is disabled)
         Action::ReadImageFile { path } => {
-            let p = path.clone();
-            let result = tokio::task::spawn_blocking(move || read_image_data_url(Path::new(&p)))
-                .await
-                .unwrap_or_else(|e| Err(e.to_string()));
-            let (data, error) = match result {
-                Ok(d) => (Some(d), None),
-                Err(e) => (None, Some(e)),
-            };
-            send_socket(
-                websocket,
-                json!({
-                    "action": "imageFileRead",
-                    "path": path,
-                    "data": data,
-                    "error": error
-                }),
-            )
-            .await
-            .ok();
+            let msg = tokio::task::spawn_blocking(move || system::read_image(&path)).await?;
+            send_socket(websocket, msg).await.ok();
         }
         Action::EditLoad { path } => {
             let msg = tokio::task::spawn_blocking(move || edit::load(&path)).await?;
@@ -1003,44 +811,22 @@ async fn handle_message(text: &str, websocket: &mut WebSocket, context: &mut Soc
             tokio::task::spawn_blocking(move || explorer::trash_files(&app, &paths)).await??;
         }
         Action::AppSelfUpdate { url } => {
-            send_socket(
-                websocket,
-                json!({
-                    "action": "appUpdateStatus",
-                    "status": "downloading"
-                }),
-            )
-            .await
-            .ok();
-
-            let res = tokio::task::spawn_blocking(move || -> anyhow::Result<()> { perform_self_update(&url) }).await?;
-
-            match res {
+            send_socket(websocket, system::update_status("downloading", None))
+                .await
+                .ok();
+            match tokio::task::spawn_blocking(move || system::perform_self_update(&url)).await? {
                 Ok(()) => {
-                    send_socket(
-                        websocket,
-                        json!({
-                            "action": "appUpdateStatus",
-                            "status": "restarting"
-                        }),
-                    )
-                    .await
-                    .ok();
+                    send_socket(websocket, system::update_status("restarting", None))
+                        .await
+                        .ok();
                     tokio::time::sleep(std::time::Duration::from_millis(350)).await;
                     std::process::exit(0);
                 }
                 Err(e) => {
                     error!("Self-update failed: {e}");
-                    send_socket(
-                        websocket,
-                        json!({
-                            "action": "appUpdateStatus",
-                            "status": "error",
-                            "message": e.to_string()
-                        }),
-                    )
-                    .await
-                    .ok();
+                    send_socket(websocket, system::update_status("error", Some(e.to_string())))
+                        .await
+                        .ok();
                 }
             }
         }
@@ -1054,18 +840,12 @@ async fn handle_message(text: &str, websocket: &mut WebSocket, context: &mut Soc
         }
 
         Action::GeneratePlaylist { paths } => {
-            if let Some(path) = tinyfiledialogs::save_file_dialog_with_filter(
-                "Save playlist",
-                &std::env::current_dir()?.to_string_lossy().to_string(),
-                &["m3u", "m3u8"],
-                "Save playlist",
-            ) {
+            if let Some(path) = tokio::task::spawn_blocking(dialogs::save_playlist_path).await? {
                 send_socket(websocket, playlists::save_m3u(&context.app, &paths, Path::new(&path))?)
                     .await
                     .ok();
             }
         }
-
         Action::LoadPlatforms => {
             let msg = tokio::task::spawn_blocking(autotag::platforms).await?;
             send_socket(websocket, msg).await.ok();
@@ -1494,56 +1274,12 @@ async fn handle_message(text: &str, websocket: &mut WebSocket, context: &mut Soc
         Action::RenamerStop => renamer::stop(&context.app),
         // File browser list dir
         Action::FolderBrowser { path, child, base } => {
-            // Windows root dir override
-            let path = if cfg!(windows) && path.to_string_lossy() == "/" {
-                if child.is_empty() {
-                    PathBuf::from("/".to_string())
-                } else {
-                    PathBuf::from(format!("{}\\", child))
-                }
-            } else {
-                canonicalize(PathBuf::from(path).join(child))?
-            };
-
-            let e = match base {
-                true => FolderBrowser::generate_base(&path)?,
-                false => FolderBrowser::list_dir(&path)?,
-            };
-
-            send_socket(
-                websocket,
-                json!({
-                    "action": "folderBrowser",
-                    "entry": e,
-                    "base": base,
-                    "path": path
-                }),
-            )
-            .await
-            .ok();
+            let msg = tokio::task::spawn_blocking(move || system::folder_browser(&path, &child, base)).await??;
+            send_socket(websocket, msg).await.ok();
         }
         Action::ExternalStorages => {
-            let storages = tokio::task::spawn_blocking(|| {
-                let list = list_external_storages();
-                let _ = waxlab_app::similarity::db::with_db(|db| {
-                    if db.sync_mounted_roots(None) > 0 {
-                        waxlab_app::similarity::search::invalidate_vector_cache();
-                    }
-                    Ok(())
-                });
-                list
-            })
-            .await
-            .unwrap_or_default();
-            send_socket(
-                websocket,
-                json!({
-                    "action": "externalStorages",
-                    "storages": storages
-                }),
-            )
-            .await
-            .ok();
+            let msg = tokio::task::spawn_blocking(system::external_storages).await?;
+            send_socket(websocket, msg).await.ok();
         }
         Action::ExplorerList {
             path,
@@ -1770,326 +1506,4 @@ async fn handle_message(text: &str, websocket: &mut WebSocket, context: &mut Soc
     }
 
     Ok(())
-}
-
-/// Read an image file as a data URL for the tag editor's cover art (max 30 MB).
-fn read_image_data_url(path: &Path) -> Result<String, String> {
-    let ext = path.extension().and_then(|e| e.to_str()).unwrap_or("").to_lowercase();
-    let mime = match ext.as_str() {
-        "jpg" | "jpeg" => "image/jpeg",
-        "png" => "image/png",
-        "webp" => "image/webp",
-        "gif" => "image/gif",
-        "bmp" => "image/bmp",
-        "tif" | "tiff" => "image/tiff",
-        "heic" => "image/heic",
-        _ => return Err("Formato de imagem não suportado".to_string()),
-    };
-    let len = std::fs::metadata(path).map_err(|e| e.to_string())?.len();
-    if len > 30 * 1024 * 1024 {
-        return Err("Imagem muito grande (máx. 30 MB)".to_string());
-    }
-    let bytes = std::fs::read(path).map_err(|e| e.to_string())?;
-    use base64::Engine;
-    Ok(format!(
-        "data:{};base64,{}",
-        mime,
-        base64::engine::general_purpose::STANDARD.encode(bytes)
-    ))
-}
-
-/// fs-exempt: works only inside its own folder in the system temp dir, then hands over to a
-/// shell script that swaps the app bundle/executable after the app exits
-#[allow(clippy::disallowed_methods)]
-fn perform_self_update(url: &str) -> anyhow::Result<()> {
-    let tmp_dir = std::env::temp_dir().join("waxlab_dj_update");
-    if tmp_dir.exists() {
-        std::fs::remove_dir_all(&tmp_dir).ok();
-    }
-    std::fs::create_dir_all(&tmp_dir)?;
-
-    let client = reqwest::blocking::Client::builder()
-        .user_agent("WaxLab-DJ-Updater")
-        .timeout(std::time::Duration::from_secs(300))
-        .build()?;
-    let mut resp = client.get(url).send()?.error_for_status()?;
-
-    #[cfg(target_os = "macos")]
-    {
-        let zip_path = tmp_dir.join("WaxLabDJ-mac.zip");
-        let mut file = std::fs::File::create(&zip_path)?;
-        std::io::copy(&mut resp, &mut file)?;
-        drop(file);
-
-        let extract_dir = tmp_dir.join("extracted");
-        std::fs::create_dir_all(&extract_dir)?;
-        let status = waxlab_media::command("/usr/bin/unzip")
-            .args(["-o", "-q"])
-            .arg(&zip_path)
-            .arg("-d")
-            .arg(&extract_dir)
-            .status()?;
-        if !status.success() {
-            return Err(anyhow!("Failed to extract update archive"));
-        }
-
-        let new_app = std::fs::read_dir(&extract_dir)?
-            .filter_map(|e| e.ok().map(|x| x.path()))
-            .find(|p| p.extension().and_then(|e| e.to_str()) == Some("app"))
-            .ok_or_else(|| anyhow!("No .app bundle found in update archive"))?;
-
-        let exe = std::env::current_exe()?;
-        let target_app = exe
-            .ancestors()
-            .find(|p| p.extension().and_then(|e| e.to_str()) == Some("app"))
-            .ok_or_else(|| anyhow!("App is not running from a .app bundle (use GitHub download)"))?
-            .to_path_buf();
-
-        let script = format!(
-            "sleep 1 && rm -rf \"{dst}\" && mv \"{src}\" \"{dst}\" && xattr -cr \"{dst}\" 2>/dev/null || true; open -n \"{dst}\"",
-            src = new_app.display(),
-            dst = target_app.display()
-        );
-        waxlab_media::command("/bin/sh").args(["-c", &script]).spawn()?;
-        return Ok(());
-    }
-
-    #[cfg(target_os = "windows")]
-    {
-        let new_exe = tmp_dir.join("waxlab-dj-new.exe");
-        let mut file = std::fs::File::create(&new_exe)?;
-        std::io::copy(&mut resp, &mut file)?;
-        drop(file);
-
-        let current_exe = std::env::current_exe()?;
-        let cmd = format!(
-            "ping 127.0.0.1 -n 2 > nul & move /Y \"{src}\" \"{dst}\" & start \"\" \"{dst}\"",
-            src = new_exe.display(),
-            dst = current_exe.display()
-        );
-        waxlab_media::command("cmd").args(["/C", &cmd]).spawn()?;
-        return Ok(());
-    }
-
-    #[cfg(target_os = "linux")]
-    {
-        let tgz_path = tmp_dir.join("WaxLabDJ-linux.tar.gz");
-        let mut file = std::fs::File::create(&tgz_path)?;
-        std::io::copy(&mut resp, &mut file)?;
-        drop(file);
-
-        let extract_dir = tmp_dir.join("extracted");
-        std::fs::create_dir_all(&extract_dir)?;
-        let status = waxlab_media::command("tar")
-            .args(["zxf"])
-            .arg(&tgz_path)
-            .arg("-C")
-            .arg(&extract_dir)
-            .status()?;
-        if !status.success() {
-            return Err(anyhow!("Failed to extract update archive"));
-        }
-        let new_bin = [extract_dir.join("waxlab-dj"), extract_dir.join("WaxLabDJ")]
-            .into_iter()
-            .find(|p| p.exists())
-            .ok_or_else(|| anyhow!("Updated binary not found in archive"))?;
-        let current_exe = std::env::current_exe()?;
-        let script = format!(
-            "sleep 1 && chmod +x \"{src}\" && mv -f \"{src}\" \"{dst}\" && \"{dst}\" &",
-            src = new_bin.display(),
-            dst = current_exe.display()
-        );
-        waxlab_media::command("/bin/sh").args(["-c", &script]).spawn()?;
-        return Ok(());
-    }
-
-    #[allow(unreachable_code)]
-    Err(anyhow!("Unsupported OS for self-update"))
-}
-
-/// List external / removable storage volumes (USB drives, external HDDs) per OS
-fn list_external_storages() -> Vec<serde_json::Value> {
-    let mut out = Vec::new();
-    #[cfg(target_os = "macos")]
-    {
-        // Read mount flags (fs type + read-only) once for all /Volumes entries
-        let mut mount_info: std::collections::HashMap<String, (String, bool)> = std::collections::HashMap::new();
-        if let Ok(m_out) = waxlab_media::command("mount").output() {
-            let text = String::from_utf8_lossy(&m_out.stdout);
-            for line in text.lines() {
-                if let Some(on_idx) = line.find(" on ") {
-                    let rest = &line[on_idx + 4..];
-                    if let Some(paren_idx) = rest.rfind(" (") {
-                        let mpath = rest[..paren_idx].trim().to_string();
-                        let flags = &rest[paren_idx + 2..rest.len().saturating_sub(1)];
-                        let mut parts = flags.split(',').map(|s| s.trim());
-                        let fs = parts.next().unwrap_or("").to_uppercase();
-                        let ro = flags.split(',').any(|s| s.trim() == "read-only");
-                        mount_info.insert(mpath, (fs, ro));
-                    }
-                }
-            }
-        }
-
-        if let Ok(entries) = std::fs::read_dir("/Volumes") {
-            for entry in entries.flatten() {
-                let p = entry.path();
-                let name = entry.file_name().to_string_lossy().to_string();
-                if name.starts_with('.')
-                    || name == "Macintosh HD"
-                    || name == "Recovery"
-                    || name == "Preboot"
-                    || name == "VM"
-                {
-                    continue;
-                }
-                if let Ok(meta) = std::fs::symlink_metadata(&p) {
-                    if !meta.file_type().is_symlink() && p.is_dir() {
-                        let p_str = p.to_string_lossy().to_string();
-                        let (fs_type, read_only) = mount_info
-                            .get(&p_str)
-                            .cloned()
-                            .unwrap_or_else(|| (String::new(), false));
-                        let (total_bytes, free_bytes) = df_space_bytes(&p_str);
-                        out.push(json!({
-                            "name": name,
-                            "path": p_str,
-                            "fsType": fs_type,
-                            "readOnly": read_only,
-                            "totalBytes": total_bytes,
-                            "freeBytes": free_bytes,
-                        }));
-                    }
-                }
-            }
-        }
-    }
-    #[cfg(target_os = "linux")]
-    {
-        let mut ro_mounts: std::collections::HashSet<String> = std::collections::HashSet::new();
-        if let Ok(mounts) = std::fs::read_to_string("/proc/mounts") {
-            for line in mounts.lines() {
-                let cols: Vec<&str> = line.split_whitespace().collect();
-                if cols.len() >= 4 && cols[3].split(',').any(|o| o == "ro") {
-                    ro_mounts.insert(cols[1].to_string());
-                }
-            }
-        }
-        let mut roots = vec![PathBuf::from("/mnt")];
-        if let Ok(user) = std::env::var("USER") {
-            roots.push(PathBuf::from(format!("/media/{user}")));
-            roots.push(PathBuf::from(format!("/run/media/{user}")));
-        }
-        for root in roots {
-            if let Ok(entries) = std::fs::read_dir(&root) {
-                for entry in entries.flatten() {
-                    let p = entry.path();
-                    if p.is_dir() {
-                        let name = entry.file_name().to_string_lossy().to_string();
-                        let p_str = p.to_string_lossy().to_string();
-                        let (fs_type, total_bytes, free_bytes) = linux_df_info(&p_str);
-                        let read_only = ro_mounts.contains(&p_str);
-                        out.push(json!({
-                            "name": name,
-                            "path": p_str,
-                            "fsType": fs_type,
-                            "readOnly": read_only,
-                            "totalBytes": total_bytes,
-                            "freeBytes": free_bytes,
-                        }));
-                    }
-                }
-            }
-        }
-    }
-    #[cfg(target_os = "windows")]
-    {
-        use sysinfo::Disks;
-        let disks = Disks::new_with_refreshed_list();
-        for d in disks.list() {
-            let mp = d.mount_point().to_string_lossy().to_string();
-            if mp.eq_ignore_ascii_case("C:\\") {
-                continue;
-            }
-            let label = d.name().to_string_lossy().trim().to_string();
-            let drive_letter = mp.trim_end_matches('\\');
-            let display = if label.is_empty() {
-                format!("Drive ({drive_letter})")
-            } else {
-                format!("{label} ({drive_letter})")
-            };
-            out.push(json!({
-                "name": display,
-                "path": mp,
-                "fsType": d.file_system().to_string_lossy().to_uppercase(),
-                "readOnly": d.is_read_only(),
-                "totalBytes": d.total_space(),
-                "freeBytes": d.available_space(),
-            }));
-        }
-    }
-    out.sort_by(|a, b| {
-        a["name"]
-            .as_str()
-            .unwrap_or("")
-            .to_lowercase()
-            .cmp(&b["name"].as_str().unwrap_or("").to_lowercase())
-    });
-    out
-}
-
-#[cfg(target_os = "linux")]
-fn linux_df_info(path: &str) -> (String, u64, u64) {
-    if let Ok(out) = waxlab_media::command("df").args(["-kT", path]).output() {
-        let text = String::from_utf8_lossy(&out.stdout);
-        if let Some(line) = text.lines().nth(1) {
-            let cols: Vec<&str> = line.split_whitespace().collect();
-            if cols.len() >= 5 {
-                let fs = cols[1].to_uppercase();
-                let total = cols[2].parse::<u64>().unwrap_or(0).saturating_mul(1024);
-                let free = cols[4].parse::<u64>().unwrap_or(0).saturating_mul(1024);
-                return (fs, total, free);
-            }
-        }
-    }
-    (String::new(), 0, 0)
-}
-
-#[cfg(target_os = "macos")]
-fn df_space_bytes(path: &str) -> (u64, u64) {
-    if let Ok(out) = waxlab_media::command("df").args(["-k", path]).output() {
-        let text = String::from_utf8_lossy(&out.stdout);
-        if let Some(line) = text.lines().nth(1) {
-            let cols: Vec<&str> = line.split_whitespace().collect();
-            // Filesystem 1024-blocks Used Available Capacity ...
-            if cols.len() >= 4 {
-                let total = cols[1].parse::<u64>().unwrap_or(0).saturating_mul(1024);
-                let free = cols[3].parse::<u64>().unwrap_or(0).saturating_mul(1024);
-                return (total, free);
-            }
-        }
-    }
-    (0, 0)
-}
-
-fn sync_library_scope_from_ui(ui: &Value) {
-    let has_roots_field = ui.get("libraryRoots").and_then(|v| v.as_array()).is_some();
-    let roots: Vec<String> = if has_roots_field {
-        ui["libraryRoots"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .filter_map(|v| v.as_str().map(|s| s.to_string()))
-            .collect()
-    } else if let Some(p) = ui.get("path").and_then(|v| v.as_str()).filter(|s| !s.trim().is_empty()) {
-        vec![p.to_string()]
-    } else {
-        Vec::new()
-    };
-    let excluded: Vec<String> = ui
-        .get("libraryExcluded")
-        .and_then(|v| v.as_array())
-        .map(|arr| arr.iter().filter_map(|v| v.as_str().map(|s| s.to_string())).collect())
-        .unwrap_or_default();
-    waxlab_app::similarity::set_library_scope(roots, excluded);
 }
