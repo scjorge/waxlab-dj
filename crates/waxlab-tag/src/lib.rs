@@ -340,7 +340,7 @@ pub struct Picture {
     pub mime: String,
 }
 
-#[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq, ts_rs::TS)]
 pub enum CoverType {
     CoverFront,
     CoverBack,
@@ -661,7 +661,7 @@ impl TagChanges {
     }
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, ts_rs::TS)]
 #[serde(rename_all = "camelCase")]
 #[repr(C)]
 pub struct Lyrics {
@@ -713,23 +713,27 @@ impl Lyrics {
     }
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, ts_rs::TS)]
 #[serde(rename_all = "camelCase")]
 #[repr(C)]
 pub struct LyricsLine {
     pub text: String,
+    #[ts(type = "{ secs: number, nanos: number } | null")]
     pub start: Option<Duration>,
+    #[ts(type = "{ secs: number, nanos: number } | null")]
     pub end: Option<Duration>,
     /// Optional
     pub parts: Vec<LyricsLinePart>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, ts_rs::TS)]
 #[serde(rename_all = "camelCase")]
 #[repr(C)]
 pub struct LyricsLinePart {
     pub text: String,
+    #[ts(type = "{ secs: number, nanos: number } | null")]
     pub start: Option<Duration>,
+    #[ts(type = "{ secs: number, nanos: number } | null")]
     pub end: Option<Duration>,
 }
 

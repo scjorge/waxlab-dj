@@ -774,6 +774,10 @@ pub struct EditProjectSummary {
 #[derive(Debug, Clone, Serialize, ts_rs::TS)]
 #[serde(tag = "action", rename_all = "camelCase")]
 pub enum EditEvent {
+    /// The file chosen in the system dialog (null: none)
+    EditFilePicked {
+        path: Option<String>,
+    },
     EditLoaded {
         path: PathBuf,
         meta: Option<crate::quicktag::QuickTagFile>,

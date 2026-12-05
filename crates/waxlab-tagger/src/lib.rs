@@ -259,7 +259,7 @@ impl From<String> for MultipleMatchesSort {
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize, ts_rs::TS)]
 #[repr(C)]
 pub struct Track {
     /// Use platform id
@@ -282,6 +282,7 @@ pub struct Track {
     pub other: Vec<(FrameName, Vec<String>)>,
     pub track_id: Option<String>,
     pub release_id: Option<String>,
+    #[ts(type = "{ secs: number, nanos: number }")]
     pub duration: Duration,
     pub remixers: Vec<String>,
     pub track_number: Option<TrackNumber>,
@@ -296,8 +297,10 @@ pub struct Track {
 
     // Only year OR date should be available
     pub release_year: Option<i16>,
+    #[ts(type = "string | null")]
     pub release_date: Option<NaiveDate>,
     pub publish_year: Option<i16>,
+    #[ts(type = "string | null")]
     pub publish_date: Option<NaiveDate>,
 
     /// URL to cover thumbnail
@@ -377,7 +380,7 @@ impl Track {
 }
 
 /// Matched track
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, ts_rs::TS)]
 #[repr(C)]
 pub struct TrackMatch {
     pub accuracy: f64,
@@ -432,7 +435,7 @@ pub enum MatchReason {
     Album,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, ts_rs::TS)]
 #[repr(C)]
 #[serde(untagged)]
 pub enum TrackNumber {

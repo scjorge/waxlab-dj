@@ -617,7 +617,7 @@ impl TagImpl for ID3Tag {
     }
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, ts_rs::TS)]
 pub struct ID3Popularimeter {
     pub email: String,
     pub rating: u8,
@@ -655,7 +655,7 @@ impl From<Popularimeter> for ID3Popularimeter {
 }
 
 // Reimplementations of rust-id3 for serialization
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, ts_rs::TS)]
 pub struct ID3Comment {
     pub lang: String,
     pub description: String,

@@ -55,7 +55,7 @@ pub struct DeviceAuthResult {
 }
 
 /// Playback stream manifest info returned to the UI player
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, ts_rs::TS)]
 #[serde(rename_all = "camelCase")]
 pub struct PlaybackInfo {
     pub track_id: String,

@@ -24,3 +24,4 @@ waxlab-fs = { path = "../waxlab-fs" }
 waxlab-media = { path = "../waxlab-media" }
 waxlab-tag = { path = "../waxlab-tag" }
 waxlab-tagger = { path = "../waxlab-tagger" }
+ts-rs = { version = "12", features = ["serde-json-impl", "no-serde-warnings"] }

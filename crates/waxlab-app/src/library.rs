@@ -14,7 +14,7 @@ use crate::jobs::{JobKind, JobToken, Policy, Ticket};
 use crate::similarity::{self, db::with_db, discovery, search};
 use anyhow::Error;
 use serde::Serialize;
-use serde_json::{json, Value};
+use serde_json::Value;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
@@ -60,22 +60,27 @@ impl LibraryRepo for SqliteLibrary {
     }
 }
 
-/// `{action, ok: true, <key>: data}` / `{action, ok: false, error}`
-pub fn reply<T: Serialize>(action: &str, key: &str, result: Result<T, Error>) -> Value {
+/// `(ok, data, error)` of a query, for the `{ok: true, <key>: data}` / `{ok: false, error}`
+/// replies
+pub fn outcome<T>(result: Result<T, Error>) -> (bool, Option<T>, Option<String>) {
     match result {
-        Ok(data) => {
-            let mut v = json!({ "action": action, "ok": true });
-            v[key] = json!(data);
-            v
-        }
-        Err(e) => json!({ "action": action, "ok": false, "error": e.to_string() }),
+        Ok(data) => (true, Some(data), None),
+        Err(e) => (false, None, Some(e.to_string())),
     }
+}
+
+/// Build a `{ok, <key>, error}` reply variant of `LibraryEvent`
+macro_rules! reply {
+    ($variant:ident, $key:ident, $result:expr) => {{
+        let (ok, $key, error) = outcome($result);
+        Value::from(LibraryEvent::$variant { ok, $key, error })
+    }};
 }
 
 // ---- Similarity and discovery queries ----
 
 pub fn find_similar(query: search::SimilarityQuery) -> Value {
-    reply("similarityResults", "data", search::find_similar(query))
+    reply!(SimilarityResults, data, search::find_similar(query))
 }
 
 pub fn score_tracks(source_path: String, target_track_ids: Vec<String>) -> Value {
@@ -83,68 +88,78 @@ pub fn score_tracks(source_path: String, target_track_ids: Vec<String>) -> Value
         source_path,
         target_track_ids,
     };
-    reply("similarityTrackScores", "data", search::score_tracks(q))
+    reply!(SimilarityTrackScores, data, search::score_tracks(q))
 }
 
 pub fn discover_by_seeds(query: discovery::DiscoverySeedQuery) -> Value {
-    reply("discoveryResults", "data", discovery::discover_by_seeds(query))
+    reply!(DiscoveryResults, data, discovery::discover_by_seeds(query))
 }
 
 pub fn discover_journey(query: discovery::DiscoveryJourneyQuery) -> Value {
-    reply("discoveryJourneyResults", "data", discovery::discover_journey(query))
+    reply!(DiscoveryJourneyResults, data, discovery::discover_journey(query))
 }
 
 pub fn discover_galaxy_map(query: discovery::DiscoveryMapQuery) -> Value {
-    reply("discoveryMapResults", "data", discovery::discover_galaxy_map(query))
+    reply!(DiscoveryMapResults, data, discovery::discover_galaxy_map(query))
 }
 
 pub fn discover_journey_alternatives(query: discovery::DiscoveryJourneyAlternativesQuery) -> Value {
-    reply(
-        "discoveryJourneyAlternativesResults",
-        "data",
-        discovery::discover_journey_alternatives(query),
+    reply!(
+        DiscoveryJourneyAlternativesResults,
+        data,
+        discovery::discover_journey_alternatives(query)
     )
 }
 
 pub fn discover_clusters(query: discovery::DiscoveryClustersQuery) -> Value {
-    reply("discoveryClustersResults", "data", discovery::discover_clusters(query))
+    reply!(DiscoveryClustersResults, data, discovery::discover_clusters(query))
 }
 
 pub fn discovery_track_search(query: &str, limit: Option<usize>) -> Value {
-    reply(
-        "discoveryTrackSearchResults",
-        "data",
-        discovery::search_tracks_for_discovery(query, limit.unwrap_or(25)),
+    reply!(
+        DiscoveryTrackSearchResults,
+        data,
+        discovery::search_tracks_for_discovery(query, limit.unwrap_or(25))
     )
 }
 
 /// `similarityStats {stats}`
 pub fn stats() -> Value {
-    reply("similarityStats", "stats", search::get_stats())
+    reply!(SimilarityStats, stats, search::get_stats())
 }
 
 /// Rebuild the vector index: `similarityStats {stats}`
 pub fn rebuild_index() -> Value {
-    reply("similarityStats", "stats", search::rebuild_index())
+    reply!(SimilarityStats, stats, search::rebuild_index())
 }
 
 /// Drop tracks whose files are gone: `similarityPurged {purged, stats}`
 pub fn purge_missing() -> Value {
     match search::purge_missing() {
-        Ok((purged, stats)) => json!({ "action": "similarityPurged", "ok": true, "purged": purged, "stats": stats }),
-        Err(e) => json!({ "action": "similarityPurged", "ok": false, "error": e.to_string() }),
+        Ok((purged, stats)) => LibraryEvent::SimilarityPurged {
+            ok: true,
+            purged: Some(purged),
+            stats: Some(stats),
+            error: None,
+        }
+        .into(),
+        Err(e) => LibraryEvent::SimilarityPurged {
+            ok: false,
+            purged: None,
+            stats: None,
+            error: Some(e.to_string()),
+        }
+        .into(),
     }
 }
 
 // ---- Library roots (drives / folders the library lives on) ----
 
-fn roots_reply(action: &str, count_key: &str, count: usize, db: &similarity::db::SimilarityDb) -> Value {
-    json!({
-        "action": action,
-        count_key: count,
-        "roots": db.list_library_roots(),
-        "missingSamples": db.list_missing_files(20),
-    })
+fn roots_state(db: &similarity::db::SimilarityDb) -> RootsState {
+    RootsState {
+        roots: db.list_library_roots(),
+        missing_samples: db.list_missing_files(20),
+    }
 }
 
 /// Roots with their mount state, re-pointing roots whose drive came back at another letter /
@@ -152,7 +167,13 @@ fn roots_reply(action: &str, count_key: &str, count: usize, db: &similarity::db:
 pub fn roots(stream_download_dir: Option<&str>) -> Result<Value, Error> {
     let (updated, v) = with_db(|db| {
         let updated = db.sync_mounted_roots(stream_download_dir);
-        Ok((updated, roots_reply("similarityRoots", "autoUpdated", updated, db)))
+        Ok((
+            updated,
+            Value::from(LibraryEvent::SimilarityRoots {
+                auto_updated: updated,
+                state: roots_state(db),
+            }),
+        ))
     })?;
     if updated > 0 {
         search::invalidate_vector_cache();
@@ -164,7 +185,10 @@ pub fn roots(stream_download_dir: Option<&str>) -> Result<Value, Error> {
 pub fn relink_root(root_id: &str, new_path: &Path) -> Result<Value, Error> {
     let v = with_db(|db| {
         let updated = db.relink_root(root_id, new_path);
-        Ok(roots_reply("similarityRootRelinked", "updated", updated, db))
+        Ok(Value::from(LibraryEvent::SimilarityRootRelinked {
+            updated,
+            state: roots_state(db),
+        }))
     })?;
     search::invalidate_vector_cache();
     Ok(v)
@@ -174,7 +198,10 @@ pub fn relink_root(root_id: &str, new_path: &Path) -> Result<Value, Error> {
 pub fn relocate_missing(old: &Path, new: &Path) -> Result<Value, Error> {
     let v = with_db(|db| {
         let updated = db.relocate_missing_prefix(old, new);
-        Ok(roots_reply("similarityMissingRelocated", "updated", updated, db))
+        Ok(Value::from(LibraryEvent::SimilarityMissingRelocated {
+            updated,
+            state: roots_state(db),
+        }))
     })?;
     search::invalidate_vector_cache();
     Ok(v)
@@ -185,35 +212,27 @@ pub fn relocate_missing(old: &Path, new: &Path) -> Result<Value, Error> {
 /// Which folders are the library (and which are left out): `libraryConfigSynced`
 pub fn sync_config(roots: Vec<String>, excluded: Vec<String>) -> Value {
     similarity::set_library_scope(roots, excluded);
-    json!({ "action": "libraryConfigSynced", "ok": true })
+    LibraryEvent::LibraryConfigSynced { ok: true }.into()
 }
 
 /// `libraryAnalyzedPaths {paths}`
 pub fn analyzed_paths() -> Value {
-    reply(
-        "libraryAnalyzedPaths",
-        "paths",
-        with_db(|db| Ok(db.list_analyzed_paths())),
-    )
+    reply!(LibraryAnalyzedPaths, paths, with_db(|db| Ok(db.list_analyzed_paths())))
 }
 
 /// `libraryDashboard {data}`
 pub fn dashboard() -> Value {
-    reply(
-        "libraryDashboard",
-        "data",
-        with_db(|db| Ok(db.library_dashboard_stats())),
-    )
+    reply!(LibraryDashboard, data, with_db(|db| Ok(db.library_dashboard_stats())))
 }
 
 /// Files indexed twice (same track): `libraryDuplicatePaths {items: [{path, trackId}]}`
 pub fn duplicate_paths() -> Value {
-    let items: Vec<Value> = with_db(|db| Ok(db.library_duplicate_paths()))
+    let items: Vec<DuplicatePath> = with_db(|db| Ok(db.library_duplicate_paths()))
         .unwrap_or_default()
         .into_iter()
-        .map(|(path, track_id)| json!({ "path": path, "trackId": track_id }))
+        .map(|(path, track_id)| DuplicatePath { path, track_id })
         .collect();
-    json!({ "action": "libraryDuplicatePaths", "items": items })
+    LibraryEvent::LibraryDuplicatePaths { items }.into()
 }
 
 /// The library tracks: `libraryTracksResults {data}`. Tracks indexed without a duration get it
@@ -226,7 +245,7 @@ pub fn tracks(ctx: &AppContext, query: Option<&str>, only_unanalyzed: bool, limi
             start_duration_backfill(ctx);
         }
     }
-    reply("libraryTracksResults", "data", res)
+    reply!(LibraryTracksResults, data, res)
 }
 
 /// Whether the duration backfill already ran in this process
@@ -248,7 +267,7 @@ fn start_duration_backfill(ctx: &AppContext) {
         for chunk in missing.chunks(200) {
             let updates = read_durations(chunk);
             if !updates.is_empty() {
-                events.emit(json!({ "action": "libraryDurationsUpdated", "updates": updates }));
+                events.emit(LibraryEvent::LibraryDurationsUpdated { updates }.into());
             }
         }
     });
@@ -256,7 +275,7 @@ fn start_duration_backfill(ctx: &AppContext) {
 
 /// Read the durations of `(file id, track id, path)` rows (a few threads), store them and return
 /// `{path, durationSec}` for the UI
-fn read_durations(chunk: &[(String, String, PathBuf)]) -> Vec<Value> {
+fn read_durations(chunk: &[(String, String, PathBuf)]) -> Vec<DurationUpdate> {
     let workers = std::thread::available_parallelism()
         .map(|n| n.get().clamp(2, 4))
         .unwrap_or(4)
@@ -290,7 +309,7 @@ fn read_durations(chunk: &[(String, String, PathBuf)]) -> Vec<Value> {
         });
     }
     rows.into_iter()
-        .map(|(_, _, p, d)| json!({ "path": p, "durationSec": d }))
+        .map(|(_, _, path, duration_sec)| DurationUpdate { path, duration_sec })
         .collect()
 }
 
@@ -337,18 +356,20 @@ pub fn discover(
             let dir_str = dir.to_string_lossy().to_string();
             if last_emit.elapsed() >= Duration::from_millis(80) {
                 last_emit = Instant::now();
-                on_progress(json!({
-                    "action": "libraryScanProgress",
-                    "stage": "scanning",
-                    "folder": root_str,
-                    "currentSubdir": dir_str,
-                    "folderIndex": fi + 1,
-                    "totalFolders": total_folders,
-                    "dirsScanned": dirs_scanned,
-                    "loaded": 0,
-                    "total": files.len(),
-                    "added": 0,
-                }));
+                on_progress(
+                    LibraryEvent::LibraryScanProgress(ScanProgress {
+                        stage: ScanStage::Scanning,
+                        folder: root_str.clone(),
+                        current_subdir: dir_str.clone(),
+                        folder_index: fi + 1,
+                        total_folders,
+                        dirs_scanned,
+                        loaded: 0,
+                        total: files.len(),
+                        added: 0,
+                    })
+                    .into(),
+                );
             }
             if !similarity::is_path_in_library(&dir_str) {
                 continue;
@@ -492,18 +513,20 @@ async fn run_scan(ctx: AppContext, ticket: Ticket, roots: Vec<String>) {
                 }
                 _ => loaded += chunk.len(),
             }
-            events.emit(json!({
-                "action": "libraryScanProgress",
-                "stage": "indexing",
-                "folder": last_root,
-                "currentSubdir": last_subdir,
-                "folderIndex": last_fi + 1,
-                "totalFolders": found.total_folders,
-                "dirsScanned": found.dirs_scanned,
-                "loaded": loaded,
-                "total": total_files,
-                "added": added,
-            }));
+            events.emit(
+                LibraryEvent::LibraryScanProgress(ScanProgress {
+                    stage: ScanStage::Indexing,
+                    folder: last_root,
+                    current_subdir: last_subdir,
+                    folder_index: last_fi + 1,
+                    total_folders: found.total_folders,
+                    dirs_scanned: found.dirs_scanned,
+                    loaded,
+                    total: total_files,
+                    added,
+                })
+                .into(),
+            );
         }
     }
 
@@ -511,15 +534,257 @@ async fn run_scan(ctx: AppContext, ticket: Ticket, roots: Vec<String>) {
         .await
         .unwrap_or_else(|e| Err(anyhow!("{e}")));
     events.emit(match list {
-        Ok(data) => json!({
-            "action": "libraryScanDone",
-            "ok": true,
-            "cancelled": cancelled,
-            "added": added,
-            "updated": updated,
-            "data": data
-        }),
-        Err(e) => json!({ "action": "libraryScanDone", "ok": false, "error": e.to_string() }),
+        Ok(data) => LibraryEvent::LibraryScanDone(ScanDone::Ok {
+            ok: True,
+            cancelled,
+            added,
+            updated,
+            data,
+        })
+        .into(),
+        Err(e) => LibraryEvent::LibraryScanDone(ScanDone::Failed {
+            ok: False,
+            error: e.to_string(),
+        })
+        .into(),
     });
     drop(run);
 }
+
+/// The library roots and a few of the files that are missing from them
+#[derive(Debug, Clone, Serialize, ts_rs::TS)]
+#[serde(rename_all = "camelCase")]
+pub struct RootsState {
+    pub roots: Vec<similarity::db::LibraryRootInfo>,
+    pub missing_samples: Vec<String>,
+}
+
+/// A file indexed twice (same track)
+#[derive(Debug, Clone, Serialize, ts_rs::TS)]
+#[serde(rename_all = "camelCase")]
+pub struct DuplicatePath {
+    pub path: String,
+    pub track_id: String,
+}
+
+/// A duration read in the background
+#[derive(Debug, Clone, Serialize, ts_rs::TS)]
+#[serde(rename_all = "camelCase")]
+pub struct DurationUpdate {
+    pub path: String,
+    pub duration_sec: f32,
+}
+
+#[derive(Debug, Clone, Copy, Serialize, ts_rs::TS)]
+#[serde(rename_all = "camelCase")]
+pub enum ScanStage {
+    Scanning,
+    Indexing,
+}
+
+/// Where a library scan is
+#[derive(Debug, Clone, Serialize, ts_rs::TS)]
+#[serde(rename_all = "camelCase")]
+pub struct ScanProgress {
+    pub stage: ScanStage,
+    pub folder: String,
+    pub current_subdir: String,
+    pub folder_index: usize,
+    pub total_folders: usize,
+    pub dirs_scanned: usize,
+    pub loaded: usize,
+    pub total: usize,
+    pub added: usize,
+}
+
+/// `true` in JSON and TypeScript (the `ok` of a successful reply)
+#[derive(Debug, Clone, Copy, ts_rs::TS)]
+#[ts(type = "true")]
+pub struct True;
+impl Serialize for True {
+    fn serialize<S: serde::Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
+        s.serialize_bool(true)
+    }
+}
+
+/// `false` in JSON and TypeScript (the `ok` of a failed reply)
+#[derive(Debug, Clone, Copy, ts_rs::TS)]
+#[ts(type = "false")]
+pub struct False;
+impl Serialize for False {
+    fn serialize<S: serde::Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
+        s.serialize_bool(false)
+    }
+}
+
+/// How a library scan ended
+#[derive(Debug, Clone, Serialize, ts_rs::TS)]
+#[serde(untagged)]
+pub enum ScanDone {
+    Ok {
+        ok: True,
+        cancelled: bool,
+        added: usize,
+        updated: usize,
+        data: similarity::db::LibraryTracksResponse,
+    },
+    Failed {
+        ok: False,
+        error: String,
+    },
+}
+
+/// Events of the library and of the similarity / discovery views. A query answers
+/// `{ok: true, <key>: data}` or `{ok: false, error}`.
+#[derive(Debug, Clone, Serialize, ts_rs::TS)]
+#[serde(tag = "action", rename_all = "camelCase")]
+pub enum LibraryEvent {
+    SimilarityResults {
+        ok: bool,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        #[ts(optional)]
+        data: Option<search::SimilarityResponse>,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        #[ts(optional)]
+        error: Option<String>,
+    },
+    SimilarityTrackScores {
+        ok: bool,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        #[ts(optional)]
+        data: Option<search::TrackScoresResponse>,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        #[ts(optional)]
+        error: Option<String>,
+    },
+    DiscoveryResults {
+        ok: bool,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        #[ts(optional)]
+        data: Option<discovery::DiscoveryResponse>,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        #[ts(optional)]
+        error: Option<String>,
+    },
+    DiscoveryJourneyResults {
+        ok: bool,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        #[ts(optional)]
+        data: Option<discovery::DiscoveryJourneyResponse>,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        #[ts(optional)]
+        error: Option<String>,
+    },
+    DiscoveryMapResults {
+        ok: bool,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        #[ts(optional)]
+        data: Option<discovery::DiscoveryMapResponse>,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        #[ts(optional)]
+        error: Option<String>,
+    },
+    DiscoveryJourneyAlternativesResults {
+        ok: bool,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        #[ts(optional)]
+        data: Option<discovery::DiscoveryJourneyAlternativesResponse>,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        #[ts(optional)]
+        error: Option<String>,
+    },
+    DiscoveryClustersResults {
+        ok: bool,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        #[ts(optional)]
+        data: Option<discovery::DiscoveryClustersResponse>,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        #[ts(optional)]
+        error: Option<String>,
+    },
+    DiscoveryTrackSearchResults {
+        ok: bool,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        #[ts(optional)]
+        data: Option<Vec<search::TrackSummary>>,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        #[ts(optional)]
+        error: Option<String>,
+    },
+    SimilarityStats {
+        ok: bool,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        #[ts(optional)]
+        stats: Option<search::SimilarityStats>,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        #[ts(optional)]
+        error: Option<String>,
+    },
+    LibraryAnalyzedPaths {
+        ok: bool,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        #[ts(optional)]
+        paths: Option<Vec<String>>,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        #[ts(optional)]
+        error: Option<String>,
+    },
+    LibraryDashboard {
+        ok: bool,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        #[ts(optional)]
+        data: Option<similarity::db::LibraryDashboardStats>,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        #[ts(optional)]
+        error: Option<String>,
+    },
+    LibraryTracksResults {
+        ok: bool,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        #[ts(optional)]
+        data: Option<similarity::db::LibraryTracksResponse>,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        #[ts(optional)]
+        error: Option<String>,
+    },
+    SimilarityPurged {
+        ok: bool,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        #[ts(optional)]
+        purged: Option<usize>,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        #[ts(optional)]
+        stats: Option<search::SimilarityStats>,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        #[ts(optional)]
+        error: Option<String>,
+    },
+    #[serde(rename_all = "camelCase")]
+    SimilarityRoots {
+        auto_updated: usize,
+        #[serde(flatten)]
+        state: RootsState,
+    },
+    SimilarityRootRelinked {
+        updated: usize,
+        #[serde(flatten)]
+        state: RootsState,
+    },
+    SimilarityMissingRelocated {
+        updated: usize,
+        #[serde(flatten)]
+        state: RootsState,
+    },
+    LibraryConfigSynced {
+        ok: bool,
+    },
+    LibraryDuplicatePaths {
+        items: Vec<DuplicatePath>,
+    },
+    LibraryDurationsUpdated {
+        updates: Vec<DurationUpdate>,
+    },
+    LibraryScanProgress(ScanProgress),
+    LibraryScanDone(ScanDone),
+}
+crate::event_value!(LibraryEvent);

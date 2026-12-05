@@ -6,7 +6,7 @@ use crate::socket::{send_socket, SocketContext};
 use anyhow::Error;
 use axum::extract::ws::WebSocket;
 use serde::{Deserialize, Serialize};
-use serde_json::{json, Value};
+use serde_json::Value;
 use std::path::PathBuf;
 use waxlab_app::system;
 use waxlab_app::{explorer, transfer};
@@ -76,7 +76,7 @@ pub(crate) async fn handle(
         }
         Action::Browse { path, context } => {
             if let Some(path) = tokio::task::spawn_blocking(move || dialogs::pick_folder(path)).await? {
-                let msg = json!({ "action": "browse", "path": path, "context": context });
+                let msg = system::SystemEvent::Browse { path, context };
                 send_socket(ws, msg).await.ok();
             }
         }

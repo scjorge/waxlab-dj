@@ -77,7 +77,7 @@ pub struct SimilarityDb {
     pub(crate) root_mounts: HashMap<String, String>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, ts_rs::TS)]
 #[serde(rename_all = "camelCase")]
 pub struct LibraryRootInfo {
     pub root_id: String,
@@ -2240,7 +2240,7 @@ where
     f(&mut guard)
 }
 
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Serialize, ts_rs::TS)]
 #[serde(rename_all = "camelCase")]
 pub struct LibraryTrackItem {
     pub track_id: String,
@@ -2263,7 +2263,7 @@ pub struct LibraryTrackItem {
     pub available: bool,
 }
 
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Serialize, ts_rs::TS)]
 #[serde(rename_all = "camelCase")]
 pub struct LibraryTracksResponse {
     pub tracks: Vec<LibraryTrackItem>,
@@ -2271,7 +2271,7 @@ pub struct LibraryTracksResponse {
     pub analyzed_count: usize,
 }
 
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Serialize, ts_rs::TS)]
 #[serde(rename_all = "camelCase")]
 pub struct LibraryStatBucket {
     pub label: String,
@@ -2279,7 +2279,7 @@ pub struct LibraryStatBucket {
     pub percent: f32,
 }
 
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Serialize, ts_rs::TS)]
 #[serde(rename_all = "camelCase")]
 pub struct LibraryDashboardStats {
     pub total_tracks: usize,

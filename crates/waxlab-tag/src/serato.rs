@@ -24,7 +24,7 @@ const FLAC_SERATO_MARKERS_V1: &str = "SERATO_MARKERS";
 const FLAC_SERATO_BEATGRID: &str = "SERATO_BEATGRID";
 const FLAC_SERATO_AUTOTAGS: &str = "SERATO_AUTOTAGS";
 
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, ts_rs::TS)]
 #[serde(rename_all = "camelCase")]
 pub struct HotCuePoint {
     pub index: u8,
@@ -34,7 +34,7 @@ pub struct HotCuePoint {
     pub name: String,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, ts_rs::TS)]
 #[serde(rename_all = "camelCase")]
 pub struct SavedLoopPoint {
     pub index: u8,
@@ -47,21 +47,21 @@ pub struct SavedLoopPoint {
     pub name: String,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, ts_rs::TS)]
 #[serde(rename_all = "camelCase")]
 pub struct BeatGridNonTerminalMarker {
     pub position_sec: f32,
     pub beats_till_next: u32,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, ts_rs::TS)]
 #[serde(rename_all = "camelCase")]
 pub struct BeatGridTerminalMarker {
     pub position_sec: f32,
     pub bpm: f32,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, ts_rs::TS)]
 #[serde(rename_all = "camelCase")]
 pub struct SeratoBeatGrid {
     #[serde(default)]
@@ -69,7 +69,7 @@ pub struct SeratoBeatGrid {
     pub terminal: BeatGridTerminalMarker,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize, Default, PartialEq)]
+#[derive(Debug, Clone, Serialize, Deserialize, Default, PartialEq, ts_rs::TS)]
 #[serde(rename_all = "camelCase")]
 pub struct SeratoAutotags {
     #[serde(default)]
@@ -80,7 +80,7 @@ pub struct SeratoAutotags {
     pub gain_db: Option<f64>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize, Default, PartialEq)]
+#[derive(Debug, Clone, Serialize, Deserialize, Default, PartialEq, ts_rs::TS)]
 #[serde(rename_all = "camelCase")]
 pub struct TrackCueData {
     pub main_cue_ms: Option<u32>,

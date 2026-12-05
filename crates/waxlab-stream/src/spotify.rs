@@ -119,7 +119,7 @@ pub enum PlayerCommand {
     },
 }
 
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize, ts_rs::TS)]
 #[serde(rename_all = "camelCase")]
 pub struct PlayerState {
     pub playing: bool,
@@ -132,7 +132,7 @@ pub struct PlayerState {
     pub devices: Option<Vec<Device>>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, ts_rs::TS)]
 #[serde(rename_all = "camelCase")]
 pub struct Device {
     pub id: String,

@@ -87,7 +87,7 @@ fn default_limit() -> usize {
     25
 }
 
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Serialize, ts_rs::TS)]
 #[serde(rename_all = "camelCase")]
 pub struct TrackSummary {
     pub track_id: String,
@@ -102,7 +102,7 @@ pub struct TrackSummary {
     pub duration_sec: f32,
 }
 
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Serialize, ts_rs::TS)]
 #[serde(rename_all = "camelCase")]
 pub struct SimilarTrackResult {
     pub track_id: String,
@@ -122,7 +122,7 @@ pub struct SimilarTrackResult {
     pub available: bool,
 }
 
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Serialize, ts_rs::TS)]
 #[serde(rename_all = "camelCase")]
 pub struct SimilarityResponse {
     pub source: TrackSummary,
@@ -132,7 +132,7 @@ pub struct SimilarityResponse {
     pub model_version: String,
 }
 
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Serialize, ts_rs::TS)]
 #[serde(rename_all = "camelCase")]
 pub struct SimilarityStats {
     pub total_tracks: usize,
@@ -410,14 +410,14 @@ pub struct TrackScoreQuery {
     pub target_track_ids: Vec<String>,
 }
 
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Serialize, ts_rs::TS)]
 #[serde(rename_all = "camelCase")]
 pub struct TrackScoreEntry {
     pub sonic: f32,
     pub dj: f32,
 }
 
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Serialize, ts_rs::TS)]
 #[serde(rename_all = "camelCase")]
 pub struct TrackScoresResponse {
     pub source_path: String,

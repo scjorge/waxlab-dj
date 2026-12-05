@@ -204,8 +204,17 @@ fn queries_answer_ok_with_their_payload() {
 
 #[test]
 fn reply_shapes() {
-    let ok = library::reply("x", "data", Ok::<_, anyhow::Error>(vec![1, 2]));
-    assert_eq!(ok, serde_json::json!({ "action": "x", "ok": true, "data": [1, 2] }));
-    let err = library::reply::<()>("x", "data", Err(anyhow::anyhow!("boom")));
-    assert_eq!(err, serde_json::json!({ "action": "x", "ok": false, "error": "boom" }));
+    use library::LibraryEvent;
+    let (ok, paths, error) = library::outcome(Ok::<_, anyhow::Error>(vec!["a".to_string()]));
+    let v = serde_json::Value::from(LibraryEvent::LibraryAnalyzedPaths { ok, paths, error });
+    assert_eq!(
+        v,
+        serde_json::json!({ "action": "libraryAnalyzedPaths", "ok": true, "paths": ["a"] })
+    );
+    let (ok, paths, error) = library::outcome::<Vec<String>>(Err(anyhow::anyhow!("boom")));
+    let v = serde_json::Value::from(LibraryEvent::LibraryAnalyzedPaths { ok, paths, error });
+    assert_eq!(
+        v,
+        serde_json::json!({ "action": "libraryAnalyzedPaths", "ok": false, "error": "boom" })
+    );
 }

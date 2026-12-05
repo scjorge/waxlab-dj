@@ -8,7 +8,7 @@
 
 use crate::context::AppContext;
 use anyhow::Error;
-use serde_json::{json, Value};
+use serde_json::Value;
 use std::path::PathBuf;
 use waxlab_stream::spotify::PlayerCommand;
 use waxlab_stream::{CollectionKind, LinkKind, Platform, StreamTrack};
@@ -16,18 +16,25 @@ use waxlab_stream::{CollectionKind, LinkKind, Platform, StreamTrack};
 /// `streamError`; `needsLogin` when the platform is not signed in
 pub fn error(platform: Platform, context: &str, error: Error) -> Value {
     warn!("Stream {} {context}: {error}", platform.id());
-    json!({
-        "action": "streamError",
-        "platform": platform,
-        "context": context,
-        "message": error.to_string(),
-        "needsLogin": !waxlab_stream::is_connected(platform),
-    })
+    stream_error(platform, context, error, None).into()
+}
+
+fn stream_error(platform: Platform, context: &str, error: Error, track_id: Option<String>) -> StreamEvent {
+    StreamEvent::StreamError {
+        platform,
+        context: context.to_string(),
+        message: error.to_string(),
+        needs_login: !waxlab_stream::is_connected(platform),
+        track_id,
+    }
 }
 
 /// `streamStatus {platforms}`
 pub fn status() -> Value {
-    json!({ "action": "streamStatus", "platforms": waxlab_stream::status() })
+    StreamEvent::StreamStatus {
+        platforms: waxlab_stream::status(),
+    }
+    .into()
 }
 
 /// Save a platform's app credentials (a YouTube API key is checked with a request)
@@ -52,7 +59,14 @@ pub fn login(platform: Platform, open_url: impl FnOnce(&str)) -> Vec<Value> {
     match waxlab_stream::login_start(platform) {
         Ok(login) => {
             open_url(&login.url);
-            out.push(json!({ "action": "streamLoginUrl", "platform": platform, "url": login.url, "userCode": login.user_code }));
+            out.push(
+                StreamEvent::StreamLoginUrl {
+                    platform,
+                    url: login.url,
+                    user_code: login.user_code,
+                }
+                .into(),
+            );
         }
         Err(e) => out.push(error(platform, "login", e)),
     }
@@ -77,7 +91,7 @@ pub fn logout(platform: Platform) -> Vec<Value> {
 /// `streamLibrary {platform, collections}`
 pub fn library(platform: Platform) -> Value {
     match waxlab_stream::provider(platform).and_then(|p| p.library()) {
-        Ok(collections) => json!({ "action": "streamLibrary", "platform": platform, "collections": collections }),
+        Ok(collections) => StreamEvent::StreamLibrary { platform, collections }.into(),
         Err(e) => error(platform, "library", e),
     }
 }
@@ -85,14 +99,14 @@ pub fn library(platform: Platform) -> Value {
 /// A collection's tracks, one page (`cursor`: the next one): `streamTracks {…, append, page}`
 pub fn tracks(platform: Platform, kind: CollectionKind, id: &str, cursor: Option<&str>) -> Value {
     match waxlab_stream::provider(platform).and_then(|p| p.tracks(kind, id, cursor)) {
-        Ok(page) => json!({
-            "action": "streamTracks",
-            "platform": platform,
-            "kind": kind,
-            "id": id,
-            "append": cursor.is_some(),
-            "page": page
-        }),
+        Ok(page) => StreamEvent::StreamTracks {
+            platform,
+            kind,
+            id: id.to_string(),
+            append: cursor.is_some(),
+            page,
+        }
+        .into(),
         Err(e) => error(platform, "tracks", e),
     }
 }
@@ -100,7 +114,12 @@ pub fn tracks(platform: Platform, kind: CollectionKind, id: &str, cursor: Option
 /// `streamArtist {platform, id, albums}`
 pub fn artist(platform: Platform, id: &str) -> Value {
     match waxlab_stream::provider(platform).and_then(|p| p.artist_albums(id)) {
-        Ok(albums) => json!({ "action": "streamArtist", "platform": platform, "id": id, "albums": albums }),
+        Ok(albums) => StreamEvent::StreamArtist {
+            platform,
+            id: id.to_string(),
+            albums,
+        }
+        .into(),
         Err(e) => error(platform, "artist", e),
     }
 }
@@ -109,12 +128,7 @@ pub fn artist(platform: Platform, id: &str) -> Value {
 pub fn search(platform: Platform, query: &str, cursor: Option<&str>) -> Value {
     if let Some((target, kind, id)) = waxlab_stream::parse_link(query) {
         return match open_link(target, kind, &id) {
-            Ok(mut link) => {
-                link["action"] = json!("streamLink");
-                link["platform"] = json!(platform);
-                link["target"] = json!(target);
-                link
-            }
+            Ok(item) => StreamEvent::StreamLink { platform, target, item }.into(),
             Err(e) => error(platform, "search", e),
         };
     }
@@ -123,29 +137,31 @@ pub fn search(platform: Platform, query: &str, cursor: Option<&str>) -> Value {
         None => p.search(query),
     });
     match result {
-        Ok(results) => json!({
-            "action": "streamSearch",
-            "platform": platform,
-            "query": query,
-            "append": cursor.is_some(),
-            "results": results
-        }),
+        Ok(results) => StreamEvent::StreamSearch {
+            platform,
+            query: query.to_string(),
+            append: cursor.is_some(),
+            results,
+        }
+        .into(),
         Err(e) => error(platform, "search", e),
     }
 }
 
-fn open_link(target: Platform, kind: LinkKind, id: &str) -> Result<Value, Error> {
+fn open_link(target: Platform, kind: LinkKind, id: &str) -> Result<LinkedItem, Error> {
     let provider = waxlab_stream::provider(target)?;
     Ok(match kind {
         LinkKind::Track => match provider.track(id)? {
-            Some(track) => json!({ "track": track }),
+            Some(track) => LinkedItem::Track { track },
             // Short links (SoundCloud) can also be sets or users
-            None if id.starts_with("http") => {
-                json!({ "collection": provider.collection(CollectionKind::Playlist, id)? })
-            }
+            None if id.starts_with("http") => LinkedItem::Collection {
+                collection: provider.collection(CollectionKind::Playlist, id)?,
+            },
             None => return Err(anyhow!("{} didn't find this track", target.name())),
         },
-        LinkKind::Collection(kind) => json!({ "collection": provider.collection(kind, id)? }),
+        LinkKind::Collection(kind) => LinkedItem::Collection {
+            collection: provider.collection(kind, id)?,
+        },
     })
 }
 
@@ -154,22 +170,26 @@ fn open_link(target: Platform, kind: LinkKind, id: &str) -> Result<Value, Error>
 /// follows.
 pub fn match_track(track: &StreamTrack, targets: &[Platform]) -> Vec<Value> {
     let source = waxlab_stream::complete_track(track);
-    let mut results = serde_json::Map::new();
+    let mut results = std::collections::BTreeMap::new();
     let mut needs_login = false;
     for &target in targets.iter().filter(|t| **t != track.platform) {
         let result = waxlab_stream::provider(target).and_then(|p| waxlab_stream::find_matches(&source, p.as_ref()));
         let value = match result {
-            Ok(matches) => json!({ "matches": matches }),
+            Ok(matches) => MatchOutcome::Found { matches },
             Err(e) => {
                 needs_login |= !waxlab_stream::is_connected(target);
-                json!({ "error": e.to_string() })
+                MatchOutcome::Failed { error: e.to_string() }
             }
         };
         results.insert(target.id().to_string(), value);
     }
-    let mut out = vec![
-        json!({ "action": "streamMatch", "platform": track.platform, "id": track.id, "isrc": source.isrc, "results": results }),
-    ];
+    let mut out = vec![StreamEvent::StreamMatch {
+        platform: track.platform,
+        id: track.id.clone(),
+        isrc: source.isrc.clone(),
+        results,
+    }
+    .into()];
     if needs_login {
         out.push(status());
     }
@@ -181,7 +201,11 @@ pub fn player(command: PlayerCommand) -> Value {
     let result = waxlab_stream::Session::new(Platform::Spotify)
         .and_then(|session| waxlab_stream::spotify::Spotify { session }.player(command));
     match result {
-        Ok(state) => json!({ "action": "streamPlayer", "platform": Platform::Spotify, "state": state }),
+        Ok(state) => StreamEvent::StreamPlayer {
+            platform: Platform::Spotify,
+            state,
+        }
+        .into(),
         Err(e) => error(Platform::Spotify, "player", e),
     }
 }
@@ -192,9 +216,12 @@ pub fn tidal_play(track_id: &str, audio_quality: Option<&str>) -> Value {
     let result = waxlab_stream::Session::new(Platform::Tidal)
         .and_then(|session| waxlab_stream::tidal::Tidal { session }.playback_info(track_id, quality));
     match result {
-        Ok(playback) => {
-            json!({ "action": "streamTidalPlay", "platform": Platform::Tidal, "trackId": track_id, "playback": playback })
+        Ok(playback) => StreamEvent::StreamTidalPlay {
+            platform: Platform::Tidal,
+            track_id: track_id.to_string(),
+            playback,
         }
+        .into(),
         Err(e) => error(Platform::Tidal, "player", e),
     }
 }
@@ -208,9 +235,12 @@ pub fn audio_play(platform: Platform, track_id: &str, url: &str) -> Value {
         _ => Err(anyhow!("Direct audio playback is not supported on {}", platform.name())),
     };
     match result {
-        Ok(stream_url) => {
-            json!({ "action": "streamAudioPlay", "platform": platform, "trackId": track_id, "url": stream_url })
+        Ok(stream_url) => StreamEvent::StreamAudioPlay {
+            platform,
+            track_id: track_id.to_string(),
+            url: stream_url,
         }
+        .into(),
         Err(e) => error(platform, "player", e),
     }
 }
@@ -256,18 +286,20 @@ pub fn download_with(
                 db.record_stream_download(&plat, &track_id, &path_str);
                 Ok(())
             });
-            json!({
-                "action": "streamDownload",
-                "platform": platform,
-                "trackId": track_id,
-                "path": path_str,
-                "dir": path.parent().map(|p| p.to_string_lossy().to_string()).unwrap_or_default(),
-            })
+            StreamEvent::StreamDownload {
+                platform,
+                track_id,
+                path: path_str,
+                dir: path
+                    .parent()
+                    .map(|p| p.to_string_lossy().to_string())
+                    .unwrap_or_default(),
+            }
+            .into()
         }
         Err(e) => {
-            let mut err = error(platform, "download", e);
-            err["trackId"] = json!(track_id);
-            err
+            warn!("Stream {} download: {e}", platform.id());
+            stream_error(platform, "download", e, Some(track_id)).into()
         }
     }
 }
@@ -275,19 +307,149 @@ pub fn download_with(
 /// The tracks downloaded before (`platform:id`): `streamDownloadedKeys {keys}`
 pub fn downloaded_keys() -> Value {
     let keys = crate::similarity::db::with_db(|db| Ok(db.list_stream_downloaded_keys())).unwrap_or_default();
-    json!({ "action": "streamDownloadedKeys", "keys": keys })
+    StreamEvent::StreamDownloadedKeys { keys }.into()
 }
 
 /// `ytdlpVersion {version}` (null when not installed)
 pub fn ytdlp_version() -> Value {
     let version = waxlab_stream::ytdlp::ytdlp_version().ok().flatten();
-    json!({ "action": "ytdlpVersion", "version": version })
+    StreamEvent::YtdlpVersion { version }.into()
 }
 
 /// Update yt-dlp now: `ytdlpUpdateResult {ok, version | error}`
 pub fn ytdlp_update() -> Value {
     match waxlab_stream::ytdlp::update_now() {
-        Ok(version) => json!({ "action": "ytdlpUpdateResult", "ok": true, "version": version }),
-        Err(e) => json!({ "action": "ytdlpUpdateResult", "ok": false, "error": e.to_string() }),
+        Ok(version) => StreamEvent::YtdlpUpdateResult {
+            ok: true,
+            version,
+            error: None,
+        }
+        .into(),
+        Err(e) => StreamEvent::YtdlpUpdateResult {
+            ok: false,
+            version: None,
+            error: Some(e.to_string()),
+        }
+        .into(),
     }
 }
+
+/// What a pasted link opened
+#[derive(Debug, Clone, serde::Serialize, ts_rs::TS)]
+#[serde(untagged)]
+pub enum LinkedItem {
+    Track {
+        track: StreamTrack,
+    },
+    Collection {
+        collection: waxlab_stream::StreamCollection,
+    },
+}
+
+/// A target platform's answer when matching a track
+#[derive(Debug, Clone, serde::Serialize, ts_rs::TS)]
+#[serde(untagged)]
+pub enum MatchOutcome {
+    Found { matches: Vec<waxlab_stream::TrackMatch> },
+    Failed { error: String },
+}
+
+/// Events of the streaming platforms
+#[derive(Debug, Clone, serde::Serialize, ts_rs::TS)]
+#[serde(tag = "action", rename_all = "camelCase")]
+pub enum StreamEvent {
+    /// `needsLogin` when the platform is not signed in; `trackId` for a failed download
+    #[serde(rename_all = "camelCase")]
+    StreamError {
+        platform: Platform,
+        context: String,
+        message: String,
+        needs_login: bool,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        #[ts(optional)]
+        track_id: Option<String>,
+    },
+    StreamStatus {
+        platforms: Vec<waxlab_stream::PlatformStatus>,
+    },
+    #[serde(rename_all = "camelCase")]
+    StreamLoginUrl {
+        platform: Platform,
+        url: String,
+        user_code: Option<String>,
+    },
+    StreamLibrary {
+        platform: Platform,
+        collections: Vec<waxlab_stream::StreamCollection>,
+    },
+    StreamTracks {
+        platform: Platform,
+        kind: CollectionKind,
+        id: String,
+        append: bool,
+        page: waxlab_stream::TrackPage,
+    },
+    StreamArtist {
+        platform: Platform,
+        id: String,
+        albums: Vec<waxlab_stream::StreamCollection>,
+    },
+    StreamLink {
+        platform: Platform,
+        target: Platform,
+        #[serde(flatten)]
+        item: LinkedItem,
+    },
+    StreamSearch {
+        platform: Platform,
+        query: String,
+        append: bool,
+        results: waxlab_stream::SearchResults,
+    },
+    /// `results` by target platform id
+    StreamMatch {
+        platform: Platform,
+        id: String,
+        isrc: Option<String>,
+        results: std::collections::BTreeMap<String, MatchOutcome>,
+    },
+    StreamPlayer {
+        platform: Platform,
+        state: waxlab_stream::spotify::PlayerState,
+    },
+    #[serde(rename_all = "camelCase")]
+    StreamTidalPlay {
+        platform: Platform,
+        track_id: String,
+        playback: waxlab_stream::tidal::PlaybackInfo,
+    },
+    #[serde(rename_all = "camelCase")]
+    StreamAudioPlay {
+        platform: Platform,
+        track_id: String,
+        url: String,
+    },
+    #[serde(rename_all = "camelCase")]
+    StreamDownload {
+        platform: Platform,
+        track_id: String,
+        path: String,
+        dir: String,
+    },
+    StreamDownloadedKeys {
+        keys: Vec<String>,
+    },
+    YtdlpVersion {
+        version: Option<String>,
+    },
+    YtdlpUpdateResult {
+        ok: bool,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        #[ts(optional)]
+        version: Option<String>,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        #[ts(optional)]
+        error: Option<String>,
+    },
+}
+crate::event_value!(StreamEvent);

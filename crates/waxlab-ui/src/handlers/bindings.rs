@@ -79,7 +79,12 @@ pub(crate) fn generate() -> String {
         waxlab_app::system::SystemEvent,
         waxlab_app::playlists::PlaylistEvent,
         waxlab_app::edit::EditEvent,
+        waxlab_app::library::LibraryEvent,
+        waxlab_app::stream::StreamEvent,
+        waxlab_app::tags::TagsEvent,
     );
+    // Answers of the HTTP routes (not websocket messages)
+    c.visit::<crate::streaming::AudioInfo>();
 
     let mut out = String::from(
         "// Generated from the Rust types by `waxlab-ui` (handlers::bindings, ts-rs). Do not edit:\n\

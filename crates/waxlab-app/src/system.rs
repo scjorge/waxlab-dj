@@ -512,6 +512,11 @@ pub struct SystemDirs {
 #[derive(Debug, serde::Serialize, ts_rs::TS)]
 #[serde(tag = "action", rename_all = "camelCase")]
 pub enum SystemEvent {
+    /// The folder chosen in the system dialog, for the view that asked (`context`)
+    Browse {
+        path: String,
+        context: Option<String>,
+    },
     LoadSettings {
         settings: Value,
     },

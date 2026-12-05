@@ -7,13 +7,15 @@
 // Moved from waxlab-ui: legacy code, unwrap/expect cleanup is phase 5
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
-use crate::browser::FileBrowser;
+use crate::browser::{FileBrowser, FolderEntry};
 use crate::context::AppContext;
+use crate::events::{CommonEvent, Status};
 use crate::jobs::{JobKind, Policy};
-use crate::quicktag::{QuickTag, QuickTagFile};
-use crate::tageditor::TagEditor;
+use crate::quicktag::{QuickTag, QuickTagData, QuickTagFile};
+use crate::tageditor::{TagEditor, TagEditorFile};
 use anyhow::Error;
-use serde_json::{json, Value};
+use serde::Serialize;
+use serde_json::Value;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use waxlab_playlist::{get_files_from_playlist_file, UIPlaylist, PLAYLIST_EXTENSIONS};
@@ -86,11 +88,13 @@ pub fn quicktag_load(
 
     let tx = ctx.events.clone();
     if let Some(parent_path) = covered_by_parent {
-        tx.emit(json!({
-            "action": "quickTagCoveredByParent",
-            "parentPath": parent_path,
-            "childPath": job_path,
-        }));
+        tx.emit(
+            TagsEvent::QuickTagCoveredByParent {
+                parent_path,
+                child_path: job_path.clone(),
+            }
+            .into(),
+        );
         if !is_limited {
             if let Ok(mut map) = jobs.0.lock() {
                 map.remove(&job_id);
@@ -161,22 +165,13 @@ pub fn quicktag_load(
                     if let Ok(mut map) = jobs.0.lock() {
                         map.remove(&job_id);
                     }
-                    tx.emit(json!({
-                        "action": "quickTagLoad",
-                        "path": job_path,
-                        "data": { "files": files_out, "failed": [] }
-                    }));
+                    tx.emit(load(&job_path, files_only(files_out), None));
                     return;
                 }
 
                 if !is_limited && !cached_rows.is_empty() {
                     let cached_total = cached_rows.len();
-                    tx.emit(json!({
-                        "action": "quickTagLoadStart",
-                        "jobId": job_id,
-                        "path": job_path,
-                        "total": cached_total
-                    }));
+                    tx.emit(load_start(&job_id, &job_path, cached_total));
                     let mut sent = 0usize;
                     for chunk in cached_rows.chunks(500) {
                         while paused_flag.load(Ordering::SeqCst) && !cancel_flag.load(Ordering::SeqCst) {
@@ -186,13 +181,7 @@ pub fn quicktag_load(
                             if let Ok(mut map) = jobs.0.lock() {
                                 map.remove(&job_id);
                             }
-                            tx.emit(json!({
-                                "action": "quickTagLoadDone",
-                                "jobId": job_id,
-                                "path": job_path,
-                                "total": sent,
-                                "cancelled": true,
-                            }));
+                            tx.emit(load_done(&job_id, &job_path, sent, true, false));
                             return;
                         }
                         let mut files_out = Vec::with_capacity(chunk.len());
@@ -203,14 +192,13 @@ pub fn quicktag_load(
                             }
                         }
                         sent += files_out.len();
-                        tx.emit(json!({
-                            "action": "quickTagLoadChunk",
-                            "jobId": job_id,
-                            "path": job_path,
-                            "data": { "files": files_out, "failed": [] },
-                            "loaded": sent,
-                            "total": cached_total,
-                        }));
+                        tx.emit(load_chunk(
+                            &job_id,
+                            &job_path,
+                            files_only(files_out),
+                            sent,
+                            cached_total,
+                        ));
                     }
                 }
             }
@@ -218,11 +206,13 @@ pub fn quicktag_load(
 
         // Phase 2: Walk disk for uncached / newly added files
         if !already_sent_paths.is_empty() {
-            tx.emit(json!({
-                "action": "quickTagLoadScanning",
-                "jobId": job_id,
-                "path": job_path,
-            }));
+            tx.emit(
+                TagsEvent::QuickTagLoadScanning {
+                    job_id: job_id.clone(),
+                    path: job_path.clone(),
+                }
+                .into(),
+            );
         }
         let path_for_collect = path.clone();
         let collected = tokio::task::spawn_blocking(move || -> Result<Vec<PathBuf>, Error> {
@@ -247,14 +237,14 @@ pub fn quicktag_load(
                 if let Ok(mut map) = jobs.0.lock() {
                     map.remove(&job_id);
                 }
-                tx.emit(json!({ "action": "error", "message": e.to_string() }));
+                tx.emit(CommonEvent::error(e));
                 return;
             }
             Err(e) => {
                 if let Ok(mut map) = jobs.0.lock() {
                     map.remove(&job_id);
                 }
-                tx.emit(json!({ "action": "error", "message": e.to_string() }));
+                tx.emit(CommonEvent::error(e));
                 return;
             }
         };
@@ -266,13 +256,7 @@ pub fn quicktag_load(
                 if let Ok(mut map) = jobs.0.lock() {
                     map.remove(&job_id);
                 }
-                tx.emit(json!({
-                    "action": "quickTagLoadDone",
-                    "jobId": job_id,
-                    "path": job_path,
-                    "total": already_sent_paths.len(),
-                    "cancelled": false
-                }));
+                tx.emit(load_done(&job_id, &job_path, already_sent_paths.len(), false, false));
                 return;
             }
         }
@@ -285,29 +269,20 @@ pub fn quicktag_load(
             }
             match res {
                 Ok(Ok(data)) => {
-                    tx.emit(json!({
-                        "action": "quickTagLoad",
-                        "path": job_path,
-                        "data": data
-                    }));
+                    tx.emit(load(&job_path, data, None));
                 }
                 Ok(Err(e)) => {
-                    tx.emit(json!({ "action": "error", "message": e.to_string() }));
+                    tx.emit(CommonEvent::error(e));
                 }
                 Err(e) => {
-                    tx.emit(json!({ "action": "error", "message": e.to_string() }));
+                    tx.emit(CommonEvent::error(e));
                 }
             }
             return;
         }
 
         if !had_cached_stream {
-            tx.emit(json!({
-                "action": "quickTagLoadStart",
-                "jobId": job_id,
-                "path": job_path,
-                "total": total
-            }));
+            tx.emit(load_start(&job_id, &job_path, total));
         }
         let mut loaded = already_sent_paths.len();
         let mut chunk_iter: Vec<&[PathBuf]> = Vec::new();
@@ -327,27 +302,14 @@ pub fn quicktag_load(
                 if let Ok(mut map) = jobs.0.lock() {
                     map.remove(&job_id);
                 }
-                tx.emit(json!({
-                    "action": "quickTagLoadDone",
-                    "jobId": job_id,
-                    "path": job_path,
-                    "total": loaded,
-                    "cancelled": true,
-                    "disconnected": true,
-                }));
+                tx.emit(load_done(&job_id, &job_path, loaded, true, true));
                 return;
             }
             if cancel_flag.load(Ordering::SeqCst) {
                 if let Ok(mut map) = jobs.0.lock() {
                     map.remove(&job_id);
                 }
-                tx.emit(json!({
-                    "action": "quickTagLoadDone",
-                    "jobId": job_id,
-                    "path": job_path,
-                    "total": loaded,
-                    "cancelled": true,
-                }));
+                tx.emit(load_done(&job_id, &job_path, loaded, true, false));
                 return;
             }
 
@@ -356,26 +318,13 @@ pub fn quicktag_load(
             let chunk_len = chunk_vec.len();
             if let Ok(Ok(data)) = tokio::task::spawn_blocking(move || QuickTag::load_files(chunk_vec, &sep)).await {
                 loaded += chunk_len;
-                tx.emit(json!({
-                    "action": "quickTagLoadChunk",
-                    "jobId": job_id,
-                    "path": job_path,
-                    "data": data,
-                    "loaded": loaded,
-                    "total": total,
-                }));
+                tx.emit(load_chunk(&job_id, &job_path, data, loaded, total));
             }
         }
         if let Ok(mut map) = jobs.0.lock() {
             map.remove(&job_id);
         }
-        tx.emit(json!({
-            "action": "quickTagLoadDone",
-            "jobId": job_id,
-            "path": job_path,
-            "total": total,
-            "cancelled": false
-        }));
+        tx.emit(load_done(&job_id, &job_path, total, false, false));
     });
 }
 
@@ -414,11 +363,7 @@ pub fn quicktag_load_files(ctx: &AppContext, paths: Vec<PathBuf>, separators: Ta
             if let Ok(mut map) = jobs.0.lock() {
                 map.remove(&job_id);
             }
-            tx.emit(json!({
-                "action": "quickTagLoad",
-                "path": job_path,
-                "data": { "files": [], "failed": [] }
-            }));
+            tx.emit(load(&job_path, files_only(Vec::new()), None));
             return;
         }
         let total = paths.len();
@@ -433,28 +378,19 @@ pub fn quicktag_load_files(ctx: &AppContext, paths: Vec<PathBuf>, separators: Ta
             .await
             {
                 Ok(Ok(data)) => {
-                    tx.emit(json!({
-                        "action": "quickTagLoad",
-                        "path": job_path,
-                        "data": data
-                    }));
+                    tx.emit(load(&job_path, data, None));
                 }
                 Ok(Err(e)) => {
-                    tx.emit(json!({ "action": "error", "message": e.to_string() }));
+                    tx.emit(CommonEvent::error(e));
                 }
                 Err(e) => {
-                    tx.emit(json!({ "action": "error", "message": e.to_string() }));
+                    tx.emit(CommonEvent::error(e));
                 }
             }
             return;
         }
 
-        tx.emit(json!({
-            "action": "quickTagLoadStart",
-            "jobId": job_id,
-            "path": job_path,
-            "total": total
-        }));
+        tx.emit(load_start(&job_id, &job_path, total));
 
         // Phase 1: Serve already-cached tracks from SQLite qt_cache immediately (< 50ms)
         let paths_for_cache = paths.clone();
@@ -494,37 +430,21 @@ pub fn quicktag_load_files(ctx: &AppContext, paths: Vec<PathBuf>, separators: Ta
             let (first_cached, rest_cached) = cached_files.split_at(first_len);
             loaded += first_cached.len();
             sent_initial = true;
-            tx.emit(json!({
-                "action": "quickTagLoad",
-                "jobId": job_id,
-                "path": job_path,
-                "loaded": loaded,
-                "total": total,
-                "data": { "files": first_cached, "failed": [] }
-            }));
+            tx.emit(load(
+                &job_path,
+                files_only(first_cached),
+                Some((&job_id, loaded, total)),
+            ));
             for chunk in rest_cached.chunks(500) {
                 if cancel_flag.load(Ordering::SeqCst) {
                     if let Ok(mut map) = jobs.0.lock() {
                         map.remove(&job_id);
                     }
-                    tx.emit(json!({
-                        "action": "quickTagLoadDone",
-                        "jobId": job_id,
-                        "path": job_path,
-                        "total": loaded,
-                        "cancelled": true
-                    }));
+                    tx.emit(load_done(&job_id, &job_path, loaded, true, false));
                     return;
                 }
                 loaded += chunk.len();
-                tx.emit(json!({
-                    "action": "quickTagLoadChunk",
-                    "jobId": job_id,
-                    "path": job_path,
-                    "loaded": loaded,
-                    "total": total,
-                    "data": { "files": chunk, "failed": [] }
-                }));
+                tx.emit(load_chunk(&job_id, &job_path, files_only(chunk), loaded, total));
             }
         }
 
@@ -548,13 +468,7 @@ pub fn quicktag_load_files(ctx: &AppContext, paths: Vec<PathBuf>, separators: Ta
                     if let Ok(mut map) = jobs.0.lock() {
                         map.remove(&job_id);
                     }
-                    tx.emit(json!({
-                        "action": "quickTagLoadDone",
-                        "jobId": job_id,
-                        "path": job_path,
-                        "total": loaded,
-                        "cancelled": true
-                    }));
+                    tx.emit(load_done(&job_id, &job_path, loaded, true, false));
                     return;
                 }
                 let sep = separators.clone();
@@ -566,20 +480,12 @@ pub fn quicktag_load_files(ctx: &AppContext, paths: Vec<PathBuf>, separators: Ta
                 .await
                 {
                     loaded += chunk_len;
-                    let action_name = if !sent_initial {
+                    tx.emit(if !sent_initial {
                         sent_initial = true;
-                        "quickTagLoad"
+                        load(&job_path, data, Some((&job_id, loaded, total)))
                     } else {
-                        "quickTagLoadChunk"
-                    };
-                    tx.emit(json!({
-                        "action": action_name,
-                        "jobId": job_id,
-                        "path": job_path,
-                        "loaded": loaded,
-                        "total": total,
-                        "data": data
-                    }));
+                        load_chunk(&job_id, &job_path, data, loaded, total)
+                    });
                 }
             }
         }
@@ -587,13 +493,7 @@ pub fn quicktag_load_files(ctx: &AppContext, paths: Vec<PathBuf>, separators: Ta
         if let Ok(mut map) = jobs.0.lock() {
             map.remove(&job_id);
         }
-        tx.emit(json!({
-            "action": "quickTagLoadDone",
-            "jobId": job_id,
-            "path": job_path,
-            "total": total,
-            "cancelled": false
-        }));
+        tx.emit(load_done(&job_id, &job_path, total, false, false));
     });
 }
 
@@ -605,7 +505,7 @@ pub fn quicktag_load_track(ctx: &AppContext, path: PathBuf, separators: TagSepar
             tokio::task::spawn_blocking(move || QuickTag::load_files_no_relink(vec![path], &separators)).await
         {
             if let Some(file) = data.files.into_iter().next() {
-                tx.emit(json!({ "action": "quickTagTrackLoaded", "file": file }));
+                tx.emit(TagsEvent::QuickTagTrackLoaded { file }.into());
             }
         }
     });
@@ -635,16 +535,20 @@ pub fn quicktag_save(ctx: &AppContext, changes: TagChanges) -> Value {
     match saved {
         Ok(file) => {
             ctx.library.tags_updated(&path);
-            json!({ "action": "quickTagSaved", "path": &path, "file": file })
+            TagsEvent::QuickTagSaved { path, file }.into()
         }
-        Err(e) => json!({ "action": "quickTagSaveError", "path": &path, "message": e.to_string() }),
+        Err(e) => TagsEvent::QuickTagSaveError {
+            path,
+            message: e.to_string(),
+        }
+        .into(),
     }
 }
 
 /// Folder listing for Quick Tag: `quickTagFolder {files, path}`
 pub fn quicktag_folder(path: Option<String>, subdir: Option<String>) -> Result<Value, Error> {
     let (new_path, files) = FileBrowser::list_dir_or_default(path.map(PathBuf::from), subdir, true, false, false)?;
-    Ok(json!({ "action": "quickTagFolder", "files": files, "path": new_path }))
+    Ok(TagsEvent::QuickTagFolder { files, path: new_path }.into())
 }
 
 /// Folder listing for the Tag Editor: `tagEditorFolder {files, path, recursive}`
@@ -655,12 +559,20 @@ pub fn tag_editor_folder(
 ) -> Result<Value, Error> {
     let recursive = recursive.unwrap_or(false);
     let (new_path, files) = FileBrowser::list_dir_or_default(path.map(PathBuf::from), subdir, true, true, recursive)?;
-    Ok(json!({ "action": "tagEditorFolder", "files": files, "path": new_path, "recursive": recursive }))
+    Ok(TagsEvent::TagEditorFolder {
+        files,
+        path: new_path,
+        recursive,
+    }
+    .into())
 }
 
 /// Every tag of one file: `tagEditorLoad {data}`
 pub fn tag_editor_load(path: &Path) -> Result<Value, Error> {
-    Ok(json!({ "action": "tagEditorLoad", "data": TagEditor::load_file(path)? }))
+    Ok(TagsEvent::TagEditorLoad {
+        data: TagEditor::load_file(path)?,
+    }
+    .into())
 }
 
 /// Write Tag Editor changes. Replies: `trackMetadataUpdated {path, file}` (when the file can be
@@ -672,9 +584,15 @@ pub fn tag_editor_save(ctx: &AppContext, changes: TagChanges) -> Result<Vec<Valu
     ctx.library.tags_updated(&path);
     let mut out = vec![];
     if let Some(file) = file {
-        out.push(json!({ "action": "trackMetadataUpdated", "path": &path, "file": file }));
+        out.push(
+            TagsEvent::TrackMetadataUpdated {
+                path: path.clone(),
+                file,
+            }
+            .into(),
+        );
     }
-    out.push(json!({ "action": "tagEditorSave" }));
+    out.push(TagsEvent::TagEditorSave.into());
     Ok(out)
 }
 
@@ -710,42 +628,30 @@ pub fn manual_tag(ctx: &AppContext, config: TaggerConfig, path: PathBuf) {
         let force_shazam = config.force_shazam;
         match waxlab_autotag::manual_tagger(path, &config) {
             Ok(res) => {
-                send(json!({
-                    "action": "manualTagInfo",
-                    "usedShazam": res.used_shazam,
-                    "shazamEnabled": shazam_enabled,
-                    "forceShazam": force_shazam,
-                    "shazamError": res.shazam_error,
-                    "title": res.info.title,
-                    "artists": res.info.artists
-                }));
+                send(
+                    TagsEvent::ManualTagInfo {
+                        used_shazam: res.used_shazam,
+                        shazam_enabled,
+                        force_shazam,
+                        shazam_error: res.shazam_error.clone(),
+                        title: res.info.title.clone(),
+                        artists: res.info.artists.clone(),
+                    }
+                    .into(),
+                );
                 if let Some(shazam_match) = res.shazam_match {
-                    send(
-                        json!({ "action": "manualTag", "platform": "shazam", "status": "ok", "matches": [shazam_match] }),
-                    );
+                    send(manual_tag_event("shazam", Ok(vec![shazam_match])));
                 }
                 for (platform, r) in res.receiver {
                     if !current() {
                         break;
                     }
-                    send(match r {
-                        Ok(matches) => {
-                            json!({ "action": "manualTag", "platform": platform, "status": "ok", "matches": matches })
-                        }
-                        Err(e) => {
-                            json!({ "action": "manualTag", "platform": platform, "status": "error", "error": e.to_string() })
-                        }
-                    });
+                    send(manual_tag_event(&platform, r));
                 }
             }
-            Err(e) => send(json!({
-                "action": "manualTag",
-                "platform": if shazam_enabled { "shazam" } else { "file" },
-                "status": "error",
-                "error": e.to_string()
-            })),
+            Err(e) => send(manual_tag_event(if shazam_enabled { "shazam" } else { "file" }, Err(e))),
         }
-        send(json!({ "action": "manualTagDone" }));
+        send(TagsEvent::ManualTagDone.into());
     });
 }
 
@@ -756,14 +662,20 @@ pub fn manual_tag_apply(ctx: &AppContext, matches: Vec<TrackMatch>, path: PathBu
         let msg = match waxlab_autotag::manual_tagger_apply(matches, path.clone(), &config) {
             Ok(_) => {
                 ctx.library.tags_updated(&path);
-                json!({ "action": "manualTagApplied", "status": "ok" })
+                TagsEvent::ManualTagApplied {
+                    status: Status::Ok,
+                    error: None,
+                }
             }
             Err(e) => {
                 error!("Failed applying manual tag: {e}");
-                json!({ "action": "manualTagApplied", "status": "error", "error": e.to_string() })
+                TagsEvent::ManualTagApplied {
+                    status: Status::Error,
+                    error: Some(e.to_string()),
+                }
             }
         };
-        ctx.events.emit(msg);
+        ctx.events.emit(msg.into());
     });
 }
 
@@ -773,11 +685,16 @@ pub fn track_cues_load(ctx: &AppContext, path: PathBuf) {
     tokio::spawn(async move {
         let p = path.clone();
         let res = tokio::task::spawn_blocking(move || waxlab_tag::serato::read_track_cues(&p)).await;
-        tx.emit(match res {
-            Ok(Ok(data)) => json!({ "action": "trackCuesLoaded", "path": path, "ok": true, "data": data }),
-            Ok(Err(e)) => json!({ "action": "trackCuesLoaded", "path": path, "ok": false, "error": e.to_string() }),
-            Err(e) => json!({ "action": "trackCuesLoaded", "path": path, "ok": false, "error": e.to_string() }),
-        });
+        tx.emit(Value::from(match res {
+            Ok(Ok(data)) => TagsEvent::TrackCuesLoaded {
+                path,
+                ok: true,
+                data: Some(data),
+                error: None,
+            },
+            Ok(Err(e)) => cues_failed(path, e),
+            Err(e) => cues_failed(path, e),
+        }));
     });
 }
 
@@ -792,10 +709,223 @@ pub fn track_cues_save(ctx: &AppContext, path: PathBuf, data: waxlab_tag::serato
             waxlab_tag::serato::write_track_cues(&p, &data)
         })
         .await;
-        tx.emit(match res {
-            Ok(Ok(())) => json!({ "action": "trackCuesSaved", "path": path, "ok": true }),
-            Ok(Err(e)) => json!({ "action": "trackCuesSaved", "path": path, "ok": false, "error": e.to_string() }),
-            Err(e) => json!({ "action": "trackCuesSaved", "path": path, "ok": false, "error": e.to_string() }),
-        });
+        tx.emit(Value::from(match res {
+            Ok(Ok(())) => TagsEvent::TrackCuesSaved {
+                path,
+                ok: true,
+                error: None,
+            },
+            Ok(Err(e)) => TagsEvent::TrackCuesSaved {
+                path,
+                ok: false,
+                error: Some(e.to_string()),
+            },
+            Err(e) => TagsEvent::TrackCuesSaved {
+                path,
+                ok: false,
+                error: Some(e.to_string()),
+            },
+        }));
     });
 }
+
+fn files_only(files: impl Into<Vec<QuickTagFile>>) -> QuickTagData {
+    QuickTagData {
+        files: files.into(),
+        failed: vec![],
+    }
+}
+
+/// `quickTagLoad`: the first files of a folder (a streamed load adds its job and counts)
+fn load(path: &str, data: QuickTagData, job: Option<(&str, usize, usize)>) -> Value {
+    TagsEvent::QuickTagLoad {
+        path: path.to_string(),
+        data,
+        job_id: job.map(|j| j.0.to_string()),
+        loaded: job.map(|j| j.1),
+        total: job.map(|j| j.2),
+    }
+    .into()
+}
+
+fn load_start(job_id: &str, path: &str, total: usize) -> Value {
+    TagsEvent::QuickTagLoadStart {
+        job_id: job_id.to_string(),
+        path: path.to_string(),
+        total,
+    }
+    .into()
+}
+
+fn load_chunk(job_id: &str, path: &str, data: QuickTagData, loaded: usize, total: usize) -> Value {
+    TagsEvent::QuickTagLoadChunk {
+        job_id: job_id.to_string(),
+        path: path.to_string(),
+        data,
+        loaded,
+        total,
+    }
+    .into()
+}
+
+/// `quickTagLoadDone`; `disconnected` when the folder went away (a drive unplugged)
+fn load_done(job_id: &str, path: &str, total: usize, cancelled: bool, disconnected: bool) -> Value {
+    TagsEvent::QuickTagLoadDone {
+        job_id: job_id.to_string(),
+        path: path.to_string(),
+        total,
+        cancelled,
+        disconnected: disconnected.then_some(true),
+    }
+    .into()
+}
+
+fn manual_tag_event(platform: &str, result: Result<Vec<TrackMatch>, Error>) -> Value {
+    TagsEvent::ManualTag {
+        platform: platform.to_string(),
+        outcome: match result {
+            Ok(matches) => ManualTagOutcome::Ok { matches },
+            Err(e) => ManualTagOutcome::Error { error: e.to_string() },
+        },
+    }
+    .into()
+}
+
+fn cues_failed(path: PathBuf, e: impl std::fmt::Display) -> TagsEvent {
+    TagsEvent::TrackCuesLoaded {
+        path,
+        ok: false,
+        data: None,
+        error: Some(e.to_string()),
+    }
+}
+
+/// A platform's answer in the manual tagger
+#[derive(Debug, Clone, Serialize, ts_rs::TS)]
+#[serde(tag = "status", rename_all = "camelCase")]
+pub enum ManualTagOutcome {
+    Ok { matches: Vec<TrackMatch> },
+    Error { error: String },
+}
+
+/// Events of Quick Tag, the Tag Editor, the manual tagger and the Serato cues
+#[derive(Debug, Clone, Serialize, ts_rs::TS)]
+#[serde(tag = "action", rename_all = "camelCase")]
+pub enum TagsEvent {
+    /// A folder whose parent is already being loaded (recursively)
+    #[serde(rename_all = "camelCase")]
+    QuickTagCoveredByParent {
+        parent_path: String,
+        child_path: String,
+    },
+    #[serde(rename_all = "camelCase")]
+    QuickTagLoad {
+        path: String,
+        data: QuickTagData,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        #[ts(optional)]
+        job_id: Option<String>,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        #[ts(optional)]
+        loaded: Option<usize>,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        #[ts(optional)]
+        total: Option<usize>,
+    },
+    #[serde(rename_all = "camelCase")]
+    QuickTagLoadStart {
+        job_id: String,
+        path: String,
+        total: usize,
+    },
+    #[serde(rename_all = "camelCase")]
+    QuickTagLoadChunk {
+        job_id: String,
+        path: String,
+        data: QuickTagData,
+        loaded: usize,
+        total: usize,
+    },
+    #[serde(rename_all = "camelCase")]
+    QuickTagLoadScanning {
+        job_id: String,
+        path: String,
+    },
+    #[serde(rename_all = "camelCase")]
+    QuickTagLoadDone {
+        job_id: String,
+        path: String,
+        total: usize,
+        cancelled: bool,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        #[ts(optional)]
+        disconnected: Option<bool>,
+    },
+    QuickTagTrackLoaded {
+        file: QuickTagFile,
+    },
+    QuickTagSaved {
+        path: PathBuf,
+        file: QuickTagFile,
+    },
+    QuickTagSaveError {
+        path: PathBuf,
+        message: String,
+    },
+    QuickTagFolder {
+        files: Vec<FolderEntry>,
+        path: PathBuf,
+    },
+    TagEditorFolder {
+        files: Vec<FolderEntry>,
+        path: PathBuf,
+        recursive: bool,
+    },
+    TagEditorLoad {
+        data: TagEditorFile,
+    },
+    TrackMetadataUpdated {
+        path: PathBuf,
+        file: QuickTagFile,
+    },
+    TagEditorSave,
+    #[serde(rename_all = "camelCase")]
+    ManualTagInfo {
+        used_shazam: bool,
+        shazam_enabled: bool,
+        force_shazam: bool,
+        shazam_error: Option<String>,
+        title: Option<String>,
+        artists: Vec<String>,
+    },
+    ManualTag {
+        platform: String,
+        #[serde(flatten)]
+        outcome: ManualTagOutcome,
+    },
+    ManualTagDone,
+    ManualTagApplied {
+        status: Status,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        #[ts(optional)]
+        error: Option<String>,
+    },
+    TrackCuesLoaded {
+        path: PathBuf,
+        ok: bool,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        #[ts(optional)]
+        data: Option<waxlab_tag::serato::TrackCueData>,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        #[ts(optional)]
+        error: Option<String>,
+    },
+    TrackCuesSaved {
+        path: PathBuf,
+        ok: bool,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        #[ts(optional)]
+        error: Option<String>,
+    },
+}
+crate::event_value!(TagsEvent);

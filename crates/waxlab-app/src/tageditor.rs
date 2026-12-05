@@ -79,7 +79,7 @@ pub struct FolderEntry {
     pub playlist: bool,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, ts_rs::TS)]
 pub struct TagEditorFile {
     pub tags: HashMap<String, String>,
     pub filename: String,
@@ -89,7 +89,7 @@ pub struct TagEditorFile {
     pub id3: Option<ID3Binary>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, ts_rs::TS)]
 pub struct TagEditorImage {
     pub mime: String,
     pub data: String,
@@ -100,7 +100,7 @@ pub struct TagEditorImage {
 }
 
 // Binary ID3 tags
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, ts_rs::TS)]
 pub struct ID3Binary {
     pub comments: Vec<ID3Comment>,
     pub unsync_lyrics: Vec<ID3Comment>,

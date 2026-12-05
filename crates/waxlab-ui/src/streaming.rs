@@ -37,14 +37,26 @@ fn native_mime(path: &str) -> Option<&'static str> {
 pub async fn get_audio_info(Query(PathQuery { path }): Query<PathQuery>) -> impl IntoResponse {
     let res = tokio::task::spawn_blocking(move || {
         let duration_ms = AudioSources::from_path(&path).map(|s| s.duration() as u64).ok();
-        serde_json::json!({
-            "durationMs": duration_ms,
-            "mime": native_mime(&path),
-        })
+        AudioInfo {
+            duration_ms,
+            mime: native_mime(&path).map(str::to_string),
+        }
     })
     .await
-    .unwrap_or(serde_json::json!({ "durationMs": null, "mime": null }));
-    ([(CONTENT_TYPE, "application/json")], res.to_string())
+    .unwrap_or(AudioInfo {
+        duration_ms: None,
+        mime: None,
+    });
+    let body = serde_json::to_string(&res).unwrap_or_default();
+    ([(CONTENT_TYPE, "application/json")], body)
+}
+
+/// `GET /audio-info` answer
+#[derive(Debug, serde::Serialize, ts_rs::TS)]
+#[serde(rename_all = "camelCase")]
+pub struct AudioInfo {
+    pub duration_ms: Option<u64>,
+    pub mime: Option<String>,
 }
 
 /// Parse a single `bytes=start-end` range (suffix ranges included).

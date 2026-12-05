@@ -202,13 +202,13 @@ impl QuickTag {
     }
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize, Default)]
+#[derive(Debug, Clone, Serialize, Deserialize, Default, ts_rs::TS)]
 pub struct QuickTagData {
     pub files: Vec<QuickTagFile>,
     pub failed: Vec<QuickTagFailed>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, ts_rs::TS)]
 pub struct QuickTagFailed {
     pub path: PathBuf,
     pub error: String,

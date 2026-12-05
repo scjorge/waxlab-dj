@@ -143,7 +143,7 @@ impl FileBrowser {
     }
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, ts_rs::TS)]
 pub struct FolderEntry {
     pub path: PathBuf,
     pub filename: String,

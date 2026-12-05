@@ -90,7 +90,7 @@ fn default_limit() -> usize {
     60
 }
 
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Serialize, ts_rs::TS)]
 #[serde(rename_all = "camelCase")]
 pub struct DiscoveryTrackResult {
     pub track_id: String,
@@ -114,7 +114,7 @@ pub struct DiscoveryTrackResult {
     pub available: bool,
 }
 
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Serialize, ts_rs::TS)]
 #[serde(rename_all = "camelCase")]
 pub struct DiscoveryResponse {
     pub seed_count: usize,
@@ -176,7 +176,7 @@ fn default_alt_limit() -> usize {
     5
 }
 
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Serialize, ts_rs::TS)]
 #[serde(rename_all = "camelCase")]
 pub struct JourneyAlternative {
     pub track: DiscoveryTrackResult,
@@ -189,7 +189,7 @@ pub struct JourneyAlternative {
     pub transition_score: f32,
 }
 
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Serialize, ts_rs::TS)]
 #[serde(rename_all = "camelCase")]
 pub struct DiscoveryJourneyAlternativesResponse {
     pub alternatives: Vec<JourneyAlternative>,
@@ -203,7 +203,7 @@ pub struct DiscoveryClustersQuery {
     pub genre_filter: String,
 }
 
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Serialize, ts_rs::TS)]
 #[serde(rename_all = "camelCase")]
 pub struct VibeCluster {
     pub cluster_id: usize,
@@ -216,7 +216,7 @@ pub struct VibeCluster {
     pub tracks: Vec<DiscoveryTrackResult>,
 }
 
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Serialize, ts_rs::TS)]
 #[serde(rename_all = "camelCase")]
 pub struct DiscoveryClustersResponse {
     pub clusters: Vec<VibeCluster>,
@@ -239,7 +239,7 @@ fn default_arc() -> String {
     "build".to_string()
 }
 
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Serialize, ts_rs::TS)]
 #[serde(rename_all = "camelCase")]
 pub struct JourneyStep {
     pub step_index: usize,
@@ -249,7 +249,7 @@ pub struct JourneyStep {
     pub transition_score: f32,
 }
 
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Serialize, ts_rs::TS)]
 #[serde(rename_all = "camelCase")]
 pub struct JourneyWarning {
     /// Locked slot index (1-based position in the journey)
@@ -259,7 +259,7 @@ pub struct JourneyWarning {
     pub reason: String,
 }
 
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Serialize, ts_rs::TS)]
 #[serde(rename_all = "camelCase")]
 pub struct DiscoveryJourneyResponse {
     pub steps: Vec<JourneyStep>,
@@ -286,7 +286,7 @@ fn default_map_max() -> usize {
     2000
 }
 
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Serialize, ts_rs::TS)]
 #[serde(rename_all = "camelCase")]
 pub struct GalaxyPoint {
     pub track_id: String,
@@ -302,7 +302,7 @@ pub struct GalaxyPoint {
     pub y: f32,
 }
 
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Serialize, ts_rs::TS)]
 #[serde(rename_all = "camelCase")]
 pub struct DiscoveryMapResponse {
     pub points: Vec<GalaxyPoint>,

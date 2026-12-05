@@ -5,7 +5,7 @@ use crate::socket::{send_socket, SocketContext};
 use anyhow::Error;
 use axum::extract::ws::WebSocket;
 use serde::{Deserialize, Serialize};
-use serde_json::{json, Value};
+use serde_json::Value;
 use std::path::PathBuf;
 use waxlab_app::edit;
 
@@ -58,7 +58,7 @@ pub(crate) async fn handle(
     match action {
         Action::EditPickFile => {
             if let Some(picked) = tokio::task::spawn_blocking(dialogs::pick_audio_file).await? {
-                send_socket(websocket, json!({ "action": "editFilePicked", "path": picked }))
+                send_socket(websocket, edit::EditEvent::EditFilePicked { path: picked })
                     .await
                     .ok();
             }

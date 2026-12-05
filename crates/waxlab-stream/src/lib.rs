@@ -27,7 +27,7 @@ pub mod ytdlp;
 
 use oauth::OAuthConfig;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, ts_rs::TS)]
 #[serde(rename_all = "camelCase")]
 pub enum Platform {
     Spotify,
@@ -391,7 +391,7 @@ impl Session {
 }
 
 /// Track from any platform
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, ts_rs::TS)]
 #[serde(rename_all = "camelCase")]
 pub struct StreamTrack {
     pub platform: Platform,
@@ -410,7 +410,7 @@ pub struct StreamTrack {
     pub explicit: bool,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS)]
 #[serde(rename_all = "camelCase")]
 pub enum CollectionKind {
     Liked,
@@ -420,7 +420,7 @@ pub enum CollectionKind {
 }
 
 /// Playlist, album, artist or liked tracks
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, ts_rs::TS)]
 #[serde(rename_all = "camelCase")]
 pub struct StreamCollection {
     pub platform: Platform,
@@ -437,7 +437,7 @@ pub struct StreamCollection {
 }
 
 /// Page of tracks, `next` is an opaque cursor
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize, ts_rs::TS)]
 #[serde(rename_all = "camelCase")]
 pub struct TrackPage {
     pub tracks: Vec<StreamTrack>,
@@ -445,7 +445,7 @@ pub struct TrackPage {
     pub total: Option<u64>,
 }
 
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize, ts_rs::TS)]
 #[serde(rename_all = "camelCase")]
 pub struct SearchResults {
     pub tracks: Vec<StreamTrack>,
@@ -498,7 +498,7 @@ pub fn provider(platform: Platform) -> Result<Box<dyn Provider>, Error> {
 }
 
 /// Connection status for UI
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, ts_rs::TS)]
 #[serde(rename_all = "camelCase")]
 pub struct PlatformStatus {
     pub platform: Platform,
@@ -746,14 +746,14 @@ pub fn logout(platform: Platform) -> Result<(), Error> {
 }
 
 /// Why a track matched
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS)]
 #[serde(rename_all = "camelCase")]
 pub enum MatchReason {
     Isrc,
     Name,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, ts_rs::TS)]
 #[serde(rename_all = "camelCase")]
 pub struct TrackMatch {
     pub track: StreamTrack,
