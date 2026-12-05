@@ -167,3 +167,5 @@ Componentes pequenos e testáveis, estado por feature e lógica fora da camada v
       arquivos de teste. Agora a captura da Biblioteca remove as raízes antes, e o e2e do Edit
       apaga o projeto que criou.
   - Pendente para a 6.4: o texto "Critérios" fixo em `DiscoverySeedsResults.vue`.
+  - CI verde nos 3 SOs (testes Rust + Playwright em Windows, macOS e Linux; cliente, clippy e
+    cobertura) no commit `1d58d91` (run 47531590833).
