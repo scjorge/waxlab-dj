@@ -193,3 +193,15 @@ Ordem sugerida (do mais crítico para arquivos ao menos):
     `waxlab-ui`. O `waxlab-app` não pode depender do `waxlab-ui` (seria um ciclo). Por isso o
     próximo passo move esses módulos para o `waxlab-app`, como a arquitetura-alvo já prevê; só
     depois vêm os casos de uso de cada feature.
+- 2026-12-04 — **Preparação de 3.8–3.12 (movimento estrutural).** Os motores saíram do
+  `waxlab-ui` para o `waxlab-app`, com `git mv` e código igual:
+  - `similarity/` (banco da biblioteca, busca, playlists, discovery), `analyzer`, `stems`,
+    `quicktag`, `tageditor` e `assets/` (modelos ONNX).
+  - Eles só dependiam uns dos outros.
+  - O `waxlab-ui` reexporta os caminhos antigos (`waxlab_ui::similarity`…) para a GUI/CLI e
+    troca `crate::similarity` por `waxlab_app::similarity`.
+  - As dependências pesadas (`ort` com os recursos de cada SO, `rusqlite`, `hound`, `rustfft`)
+    agora são do `waxlab-app`.
+  - Cada módulo movido leva `#![allow(clippy::unwrap_used, clippy::expect_used)]`; a limpeza
+    fica para a Fase 5.
+  - Os casos de uso de cada feature vêm a seguir, sobre esses módulos.

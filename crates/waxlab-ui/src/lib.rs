@@ -25,15 +25,12 @@ use tokio::runtime::Builder;
 use waxlab_player::AudioSources;
 use waxlab_shared::{PORT, WEBSERVER_CALLBACKS};
 
-pub mod analyzer;
 mod app;
 pub mod browser;
-pub mod quicktag;
-pub mod similarity;
+// Moved to waxlab-app (refactor phase 3); old paths kept for callers
+pub use waxlab_app::{analyzer, quicktag, similarity, stems, tageditor};
 pub mod socket;
-pub mod stems;
 pub mod streaming;
-pub mod tageditor;
 
 static CLIENT_DIR: Dir<'_> = include_dir!("$CARGO_MANIFEST_DIR/../../client/dist");
 

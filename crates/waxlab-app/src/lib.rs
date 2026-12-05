@@ -10,6 +10,13 @@
 
 #![deny(clippy::unwrap_used, clippy::expect_used)]
 
+// The modules moved from waxlab-ui use the macros unqualified
+#[macro_use]
+extern crate log;
+#[macro_use]
+extern crate anyhow;
+
+pub mod analyzer;
 pub mod claims;
 pub mod context;
 pub mod converter;
@@ -17,8 +24,12 @@ pub mod events;
 pub mod explorer;
 pub mod jobs;
 pub mod loudness;
+pub mod quicktag;
 pub mod renamer;
 pub mod scan;
+pub mod similarity;
+pub mod stems;
+pub mod tageditor;
 pub mod testing;
 
 pub use context::{AppContext, Desktop, LibraryRepo, NoLibrary, RecordingDesktop, RecordingLibrary, SystemDesktop};

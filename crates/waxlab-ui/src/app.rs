@@ -12,7 +12,7 @@ pub(crate) struct UiLibrary;
 
 impl LibraryRepo for UiLibrary {
     fn file_moved(&self, old: &Path, new: &Path, keep_old: bool) {
-        let _ = crate::similarity::db::with_db(|db| {
+        let _ = waxlab_app::similarity::db::with_db(|db| {
             db.on_file_moved_or_converted(old, new, keep_old);
             Ok(())
         });
@@ -22,22 +22,22 @@ impl LibraryRepo for UiLibrary {
         if pairs.is_empty() {
             return;
         }
-        let _ = crate::similarity::db::with_db(|db| {
+        let _ = waxlab_app::similarity::db::with_db(|db| {
             db.sync_paths_moved(pairs);
             Ok(())
         });
-        crate::similarity::search::invalidate_vector_cache();
+        waxlab_app::similarity::search::invalidate_vector_cache();
     }
 
     fn files_deleted(&self, paths: &[String]) {
         if paths.is_empty() {
             return;
         }
-        let _ = crate::similarity::db::with_db(|db| {
+        let _ = waxlab_app::similarity::db::with_db(|db| {
             db.on_files_deleted(paths);
             Ok(())
         });
-        crate::similarity::search::invalidate_vector_cache();
+        waxlab_app::similarity::search::invalidate_vector_cache();
     }
 }
 

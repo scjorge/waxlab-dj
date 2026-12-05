@@ -6,6 +6,15 @@ description = "Use cases of WaxLab DJ: the application layer shared by the GUI a
 
 [dependencies]
 anyhow = "1.0"
+base64 = "0.22"
+hound = "3.5"
+image = "0.25"
+ort = "2.0.0-rc.10"
+reqwest = { version = "0.12", features = ["blocking", "rustls-tls"], default-features = false }
+rusqlite = { version = "0.32", features = ["bundled"] }
+rustfft = "6.2"
+sha2 = "0.10"
+uuid = { version = "1.17", features = ["v4"] }
 directories = "6.0"
 dunce = "1.0"
 log = "0.4"
@@ -16,6 +25,7 @@ thiserror = "2"
 tokio = { version = "1.45", features = ["rt", "sync", "macros"] }
 walkdir = "2.5"
 waxlab-fs = { path = "../waxlab-fs" }
+waxlab-shared = { path = "../waxlab-shared" }
 waxlab-media = { path = "../waxlab-media" }
 waxlab-tag = { path = "../waxlab-tag" }
 waxlab-playlist = { path = "../waxlab-playlist" }
@@ -24,6 +34,15 @@ waxlab-renamer = { path = "../waxlab-renamer" }
 waxlab-tagger = { path = "../waxlab-tagger" }
 waxlab-autotag = { path = "../waxlab-autotag" }
 waxlab-transfer = { path = "../waxlab-transfer" }
+
+[target.'cfg(windows)'.dependencies]
+ort = { version = "2.0.0-rc.10", features = ["directml"] }
+
+[target.'cfg(target_os = "macos")'.dependencies]
+ort = { version = "2.0.0-rc.10", features = ["coreml"] }
+
+[target.'cfg(target_os = "linux")'.dependencies]
+ort = { version = "2.0.0-rc.10", features = ["cuda"] }
 
 [dev-dependencies]
 anyhow = "1.0"

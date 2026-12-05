@@ -1,3 +1,6 @@
+// Moved from waxlab-ui (refactor 3.8-3.12): legacy code, unwrap/expect cleanup is phase 5
+#![allow(clippy::unwrap_used, clippy::expect_used)]
+
 use anyhow::Error;
 use image::{ImageFormat, ImageReader};
 use serde::{Deserialize, Serialize};
@@ -32,7 +35,7 @@ impl QuickTag {
         if recursive {
             for e in WalkDir::new(path)
                 .into_iter()
-                .filter_entry(|e| !waxlab_app::scan::is_hidden_or_system_entry(e))
+                .filter_entry(|e| !crate::scan::is_hidden_or_system_entry(e))
             {
                 if let Ok(entry) = e {
                     if !entry.file_type().is_file() {

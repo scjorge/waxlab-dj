@@ -22,10 +22,10 @@ use waxlab_tag::{Field, Tag, TagChanges, TagSeparators};
 use waxlab_tagger::{AudioFileInfo, TaggerConfig, TrackMatch};
 
 use crate::browser::{FileBrowser, FolderBrowser};
-use crate::quicktag::{QuickTag, QuickTagFile};
-use crate::tageditor::TagEditor;
 use crate::StartContext;
+use waxlab_app::quicktag::{QuickTag, QuickTagFile};
 use waxlab_app::scan::{is_m3u_file, m3u_audio_files as resolve_m3u_audio_files};
+use waxlab_app::tageditor::TagEditor;
 use waxlab_app::{converter, explorer, loudness, renamer};
 
 fn deserialize_double_option<'de, T, D>(deserializer: D) -> Result<Option<Option<T>>, D::Error>
@@ -499,7 +499,7 @@ enum Action {
     RenamerStop,
 
     AnalyzerStart {
-        config: crate::analyzer::AnalyzerConfig,
+        config: waxlab_app::analyzer::AnalyzerConfig,
         #[serde(default)]
         files: Option<Vec<PathBuf>>,
     },
@@ -536,7 +536,7 @@ enum Action {
     },
 
     SimilarityFind {
-        query: crate::similarity::search::SimilarityQuery,
+        query: waxlab_app::similarity::search::SimilarityQuery,
     },
     #[serde(rename_all = "camelCase")]
     SimilarityScoreTracks {
@@ -562,19 +562,19 @@ enum Action {
     },
 
     DiscoveryBySeeds {
-        query: crate::similarity::discovery::DiscoverySeedQuery,
+        query: waxlab_app::similarity::discovery::DiscoverySeedQuery,
     },
     DiscoveryJourney {
-        query: crate::similarity::discovery::DiscoveryJourneyQuery,
+        query: waxlab_app::similarity::discovery::DiscoveryJourneyQuery,
     },
     DiscoveryJourneyAlternatives {
-        query: crate::similarity::discovery::DiscoveryJourneyAlternativesQuery,
+        query: waxlab_app::similarity::discovery::DiscoveryJourneyAlternativesQuery,
     },
     DiscoveryGalaxyMap {
-        query: crate::similarity::discovery::DiscoveryMapQuery,
+        query: waxlab_app::similarity::discovery::DiscoveryMapQuery,
     },
     DiscoveryClusters {
-        query: crate::similarity::discovery::DiscoveryClustersQuery,
+        query: waxlab_app::similarity::discovery::DiscoveryClustersQuery,
     },
     #[serde(rename_all = "camelCase")]
     DiscoveryTrackSearch {
@@ -939,7 +939,7 @@ pub(crate) async fn handle_ws_connection(mut websocket: WebSocket, context: Star
                 match ev_res {
                     Ok(ev) => {
                         if matches!(ev, waxlab_transfer::WorkerEvent::BatchSynced { .. }) {
-                            crate::similarity::search::invalidate_vector_cache();
+                            waxlab_app::similarity::search::invalidate_vector_cache();
                         }
                         if let Some(payload) = worker_event_to_ws_json(ev) {
                             send_socket(&mut websocket, payload).await.ok();
@@ -1192,7 +1192,7 @@ async fn handle_message(text: &str, websocket: &mut WebSocket, context: &mut Soc
         }
         Action::EditAnalyzeKey { path, clip_id } => {
             let res = tokio::task::spawn_blocking(move || {
-                let cfg = crate::analyzer::AnalyzerConfig {
+                let cfg = waxlab_app::analyzer::AnalyzerConfig {
                     path: None,
                     subfolders: false,
                     analyze_bpm: false,
@@ -1208,10 +1208,10 @@ async fn handle_message(text: &str, websocket: &mut WebSocket, context: &mut Soc
                     save_genre_from_model: false,
                     overwrite_genre: false,
                 };
-                crate::analyzer::analyze_file(&path, &cfg)
+                waxlab_app::analyzer::analyze_file(&path, &cfg)
             })
             .await
-            .unwrap_or_else(|e| crate::analyzer::AnalyzerFileResult {
+            .unwrap_or_else(|e| waxlab_app::analyzer::AnalyzerFileResult {
                 path: PathBuf::new(),
                 state: "failed".to_string(),
                 bpm: None,
@@ -2030,7 +2030,7 @@ async fn handle_message(text: &str, websocket: &mut WebSocket, context: &mut Soc
                         // Keep Library/Playlists/QuickTag cache in sync with what AutoTag wrote
                         if matches!(status.status.status, waxlab_autotag::TaggingState::Ok) {
                             let p = status.status.path.clone();
-                            let _ = crate::similarity::db::with_db(|db| {
+                            let _ = waxlab_app::similarity::db::with_db(|db| {
                                 db.on_track_tags_updated(&p);
                                 Ok(())
                             });
@@ -2076,14 +2076,14 @@ async fn handle_message(text: &str, websocket: &mut WebSocket, context: &mut Soc
                 websocket,
                 json!({
                     "action": "stemsModels",
-                    "models": crate::stems::list_models()
+                    "models": waxlab_app::stems::list_models()
                 }),
             )
             .await
             .ok();
         }
         Action::StemsCheckCache { path, model_id } => {
-            let stems = crate::stems::check_cache(&path, &model_id).ok().flatten();
+            let stems = waxlab_app::stems::check_cache(&path, &model_id).ok().flatten();
             send_socket(
                 websocket,
                 json!({
@@ -2098,7 +2098,7 @@ async fn handle_message(text: &str, websocket: &mut WebSocket, context: &mut Soc
             .ok();
         }
         Action::StemsCancel { job_id } => {
-            crate::stems::cancel_job(&job_id);
+            waxlab_app::stems::cancel_job(&job_id);
         }
         Action::StemsSeparate {
             path,
@@ -2109,7 +2109,7 @@ async fn handle_message(text: &str, websocket: &mut WebSocket, context: &mut Soc
             force,
         } => {
             let tx = context.bg_tx.clone();
-            let cancel = crate::stems::register_cancel(&job_id);
+            let cancel = waxlab_app::stems::register_cancel(&job_id);
             let force = force.unwrap_or(false);
             let _ = tx.send(json!({
                 "action": "stemsStart",
@@ -2138,7 +2138,7 @@ async fn handle_message(text: &str, websocket: &mut WebSocket, context: &mut Soc
                 let result = tokio::task::spawn_blocking(move || {
                     let mut last_sent = std::time::Instant::now() - std::time::Duration::from_secs(1);
                     let mut last_stage = String::new();
-                    crate::stems::separate_track(&path_work, &model_work, force, &cancel_work, |p| {
+                    waxlab_app::stems::separate_track(&path_work, &model_work, force, &cancel_work, |p| {
                         // Throttle progress events, always emit on stage change / completion
                         if p.stage != last_stage
                             || p.progress >= 1.0
@@ -2167,8 +2167,8 @@ async fn handle_message(text: &str, websocket: &mut WebSocket, context: &mut Soc
                     let _ = child.wait();
                 }
 
-                crate::stems::finish_job_cancel(&job_id);
-                crate::stems::release_cached_session();
+                waxlab_app::stems::finish_job_cancel(&job_id);
+                waxlab_app::stems::release_cached_session();
                 let cancelled = cancel.load(std::sync::atomic::Ordering::SeqCst);
                 match result {
                     Ok(Ok(stems)) => {
@@ -2211,7 +2211,7 @@ async fn handle_message(text: &str, websocket: &mut WebSocket, context: &mut Soc
 
         Action::AnalyzerStart { config, files } => {
             // New token per run: also stops a previous run, which can never be revived
-            let stop = crate::analyzer::ANALYZER_STOP.begin();
+            let stop = waxlab_app::analyzer::ANALYZER_STOP.begin();
             let tx = context.bg_tx.clone();
             tokio::spawn(async move {
                 // One run at a time: wait until the previous (already stopped) run has drained,
@@ -2290,7 +2290,7 @@ async fn handle_message(text: &str, websocket: &mut WebSocket, context: &mut Soc
                     if let Some(file) = iter.next() {
                         let cfg = config.clone();
                         let st = stop.clone();
-                        set.spawn_blocking(move || crate::analyzer::analyze_file_stop(&file, &cfg, &st));
+                        set.spawn_blocking(move || waxlab_app::analyzer::analyze_file_stop(&file, &cfg, &st));
                     }
                 }
 
@@ -2330,7 +2330,7 @@ async fn handle_message(text: &str, websocket: &mut WebSocket, context: &mut Soc
                     if let Some(file) = iter.next() {
                         let cfg = config.clone();
                         let st = stop.clone();
-                        set.spawn_blocking(move || crate::analyzer::analyze_file_stop(&file, &cfg, &st));
+                        set.spawn_blocking(move || waxlab_app::analyzer::analyze_file_stop(&file, &cfg, &st));
                     }
                 }
 
@@ -2349,7 +2349,7 @@ async fn handle_message(text: &str, websocket: &mut WebSocket, context: &mut Soc
 
                 let was_stopped = stop.is_stopped();
                 if config.analyze_similarity && !was_stopped {
-                    let _ = tokio::task::spawn_blocking(crate::similarity::search::rebuild_index).await;
+                    let _ = tokio::task::spawn_blocking(waxlab_app::similarity::search::rebuild_index).await;
                 }
 
                 #[cfg(target_os = "macos")]
@@ -2358,8 +2358,8 @@ async fn handle_message(text: &str, websocket: &mut WebSocket, context: &mut Soc
                     let _ = child.wait();
                 }
 
-                crate::analyzer::release_skey_session();
-                crate::similarity::effnet::release_effnet_session();
+                waxlab_app::analyzer::release_skey_session();
+                waxlab_app::similarity::effnet::release_effnet_session();
 
                 let _ = tx.send(json!({
                     "action": "analyzerDone",
@@ -2370,7 +2370,7 @@ async fn handle_message(text: &str, websocket: &mut WebSocket, context: &mut Soc
         }
         Action::AnalyzerStop => {
             info!("AnalyzerStop requested");
-            crate::analyzer::ANALYZER_STOP.stop();
+            waxlab_app::analyzer::ANALYZER_STOP.stop();
             let tx = analyzer_cancel_tx();
             let next = tx.borrow().wrapping_add(1);
             let _ = tx.send(next);
@@ -2532,7 +2532,7 @@ async fn handle_message(text: &str, websocket: &mut WebSocket, context: &mut Soc
                 let fixed_count = fixed_paths.len();
                 if !fixed_paths.is_empty() {
                     let _ = tokio::task::spawn_blocking(move || {
-                        let _ = crate::similarity::db::with_db(|db| {
+                        let _ = waxlab_app::similarity::db::with_db(|db| {
                             for p in &fixed_paths {
                                 db.on_track_tags_updated(p);
                             }
@@ -2559,7 +2559,7 @@ async fn handle_message(text: &str, websocket: &mut WebSocket, context: &mut Soc
         }
 
         Action::SimilarityFind { query } => {
-            let res = tokio::task::spawn_blocking(move || crate::similarity::search::find_similar(query)).await?;
+            let res = tokio::task::spawn_blocking(move || waxlab_app::similarity::search::find_similar(query)).await?;
             match res {
                 Ok(data) => {
                     send_socket(
@@ -2592,7 +2592,7 @@ async fn handle_message(text: &str, websocket: &mut WebSocket, context: &mut Soc
             target_track_ids,
         } => {
             let res = tokio::task::spawn_blocking(move || {
-                crate::similarity::search::score_tracks(crate::similarity::search::TrackScoreQuery {
+                waxlab_app::similarity::search::score_tracks(waxlab_app::similarity::search::TrackScoreQuery {
                     source_path,
                     target_track_ids,
                 })
@@ -2626,8 +2626,8 @@ async fn handle_message(text: &str, websocket: &mut WebSocket, context: &mut Soc
             }
         }
         Action::DiscoveryBySeeds { query } => {
-            let res =
-                tokio::task::spawn_blocking(move || crate::similarity::discovery::discover_by_seeds(query)).await?;
+            let res = tokio::task::spawn_blocking(move || waxlab_app::similarity::discovery::discover_by_seeds(query))
+                .await?;
             match res {
                 Ok(data) => {
                     send_socket(
@@ -2657,7 +2657,7 @@ async fn handle_message(text: &str, websocket: &mut WebSocket, context: &mut Soc
         }
         Action::DiscoveryJourney { query } => {
             let res =
-                tokio::task::spawn_blocking(move || crate::similarity::discovery::discover_journey(query)).await?;
+                tokio::task::spawn_blocking(move || waxlab_app::similarity::discovery::discover_journey(query)).await?;
             match res {
                 Ok(data) => {
                     send_socket(
@@ -2687,7 +2687,8 @@ async fn handle_message(text: &str, websocket: &mut WebSocket, context: &mut Soc
         }
         Action::DiscoveryGalaxyMap { query } => {
             let res =
-                tokio::task::spawn_blocking(move || crate::similarity::discovery::discover_galaxy_map(query)).await?;
+                tokio::task::spawn_blocking(move || waxlab_app::similarity::discovery::discover_galaxy_map(query))
+                    .await?;
             match res {
                 Ok(data) => {
                     send_socket(
@@ -2716,9 +2717,10 @@ async fn handle_message(text: &str, websocket: &mut WebSocket, context: &mut Soc
             }
         }
         Action::DiscoveryJourneyAlternatives { query } => {
-            let res =
-                tokio::task::spawn_blocking(move || crate::similarity::discovery::discover_journey_alternatives(query))
-                    .await?;
+            let res = tokio::task::spawn_blocking(move || {
+                waxlab_app::similarity::discovery::discover_journey_alternatives(query)
+            })
+            .await?;
             match res {
                 Ok(data) => {
                     send_socket(
@@ -2747,8 +2749,8 @@ async fn handle_message(text: &str, websocket: &mut WebSocket, context: &mut Soc
             }
         }
         Action::DiscoveryClusters { query } => {
-            let res =
-                tokio::task::spawn_blocking(move || crate::similarity::discovery::discover_clusters(query)).await?;
+            let res = tokio::task::spawn_blocking(move || waxlab_app::similarity::discovery::discover_clusters(query))
+                .await?;
             match res {
                 Ok(data) => {
                     send_socket(
@@ -2778,7 +2780,7 @@ async fn handle_message(text: &str, websocket: &mut WebSocket, context: &mut Soc
         }
         Action::DiscoveryTrackSearch { query, limit } => {
             let res = tokio::task::spawn_blocking(move || {
-                crate::similarity::discovery::search_tracks_for_discovery(&query, limit.unwrap_or(25))
+                waxlab_app::similarity::discovery::search_tracks_for_discovery(&query, limit.unwrap_or(25))
             })
             .await?;
             match res {
@@ -2809,7 +2811,7 @@ async fn handle_message(text: &str, websocket: &mut WebSocket, context: &mut Soc
             }
         }
         Action::LibrarySyncConfig { roots, excluded } => {
-            crate::similarity::set_library_scope(roots, excluded);
+            waxlab_app::similarity::set_library_scope(roots, excluded);
             send_socket(
                 websocket,
                 json!({
@@ -2821,9 +2823,10 @@ async fn handle_message(text: &str, websocket: &mut WebSocket, context: &mut Soc
             .ok();
         }
         Action::LibraryGetAnalyzedPaths => {
-            let res =
-                tokio::task::spawn_blocking(move || crate::similarity::db::with_db(|db| Ok(db.list_analyzed_paths())))
-                    .await?;
+            let res = tokio::task::spawn_blocking(move || {
+                waxlab_app::similarity::db::with_db(|db| Ok(db.list_analyzed_paths()))
+            })
+            .await?;
             match res {
                 Ok(paths) => {
                     send_socket(
@@ -2857,7 +2860,7 @@ async fn handle_message(text: &str, websocket: &mut WebSocket, context: &mut Soc
             limit,
         } => {
             let res = tokio::task::spawn_blocking(move || {
-                crate::similarity::db::with_db(|db| {
+                waxlab_app::similarity::db::with_db(|db| {
                     Ok(db.list_library_tracks(
                         query.as_deref().unwrap_or(""),
                         only_unanalyzed.unwrap_or(false),
@@ -2895,7 +2898,7 @@ async fn handle_message(text: &str, websocket: &mut WebSocket, context: &mut Soc
                         let tx = context.bg_tx.clone();
                         tokio::spawn(async move {
                             let missing = tokio::task::spawn_blocking(|| {
-                                crate::similarity::db::with_db(|db| Ok(db.list_tracks_missing_duration()))
+                                waxlab_app::similarity::db::with_db(|db| Ok(db.list_tracks_missing_duration()))
                                     .unwrap_or_default()
                             })
                             .await
@@ -2942,7 +2945,7 @@ async fn handle_message(text: &str, websocket: &mut WebSocket, context: &mut Soc
                                         .map(|(_, _, p, d)| json!({ "path": p, "durationSec": d }))
                                         .collect();
                                     if !db_rows.is_empty() {
-                                        let _ = crate::similarity::db::with_db(|db| {
+                                        let _ = waxlab_app::similarity::db::with_db(|db| {
                                             db.update_track_durations_batch(&db_rows);
                                             Ok(())
                                         });
@@ -2978,7 +2981,7 @@ async fn handle_message(text: &str, websocket: &mut WebSocket, context: &mut Soc
         }
         Action::LibraryDashboard => {
             let res = tokio::task::spawn_blocking(move || {
-                crate::similarity::db::with_db(|db| Ok(db.library_dashboard_stats()))
+                waxlab_app::similarity::db::with_db(|db| Ok(db.library_dashboard_stats()))
             })
             .await?;
             match res {
@@ -3010,7 +3013,7 @@ async fn handle_message(text: &str, websocket: &mut WebSocket, context: &mut Soc
         }
         Action::LibraryDuplicatePaths => {
             let paths = tokio::task::spawn_blocking(move || {
-                crate::similarity::db::with_db(|db| Ok(db.library_duplicate_paths()))
+                waxlab_app::similarity::db::with_db(|db| Ok(db.library_duplicate_paths()))
             })
             .await?
             .unwrap_or_default();
@@ -3033,12 +3036,12 @@ async fn handle_message(text: &str, websocket: &mut WebSocket, context: &mut Soc
             library_scan_notify().notify_waiters();
         }
         Action::LibraryScanRoots { roots, excluded } => {
-            crate::similarity::set_library_scope(roots.clone(), excluded);
+            waxlab_app::similarity::set_library_scope(roots.clone(), excluded);
             LIBRARY_SCAN_CANCELLED.store(false, std::sync::atomic::Ordering::Relaxed);
             let tx = context.bg_tx.clone();
             tokio::spawn(async move {
                 let existing_paths = std::sync::Arc::new(
-                    crate::similarity::db::with_db(|db| Ok(db.list_all_indexed_paths())).unwrap_or_default(),
+                    waxlab_app::similarity::db::with_db(|db| Ok(db.list_all_indexed_paths())).unwrap_or_default(),
                 );
                 let existing_ref = existing_paths.clone();
                 let notify = library_scan_notify();
@@ -3077,7 +3080,7 @@ async fn handle_message(text: &str, websocket: &mut WebSocket, context: &mut Soc
                                     "added": 0,
                                 }));
                             }
-                            if !crate::similarity::is_path_in_library(&dir_str) {
+                            if !waxlab_app::similarity::is_path_in_library(&dir_str) {
                                 continue;
                             }
                             let Ok(entries) = std::fs::read_dir(&dir) else { continue };
@@ -3102,19 +3105,19 @@ async fn handle_message(text: &str, websocket: &mut WebSocket, context: &mut Soc
                                 }
                                 if p.is_dir() {
                                     let p_str = p.to_string_lossy().to_string();
-                                    if crate::similarity::is_path_in_library(&p_str) {
+                                    if waxlab_app::similarity::is_path_in_library(&p_str) {
                                         stack.push(p);
                                     }
                                     continue;
                                 }
                                 let ext = p.extension().and_then(|s| s.to_str()).unwrap_or("");
-                                if crate::similarity::db::is_library_audio_ext(ext) {
+                                if waxlab_app::similarity::db::is_library_audio_ext(ext) {
                                     let p_str = p.to_string_lossy().to_string();
                                     match existing_paths.get(&p_str) {
                                         None => files.push((fi, root_str.clone(), p)),
                                         Some(&(size, mtime)) => {
                                             // Already indexed: re-read only if it changed on disk
-                                            if crate::similarity::identity::get_file_stat(&p) != (size, mtime) {
+                                            if waxlab_app::similarity::identity::get_file_stat(&p) != (size, mtime) {
                                                 files.push((fi, root_str.clone(), p));
                                             }
                                         }
@@ -3158,7 +3161,7 @@ async fn handle_message(text: &str, websocket: &mut WebSocket, context: &mut Soc
                                 if LIBRARY_SCAN_CANCELLED.load(std::sync::atomic::Ordering::Relaxed) {
                                     break;
                                 }
-                                parsed.push(crate::similarity::db::read_scanned_track(&p));
+                                parsed.push(waxlab_app::similarity::db::read_scanned_track(&p));
                             }
                             parsed
                         });
@@ -3181,7 +3184,7 @@ async fn handle_message(text: &str, websocket: &mut WebSocket, context: &mut Soc
                                 let (fresh, changed): (Vec<_>, Vec<_>) = parsed
                                     .into_iter()
                                     .partition(|t| !existing_ref.contains_key(t.path.to_string_lossy().as_ref()));
-                                let (added_now, updated_now) = crate::similarity::db::with_db(|db| {
+                                let (added_now, updated_now) = waxlab_app::similarity::db::with_db(|db| {
                                     Ok((db.insert_library_batch(&fresh), db.update_library_batch(&changed)))
                                 })
                                 .unwrap_or((0, 0));
@@ -3208,7 +3211,8 @@ async fn handle_message(text: &str, websocket: &mut WebSocket, context: &mut Soc
                     }
                 }
 
-                let list_res = crate::similarity::db::with_db(|db| Ok(db.list_library_tracks("", false, 1_000_000)));
+                let list_res =
+                    waxlab_app::similarity::db::with_db(|db| Ok(db.list_library_tracks("", false, 1_000_000)));
                 match list_res {
                     Ok(data) => {
                         let _ = tx.send(json!({
@@ -3231,7 +3235,7 @@ async fn handle_message(text: &str, websocket: &mut WebSocket, context: &mut Soc
             });
         }
         Action::SimilarityStats => {
-            let res = tokio::task::spawn_blocking(crate::similarity::search::get_stats).await?;
+            let res = tokio::task::spawn_blocking(waxlab_app::similarity::search::get_stats).await?;
             match res {
                 Ok(stats) => {
                     send_socket(
@@ -3260,7 +3264,7 @@ async fn handle_message(text: &str, websocket: &mut WebSocket, context: &mut Soc
             }
         }
         Action::SimilarityRebuildIndex => {
-            let res = tokio::task::spawn_blocking(crate::similarity::search::rebuild_index).await?;
+            let res = tokio::task::spawn_blocking(waxlab_app::similarity::search::rebuild_index).await?;
             match res {
                 Ok(stats) => {
                     send_socket(
@@ -3289,7 +3293,7 @@ async fn handle_message(text: &str, websocket: &mut WebSocket, context: &mut Soc
             }
         }
         Action::SimilarityPurgeMissing => {
-            let res = tokio::task::spawn_blocking(crate::similarity::search::purge_missing).await?;
+            let res = tokio::task::spawn_blocking(waxlab_app::similarity::search::purge_missing).await?;
             match res {
                 Ok((purged, stats)) => {
                     send_socket(
@@ -3320,7 +3324,7 @@ async fn handle_message(text: &str, websocket: &mut WebSocket, context: &mut Soc
         }
         Action::SimilarityRootsList { stream_download_dir } => {
             let res = tokio::task::spawn_blocking(move || {
-                crate::similarity::db::with_db(|db| {
+                waxlab_app::similarity::db::with_db(|db| {
                     let auto_updated = db.sync_mounted_roots(stream_download_dir.as_deref());
                     let roots = db.list_library_roots();
                     let missing = db.list_missing_files(20);
@@ -3331,7 +3335,7 @@ async fn handle_message(text: &str, websocket: &mut WebSocket, context: &mut Soc
             match res {
                 Ok((auto_updated, roots, missing)) => {
                     if auto_updated > 0 {
-                        crate::similarity::search::invalidate_vector_cache();
+                        waxlab_app::similarity::search::invalidate_vector_cache();
                     }
                     send_socket(
                         websocket,
@@ -3354,7 +3358,7 @@ async fn handle_message(text: &str, websocket: &mut WebSocket, context: &mut Soc
         }
         Action::SimilarityRootRelink { root_id, new_path } => {
             let res = tokio::task::spawn_blocking(move || {
-                crate::similarity::db::with_db(|db| {
+                waxlab_app::similarity::db::with_db(|db| {
                     let updated = db.relink_root(&root_id, &new_path);
                     let roots = db.list_library_roots();
                     let missing = db.list_missing_files(20);
@@ -3364,7 +3368,7 @@ async fn handle_message(text: &str, websocket: &mut WebSocket, context: &mut Soc
             .await?;
             match res {
                 Ok((updated, roots, missing)) => {
-                    crate::similarity::search::invalidate_vector_cache();
+                    waxlab_app::similarity::search::invalidate_vector_cache();
                     send_socket(
                         websocket,
                         json!({
@@ -3386,7 +3390,7 @@ async fn handle_message(text: &str, websocket: &mut WebSocket, context: &mut Soc
         }
         Action::SimilarityRelocateMissing { old_path, new_path } => {
             let res = tokio::task::spawn_blocking(move || {
-                crate::similarity::db::with_db(|db| {
+                waxlab_app::similarity::db::with_db(|db| {
                     let updated = db.relocate_missing_prefix(&old_path, &new_path);
                     let roots = db.list_library_roots();
                     let missing = db.list_missing_files(20);
@@ -3396,7 +3400,7 @@ async fn handle_message(text: &str, websocket: &mut WebSocket, context: &mut Soc
             .await?;
             match res {
                 Ok((updated, roots, missing)) => {
-                    crate::similarity::search::invalidate_vector_cache();
+                    waxlab_app::similarity::search::invalidate_vector_cache();
                     send_socket(
                         websocket,
                         json!({
@@ -3418,7 +3422,7 @@ async fn handle_message(text: &str, websocket: &mut WebSocket, context: &mut Soc
         }
 
         Action::PlaylistListTree => {
-            let res = tokio::task::spawn_blocking(crate::similarity::playlists::list_nodes).await?;
+            let res = tokio::task::spawn_blocking(waxlab_app::similarity::playlists::list_nodes).await?;
             match res {
                 Ok(nodes) => {
                     send_socket(websocket, json!({ "action": "playlistTree", "nodes": nodes }))
@@ -3442,7 +3446,7 @@ async fn handle_message(text: &str, websocket: &mut WebSocket, context: &mut Soc
             smart_sort,
         } => {
             let res = tokio::task::spawn_blocking(move || {
-                let node = crate::similarity::playlists::create_node(
+                let node = waxlab_app::similarity::playlists::create_node(
                     parent_id,
                     &kind,
                     &name,
@@ -3451,7 +3455,7 @@ async fn handle_message(text: &str, websocket: &mut WebSocket, context: &mut Soc
                     smart_limit,
                     &smart_sort,
                 )?;
-                let nodes = crate::similarity::playlists::list_nodes()?;
+                let nodes = waxlab_app::similarity::playlists::list_nodes()?;
                 Ok::<_, Error>((node, nodes))
             })
             .await?;
@@ -3481,7 +3485,7 @@ async fn handle_message(text: &str, websocket: &mut WebSocket, context: &mut Soc
             smart_sort,
         } => {
             let res = tokio::task::spawn_blocking(move || {
-                let node = crate::similarity::playlists::update_node(
+                let node = waxlab_app::similarity::playlists::update_node(
                     &node_id,
                     name,
                     parent_id,
@@ -3490,7 +3494,7 @@ async fn handle_message(text: &str, websocket: &mut WebSocket, context: &mut Soc
                     smart_limit,
                     smart_sort,
                 )?;
-                let nodes = crate::similarity::playlists::list_nodes()?;
+                let nodes = waxlab_app::similarity::playlists::list_nodes()?;
                 Ok::<_, Error>((node, nodes))
             })
             .await?;
@@ -3512,8 +3516,8 @@ async fn handle_message(text: &str, websocket: &mut WebSocket, context: &mut Soc
         }
         Action::PlaylistDeleteNode { node_id } => {
             let res = tokio::task::spawn_blocking(move || {
-                crate::similarity::playlists::delete_node(&node_id)?;
-                let nodes = crate::similarity::playlists::list_nodes()?;
+                waxlab_app::similarity::playlists::delete_node(&node_id)?;
+                let nodes = waxlab_app::similarity::playlists::list_nodes()?;
                 Ok::<_, Error>((node_id, nodes))
             })
             .await?;
@@ -3538,7 +3542,7 @@ async fn handle_message(text: &str, websocket: &mut WebSocket, context: &mut Soc
             ordered_node_ids,
         } => {
             let res = tokio::task::spawn_blocking(move || {
-                crate::similarity::playlists::reorder_nodes(parent_id, &ordered_node_ids)
+                waxlab_app::similarity::playlists::reorder_nodes(parent_id, &ordered_node_ids)
             })
             .await?;
             match res {
@@ -3556,7 +3560,7 @@ async fn handle_message(text: &str, websocket: &mut WebSocket, context: &mut Soc
         }
         Action::PlaylistGetTracks { node_id } => {
             let nid = node_id.clone();
-            let res = tokio::task::spawn_blocking(move || crate::similarity::playlists::get_tracks(&nid)).await?;
+            let res = tokio::task::spawn_blocking(move || waxlab_app::similarity::playlists::get_tracks(&nid)).await?;
             match res {
                 Ok(tracks) => {
                     send_socket(
@@ -3576,8 +3580,8 @@ async fn handle_message(text: &str, websocket: &mut WebSocket, context: &mut Soc
         Action::PlaylistAddTracks { playlist_id, paths } => {
             let pid = playlist_id.clone();
             let res = tokio::task::spawn_blocking(move || {
-                let added = crate::similarity::playlists::add_tracks(&pid, &paths)?;
-                let nodes = crate::similarity::playlists::list_nodes()?;
+                let added = waxlab_app::similarity::playlists::add_tracks(&pid, &paths)?;
+                let nodes = waxlab_app::similarity::playlists::list_nodes()?;
                 Ok::<_, Error>((added, nodes))
             })
             .await?;
@@ -3595,9 +3599,9 @@ async fn handle_message(text: &str, websocket: &mut WebSocket, context: &mut Soc
         Action::PlaylistRemoveItems { playlist_id, item_ids } => {
             let pid = playlist_id.clone();
             let res = tokio::task::spawn_blocking(move || {
-                let removed = crate::similarity::playlists::remove_items(&pid, &item_ids)?;
-                let tracks = crate::similarity::playlists::get_tracks(&pid)?;
-                let nodes = crate::similarity::playlists::list_nodes()?;
+                let removed = waxlab_app::similarity::playlists::remove_items(&pid, &item_ids)?;
+                let tracks = waxlab_app::similarity::playlists::get_tracks(&pid)?;
+                let nodes = waxlab_app::similarity::playlists::list_nodes()?;
                 Ok::<_, Error>((removed, tracks, nodes))
             })
             .await?;
@@ -3615,9 +3619,9 @@ async fn handle_message(text: &str, websocket: &mut WebSocket, context: &mut Soc
         Action::PlaylistDuplicateItems { playlist_id, item_ids } => {
             let pid = playlist_id.clone();
             let res = tokio::task::spawn_blocking(move || {
-                let new_ids = crate::similarity::playlists::duplicate_items(&pid, &item_ids)?;
-                let tracks = crate::similarity::playlists::get_tracks(&pid)?;
-                let nodes = crate::similarity::playlists::list_nodes()?;
+                let new_ids = waxlab_app::similarity::playlists::duplicate_items(&pid, &item_ids)?;
+                let tracks = waxlab_app::similarity::playlists::get_tracks(&pid)?;
+                let nodes = waxlab_app::similarity::playlists::list_nodes()?;
                 Ok::<_, Error>((new_ids, tracks, nodes))
             })
             .await?;
@@ -3638,8 +3642,8 @@ async fn handle_message(text: &str, websocket: &mut WebSocket, context: &mut Soc
         } => {
             let pid = playlist_id.clone();
             let res = tokio::task::spawn_blocking(move || {
-                crate::similarity::playlists::reorder_items(&pid, &ordered_item_ids)?;
-                crate::similarity::playlists::get_tracks(&pid)
+                waxlab_app::similarity::playlists::reorder_items(&pid, &ordered_item_ids)?;
+                waxlab_app::similarity::playlists::get_tracks(&pid)
             })
             .await?;
             match res {
@@ -3659,9 +3663,10 @@ async fn handle_message(text: &str, websocket: &mut WebSocket, context: &mut Soc
             }
         }
         Action::PlaylistExportM3u { node_id, dest_path } => {
-            let res =
-                tokio::task::spawn_blocking(move || crate::similarity::playlists::export_m3u(&node_id, &dest_path))
-                    .await?;
+            let res = tokio::task::spawn_blocking(move || {
+                waxlab_app::similarity::playlists::export_m3u(&node_id, &dest_path)
+            })
+            .await?;
             match res {
                 Ok(count) => {
                     send_socket(websocket, json!({ "action": "playlistM3uExported", "count": count }))
@@ -3681,8 +3686,8 @@ async fn handle_message(text: &str, websocket: &mut WebSocket, context: &mut Soc
             name,
         } => {
             let res = tokio::task::spawn_blocking(move || {
-                let (node, count) = crate::similarity::playlists::import_m3u(&m3u_path, parent_id, name)?;
-                let nodes = crate::similarity::playlists::list_nodes()?;
+                let (node, count) = waxlab_app::similarity::playlists::import_m3u(&m3u_path, parent_id, name)?;
+                let nodes = waxlab_app::similarity::playlists::list_nodes()?;
                 Ok::<_, Error>((node, count, nodes))
             })
             .await?;
@@ -3950,7 +3955,7 @@ async fn handle_message(text: &str, websocket: &mut WebSocket, context: &mut Soc
                         let tid = track_id.clone();
                         let p_clone = path_str.clone();
                         let _ = tokio::task::spawn_blocking(move || {
-                            let _ = crate::similarity::db::with_db(|db| {
+                            let _ = waxlab_app::similarity::db::with_db(|db| {
                                 db.record_stream_download(&plat_str, &tid, &p_clone);
                                 Ok(())
                             });
@@ -3975,7 +3980,7 @@ async fn handle_message(text: &str, websocket: &mut WebSocket, context: &mut Soc
         }
         Action::StreamDownloadedKeys => {
             let keys = tokio::task::spawn_blocking(|| {
-                crate::similarity::db::with_db(|db| Ok(db.list_stream_downloaded_keys())).unwrap_or_default()
+                waxlab_app::similarity::db::with_db(|db| Ok(db.list_stream_downloaded_keys())).unwrap_or_default()
             })
             .await
             .unwrap_or_default();
@@ -4226,7 +4231,7 @@ async fn handle_message(text: &str, websocket: &mut WebSocket, context: &mut Soc
                         let p_clone = p_str.clone();
                         let max_cached = if is_limited { Some(300) } else { None };
                         let cached_rows = tokio::task::spawn_blocking(move || {
-                            crate::similarity::db::with_db(|db| {
+                            waxlab_app::similarity::db::with_db(|db| {
                                 Ok(db.qt_cache_list_by_folder(&p_clone, is_recursive, max_cached))
                             })
                             .unwrap_or_default()
@@ -4244,7 +4249,7 @@ async fn handle_message(text: &str, websocket: &mut WebSocket, context: &mut Soc
                                         continue;
                                     };
                                     let p = qt.path.as_path();
-                                    let (disk_size, disk_mtime) = crate::similarity::identity::get_file_stat(p);
+                                    let (disk_size, disk_mtime) = waxlab_app::similarity::identity::get_file_stat(p);
                                     let stale =
                                         qt.file_size != Some(disk_size) || qt.modified_at != Some(disk_mtime as u64);
                                     if stale && disk_size > 0 {
@@ -4264,7 +4269,7 @@ async fn handle_message(text: &str, websocket: &mut WebSocket, context: &mut Soc
                                     out.push(qt);
                                 }
                                 if !refreshed.is_empty() {
-                                    let _ = crate::similarity::db::with_db(|db| {
+                                    let _ = waxlab_app::similarity::db::with_db(|db| {
                                         db.qt_cache_put_many(&refreshed);
                                         Ok(())
                                     });
@@ -4581,8 +4586,8 @@ async fn handle_message(text: &str, websocket: &mut WebSocket, context: &mut Soc
                         .iter()
                         .map(|p| p.to_string_lossy().to_string())
                         .collect();
-                    let rows =
-                        crate::similarity::db::with_db(|db| Ok(db.qt_cache_list_by_paths(&wanted))).unwrap_or_default();
+                    let rows = waxlab_app::similarity::db::with_db(|db| Ok(db.qt_cache_list_by_paths(&wanted)))
+                        .unwrap_or_default();
                     let mut cached_map: std::collections::HashMap<String, QuickTagFile> =
                         std::collections::HashMap::with_capacity(rows.len());
                     for (cp, cj) in rows {
@@ -4756,7 +4761,7 @@ async fn handle_message(text: &str, websocket: &mut WebSocket, context: &mut Soc
                 Ok(qt_file) => {
                     let p_sync = path.clone();
                     let _ = tokio::task::spawn_blocking(move || {
-                        let _ = crate::similarity::db::with_db(|db| {
+                        let _ = waxlab_app::similarity::db::with_db(|db| {
                             db.on_track_tags_updated(&p_sync);
                             Ok(())
                         });
@@ -4885,7 +4890,7 @@ async fn handle_message(text: &str, websocket: &mut WebSocket, context: &mut Soc
             let qt_file = QuickTagFile::from_tag(&path, &tag).ok();
             let p_sync = path.clone();
             let _ = tokio::task::spawn_blocking(move || {
-                let _ = crate::similarity::db::with_db(|db| {
+                let _ = waxlab_app::similarity::db::with_db(|db| {
                     db.on_track_tags_updated(&p_sync);
                     Ok(())
                 });
@@ -4971,9 +4976,9 @@ async fn handle_message(text: &str, websocket: &mut WebSocket, context: &mut Soc
         Action::ExternalStorages => {
             let storages = tokio::task::spawn_blocking(|| {
                 let list = list_external_storages();
-                let _ = crate::similarity::db::with_db(|db| {
+                let _ = waxlab_app::similarity::db::with_db(|db| {
                     if db.sync_mounted_roots(None) > 0 {
-                        crate::similarity::search::invalidate_vector_cache();
+                        waxlab_app::similarity::search::invalidate_vector_cache();
                     }
                     Ok(())
                 });
@@ -5339,7 +5344,7 @@ async fn handle_message(text: &str, websocket: &mut WebSocket, context: &mut Soc
                 let sync_path = path.clone();
                 let _ = tx.send(match waxlab_autotag::manual_tagger_apply(matches, path, &config) {
                     Ok(_) => {
-                        let _ = crate::similarity::db::with_db(|db| {
+                        let _ = waxlab_app::similarity::db::with_db(|db| {
                             db.on_track_tags_updated(&sync_path);
                             Ok(())
                         });
@@ -5848,5 +5853,5 @@ fn sync_library_scope_from_ui(ui: &Value) {
         .and_then(|v| v.as_array())
         .map(|arr| arr.iter().filter_map(|v| v.as_str().map(|s| s.to_string())).collect())
         .unwrap_or_default();
-    crate::similarity::set_library_scope(roots, excluded);
+    waxlab_app::similarity::set_library_scope(roots, excluded);
 }
