@@ -1,6 +1,6 @@
 # Fase 3 — Casos de uso (`waxlab-app`) e handlers finos
 
-**Status:** 🔄 · **Tamanho:** G · **Depende de:** Fases 1 e 2
+**Status:** ✅ · **Tamanho:** G · **Depende de:** Fases 1 e 2
 
 ## Objetivo
 
@@ -580,4 +580,6 @@ Ordem sugerida (do mais crítico para arquivos ao menos):
     `FaultFs` entra onde o caso de uso passa pela porta `ctx.fs` (explorer, converter,
     playlists, system). As gravações do renamer e das tags usam as primitivas do `waxlab-fs` /
     `waxlab-tag`, que têm os próprios testes de falha nesses crates.
-
+- 2026-12-05 — **Fase 3 concluída.** CI verde nos 3 SOs (Windows real incluído) em `d762a89`, com
+  `app-coverage` em 84,65% de linhas no Linux. `test-all.sh` local: mac, Linux e Windows (Wine)
+  OK em `685d80c`.
