@@ -7,6 +7,7 @@
 
 use crate::context::AppContext;
 use crate::jobs::{JobKind, Policy, Ticket};
+use anyhow::Error;
 use serde_json::{json, Value};
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
@@ -28,6 +29,18 @@ pub fn autocomplete(template: &str) -> Value {
 
 fn playlist_files(config: &RenamerConfig, files: Option<Vec<PathBuf>>) -> Option<Vec<PathBuf>> {
     files.or_else(|| crate::scan::is_m3u_file(&config.path).then(|| crate::scan::m3u_audio_files(&config.path)))
+}
+
+/// Every file's new name, without renaming (CLI `--preview`)
+pub fn plan(config: &RenamerConfig) -> Result<Vec<(PathBuf, PathBuf)>, Error> {
+    let mut renamer = Renamer::new(TemplateParser::parse(&config.template));
+    match playlist_files(config, None) {
+        Some(list) => renamer.generate(list.iter().map(|p| AudioFileInfo::load_file(p, None, None)), config),
+        None => renamer.generate(
+            AudioFileInfo::load_files_iter(&config.path, config.subfolders, None, None),
+            config,
+        ),
+    }
 }
 
 /// The new names of the first 3 files, without renaming

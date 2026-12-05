@@ -64,7 +64,7 @@ Ordem sugerida (do mais crítico para arquivos ao menos):
 - [x] **3.19 Dividir `Action`** em enums por feature com `#[serde(untagged)]`/tag externa,
       preservando os nomes de ação atuais (o frontend não muda nesta fase).
 - [x] **3.20 `handle_message`** reduzido a desserializar e despachar.
-- [ ] **3.21 CLI** (`waxlab-dj-cli`) passa a usar `waxlab-app` (mesmos casos de uso do GUI).
+- [x] **3.21 CLI** (`waxlab-dj-cli`) passa a usar `waxlab-app` (mesmos casos de uso do GUI).
 - [ ] **3.22 Estado global**: remover `static`s de controle restantes de `socket.rs`/`lib.rs`
       (vão para `AppContext`/`JobRunner`).
 
@@ -481,3 +481,19 @@ Ordem sugerida (do mais crítico para arquivos ao menos):
     (`missing_file_is_an_error_not_a_crash`, `explorer_list_mkdir_and_rename`,
     `stems_models_cache_and_missing_file`). Continuam pulados os dois que rodam o worker de
     verdade.
+- 2026-12-05 — **3.21 concluída.** A CLI (`waxlab-dj-cli`) usa os casos de uso do `waxlab-app`:
+  - Um `AppContext::real` com `SqliteLibrary` e `output::CliEvents`, um `EventSink` que imprime os
+    mesmos eventos que o GUI recebe (`output::describe`, testado). O Renamer da CLI passa a
+    avisar a biblioteca sobre os arquivos renomeados, como no GUI.
+  - Por ação:
+    - Autotagger e Audio Features: `autotag::start`. Pasta ou playlist M3U, com a mesma regra
+      do GUI; antes, qualquer arquivo era tratado como playlist;
+    - Renamer: `renamer::start`; `--preview` usa o novo `renamer::plan`, todos os nomes sem
+      renomear;
+    - Loudness: `loudness::start`.
+  - Saiu a dependência direta de `waxlab-playlist`; entraram `waxlab-app` e `tokio`.
+  - Testes:
+    - `waxlab-dj-cli/tests/cli.rs` roda o binário com HOME e pasta de dados temporários: preview
+      não renomeia e renomear move os dois arquivos gerados; loudness `--dry-run` reporta e não
+      grava;
+    - os dois entram na lista de testes pulados sob Wine no arm64 (disparam processo filho).
