@@ -14,7 +14,7 @@ Componentes pequenos e testáveis, estado por feature e lógica fora da camada v
 
 ## Tarefas
 
-- [ ] **6.1 Stores por feature** (Pinia ou `reactive` modularizado — decidir em ADR) substituindo o
+- [x] **6.1 Stores por feature** (Pinia ou `reactive` modularizado — decidir em ADR) substituindo o
       objeto global `$1t` (`client/src/scripts/onetagger.ts`, 1.626 linhas): `player`, `library`,
       `explorer`, `tags`, `tools` (converter/loudness/renamer/analyzer/repair), `settings`, `stream`.
 - [ ] **6.2 Lógica para composables/scripts testáveis** (sem DOM): ordenação, filtros, contadores,
@@ -39,7 +39,7 @@ Componentes pequenos e testáveis, estado por feature e lógica fora da camada v
 
 ## Critérios de pronto
 
-- [ ] `$1t` removido ou reduzido a fachada fina sobre as stores.
+- [x] `$1t` removido ou reduzido a fachada fina sobre as stores.
 - [ ] Nenhum componente > 600 linhas.
 - [ ] `vitest` e smoke Playwright verdes no CI.
 - [ ] i18n verificado por teste.
@@ -90,4 +90,18 @@ Componentes pequenos e testáveis, estado por feature e lógica fora da camada v
     A pasta solta numa tela de ferramenta virou mensagem `browse` com contexto no barramento.
   - vue-tsc limpo; vitest 15/15; Playwright 17/17 (fluxos e capturas, sem diferença visual);
     contagem do ESLint igual (214).
-  - Falta (parte B): estado e lógica do `onetagger.ts` para `client/src/stores/`, e ADR 007.
+- 2026-12-05 — **6.1 concluída (parte B: stores).**
+  - Decisão em [ADR 007](../decisoes/007-stores-do-frontend.md): módulos ES com `ref`, sem Pinia.
+  - `client/src/stores/`: `connection` (websocket, `send`, despacho), `app`, `settings`,
+    `autotagger`, `player`, `quicktag`, `manualtag`, `files` (explorer, transferências,
+    playlists, atualização da biblioteca após analyzer/repair), `keyboard`, `os`.
+  - Cada mensagem vai primeiro aos stores (`storeEvents`) e depois às telas (`events`), e quem
+    não tem ouvinte vai ao log. Teste: `stores/connection.spec.ts`.
+  - `onetagger.ts`: de 1.528 para 122 linhas. É só a fachada `$1t`, que aponta para os mesmos
+    `ref` e funções; os ganchos de UI entre telas são acessores sobre os `…Hooks` dos stores.
+    Nenhuma tela precisou mudar.
+  - `library`, `explorer`, `stream`, `repair` e `transfers` já eram módulos com estado próprio
+    em `scripts/` e seguem lá. O estado de cada execução das ferramentas (converter, loudness,
+    renamer, analyzer) continua na tela dona; sai para composables na 6.2/6.3.
+  - O `Player` não recebe mais o `$1t` no construtor (lê na hora do uso).
+  - vue-tsc limpo; vitest 17/17; Playwright 17/17 (fluxos e capturas); ESLint 214 → 202.

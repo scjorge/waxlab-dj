@@ -1,4 +1,4 @@
-import { get1t, OneTagger } from "./onetagger";
+import { get1t } from "./onetagger";
 import { playbackOpt } from "./playbackOptions";
 import { httpUrl, wsUrl } from "./utils";
 import { encodeAction } from './protocol';
@@ -41,12 +41,13 @@ class Player {
         stop: () => void;
     };
 
-    constructor($1t: OneTagger) {
+    constructor() {
         // Setup
         this.generateDefaultWaveform();
         setInterval(() => {
             if (this._djEngine) return;
             if (this.position > this.duration) {
+                const $1t = get1t();
                 // Auto play next track
                 if (playbackOpt($1t.settings.value, 'autoPlayNext')) {
                     $1t.onQuickTagEvent('changeTrack', { offset: 1 });
