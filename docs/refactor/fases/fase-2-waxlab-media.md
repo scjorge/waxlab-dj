@@ -125,3 +125,9 @@ ffmpeg — com cancelamento, processo oculto, saída temporária segura e erros 
   - **Fora do escopo, de propósito:** o yt-dlp grava o próprio arquivo. É um processo externo que
     usa `.part` e renomeia no fim; o app só procura o resultado.
   - **Critério de casos de uso com `FakeTranscoder`:** depende da Fase 3, onde está previsto.
+- 2026-12-04 — **Correção pós-fechamento (R-026).** O CI do Windows travou 1 h no teste de
+  cancelamento. O `choco install ffmpeg` põe um shim em `PATH` que roda o ffmpeg real como filho,
+  e o kill atingia só o shim. `waxlab_media::tree::ProcessTree` agora é dono de todo processo do
+  ffmpeg: grupo de processos próprio no Unix (`kill(-pgid)`) e Job Object com
+  `KILL_ON_JOB_CLOSE` no Windows. Parar e o `Drop` matam a árvore inteira. Teste com wrapper que
+  imita o shim nos três SOs.

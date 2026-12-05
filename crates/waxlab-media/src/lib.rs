@@ -11,6 +11,7 @@ pub mod formats;
 pub mod presets;
 pub mod process;
 pub mod transcode;
+mod tree;
 
 pub use error::{MediaError, MediaResult};
 pub use fake::FakeTranscoder;

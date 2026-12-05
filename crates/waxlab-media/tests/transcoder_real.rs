@@ -137,3 +137,50 @@ fn decode_pcm_streams_the_requested_layout_from_an_offset() {
     std::io::Read::read_exact(&mut s, &mut buf).unwrap();
     drop(s);
 }
+
+/// R-026: package-manager shims (Chocolatey, Scoop on Windows) run the real ffmpeg as a child.
+/// Cancel killed only the shim; the real ffmpeg kept encoding and holding the pipes, so the
+/// conversion "stopped" only when the whole file was done.
+#[test]
+fn r026_cancel_stops_ffmpeg_started_through_a_shim() {
+    let Some(ff) = waxlab_media::ffmpeg_for_test("r026_cancel_through_shim") else {
+        return;
+    };
+    let d = tempfile::tempdir().unwrap();
+    let shim_dir = tempfile::tempdir().unwrap();
+    #[cfg(windows)]
+    let shim = {
+        let p = shim_dir.path().join("ffmpeg-shim.cmd");
+        std::fs::write(&p, format!("@\"{ff}\" %*\r\n")).unwrap();
+        p
+    };
+    #[cfg(unix)]
+    let shim = {
+        use std::os::unix::fs::PermissionsExt;
+        let p = shim_dir.path().join("ffmpeg-shim");
+        // No `exec`: ffmpeg runs as a child of the shell, like a shim
+        std::fs::write(&p, format!("#!/bin/sh\n\"{ff}\" \"$@\"\n")).unwrap();
+        std::fs::set_permissions(&p, std::fs::Permissions::from_mode(0o755)).unwrap();
+        p
+    };
+    let out = d.path().join("endless.wav");
+    std::fs::write(&out, b"previous").unwrap();
+    let begin = Instant::now();
+    // Real time: with the bug this takes the full minute
+    let cancel = || begin.elapsed() > Duration::from_millis(1500);
+    let ctl = Control {
+        cancel: Some(&cancel),
+        progress: None,
+    };
+    let job = FfmpegJob::new()
+        .input_with(["-f", "lavfi", "-re"], "sine=frequency=440:duration=60")
+        .args(["-c:a", "pcm_s16le"]);
+    let t = FfmpegTranscoder { ffmpeg: Some(shim) };
+    let r = t.transcode(&job, &out, &ctl);
+    assert!(matches!(r, Err(MediaError::Cancelled)), "{r:?}");
+    assert!(begin.elapsed() < Duration::from_secs(20), "took {:?}", begin.elapsed());
+    assert_eq!(std::fs::read(&out).unwrap(), b"previous", "existing file untouched");
+    // The temporary goes away only if nothing holds it (Windows) or writes it any more
+    std::thread::sleep(Duration::from_millis(500));
+    assert_eq!(names(d.path()), ["endless.wav"], "no temporary left");
+}

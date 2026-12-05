@@ -1,18 +1,19 @@
 //! The `Transcoder` port (task 2.4) and its ffmpeg adapter.
 //!
 //! Every ffmpeg run of the app goes through [`run_ffmpeg`]:
-//! - the process is hidden (no console window on Windows) and killed on cancel **and** on drop;
+//! - the process is hidden (no console window on Windows) and killed, with anything it started (R-026), on cancel **and** on drop;
 //! - progress comes from `-progress pipe:1`;
 //! - a failure carries the last lines of ffmpeg's stderr;
 //! - [`Transcoder::transcode`] writes through `waxlab_fs::write_via_temp`: the output appears
 //!   complete or not at all, and an existing file is replaced atomically.
 
 use crate::error::{MediaError, MediaResult};
+use crate::tree::ProcessTree;
 use std::collections::VecDeque;
 use std::ffi::{OsStr, OsString};
 use std::io::{BufRead, BufReader, Read};
 use std::path::{Path, PathBuf};
-use std::process::{Child, Stdio};
+use std::process::Stdio;
 use std::time::Duration;
 
 /// Cancellation and progress for one ffmpeg run
@@ -184,44 +185,21 @@ impl Transcoder for FfmpegTranscoder {
             .stdin(Stdio::null())
             .stdout(Stdio::piped())
             .stderr(Stdio::null());
-        let mut child = cmd.spawn()?;
-        let stdout = child.stdout.take().expect("piped stdout");
-        Ok(Box::new(PcmReader {
-            stdout,
-            _guard: ChildGuard(Some(child)),
-        }))
+        let mut tree = ProcessTree::spawn(&mut cmd)?;
+        let stdout = tree.child().stdout.take().expect("piped stdout");
+        Ok(Box::new(PcmReader { stdout, _guard: tree }))
     }
 }
 
 /// Reading side of `decode_pcm`; the decoder dies with it
 struct PcmReader {
     stdout: std::process::ChildStdout,
-    _guard: ChildGuard,
+    _guard: ProcessTree,
 }
 
 impl Read for PcmReader {
     fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
         self.stdout.read(buf)
-    }
-}
-
-/// Kills and reaps the child if it is still running when dropped (panic, early return, cancel)
-struct ChildGuard(Option<Child>);
-
-impl ChildGuard {
-    fn child(&mut self) -> &mut Child {
-        self.0.as_mut().expect("child taken")
-    }
-}
-
-impl Drop for ChildGuard {
-    fn drop(&mut self) {
-        if let Some(mut c) = self.0.take() {
-            if matches!(c.try_wait(), Ok(None)) {
-                let _ = c.kill();
-            }
-            let _ = c.wait();
-        }
     }
 }
 
@@ -256,7 +234,7 @@ pub fn stream(job: &FfmpegJob) -> MediaResult<FfmpegStream> {
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
-    let mut guard = ChildGuard(Some(cmd.spawn()?));
+    let mut guard = ProcessTree::spawn(&mut cmd)?;
     let stdout = guard.child().stdout.take().expect("piped stdout");
     let stderr = guard.child().stderr.take().expect("piped stderr");
     let err = std::thread::spawn(move || stderr_tail(stderr));
@@ -269,7 +247,7 @@ pub fn stream(job: &FfmpegJob) -> MediaResult<FfmpegStream> {
 
 pub struct FfmpegStream {
     stdout: std::process::ChildStdout,
-    guard: ChildGuard,
+    guard: ProcessTree,
     err: Option<std::thread::JoinHandle<String>>,
 }
 
@@ -299,9 +277,7 @@ impl FfmpegStream {
 
     /// Stop ffmpeg now (reading failed or was cancelled); returns what it printed on stderr
     pub fn abort(mut self) -> String {
-        let child = self.guard.child();
-        let _ = child.kill();
-        let _ = child.wait();
+        self.guard.kill();
         self.err.take().and_then(|h| h.join().ok()).unwrap_or_default()
     }
 }
@@ -336,7 +312,7 @@ fn run(bin: &OsStr, args: &[OsString], ctl: &Control, capture: bool) -> MediaRes
     if ctl.cancelled() {
         return Err(MediaError::Cancelled);
     }
-    let mut guard = ChildGuard(Some(cmd.spawn()?));
+    let mut guard = ProcessTree::spawn(&mut cmd)?;
     let stdout = guard.child().stdout.take();
     let stderr = guard.child().stderr.take();
 
@@ -367,9 +343,7 @@ fn run(bin: &OsStr, args: &[OsString], ctl: &Control, capture: bool) -> MediaRes
         });
         let status = loop {
             if ctl.cancelled() {
-                let child = guard.child();
-                let _ = child.kill();
-                let _ = child.wait();
+                guard.kill();
                 return Err(MediaError::Cancelled);
             }
             match guard.child().try_wait()? {
