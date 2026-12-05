@@ -535,10 +535,21 @@ Ordem sugerida (do mais crítico para arquivos ao menos):
     juntam "rodar o caso de uso fora do runtime e enviar a resposta" (cada braço vira uma linha).
     `init` e `self_update` (system) e `list` (explorer) viraram funções. Maior função de handler:
     79 linhas.
-  - **Cobertura de `waxlab-app` (features que mexem em arquivos): 82,6%** (era 75,6%), medida com
+  - **Cobertura de `waxlab-app` (features que mexem em arquivos): 84,5%** (era 75,6%), medida com
     `-C instrument-coverage` no macOS. Fica na CI como o job `app-coverage`: `cargo llvm-cov` no
     Linux, `--fail-under-lines 80`; os módulos que não mexem em arquivos e os outros crates
-    ficam fora da conta. Testes novos:
+    ficam fora da conta.
+    - A primeira execução da CI deu 77% contra 82,6% no Mac: um teste antigo de stems rodava a
+      inferência com os modelos reais desta máquina, lidos de um caminho fixo (**R-031**). Agora
+      ele só roda com `WAXLAB_TEST_STEM_MODELS`.
+    - A inferência ONNX (sessões, STFT, HTDemucs / MDX-Net: só cálculo) foi para
+      `stems/inference.rs` e fica fora da conta, como effnet / embedding. O resto do stems
+      (modelos, download, cache, decodificação, gravação dos WAVs, caso de uso) continua contando.
+      `separate_track_with` recebe o modelo e a inferência: os testes cobrem o caminho completo
+      com um servidor de modelo local e uma inferência falsa (WAVs no cache, cache reaproveitado,
+      `force`, falha e cancelamento sem stems parciais).
+
+    Testes novos:
     - `stems_models.rs`: download do modelo de um servidor HTTP local (verificação SHA-256 antes
       de trocar, fallback de URL, cancelamento, modelo em cache reaproveitado ou baixado de novo
       se corrompido) e o cache de stems (só responde com todos os stems completos);

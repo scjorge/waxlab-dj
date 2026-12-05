@@ -182,3 +182,125 @@ fn the_cache_answers_only_when_every_stem_is_complete() {
     assert!(stems::check_cache(&d.join("gone.flac"), model.id).unwrap().is_none());
     assert!(stems::check_cache(&song, "no-such-model").is_err());
 }
+
+/// A stand-in for the model: two stems (the mix and its inverse)
+fn fake_infer(
+    calls: &std::cell::Cell<usize>,
+) -> impl FnOnce(
+    &StemModelSpec,
+    &std::path::Path,
+    &[Vec<f32>; 2],
+    &AtomicBool,
+    &mut dyn FnMut(stems::StemProgress),
+) -> anyhow::Result<stems::Stems>
+       + '_ {
+    move |_, model, mix, _, progress| {
+        calls.set(calls.get() + 1);
+        assert_eq!(std::fs::read(model).unwrap(), GOOD, "the verified model");
+        progress(stems::StemProgress {
+            stage: "separating".into(),
+            progress: 0.5,
+            downloaded_bytes: 0,
+            total_bytes: 0,
+        });
+        let inv = [mix[0].iter().map(|v| -v).collect(), mix[1].iter().map(|v| -v).collect()];
+        Ok(vec![("a", mix.clone()), ("b", inv)])
+    }
+}
+
+#[test]
+fn separation_writes_every_stem_in_the_cache_and_reuses_it() {
+    let _g = isolated();
+    let d = TestDir::new("stems_sep");
+    let Some(song) = waxlab_test_support::Fixture::new(waxlab_test_support::Format::Flac)
+        .name("sep.flac")
+        .seconds(1.0)
+        .write(d.path())
+    else {
+        return;
+    };
+    let (base, _) = server();
+    let s = StemModelSpec {
+        id: "test-model",
+        stems: &["a", "b"],
+        ..spec("sep.onnx", format!("{base}/good"), format!("{base}/good"))
+    };
+    let calls = std::cell::Cell::new(0);
+    let mut stages = vec![];
+    let out = stems::separate_track_with(
+        &song,
+        &s,
+        false,
+        &AtomicBool::new(false),
+        |p| stages.push(p.stage),
+        fake_infer(&calls),
+    )
+    .unwrap();
+    assert_eq!(calls.get(), 1);
+    assert_eq!(out.iter().map(|o| o.name.as_str()).collect::<Vec<_>>(), ["a", "b"]);
+    let dir = stems::cache_dir_for(&song, "test-model").unwrap();
+    for o in &out {
+        let wav = hound::WavReader::open(&o.path).unwrap();
+        assert_eq!(wav.spec().channels, 2);
+        assert_eq!(wav.spec().sample_rate, 44100);
+        assert!(wav.duration() > 40_000, "about a second of audio");
+        assert!(std::path::Path::new(&o.path).starts_with(&dir));
+    }
+    for stage in ["downloading", "decoding", "separating", "saving"] {
+        assert!(stages.iter().any(|s| s == stage), "{stage}: {stages:?}");
+    }
+
+    // Cached: nothing separated again, unless forced
+    let again = stems::separate_track_with(&song, &s, false, &AtomicBool::new(false), |_| {}, fake_infer(&calls));
+    assert_eq!(again.unwrap().len(), 2);
+    assert_eq!(calls.get(), 1);
+    stems::separate_track_with(&song, &s, true, &AtomicBool::new(false), |_| {}, fake_infer(&calls)).unwrap();
+    assert_eq!(calls.get(), 2);
+}
+
+#[test]
+fn a_failed_or_cancelled_separation_writes_no_stems() {
+    let _g = isolated();
+    let d = TestDir::new("stems_sep_fail");
+    let Some(song) = waxlab_test_support::Fixture::new(waxlab_test_support::Format::Wav)
+        .name("f.wav")
+        .seconds(1.0)
+        .write(d.path())
+    else {
+        return;
+    };
+    let (base, _) = server();
+    let s = StemModelSpec {
+        id: "test-model-fail",
+        stems: &["a", "b"],
+        ..spec("fail.onnx", format!("{base}/good"), format!("{base}/good"))
+    };
+    let err = stems::separate_track_with(
+        &song,
+        &s,
+        false,
+        &AtomicBool::new(false),
+        |_| {},
+        |_, _, _, _, _| Err(anyhow::anyhow!("model crashed")),
+    )
+    .unwrap_err();
+    assert!(err.to_string().contains("model crashed"), "{err}");
+    assert!(!stems::cache_dir_for(&song, s.id).unwrap().exists(), "no partial stems");
+
+    let calls = std::cell::Cell::new(0);
+    let err =
+        stems::separate_track_with(&song, &s, false, &AtomicBool::new(true), |_| {}, fake_infer(&calls)).unwrap_err();
+    assert!(err.to_string().contains("Cancelled"));
+    assert_eq!(calls.get(), 0);
+
+    let gone = stems::separate_track_with(
+        &d.join("gone.wav"),
+        &s,
+        false,
+        &AtomicBool::new(false),
+        |_| {},
+        fake_infer(&calls),
+    );
+    assert!(gone.unwrap_err().to_string().contains("not found"));
+    assert!(stems::separate_track(&song, "no-such-model", false, &AtomicBool::new(false), |_| {}).is_err());
+}

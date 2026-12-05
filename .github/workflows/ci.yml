@@ -120,7 +120,7 @@ jobs:
     - name: Coverage
       run: >
         cargo llvm-cov -p waxlab-app --summary-only --fail-under-lines 80
-        --ignore-filename-regex '(crates/waxlab-(autotag|dj|dj-cli|fs|loudness|media|platforms|player|playlist|renamer|shared|stream|tag|tagger|test-support|transfer|ui)/|waxlab-app/src/(analyzer|autotag|browser|context|events|jobs|lib|library|power|player|stream|testing)\.rs|waxlab-app/src/similarity/(db|discovery|effnet|embedding|identity|mod|roots|search)\.rs|waxlab-app/tests/)'
+        --ignore-filename-regex '(crates/waxlab-(autotag|dj|dj-cli|fs|loudness|media|platforms|player|playlist|renamer|shared|stream|tag|tagger|test-support|transfer|ui)/|waxlab-app/src/(analyzer|autotag|browser|context|events|jobs|lib|library|power|player|stream|testing)\.rs|waxlab-app/src/similarity/(db|discovery|effnet|embedding|identity|mod|roots|search)\.rs|waxlab-app/src/stems/inference\.rs|waxlab-app/tests/)'
 
   client-checks:
     name: Client (typecheck, lint, unit tests)
