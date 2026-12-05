@@ -7,6 +7,7 @@ import { handleRepairSocketEvent } from '../scripts/repair';
 import { send, storeEvents } from './connection';
 import { settings, saveSettings } from './settings';
 import { onPlaylistTracksForQuickTag } from './quicktag';
+import { followFileOp } from '../logic/savedTracks';
 
 export { explorerState, transferState, playlistState };
 
@@ -25,39 +26,9 @@ export const playlists = usePlaylistActions((action, ...params) => send(action, 
 
 /** Files moved, renamed or deleted: the saved tracks follow */
 export function syncSavedTracksWithExplorerOp(op: string, pairs: [string, string][], deleted: string[]) {
-    let changed = false;
-    if ((op === 'move' || op === 'rename') && pairs.length > 0) {
-        settings.value.savedTracks = settings.value.savedTracks.map((saved) => {
-            for (const [oldP, newP] of pairs) {
-                if (saved === oldP) {
-                    changed = true;
-                    return newP;
-                }
-                const sep = oldP.includes('\\') ? '\\' : '/';
-                const prefix = oldP.endsWith('/') || oldP.endsWith('\\') ? oldP : `${oldP}${sep}`;
-                if (saved.startsWith(prefix)) {
-                    changed = true;
-                    const newSep = newP.includes('\\') ? '\\' : '/';
-                    const newPrefix = newP.endsWith('/') || newP.endsWith('\\') ? newP : `${newP}${newSep}`;
-                    return `${newPrefix}${saved.slice(prefix.length)}`;
-                }
-            }
-            return saved;
-        });
-    } else if ((op === 'delete' || op === 'deletePermanent') && deleted.length > 0) {
-        const before = settings.value.savedTracks.length;
-        settings.value.savedTracks = settings.value.savedTracks.filter((saved) => {
-            return !deleted.some((del) => {
-                if (saved === del) return true;
-                const prefix = del.endsWith('/') || del.endsWith('\\') ? del : `${del}/`;
-                return saved.startsWith(prefix);
-            });
-        });
-        if (settings.value.savedTracks.length !== before) {
-            changed = true;
-        }
-    }
-    if (changed) {
+    const next = followFileOp(settings.value.savedTracks, op, pairs, deleted);
+    if (next) {
+        settings.value.savedTracks = next;
         saveSettings(false);
     }
 }

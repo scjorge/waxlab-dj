@@ -29,7 +29,7 @@ Componentes pequenos e testáveis, estado por feature e lógica fora da camada v
   - `components/ExplorerPaneView.vue` (1.505), `views/Library.vue` (1.381)
 - [x] **6.4 i18n**: dividir `i18n.ts` (3.095 linhas) por feature/idioma; teste que toda chave existe
       em todos os idiomas.
-- [ ] **6.5 Testes `vitest`** para stores e composables (meta inicial: features que disparam
+- [x] **6.5 Testes `vitest`** para stores e composables (meta inicial: features que disparam
       operações de arquivo).
 - [x] **6.6 Smoke Playwright** contra o backend de teste (HOME isolado): abrir app, Explorer copiar
       arquivo, Converter 1 arquivo, Loudness 1 arquivo, Renamer prévia, salvar tag, tocar `.opus`.
@@ -193,3 +193,34 @@ Componentes pequenos e testáveis, estado por feature e lógica fora da camada v
     prefixo dinâmico). Ficam para a limpeza da 6.7, quando o ESLint passa a bloquear.
   - vue-tsc limpo; vitest 93 (eram 88); Playwright 27/27 (capturas sem diferença); os arquivos
     novos não têm aviso do ESLint.
+- 2026-12-05 — **6.5 concluída.** O foco foram as features do frontend que disparam operação de
+  arquivo.
+  - `scripts/explorer.spec.ts` (10 testes):
+    - copiar/recortar e colar mandam copy/move com as preferências de transferência e esvaziam a
+      área de transferência;
+    - a área de transferência guarda uma cópia da seleção;
+    - sem seleção, destino ou origem, nada é enviado;
+    - apagar vai para a lixeira, salvo se pedido permanente;
+    - renomear e nova pasta aparam o nome e recusam nome vazio;
+    - a operação concluída sincroniza as faixas salvas e recarrega as pastas;
+    - uma listagem atrasada não sobrescreve a nova;
+    - erro de listagem mantém a última boa.
+  - `scripts/transfers.spec.ts` (11 testes):
+    - preferências padrão seguras; política salva desconhecida ou JSON quebrado volta a "renomear"
+      (nunca a "sobrescrever");
+    - job que termina é marcado uma vez só;
+    - snapshot sincroniza os jobs que terminaram com a janela fechada;
+    - job interrompido abre a gaveta uma vez;
+    - lotes movem as faixas salvas;
+    - cancelar só limpa parciais quando pedido.
+  - `scripts/repair.spec.ts` (5 testes): contagens, ordem (problemas antes), filtro ao fim e lotes
+    atrasados ignorados depois de Parar.
+  - `stores/quicktag.spec.ts` (5 testes), salvar tags:
+    - uma mensagem por faixa;
+    - o salvamento só termina quando todas respondem;
+    - uma falha marca o salvamento todo como falho e mostra o erro, e não contamina o próximo;
+    - a queda do backend libera a espera como falha.
+  - `logic/savedTracks.ts` (tirado de `stores/files.ts`) e o spec dele.
+  - Achado e corrigido: R-040 (apagar pasta no Windows deixava as faixas de dentro nas salvas).
+    O teste foi escrito antes e falhou antes da correção.
+  - vitest 130 (eram 93); vue-tsc limpo.
