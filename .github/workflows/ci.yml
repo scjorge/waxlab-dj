@@ -111,6 +111,29 @@ jobs:
       shell: bash
       run: node scripts/check-contract.mjs "${{ runner.temp }}/contract-samples"
 
+    # Phase 6 smoke (6.6): the real app, driven by Playwright, against an isolated HOME and data
+    # dir; every flow is checked on disk (client/e2e)
+    - name: Build the app for the smoke tests
+      shell: bash
+      run: cargo build --release -p waxlab-dj
+
+    - name: Smoke tests (Playwright)
+      shell: bash
+      run: |
+        cd client
+        npx playwright install --with-deps chromium
+        npx playwright test
+
+    - name: Smoke report
+      if: failure()
+      uses: actions/upload-artifact@v4
+      with:
+        name: smoke-report-${{ matrix.os }}
+        path: |
+          client/playwright-report/
+          client/test-results/
+        retention-days: 7
+
   fs-coverage:
     name: waxlab-fs coverage (>= 90% lines)
     runs-on: ubuntu-24.04

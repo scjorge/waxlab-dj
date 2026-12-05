@@ -38,6 +38,7 @@
                     :disable='!hasTrack'
                     @click='togglePlay'
                     ref='playButton'
+                    data-testid='player-play'
                 />
                 <q-btn
                     dense
