@@ -166,14 +166,18 @@ impl Preset {
     }
 }
 
-/// Resolve a preset id, `"same"` meaning the source's own format
-pub fn resolve(id: &str, src_ext: &str) -> MediaResult<Encoding> {
-    let p = if id == "same" {
-        same_as_source(src_ext)
+/// The preset an id names, `"same"` meaning the source's own format
+pub fn preset_for(id: &str, src_ext: &str) -> MediaResult<&'static Preset> {
+    if id == "same" {
+        Ok(same_as_source(src_ext))
     } else {
-        preset(id).ok_or_else(|| MediaError::UnknownPreset(id.to_string()))?
-    };
-    p.resolve()
+        preset(id).ok_or_else(|| MediaError::UnknownPreset(id.to_string()))
+    }
+}
+
+/// Resolve a preset id against the installed ffmpeg, `"same"` meaning the source's own format
+pub fn resolve(id: &str, src_ext: &str) -> MediaResult<Encoding> {
+    preset_for(id, src_ext)?.resolve()
 }
 
 /// Encoder names of an ffmpeg build (`ffmpeg -encoders`), listed once per process

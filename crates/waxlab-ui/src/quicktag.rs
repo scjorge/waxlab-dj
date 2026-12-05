@@ -32,7 +32,7 @@ impl QuickTag {
         if recursive {
             for e in WalkDir::new(path)
                 .into_iter()
-                .filter_entry(|e| !crate::is_hidden_or_system_entry(e))
+                .filter_entry(|e| !waxlab_app::scan::is_hidden_or_system_entry(e))
             {
                 if let Ok(entry) = e {
                     if !entry.file_type().is_file() {

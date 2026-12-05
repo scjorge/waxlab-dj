@@ -107,6 +107,11 @@ pub trait Transcoder: Send + Sync {
 
     fn probe(&self, path: &Path) -> MediaResult<Probe>;
 
+    /// A preset id (`"same"`: the source's format) made concrete for this transcoder's encoders
+    fn resolve(&self, preset: &str, src_ext: &str) -> MediaResult<crate::presets::Encoding> {
+        crate::presets::resolve(preset, src_ext)
+    }
+
     /// Decoded PCM of `path` from `from_ms` on. Dropping the stream stops the decoder.
     fn decode_pcm(&self, path: &Path, spec: PcmSpec, from_ms: u64) -> MediaResult<PcmStream>;
 }

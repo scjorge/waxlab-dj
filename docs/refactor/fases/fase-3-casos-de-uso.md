@@ -37,7 +37,7 @@ Ordem sugerida (do mais crítico para arquivos ao menos):
 
 - [x] **3.4 Explorer** — `ExplorerList/Copy/Move/Delete/Rename/Mkdir/Duplicate/Reveal`, `DeleteFiles`,
       `RevealFile`, `OpenFolder/OpenFile` → `app::explorer`.
-- [ ] **3.5 Converter** — `ConverterStart/Stop`, `ConvertAudio` → `app::converter`.
+- [x] **3.5 Converter** — `ConverterStart/Stop`, `ConvertAudio` → `app::converter`.
 - [ ] **3.6 Loudness** — `LoudnessStart/Stop` → `app::loudness`.
 - [ ] **3.7 Renamer** — `RenamerPreview/Start/Stop`, `RenamerSyntaxHighlight/Autocomplete` →
       `app::renamer`.
@@ -130,3 +130,32 @@ Ordem sugerida (do mais crítico para arquivos ao menos):
     - protocolo: `waxlab-ui/tests/protocol_explorer.rs`.
   - O contexto base do processo ainda é um `OnceLock` em `waxlab-ui/src/app.rs`. Ele vai para o
     estado do router na 3.22.
+- 2026-12-04 — **3.5 concluída.** `waxlab_app::converter` com `ConverterConfig`:
+  - Funções:
+    - `convert_file`: um arquivo, com saída atômica, reserva de nome e original removido só
+      depois da saída completa;
+    - `convert_audio`: `ConvertAudio` e conversão após download de stream;
+    - `start`/`stop`/`run`: o lote, sobre `JobRunner` (`Restart`) + `run_pool`; os eventos
+      `converterStart/Progress/Done` não mudaram;
+    - `copy_tags_and_art`.
+  - Módulos novos:
+    - `waxlab_app::scan`: varredura de pastas/M3U, compartilhada com analyzer, repair, loudness e
+      quick tag; saiu de `lib.rs` e de `socket.rs`;
+    - `waxlab_app::claims`: os nomes de saída em escrita passam a ficar no `AppContext`
+      (`ctx.claims`), não mais no `static CONVERT_OUTPUTS`, e servem para qualquer caso de uso
+      que crie arquivos.
+  - Removidos: `CONVERTER_STOP`, `CONVERTER_RUN` e `CONVERT_OUTPUTS`.
+  - **Porta `Transcoder::resolve(preset, ext)`:** a resolução de preset consulta os encoders do
+    ffmpeg instalado. Agora ela passa pela porta, e o `FakeTranscoder` diz que tem todos. Sem
+    isso, o caso de uso não seria testável sem ffmpeg.
+  - Mudanças deliberadas:
+    - a biblioteca é avisada dentro de `convert_file`, então a conversão após download de
+      stream também carrega a análise;
+    - um symlink quebrado no destino conta como ocupado (antes, o ffmpeg gravaria por cima).
+  - Testes:
+    - `tests/converter.rs` com fakes: sequência de eventos, falha, Parar antes de começar, novo
+      Start parando o lote anterior, colisão de nomes (R-008), saída existente, pular mesmo
+      formato, apagar o original só com saída completa, `FaultFs` recusando a remoção (os dois
+      arquivos ficam), subpastas na pasta de saída e preset desconhecido;
+    - `tests/converter_real.rs`: os testes com ffmpeg real que estavam em `waxlab-ui/src/lib.rs`;
+    - protocolo: `waxlab-ui/tests/protocol_converter.rs`.

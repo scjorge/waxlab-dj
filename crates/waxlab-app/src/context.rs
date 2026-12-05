@@ -2,6 +2,7 @@
 //! adapters; tests build it with `FaultFs`, `FakeTranscoder`, a recording library and desktop, and
 //! `RecordingSink`.
 
+use crate::claims::Claims;
 use crate::events::Events;
 use crate::jobs::JobRunner;
 use std::path::{Path, PathBuf};
@@ -141,6 +142,8 @@ pub struct AppContext {
     pub desktop: Arc<dyn Desktop>,
     pub events: Events,
     pub jobs: Arc<JobRunner>,
+    /// Output names being written by running jobs
+    pub claims: Arc<Claims>,
 }
 
 impl AppContext {
@@ -153,6 +156,7 @@ impl AppContext {
             desktop: Arc::new(SystemDesktop),
             events,
             jobs: Arc::new(JobRunner::new()),
+            claims: Arc::new(Claims::new()),
         }
     }
 

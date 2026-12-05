@@ -26,7 +26,8 @@ use crate::browser::{FileBrowser, FolderBrowser};
 use crate::quicktag::{QuickTag, QuickTagFile};
 use crate::tageditor::TagEditor;
 use crate::StartContext;
-use waxlab_app::explorer;
+use waxlab_app::scan::{is_m3u_file, m3u_audio_files as resolve_m3u_audio_files};
+use waxlab_app::{converter, explorer};
 
 fn deserialize_double_option<'de, T, D>(deserializer: D) -> Result<Option<Option<T>>, D::Error>
 where
@@ -36,14 +37,12 @@ where
     Ok(Some(Option::<T>::deserialize(deserializer)?))
 }
 
-static CONVERTER_STOP: waxlab_tag::StopSignal = waxlab_tag::StopSignal::new();
 static MANUAL_TAG_GEN: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
 static RENAMER_STOP: waxlab_tag::StopSignal = waxlab_tag::StopSignal::new();
 static ANALYZER_CANCEL_TX: std::sync::OnceLock<tokio::sync::watch::Sender<u64>> = std::sync::OnceLock::new();
 static REPAIR_STOP: waxlab_tag::StopSignal = waxlab_tag::StopSignal::new();
 static REPAIR_RUN: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
 static LOUDNESS_RUN: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
-static CONVERTER_RUN: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
 static ANALYZER_RUN: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
 static REPAIR_CANCEL_TX: std::sync::OnceLock<tokio::sync::watch::Sender<u64>> = std::sync::OnceLock::new();
 static LOUDNESS_CANCEL_TX: std::sync::OnceLock<tokio::sync::watch::Sender<u64>> = std::sync::OnceLock::new();
@@ -105,28 +104,6 @@ fn worker_event_to_ws_json(ev: waxlab_transfer::WorkerEvent) -> Option<Value> {
             "message": message,
         })),
         WorkerEvent::Ack { .. } => None,
-    }
-}
-
-fn is_m3u_file(path: &Path) -> bool {
-    path.is_file()
-        && path
-            .extension()
-            .and_then(|e| e.to_str())
-            .map(|e| PLAYLIST_EXTENSIONS.iter().any(|ext| e.eq_ignore_ascii_case(ext)))
-            .unwrap_or(false)
-}
-
-fn resolve_m3u_audio_files(path: &Path) -> Vec<PathBuf> {
-    match get_files_from_playlist_file(path) {
-        Ok(list) => list
-            .into_iter()
-            .filter(|f| f.is_file() && waxlab_tag::is_supported_audio_path(f))
-            .collect(),
-        Err(e) => {
-            warn!("Failed reading M3U playlist {}: {e}", path.display());
-            Vec::new()
-        }
     }
 }
 
@@ -522,7 +499,7 @@ enum Action {
     LoudnessStop,
 
     ConverterStart {
-        config: crate::ConverterConfig,
+        config: converter::ConverterConfig,
         #[serde(default)]
         files: Option<Vec<PathBuf>>,
     },
@@ -1130,16 +1107,10 @@ async fn handle_message(text: &str, websocket: &mut WebSocket, context: &mut Soc
         } => {
             // Runs in the background: a long ffmpeg job must not freeze the socket loop
             let tx = context.bg_tx.clone();
+            let app = context.app.clone();
             tokio::spawn(async move {
-                let orig_path = path.clone();
                 let result = tokio::task::spawn_blocking(move || {
-                    let out =
-                        crate::convert_audio_file(&path, &format, if delete_original { Some(true) } else { None })?;
-                    let _ = crate::similarity::db::with_db(|db| {
-                        db.on_file_moved_or_converted(&orig_path, &out, !delete_original);
-                        Ok(())
-                    });
-                    Ok::<_, Error>(out)
+                    converter::convert_audio(&app, &path, &format, delete_original.then_some(true))
                 })
                 .await
                 .unwrap_or_else(|e| Err(anyhow!("{e}")));
@@ -1361,7 +1332,7 @@ async fn handle_message(text: &str, websocket: &mut WebSocket, context: &mut Soc
                     &final_out,
                     &waxlab_media::Control::default(),
                     &|write_target| {
-                        if let Err(e) = crate::copy_tags_and_art(&path, write_target) {
+                        if let Err(e) = converter::copy_tags_and_art(&path, write_target) {
                             warn!("Failed copying tags/art on edit export: {e}");
                         }
                         Ok(())
@@ -2166,107 +2137,9 @@ async fn handle_message(text: &str, websocket: &mut WebSocket, context: &mut Soc
         }
 
         Action::ConverterStart { config, files } => {
-            let stop = CONVERTER_STOP.begin();
-            let tx = context.bg_tx.clone();
-
-            tokio::spawn(async move {
-                // Previous run (stopped by begin) must finish cleaning up first
-                let _run = CONVERTER_RUN.lock().await;
-                // Folder walk can take long on big/external drives: keep it off the socket loop
-                let cfg_scan = config.clone();
-                let (list, base_dir) = tokio::task::spawn_blocking(move || {
-                    let mut base_dir = cfg_scan.path.clone();
-                    let list = match files {
-                        Some(f) => f,
-                        None => match cfg_scan.path.as_ref() {
-                            Some(p) if is_m3u_file(p) => {
-                                base_dir = p.parent().map(|d| d.to_path_buf());
-                                resolve_m3u_audio_files(p)
-                            }
-                            Some(p) => crate::collect_converter_files(p, cfg_scan.subfolders),
-                            None => Vec::new(),
-                        },
-                    };
-                    (list, base_dir)
-                })
-                .await
-                .unwrap_or_default();
-                let _ = tx.send(json!({
-                    "action": "converterStart",
-                    "files": list.len()
-                }));
-
-                // A few files at a time: ffmpeg encoders are mostly single threaded. Output names
-                // are claimed inside the converter so parallel workers never collide.
-                let workers = std::thread::available_parallelism()
-                    .map(|n| n.get() / 2)
-                    .unwrap_or(2)
-                    .clamp(1, 4);
-                let mut iter = list.into_iter();
-                let mut set = tokio::task::JoinSet::new();
-                let spawn_next = |set: &mut tokio::task::JoinSet<(PathBuf, Result<(PathBuf, bool), Error>)>,
-                                  file: PathBuf| {
-                    let cfg = config.clone();
-                    let base = base_dir.clone();
-                    let file_stop = stop.clone();
-                    set.spawn_blocking(move || {
-                        let res = crate::convert_audio_with_config(&file, &cfg, base.as_deref(), Some(&file_stop));
-                        let res = match res {
-                            Ok((out, false)) => {
-                                let keep_old = cfg.original_action == "keep";
-                                let _ = crate::similarity::db::with_db(|db| {
-                                    db.on_file_moved_or_converted(&file, &out, keep_old);
-                                    Ok(())
-                                });
-                                Ok((out, false))
-                            }
-                            other => other,
-                        };
-                        (file, res)
-                    });
-                };
-                for _ in 0..workers {
-                    match iter.next() {
-                        Some(file) => spawn_next(&mut set, file),
-                        None => break,
-                    }
-                }
-                while let Some(joined) = set.join_next().await {
-                    let (file, res) = match joined {
-                        Ok(v) => v,
-                        Err(e) => {
-                            error!("Converter worker failed: {e}");
-                            continue;
-                        }
-                    };
-                    // Killed by Stop: not a failure
-                    if !(res.is_err() && stop.is_stopped()) {
-                        let status = match res {
-                            Ok((out, true)) => json!({ "path": file, "outputPath": out, "state": "skipped" }),
-                            Ok((out, false)) => json!({ "path": file, "outputPath": out, "state": "done" }),
-                            Err(e) => json!({ "path": file, "state": "failed", "error": e.to_string() }),
-                        };
-                        let _ = tx.send(json!({
-                            "action": "converterProgress",
-                            "status": status
-                        }));
-                    }
-                    if !stop.is_stopped() {
-                        if let Some(file) = iter.next() {
-                            spawn_next(&mut set, file);
-                        }
-                    }
-                }
-
-                let _ = tx.send(json!({
-                    "action": "converterDone",
-                    "stopped": stop.is_stopped()
-                }));
-            });
+            converter::start(&context.app, config, files);
         }
-        Action::ConverterStop => {
-            CONVERTER_STOP.stop();
-        }
+        Action::ConverterStop => converter::stop(&context.app),
 
         Action::StemsListModels => {
             send_socket(
@@ -2429,7 +2302,7 @@ async fn handle_message(text: &str, websocket: &mut WebSocket, context: &mut Soc
                         }
                         tokio::task::spawn_blocking(move || match cfg_clone.path.as_ref() {
                             Some(p) if is_m3u_file(p) => resolve_m3u_audio_files(p),
-                            Some(p) => crate::collect_converter_files_with_progress(
+                            Some(p) => waxlab_app::scan::audio_files_with_progress(
                                 p,
                                 cfg_clone.subfolders,
                                 scan_stop.flag(),
@@ -2597,7 +2470,7 @@ async fn handle_message(text: &str, websocket: &mut WebSocket, context: &mut Soc
                         }
                         tokio::task::spawn_blocking(move || match cfg_clone.path.as_ref() {
                             Some(p) if is_m3u_file(p) => resolve_m3u_audio_files(p),
-                            Some(p) => crate::collect_converter_files_with_progress(
+                            Some(p) => waxlab_app::scan::audio_files_with_progress(
                                 p,
                                 cfg_clone.subfolders,
                                 scan_stop.flag(),
@@ -4134,7 +4007,7 @@ async fn handle_message(text: &str, websocket: &mut WebSocket, context: &mut Soc
                 let path =
                     waxlab_stream::download::download_track(&track, &output_dir, &template, tidal_quality.as_deref())?;
                 if let Some(fmt) = convert_format.as_deref().filter(|s| !s.trim().is_empty()) {
-                    return crate::convert_audio_file(&path, fmt, Some(false));
+                    return converter::convert_audio(&context.app, &path, fmt, Some(false));
                 }
                 Ok(path)
             });

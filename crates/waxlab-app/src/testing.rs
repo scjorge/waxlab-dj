@@ -26,6 +26,13 @@ impl TestApp {
         TestApp::with(fs, FakeTranscoder::default())
     }
 
+    /// Real disk and the installed ffmpeg (tests that need real audio)
+    pub fn real_media() -> TestApp {
+        let mut app = TestApp::new();
+        app.ctx.media = Arc::new(waxlab_media::FfmpegTranscoder::default());
+        app
+    }
+
     pub fn with(fs: Arc<dyn FileSystem>, media: FakeTranscoder) -> TestApp {
         let events = RecordingSink::new();
         let library = RecordingLibrary::new();
@@ -39,6 +46,7 @@ impl TestApp {
                 desktop: desktop.clone(),
                 events: events.clone(),
                 jobs: Arc::new(JobRunner::new()),
+                claims: Arc::new(crate::claims::Claims::new()),
             },
             events,
             library,

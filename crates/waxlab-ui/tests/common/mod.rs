@@ -1,7 +1,7 @@
 //! Protocol test harness: runs the real HTTP + websocket server in-process, on a free port, with
 //! the app data directory redirected to a temporary folder (`WAXLAB_DATA_DIR`), so tests never
 //! touch the user's settings or library database on any OS.
-#![allow(dead_code)]
+#![allow(dead_code, unused_imports)]
 
 use futures_util::{SinkExt, StreamExt};
 use serde_json::Value;

@@ -10,10 +10,13 @@
 
 #![deny(clippy::unwrap_used, clippy::expect_used)]
 
+pub mod claims;
 pub mod context;
+pub mod converter;
 pub mod events;
 pub mod explorer;
 pub mod jobs;
+pub mod scan;
 pub mod testing;
 
 pub use context::{AppContext, Desktop, LibraryRepo, NoLibrary, RecordingDesktop, RecordingLibrary, SystemDesktop};

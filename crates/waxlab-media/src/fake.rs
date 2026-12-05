@@ -76,6 +76,11 @@ impl Transcoder for FakeTranscoder {
         Ok(self.probe)
     }
 
+    /// Every encoder exists
+    fn resolve(&self, preset: &str, src_ext: &str) -> MediaResult<crate::presets::Encoding> {
+        crate::presets::preset_for(preset, src_ext)?.resolve_with(|_| true)
+    }
+
     /// Silence of the probed duration
     fn decode_pcm(&self, _path: &Path, spec: PcmSpec, from_ms: u64) -> MediaResult<PcmStream> {
         let ms = self.probe.duration_ms.unwrap_or(0).saturating_sub(from_ms);
