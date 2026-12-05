@@ -73,6 +73,34 @@ where
     files
 }
 
+/// The files of a batch job when the UI didn't send a list: the playlist or folder in the config,
+/// reporting `{action, filesFound, currentDir}` while scanning (Analyzer, Repair). Stops early with
+/// `stop`.
+pub async fn scan_reporting(
+    events: &crate::Events,
+    action: &'static str,
+    path: Option<PathBuf>,
+    subfolders: bool,
+    stop: waxlab_tag::StopToken,
+) -> Vec<PathBuf> {
+    let Some(path) = path else {
+        return Vec::new();
+    };
+    let dir_name = |p: &Path| p.file_name().and_then(|s| s.to_str()).unwrap_or("").to_string();
+    events.emit(serde_json::json!({ "action": action, "filesFound": 0, "currentDir": dir_name(&path) }));
+    let events = events.clone();
+    tokio::task::spawn_blocking(move || {
+        if is_m3u_file(&path) {
+            return m3u_audio_files(&path);
+        }
+        audio_files_with_progress(&path, subfolders, stop.flag(), |count, dir| {
+            events.emit(serde_json::json!({ "action": action, "filesFound": count, "currentDir": dir_name(dir) }));
+        })
+    })
+    .await
+    .unwrap_or_default()
+}
+
 /// An existing M3U / M3U8 playlist file
 pub fn is_m3u_file(path: &Path) -> bool {
     path.is_file()

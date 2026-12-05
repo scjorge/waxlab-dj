@@ -129,10 +129,6 @@ struct GetSpectrogramQuery {
     scale: Option<String>,
 }
 
-pub(crate) fn find_ffmpeg() -> Option<String> {
-    waxlab_media::ffmpeg().map(String::from)
-}
-
 /// Serve spectrogram PNG generated via ffmpeg
 async fn get_spectrogram(Query(GetSpectrogramQuery { path, scale }): Query<GetSpectrogramQuery>) -> impl IntoResponse {
     let scale = match scale.as_deref() {

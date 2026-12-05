@@ -43,7 +43,7 @@ Ordem sugerida (do mais crítico para arquivos ao menos):
       `app::renamer`.
 - [x] **3.8 Tags** — `QuickTag*`, `TagEditor*`, `ManualTag/ManualTagApply`, `TrackCuesLoad/Save` →
       `app::tags`.
-- [ ] **3.9 Analyzer e Repair** — `AnalyzerStart/Stop`, `RepairStart/Stop` (+ `analyzer.rs`) →
+- [x] **3.9 Analyzer e Repair** — `AnalyzerStart/Stop`, `RepairStart/Stop` (+ `analyzer.rs`) →
       `app::analyzer`, `app::repair`.
 - [ ] **3.10 Edit** — `Edit*` (load, analyze key, export, mixdown, projetos) → `app::edit`.
 - [ ] **3.11 Stems** — `Stems*` (+ `stems.rs`) → `app::stems`.
@@ -226,3 +226,24 @@ Ordem sugerida (do mais crítico para arquivos ao menos):
       manual nova descarta a anterior;
     - a carga de pasta do Quick Tag lê o banco global, então é coberta pelo protocolo
       (`waxlab-ui/tests/protocol_tags.rs`, com o diretório de dados isolado).
+- 2026-12-05 — **3.9 concluída.** `waxlab_app::analyzer::{start, stop, run_with}` (no fim do
+  módulo do motor) e `waxlab_app::repair::{RepairConfig, start, stop, run_with}`, os dois sobre o
+  `JobRunner` (`Restart`) e o `run_pool` (2 workers).
+  - Removidos 6 statics do socket: `ANALYZER_STOP`, `ANALYZER_RUN`, `ANALYZER_CANCEL_TX`,
+    `REPAIR_STOP`, `REPAIR_RUN`, `REPAIR_CANCEL_TX`.
+  - Os canais `watch` de cancelamento deixaram de ser necessários: depois do Stop nenhum arquivo
+    novo começa e os que estão em andamento são drenados (como antes). Os resultados
+    "cancelled" de depois do Stop continuam escondidos.
+  - A varredura com eventos (`analyzerScanning` / `repairScanning`) virou
+    `scan::scan_reporting`, uma só para os dois.
+  - Os arquivos corrigidos pelo Repair avisam a biblioteca por `LibraryRepo::tags_updated` (o
+    `save_atomic` antigo não fazia nada). O caminho do ffmpeg vem de `waxlab_media::ffmpeg()`, e
+    o `find_ffmpeg` do `waxlab-ui` foi removido.
+  - `run_with` recebe a análise / sonda de cada arquivo, para os testes usarem uma falsa.
+  - Testes:
+    - `tests/analyzer.rs`: sequência de eventos com varredura; Parar antes de começar; Parar no
+      meio drena e não mostra os cancelados; a pasta de origem sumindo dá
+      `disconnected: true`; um novo Start espera o anterior drenar;
+    - `tests/repair.rs`: lotes, `fixedCount` e biblioteca; no máximo 100 amostras "ok"; Parar
+      antes de começar; um dry run real numa pasta gerada não muda nenhum byte;
+    - protocolo: `waxlab-ui/tests/protocol_analyzer.rs` (dry runs do Analyzer e do Repair).

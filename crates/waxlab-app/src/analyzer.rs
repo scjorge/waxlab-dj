@@ -233,8 +233,6 @@ pub fn release_skey_session() {
 }
 
 /// Decode any audio file to 22050 Hz mono f32 PCM via ffmpeg with a 35s timeout per file.
-pub static ANALYZER_STOP: waxlab_tag::StopSignal = waxlab_tag::StopSignal::new();
-
 fn decode_mono_22k(path: &Path, stop: &waxlab_tag::StopToken) -> Result<Vec<f32>, Error> {
     use std::time::{Duration, Instant};
 
@@ -1058,4 +1056,121 @@ mod energy_calibration {
             }
         }
     }
+}
+
+// ---- Use case (task 3.9): the Analyzer batch job ----
+//
+// Events: `analyzerScanning {filesFound, currentDir}` (folder / playlist scan), `analyzerStart
+// {files}`, `analyzerProgress {status}` per file, `analyzerDone {stopped, disconnected}`. Two files
+// are analyzed at a time. On Stop the files in flight end at their next checkpoint (ffmpeg is
+// killed) and are drained before `analyzerDone`, so nothing keeps writing after it. When the source
+// folder disappears (drive unplugged) the run stops with `disconnected: true`.
+
+/// Start a run; a running one is stopped and drained first (it can't release the model sessions
+/// while the new run uses them)
+pub fn start(
+    ctx: &crate::AppContext,
+    config: AnalyzerConfig,
+    files: Option<Vec<PathBuf>>,
+) -> tokio::task::JoinHandle<()> {
+    let ticket = ctx
+        .jobs
+        .begin(crate::jobs::JobKind::Analyzer, crate::jobs::Policy::Restart);
+    let ctx = ctx.clone();
+    tokio::spawn(async move {
+        match ticket {
+            Ok(t) => run_with(ctx, t, config, files, analyze_file_stop).await,
+            Err(e) => log::error!("analyzer: {e}"),
+        }
+    })
+}
+
+pub fn stop(ctx: &crate::AppContext) {
+    info!("AnalyzerStop requested");
+    ctx.jobs.stop(crate::jobs::JobKind::Analyzer);
+}
+
+/// The run, with the per-file analysis injectable (tests)
+pub async fn run_with<W>(
+    ctx: crate::AppContext,
+    ticket: crate::jobs::Ticket,
+    config: AnalyzerConfig,
+    files: Option<Vec<PathBuf>>,
+    analyze: W,
+) where
+    W: Fn(&Path, &AnalyzerConfig, &waxlab_tag::StopToken) -> AnalyzerFileResult + Send + Sync + 'static,
+{
+    use serde_json::json;
+    let run = ticket.run().await;
+    let token = run.token.clone();
+    let events = ctx.events.clone();
+    let list = match files {
+        Some(f) => f,
+        None => {
+            crate::scan::scan_reporting(
+                &events,
+                "analyzerScanning",
+                config.path.clone(),
+                config.subfolders,
+                token.stop_token().clone(),
+            )
+            .await
+        }
+    };
+    if token.is_stopped() {
+        events.emit(json!({ "action": "analyzerDone", "stopped": true, "disconnected": false }));
+        return;
+    }
+    let total = list.len();
+    info!(
+        "AnalyzerStart: files={}, analyze_sim={}, effnet={}, save_genre={}, overwrite_genre={}, dry_run={}",
+        total,
+        config.analyze_similarity,
+        config.use_discogs_effnet,
+        config.save_genre_from_model,
+        config.overwrite_genre,
+        config.dry_run
+    );
+    events.emit(json!({ "action": "analyzerStart", "files": total }));
+    // Prevent macOS idle sleep during long batch analysis (400GB+ HDDs)
+    #[cfg(target_os = "macos")]
+    let mut sleep_guard = waxlab_media::command("caffeinate")
+        .args(["-i", "-w", &std::process::id().to_string()])
+        .spawn()
+        .ok();
+
+    let mut disconnected = false;
+    let root = config.path.clone();
+    let cfg = config.clone();
+    crate::jobs::run_pool(
+        list,
+        2,
+        &token,
+        move |file: PathBuf, t| analyze(&file, &cfg, t.stop_token()),
+        |status| {
+            // Files cut short by the Stop are not results
+            if !(token.is_stopped() && status.state == "cancelled") {
+                events.emit(json!({ "action": "analyzerProgress", "status": status }));
+            }
+            if !token.is_stopped() && root.as_ref().is_some_and(|r| !r.exists()) {
+                disconnected = true;
+                token.stop();
+            }
+        },
+    )
+    .await;
+
+    let was_stopped = token.is_stopped();
+    if config.analyze_similarity && !was_stopped {
+        let _ = tokio::task::spawn_blocking(crate::similarity::search::rebuild_index).await;
+    }
+    #[cfg(target_os = "macos")]
+    if let Some(ref mut child) = sleep_guard {
+        let _ = child.kill();
+        let _ = child.wait();
+    }
+    release_skey_session();
+    crate::similarity::effnet::release_effnet_session();
+    events.emit(json!({ "action": "analyzerDone", "stopped": was_stopped, "disconnected": disconnected }));
+    drop(run);
 }

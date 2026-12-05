@@ -17,7 +17,7 @@ Legenda: ⬜ não iniciada · 🔄 em andamento · ✅ concluída · ⏸️ paus
 | 0 | [Rede de segurança](fases/fase-0-rede-seguranca.md) | P | ✅ | 9/9 tarefas · CI verde nos 3 SOs | 2026-12-04 (`dede8d2`) |
 | 1 | [Camada de arquivos `waxlab-fs`](fases/fase-1-waxlab-fs.md) | G | ✅ | 21/21 tarefas · 3 SOs + cobertura ≥ 90% (teste com pendrive no 7.3) | 2026-12-04 (`bee160b`) |
 | 2 | [Mídia `waxlab-media`](fases/fase-2-waxlab-media.md) | M | ✅ | 7/7 tarefas · A8 corrigido (casos de uso com `FakeTranscoder` na Fase 3) | 2026-12-04 (`72b25a6`) |
-| 3 | [Casos de uso e handlers](fases/fase-3-casos-de-uso.md) | G | 🔄 | 8/22 tarefas | — |
+| 3 | [Casos de uso e handlers](fases/fase-3-casos-de-uso.md) | G | 🔄 | 9/22 tarefas | — |
 | 4 | [Contrato tipado front ↔ back](fases/fase-4-contrato-tipado.md) | M | ⬜ | 0% | — |
 | 5 | [Erros e concorrência](fases/fase-5-erros-concorrencia.md) | M | ⬜ | 0% | — |
 | 6 | [Frontend](fases/fase-6-frontend.md) | G | ⬜ | 0% | — |

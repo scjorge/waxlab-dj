@@ -27,6 +27,7 @@ pub mod jobs;
 pub mod loudness;
 pub mod quicktag;
 pub mod renamer;
+pub mod repair;
 pub mod scan;
 pub mod similarity;
 pub mod stems;
