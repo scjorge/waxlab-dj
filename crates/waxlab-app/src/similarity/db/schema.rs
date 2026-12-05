@@ -12,6 +12,34 @@ impl SimilarityDb {
         let db_path = db_dir.join("library.db");
         let conn = Connection::open(&db_path)?;
 
+        Self::init_schema(&conn)?;
+
+        let detected_roots = crate::similarity::roots::detect_known_roots(None);
+        let mut root_mounts = HashMap::new();
+        if let Ok(mut stmt) = conn.prepare("SELECT root_id, last_mount_path FROM library_roots") {
+            if let Ok(rows) = stmt.query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?))) {
+                for (rid, mount) in rows.flatten() {
+                    root_mounts.insert(rid, mount);
+                }
+            }
+        }
+        for r in &detected_roots {
+            root_mounts
+                .entry(r.root_id.clone())
+                .or_insert_with(|| r.mount_path.clone());
+        }
+
+        Ok(Self {
+            base_dir,
+            db_path,
+            conn,
+            detected_roots,
+            root_mounts,
+        })
+    }
+
+    /// Create the tables and indexes, and run the migrations, on `conn`
+    pub(super) fn init_schema(conn: &Connection) -> Result<(), Error> {
         let has_legacy_path: bool = conn
             .query_row(
                 "SELECT COUNT(*) FROM pragma_table_info('audio_files') WHERE name = 'path'",
@@ -235,28 +263,6 @@ impl SimilarityDb {
             let _ = conn.execute("UPDATE tracks SET energy = NULL", []);
             let _ = conn.execute_batch("PRAGMA user_version = 3");
         }
-
-        let detected_roots = crate::similarity::roots::detect_known_roots(None);
-        let mut root_mounts = HashMap::new();
-        if let Ok(mut stmt) = conn.prepare("SELECT root_id, last_mount_path FROM library_roots") {
-            if let Ok(rows) = stmt.query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?))) {
-                for (rid, mount) in rows.flatten() {
-                    root_mounts.insert(rid, mount);
-                }
-            }
-        }
-        for r in &detected_roots {
-            root_mounts
-                .entry(r.root_id.clone())
-                .or_insert_with(|| r.mount_path.clone());
-        }
-
-        Ok(Self {
-            base_dir,
-            db_path,
-            conn,
-            detected_roots,
-            root_mounts,
-        })
+        Ok(())
     }
 }
