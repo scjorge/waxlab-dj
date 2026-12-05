@@ -7,10 +7,13 @@ use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, OnceLock};
 use ts_rs::TS;
-use waxlab_tag::{Field, Tag};
+use waxlab_tag::{Field, Tag, TagImpl};
 
 const SKEY_MODEL_BYTES: &[u8] = include_bytes!("../assets/skey.onnx");
 const SAMPLE_RATE: usize = 22050;
+
+mod bpm;
+use bpm::detect_bpm;
 
 static SKEY_SESSION: Mutex<Option<Session>> = Mutex::new(None);
 static ORT_ENV: OnceLock<ort::environment::Environment> = OnceLock::new();
@@ -265,11 +268,31 @@ pub fn release_skey_session() {
     }
 }
 
-/// Decode any audio file to 22050 Hz mono f32 PCM via ffmpeg with a 35s timeout per file.
-fn decode_mono_22k(path: &Path, stop: &waxlab_tag::StopToken) -> Result<Vec<f32>, Error> {
-    use std::time::{Duration, Instant};
+/// Sets `field` to `value` unless the file already has a value and `overwrite` is off, or it
+/// already holds exactly this value. True when the tag changed and the file must be saved.
+fn set_tag(t: &mut dyn TagImpl, field: Field, value: String, overwrite: bool) -> bool {
+    let current = t.get_field(field.clone()).unwrap_or_default();
+    let has_value = current.iter().any(|v| !v.trim().is_empty());
+    if (has_value && !overwrite) || current == [value.as_str()] {
+        return false;
+    }
+    t.set_field(field, vec![value], true);
+    true
+}
 
-    let deadline = Instant::now() + Duration::from_secs(35);
+/// How long decoding a file of `file_size` bytes may take before it counts as hung: 35 s, plus
+/// 1 s per 2 MB so a long DJ mix on a slow drive still finishes, at most 15 minutes.
+fn decode_deadline(file_size: u64) -> std::time::Duration {
+    let secs = 35 + file_size / (2 * 1024 * 1024);
+    std::time::Duration::from_secs(secs.min(15 * 60))
+}
+
+/// Decode any audio file to 22050 Hz mono f32 PCM via ffmpeg, within `decode_deadline`.
+fn decode_mono_22k(path: &Path, stop: &waxlab_tag::StopToken) -> Result<Vec<f32>, Error> {
+    use std::time::Instant;
+
+    let limit = decode_deadline(std::fs::metadata(path).map(|m| m.len()).unwrap_or(0));
+    let deadline = Instant::now() + limit;
     let timed_out = std::sync::atomic::AtomicBool::new(false);
     let cancel = || {
         if Instant::now() >= deadline {
@@ -287,7 +310,7 @@ fn decode_mono_22k(path: &Path, stop: &waxlab_tag::StopToken) -> Result<Vec<f32>
     let out_bytes = match waxlab_media::capture(&job, &ctl) {
         Ok(b) => b,
         Err(waxlab_media::MediaError::Cancelled) if timed_out.load(std::sync::atomic::Ordering::Relaxed) => {
-            return Err(anyhow!("ffmpeg decode timeout (>35s)"))
+            return Err(anyhow!("ffmpeg decode timeout (>{}s)", limit.as_secs()))
         }
         Err(e) => return Err(e.into()),
     };
@@ -385,240 +408,6 @@ fn pick_best_key(probs: &[f32; 24]) -> (usize, f32) {
     let margin = (best_val - second_val).max(0.0);
     let conf = ((margin / 0.035) * 100.0).clamp(15.0, 99.0);
     (best_idx, conf)
-}
-
-/// Multi-band onset + comb/grid + 2x/0.5x/3:2 refinement BPM detector on 22050 Hz mono PCM.
-fn detect_bpm(samples: &[f32], round_int: bool) -> Option<f32> {
-    let duration = samples.len() as f32 / SAMPLE_RATE as f32;
-    if duration < 3.0 {
-        return None;
-    }
-    let slice_sec = 25.0f32.min(duration);
-    let slice_samples = (slice_sec * SAMPLE_RATE as f32) as usize;
-    let hop = (SAMPLE_RATE / 100).max(1); // 100 Hz onset resolution
-    let frame_rate = SAMPLE_RATE as f32 / hop as f32;
-
-    let positions: Vec<usize> = if duration > 55.0 {
-        [0.22f32, 0.48, 0.72]
-            .iter()
-            .map(|&f| ((samples.len().saturating_sub(slice_samples)) as f32 * f) as usize)
-            .collect()
-    } else {
-        vec![samples.len().saturating_sub(slice_samples) / 2]
-    };
-
-    let onsets: Vec<Vec<f32>> = positions
-        .into_iter()
-        .map(|pos| compute_band_onset(&samples[pos..(pos + slice_samples).min(samples.len())], hop))
-        .filter(|o| o.iter().any(|&v| v > 0.05))
-        .collect();
-
-    if onsets.is_empty() {
-        return None;
-    }
-
-    let mut scores: Vec<(f32, f32)> = Vec::new();
-    let mut b = 60.0f32;
-    while b <= 185.0 {
-        let mut total = 0.0f32;
-        for onset in &onsets {
-            total += score_comb(onset, frame_rate, b);
-        }
-        scores.push((b, total * tempo_prior(b)));
-        b += 0.25;
-    }
-    scores.sort_by(|a, b| b.1.partial_cmp(&a.1).unwrap_or(std::cmp::Ordering::Equal));
-
-    let mut candidates: Vec<f32> = Vec::new();
-    for &(bpm, _) in &scores {
-        if candidates.len() >= 14 {
-            break;
-        }
-        if !candidates.iter().any(|&c| (c - bpm).abs() < 1.5) {
-            for cand in [
-                bpm,
-                bpm * 2.0,
-                bpm * 0.5,
-                bpm * (2.0 / 3.0),
-                bpm * 1.5,
-                bpm * 0.75,
-                bpm * (4.0 / 3.0),
-            ] {
-                if (60.0..=185.0).contains(&cand) {
-                    candidates.push((cand * 100.0).round() / 100.0);
-                }
-            }
-        }
-    }
-
-    let mut best_bpm = scores.first().map(|x| x.0).unwrap_or(120.0);
-    let mut best_total = -1.0f32;
-    for cand in candidates {
-        let mut total_comb = 0.0f32;
-        let mut total_grid = 0.0f32;
-        for onset in &onsets {
-            total_comb += score_comb(onset, frame_rate, cand);
-            total_grid += score_grid(onset, frame_rate, cand);
-        }
-        let n = onsets.len() as f32;
-        let combined = ((total_comb / n) * 2.5 + (total_grid / n) * 1.8) * tempo_prior(cand);
-        if combined > best_total {
-            best_total = combined;
-            best_bpm = cand;
-        }
-    }
-
-    let mut fine_bpm = best_bpm;
-    let mut fine_score = -1.0f32;
-    let start_b = (best_bpm - 0.5).max(60.0);
-    let end_b = (best_bpm + 0.5).min(185.0);
-    let mut bf = start_b;
-    while bf <= end_b {
-        let mut s = 0.0f32;
-        for onset in &onsets {
-            s += score_grid(onset, frame_rate, bf);
-        }
-        if s > fine_score {
-            fine_score = s;
-            fine_bpm = bf;
-        }
-        bf += 0.02;
-    }
-
-    if round_int || (fine_bpm - fine_bpm.round()).abs() <= 0.14 {
-        Some(fine_bpm.round())
-    } else {
-        Some((fine_bpm * 10.0).round() / 10.0)
-    }
-}
-
-fn compute_band_onset(slice: &[f32], hop: usize) -> Vec<f32> {
-    let n = slice.len() / hop;
-    if n < 8 {
-        return Vec::new();
-    }
-    // 3-band crossover: Low (<180 Hz), Mid (180..2200 Hz), High (>2200 Hz)
-    let sr = SAMPLE_RATE as f32;
-    let two_pi = 2.0 * std::f32::consts::PI;
-    let a_low = (two_pi * 180.0) / (sr + two_pi * 180.0);
-    let a_high = (two_pi * 2200.0) / (sr + two_pi * 2200.0);
-    let mut e_low = vec![0.0f32; n];
-    let mut e_mid = vec![0.0f32; n];
-    let mut e_high = vec![0.0f32; n];
-    let mut lp1 = 0.0f32;
-    let mut lp2 = 0.0f32;
-    for f in 0..n {
-        let base = f * hop;
-        let mut s_l = 0.0f32;
-        let mut s_m = 0.0f32;
-        let mut s_h = 0.0f32;
-        for i in 0..hop {
-            let x = slice[base + i];
-            lp1 += a_low * (x - lp1);
-            lp2 += a_high * (x - lp2);
-            let low = lp1;
-            let mid = lp2 - lp1;
-            let high = x - lp2;
-            s_l += low * low;
-            s_m += mid * mid;
-            s_h += high * high;
-        }
-        e_low[f] = (120.0 * (s_l / hop as f32).sqrt()).ln_1p();
-        e_mid[f] = (120.0 * (s_m / hop as f32).sqrt()).ln_1p();
-        e_high[f] = (120.0 * (s_h / hop as f32).sqrt()).ln_1p();
-    }
-
-    let mut onset = vec![0.0f32; n];
-    for f in 1..n {
-        let d_l = (e_low[f] - e_low[f - 1]).max(0.0);
-        let d_m = (e_mid[f] - e_mid[f - 1]).max(0.0);
-        let d_h = (e_high[f] - e_high[f - 1]).max(0.0);
-        onset[f] = 1.5 * d_l + 1.0 * d_m + 0.65 * d_h;
-    }
-
-    let mean_win = 15isize;
-    let mut filtered = vec![0.0f32; n];
-    for f in 0..n {
-        let a = (f as isize - mean_win).max(0) as usize;
-        let b = (f + mean_win as usize + 1).min(n);
-        let avg: f32 = onset[a..b].iter().sum::<f32>() / (b - a) as f32;
-        filtered[f] = (onset[f] - avg * 1.15).max(0.0);
-    }
-    let peak = filtered.iter().copied().fold(0.0f32, f32::max);
-    if peak > 0.0 {
-        for v in &mut filtered {
-            *v /= peak;
-        }
-    }
-    filtered
-}
-
-fn tempo_prior(bpm: f32) -> f32 {
-    if (80.0..=145.0).contains(&bpm) {
-        1.0
-    } else if bpm < 80.0 {
-        0.82 + 0.18 * ((bpm - 60.0) / 20.0).max(0.0)
-    } else {
-        0.82 + 0.18 * ((185.0 - bpm) / 40.0).max(0.0)
-    }
-}
-
-fn score_comb(onset: &[f32], frame_rate: f32, bpm: f32) -> f32 {
-    let lag = (60.0 / bpm) * frame_rate;
-    let n = onset.len();
-    let max_lag = (lag * 8.0) as usize;
-    if n <= max_lag + 2 {
-        return 0.0;
-    }
-    let mut score = 0.0f32;
-    for (k, &w) in [1.0f32, 0.85, 0.7, 0.55].iter().enumerate() {
-        let m = (k + 1) as f32;
-        let center = m * lag;
-        let l0 = (center.floor() as usize).saturating_sub(1);
-        let l1 = (center.ceil() as usize + 1).min(n - 1);
-        let mut best_k = 0.0f32;
-        for l in l0..=l1 {
-            let mut s = 0.0f32;
-            for t in 0..(n - l) {
-                s += onset[t] * onset[t + l];
-            }
-            if s > best_k {
-                best_k = s;
-            }
-        }
-        score += w * best_k;
-    }
-    score
-}
-
-fn score_grid(onset: &[f32], frame_rate: f32, bpm: f32) -> f32 {
-    let beat = (60.0 / bpm) * frame_rate;
-    let mut best = 0.0f32;
-    let max_phase = beat.ceil() as usize;
-    for p in 0..max_phase {
-        let mut s = 0.0f32;
-        let mut k = 0.0f32;
-        loop {
-            let idx = (p as f32 + k * beat).round() as usize;
-            if idx >= onset.len() {
-                break;
-            }
-            let local =
-                onset[idx]
-                    .max(if idx > 0 { onset[idx - 1] * 0.65 } else { 0.0 })
-                    .max(if idx + 1 < onset.len() {
-                        onset[idx + 1] * 0.65
-                    } else {
-                        0.0
-                    });
-            s += local;
-            k += 1.0;
-        }
-        if s > best {
-            best = s;
-        }
-    }
-    best
 }
 
 /// Analyze one file outside of a batch run (never cancelled)
@@ -833,6 +622,7 @@ pub fn analyze_file_stop(path: &Path, config: &AnalyzerConfig, stop: &waxlab_tag
     }
 
     let mut wrote_any = false;
+    let (mut bpm_written, mut key_written) = (false, false);
     if !config.dry_run && (bpm.is_some() || chosen_key.is_some()) {
         match Tag::load_file(path, true) {
             Ok(mut tag_file) => {
@@ -843,13 +633,12 @@ pub fn analyze_file_stop(path: &Path, config: &AnalyzerConfig, stop: &waxlab_tag
                     } else {
                         format!("{b:.1}")
                     };
-                    t.set_field(Field::BPM, vec![bpm_str], config.overwrite_bpm);
-                    wrote_any = true;
+                    bpm_written = set_tag(&mut **t, Field::BPM, bpm_str, config.overwrite_bpm);
                 }
                 if let Some(ref k) = chosen_key {
-                    t.set_field(Field::Key, vec![k.clone()], config.overwrite_key);
-                    wrote_any = true;
+                    key_written = set_tag(&mut **t, Field::Key, k.clone(), config.overwrite_key);
                 }
+                wrote_any = bpm_written || key_written;
                 if wrote_any {
                     if let Err(e) = tag_file.tag_mut().save_file(path) {
                         return AnalyzerFileResult {
@@ -914,13 +703,17 @@ pub fn analyze_file_stop(path: &Path, config: &AnalyzerConfig, stop: &waxlab_tag
         let fp = crate::similarity::identity::compute_acoustic_fingerprint(&samples, SAMPLE_RATE);
         let energy = crate::similarity::embedding::compute_energy_score(&samples);
         let mut meta = crate::similarity::identity::read_track_metadata(path, duration_sec);
-        if bpm.is_some() {
+        // The library shows what the file says: a detected value only where it was written or
+        // the file had none (A9)
+        if bpm.is_some() && (bpm_written || meta.bpm.is_none()) {
             meta.bpm = bpm;
         }
-        if camelot.is_some() {
-            meta.key = camelot.clone();
-        } else if chosen_key.is_some() {
-            meta.key = chosen_key.clone();
+        if key_written || meta.key.is_none() {
+            if camelot.is_some() {
+                meta.key = camelot.clone();
+            } else if chosen_key.is_some() {
+                meta.key = chosen_key.clone();
+            }
         }
 
         let force = config.force_reanalyze_similarity;
@@ -997,17 +790,21 @@ pub fn analyze_file_stop(path: &Path, config: &AnalyzerConfig, stop: &waxlab_tag
                 if !detected_genre.is_empty() {
                     match Tag::load_file(path, true) {
                         Ok(mut tag_file) => {
-                            tag_file.tag_mut().set_field(
+                            let changed = set_tag(
+                                &mut **tag_file.tag_mut(),
                                 Field::Genre,
-                                vec![detected_genre.clone()],
+                                detected_genre.clone(),
                                 config.overwrite_genre,
                             );
-                            if let Err(e) = tag_file.tag_mut().save_file(path) {
-                                warn!("Failed saving model genre for {}: {e}", path.display());
-                            } else {
-                                info!("Analyzer saved model genre '{}' to {}", detected_genre, path.display());
-                                db.on_track_tags_updated(path);
-                                genre_written = Some(detected_genre);
+                            // When the file keeps its genre there is nothing to save
+                            if changed {
+                                if let Err(e) = tag_file.tag_mut().save_file(path) {
+                                    warn!("Failed saving model genre for {}: {e}", path.display());
+                                } else {
+                                    info!("Analyzer saved model genre '{}' to {}", detected_genre, path.display());
+                                    db.on_track_tags_updated(path);
+                                    genre_written = Some(detected_genre);
+                                }
                             }
                         }
                         Err(e) => {
@@ -1062,6 +859,21 @@ pub fn analyze_file_stop(path: &Path, config: &AnalyzerConfig, stop: &waxlab_tag
 
 /// Calibration helper (read-only): `WL_ENERGY_LIST=<file with "path|genre|old_energy" lines>
 /// cargo test -p waxlab-ui energy_calibration -- --ignored --nocapture`
+#[cfg(test)]
+mod tests {
+    use super::decode_deadline;
+    use std::time::Duration;
+
+    /// A long DJ mix (here 300 MB) gets more than the 35 s a single track needs, but a hung
+    /// decode is still stopped after 15 minutes.
+    #[test]
+    fn the_decode_deadline_grows_with_the_file_up_to_a_cap() {
+        assert_eq!(decode_deadline(10 * 1024 * 1024), Duration::from_secs(40));
+        assert_eq!(decode_deadline(300 * 1024 * 1024), Duration::from_secs(185));
+        assert_eq!(decode_deadline(u64::MAX), Duration::from_secs(900));
+    }
+}
+
 #[cfg(test)]
 mod energy_calibration {
     #[test]
