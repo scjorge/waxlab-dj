@@ -6182,14 +6182,21 @@ dependencies = [
 name = "waxlab-app"
 version = "0.0.0"
 dependencies = [
+ "anyhow",
+ "directories",
+ "dunce",
  "log",
+ "opener",
  "serde",
  "serde_json",
  "thiserror 2.0.12",
  "tokio",
  "waxlab-fs",
  "waxlab-media",
+ "waxlab-playlist",
  "waxlab-tag",
+ "waxlab-test-support",
+ "waxlab-transfer",
 ]
 
 [[package]]
@@ -6529,6 +6536,7 @@ dependencies = [
  "urlencoding",
  "uuid",
  "walkdir",
+ "waxlab-app",
  "waxlab-autotag",
  "waxlab-fs",
  "waxlab-loudness",

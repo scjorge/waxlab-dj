@@ -1,4 +1,5 @@
-//! Characterization tests of the Explorer file operations (`waxlab_ui::browser::ExplorerOps`).
+//! Characterization tests of the Explorer file operations (`waxlab_app::explorer`; were
+//! `waxlab_ui::browser::ExplorerOps` before task 3.4).
 //!
 //! They froze the behavior before the move to `waxlab-fs` (refactor phase 1). The data-loss bugs
 //! A1, A2 and A4 were written as tests of the correct behavior and are fixed since 1.12
@@ -8,8 +9,13 @@
 
 use std::fs;
 use std::path::{Path, PathBuf};
+use waxlab_app::explorer;
+use waxlab_app::testing::TestApp;
 use waxlab_test_support::TestDir;
-use waxlab_ui::browser::ExplorerOps;
+
+fn app() -> waxlab_app::AppContext {
+    TestApp::new().ctx
+}
 
 fn write(p: &Path, content: &str) -> PathBuf {
     if let Some(parent) = p.parent() {
@@ -38,7 +44,7 @@ fn copy_file_keeps_source_and_uses_same_name() {
     let d = TestDir::new("exp_copy");
     let src = write(&d.join("a/song.mp3"), "audio");
     fs::create_dir_all(d.join("b")).unwrap();
-    let pairs = ExplorerOps::copy_entries(&[src.clone()], &d.join("b"), false).unwrap();
+    let pairs = explorer::copy(&app(), &[src.clone()], &d.join("b"), false).unwrap();
     assert_eq!(pairs.len(), 1);
     assert_eq!(read(&src), "audio");
     assert_eq!(read(&d.join("b/song.mp3")), "audio");
@@ -49,8 +55,8 @@ fn copy_conflict_without_overwrite_creates_numbered_copies() {
     let d = TestDir::new("exp_copy_conflict");
     let src = write(&d.join("a/song.mp3"), "new");
     write(&d.join("b/song.mp3"), "old");
-    ExplorerOps::copy_entries(&[src.clone()], &d.join("b"), false).unwrap();
-    ExplorerOps::copy_entries(&[src.clone()], &d.join("b"), false).unwrap();
+    explorer::copy(&app(), &[src.clone()], &d.join("b"), false).unwrap();
+    explorer::copy(&app(), &[src.clone()], &d.join("b"), false).unwrap();
     assert_eq!(read(&d.join("b/song.mp3")), "old");
     assert_eq!(read(&d.join("b/song (copy).mp3")), "new");
     assert_eq!(read(&d.join("b/song (copy 2).mp3")), "new");
@@ -61,7 +67,7 @@ fn copy_with_overwrite_replaces_destination_content() {
     let d = TestDir::new("exp_copy_over");
     let src = write(&d.join("a/song.mp3"), "new");
     write(&d.join("b/song.mp3"), "old");
-    ExplorerOps::copy_entries(&[src], &d.join("b"), true).unwrap();
+    explorer::copy(&app(), &[src], &d.join("b"), true).unwrap();
     assert_eq!(read(&d.join("b/song.mp3")), "new");
 }
 
@@ -71,7 +77,7 @@ fn copy_folder_is_recursive() {
     write(&d.join("src/Album/01.mp3"), "1");
     write(&d.join("src/Album/CD2/02.mp3"), "2");
     fs::create_dir_all(d.join("dst")).unwrap();
-    ExplorerOps::copy_entries(&[d.join("src/Album")], &d.join("dst"), false).unwrap();
+    explorer::copy(&app(), &[d.join("src/Album")], &d.join("dst"), false).unwrap();
     assert_eq!(read(&d.join("dst/Album/01.mp3")), "1");
     assert_eq!(read(&d.join("dst/Album/CD2/02.mp3")), "2");
     assert!(d.join("src/Album/01.mp3").exists());
@@ -81,7 +87,7 @@ fn copy_folder_is_recursive() {
 fn copy_folder_into_itself_is_refused() {
     let d = TestDir::new("exp_copy_self");
     write(&d.join("Album/01.mp3"), "1");
-    let err = ExplorerOps::copy_entries(&[d.join("Album")], &d.join("Album"), false);
+    let err = explorer::copy(&app(), &[d.join("Album")], &d.join("Album"), false);
     assert!(err.is_err());
 }
 
@@ -89,7 +95,7 @@ fn copy_folder_into_itself_is_refused() {
 fn copy_to_missing_destination_is_refused() {
     let d = TestDir::new("exp_copy_missing");
     let src = write(&d.join("a.mp3"), "x");
-    assert!(ExplorerOps::copy_entries(&[src], &d.join("nope"), false).is_err());
+    assert!(explorer::copy(&app(), &[src], &d.join("nope"), false).is_err());
 }
 
 // ---------- move ----------
@@ -99,7 +105,7 @@ fn move_file_on_same_volume() {
     let d = TestDir::new("exp_move");
     let src = write(&d.join("a/song.mp3"), "audio");
     fs::create_dir_all(d.join("b")).unwrap();
-    ExplorerOps::move_entries(&[src.clone()], &d.join("b"), false).unwrap();
+    explorer::move_entries(&app(), &[src.clone()], &d.join("b"), false).unwrap();
     assert!(!src.exists());
     assert_eq!(read(&d.join("b/song.mp3")), "audio");
 }
@@ -109,7 +115,7 @@ fn move_conflict_without_overwrite_keeps_both() {
     let d = TestDir::new("exp_move_conflict");
     let src = write(&d.join("a/song.mp3"), "new");
     write(&d.join("b/song.mp3"), "old");
-    ExplorerOps::move_entries(&[src.clone()], &d.join("b"), false).unwrap();
+    explorer::move_entries(&app(), &[src.clone()], &d.join("b"), false).unwrap();
     assert!(!src.exists());
     assert_eq!(read(&d.join("b/song.mp3")), "old");
     assert_eq!(read(&d.join("b/song (copy).mp3")), "new");
@@ -120,7 +126,7 @@ fn move_file_with_overwrite_replaces_destination() {
     let d = TestDir::new("exp_move_over");
     let src = write(&d.join("a/song.mp3"), "new");
     write(&d.join("b/song.mp3"), "old");
-    ExplorerOps::move_entries(&[src.clone()], &d.join("b"), true).unwrap();
+    explorer::move_entries(&app(), &[src.clone()], &d.join("b"), true).unwrap();
     assert!(!src.exists());
     assert_eq!(read(&d.join("b/song.mp3")), "new");
 }
@@ -129,7 +135,7 @@ fn move_file_with_overwrite_replaces_destination() {
 fn move_folder_into_itself_is_refused() {
     let d = TestDir::new("exp_move_self");
     write(&d.join("Album/01.mp3"), "1");
-    assert!(ExplorerOps::move_entries(&[d.join("Album")], &d.join("Album/sub"), false).is_err());
+    assert!(explorer::move_entries(&app(), &[d.join("Album")], &d.join("Album/sub"), false).is_err());
     assert!(d.join("Album/01.mp3").exists());
 }
 
@@ -140,7 +146,7 @@ fn permanent_delete_removes_files_and_folders() {
     let d = TestDir::new("exp_delete");
     let f = write(&d.join("a.mp3"), "x");
     write(&d.join("dir/b.mp3"), "y");
-    let deleted = ExplorerOps::delete_entries(&[f.clone(), d.join("dir"), d.join("missing")], true).unwrap();
+    let deleted = explorer::delete(&app(), &[f.clone(), d.join("dir"), d.join("missing")], true).unwrap();
     assert_eq!(deleted.len(), 2, "missing paths are ignored");
     assert!(!f.exists() && !d.join("dir").exists());
 }
@@ -150,12 +156,12 @@ fn rename_validates_name_and_conflicts() {
     let d = TestDir::new("exp_rename");
     let f = write(&d.join("a.mp3"), "x");
     write(&d.join("taken.mp3"), "y");
-    assert!(ExplorerOps::rename_entry(&f, "").is_err());
-    assert!(ExplorerOps::rename_entry(&f, "sub/b.mp3").is_err());
-    assert!(ExplorerOps::rename_entry(&f, "sub\\b.mp3").is_err());
-    assert!(ExplorerOps::rename_entry(&f, "taken.mp3").is_err());
+    assert!(explorer::rename(&app(), &f, "").is_err());
+    assert!(explorer::rename(&app(), &f, "sub/b.mp3").is_err());
+    assert!(explorer::rename(&app(), &f, "sub\\b.mp3").is_err());
+    assert!(explorer::rename(&app(), &f, "taken.mp3").is_err());
     assert_eq!(read(&d.join("taken.mp3")), "y");
-    ExplorerOps::rename_entry(&f, "  b.mp3  ").unwrap();
+    explorer::rename(&app(), &f, "  b.mp3  ").unwrap();
     assert_eq!(read(&d.join("b.mp3")), "x");
 }
 
@@ -163,7 +169,7 @@ fn rename_validates_name_and_conflicts() {
 fn rename_case_only_changes_the_name() {
     let d = TestDir::new("exp_rename_case");
     let f = write(&d.join("song.mp3"), "x");
-    ExplorerOps::rename_entry(&f, "Song.mp3").unwrap();
+    explorer::rename(&app(), &f, "Song.mp3").unwrap();
     assert_eq!(d.names(), vec!["Song.mp3".to_string()]);
     assert_eq!(read(&d.join("Song.mp3")), "x");
 }
@@ -171,18 +177,18 @@ fn rename_case_only_changes_the_name() {
 #[test]
 fn create_dir_refuses_existing_and_invalid() {
     let d = TestDir::new("exp_mkdir");
-    let p = ExplorerOps::create_dir(d.path(), "New").unwrap();
+    let p = explorer::mkdir(&app(), d.path(), "New").unwrap();
     assert!(p.is_dir());
-    assert!(ExplorerOps::create_dir(d.path(), "New").is_err());
-    assert!(ExplorerOps::create_dir(d.path(), "a/b").is_err());
+    assert!(explorer::mkdir(&app(), d.path(), "New").is_err());
+    assert!(explorer::mkdir(&app(), d.path(), "a/b").is_err());
 }
 
 #[test]
 fn duplicate_creates_copy_suffix_next_to_source() {
     let d = TestDir::new("exp_dup");
     let f = write(&d.join("song.mp3"), "x");
-    ExplorerOps::duplicate_entries(&[f.clone()]).unwrap();
-    ExplorerOps::duplicate_entries(&[f]).unwrap();
+    explorer::duplicate(&app(), &[f.clone()]).unwrap();
+    explorer::duplicate(&app(), &[f]).unwrap();
     assert_eq!(d.names(), vec!["song (copy 2).mp3", "song (copy).mp3", "song.mp3"]);
 }
 
@@ -196,7 +202,7 @@ fn a1_move_folder_with_overwrite_merges_instead_of_deleting_destination() {
     write(&d.join("src/Album/01.mp3"), "new 01");
     write(&d.join("dst/Album/01.mp3"), "old 01");
     write(&d.join("dst/Album/02.mp3"), "only in destination");
-    ExplorerOps::move_entries(&[d.join("src/Album")], &d.join("dst"), true).unwrap();
+    explorer::move_entries(&app(), &[d.join("src/Album")], &d.join("dst"), true).unwrap();
     assert_eq!(read(&d.join("dst/Album/01.mp3")), "new 01");
     assert_eq!(read(&d.join("dst/Album/02.mp3")), "only in destination");
 }
@@ -210,7 +216,7 @@ fn a2_copying_a_folder_keeps_symlinks() {
     write(&d.join("src/Album/01.mp3"), "1");
     std::os::unix::fs::symlink("01.mp3", d.join("src/Album/link.mp3")).unwrap();
     fs::create_dir_all(d.join("dst")).unwrap();
-    ExplorerOps::copy_entries(&[d.join("src/Album")], &d.join("dst"), false).unwrap();
+    explorer::copy(&app(), &[d.join("src/Album")], &d.join("dst"), false).unwrap();
     let link = d.join("dst/Album/link.mp3");
     assert!(fs::symlink_metadata(&link)
         .map(|m| m.file_type().is_symlink())
@@ -226,7 +232,7 @@ fn a4_copy_onto_itself_through_other_case_keeps_content() {
         return; // only reachable on case-insensitive volumes
     }
     let src = write(&d.join("Dir/song.mp3"), "precious audio");
-    let _ = ExplorerOps::copy_entries(&[src.clone()], &d.join("DIR"), true);
+    let _ = explorer::copy(&app(), &[src.clone()], &d.join("DIR"), true);
     assert_eq!(read(&src), "precious audio");
 }
 
@@ -239,6 +245,6 @@ fn a4_move_onto_itself_through_other_case_keeps_the_file() {
         return;
     }
     let src = write(&d.join("Dir/song.mp3"), "precious audio");
-    let _ = ExplorerOps::move_entries(&[src.clone()], &d.join("DIR"), true);
+    let _ = explorer::move_entries(&app(), &[src.clone()], &d.join("DIR"), true);
     assert_eq!(read(&d.join("Dir/song.mp3")), "precious audio");
 }

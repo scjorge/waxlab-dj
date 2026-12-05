@@ -27,6 +27,7 @@ use waxlab_player::AudioSources;
 use waxlab_shared::{PORT, WEBSERVER_CALLBACKS};
 
 pub mod analyzer;
+mod app;
 pub mod browser;
 pub mod quicktag;
 pub mod similarity;
@@ -131,16 +132,6 @@ struct GetAudioStretchQuery {
 struct GetSpectrogramQuery {
     path: String,
     scale: Option<String>,
-}
-
-/// Windows Explorer with the file selected. Explorer parses its own command line: the path must
-/// be quoted on its own (`/select,"C:\a b\c.mp3"`), which std's argument quoting can't produce.
-#[cfg(windows)]
-pub(crate) fn reveal_in_explorer(path: &std::path::Path) {
-    use std::os::windows::process::CommandExt;
-    let _ = waxlab_media::command("explorer")
-        .raw_arg(format!("/select,\"{}\"", path.display()))
-        .spawn();
 }
 
 pub(crate) fn find_ffmpeg() -> Option<String> {

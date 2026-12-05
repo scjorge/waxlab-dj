@@ -12,8 +12,10 @@
 
 pub mod context;
 pub mod events;
+pub mod explorer;
 pub mod jobs;
+pub mod testing;
 
-pub use context::{AppContext, LibraryRepo, NoLibrary};
+pub use context::{AppContext, Desktop, LibraryRepo, NoLibrary, RecordingDesktop, RecordingLibrary, SystemDesktop};
 pub use events::{EventSink, Events, RecordingSink};
 pub use jobs::{run_pool, JobError, JobKind, JobRunner, JobToken, Policy, PoolOutcome, ProgressEvent, Run};

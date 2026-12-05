@@ -22,10 +22,11 @@ use waxlab_stream::{CollectionKind, LinkKind, Platform, StreamTrack};
 use waxlab_tag::{Field, Tag, TagChanges, TagSeparators};
 use waxlab_tagger::{AudioFileInfo, TaggerConfig, TrackMatch};
 
-use crate::browser::{ExplorerOps, FileBrowser, FolderBrowser};
+use crate::browser::{FileBrowser, FolderBrowser};
 use crate::quicktag::{QuickTag, QuickTagFile};
 use crate::tageditor::TagEditor;
 use crate::StartContext;
+use waxlab_app::explorer;
 
 fn deserialize_double_option<'de, T, D>(deserializer: D) -> Result<Option<Option<T>>, D::Error>
 where
@@ -829,6 +830,8 @@ struct SocketContext {
     spotify: Option<Spotify>,
     start_context: StartContext,
     bg_tx: tokio::sync::mpsc::UnboundedSender<Value>,
+    /// Use cases (`waxlab-app`), events to this connection
+    app: waxlab_app::AppContext,
 }
 
 impl SocketContext {
@@ -837,6 +840,7 @@ impl SocketContext {
             player: AudioPlayer::new(),
             spotify: None,
             start_context,
+            app: crate::app::for_connection(Arc::new(bg_tx.clone())),
             bg_tx,
         }
     }
@@ -1117,28 +1121,8 @@ async fn handle_message(text: &str, websocket: &mut WebSocket, context: &mut Soc
             webbrowser::open(&url)?;
         }
         Action::OpenSettingsFolder => opener::open(Settings::get_folder()?.to_str().unwrap())?,
-        Action::OpenFolder { path } => {
-            opener::open(&path).ok();
-        }
-        Action::OpenFile { path } => {
-            opener::open(&path).ok();
-        }
-        Action::RevealFile { path } => {
-            #[cfg(target_os = "macos")]
-            {
-                waxlab_media::command("open").arg("-R").arg(&path).spawn().ok();
-            }
-            #[cfg(target_os = "windows")]
-            {
-                crate::reveal_in_explorer(&path);
-            }
-            #[cfg(not(any(target_os = "macos", target_os = "windows")))]
-            {
-                if let Some(parent) = path.parent() {
-                    opener::open(parent).ok();
-                }
-            }
-        }
+        Action::OpenFolder { path } | Action::OpenFile { path } => explorer::open(&context.app, &path),
+        Action::RevealFile { path } | Action::ExplorerReveal { path } => explorer::reveal(&context.app, &path),
         Action::ConvertAudio {
             path,
             format,
@@ -1862,17 +1846,8 @@ async fn handle_message(text: &str, websocket: &mut WebSocket, context: &mut Soc
             .ok();
         }
         Action::DeleteFiles { paths } => {
-            let to_trash: Vec<PathBuf> = paths.iter().map(PathBuf::from).collect();
-            waxlab_fs::trash(waxlab_fs::real(), &to_trash)?;
-            let del_paths = paths.clone();
-            let _ = tokio::task::spawn_blocking(move || {
-                let _ = crate::similarity::db::with_db(|db| {
-                    db.on_files_deleted(&del_paths);
-                    Ok(())
-                });
-                crate::similarity::search::invalidate_vector_cache();
-            })
-            .await;
+            let app = context.app.clone();
+            tokio::task::spawn_blocking(move || explorer::trash_files(&app, &paths)).await??;
         }
         Action::AppSelfUpdate { url } => {
             send_socket(
@@ -5346,8 +5321,9 @@ async fn handle_message(text: &str, websocket: &mut WebSocket, context: &mut Soc
             // Listing a huge folder or a sleeping external drive can take seconds: do it off the
             // socket loop so the rest of the app (player, other panes, transfers) stays responsive.
             let tx = context.bg_tx.clone();
+            let app = context.app.clone();
             tokio::spawn(async move {
-                let res = tokio::task::spawn_blocking(move || ExplorerOps::list_dir(target, show)).await;
+                let res = tokio::task::spawn_blocking(move || explorer::list(&app, target, show)).await;
                 let msg = match res {
                     Ok(Ok((resolved, entries))) => json!({
                         "action": "explorerList",
@@ -5381,24 +5357,18 @@ async fn handle_message(text: &str, websocket: &mut WebSocket, context: &mut Soc
             verify_checksum,
             sanitize_fat_names,
         } => {
-            let policy = conflict_policy.unwrap_or_else(|| {
-                if overwrite.unwrap_or(false) {
-                    waxlab_transfer::ConflictPolicy::Overwrite
-                } else {
-                    waxlab_transfer::ConflictPolicy::Rename
-                }
-            });
-            let req = waxlab_transfer::CreateJobRequest {
-                op: waxlab_transfer::TransferOp::Copy,
+            let req = explorer::transfer_request(
+                waxlab_transfer::TransferOp::Copy,
                 sources,
-                dest_dir: Some(dest_dir),
+                Some(dest_dir),
                 pane_id,
-                options: waxlab_transfer::TransferJobOptions {
-                    conflict_policy: policy,
-                    verify_checksum: verify_checksum.unwrap_or(false),
-                    sanitize_fat_names: sanitize_fat_names.unwrap_or(true),
+                explorer::TransferOptions {
+                    overwrite,
+                    conflict_policy,
+                    verify_checksum,
+                    sanitize_fat_names,
                 },
-            };
+            );
             let tx = context.bg_tx.clone();
             tokio::spawn(async move {
                 if let Err(e) = transfer_bridge().submit_job(req).await {
@@ -5415,24 +5385,18 @@ async fn handle_message(text: &str, websocket: &mut WebSocket, context: &mut Soc
             verify_checksum,
             sanitize_fat_names,
         } => {
-            let policy = conflict_policy.unwrap_or_else(|| {
-                if overwrite.unwrap_or(false) {
-                    waxlab_transfer::ConflictPolicy::Overwrite
-                } else {
-                    waxlab_transfer::ConflictPolicy::Rename
-                }
-            });
-            let req = waxlab_transfer::CreateJobRequest {
-                op: waxlab_transfer::TransferOp::Move,
+            let req = explorer::transfer_request(
+                waxlab_transfer::TransferOp::Move,
                 sources,
-                dest_dir: Some(dest_dir),
+                Some(dest_dir),
                 pane_id,
-                options: waxlab_transfer::TransferJobOptions {
-                    conflict_policy: policy,
-                    verify_checksum: verify_checksum.unwrap_or(false),
-                    sanitize_fat_names: sanitize_fat_names.unwrap_or(true),
+                explorer::TransferOptions {
+                    overwrite,
+                    conflict_policy,
+                    verify_checksum,
+                    sanitize_fat_names,
                 },
-            };
+            );
             let tx = context.bg_tx.clone();
             tokio::spawn(async move {
                 if let Err(e) = transfer_bridge().submit_job(req).await {
@@ -5450,13 +5414,7 @@ async fn handle_message(text: &str, websocket: &mut WebSocket, context: &mut Soc
             } else {
                 waxlab_transfer::TransferOp::Delete
             };
-            let req = waxlab_transfer::CreateJobRequest {
-                op,
-                sources: paths,
-                dest_dir: None,
-                pane_id,
-                options: waxlab_transfer::TransferJobOptions::default(),
-            };
+            let req = explorer::transfer_request(op, paths, None, pane_id, Default::default());
             let tx = context.bg_tx.clone();
             tokio::spawn(async move {
                 if let Err(e) = transfer_bridge().submit_job(req).await {
@@ -5469,17 +5427,8 @@ async fn handle_message(text: &str, websocket: &mut WebSocket, context: &mut Soc
             new_name,
             pane_id,
         } => {
-            let res = tokio::task::spawn_blocking(move || -> anyhow::Result<(String, String)> {
-                let pair = ExplorerOps::rename_entry(&path, &new_name)?;
-                let pairs = vec![pair.clone()];
-                let _ = crate::similarity::db::with_db(|db| {
-                    db.sync_paths_moved(&pairs);
-                    Ok(())
-                });
-                crate::similarity::search::invalidate_vector_cache();
-                Ok(pair)
-            })
-            .await?;
+            let app = context.app.clone();
+            let res = tokio::task::spawn_blocking(move || explorer::rename(&app, &path, &new_name)).await?;
             match res {
                 Ok(pair) => {
                     send_socket(
@@ -5502,7 +5451,8 @@ async fn handle_message(text: &str, websocket: &mut WebSocket, context: &mut Soc
             }
         }
         Action::ExplorerMkdir { parent, name, pane_id } => {
-            let res = tokio::task::spawn_blocking(move || ExplorerOps::create_dir(&parent, &name)).await?;
+            let app = context.app.clone();
+            let res = tokio::task::spawn_blocking(move || explorer::mkdir(&app, &parent, &name)).await?;
             match res {
                 Ok(created) => {
                     send_socket(
@@ -5531,42 +5481,24 @@ async fn handle_message(text: &str, websocket: &mut WebSocket, context: &mut Soc
             verify_checksum,
             sanitize_fat_names,
         } => {
-            let req = waxlab_transfer::CreateJobRequest {
-                op: waxlab_transfer::TransferOp::Duplicate,
+            let req = explorer::transfer_request(
+                waxlab_transfer::TransferOp::Duplicate,
                 sources,
-                dest_dir: None,
+                None,
                 pane_id,
-                options: waxlab_transfer::TransferJobOptions {
-                    conflict_policy: conflict_policy.unwrap_or(waxlab_transfer::ConflictPolicy::Rename),
-                    verify_checksum: verify_checksum.unwrap_or(false),
-                    sanitize_fat_names: sanitize_fat_names.unwrap_or(true),
+                explorer::TransferOptions {
+                    conflict_policy,
+                    verify_checksum,
+                    sanitize_fat_names,
+                    ..Default::default()
                 },
-            };
+            );
             let tx = context.bg_tx.clone();
             tokio::spawn(async move {
                 if let Err(e) = transfer_bridge().submit_job(req).await {
                     let _ = tx.send(json!({ "action": "error", "message": e.to_string() }));
                 }
             });
-        }
-        Action::ExplorerReveal { path } => {
-            #[cfg(target_os = "macos")]
-            {
-                let _ = waxlab_media::command("open").arg("-R").arg(&path).spawn();
-            }
-            #[cfg(target_os = "windows")]
-            {
-                crate::reveal_in_explorer(&path);
-            }
-            #[cfg(target_os = "linux")]
-            {
-                let target = if path.is_dir() {
-                    path.as_path()
-                } else {
-                    path.parent().unwrap_or(path.as_path())
-                };
-                let _ = opener::open(target);
-            }
         }
         Action::TransferList => {
             let tx = context.bg_tx.clone();

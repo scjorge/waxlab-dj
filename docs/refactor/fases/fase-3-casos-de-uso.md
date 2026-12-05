@@ -35,7 +35,7 @@ de uso.
 
 Ordem sugerida (do mais crítico para arquivos ao menos):
 
-- [ ] **3.4 Explorer** — `ExplorerList/Copy/Move/Delete/Rename/Mkdir/Duplicate/Reveal`, `DeleteFiles`,
+- [x] **3.4 Explorer** — `ExplorerList/Copy/Move/Delete/Rename/Mkdir/Duplicate/Reveal`, `DeleteFiles`,
       `RevealFile`, `OpenFolder/OpenFile` → `app::explorer`.
 - [ ] **3.5 Converter** — `ConverterStart/Stop`, `ConvertAudio` → `app::converter`.
 - [ ] **3.6 Loudness** — `LoudnessStart/Stop` → `app::loudness`.
@@ -106,3 +106,27 @@ Ordem sugerida (do mais crítico para arquivos ao menos):
   - **Testes** em `tests/jobs.rs`: parar durante a execução, parar antes de começar, reiniciar
     enquanto a anterior para, `Exclusive` com duas execuções, gerações, `stop_and_drain` e
     pânico.
+- 2026-12-04 — **3.4 concluída.** `waxlab_app::explorer` substituiu o `ExplorerOps` do `waxlab-ui`:
+  - Funções: `list`, `rename`, `mkdir`, `trash_files` (`DeleteFiles`), `copy`, `move_entries`,
+    `duplicate`, `delete`, `open`, `reveal` e `transfer_request`.
+  - `transfer_request` monta o job do worker de transferências: copiar/mover/duplicar/apagar da
+    UI continuam indo para o worker. As regras de padrão saíram dos quatro handlers: conflito
+    "manter os dois", flag antiga `overwrite`, checksum e nomes FAT.
+  - Tudo usa `ctx.fs`. A listagem também, então dá para testar com `FaultFs`.
+  - Portas novas no `AppContext`:
+    - `Desktop` (abrir arquivo e mostrar no Finder/Explorer), substituindo três cópias da lógica
+      de "revelar";
+    - `LibraryRepo::{paths_moved, files_deleted}`, implementadas no `waxlab-ui` por
+      `app::UiLibrary` sobre o SQLite atual (inclui invalidar o cache de vetores).
+  - Mudança deliberada: `move_entries` e `delete` diretos, usados pela CLI e pelos testes, agora
+    também avisam a biblioteca.
+  - `waxlab_app::testing::TestApp` monta o contexto de fakes: `FaultFs`/`RealFs`,
+    `FakeTranscoder` e gravadores de eventos, biblioteca e desktop.
+  - Testes:
+    - os testes de caracterização foram para `crates/waxlab-app/tests/explorer_characterization.rs`
+      (mesmos nomes; as referências em `regressoes.md` continuam válidas);
+    - `tests/explorer.rs`: biblioteca avisada só em sucesso, rename e lixeira recusados não mexem
+      em nada, cópia que falha no rename final não deixa temporário;
+    - protocolo: `waxlab-ui/tests/protocol_explorer.rs`.
+  - O contexto base do processo ainda é um `OnceLock` em `waxlab-ui/src/app.rs`. Ele vai para o
+    estado do router na 3.22.
