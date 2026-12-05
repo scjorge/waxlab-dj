@@ -264,7 +264,7 @@ impl Default for TagSeparators {
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, ts_rs::TS)]
 #[serde(rename_all = "lowercase")]
 pub enum AudioFileFormat {
     FLAC,
@@ -291,7 +291,7 @@ impl AudioFileFormat {
 }
 
 /// Tag fields from UI
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, ts_rs::TS)]
 #[serde(rename_all = "camelCase")]
 #[repr(C)]
 pub struct FrameName {

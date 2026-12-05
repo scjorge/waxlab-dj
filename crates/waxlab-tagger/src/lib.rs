@@ -421,7 +421,7 @@ impl PartialOrd for TrackMatch {
 }
 
 /// Why was this track matched
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, Ord, PartialOrd, Copy)]
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, Ord, PartialOrd, Copy, ts_rs::TS)]
 #[serde(rename_all = "camelCase")]
 pub enum MatchReason {
     Fuzzy,
@@ -770,7 +770,7 @@ pub trait AutotaggerSource: Any + Send + Sync {
 }
 
 /// Response from Config callback
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, ts_rs::TS)]
 #[serde(rename_all = "camelCase", tag = "type")]
 #[repr(C)]
 pub enum ConfigCallbackResponse {
@@ -780,7 +780,7 @@ pub enum ConfigCallbackResponse {
 }
 
 /// Platform info for GUI platform selector
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, ts_rs::TS)]
 #[serde(rename_all = "camelCase")]
 #[repr(C)]
 pub struct PlatformInfo {
@@ -806,7 +806,7 @@ pub struct PlatformInfo {
 }
 
 /// All the different tags a platform can support
-#[derive(Debug, Clone, Serialize, Deserialize, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Serialize, Deserialize, Copy, PartialEq, Eq, ts_rs::TS)]
 #[serde(rename_all = "camelCase")]
 #[repr(C)]
 pub enum SupportedTag {
@@ -853,7 +853,7 @@ macro_rules! supported_tags {
     }
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, ts_rs::TS)]
 #[serde(tag = "type")]
 #[serde(rename_all = "camelCase")]
 #[repr(C)]
@@ -886,7 +886,7 @@ impl PlatformCustomOptionValue {
     }
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, ts_rs::TS)]
 #[serde(rename_all = "camelCase")]
 #[repr(C)]
 pub struct PlatformCustomOption {
@@ -914,7 +914,7 @@ impl PlatformCustomOption {
     }
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize, Default)]
+#[derive(Debug, Clone, Serialize, Deserialize, Default, ts_rs::TS)]
 #[repr(C)]
 pub struct PlatformCustomOptions {
     pub options: Vec<PlatformCustomOption>,

@@ -11,11 +11,12 @@
 //! context's state); `stop` stops the current run.
 
 use crate::context::AppContext;
+use crate::events::Status;
 use crate::scan::{is_m3u_file, m3u_audio_files};
 use anyhow::Error;
 use crossbeam_channel::Receiver;
 use serde::{Deserialize, Serialize};
-use serde_json::{json, Value};
+use serde_json::Value;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
@@ -65,14 +66,20 @@ pub fn platforms() -> Value {
     let mut platforms = platforms_lock();
     platforms.load_all();
     let list: Vec<_> = platforms.platforms.iter().map(|p| p.info.clone()).collect();
-    json!({ "action": "loadPlatforms", "platforms": list })
+    AutotagEvent::LoadPlatforms { platforms: list }.into()
 }
 
 /// A platform's settings callback (e.g. a login check): `configCallback {platform, response}`;
 /// None for an unknown platform
 pub fn config_callback(platform: &str, id: &str, config: Value) -> Option<Value> {
     let response = platforms_lock().get_builder(platform)?.config_callback(id, config);
-    Some(json!({ "action": "configCallback", "platform": platform, "response": response }))
+    Some(
+        AutotagEvent::ConfigCallback {
+            platform: platform.to_string(),
+            response,
+        }
+        .into(),
+    )
 }
 
 /// The files of a folder (or of an M3U playlist file)
@@ -139,8 +146,13 @@ pub fn report(
     rx: Receiver<TaggingStatusWrap>,
     finished: Arc<Mutex<Option<TaggerFinishedData>>>,
 ) -> std::thread::JoinHandle<()> {
-    ctx.events
-        .emit(json!({ "action": "startTagging", "files": file_count, "type": kind }));
+    ctx.events.emit(
+        AutotagEvent::StartTagging {
+            files: file_count,
+            kind: kind.to_string(),
+        }
+        .into(),
+    );
     let ctx = ctx.clone();
     std::thread::spawn(move || {
         let start = std::time::Instant::now();
@@ -148,13 +160,11 @@ pub fn report(
             if matches!(status.status.status, TaggingState::Ok) {
                 ctx.library.tags_updated(&status.status.path);
             }
-            ctx.events
-                .emit(json!({ "action": "taggingProgress", "status": status }));
+            ctx.events.emit(AutotagEvent::TaggingProgress { status }.into());
         }
         info!("Tagging finished, took: {} seconds.", start.elapsed().as_secs());
         let data = finished.lock().unwrap_or_else(|e| e.into_inner()).clone();
-        ctx.events
-            .emit(json!({ "action": "taggingDone", "path": folder, "data": data }));
+        ctx.events.emit(AutotagEvent::TaggingDone { path: folder, data }.into());
     })
 }
 
@@ -180,21 +190,68 @@ pub fn spotify_authorize(
 
 /// `spotifyAuthorized {value}`
 pub fn spotify_authorized_reply(authorized: bool) -> Value {
-    json!({ "action": "spotifyAuthorized", "value": authorized })
+    AutotagEvent::SpotifyAuthorized { value: authorized }.into()
 }
 
 /// The custom-platform repository manifest: `repoManifest {manifest}`
 pub async fn manifest() -> Result<Value, Error> {
-    Ok(json!({ "action": "repoManifest", "manifest": waxlab_autotag::repo::fetch_manifest_async().await? }))
+    let manifest = waxlab_autotag::repo::fetch_manifest_async().await?;
+    Ok(AutotagEvent::RepoManifest { manifest }.into())
 }
 
 /// Install a custom platform: `installPlatform {status: ok | error, error?}`
 pub fn install_platform(id: &str, version: &str, is_native: bool) -> Value {
     match waxlab_autotag::repo::install_platform(id, version, is_native) {
-        Ok(_) => json!({ "action": "installPlatform", "status": "ok" }),
+        Ok(_) => AutotagEvent::InstallPlatform {
+            status: Status::Ok,
+            error: None,
+        }
+        .into(),
         Err(e) => {
             error!("Failed installing platform {id}@{version}: {e}");
-            json!({ "action": "installPlatform", "status": "error", "error": e.to_string() })
+            AutotagEvent::InstallPlatform {
+                status: Status::Error,
+                error: Some(e.to_string()),
+            }
+            .into()
         }
     }
 }
+
+/// Events of the auto tagger
+#[derive(Debug, Clone, serde::Serialize, ts_rs::TS)]
+#[serde(tag = "action", rename_all = "camelCase")]
+pub enum AutotagEvent {
+    LoadPlatforms {
+        platforms: Vec<waxlab_autotag::platforms::AutotaggerPlatformInfo>,
+    },
+    ConfigCallback {
+        platform: String,
+        response: waxlab_tagger::ConfigCallbackResponse,
+    },
+    StartTagging {
+        files: usize,
+        #[serde(rename = "type")]
+        kind: String,
+    },
+    TaggingProgress {
+        status: TaggingStatusWrap,
+    },
+    TaggingDone {
+        path: Option<PathBuf>,
+        data: Option<TaggerFinishedData>,
+    },
+    SpotifyAuthorized {
+        value: bool,
+    },
+    RepoManifest {
+        manifest: Value,
+    },
+    InstallPlatform {
+        status: Status,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        #[ts(optional)]
+        error: Option<String>,
+    },
+}
+crate::event_value!(AutotagEvent);

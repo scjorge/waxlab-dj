@@ -41,3 +41,4 @@ waxlab-shared = { path = "../waxlab-shared" }
 waxlab-fs = { path = "../waxlab-fs" }
 waxlab-renamer = { path = "../waxlab-renamer" }
 waxlab-platforms = { path = "../waxlab-platforms" }
+ts-rs = { version = "12", features = ["serde-json-impl", "no-serde-warnings"] }

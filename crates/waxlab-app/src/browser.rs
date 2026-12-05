@@ -251,10 +251,11 @@ impl FolderBrowser {
     }
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, ts_rs::TS)]
 #[serde(rename_all = "camelCase")]
 pub struct DirectoryEntry {
     #[serde(skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
     pub children: Option<Vec<DirectoryEntry>>,
     pub path: PathBuf,
 }

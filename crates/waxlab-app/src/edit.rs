@@ -74,7 +74,11 @@ fn default_preserve_pitch() -> bool {
 /// Tags and duration of the file opened in the editor: `editLoaded {path, meta}`
 pub fn load(path: &Path) -> Value {
     let meta = crate::quicktag::QuickTagFile::from_path(path, &TagSeparators::default()).ok();
-    json!({ "action": "editLoaded", "path": path, "meta": meta })
+    EditEvent::EditLoaded {
+        path: path.to_path_buf(),
+        meta,
+    }
+    .into()
 }
 
 /// Key of a clip (dry run, nothing written): `editKeyAnalyzed {clipId, camelot, openKey, …}`
@@ -96,15 +100,15 @@ pub fn analyze_key(path: &Path, clip_id: &str) -> Value {
         overwrite_genre: false,
     };
     let res = crate::analyzer::analyze_file(path, &cfg);
-    json!({
-        "action": "editKeyAnalyzed",
-        "clipId": clip_id,
-        "camelot": res.camelot,
-        "openKey": res.open_key,
-        "standardKey": res.standard_key,
-        "confidence": res.confidence,
-        "error": res.error,
-    })
+    EditEvent::EditKeyAnalyzed {
+        clip_id: clip_id.to_string(),
+        camelot: res.camelot,
+        open_key: res.open_key,
+        standard_key: res.standard_key,
+        confidence: res.confidence,
+        error: res.error,
+    }
+    .into()
 }
 
 /// One clip cut from a file
@@ -124,16 +128,31 @@ pub struct ExportRequest {
     pub overwrite: bool,
 }
 
-fn done(action: &str, result: Result<PathBuf, Error>) -> Value {
-    match result {
-        Ok(p) => json!({ "action": action, "status": "ok", "outputPath": p }),
-        Err(e) => json!({ "action": action, "status": "error", "error": e.to_string() }),
+/// The outcome of an export or a mixdown
+#[derive(Debug, Clone, Serialize, ts_rs::TS)]
+#[serde(tag = "status", rename_all = "camelCase")]
+pub enum EditOutcome {
+    #[serde(rename_all = "camelCase")]
+    Ok {
+        output_path: PathBuf,
+    },
+    Error {
+        error: String,
+    },
+}
+
+impl From<Result<PathBuf, Error>> for EditOutcome {
+    fn from(result: Result<PathBuf, Error>) -> Self {
+        match result {
+            Ok(output_path) => EditOutcome::Ok { output_path },
+            Err(e) => EditOutcome::Error { error: e.to_string() },
+        }
     }
 }
 
 /// Export a clip: `editExportDone`
 pub fn export(ctx: &AppContext, req: &ExportRequest) -> Value {
-    done("editExportDone", export_clip(ctx, req))
+    EditEvent::EditExportDone(export_clip(ctx, req).into()).into()
 }
 
 /// Where an exported clip goes: the source itself (overwrite, same format), else
@@ -228,7 +247,7 @@ pub struct MixdownRequest {
 /// Mixdown: `editMixdownDone`. Never overwrites an existing file (R-018): a taken name gets
 /// " (copy)", " (copy 2)"…
 pub fn mixdown(ctx: &AppContext, req: &MixdownRequest) -> Value {
-    done("editMixdownDone", mixdown_file(ctx, req))
+    EditEvent::EditMixdownDone(mixdown_file(ctx, req).into()).into()
 }
 
 /// The folder a mixdown goes to: the chosen one, else `Music/waxlab/edits`, else the first clip's
@@ -559,21 +578,21 @@ impl<'a> Projects<'a> {
              FROM edit_projects_index
              ORDER BY updated_at DESC",
         )?;
-        let projects: Vec<Value> = stmt
+        let projects: Vec<EditProjectSummary> = stmt
             .query_map([], |row| {
-                Ok(json!({
-                    "id": row.get::<_, String>(0)?,
-                    "name": row.get::<_, String>(1)?,
-                    "copyAudio": row.get::<_, i64>(2)? != 0,
-                    "createdAt": row.get::<_, i64>(3)? as u64,
-                    "updatedAt": row.get::<_, i64>(4)? as u64,
-                    "trackCount": row.get::<_, i64>(5)? as usize,
-                    "clipCount": row.get::<_, i64>(6)? as usize,
-                }))
+                Ok(EditProjectSummary {
+                    id: row.get::<_, String>(0)?,
+                    name: row.get::<_, String>(1)?,
+                    copy_audio: row.get::<_, i64>(2)? != 0,
+                    created_at: row.get::<_, i64>(3)? as u64,
+                    updated_at: row.get::<_, i64>(4)? as u64,
+                    track_count: row.get::<_, i64>(5)? as usize,
+                    clip_count: row.get::<_, i64>(6)? as usize,
+                })
             })?
             .filter_map(|r| r.ok())
             .collect();
-        Ok(json!({ "action": "editProjectsList", "projects": projects }))
+        Ok(EditEvent::EditProjectsList { projects }.into())
     }
 
     fn read(&self, id: &str) -> Result<Value, Error> {
@@ -631,12 +650,15 @@ impl<'a> Projects<'a> {
             "clips": []
         });
         self.write(&dir, &project)?;
-        Ok(json!({ "action": "editProjectLoaded", "project": project }))
+        Ok(EditEvent::EditProjectLoaded { project }.into())
     }
 
     /// `editProjectLoaded {project}`
     pub fn load(&self, id: &str) -> Result<Value, Error> {
-        Ok(json!({ "action": "editProjectLoaded", "project": self.read(id)? }))
+        Ok(EditEvent::EditProjectLoaded {
+            project: self.read(id)?,
+        }
+        .into())
     }
 
     /// Save (atomically): `editProjectSaved {id, updatedAt}`
@@ -651,7 +673,7 @@ impl<'a> Projects<'a> {
             obj.insert("updatedAt".to_string(), json!(now));
         }
         self.write(&self.dir(&id)?, &project)?;
-        Ok(json!({ "action": "editProjectSaved", "id": id, "updatedAt": now }))
+        Ok(EditEvent::EditProjectSaved { id, updated_at: now }.into())
     }
 
     /// Rename (a blank name changes nothing): the new list
@@ -697,7 +719,11 @@ impl<'a> Projects<'a> {
         } else {
             path.to_path_buf()
         };
-        Ok(json!({ "action": "editAudioImported", "originalPath": original, "path": final_path }))
+        Ok(EditEvent::EditAudioImported {
+            original_path: original,
+            path: final_path,
+        }
+        .into())
     }
 
     fn copy_into(&self, path: &Path, audio_dir: &Path) -> Result<PathBuf, Error> {
@@ -729,3 +755,55 @@ impl<'a> Projects<'a> {
         Ok(dest)
     }
 }
+
+/// A saved project, as the project list shows it
+#[derive(Debug, Clone, Serialize, ts_rs::TS)]
+#[serde(rename_all = "camelCase")]
+pub struct EditProjectSummary {
+    pub id: String,
+    pub name: String,
+    pub copy_audio: bool,
+    pub created_at: u64,
+    pub updated_at: u64,
+    pub track_count: usize,
+    pub clip_count: usize,
+}
+
+/// Events of the editor. A project document is the interface's own format (it is stored and sent
+/// back as it came), so it travels untyped.
+#[derive(Debug, Clone, Serialize, ts_rs::TS)]
+#[serde(tag = "action", rename_all = "camelCase")]
+pub enum EditEvent {
+    EditLoaded {
+        path: PathBuf,
+        meta: Option<crate::quicktag::QuickTagFile>,
+    },
+    #[serde(rename_all = "camelCase")]
+    EditKeyAnalyzed {
+        clip_id: String,
+        camelot: Option<String>,
+        open_key: Option<String>,
+        standard_key: Option<String>,
+        confidence: Option<f32>,
+        error: Option<String>,
+    },
+    EditExportDone(EditOutcome),
+    EditMixdownDone(EditOutcome),
+    EditProjectsList {
+        projects: Vec<EditProjectSummary>,
+    },
+    EditProjectLoaded {
+        project: Value,
+    },
+    #[serde(rename_all = "camelCase")]
+    EditProjectSaved {
+        id: String,
+        updated_at: u64,
+    },
+    #[serde(rename_all = "camelCase")]
+    EditAudioImported {
+        original_path: String,
+        path: PathBuf,
+    },
+}
+crate::event_value!(EditEvent);

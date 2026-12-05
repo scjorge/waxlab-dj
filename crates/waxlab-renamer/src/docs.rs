@@ -64,7 +64,7 @@ lazy_static! {
 }
 
 /// Holds all of the docs for sending into UI
-#[derive(Debug, Serialize)]
+#[derive(Debug, Serialize, ts_rs::TS)]
 pub struct FullDocs {
     pub variables: Vec<SymbolDoc>,
     pub properties: Vec<SymbolDoc>,

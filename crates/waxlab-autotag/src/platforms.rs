@@ -147,7 +147,7 @@ pub struct AutotaggerPlatform {
 }
 
 /// For passing platform list into UI
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, ts_rs::TS)]
 #[serde(rename_all = "camelCase")]
 pub struct AutotaggerPlatformInfo {
     pub built_in: bool,

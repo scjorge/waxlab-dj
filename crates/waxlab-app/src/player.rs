@@ -3,7 +3,7 @@
 //! connection, which keeps it across messages.
 
 use anyhow::Error;
-use serde_json::{json, Value};
+use serde_json::Value;
 use std::path::Path;
 use waxlab_player::{AudioSource, AudioSources};
 use waxlab_tag::{Field, Tag};
@@ -20,18 +20,17 @@ pub fn load(path: &Path) -> Result<(Value, Source), Error> {
         .get_field(Field::Title)
         .and_then(|i| i.first().map(String::from));
     let artists = tag.tag().get_field(Field::Artist).unwrap_or_default();
-    let msg = json!({
-        "action": "playerLoad",
-        "title": title,
-        "artists": artists,
-        "duration": source.duration() as u64
-    });
-    Ok((msg, source))
+    let msg = PlayerEvent::PlayerLoad {
+        title,
+        artists,
+        duration: source.duration() as u64,
+    };
+    Ok((msg.into(), source))
 }
 
 /// `playerSync {playing}` (after a seek)
 pub fn sync_reply(playing: bool) -> Value {
-    json!({ "action": "playerSync", "playing": playing })
+    PlayerEvent::PlayerSync { playing }.into()
 }
 
 /// Bars of a file's waveform (180), streamed: the receiver yields each bar; sending `true`
@@ -41,9 +40,28 @@ pub fn waveform(path: &Path) -> Result<(std::sync::mpsc::Receiver<f32>, std::syn
 }
 
 pub fn wave_message(wave: f32) -> Value {
-    json!({ "action": "waveformWave", "wave": wave })
+    PlayerEvent::WaveformWave { wave }.into()
 }
 
 pub fn waveform_done() -> Value {
-    json!({ "action": "waveformDone" })
+    PlayerEvent::WaveformDone.into()
 }
+
+/// Events of the player and its waveform
+#[derive(Debug, Clone, serde::Serialize, ts_rs::TS)]
+#[serde(tag = "action", rename_all = "camelCase")]
+pub enum PlayerEvent {
+    PlayerLoad {
+        title: Option<String>,
+        artists: Vec<String>,
+        duration: u64,
+    },
+    PlayerSync {
+        playing: bool,
+    },
+    WaveformWave {
+        wave: f32,
+    },
+    WaveformDone,
+}
+crate::event_value!(PlayerEvent);

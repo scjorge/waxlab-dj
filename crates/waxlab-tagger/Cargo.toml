@@ -17,6 +17,7 @@ serde = { version = "1.0", features = ["derive"] }
 chrono = { version = "0.4", features = ["serde"] }
 
 waxlab-tag = { path = "../waxlab-tag", default-features = false }
+ts-rs = { version = "12", features = ["serde-json-impl", "no-serde-warnings"] }
 
 [features]
 default = []

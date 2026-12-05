@@ -8,12 +8,15 @@ use crate::context::AppContext;
 use crate::similarity::playlists as db;
 use anyhow::Error;
 use serde::{Deserialize, Deserializer, Serialize};
-use serde_json::{json, Value};
+use serde_json::Value;
 use std::path::{Path, PathBuf};
 
 /// `playlistTree {nodes}`
 pub fn tree() -> Result<Value, Error> {
-    Ok(json!({ "action": "playlistTree", "nodes": db::list_nodes()? }))
+    Ok(PlaylistEvent::PlaylistTree {
+        nodes: db::list_nodes()?,
+    }
+    .into())
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -43,7 +46,8 @@ pub fn create(n: NewNode) -> Result<Value, Error> {
         n.smart_limit,
         &n.smart_sort,
     )?;
-    Ok(json!({ "action": "playlistNodeCreated", "node": node, "nodes": db::list_nodes()? }))
+    let nodes = db::list_nodes()?;
+    Ok(PlaylistEvent::PlaylistNodeCreated { node, nodes }.into())
 }
 
 /// A field sent as `null` (clear it) is not the same as a field not sent (keep it)
@@ -82,73 +86,96 @@ pub fn update(u: NodeUpdate) -> Result<Value, Error> {
         u.smart_limit,
         u.smart_sort,
     )?;
-    Ok(json!({ "action": "playlistNodeUpdated", "node": node, "nodes": db::list_nodes()? }))
+    let nodes = db::list_nodes()?;
+    Ok(PlaylistEvent::PlaylistNodeUpdated { node, nodes }.into())
 }
 
 /// Delete a node (a folder takes its children): `playlistNodeDeleted {nodeId, nodes}`. Only the
 /// playlist entries go; the audio files are never touched.
 pub fn delete(node_id: &str) -> Result<Value, Error> {
     db::delete_node(node_id)?;
-    Ok(json!({ "action": "playlistNodeDeleted", "nodeId": node_id, "nodes": db::list_nodes()? }))
+    let nodes = db::list_nodes()?;
+    Ok(PlaylistEvent::PlaylistNodeDeleted {
+        node_id: node_id.to_string(),
+        nodes,
+    }
+    .into())
 }
 
 /// `playlistTree {nodes}`
 pub fn reorder_nodes(parent_id: Option<String>, ordered_node_ids: &[String]) -> Result<Value, Error> {
-    Ok(json!({ "action": "playlistTree", "nodes": db::reorder_nodes(parent_id, ordered_node_ids)? }))
+    let nodes = db::reorder_nodes(parent_id, ordered_node_ids)?;
+    Ok(PlaylistEvent::PlaylistTree { nodes }.into())
 }
 
 /// `playlistTracks {nodeId, tracks}` (a smart playlist evaluates its rules)
 pub fn tracks(node_id: &str) -> Result<Value, Error> {
-    Ok(json!({ "action": "playlistTracks", "nodeId": node_id, "tracks": db::get_tracks(node_id)? }))
+    let tracks = db::get_tracks(node_id)?;
+    Ok(PlaylistEvent::PlaylistTracks {
+        node_id: node_id.to_string(),
+        tracks,
+    }
+    .into())
 }
 
 /// `playlistTracksAdded {playlistId, added, nodes}`
 pub fn add_tracks(playlist_id: &str, paths: &[PathBuf]) -> Result<Value, Error> {
     let added = db::add_tracks(playlist_id, paths)?;
-    Ok(
-        json!({ "action": "playlistTracksAdded", "playlistId": playlist_id, "added": added, "nodes": db::list_nodes()? }),
-    )
+    let nodes = db::list_nodes()?;
+    Ok(PlaylistEvent::PlaylistTracksAdded {
+        playlist_id: playlist_id.to_string(),
+        added,
+        nodes,
+    }
+    .into())
 }
 
 /// `playlistItemsRemoved {playlistId, removed, tracks, nodes}`
 pub fn remove_items(playlist_id: &str, item_ids: &[String]) -> Result<Value, Error> {
     let removed = db::remove_items(playlist_id, item_ids)?;
-    Ok(json!({
-        "action": "playlistItemsRemoved",
-        "playlistId": playlist_id,
-        "removed": removed,
-        "tracks": db::get_tracks(playlist_id)?,
-        "nodes": db::list_nodes()?
-    }))
+    Ok(PlaylistEvent::PlaylistItemsRemoved {
+        playlist_id: playlist_id.to_string(),
+        removed,
+        tracks: db::get_tracks(playlist_id)?,
+        nodes: db::list_nodes()?,
+    }
+    .into())
 }
 
 /// `playlistItemsDuplicated {playlistId, newItemIds, tracks, nodes}`
 pub fn duplicate_items(playlist_id: &str, item_ids: &[String]) -> Result<Value, Error> {
     let new_ids = db::duplicate_items(playlist_id, item_ids)?;
-    Ok(json!({
-        "action": "playlistItemsDuplicated",
-        "playlistId": playlist_id,
-        "newItemIds": new_ids,
-        "tracks": db::get_tracks(playlist_id)?,
-        "nodes": db::list_nodes()?
-    }))
+    Ok(PlaylistEvent::PlaylistItemsDuplicated {
+        playlist_id: playlist_id.to_string(),
+        new_item_ids: new_ids,
+        tracks: db::get_tracks(playlist_id)?,
+        nodes: db::list_nodes()?,
+    }
+    .into())
 }
 
 /// `playlistItemsReordered {playlistId, tracks}`
 pub fn reorder_items(playlist_id: &str, ordered_item_ids: &[String]) -> Result<Value, Error> {
     db::reorder_items(playlist_id, ordered_item_ids)?;
-    Ok(json!({ "action": "playlistItemsReordered", "playlistId": playlist_id, "tracks": db::get_tracks(playlist_id)? }))
+    let tracks = db::get_tracks(playlist_id)?;
+    Ok(PlaylistEvent::PlaylistItemsReordered {
+        playlist_id: playlist_id.to_string(),
+        tracks,
+    }
+    .into())
 }
 
 /// Write a playlist as M3U (atomically): `playlistM3uExported {count}`
 pub fn export_m3u(node_id: &str, dest: &Path) -> Result<Value, Error> {
-    Ok(json!({ "action": "playlistM3uExported", "count": db::export_m3u(node_id, dest)? }))
+    let count = db::export_m3u(node_id, dest)?;
+    Ok(PlaylistEvent::PlaylistM3uExported { count }.into())
 }
 
 /// A new playlist from an M3U file: `playlistM3uImported {node, count, nodes}`
 pub fn import_m3u(m3u: &Path, parent_id: Option<String>, name: Option<String>) -> Result<Value, Error> {
     let (node, count) = db::import_m3u(m3u, parent_id, name)?;
-    Ok(json!({ "action": "playlistM3uImported", "node": node, "count": count, "nodes": db::list_nodes()? }))
+    let nodes = db::list_nodes()?;
+    Ok(PlaylistEvent::PlaylistM3uImported { node, count, nodes }.into())
 }
 
 /// Save `paths` as an M3U playlist at `dest` (atomically): `notify {message}`
@@ -156,5 +183,69 @@ pub fn save_m3u(ctx: &AppContext, paths: &[String], dest: &Path) -> Result<Value
     let files: Vec<PathBuf> = paths.iter().map(PathBuf::from).collect();
     let playlist = waxlab_playlist::create_m3u_playlist(&files);
     waxlab_fs::write_atomic(ctx.fs.as_ref(), dest, playlist.as_bytes())?;
-    Ok(json!({ "action": "notify", "message": format!("Playlist saved to: {}", dest.display()) }))
+    Ok(crate::events::CommonEvent::notify(format!(
+        "Playlist saved to: {}",
+        dest.display()
+    )))
 }
+
+/// Events of the playlist tree (folders, playlists, smart playlists)
+#[derive(Debug, Clone, Serialize, ts_rs::TS)]
+#[serde(tag = "action", rename_all = "camelCase")]
+pub enum PlaylistEvent {
+    PlaylistTree {
+        nodes: Vec<db::PlaylistNode>,
+    },
+    PlaylistNodeCreated {
+        node: db::PlaylistNode,
+        nodes: Vec<db::PlaylistNode>,
+    },
+    PlaylistNodeUpdated {
+        node: db::PlaylistNode,
+        nodes: Vec<db::PlaylistNode>,
+    },
+    #[serde(rename_all = "camelCase")]
+    PlaylistNodeDeleted {
+        node_id: String,
+        nodes: Vec<db::PlaylistNode>,
+    },
+    #[serde(rename_all = "camelCase")]
+    PlaylistTracks {
+        node_id: String,
+        tracks: Vec<db::PlaylistTrackItem>,
+    },
+    #[serde(rename_all = "camelCase")]
+    PlaylistTracksAdded {
+        playlist_id: String,
+        added: usize,
+        nodes: Vec<db::PlaylistNode>,
+    },
+    #[serde(rename_all = "camelCase")]
+    PlaylistItemsRemoved {
+        playlist_id: String,
+        removed: usize,
+        tracks: Vec<db::PlaylistTrackItem>,
+        nodes: Vec<db::PlaylistNode>,
+    },
+    #[serde(rename_all = "camelCase")]
+    PlaylistItemsDuplicated {
+        playlist_id: String,
+        new_item_ids: Vec<String>,
+        tracks: Vec<db::PlaylistTrackItem>,
+        nodes: Vec<db::PlaylistNode>,
+    },
+    #[serde(rename_all = "camelCase")]
+    PlaylistItemsReordered {
+        playlist_id: String,
+        tracks: Vec<db::PlaylistTrackItem>,
+    },
+    PlaylistM3uExported {
+        count: usize,
+    },
+    PlaylistM3uImported {
+        node: db::PlaylistNode,
+        count: usize,
+        nodes: Vec<db::PlaylistNode>,
+    },
+}
+crate::event_value!(PlaylistEvent);

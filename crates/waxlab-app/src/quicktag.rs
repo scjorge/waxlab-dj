@@ -224,7 +224,7 @@ impl QuickTagFailed {
     }
 }
 
-#[derive(Serialize, Deserialize, Clone, Debug)]
+#[derive(Serialize, Deserialize, Clone, Debug, ts_rs::TS)]
 #[serde(rename_all = "camelCase")]
 pub struct QuickTagFile {
     pub path: PathBuf,

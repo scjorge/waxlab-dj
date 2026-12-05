@@ -106,7 +106,7 @@ pub const STEM_MODELS: &[StemModelSpec] = &[
     },
 ];
 
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Serialize, ts_rs::TS)]
 #[serde(rename_all = "camelCase")]
 pub struct StemModelInfo {
     pub id: String,
@@ -119,7 +119,7 @@ pub struct StemModelInfo {
     pub downloaded: bool,
 }
 
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Serialize, ts_rs::TS)]
 #[serde(rename_all = "camelCase")]
 pub struct StemFileOutput {
     pub name: String,
@@ -548,25 +548,81 @@ pub fn separate_track_with(
 // (on every stage change and at most every 250 ms), then `stemsDone {stems}` or
 // `stemsError {cancelled, error}`.
 
+/// Stems events. A separation job echoes `context` and `clipId` so the UI knows which view asked.
+#[derive(Debug, Clone, Serialize, ts_rs::TS)]
+#[serde(tag = "action", rename_all = "camelCase")]
+pub enum StemsEvent {
+    StemsModels {
+        models: Vec<StemModelInfo>,
+    },
+    /// Stems already separated for a file and model
+    #[serde(rename_all = "camelCase")]
+    StemsCacheResult {
+        path: PathBuf,
+        model_id: String,
+        ready: bool,
+        stems: Vec<StemFileOutput>,
+    },
+    #[serde(rename_all = "camelCase")]
+    StemsStart {
+        job_id: String,
+        path: PathBuf,
+        model_id: String,
+        context: Option<String>,
+        clip_id: Option<String>,
+    },
+    /// On every stage change and at most every 250 ms
+    #[serde(rename_all = "camelCase")]
+    StemsProgress {
+        job_id: String,
+        context: Option<String>,
+        clip_id: Option<String>,
+        stage: String,
+        progress: f32,
+        downloaded_bytes: u64,
+        total_bytes: u64,
+    },
+    #[serde(rename_all = "camelCase")]
+    StemsDone {
+        job_id: String,
+        path: PathBuf,
+        model_id: String,
+        context: Option<String>,
+        clip_id: Option<String>,
+        stems: Vec<StemFileOutput>,
+    },
+    #[serde(rename_all = "camelCase")]
+    StemsError {
+        job_id: String,
+        context: Option<String>,
+        clip_id: Option<String>,
+        cancelled: bool,
+        error: String,
+    },
+}
+
+crate::event_value!(StemsEvent);
+
 /// `stemsModels {models}`
 pub fn models_reply() -> serde_json::Value {
-    serde_json::json!({ "action": "stemsModels", "models": list_models() })
+    StemsEvent::StemsModels { models: list_models() }.into()
 }
 
 /// Stems already separated for this file and model: `stemsCacheResult {ready, stems}`
 pub fn cache_reply(path: &Path, model_id: &str) -> serde_json::Value {
     let stems = check_cache(path, model_id).ok().flatten();
-    serde_json::json!({
-        "action": "stemsCacheResult",
-        "path": path,
-        "modelId": model_id,
-        "ready": stems.is_some(),
-        "stems": stems.unwrap_or_default()
-    })
+    StemsEvent::StemsCacheResult {
+        path: path.to_path_buf(),
+        model_id: model_id.to_string(),
+        ready: stems.is_some(),
+        stems: stems.unwrap_or_default(),
+    }
+    .into()
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, ts_rs::TS)]
 #[serde(rename_all = "camelCase")]
+#[ts(optional_fields = nullable)]
 pub struct SeparateRequest {
     pub path: PathBuf,
     pub model_id: String,
@@ -595,18 +651,19 @@ where
         + Send
         + 'static,
 {
-    use serde_json::json;
     let events = ctx.events.clone();
     let cancel = register_cancel(ctx, &req.job_id);
     let job_ctx = ctx.clone();
-    events.emit(json!({
-        "action": "stemsStart",
-        "jobId": req.job_id,
-        "path": req.path,
-        "modelId": req.model_id,
-        "context": req.context,
-        "clipId": req.clip_id
-    }));
+    events.emit(
+        StemsEvent::StemsStart {
+            job_id: req.job_id.clone(),
+            path: req.path.clone(),
+            model_id: req.model_id.clone(),
+            context: req.context.clone(),
+            clip_id: req.clip_id.clone(),
+        }
+        .into(),
+    );
     tokio::spawn(async move {
         let keep_awake = crate::power::KeepAwake::start();
         let work_events = events.clone();
@@ -624,16 +681,18 @@ where
                 {
                     last_sent = std::time::Instant::now();
                     last_stage = p.stage.clone();
-                    work_events.emit(json!({
-                        "action": "stemsProgress",
-                        "jobId": r.job_id,
-                        "context": r.context,
-                        "clipId": r.clip_id,
-                        "stage": p.stage,
-                        "progress": p.progress,
-                        "downloadedBytes": p.downloaded_bytes,
-                        "totalBytes": p.total_bytes
-                    }));
+                    work_events.emit(
+                        StemsEvent::StemsProgress {
+                            job_id: r.job_id.clone(),
+                            context: r.context.clone(),
+                            clip_id: r.clip_id.clone(),
+                            stage: p.stage,
+                            progress: p.progress,
+                            downloaded_bytes: p.downloaded_bytes,
+                            total_bytes: p.total_bytes,
+                        }
+                        .into(),
+                    );
                 }
             };
             separate(
@@ -650,25 +709,24 @@ where
         release_cached_session();
         let cancelled = cancel.load(Ordering::SeqCst);
         let error = |cancelled: bool, error: String| {
-            json!({
-                "action": "stemsError",
-                "jobId": req.job_id,
-                "context": req.context,
-                "clipId": req.clip_id,
-                "cancelled": cancelled,
-                "error": error
+            serde_json::Value::from(StemsEvent::StemsError {
+                job_id: req.job_id.clone(),
+                context: req.context.clone(),
+                clip_id: req.clip_id.clone(),
+                cancelled,
+                error,
             })
         };
         events.emit(match result {
-            Ok(Ok(stems)) => json!({
-                "action": "stemsDone",
-                "jobId": req.job_id,
-                "path": req.path,
-                "modelId": req.model_id,
-                "context": req.context,
-                "clipId": req.clip_id,
-                "stems": stems
-            }),
+            Ok(Ok(stems)) => StemsEvent::StemsDone {
+                job_id: req.job_id.clone(),
+                path: req.path.clone(),
+                model_id: req.model_id.clone(),
+                context: req.context.clone(),
+                clip_id: req.clip_id.clone(),
+                stems,
+            }
+            .into(),
             Ok(Err(e)) => {
                 if !cancelled {
                     error!("Stems separation failed ({}): {e}", req.model_id);

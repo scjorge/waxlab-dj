@@ -47,11 +47,20 @@ pub enum Status {
 pub enum CommonEvent {
     /// Something failed; shown to the user
     Error { message: String },
+    /// A message for the user (a toast)
+    Notify { message: String },
 }
 
 impl CommonEvent {
     pub fn error(e: impl std::fmt::Display) -> Value {
         CommonEvent::Error { message: e.to_string() }.into()
+    }
+
+    pub fn notify(message: impl Into<String>) -> Value {
+        CommonEvent::Notify {
+            message: message.into(),
+        }
+        .into()
     }
 }
 

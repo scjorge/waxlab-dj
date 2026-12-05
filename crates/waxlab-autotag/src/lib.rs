@@ -870,7 +870,7 @@ impl AudioFileInfoImpl for AudioFileInfo {
     }
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, ts_rs::TS)]
 #[serde(rename_all = "camelCase")]
 pub enum TaggingState {
     Ok,
@@ -878,7 +878,7 @@ pub enum TaggingState {
     Skipped,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, ts_rs::TS)]
 #[serde(rename_all = "camelCase")]
 pub struct TaggingStatus {
     pub status: TaggingState,
@@ -891,7 +891,7 @@ pub struct TaggingStatus {
 }
 
 // Wrap for sending into UI
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, ts_rs::TS)]
 #[serde(rename_all = "camelCase")]
 pub struct TaggingStatusWrap {
     pub status: TaggingStatus,
@@ -1632,7 +1632,7 @@ impl AlbumTagFolderStats {
 }
 
 /// When AT finishes this will contain some extra data
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, ts_rs::TS)]
 #[serde(rename_all = "camelCase")]
 pub struct TaggerFinishedData {
     pub failed_file: String,

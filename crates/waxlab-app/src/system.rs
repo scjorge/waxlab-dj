@@ -5,7 +5,7 @@
 use crate::browser::FolderBrowser;
 use crate::context::AppContext;
 use anyhow::Error;
-use serde_json::{json, Value};
+use serde_json::Value;
 use std::path::{Path, PathBuf};
 use waxlab_shared::{Settings, COMMIT};
 
@@ -20,7 +20,7 @@ pub fn load_settings() -> Option<Value> {
     match Settings::load() {
         Ok(settings) => {
             sync_library_scope_from_ui(&settings.ui);
-            Some(json!({ "action": "loadSettings", "settings": settings.ui }))
+            Some(SystemEvent::LoadSettings { settings: settings.ui }.into())
         }
         Err(e) => {
             error!("Failed loading settings, using defaults. {}", e);
@@ -32,7 +32,10 @@ pub fn load_settings() -> Option<Value> {
 /// `defaultCustomPlatformSettings {custom}`
 pub fn default_custom_platform_settings() -> Value {
     use waxlab_autotag::TaggerConfigExt;
-    json!({ "action": "defaultCustomPlatformSettings", "custom": waxlab_tagger::TaggerConfig::custom_default().custom })
+    SystemEvent::DefaultCustomPlatformSettings {
+        custom: serde_json::to_value(waxlab_tagger::TaggerConfig::custom_default().custom).unwrap_or_default(),
+    }
+    .into()
 }
 
 /// Today's log: `log {log}`
@@ -42,7 +45,7 @@ pub fn log() -> Value {
         .ok()
         .and_then(|p| std::fs::read_to_string(p).ok())
         .unwrap_or_default();
-    json!({ "action": "log", "log": log })
+    SystemEvent::Log { log }.into()
 }
 
 /// What `init` answers: version, platform, renamer docs, folders. The default download and edit
@@ -65,26 +68,26 @@ pub fn init(ctx: &AppContext, start_context: Value) -> Value {
     }
     let dir =
         |f: fn(&directories::UserDirs) -> Option<&Path>| user_dirs.as_ref().and_then(|d| f(d).map(Path::to_path_buf));
-    json!({
-        "action": "init",
-        "version": waxlab_shared::VERSION,
-        "os": std::env::consts::OS,
-        "arch": std::env::consts::ARCH,
-        "customPlatformCompat": waxlab_tagger::custom::CUSTOM_PLATFORM_COMPATIBILITY,
-        "startContext": start_context,
-        "renamerDocs": waxlab_renamer::docs::FullDocs::get().html(),
-        "commit": COMMIT,
-        "workDir": std::env::current_dir().unwrap_or_default(),
-        "dataDir": Settings::get_folder().unwrap_or_default(),
-        "systemDirs": {
-            "music": music_dir,
-            "downloads": dir(directories::UserDirs::download_dir),
-            "documents": dir(directories::UserDirs::document_dir),
-            "desktop": dir(directories::UserDirs::desktop_dir),
-            "defaultStreamDir": default_stream_dir,
-            "defaultEditsDir": default_edits_dir,
+    SystemEvent::Init(Box::new(InitInfo {
+        version: waxlab_shared::VERSION.to_string(),
+        os: std::env::consts::OS.to_string(),
+        arch: std::env::consts::ARCH.to_string(),
+        custom_platform_compat: waxlab_tagger::custom::CUSTOM_PLATFORM_COMPATIBILITY,
+        start_context,
+        renamer_docs: waxlab_renamer::docs::FullDocs::get().html(),
+        commit: COMMIT.to_string(),
+        work_dir: std::env::current_dir().unwrap_or_default(),
+        data_dir: Settings::get_folder().unwrap_or_default(),
+        system_dirs: SystemDirs {
+            music: music_dir,
+            downloads: dir(directories::UserDirs::download_dir),
+            documents: dir(directories::UserDirs::document_dir),
+            desktop: dir(directories::UserDirs::desktop_dir),
+            default_stream_dir,
+            default_edits_dir,
         },
-    })
+    }))
+    .into()
 }
 
 /// Open the app data folder in the file manager
@@ -110,7 +113,7 @@ pub fn folder_browser(path: &Path, child: &str, base: bool) -> Result<Value, Err
         true => FolderBrowser::generate_base(&path)?,
         false => FolderBrowser::list_dir(&path)?,
     };
-    Ok(json!({ "action": "folderBrowser", "entry": entry, "base": base, "path": path }))
+    Ok(SystemEvent::FolderBrowser { entry, base, path }.into())
 }
 
 /// The mounted external drives (`externalStorages {storages}`); the library learns which of its
@@ -123,7 +126,7 @@ pub fn external_storages() -> Value {
         }
         Ok(())
     });
-    json!({ "action": "externalStorages", "storages": list })
+    SystemEvent::ExternalStorages { storages: list }.into()
 }
 
 /// A cover image chosen in the in-app picker: `imageFileRead {path, data | error}`
@@ -132,15 +135,21 @@ pub fn read_image(path: &str) -> Value {
         Ok(d) => (Some(d), None),
         Err(e) => (None, Some(e)),
     };
-    json!({ "action": "imageFileRead", "path": path, "data": data, "error": error })
+    SystemEvent::ImageFileRead {
+        path: path.to_string(),
+        data,
+        error,
+    }
+    .into()
 }
 
 /// `appUpdateStatus {status}` (`downloading`, `restarting`, `error` with `message`)
 pub fn update_status(status: &str, message: Option<String>) -> Value {
-    match message {
-        Some(m) => json!({ "action": "appUpdateStatus", "status": status, "message": m }),
-        None => json!({ "action": "appUpdateStatus", "status": status }),
+    SystemEvent::AppUpdateStatus {
+        status: status.to_string(),
+        message,
     }
+    .into()
 }
 
 /// Read an image file as a data URL for the tag editor's cover art (max 30 MB).
@@ -279,7 +288,7 @@ pub fn perform_self_update(url: &str) -> anyhow::Result<()> {
 }
 
 /// List external / removable storage volumes (USB drives, external HDDs) per OS
-pub fn list_external_storages() -> Vec<serde_json::Value> {
+pub fn list_external_storages() -> Vec<ExternalStorage> {
     let mut out = Vec::new();
     #[cfg(target_os = "macos")]
     {
@@ -322,14 +331,14 @@ pub fn list_external_storages() -> Vec<serde_json::Value> {
                             .cloned()
                             .unwrap_or_else(|| (String::new(), false));
                         let (total_bytes, free_bytes) = df_space_bytes(&p_str);
-                        out.push(json!({
-                            "name": name,
-                            "path": p_str,
-                            "fsType": fs_type,
-                            "readOnly": read_only,
-                            "totalBytes": total_bytes,
-                            "freeBytes": free_bytes,
-                        }));
+                        out.push(ExternalStorage {
+                            name: name.into(),
+                            path: p_str.into(),
+                            fs_type: fs_type,
+                            read_only: read_only,
+                            total_bytes: total_bytes,
+                            free_bytes: free_bytes,
+                        });
                     }
                 }
             }
@@ -360,14 +369,14 @@ pub fn list_external_storages() -> Vec<serde_json::Value> {
                         let p_str = p.to_string_lossy().to_string();
                         let (fs_type, total_bytes, free_bytes) = linux_df_info(&p_str);
                         let read_only = ro_mounts.contains(&p_str);
-                        out.push(json!({
-                            "name": name,
-                            "path": p_str,
-                            "fsType": fs_type,
-                            "readOnly": read_only,
-                            "totalBytes": total_bytes,
-                            "freeBytes": free_bytes,
-                        }));
+                        out.push(ExternalStorage {
+                            name: name.into(),
+                            path: p_str.into(),
+                            fs_type: fs_type,
+                            read_only: read_only,
+                            total_bytes: total_bytes,
+                            free_bytes: free_bytes,
+                        });
                     }
                 }
             }
@@ -389,23 +398,17 @@ pub fn list_external_storages() -> Vec<serde_json::Value> {
             } else {
                 format!("{label} ({drive_letter})")
             };
-            out.push(json!({
-                "name": display,
-                "path": mp,
-                "fsType": d.file_system().to_string_lossy().to_uppercase(),
-                "readOnly": d.is_read_only(),
-                "totalBytes": d.total_space(),
-                "freeBytes": d.available_space(),
-            }));
+            out.push(ExternalStorage {
+                name: display.into(),
+                path: mp.into(),
+                fs_type: d.file_system().to_string_lossy().to_uppercase(),
+                read_only: d.is_read_only(),
+                total_bytes: d.total_space(),
+                free_bytes: d.available_space(),
+            });
         }
     }
-    out.sort_by(|a, b| {
-        a["name"]
-            .as_str()
-            .unwrap_or("")
-            .to_lowercase()
-            .cmp(&b["name"].as_str().unwrap_or("").to_lowercase())
-    });
+    out.sort_by(|a, b| a.name.to_lowercase().cmp(&b.name.to_lowercase()));
     out
 }
 
@@ -464,3 +467,79 @@ pub fn sync_library_scope_from_ui(ui: &Value) {
         .unwrap_or_default();
     crate::similarity::set_library_scope(roots, excluded);
 }
+
+/// A mounted external drive
+#[derive(Debug, Clone, serde::Serialize, ts_rs::TS)]
+#[serde(rename_all = "camelCase")]
+pub struct ExternalStorage {
+    pub name: String,
+    pub path: String,
+    pub fs_type: String,
+    pub read_only: bool,
+    pub total_bytes: u64,
+    pub free_bytes: u64,
+}
+
+/// What `init` answers
+#[derive(Debug, serde::Serialize, ts_rs::TS)]
+#[serde(rename_all = "camelCase")]
+pub struct InitInfo {
+    pub version: String,
+    pub os: String,
+    pub arch: String,
+    pub custom_platform_compat: i32,
+    pub start_context: Value,
+    pub renamer_docs: waxlab_renamer::docs::FullDocs,
+    pub commit: String,
+    pub work_dir: PathBuf,
+    pub data_dir: PathBuf,
+    pub system_dirs: SystemDirs,
+}
+
+/// The user's folders, and the app's default ones
+#[derive(Debug, Clone, serde::Serialize, ts_rs::TS)]
+#[serde(rename_all = "camelCase")]
+pub struct SystemDirs {
+    pub music: Option<PathBuf>,
+    pub downloads: Option<PathBuf>,
+    pub documents: Option<PathBuf>,
+    pub desktop: Option<PathBuf>,
+    pub default_stream_dir: Option<PathBuf>,
+    pub default_edits_dir: Option<PathBuf>,
+}
+
+/// Events of the app itself: settings, init, log, folders, drives, updates
+#[derive(Debug, serde::Serialize, ts_rs::TS)]
+#[serde(tag = "action", rename_all = "camelCase")]
+pub enum SystemEvent {
+    LoadSettings {
+        settings: Value,
+    },
+    DefaultCustomPlatformSettings {
+        custom: Value,
+    },
+    Log {
+        log: String,
+    },
+    Init(Box<InitInfo>),
+    FolderBrowser {
+        entry: crate::browser::DirectoryEntry,
+        base: bool,
+        path: PathBuf,
+    },
+    ExternalStorages {
+        storages: Vec<ExternalStorage>,
+    },
+    ImageFileRead {
+        path: String,
+        data: Option<String>,
+        error: Option<String>,
+    },
+    AppUpdateStatus {
+        status: String,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        #[ts(optional)]
+        message: Option<String>,
+    },
+}
+crate::event_value!(SystemEvent);
