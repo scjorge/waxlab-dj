@@ -16,7 +16,7 @@ import ExitDialog from '../components/ExitDialog.vue';
 import router from './router';
 import DevToolsVue from '../components/DevTools.vue';
 import PlatformsRepoVue from '../components/PlatformsRepo.vue';
-import { t, translateError } from './i18n';
+import { t, translateError, backendError } from './i18n';
 import { encodeAction, hasPrefix, type EventOf, type EventsWithPrefix, type OsBrowse, type Send, type ServerEvent } from './protocol';
 import { PROTOCOL_VERSION } from '../generated/protocol';
 
@@ -162,6 +162,7 @@ class OneTagger {
     private quickTagSaveHadError = false;
 
     // Display error to the user
+    /// `msg`: an `error` event (its code is translated) or a raw message
     onError(msg: any) {
         // Release any UI locks / pending modals or save waits on error
         this.lock.value.locked = false;
@@ -177,7 +178,7 @@ class OneTagger {
         // Show error dialog (allow closing with Enter / Escape regardless of focus)
         const dlg = Dialog.create({
             title: t('common.error'),
-            message: translateError(msg),
+            message: msg && typeof msg === 'object' && 'action' in msg ? backendError(msg) : translateError(msg),
             focus: 'ok',
             ok: {
                 color: 'primary',
@@ -318,7 +319,7 @@ class OneTagger {
                     this.quickTag.value.saving = 0;
                     this.quickTagSaveHadError = true;
                 }
-                this.onError(json.message);
+                this.onError(json);
                 break;
             case 'startTagging':
                 this.lock.value.locked = true;

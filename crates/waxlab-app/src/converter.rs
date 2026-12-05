@@ -234,9 +234,7 @@ pub fn convert_one(
 ) -> tokio::task::JoinHandle<()> {
     let ctx = ctx.clone();
     // A bug while converting still answers the UI (5.5)
-    let done = ConverterEvent::ConvertAudioDone(crate::events::FileOutcome::Error {
-        error: "internal error (see the log)".to_string(),
-    });
+    let done = ConverterEvent::ConvertAudioDone(crate::events::FileOutcome::error("internal error (see the log)"));
     crate::jobs::spawn_blocking_guarded(ctx.events.clone(), "The conversion", Some(done.into()), move || {
         let result = convert_audio(&ctx, &path, &format, delete_original.then_some(true));
         let msg = ConverterEvent::ConvertAudioDone(result.into());

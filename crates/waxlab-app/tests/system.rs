@@ -130,5 +130,8 @@ async fn convert_one_answers_done_with_the_output_or_the_error() {
         .unwrap();
     let done = failing.events.of("convertAudioDone");
     assert_eq!(done[0]["status"], "error");
+    // 5.2: the interface translates the failure from its code
+    assert_eq!(done[0]["code"], "media.ffmpeg", "{:?}", done);
+    assert_eq!(done[0]["params"]["detail"], "boom", "{:?}", done);
     assert!(src.exists(), "a failed conversion never deletes the original");
 }

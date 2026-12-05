@@ -1452,6 +1452,22 @@ const messages: Record<AppLocale, Record<string, string>> = {
         'notify.explorerSynced': 'Explorer: {op} ({count}) · SQLite synced',
         'notify.protocolMismatch': 'This window was built for another version of the WaxLab DJ server. Reload it; if the warning stays, reinstall the app.',
         'notify.protocolReload': 'Reload',
+        'errors.fs.notFound': 'File or folder not found: {path}',
+        'errors.fs.alreadyExists': 'There is already a file or folder with this name: {path}',
+        'errors.fs.permissionDenied': 'No permission to change: {path}',
+        'errors.fs.inUse': 'The file is in use by another program: {path}',
+        'errors.fs.noSpace': 'Not enough free space on the disk: {path}',
+        'errors.fs.crossDevice': 'The destination is on another disk and the file could not be moved: {path}',
+        'errors.fs.conflict': 'The operation was stopped to protect an existing file ({reason}): {path}',
+        'errors.fs.invalid': 'Invalid file or folder name: {name}',
+        'errors.fs.cancelled': 'Cancelled.',
+        'errors.fs.trashUnavailable': 'The trash is not available here ({reason}), so nothing was deleted: {path}',
+        'errors.fs.io': 'Disk error ({detail}): {path}',
+        'errors.media.ffmpegMissing': 'FFmpeg was not found. Install it or set its location in the settings.',
+        'errors.media.unknownPreset': 'Unknown output format: {preset}',
+        'errors.media.encoderMissing': 'This FFmpeg cannot encode {preset} (tried: {tried}).',
+        'errors.media.ffmpeg': 'FFmpeg failed: {detail}',
+        'errors.media.cancelled': 'Cancelled.',
         'notify.transferErrors': 'Transfer finished with {count} error(s)',
         'notify.relinked': 'SQLite: {count} track(s) relinked',
         'notify.explorerError': 'Explorer: {error}',
@@ -2958,6 +2974,22 @@ const messages: Record<AppLocale, Record<string, string>> = {
         'notify.explorerSynced': 'Explorer: {op} ({count}) · SQLite sincronizado',
         'notify.protocolMismatch': 'Esta janela foi feita para outra versão do servidor do WaxLab DJ. Recarregue; se o aviso continuar, reinstale o app.',
         'notify.protocolReload': 'Recarregar',
+        'errors.fs.notFound': 'Arquivo ou pasta não encontrado: {path}',
+        'errors.fs.alreadyExists': 'Já existe um arquivo ou pasta com este nome: {path}',
+        'errors.fs.permissionDenied': 'Sem permissão para alterar: {path}',
+        'errors.fs.inUse': 'O arquivo está em uso por outro programa: {path}',
+        'errors.fs.noSpace': 'Não há espaço livre suficiente no disco: {path}',
+        'errors.fs.crossDevice': 'O destino está em outro disco e o arquivo não pôde ser movido: {path}',
+        'errors.fs.conflict': 'A operação foi interrompida para proteger um arquivo existente ({reason}): {path}',
+        'errors.fs.invalid': 'Nome de arquivo ou pasta inválido: {name}',
+        'errors.fs.cancelled': 'Cancelado.',
+        'errors.fs.trashUnavailable': 'A lixeira não está disponível aqui ({reason}), então nada foi apagado: {path}',
+        'errors.fs.io': 'Erro de disco ({detail}): {path}',
+        'errors.media.ffmpegMissing': 'O FFmpeg não foi encontrado. Instale-o ou indique o local nas configurações.',
+        'errors.media.unknownPreset': 'Formato de saída desconhecido: {preset}',
+        'errors.media.encoderMissing': 'Este FFmpeg não consegue gerar {preset} (tentados: {tried}).',
+        'errors.media.ffmpeg': 'O FFmpeg falhou: {detail}',
+        'errors.media.cancelled': 'Cancelado.',
         'notify.transferErrors': 'Transferência concluída com {count} erro(s)',
         'notify.relinked': 'SQLite: {count} faixa(s) religada(s)',
         'notify.explorerError': 'Explorer: {error}',
@@ -3034,6 +3066,19 @@ export function t(key: string, params?: Record<string, string | number>): string
         }
     }
     return str;
+}
+
+/// An error event or file outcome from the backend: its code is translated when the interface
+/// knows it (phase 5.2); otherwise the message goes through `translateError`
+export function backendError(e: { message?: string; error?: string; code?: string; params?: Record<string, string> } | null | undefined): string {
+    const raw = e?.message ?? e?.error ?? '';
+    const code = e?.code;
+    if (code && (messages.en['errors.' + code] !== undefined)) {
+        const params = Object.fromEntries(Object.entries(e?.params ?? {}).filter(([, v]) => v !== ''));
+        // a parameter the backend did not have (a bare OS error has no path) is left out
+        return t('errors.' + code, params).replace(/\s*:?\s*\{\w+\}/g, '').replace(/\s*\(\s*\)/g, '').trim();
+    }
+    return translateError(raw);
 }
 
 export function translateError(raw: unknown): string {

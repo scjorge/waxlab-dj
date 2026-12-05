@@ -194,7 +194,7 @@ pub fn rename_reply(ctx: &AppContext, path: &Path, new_name: &str, pane_id: Opti
             created_path: None,
         }
         .into(),
-        Err(e) => CommonEvent::error(e),
+        Err(e) => CommonEvent::failure(&e),
     }
 }
 
@@ -208,7 +208,7 @@ pub fn mkdir_reply(ctx: &AppContext, parent: &Path, name: &str, pane_id: Option<
             created_path: Some(created),
         }
         .into(),
-        Err(e) => CommonEvent::error(e),
+        Err(e) => CommonEvent::failure(&e),
     }
 }
 

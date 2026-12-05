@@ -7,6 +7,7 @@
 
 use serde::Serialize;
 use serde_json::Value;
+use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex};
 use ts_rs::TS;
 
@@ -16,6 +17,8 @@ pub fn to_value<E: Serialize>(event: &E) -> Value {
     serde_json::to_value(event).unwrap_or_else(|e| {
         serde_json::to_value(CommonEvent::Error {
             message: format!("event: {e}"),
+            code: None,
+            params: None,
         })
         .unwrap_or(Value::Null)
     })
@@ -47,19 +50,42 @@ pub enum Status {
 #[serde(tag = "status", rename_all = "camelCase")]
 pub enum FileOutcome {
     #[serde(rename_all = "camelCase")]
-    Ok {
-        output_path: std::path::PathBuf,
-    },
+    Ok { output_path: std::path::PathBuf },
     Error {
         error: String,
+        /// Translatable form of `error` (`errors.<code>`), when the app knows the error
+        #[serde(skip_serializing_if = "Option::is_none")]
+        #[ts(optional)]
+        code: Option<String>,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        #[ts(optional)]
+        params: Option<BTreeMap<String, String>>,
     },
+}
+
+impl FileOutcome {
+    /// An error with only a text
+    pub fn error(message: impl Into<String>) -> FileOutcome {
+        FileOutcome::Error {
+            error: message.into(),
+            code: None,
+            params: None,
+        }
+    }
 }
 
 impl From<anyhow::Result<std::path::PathBuf>> for FileOutcome {
     fn from(result: anyhow::Result<std::path::PathBuf>) -> Self {
         match result {
             Ok(output_path) => FileOutcome::Ok { output_path },
-            Err(e) => FileOutcome::Error { error: e.to_string() },
+            Err(e) => {
+                let code = crate::errors::describe_anyhow(&e);
+                FileOutcome::Error {
+                    error: e.to_string(),
+                    code: code.as_ref().map(|c| c.code.to_string()),
+                    params: code.map(|c| c.params),
+                }
+            }
         }
     }
 }
@@ -68,15 +94,41 @@ impl From<anyhow::Result<std::path::PathBuf>> for FileOutcome {
 #[derive(Debug, Clone, Serialize, TS)]
 #[serde(tag = "action", rename_all = "camelCase")]
 pub enum CommonEvent {
-    /// Something failed; shown to the user
-    Error { message: String },
+    /// Something failed; shown to the user. `code` (`errors.<code>` in the client) and `params`
+    /// when the app knows the error, so the message is translated (phase 5.2)
+    Error {
+        message: String,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        #[ts(optional)]
+        code: Option<String>,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        #[ts(optional)]
+        params: Option<BTreeMap<String, String>>,
+    },
     /// A message for the user (a toast)
     Notify { message: String },
 }
 
 impl CommonEvent {
+    /// An error with only a text (see `failure` for errors the app may know)
     pub fn error(e: impl std::fmt::Display) -> Value {
-        CommonEvent::Error { message: e.to_string() }.into()
+        CommonEvent::Error {
+            message: e.to_string(),
+            code: None,
+            params: None,
+        }
+        .into()
+    }
+
+    /// An error with its translatable code when the app knows it (disk, ffmpeg)
+    pub fn failure(e: &anyhow::Error) -> Value {
+        let code = crate::errors::describe_anyhow(e);
+        CommonEvent::Error {
+            message: e.to_string(),
+            code: code.as_ref().map(|c| c.code.to_string()),
+            params: code.map(|c| c.params),
+        }
+        .into()
     }
 
     pub fn notify(message: impl Into<String>) -> Value {

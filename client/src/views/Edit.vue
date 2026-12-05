@@ -1378,7 +1378,7 @@ import { useQuasar } from 'quasar';
 import { get1t } from '../scripts/onetagger';
 import { httpUrl } from '../scripts/utils';
 import { ensureHealthyAudioContext, watchAudioClock, markAudioStart, markAudioStop, registerAudioResetHandler, decodeAudioDataSafe } from '../scripts/audioRecovery';
-import { translateError, useI18n, fieldLabel } from '../scripts/i18n';
+import { translateError, backendError, useI18n, fieldLabel } from '../scripts/i18n';
 import { keyColor } from '../scripts/quicktag';
 import { semitonesBetweenCamelot, transposeCamelot } from '../scripts/camelot';
 import { detectBpmFromBuffer } from '../scripts/bpm';
@@ -5331,7 +5331,7 @@ onMounted(() => {
                 if ($1t.settings.value.path) $1t.loadQuickTag();
             } else if (json.status === 'error') {
                 $q.notify({
-                    message: t('edit.exportFailed', { error: translateError(json.error) }),
+                    message: t('edit.exportFailed', { error: backendError(json) }),
                     color: 'negative',
                     position: 'top-right',
                     timeout: 5000,

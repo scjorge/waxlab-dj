@@ -15,9 +15,9 @@ testes e 51 `.lock().unwrap()`.
 
 ## Tarefas
 
-- [ ] **5.1 Erros por crate** com `thiserror` (`FsError`, `MediaError`, `TagError`, `AppError`…);
+- [x] **5.1 Erros por crate** com `thiserror` (`FsError`, `MediaError`, `TagError`, `AppError`…);
       `anyhow` só na borda (handlers/CLI).
-- [ ] **5.2 Mensagens ao usuário**: cada erro de domínio mapeia para uma chave i18n
+- [x] **5.2 Mensagens ao usuário**: cada erro de domínio mapeia para uma chave i18n
       (`errors.fs.noSpace`, …) com dados (caminho, espaço necessário).
 - [x] **5.3 Remover `unwrap`/`expect`** de produção, crate por crate, começando por `waxlab-fs`,
       `waxlab-media`, `waxlab-app`, `waxlab-tag`, `waxlab-transfer`; ativar
@@ -101,3 +101,36 @@ testes e 51 `.lock().unwrap()`.
     - pânico no "converter um arquivo": a UI recebe `convertAudioDone {status: error}`;
     - pânico na tarefa do job: há `error` e o evento de fim, e um job exclusivo do mesmo tipo
       consegue começar de novo.
+- 2026-12-05 — **5.1 e 5.2 concluídas.**
+  - Escopo real da 5.1:
+    - os erros que importam para a premissa do produto já eram tipados com `thiserror`:
+      `FsError` (disco, Fase 1), `MediaError` (ffmpeg, Fase 2) e `JobError` (jobs);
+    - os crates herdados (`waxlab-tag`, `waxlab-tagger`, `waxlab-platforms`, autotagger)
+      continuam com `anyhow`. Reescrever esses erros não muda nada para o usuário, então a
+      tradução é feita na camada de aplicação. Fica registrado como dívida aceita, não como
+      pendência desta fase.
+  - 5.2:
+    - `waxlab_app::errors::describe` percorre a cadeia do erro (`source()`, inclusive através
+      de `anyhow::context`) e dá um código estável (`fs.noSpace`, `media.encoderMissing`…) com
+      os dados da mensagem (caminho, preset, detalhe);
+    - um `io::Error` solto só vira código nos casos que têm mensagem própria: não encontrado,
+      sem permissão, disco cheio.
+  - Contrato:
+    - `error` e `FileOutcome::Error` ganharam `code?` e `params?`, opcionais. Um cliente antigo
+      continua lendo `message`/`error`;
+    - `CommonEvent::failure(&e)` é usado nas respostas do explorer, nas transferências, nas
+      tarefas de tags e no socket; o `FileOutcome` vindo de um `Result` preenche o código
+      sozinho (converter, exportar e mixdown do editor).
+  - Cliente:
+    - `backendError()` traduz `errors.<code>` com os parâmetros e cai no `translateError`
+      quando não há código conhecido;
+    - um parâmetro que o backend não tinha (o caminho de um erro do SO) sai da frase em vez de
+      aparecer como `{path}`;
+    - usado no diálogo de erro, na conversão do Quick Tag e no export do editor.
+  - Testes:
+    - unitários do mapeamento (cadeia com contexto, `MediaError::Fs`, lista `CODES` completa);
+    - rename sobre um nome existente responde `fs.alreadyExists` com o caminho;
+    - conversão com falha responde `media.ffmpeg` com o detalhe;
+    - `waxlab-ui` lê o `i18n.ts` e exige `errors.<code>` em inglês e português para cada
+      código;
+    - vitest do `backendError`.

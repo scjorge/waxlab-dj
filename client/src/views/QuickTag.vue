@@ -1019,7 +1019,7 @@ import { Ref, computed, onMounted, onUnmounted, ref, watch } from 'vue';
 import { useRouter } from 'vue-router';
 import { get1t } from '../scripts/onetagger.js';
 import { cancelLibraryScan, libraryState as libState, type LibraryQuickFilter } from '../scripts/library';
-import { useI18n, fieldLabel, opLabel } from '../scripts/i18n';
+import { useI18n, fieldLabel, opLabel, backendError } from '../scripts/i18n';
 import { CustomTagInfo, QTTrack } from '../scripts/quicktag.js';
 import { columnValue, columnVar, getColumnFilterValue, getFilterableColumns, getTagColumn } from '../scripts/qtcolumns';
 import { Playlist, httpUrl } from '../scripts/utils';
@@ -1405,7 +1405,7 @@ function startConvert() {
             reloadQuickTagKeepingSelection([convertDeleteOriginal.value && json.outputPath ? json.outputPath : convertPath.value]);
         } else {
             $q.notify({
-                message: t('qt.convert.failed', { error: json.error }),
+                message: t('qt.convert.failed', { error: backendError(json) }),
                 color: 'negative',
                 position: 'top-right',
                 timeout: 5000,

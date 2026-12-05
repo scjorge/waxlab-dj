@@ -56,7 +56,7 @@ pub(crate) async fn handle_ws_connection(mut websocket: WebSocket, context: Star
                                     Err(err) => {
                                         // Send error to UI
                                         error!("Websocket: {:?}, Data: {}", err, text);
-                                        send_socket(&mut websocket, waxlab_app::events::CommonEvent::error(&err)).await.ok();
+                                        send_socket(&mut websocket, waxlab_app::events::CommonEvent::failure(&err)).await.ok();
                                     }
                                 }
                             },

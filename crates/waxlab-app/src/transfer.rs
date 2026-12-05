@@ -82,7 +82,7 @@ pub enum Command {
 
 fn report(ctx: &AppContext, r: Result<(), Error>) {
     if let Err(e) = r {
-        ctx.events.emit(CommonEvent::error(e));
+        ctx.events.emit(CommonEvent::failure(&e));
     }
 }
 
@@ -144,7 +144,7 @@ pub fn event_message(ev: WorkerEvent) -> Option<Value> {
             Some(TransferEvent::BatchSynced { batch }.into())
         }
         WorkerEvent::JobRemoved { job_id } => Some(TransferEvent::JobRemoved { job_id }.into()),
-        WorkerEvent::Error { message } => Some(CommonEvent::Error { message }.into()),
+        WorkerEvent::Error { message } => Some(CommonEvent::error(message)),
         WorkerEvent::Ack { .. } => None,
     }
 }

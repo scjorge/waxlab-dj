@@ -207,3 +207,20 @@ mod tests {
         );
     }
 }
+
+/// 5.2: every error code the backend can send has a message in each interface language
+#[cfg(test)]
+mod error_translations {
+    #[test]
+    fn every_error_code_is_translated_in_english_and_portuguese() {
+        let path = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../client/src/scripts/i18n.ts");
+        let i18n = std::fs::read_to_string(path).unwrap();
+        let pt_start = i18n.find("'pt-BR': {").expect("pt-BR block");
+        let (en, pt) = i18n.split_at(pt_start);
+        for code in waxlab_app::errors::CODES {
+            let key = format!("'errors.{code}':");
+            assert!(en.contains(&key), "{key} missing in English");
+            assert!(pt.contains(&key), "{key} missing in Portuguese");
+        }
+    }
+}

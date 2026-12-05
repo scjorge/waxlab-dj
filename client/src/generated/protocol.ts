@@ -49,7 +49,7 @@ export type BeatGridTerminalMarker = { positionSec: number, bpm: number, };
 
 export type CollectionKind = "liked" | "playlist" | "album" | "artist";
 
-export type CommonEvent = { "action": "error", message: string, } | { "action": "notify", message: string, };
+export type CommonEvent = { "action": "error", message: string, code?: string, params?: { [key in string]: string }, } | { "action": "notify", message: string, };
 
 export type ConfigCallbackResponse = { "type": "updateConfig", config: JsonValue, } | { "type": "error", error: string, } | { "type": "empty" };
 
@@ -161,7 +161,11 @@ export type ExternalStorage = { name: string, path: string, fsType: string, read
 
 export type False = false;
 
-export type FileOutcome = { "status": "ok", outputPath: string, } | { "status": "error", error: string, };
+export type FileOutcome = { "status": "ok", outputPath: string, } | { "status": "error", error: string, 
+/**
+ * Translatable form of `error` (`errors.<code>`), when the app knows the error
+ */
+code?: string, params?: { [key in string]: string }, };
 
 export type FolderEntry = { path: string, filename: string, dir: boolean, playlist: boolean, };
 
@@ -657,4 +661,4 @@ export type UIPlaylist = { data: string, filename: string, format: PlaylistForma
 export type VibeCluster = { clusterId: number, label: string, trackCount: number, avgBpm: number | null, avgEnergy: number | null, topGenres: Array<string>, topKeys: Array<string>, tracks: Array<DiscoveryTrackResult>, };
 
 /** Fingerprint of this contract; `init` carries the server's (`protocolVersion`) */
-export const PROTOCOL_VERSION = "6bddc9d1ce4a3cf6";
+export const PROTOCOL_VERSION = "adbc0896d9b2f3c2";

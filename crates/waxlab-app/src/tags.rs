@@ -236,7 +236,7 @@ pub fn quicktag_load(
                 if let Ok(mut map) = jobs.0.lock() {
                     map.remove(&job_id);
                 }
-                tx.emit(CommonEvent::error(e));
+                tx.emit(CommonEvent::failure(&e));
                 return;
             }
             Err(e) => {
@@ -271,7 +271,7 @@ pub fn quicktag_load(
                     tx.emit(load(&job_path, data, None));
                 }
                 Ok(Err(e)) => {
-                    tx.emit(CommonEvent::error(e));
+                    tx.emit(CommonEvent::failure(&e));
                 }
                 Err(e) => {
                     tx.emit(CommonEvent::error(e));
@@ -380,7 +380,7 @@ pub fn quicktag_load_files(ctx: &AppContext, paths: Vec<PathBuf>, separators: Ta
                     tx.emit(load(&job_path, data, None));
                 }
                 Ok(Err(e)) => {
-                    tx.emit(CommonEvent::error(e));
+                    tx.emit(CommonEvent::failure(&e));
                 }
                 Err(e) => {
                     tx.emit(CommonEvent::error(e));

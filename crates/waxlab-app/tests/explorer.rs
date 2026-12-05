@@ -194,3 +194,17 @@ fn transfer_request_defaults_and_old_overwrite_flag() {
     let r = explorer::transfer_request(TransferOp::DeletePermanent, src, None, None, TransferOptions::default());
     assert!(r.dest_dir.is_none());
 }
+
+/// 5.2: a disk error reaches the interface with its translatable code and the path
+#[test]
+fn a_rename_onto_an_existing_name_answers_a_translatable_error() {
+    let d = TestDir::new("app_rename_code");
+    fs::write(d.join("a.mp3"), b"a").unwrap();
+    fs::write(d.join("b.mp3"), b"b").unwrap();
+    let app = TestApp::new();
+    let v = explorer::rename_reply(&app.ctx, &d.join("a.mp3"), "b.mp3", None);
+    assert_eq!(v["action"], "error", "{v}");
+    assert_eq!(v["code"], "fs.alreadyExists", "{v}");
+    assert!(v["params"]["path"].as_str().unwrap().ends_with("b.mp3"), "{v}");
+    assert!(v["message"].as_str().unwrap().contains("b.mp3"), "{v}");
+}
