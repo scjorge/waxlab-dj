@@ -86,6 +86,18 @@ should not depend on it.
 
 ## Changing the app while keeping this quality
 
+**Spec first, for a feature that touches user files or adds a flow.** Before any code, write a
+short spec in `docs/specs/<feature>.md` (half a page, from `docs/specs/TEMPLATE.md`): what the user
+can do, the expected behavior including the failure cases (disk full, cancel midway, the file
+already exists, each OS), and which layers it touches. Agree on it with the user, then turn each
+acceptance criterion into a test. Once the feature is merged, the tests are the living spec: the
+spec file is not kept up to date afterwards, it records what was agreed. Visual tweaks and small
+fixes need no spec.
+
+**Decision record, for an architecture decision** (a new crate, a new rule, a layer change, a
+library swap): a short ADR in `docs/decisions/NNN-<title>.md` (context, decision, consequences).
+It records *why*, which the code cannot show. Few per year.
+
 **New feature** (in this order):
 
 1. A use case in `waxlab-app/src/<feature>.rs`, with a typed event enum, using `waxlab-fs` and
@@ -105,15 +117,18 @@ name). Older tests cite `R-0xx` IDs from the refactor's regression log, which li
 `ToolRunSetup`, `ToolProfileFooter`, `QtToolProgress`, `HelpRow`/`HelpOpt`/`HelpKey`,
 `PlaylistMenuItem`, `EditFxKnob`, `logic/keys.ts`, `scripts/dragWidth.ts`, `waxlab-app/volumes.rs`
 and the `cover_types!` macro. Lists of alike items (toggles, menus, sliders) are data with a
-`v-for`. If the same code appears twice, it becomes a component or a function. The reference is the
-`jscpd` measure (`--min-lines 10 --min-tokens 70`): frontend ~0.2% and Rust ~0.1%. Don't let it
-grow.
+`v-for`. If the same code appears twice, it becomes a component or a function.
+`scripts/check-duplication.sh` measures it with `jscpd` (today frontend ~0.2%, Rust ~0.1%) and CI
+fails above 0.5% / 0.3%. When it fails, merge the copies; do not raise the threshold.
 
 **Help pages:** one layout, with the text in both languages side by side:
 `{{ tr('English', 'Português') }}` (`components/help/helpText.ts`). Use the `Help*` components.
 
-**Size:** Rust files over ~800 lines, Vue components over ~600 and functions over ~80 are a sign to
-split.
+**Size:** Rust files over 800 lines (production code), Vue components over 600 and TypeScript
+files over 800 fail `scripts/check-size.mjs` in CI. Files that were already bigger are in
+`scripts/size-baseline.json`: they may shrink, never grow. After shrinking one, run
+`node scripts/check-size.mjs --update` (it only lowers the baseline). Functions over ~80 lines are a
+sign to split (clippy `too_many_lines`).
 
 **Refactoring** does not change visible behavior. Prove it: `visual.spec.ts` screenshots or
 before/after screenshots, and identical rendered HTML when possible.
@@ -122,6 +137,9 @@ before/after screenshots, and identical rendered HTML when possible.
 
 ## What the build blocks (do not work around it)
 
+- Layers: `crates/waxlab-test-support/tests/architecture.rs` gives each crate a layer and fails
+  when a dependency points outward, when `waxlab-test-support` is a normal dependency, or when
+  `axum`/`tokio` show up outside their layer. A new crate needs a layer there.
 - `clippy.toml` → `disallowed-methods`: disk-changing `std::fs`, `trash`,
   `Command::new/output/status` and direct `reqwest`. A real exception needs
   `#[allow(clippy::disallowed_methods)]` with a `// fs-exempt: <reason>` comment. CI runs
@@ -129,6 +147,8 @@ before/after screenshots, and identical rendered HTML when possible.
 - `deny(clippy::unwrap_used, clippy::expect_used)` in the crates.
 - `cargo fmt --check`, ESLint with `--max-warnings 0`, vue-tsc, the contract test and coverage
   (`waxlab-fs` ≥ 90%, `waxlab-app` file use cases ≥ 80%).
+- File size and duplication: the `Architecture guards` CI job (`scripts/check-size.mjs`,
+  `scripts/check-duplication.sh`).
 - CI (`.github/workflows/ci.yml`): tests on `windows-2022`, `macos-latest` and `ubuntu-24.04`, with
   ffmpeg installed. Tests that need ffmpeg fail in CI instead of skipping.
 
@@ -150,8 +170,11 @@ the cache volumes of `scripts/build.sh`. For Windows without running tests, use 
 --target x86_64-pc-windows-msvc` in the same container. `scripts/test-all.sh windows` installs Wine
 in the container: run it only if the user asks.
 
-A change is done only when vue-tsc, ESLint, vitest, Playwright, the Rust tests, clippy and fmt pass
-locally and CI is green on all 3 systems.
+Architecture guards: `node scripts/check-size.mjs` and `scripts/check-duplication.sh` (the latter
+runs `npx jscpd`, which downloads it on first use).
+
+A change is done only when vue-tsc, ESLint, vitest, Playwright, the Rust tests, clippy, fmt and the
+architecture guards pass locally and CI is green on all 3 systems.
 
 ## Test isolation (mandatory)
 

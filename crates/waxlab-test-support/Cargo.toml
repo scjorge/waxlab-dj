@@ -10,3 +10,6 @@ waxlab-shared = { path = "../waxlab-shared" }
 waxlab-fs = { path = "../waxlab-fs" }
 waxlab-media = { path = "../waxlab-media" }
 tempfile = "3"
+
+[dev-dependencies]
+toml = "0.8"
