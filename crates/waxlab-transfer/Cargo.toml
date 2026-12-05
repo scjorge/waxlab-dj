@@ -20,6 +20,7 @@ tokio = { version = "1.45", features = ["rt-multi-thread", "net", "io-util", "sy
 waxlab-shared = { path = "../waxlab-shared" }
 waxlab-fs = { path = "../waxlab-fs" }
 waxlab-media = { path = "../waxlab-media" }
+ts-rs = { version = "12", features = ["serde-json-impl", "no-serde-warnings"] }
 
 [target.'cfg(unix)'.dependencies]
 libc = "0.2"

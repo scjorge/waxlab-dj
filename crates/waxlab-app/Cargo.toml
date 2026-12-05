@@ -38,6 +38,7 @@ waxlab-platforms = { path = "../waxlab-platforms" }
 waxlab-player = { path = "../waxlab-player" }
 waxlab-stream = { path = "../waxlab-stream" }
 crossbeam-channel = "0.5"
+ts-rs = { version = "12", features = ["serde-json-impl", "no-serde-warnings"] }
 
 [target.'cfg(windows)'.dependencies]
 ort = { version = "2.0.0-rc.10", features = ["directml"] }

@@ -6,12 +6,14 @@ use anyhow::Error;
 use axum::extract::ws::WebSocket;
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
+use ts_rs::TS;
 use waxlab_app::explorer::{self, TransferOptions};
 use waxlab_app::transfer;
 use waxlab_transfer::TransferOp;
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
 #[serde(tag = "action", rename_all = "camelCase")]
+#[ts(rename = "ExplorerAction", optional_fields = nullable)]
 pub(crate) enum Action {
     DeleteFiles {
         paths: Vec<String>,

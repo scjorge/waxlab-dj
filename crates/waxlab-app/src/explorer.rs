@@ -6,14 +6,16 @@
 //! Every change goes through `waxlab-fs` on `ctx.fs` and tells the library what moved or went away.
 
 use crate::context::AppContext;
+use crate::events::CommonEvent;
 use anyhow::{anyhow, Error};
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
+use ts_rs::TS;
 use waxlab_fs::{Conflict, Transfer};
 use waxlab_playlist::PLAYLIST_EXTENSIONS;
 use waxlab_transfer::{ConflictPolicy, CreateJobRequest, TransferJobOptions, TransferOp};
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase")]
 pub struct ExplorerEntry {
     pub path: PathBuf,
@@ -117,6 +119,47 @@ pub fn mkdir(ctx: &AppContext, parent: &Path, name: &str) -> Result<PathBuf, Err
     Ok(waxlab_fs::create_dir(ctx.fs.as_ref(), parent, name)?)
 }
 
+/// Explorer events
+#[derive(Debug, Clone, Serialize, TS)]
+#[serde(tag = "action", rename_all = "camelCase")]
+pub enum ExplorerEvent {
+    /// A pane's folder listing
+    #[serde(rename = "explorerList", rename_all = "camelCase")]
+    List {
+        pane_id: Option<String>,
+        path: PathBuf,
+        entries: Vec<ExplorerEntry>,
+    },
+    /// A listing that failed: still answers the pane, so it never stays stuck loading
+    #[serde(rename = "explorerList", rename_all = "camelCase")]
+    ListFailed {
+        pane_id: Option<String>,
+        path: Option<PathBuf>,
+        error: String,
+    },
+    /// A rename (`op: "rename"`, `pairs: [[old, new]]`) or a new folder (`op: "mkdir"`, `createdPath`)
+    #[serde(rename = "explorerOpDone", rename_all = "camelCase")]
+    OpDone {
+        op: ExplorerOp,
+        pane_id: Option<String>,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        #[ts(optional)]
+        pairs: Option<Vec<(String, String)>>,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        #[ts(optional)]
+        created_path: Option<PathBuf>,
+    },
+}
+
+#[derive(Debug, Clone, Copy, Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+pub enum ExplorerOp {
+    Rename,
+    Mkdir,
+}
+
+crate::event_value!(ExplorerEvent);
+
 /// `explorerList {paneId, path, entries}`. A failure still answers the pane (with `error`) so it
 /// never stays stuck loading.
 pub fn list_reply(
@@ -126,35 +169,46 @@ pub fn list_reply(
     pane_id: Option<String>,
 ) -> serde_json::Value {
     match list(ctx, path.clone(), show_hidden) {
-        Ok((resolved, entries)) => {
-            serde_json::json!({ "action": "explorerList", "paneId": pane_id, "path": resolved, "entries": entries })
-        }
+        Ok((path, entries)) => ExplorerEvent::List { pane_id, path, entries }.into(),
         Err(e) => list_error_reply(pane_id, path, &e.to_string()),
     }
 }
 
 /// `explorerList` for a listing that failed
 pub fn list_error_reply(pane_id: Option<String>, path: Option<PathBuf>, error: &str) -> serde_json::Value {
-    serde_json::json!({ "action": "explorerList", "paneId": pane_id, "path": path, "error": error })
+    ExplorerEvent::ListFailed {
+        pane_id,
+        path,
+        error: error.to_string(),
+    }
+    .into()
 }
 
 /// `explorerOpDone {op: rename, pairs: [[old, new]]}`, or `error`
 pub fn rename_reply(ctx: &AppContext, path: &Path, new_name: &str, pane_id: Option<String>) -> serde_json::Value {
     match rename(ctx, path, new_name) {
-        Ok(pair) => {
-            serde_json::json!({ "action": "explorerOpDone", "op": "rename", "paneId": pane_id, "pairs": [pair] })
+        Ok(pair) => ExplorerEvent::OpDone {
+            op: ExplorerOp::Rename,
+            pane_id,
+            pairs: Some(vec![pair]),
+            created_path: None,
         }
-        Err(e) => serde_json::json!({ "action": "error", "message": e.to_string() }),
+        .into(),
+        Err(e) => CommonEvent::error(e),
     }
 }
 
 /// `explorerOpDone {op: mkdir, createdPath}`, or `error`
 pub fn mkdir_reply(ctx: &AppContext, parent: &Path, name: &str, pane_id: Option<String>) -> serde_json::Value {
     match mkdir(ctx, parent, name) {
-        Ok(created) => {
-            serde_json::json!({ "action": "explorerOpDone", "op": "mkdir", "paneId": pane_id, "createdPath": created })
+        Ok(created) => ExplorerEvent::OpDone {
+            op: ExplorerOp::Mkdir,
+            pane_id,
+            pairs: None,
+            created_path: Some(created),
         }
-        Err(e) => serde_json::json!({ "action": "error", "message": e.to_string() }),
+        .into(),
+        Err(e) => CommonEvent::error(e),
     }
 }
 
@@ -283,8 +337,9 @@ pub fn reveal(ctx: &AppContext, path: &Path) {
 }
 
 /// Options of an Explorer copy / move / duplicate as the UI sends them
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase")]
+#[ts(optional_fields = nullable)]
 pub struct TransferOptions {
     /// Old clients: true = overwrite, false = keep both
     pub overwrite: Option<bool>,

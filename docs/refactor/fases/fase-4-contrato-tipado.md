@@ -1,6 +1,6 @@
 # Fase 4 — Contrato tipado front ↔ back
 
-**Status:** ⬜ · **Tamanho:** M · **Depende de:** Fase 3
+**Status:** 🔄 · **Tamanho:** M · **Depende de:** Fase 3
 
 ## Objetivo
 
@@ -15,7 +15,7 @@ classe de bug do tipo R-014 (`json.track` × `json.status.track`).
 
 ## Tarefas
 
-- [ ] **4.1 Escolher o gerador** (`ts-rs` ou `specta`) e registrar ADR.
+- [x] **4.1 Escolher o gerador** (`ts-rs` ou `specta`) e registrar ADR.
 - [ ] **4.2 Eventos tipados no backend**: substituir `json!({...})` por structs/enum `ServerEvent`
       serializáveis, por feature.
 - [ ] **4.3 Gerar tipos** em `client/src/generated/protocol.ts` num passo de build
@@ -39,4 +39,21 @@ classe de bug do tipo R-014 (`json.track` × `json.status.track`).
 
 ## Notas de execução
 
-—
+- 2026-12-05 — **4.1 concluída.** [ADR 006](../decisoes/006-contrato-tipado-ts-rs.md): `ts-rs` 12
+  (estável; o `specta` 2 ainda é rc).
+  - Infraestrutura:
+    - `waxlab_app::events::{to_value, event_value!, CommonEvent}`: um enum de eventos
+      `#[serde(tag = "action")]` vira o JSON do sink com `Value::from(evento)`;
+    - `CommonEvent::Error` é o `error {message}` de todas as features.
+  - Gerador: `waxlab-ui` `handlers::bindings`.
+    - Percorre as dependências dos tipos raiz e escreve `client/src/generated/protocol.ts` com as
+      uniões `ClientAction` e `ServerEvent`.
+    - O teste `bindings_are_up_to_date` falha se o arquivo versionado estiver desatualizado;
+      `WL_UPDATE_BINDINGS=1` regrava o arquivo.
+  - Piloto: explorer.
+    - Eventos `ExplorerEvent`: `explorerList` ok e com falha são variantes com o mesmo nome de
+      ação, o que vira uma união no TS; `explorerOpDone` tem `op` tipado.
+    - As ações do explorer são `ExplorerAction` (`optional_fields = nullable`: um `Option` que
+      o cliente pode omitir vira `campo?: T | null`).
+    - Os tipos de job do `waxlab-transfer` ganharam o derive.
+    - O JSON enviado não mudou: os testes do explorer passam sem alteração.

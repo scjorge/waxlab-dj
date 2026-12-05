@@ -16,6 +16,7 @@ use serde_json::{json, Value};
 
 mod analyzer;
 mod autotag;
+pub(crate) mod bindings;
 mod converter;
 mod edit;
 mod explorer;

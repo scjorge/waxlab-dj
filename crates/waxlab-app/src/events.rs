@@ -1,10 +1,53 @@
 //! Where use cases publish what happens (task 3.3).
 //!
-//! Events are the JSON messages the frontend already understands; their shape is typed in phase 4.
+//! Events are the JSON messages the frontend understands. Since phase 4 (ADR 006) each feature
+//! builds them with its typed event enum (`#[serde(tag = "action")]`, exported to TypeScript), and
+//! an event becomes the sink's JSON when it's emitted (`Value::from(event)`).
 //! Sending never fails for the use case: a closed connection just drops the event.
 
+use serde::Serialize;
 use serde_json::Value;
 use std::sync::{Arc, Mutex};
+use ts_rs::TS;
+
+/// A typed event as the JSON the sink carries. Serializing these plain structs can't fail; if it
+/// ever did, the frontend gets an `error` event instead of nothing.
+pub fn to_value<E: Serialize>(event: &E) -> Value {
+    serde_json::to_value(event).unwrap_or_else(|e| {
+        serde_json::to_value(CommonEvent::Error {
+            message: format!("event: {e}"),
+        })
+        .unwrap_or(Value::Null)
+    })
+}
+
+/// `impl From<Event> for serde_json::Value` for typed event enums
+#[macro_export]
+macro_rules! event_value {
+    ($($t:ty),* $(,)?) => {
+        $(impl From<$t> for serde_json::Value {
+            fn from(event: $t) -> serde_json::Value {
+                $crate::events::to_value(&event)
+            }
+        })*
+    };
+}
+
+/// Events any feature can answer
+#[derive(Debug, Clone, Serialize, TS)]
+#[serde(tag = "action", rename_all = "camelCase")]
+pub enum CommonEvent {
+    /// Something failed; shown to the user
+    Error { message: String },
+}
+
+impl CommonEvent {
+    pub fn error(e: impl std::fmt::Display) -> Value {
+        CommonEvent::Error { message: e.to_string() }.into()
+    }
+}
+
+event_value!(CommonEvent);
 
 pub trait EventSink: Send + Sync {
     fn emit(&self, event: Value);
