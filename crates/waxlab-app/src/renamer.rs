@@ -126,7 +126,12 @@ pub fn preview(config: &RenamerConfig, files: Option<Vec<PathBuf>>) -> Vec<(Path
 pub fn start(ctx: &AppContext, config: RenamerConfig, files: Option<Vec<PathBuf>>) -> tokio::task::JoinHandle<()> {
     let ticket = ctx.jobs.begin(JobKind::Renamer, Policy::Restart);
     let ctx = ctx.clone();
-    tokio::spawn(async move {
+    let done = RenamerEvent::RenamerDone {
+        stopped: None,
+        error: Some("internal error (see the log)".to_string()),
+        results: vec![],
+    };
+    crate::jobs::spawn_guarded(ctx.events.clone(), "The renamer", Some(done.into()), async move {
         match ticket {
             Ok(t) => run(ctx, t, config, files).await,
             Err(e) => log::error!("renamer: {e}"),

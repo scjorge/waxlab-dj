@@ -89,7 +89,7 @@ fn report(ctx: &AppContext, r: Result<(), Error>) {
 /// Queue a copy / move / delete / duplicate (see `explorer::transfer_request`)
 pub fn submit(ctx: &AppContext, req: CreateJobRequest) -> tokio::task::JoinHandle<()> {
     let ctx = ctx.clone();
-    tokio::spawn(async move {
+    crate::jobs::spawn_guarded(ctx.events.clone(), "The transfer queue", None, async move {
         let r = match ctx.transfers.bridge() {
             Ok(b) => b.submit_job(req).await.map(|_| ()),
             Err(e) => Err(e),
@@ -100,7 +100,7 @@ pub fn submit(ctx: &AppContext, req: CreateJobRequest) -> tokio::task::JoinHandl
 
 pub fn command(ctx: &AppContext, cmd: Command) -> tokio::task::JoinHandle<()> {
     let ctx = ctx.clone();
-    tokio::spawn(async move {
+    crate::jobs::spawn_guarded(ctx.events.clone(), "The transfer queue", None, async move {
         let b = match ctx.transfers.bridge() {
             Ok(b) => b,
             Err(e) => return report(&ctx, Err(e)),

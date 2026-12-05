@@ -33,7 +33,10 @@ pub fn start(ctx: &AppContext, config: LoudnessConfig, files: Option<Vec<PathBuf
     // Own token per run, taken before collecting files so a Stop during the scan counts
     let ticket = ctx.jobs.begin(JobKind::Loudness, Policy::Restart);
     let ctx = ctx.clone();
-    tokio::spawn(async move {
+    let done = LoudnessEvent::LoudnessDone {
+        path: config.path.clone(),
+    };
+    crate::jobs::spawn_guarded(ctx.events.clone(), "Loudness", Some(done.into()), async move {
         match ticket {
             Ok(t) => run(ctx, t, config, files).await,
             Err(e) => log::error!("loudness: {e}"),

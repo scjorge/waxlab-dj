@@ -427,7 +427,11 @@ pub fn scan(ctx: &AppContext, roots: Vec<String>, excluded: Vec<String>) -> toki
     similarity::set_library_scope(roots.clone(), excluded);
     let ticket = ctx.jobs.begin(JobKind::LibraryScan, Policy::Restart);
     let ctx = ctx.clone();
-    tokio::spawn(async move {
+    let done = LibraryEvent::LibraryScanDone(ScanDone::Failed {
+        ok: False,
+        error: "internal error (see the log)".to_string(),
+    });
+    crate::jobs::spawn_guarded(ctx.events.clone(), "The library scan", Some(done.into()), async move {
         match ticket {
             Ok(t) => run_scan(ctx, t, roots).await,
             Err(e) => log::error!("library scan: {e}"),

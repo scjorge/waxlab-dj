@@ -1110,7 +1110,11 @@ pub fn start(
         .jobs
         .begin(crate::jobs::JobKind::Analyzer, crate::jobs::Policy::Restart);
     let ctx = ctx.clone();
-    tokio::spawn(async move {
+    let done = AnalyzerEvent::AnalyzerDone {
+        stopped: false,
+        disconnected: false,
+    };
+    crate::jobs::spawn_guarded(ctx.events.clone(), "The analyzer", Some(done.into()), async move {
         match ticket {
             Ok(t) => run_with(ctx, t, config, files, analyze_file_stop).await,
             Err(e) => log::error!("analyzer: {e}"),
@@ -1175,7 +1179,8 @@ pub async fn run_with<W>(
     let mut disconnected = false;
     let root = config.path.clone();
     let cfg = config.clone();
-    crate::jobs::run_pool(
+    let pool_events = events.clone();
+    let out = crate::jobs::run_pool(
         list,
         2,
         &token,
@@ -1192,6 +1197,7 @@ pub async fn run_with<W>(
         },
     )
     .await;
+    crate::jobs::report_panicked(&pool_events, "The analyzer", &out);
 
     let was_stopped = token.is_stopped();
     if config.analyze_similarity && !was_stopped {

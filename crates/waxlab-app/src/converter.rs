@@ -233,7 +233,11 @@ pub fn convert_one(
     delete_original: bool,
 ) -> tokio::task::JoinHandle<()> {
     let ctx = ctx.clone();
-    tokio::task::spawn_blocking(move || {
+    // A bug while converting still answers the UI (5.5)
+    let done = ConverterEvent::ConvertAudioDone(crate::events::FileOutcome::Error {
+        error: "internal error (see the log)".to_string(),
+    });
+    crate::jobs::spawn_blocking_guarded(ctx.events.clone(), "The conversion", Some(done.into()), move || {
         let result = convert_audio(&ctx, &path, &format, delete_original.then_some(true));
         let msg = ConverterEvent::ConvertAudioDone(result.into());
         ctx.events.emit(msg.into());
@@ -244,7 +248,8 @@ pub fn convert_one(
 pub fn start(ctx: &AppContext, config: ConverterConfig, files: Option<Vec<PathBuf>>) -> tokio::task::JoinHandle<()> {
     let ticket = ctx.jobs.begin(JobKind::Converter, Policy::Restart);
     let ctx = ctx.clone();
-    tokio::spawn(async move {
+    let done = ConverterEvent::ConverterDone { stopped: false };
+    crate::jobs::spawn_guarded(ctx.events.clone(), "The converter", Some(done.into()), async move {
         match ticket {
             Ok(t) => run(ctx, t, config, files).await,
             Err(e) => log::error!("converter: {e}"),
@@ -319,6 +324,7 @@ pub async fn run(ctx: AppContext, ticket: Ticket, config: ConverterConfig, files
         },
     )
     .await;
+    crate::jobs::report_panicked(&ctx.events, "The converter", &out);
     ctx.events
         .emit(ConverterEvent::ConverterDone { stopped: out.stopped }.into());
 }

@@ -25,7 +25,7 @@ testes e 51 `.lock().unwrap()`.
 - [x] **5.4 Locks**: trocar `.lock().unwrap()` por `parking_lot` (sem envenenamento) ou
       `unwrap_or_else(PoisonError::into_inner)`; nenhum lock segurado através de `.await`
       (lint `clippy::await_holding_lock`).
-- [ ] **5.5 Pânicos isolados**: tarefas de background com `catch_unwind`/`JoinError` tratado →
+- [x] **5.5 Pânicos isolados**: tarefas de background com `catch_unwind`/`JoinError` tratado →
       evento de erro ao usuário em vez de feature morta em silêncio.
 - [ ] **5.6 Logging**: níveis consistentes, contexto (job id, arquivo), sem caminhos completos em
       níveis acima de `debug` quando houver dado pessoal; rotação de log.
@@ -35,7 +35,7 @@ testes e 51 `.lock().unwrap()`.
 
 - [ ] Zero `unwrap`/`expect` fora de testes nos crates críticos (lint bloqueando).
 - [ ] Nenhum `.lock().unwrap()` no workspace.
-- [ ] Teste: pânico proposital dentro de um job vira evento de erro e o app segue funcionando.
+- [x] Teste: pânico proposital dentro de um job vira evento de erro e o app segue funcionando.
 - [ ] Toda mensagem de erro exibida ao usuário tem tradução.
 
 ## Riscos e rollback
@@ -85,3 +85,19 @@ testes e 51 `.lock().unwrap()`.
     - R-034: uma página do Traxsource com layout novo derrubava a thread de tagging. O
       parsing do Traxsource saiu do código de rede (`parse_search`, `parse_track_page`,
       `parse_release_page`) e agora é testável sem rede.
+- 2026-12-05 — **5.5 concluída.**
+  - `jobs::spawn_guarded` / `spawn_blocking_guarded` rodam a tarefa de um job dentro de outra e
+    olham o `JoinError`. Um pânico vira `error {message}` ("X stopped unexpectedly: …") seguido
+    do evento de fim do job, para a UI não ficar presa em "rodando".
+  - O slot do job é liberado no unwinding, então o próximo run do mesmo tipo começa.
+  - Usado em converter (lote e arquivo único), renamer, analyzer, repair, loudness, scan da
+    biblioteca e stems (cada um com o seu evento de fim). Nas tarefas de tags e transferências,
+    que não têm um evento de fim único, vale só o `error`.
+  - `run_pool` registra a mensagem do pânico de um worker, e `report_panicked` avisa o usuário
+    quantos arquivos ficaram sem resultado.
+  - Testes (`waxlab-app` `tests/panics.rs`, com `FakeTranscoder::panicking`), registrados como
+    R-035. Os três falharam com um stub que só fazia `tokio::spawn`:
+    - pânico num worker do lote: há `error` e o `converterDone` chega; o lote seguinte converte;
+    - pânico no "converter um arquivo": a UI recebe `convertAudioDone {status: error}`;
+    - pânico na tarefa do job: há `error` e o evento de fim, e um job exclusivo do mesmo tipo
+      consegue começar de novo.

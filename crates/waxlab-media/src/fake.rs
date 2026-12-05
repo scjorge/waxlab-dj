@@ -15,6 +15,8 @@ pub struct FakeTranscoder {
     pub fail_with: Mutex<Option<String>>,
     /// (arguments, output) of every transcode
     pub calls: Mutex<Vec<(Vec<String>, PathBuf)>>,
+    /// Make the transcodes panic with this message (a bug inside a job, phase 5.5)
+    pub panic_with: Option<String>,
 }
 
 impl Default for FakeTranscoder {
@@ -28,6 +30,7 @@ impl Default for FakeTranscoder {
             },
             fail_with: Mutex::new(None),
             calls: Mutex::new(vec![]),
+            panic_with: None,
         }
     }
 }
@@ -37,6 +40,14 @@ impl FakeTranscoder {
         let f = Self::default();
         *f.fail_with.lock().unwrap_or_else(std::sync::PoisonError::into_inner) = Some(message.to_string());
         f
+    }
+
+    /// Every transcode panics: stands for a bug inside a job
+    pub fn panicking(message: &str) -> Self {
+        FakeTranscoder {
+            panic_with: Some(message.to_string()),
+            ..Self::default()
+        }
     }
 
     pub fn calls(&self) -> Vec<(Vec<String>, PathBuf)> {
@@ -55,6 +66,9 @@ impl Transcoder for FakeTranscoder {
         ctl: &Control,
         before_commit: &dyn Fn(&Path) -> MediaResult<()>,
     ) -> MediaResult<()> {
+        if let Some(msg) = &self.panic_with {
+            panic!("{msg}");
+        }
         let args = job.as_args().iter().map(|a| a.to_string_lossy().to_string()).collect();
         self.calls
             .lock()

@@ -55,7 +55,11 @@ pub fn start(ctx: &AppContext, config: RepairConfig, files: Option<Vec<PathBuf>>
     let ticket = ctx.jobs.begin(JobKind::Repair, Policy::Restart);
     let ctx = ctx.clone();
     let ffmpeg = waxlab_media::ffmpeg().map(PathBuf::from);
-    tokio::spawn(async move {
+    let done = RepairEvent::RepairDone {
+        stopped: false,
+        fixed_count: 0,
+    };
+    crate::jobs::spawn_guarded(ctx.events.clone(), "Repair", Some(done.into()), async move {
         match ticket {
             Ok(t) => {
                 let fix = !config.dry_run;
@@ -116,7 +120,8 @@ where
     let mut ok_delta = 0usize;
     let mut ok_samples = 0usize;
     let mut last_flush = Instant::now();
-    crate::jobs::run_pool(
+    let pool_events = events.clone();
+    let out = crate::jobs::run_pool(
         list,
         2,
         &token,
@@ -150,6 +155,7 @@ where
         },
     )
     .await;
+    crate::jobs::report_panicked(&pool_events, "Repair", &out);
     if ok_delta > 0 || !items.is_empty() {
         events.emit(RepairEvent::RepairProgressBatch { ok_delta, items }.into());
     }

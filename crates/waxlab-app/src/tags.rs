@@ -101,7 +101,7 @@ pub fn quicktag_load(
             return;
         }
     }
-    tokio::spawn(async move {
+    crate::jobs::spawn_guarded(ctx.events.clone(), "Loading tags", None, async move {
         let is_folder = playlist.is_none()
             && path
                 .as_ref()
@@ -357,7 +357,7 @@ pub fn quicktag_load_files(ctx: &AppContext, paths: Vec<PathBuf>, separators: Ta
     }
 
     let tx = ctx.events.clone();
-    tokio::spawn(async move {
+    crate::jobs::spawn_guarded(ctx.events.clone(), "Loading tags", None, async move {
         if paths.is_empty() {
             if let Ok(mut map) = jobs.0.lock() {
                 map.remove(&job_id);
@@ -499,7 +499,7 @@ pub fn quicktag_load_files(ctx: &AppContext, paths: Vec<PathBuf>, separators: Ta
 /// Reload one track (after it changed on disk): `quickTagTrackLoaded`
 pub fn quicktag_load_track(ctx: &AppContext, path: PathBuf, separators: TagSeparators) {
     let tx = ctx.events.clone();
-    tokio::spawn(async move {
+    crate::jobs::spawn_guarded(ctx.events.clone(), "Loading tags", None, async move {
         if let Ok(Ok(data)) =
             tokio::task::spawn_blocking(move || QuickTag::load_files_no_relink(vec![path], &separators)).await
         {
@@ -681,7 +681,7 @@ pub fn manual_tag_apply(ctx: &AppContext, matches: Vec<TrackMatch>, path: PathBu
 /// Embedded Serato cues of a file: `trackCuesLoaded {path, ok, data | error}`
 pub fn track_cues_load(ctx: &AppContext, path: PathBuf) {
     let tx = ctx.events.clone();
-    tokio::spawn(async move {
+    crate::jobs::spawn_guarded(ctx.events.clone(), "Loading tags", None, async move {
         let p = path.clone();
         let res = tokio::task::spawn_blocking(move || waxlab_tag::serato::read_track_cues(&p)).await;
         tx.emit(Value::from(match res {
@@ -701,7 +701,7 @@ pub fn track_cues_load(ctx: &AppContext, path: PathBuf) {
 pub fn track_cues_save(ctx: &AppContext, path: PathBuf, data: waxlab_tag::serato::TrackCueData) {
     static WRITE_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
     let tx = ctx.events.clone();
-    tokio::spawn(async move {
+    crate::jobs::spawn_guarded(ctx.events.clone(), "Loading tags", None, async move {
         let p = path.clone();
         let res = tokio::task::spawn_blocking(move || {
             let _guard = WRITE_LOCK.lock().unwrap_or_else(|e| e.into_inner());

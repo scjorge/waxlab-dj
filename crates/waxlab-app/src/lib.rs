@@ -47,4 +47,7 @@ pub mod transfer;
 
 pub use context::{AppContext, Desktop, LibraryRepo, NoLibrary, RecordingDesktop, RecordingLibrary, SystemDesktop};
 pub use events::{EventSink, Events, RecordingSink};
-pub use jobs::{run_pool, JobError, JobKind, JobRunner, JobToken, Policy, PoolOutcome, ProgressEvent, Run};
+pub use jobs::{
+    report_panicked, run_pool, spawn_blocking_guarded, spawn_guarded, JobError, JobKind, JobRunner, JobToken, Policy,
+    PoolOutcome, ProgressEvent, Run,
+};

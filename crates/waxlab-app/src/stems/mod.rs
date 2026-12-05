@@ -663,7 +663,15 @@ where
         }
         .into(),
     );
-    tokio::spawn(async move {
+    // A bug during the separation still ends the job in the UI (5.5)
+    let done = StemsEvent::StemsError {
+        job_id: req.job_id.clone(),
+        context: req.context.clone(),
+        clip_id: req.clip_id.clone(),
+        cancelled: false,
+        error: "internal error (see the log)".to_string(),
+    };
+    crate::jobs::spawn_guarded(ctx.events.clone(), "Stem separation", Some(done.into()), async move {
         let keep_awake = crate::power::KeepAwake::start();
         let work_events = events.clone();
         let work_req = req.clone();

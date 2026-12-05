@@ -275,7 +275,11 @@ where
                 on_result(r);
             }
             Err(e) => {
-                log::error!("job worker failed: {e}");
+                let detail = match e.try_into_panic() {
+                    Ok(payload) => panic_message(&*payload),
+                    Err(e) => e.to_string(),
+                };
+                log::error!("job worker failed: {detail}");
                 out.panicked += 1;
             }
         }
@@ -288,4 +292,73 @@ where
     out.skipped = iter.count();
     out.stopped = token.is_stopped();
     out
+}
+
+/// The message of a panic payload (`panic!("..")` gives a `&str` or a `String`)
+pub fn panic_message(payload: &(dyn std::any::Any + Send)) -> String {
+    payload
+        .downcast_ref::<&str>()
+        .map(|s| s.to_string())
+        .or_else(|| payload.downcast_ref::<String>().cloned())
+        .unwrap_or_else(|| "unknown panic".to_string())
+}
+
+/// What the user is told when a job hits a bug
+fn unexpected(what: &str, detail: &str) -> serde_json::Value {
+    crate::events::CommonEvent::error(format!("{what} stopped unexpectedly: {detail}"))
+}
+
+/// Spawn a job's task (phase 5.5). A panic inside it becomes `error {message}` followed by `done`
+/// (the event that tells the UI the job ended), instead of a feature that silently stops
+/// answering. Its run slot is released while unwinding, so the next run starts normally.
+pub fn spawn_guarded<F>(
+    events: crate::events::Events,
+    what: &'static str,
+    done: Option<serde_json::Value>,
+    fut: F,
+) -> tokio::task::JoinHandle<()>
+where
+    F: std::future::Future<Output = ()> + Send + 'static,
+{
+    tokio::spawn(async move {
+        if let Err(e) = tokio::spawn(fut).await {
+            if e.is_panic() {
+                let detail = panic_message(&*e.into_panic());
+                log::error!("{what} panicked: {detail}");
+                events.emit(unexpected(what, &detail));
+                if let Some(done) = done {
+                    events.emit(done);
+                }
+            }
+        }
+    })
+}
+
+/// `spawn_blocking` with the same guarantee as [`spawn_guarded`]
+pub fn spawn_blocking_guarded<F>(
+    events: crate::events::Events,
+    what: &'static str,
+    done: Option<serde_json::Value>,
+    work: F,
+) -> tokio::task::JoinHandle<()>
+where
+    F: FnOnce() + Send + 'static,
+{
+    spawn_guarded(events, what, done, async move {
+        if let Err(e) = tokio::task::spawn_blocking(work).await {
+            if e.is_panic() {
+                std::panic::resume_unwind(e.into_panic());
+            }
+        }
+    })
+}
+
+/// Tell the user about pool workers that panicked (their files have no result)
+pub fn report_panicked(events: &crate::events::Events, what: &str, out: &PoolOutcome) {
+    if out.panicked > 0 {
+        events.emit(unexpected(
+            what,
+            &format!("{} file(s) hit an internal error (see the log)", out.panicked),
+        ));
+    }
 }
