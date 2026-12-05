@@ -1,6 +1,6 @@
 # Fase 4 — Contrato tipado front ↔ back
 
-**Status:** 🔄 · **Tamanho:** M · **Depende de:** Fase 3
+**Status:** ✅ · **Tamanho:** M · **Depende de:** Fase 3
 
 ## Objetivo
 
@@ -114,3 +114,6 @@ classe de bug do tipo R-014 (`json.track` × `json.status.track`).
     `QuickTag.vue`. A mudança foi revertida.
   - Os envios do cliente passam todos por `send`/`encodeAction` (nenhum objeto `{action}` montado
     à mão).
+- 2026-12-05 — **Fase 4 concluída.** CI do `ecf2eb6` verde nos 3 SOs: teste do contrato
+  (`protocol.ts` em dia), amostras de eventos gravadas e checadas pelo `tsc` em macOS, Linux e
+  Windows, `vue-tsc` no job do cliente.
