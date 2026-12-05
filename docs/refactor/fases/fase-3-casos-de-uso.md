@@ -46,7 +46,7 @@ Ordem sugerida (do mais crítico para arquivos ao menos):
 - [x] **3.9 Analyzer e Repair** — `AnalyzerStart/Stop`, `RepairStart/Stop` (+ `analyzer.rs`) →
       `app::analyzer`, `app::repair`.
 - [x] **3.10 Edit** — `Edit*` (load, analyze key, export, mixdown, projetos) → `app::edit`.
-- [ ] **3.11 Stems** — `Stems*` (+ `stems.rs`) → `app::stems`.
+- [x] **3.11 Stems** — `Stems*` (+ `stems.rs`) → `app::stems`.
 - [ ] **3.12 Biblioteca e similaridade** — `Library*`, `Similarity*`, `Discovery*` (+ `similarity/`)
       → `app::library`; `LibraryRepo` sobre o SQLite atual.
 - [ ] **3.13 Playlists** — `Playlist*`, `GeneratePlaylist` → `app::playlists`.
@@ -275,3 +275,19 @@ Ordem sugerida (do mais crítico para arquivos ao menos):
       de `atempo`; ciclo de vida dos projetos; a lista segue as pastas; importar copia uma vez e
       um nome repetido ganha sufixo; R-027;
     - protocolo: `waxlab-ui/tests/protocol_edit.rs` (export e mixdown reais, projetos, R-027).
+- 2026-12-05 — **3.11 concluída.** `waxlab_app::stems`, no fim do módulo do motor:
+  - `models_reply`, `cache_reply`, `separate(SeparateRequest)` e `separate_with` (a separação é
+    injetável).
+  - Várias separações podem rodar ao mesmo tempo (uma por clipe), cada uma com o seu `jobId`.
+    Por isso o registro de cancelamento por `jobId` continua no módulo, em vez de virar um slot
+    do `JobRunner`, que admite um só job por tipo.
+  - `StemsSeparate(stems::SeparateRequest)` tem o mesmo JSON de antes.
+  - O `caffeinate`, que estava copiado no Analyzer e no Stems, virou `power::KeepAwake`, um
+    guard que solta no `Drop`.
+  - Testes:
+    - `tests/stems.rs`: eventos de início, progresso com limite de frequência (mudança de etapa
+      e conclusão sempre passam) e fim, com eco de `context`/`clipId`; cancelar pelo `jobId`
+      (o cancelamento de outro job não afeta); falha e pânico do worker viram erro, não
+      cancelamento; respostas de modelos e de cache, com a pasta de dados isolada;
+    - protocolo: `waxlab-ui/tests/protocol_stems.rs` (modelos, cache, separação de um arquivo
+      que não existe). A separação real precisa dos modelos e fica de fora.

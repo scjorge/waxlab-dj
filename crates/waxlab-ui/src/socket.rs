@@ -397,18 +397,7 @@ enum Action {
         path: PathBuf,
         model_id: String,
     },
-    #[serde(rename_all = "camelCase")]
-    StemsSeparate {
-        path: PathBuf,
-        model_id: String,
-        job_id: String,
-        #[serde(default)]
-        context: Option<String>,
-        #[serde(default)]
-        clip_id: Option<String>,
-        #[serde(default)]
-        force: Option<bool>,
-    },
+    StemsSeparate(waxlab_app::stems::SeparateRequest),
     #[serde(rename_all = "camelCase")]
     StemsCancel {
         job_id: String,
@@ -1376,141 +1365,15 @@ async fn handle_message(text: &str, websocket: &mut WebSocket, context: &mut Soc
         Action::ConverterStop => converter::stop(&context.app),
 
         Action::StemsListModels => {
-            send_socket(
-                websocket,
-                json!({
-                    "action": "stemsModels",
-                    "models": waxlab_app::stems::list_models()
-                }),
-            )
-            .await
-            .ok();
+            send_socket(websocket, waxlab_app::stems::models_reply()).await.ok();
         }
         Action::StemsCheckCache { path, model_id } => {
-            let stems = waxlab_app::stems::check_cache(&path, &model_id).ok().flatten();
-            send_socket(
-                websocket,
-                json!({
-                    "action": "stemsCacheResult",
-                    "path": path,
-                    "modelId": model_id,
-                    "ready": stems.is_some(),
-                    "stems": stems.unwrap_or_default()
-                }),
-            )
-            .await
-            .ok();
+            let msg = tokio::task::spawn_blocking(move || waxlab_app::stems::cache_reply(&path, &model_id)).await?;
+            send_socket(websocket, msg).await.ok();
         }
-        Action::StemsCancel { job_id } => {
-            waxlab_app::stems::cancel_job(&job_id);
-        }
-        Action::StemsSeparate {
-            path,
-            model_id,
-            job_id,
-            context: job_context,
-            clip_id,
-            force,
-        } => {
-            let tx = context.bg_tx.clone();
-            let cancel = waxlab_app::stems::register_cancel(&job_id);
-            let force = force.unwrap_or(false);
-            let _ = tx.send(json!({
-                "action": "stemsStart",
-                "jobId": job_id,
-                "path": path,
-                "modelId": model_id,
-                "context": job_context,
-                "clipId": clip_id
-            }));
-
-            tokio::spawn(async move {
-                // Prevent macOS idle sleep during long separation
-                #[cfg(target_os = "macos")]
-                let mut sleep_guard = waxlab_media::command("caffeinate")
-                    .args(["-i", "-w", &std::process::id().to_string()])
-                    .spawn()
-                    .ok();
-
-                let tx_work = tx.clone();
-                let job_id_work = job_id.clone();
-                let path_work = path.clone();
-                let model_work = model_id.clone();
-                let ctx_work = job_context.clone();
-                let clip_work = clip_id.clone();
-                let cancel_work = cancel.clone();
-                let result = tokio::task::spawn_blocking(move || {
-                    let mut last_sent = std::time::Instant::now() - std::time::Duration::from_secs(1);
-                    let mut last_stage = String::new();
-                    waxlab_app::stems::separate_track(&path_work, &model_work, force, &cancel_work, |p| {
-                        // Throttle progress events, always emit on stage change / completion
-                        if p.stage != last_stage
-                            || p.progress >= 1.0
-                            || last_sent.elapsed() >= std::time::Duration::from_millis(250)
-                        {
-                            last_sent = std::time::Instant::now();
-                            last_stage = p.stage.clone();
-                            let _ = tx_work.send(json!({
-                                "action": "stemsProgress",
-                                "jobId": job_id_work,
-                                "context": ctx_work,
-                                "clipId": clip_work,
-                                "stage": p.stage,
-                                "progress": p.progress,
-                                "downloadedBytes": p.downloaded_bytes,
-                                "totalBytes": p.total_bytes
-                            }));
-                        }
-                    })
-                })
-                .await;
-
-                #[cfg(target_os = "macos")]
-                if let Some(ref mut child) = sleep_guard {
-                    let _ = child.kill();
-                    let _ = child.wait();
-                }
-
-                waxlab_app::stems::finish_job_cancel(&job_id);
-                waxlab_app::stems::release_cached_session();
-                let cancelled = cancel.load(std::sync::atomic::Ordering::SeqCst);
-                match result {
-                    Ok(Ok(stems)) => {
-                        let _ = tx.send(json!({
-                            "action": "stemsDone",
-                            "jobId": job_id,
-                            "path": path,
-                            "modelId": model_id,
-                            "context": job_context,
-                            "clipId": clip_id,
-                            "stems": stems
-                        }));
-                    }
-                    Ok(Err(e)) => {
-                        if !cancelled {
-                            error!("Stems separation failed ({model_id}): {e}");
-                        }
-                        let _ = tx.send(json!({
-                            "action": "stemsError",
-                            "jobId": job_id,
-                            "context": job_context,
-                            "clipId": clip_id,
-                            "cancelled": cancelled,
-                            "error": e.to_string()
-                        }));
-                    }
-                    Err(e) => {
-                        let _ = tx.send(json!({
-                            "action": "stemsError",
-                            "jobId": job_id,
-                            "context": job_context,
-                            "clipId": clip_id,
-                            "cancelled": false,
-                            "error": format!("Stems worker crashed: {e}")
-                        }));
-                    }
-                }
-            });
+        Action::StemsCancel { job_id } => waxlab_app::stems::cancel_job(&job_id),
+        Action::StemsSeparate(req) => {
+            waxlab_app::stems::separate(&context.app, req);
         }
 
         Action::AnalyzerStart { config, files } => {

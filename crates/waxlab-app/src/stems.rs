@@ -15,7 +15,7 @@ use ort::session::Session;
 use ort::value::Tensor;
 use rustfft::num_complex::Complex;
 use rustfft::FftPlanner;
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use waxlab_shared::Settings;
 
@@ -1303,4 +1303,142 @@ mod tests {
             );
         }
     }
+}
+
+// ---- Use case (task 3.11): stem separation jobs ----
+//
+// Several separations can run at once (one per clip); each has its own `jobId` for progress and
+// cancel. Events: `stemsStart`, `stemsProgress {stage, progress, downloadedBytes, totalBytes}`
+// (on every stage change and at most every 250 ms), then `stemsDone {stems}` or
+// `stemsError {cancelled, error}`.
+
+/// `stemsModels {models}`
+pub fn models_reply() -> serde_json::Value {
+    serde_json::json!({ "action": "stemsModels", "models": list_models() })
+}
+
+/// Stems already separated for this file and model: `stemsCacheResult {ready, stems}`
+pub fn cache_reply(path: &Path, model_id: &str) -> serde_json::Value {
+    let stems = check_cache(path, model_id).ok().flatten();
+    serde_json::json!({
+        "action": "stemsCacheResult",
+        "path": path,
+        "modelId": model_id,
+        "ready": stems.is_some(),
+        "stems": stems.unwrap_or_default()
+    })
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SeparateRequest {
+    pub path: PathBuf,
+    pub model_id: String,
+    pub job_id: String,
+    /// Echoed back so the UI knows which view asked
+    #[serde(default)]
+    pub context: Option<String>,
+    #[serde(default)]
+    pub clip_id: Option<String>,
+    /// Separate again even when cached
+    #[serde(default)]
+    pub force: Option<bool>,
+}
+
+/// Start a separation in the background
+pub fn separate(ctx: &crate::AppContext, req: SeparateRequest) -> tokio::task::JoinHandle<()> {
+    separate_with(ctx, req, |path, model, force, cancel, on_progress| {
+        separate_track(path, model, force, cancel, on_progress)
+    })
+}
+
+/// [`separate`] with the separation itself injectable (tests)
+pub fn separate_with<S>(ctx: &crate::AppContext, req: SeparateRequest, separate: S) -> tokio::task::JoinHandle<()>
+where
+    S: FnOnce(&Path, &str, bool, &AtomicBool, &mut dyn FnMut(StemProgress)) -> Result<Vec<StemFileOutput>, Error>
+        + Send
+        + 'static,
+{
+    use serde_json::json;
+    let events = ctx.events.clone();
+    let cancel = register_cancel(&req.job_id);
+    events.emit(json!({
+        "action": "stemsStart",
+        "jobId": req.job_id,
+        "path": req.path,
+        "modelId": req.model_id,
+        "context": req.context,
+        "clipId": req.clip_id
+    }));
+    tokio::spawn(async move {
+        let keep_awake = crate::power::KeepAwake::start();
+        let work_events = events.clone();
+        let work_req = req.clone();
+        let work_cancel = cancel.clone();
+        let result = tokio::task::spawn_blocking(move || {
+            let r = work_req;
+            let mut last_sent = std::time::Instant::now() - std::time::Duration::from_secs(1);
+            let mut last_stage = String::new();
+            let mut on_progress = |p: StemProgress| {
+                // Throttled, but always on a stage change / completion
+                if p.stage != last_stage
+                    || p.progress >= 1.0
+                    || last_sent.elapsed() >= std::time::Duration::from_millis(250)
+                {
+                    last_sent = std::time::Instant::now();
+                    last_stage = p.stage.clone();
+                    work_events.emit(json!({
+                        "action": "stemsProgress",
+                        "jobId": r.job_id,
+                        "context": r.context,
+                        "clipId": r.clip_id,
+                        "stage": p.stage,
+                        "progress": p.progress,
+                        "downloadedBytes": p.downloaded_bytes,
+                        "totalBytes": p.total_bytes
+                    }));
+                }
+            };
+            separate(
+                &r.path,
+                &r.model_id,
+                r.force.unwrap_or(false),
+                &work_cancel,
+                &mut on_progress,
+            )
+        })
+        .await;
+        drop(keep_awake);
+        finish_job_cancel(&req.job_id);
+        release_cached_session();
+        let cancelled = cancel.load(Ordering::SeqCst);
+        let error = |cancelled: bool, error: String| {
+            json!({
+                "action": "stemsError",
+                "jobId": req.job_id,
+                "context": req.context,
+                "clipId": req.clip_id,
+                "cancelled": cancelled,
+                "error": error
+            })
+        };
+        events.emit(match result {
+            Ok(Ok(stems)) => json!({
+                "action": "stemsDone",
+                "jobId": req.job_id,
+                "path": req.path,
+                "modelId": req.model_id,
+                "context": req.context,
+                "clipId": req.clip_id,
+                "stems": stems
+            }),
+            Ok(Err(e)) => {
+                if !cancelled {
+                    error!("Stems separation failed ({}): {e}", req.model_id);
+                }
+                error(cancelled, e.to_string())
+            }
+            Err(e) => error(false, format!("Stems worker crashed: {e}")),
+        });
+    })
 }

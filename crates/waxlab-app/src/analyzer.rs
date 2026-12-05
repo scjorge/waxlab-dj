@@ -1132,12 +1132,7 @@ pub async fn run_with<W>(
         config.dry_run
     );
     events.emit(json!({ "action": "analyzerStart", "files": total }));
-    // Prevent macOS idle sleep during long batch analysis (400GB+ HDDs)
-    #[cfg(target_os = "macos")]
-    let mut sleep_guard = waxlab_media::command("caffeinate")
-        .args(["-i", "-w", &std::process::id().to_string()])
-        .spawn()
-        .ok();
+    let keep_awake = crate::power::KeepAwake::start();
 
     let mut disconnected = false;
     let root = config.path.clone();
@@ -1164,11 +1159,7 @@ pub async fn run_with<W>(
     if config.analyze_similarity && !was_stopped {
         let _ = tokio::task::spawn_blocking(crate::similarity::search::rebuild_index).await;
     }
-    #[cfg(target_os = "macos")]
-    if let Some(ref mut child) = sleep_guard {
-        let _ = child.kill();
-        let _ = child.wait();
-    }
+    drop(keep_awake);
     release_skey_session();
     crate::similarity::effnet::release_effnet_session();
     events.emit(json!({ "action": "analyzerDone", "stopped": was_stopped, "disconnected": disconnected }));
