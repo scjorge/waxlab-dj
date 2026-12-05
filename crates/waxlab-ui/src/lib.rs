@@ -23,6 +23,7 @@ use waxlab_shared::{PORT, WEBSERVER_CALLBACKS};
 
 mod app;
 mod dialogs;
+mod handlers;
 // Moved to waxlab-app (refactor phase 3); old paths kept for callers
 pub use waxlab_app::{analyzer, browser, quicktag, similarity, stems, tageditor};
 pub mod socket;

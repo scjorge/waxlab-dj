@@ -59,11 +59,11 @@ Ordem sugerida (do mais crítico para arquivos ao menos):
 
 ### 3.C Interface
 
-- [ ] **3.18 Handlers por feature** — `crates/waxlab-ui/src/handlers/{explorer,converter,…}.rs`, cada
+- [x] **3.18 Handlers por feature** — `crates/waxlab-ui/src/handlers/{explorer,converter,…}.rs`, cada
       um com `async fn handle(action: FeatureAction, ctx: &AppContext) -> Result<()>`.
-- [ ] **3.19 Dividir `Action`** em enums por feature com `#[serde(untagged)]`/tag externa,
+- [x] **3.19 Dividir `Action`** em enums por feature com `#[serde(untagged)]`/tag externa,
       preservando os nomes de ação atuais (o frontend não muda nesta fase).
-- [ ] **3.20 `handle_message`** reduzido a desserializar e despachar.
+- [x] **3.20 `handle_message`** reduzido a desserializar e despachar.
 - [ ] **3.21 CLI** (`waxlab-dj-cli`) passa a usar `waxlab-app` (mesmos casos de uso do GUI).
 - [ ] **3.22 Estado global**: remover `static`s de controle restantes de `socket.rs`/`lib.rs`
       (vão para `AppContext`/`JobRunner`).
@@ -444,3 +444,25 @@ Ordem sugerida (do mais crítico para arquivos ao menos):
       pasta Música do usuário.
   - Verificação ao vivo (HOME temporário, porta 36915): `init` chega com todos os campos e a
     pasta Música resolvida dentro do HOME temporário; `streamStatus` e `loadPlatforms` respondem.
+- 2026-12-05 — **3.18, 3.19 e 3.20 concluídas (um commit só: dependem uma da outra).**
+  - `waxlab-ui/src/handlers/<feature>.rs` (15 módulos: system, tags, explorer, library,
+    playlists, stream, player, edit, transfer, converter, loudness, renamer, analyzer, stems,
+    autotag). Cada um tem o seu `Action` (`#[serde(tag = "action")]`, mesmos nomes de antes; o
+    frontend não muda) e `handle(action, websocket, context)`.
+    - Desvio da assinatura do guia: o handler recebe o `SocketContext`, não só o `AppContext`,
+      porque player, sessão do Spotify e o waveform com confirmação são estado da conexão.
+  - `handle_message` só chama `handlers::dispatch`. O dispatch:
+    - lê só o nome da ação;
+    - pergunta a cada feature se ela é dona da ação, com uma sonda `{"action": nome}` (barata
+      qualquer que seja o tamanho da mensagem);
+    - desserializa a mensagem inteira uma vez, para a dona. Mensagem malformada continua com o
+      erro do serde de antes; ação desconhecida responde `error` ("unknown action").
+  - Teste `handlers::tests::every_action_has_exactly_one_owner`: lista congelada dos 143 nomes do
+    enum antigo, cada um com exatamente um dono.
+  - Explorer: as respostas (`explorerList` sempre respondendo o painel, `explorerOpDone`, erro)
+    saíram para `waxlab_app::explorer::{list_reply, list_error_reply, rename_reply,
+    mkdir_reply}`. `TransferOptions` virou campo `#[serde(flatten)]` das ações copiar / mover /
+    duplicar, com o mesmo JSON.
+  - `SocketContext` perdeu `bg_tx`: os eventos vão pelo `app.events` da conexão.
+  - `socket.rs`: 131 linhas (conexão, envio e o despacho). O maior `handle` tem cerca de 100
+    linhas (stream): é um `match` de uma linha por ação, mais a desestruturação dos campos.

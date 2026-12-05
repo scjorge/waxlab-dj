@@ -117,6 +117,47 @@ pub fn mkdir(ctx: &AppContext, parent: &Path, name: &str) -> Result<PathBuf, Err
     Ok(waxlab_fs::create_dir(ctx.fs.as_ref(), parent, name)?)
 }
 
+/// `explorerList {paneId, path, entries}`. A failure still answers the pane (with `error`) so it
+/// never stays stuck loading.
+pub fn list_reply(
+    ctx: &AppContext,
+    path: Option<PathBuf>,
+    show_hidden: bool,
+    pane_id: Option<String>,
+) -> serde_json::Value {
+    match list(ctx, path.clone(), show_hidden) {
+        Ok((resolved, entries)) => {
+            serde_json::json!({ "action": "explorerList", "paneId": pane_id, "path": resolved, "entries": entries })
+        }
+        Err(e) => list_error_reply(pane_id, path, &e.to_string()),
+    }
+}
+
+/// `explorerList` for a listing that failed
+pub fn list_error_reply(pane_id: Option<String>, path: Option<PathBuf>, error: &str) -> serde_json::Value {
+    serde_json::json!({ "action": "explorerList", "paneId": pane_id, "path": path, "error": error })
+}
+
+/// `explorerOpDone {op: rename, pairs: [[old, new]]}`, or `error`
+pub fn rename_reply(ctx: &AppContext, path: &Path, new_name: &str, pane_id: Option<String>) -> serde_json::Value {
+    match rename(ctx, path, new_name) {
+        Ok(pair) => {
+            serde_json::json!({ "action": "explorerOpDone", "op": "rename", "paneId": pane_id, "pairs": [pair] })
+        }
+        Err(e) => serde_json::json!({ "action": "error", "message": e.to_string() }),
+    }
+}
+
+/// `explorerOpDone {op: mkdir, createdPath}`, or `error`
+pub fn mkdir_reply(ctx: &AppContext, parent: &Path, name: &str, pane_id: Option<String>) -> serde_json::Value {
+    match mkdir(ctx, parent, name) {
+        Ok(created) => {
+            serde_json::json!({ "action": "explorerOpDone", "op": "mkdir", "paneId": pane_id, "createdPath": created })
+        }
+        Err(e) => serde_json::json!({ "action": "error", "message": e.to_string() }),
+    }
+}
+
 /// Move to the trash (`DeleteFiles`: Tag editor, Converter...). Refuses on drives without a
 /// trash instead of deleting for good (R-024).
 pub fn trash_files(ctx: &AppContext, paths: &[String]) -> Result<(), Error> {
@@ -242,7 +283,8 @@ pub fn reveal(ctx: &AppContext, path: &Path) {
 }
 
 /// Options of an Explorer copy / move / duplicate as the UI sends them
-#[derive(Debug, Clone, Default)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct TransferOptions {
     /// Old clients: true = overwrite, false = keep both
     pub overwrite: Option<bool>,
