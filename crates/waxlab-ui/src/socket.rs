@@ -25,7 +25,7 @@ use crate::StartContext;
 use waxlab_app::browser::FolderBrowser;
 use waxlab_app::repair::{self, RepairConfig};
 use waxlab_app::scan::{is_m3u_file, m3u_audio_files as resolve_m3u_audio_files};
-use waxlab_app::{converter, edit, explorer, loudness, renamer, tags};
+use waxlab_app::{converter, edit, explorer, library, loudness, renamer, tags};
 
 fn deserialize_double_option<'de, T, D>(deserializer: D) -> Result<Option<Option<T>>, D::Error>
 where
@@ -1386,866 +1386,94 @@ async fn handle_message(text: &str, websocket: &mut WebSocket, context: &mut Soc
         Action::RepairStop => repair::stop(&context.app),
 
         Action::SimilarityFind { query } => {
-            let res = tokio::task::spawn_blocking(move || waxlab_app::similarity::search::find_similar(query)).await?;
-            match res {
-                Ok(data) => {
-                    send_socket(
-                        websocket,
-                        json!({
-                            "action": "similarityResults",
-                            "ok": true,
-                            "data": data
-                        }),
-                    )
-                    .await
-                    .ok();
-                }
-                Err(e) => {
-                    send_socket(
-                        websocket,
-                        json!({
-                            "action": "similarityResults",
-                            "ok": false,
-                            "error": e.to_string()
-                        }),
-                    )
-                    .await
-                    .ok();
-                }
-            }
+            let msg = tokio::task::spawn_blocking(move || library::find_similar(query)).await?;
+            send_socket(websocket, msg).await.ok();
         }
         Action::SimilarityScoreTracks {
             source_path,
             target_track_ids,
         } => {
-            let res = tokio::task::spawn_blocking(move || {
-                waxlab_app::similarity::search::score_tracks(waxlab_app::similarity::search::TrackScoreQuery {
-                    source_path,
-                    target_track_ids,
-                })
-            })
-            .await?;
-            match res {
-                Ok(data) => {
-                    send_socket(
-                        websocket,
-                        json!({
-                            "action": "similarityTrackScores",
-                            "ok": true,
-                            "data": data
-                        }),
-                    )
-                    .await
-                    .ok();
-                }
-                Err(e) => {
-                    send_socket(
-                        websocket,
-                        json!({
-                            "action": "similarityTrackScores",
-                            "ok": false,
-                            "error": e.to_string()
-                        }),
-                    )
-                    .await
-                    .ok();
-                }
-            }
+            let msg = tokio::task::spawn_blocking(move || library::score_tracks(source_path, target_track_ids)).await?;
+            send_socket(websocket, msg).await.ok();
         }
         Action::DiscoveryBySeeds { query } => {
-            let res = tokio::task::spawn_blocking(move || waxlab_app::similarity::discovery::discover_by_seeds(query))
-                .await?;
-            match res {
-                Ok(data) => {
-                    send_socket(
-                        websocket,
-                        json!({
-                            "action": "discoveryResults",
-                            "ok": true,
-                            "data": data
-                        }),
-                    )
-                    .await
-                    .ok();
-                }
-                Err(e) => {
-                    send_socket(
-                        websocket,
-                        json!({
-                            "action": "discoveryResults",
-                            "ok": false,
-                            "error": e.to_string()
-                        }),
-                    )
-                    .await
-                    .ok();
-                }
-            }
+            let msg = tokio::task::spawn_blocking(move || library::discover_by_seeds(query)).await?;
+            send_socket(websocket, msg).await.ok();
         }
         Action::DiscoveryJourney { query } => {
-            let res =
-                tokio::task::spawn_blocking(move || waxlab_app::similarity::discovery::discover_journey(query)).await?;
-            match res {
-                Ok(data) => {
-                    send_socket(
-                        websocket,
-                        json!({
-                            "action": "discoveryJourneyResults",
-                            "ok": true,
-                            "data": data
-                        }),
-                    )
-                    .await
-                    .ok();
-                }
-                Err(e) => {
-                    send_socket(
-                        websocket,
-                        json!({
-                            "action": "discoveryJourneyResults",
-                            "ok": false,
-                            "error": e.to_string()
-                        }),
-                    )
-                    .await
-                    .ok();
-                }
-            }
+            let msg = tokio::task::spawn_blocking(move || library::discover_journey(query)).await?;
+            send_socket(websocket, msg).await.ok();
         }
         Action::DiscoveryGalaxyMap { query } => {
-            let res =
-                tokio::task::spawn_blocking(move || waxlab_app::similarity::discovery::discover_galaxy_map(query))
-                    .await?;
-            match res {
-                Ok(data) => {
-                    send_socket(
-                        websocket,
-                        json!({
-                            "action": "discoveryMapResults",
-                            "ok": true,
-                            "data": data
-                        }),
-                    )
-                    .await
-                    .ok();
-                }
-                Err(e) => {
-                    send_socket(
-                        websocket,
-                        json!({
-                            "action": "discoveryMapResults",
-                            "ok": false,
-                            "error": e.to_string()
-                        }),
-                    )
-                    .await
-                    .ok();
-                }
-            }
+            let msg = tokio::task::spawn_blocking(move || library::discover_galaxy_map(query)).await?;
+            send_socket(websocket, msg).await.ok();
         }
         Action::DiscoveryJourneyAlternatives { query } => {
-            let res = tokio::task::spawn_blocking(move || {
-                waxlab_app::similarity::discovery::discover_journey_alternatives(query)
-            })
-            .await?;
-            match res {
-                Ok(data) => {
-                    send_socket(
-                        websocket,
-                        json!({
-                            "action": "discoveryJourneyAlternativesResults",
-                            "ok": true,
-                            "data": data
-                        }),
-                    )
-                    .await
-                    .ok();
-                }
-                Err(e) => {
-                    send_socket(
-                        websocket,
-                        json!({
-                            "action": "discoveryJourneyAlternativesResults",
-                            "ok": false,
-                            "error": e.to_string()
-                        }),
-                    )
-                    .await
-                    .ok();
-                }
-            }
+            let msg = tokio::task::spawn_blocking(move || library::discover_journey_alternatives(query)).await?;
+            send_socket(websocket, msg).await.ok();
         }
         Action::DiscoveryClusters { query } => {
-            let res = tokio::task::spawn_blocking(move || waxlab_app::similarity::discovery::discover_clusters(query))
-                .await?;
-            match res {
-                Ok(data) => {
-                    send_socket(
-                        websocket,
-                        json!({
-                            "action": "discoveryClustersResults",
-                            "ok": true,
-                            "data": data
-                        }),
-                    )
-                    .await
-                    .ok();
-                }
-                Err(e) => {
-                    send_socket(
-                        websocket,
-                        json!({
-                            "action": "discoveryClustersResults",
-                            "ok": false,
-                            "error": e.to_string()
-                        }),
-                    )
-                    .await
-                    .ok();
-                }
-            }
+            let msg = tokio::task::spawn_blocking(move || library::discover_clusters(query)).await?;
+            send_socket(websocket, msg).await.ok();
         }
         Action::DiscoveryTrackSearch { query, limit } => {
-            let res = tokio::task::spawn_blocking(move || {
-                waxlab_app::similarity::discovery::search_tracks_for_discovery(&query, limit.unwrap_or(25))
-            })
-            .await?;
-            match res {
-                Ok(data) => {
-                    send_socket(
-                        websocket,
-                        json!({
-                            "action": "discoveryTrackSearchResults",
-                            "ok": true,
-                            "data": data
-                        }),
-                    )
-                    .await
-                    .ok();
-                }
-                Err(e) => {
-                    send_socket(
-                        websocket,
-                        json!({
-                            "action": "discoveryTrackSearchResults",
-                            "ok": false,
-                            "error": e.to_string()
-                        }),
-                    )
-                    .await
-                    .ok();
-                }
-            }
+            let msg = tokio::task::spawn_blocking(move || library::discovery_track_search(&query, limit)).await?;
+            send_socket(websocket, msg).await.ok();
         }
         Action::LibrarySyncConfig { roots, excluded } => {
-            waxlab_app::similarity::set_library_scope(roots, excluded);
-            send_socket(
-                websocket,
-                json!({
-                    "action": "libraryConfigSynced",
-                    "ok": true
-                }),
-            )
-            .await
-            .ok();
+            send_socket(websocket, library::sync_config(roots, excluded)).await.ok();
         }
         Action::LibraryGetAnalyzedPaths => {
-            let res = tokio::task::spawn_blocking(move || {
-                waxlab_app::similarity::db::with_db(|db| Ok(db.list_analyzed_paths()))
-            })
-            .await?;
-            match res {
-                Ok(paths) => {
-                    send_socket(
-                        websocket,
-                        json!({
-                            "action": "libraryAnalyzedPaths",
-                            "ok": true,
-                            "paths": paths
-                        }),
-                    )
-                    .await
-                    .ok();
-                }
-                Err(e) => {
-                    send_socket(
-                        websocket,
-                        json!({
-                            "action": "libraryAnalyzedPaths",
-                            "ok": false,
-                            "error": e.to_string()
-                        }),
-                    )
-                    .await
-                    .ok();
-                }
-            }
+            let msg = tokio::task::spawn_blocking(move || library::analyzed_paths()).await?;
+            send_socket(websocket, msg).await.ok();
         }
         Action::LibraryGetTracks {
             query,
             only_unanalyzed,
             limit,
         } => {
-            let res = tokio::task::spawn_blocking(move || {
-                waxlab_app::similarity::db::with_db(|db| {
-                    Ok(db.list_library_tracks(
-                        query.as_deref().unwrap_or(""),
-                        only_unanalyzed.unwrap_or(false),
-                        limit.unwrap_or(1_000_000),
-                    ))
-                })
+            let app = context.app.clone();
+            let msg = tokio::task::spawn_blocking(move || {
+                library::tracks(&app, query.as_deref(), only_unanalyzed.unwrap_or(false), limit)
             })
             .await?;
-            match res {
-                Ok(data) => {
-                    let has_missing_dur = data.tracks.iter().any(|t| t.available && t.duration_sec <= 0.0);
-                    send_socket(
-                        websocket,
-                        json!({
-                            "action": "libraryTracksResults",
-                            "ok": true,
-                            "data": data
-                        }),
-                    )
-                    .await
-                    .ok();
-
-                    static DURATION_BACKFILL_STARTED: std::sync::atomic::AtomicBool =
-                        std::sync::atomic::AtomicBool::new(false);
-                    if has_missing_dur
-                        && DURATION_BACKFILL_STARTED
-                            .compare_exchange(
-                                false,
-                                true,
-                                std::sync::atomic::Ordering::SeqCst,
-                                std::sync::atomic::Ordering::SeqCst,
-                            )
-                            .is_ok()
-                    {
-                        let tx = context.bg_tx.clone();
-                        tokio::spawn(async move {
-                            let missing = tokio::task::spawn_blocking(|| {
-                                waxlab_app::similarity::db::with_db(|db| Ok(db.list_tracks_missing_duration()))
-                                    .unwrap_or_default()
-                            })
-                            .await
-                            .unwrap_or_default();
-
-                            for chunk in missing.chunks(200) {
-                                let chunk_vec = chunk.to_vec();
-                                let resolved = tokio::task::spawn_blocking(move || {
-                                    let workers = std::thread::available_parallelism()
-                                        .map(|n| n.get().clamp(2, 4))
-                                        .unwrap_or(4)
-                                        .min(chunk_vec.len());
-                                    let next_i = std::sync::atomic::AtomicUsize::new(0);
-                                    let out = std::sync::Mutex::new(Vec::<(String, String, String, f32)>::new());
-                                    std::thread::scope(|s| {
-                                        for _ in 0..workers {
-                                            s.spawn(|| loop {
-                                                let i = next_i.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-                                                if i >= chunk_vec.len() {
-                                                    break;
-                                                }
-                                                let (ref fid, ref tid, ref p) = chunk_vec[i];
-                                                if let Some(ms) = waxlab_tag::read_audio_properties(p).duration_ms {
-                                                    let dur = (ms as f32) / 1000.0;
-                                                    if dur > 0.0 {
-                                                        if let Ok(mut g) = out.lock() {
-                                                            g.push((
-                                                                fid.clone(),
-                                                                tid.clone(),
-                                                                p.to_string_lossy().to_string(),
-                                                                dur,
-                                                            ));
-                                                        }
-                                                    }
-                                                }
-                                            });
-                                        }
-                                    });
-                                    let rows = out.into_inner().unwrap_or_default();
-                                    let db_rows: Vec<(String, String, f32)> =
-                                        rows.iter().map(|(f, t, _, d)| (f.clone(), t.clone(), *d)).collect();
-                                    let ui_rows: Vec<serde_json::Value> = rows
-                                        .into_iter()
-                                        .map(|(_, _, p, d)| json!({ "path": p, "durationSec": d }))
-                                        .collect();
-                                    if !db_rows.is_empty() {
-                                        let _ = waxlab_app::similarity::db::with_db(|db| {
-                                            db.update_track_durations_batch(&db_rows);
-                                            Ok(())
-                                        });
-                                    }
-                                    ui_rows
-                                })
-                                .await
-                                .unwrap_or_default();
-
-                                if !resolved.is_empty() {
-                                    let _ = tx.send(json!({
-                                        "action": "libraryDurationsUpdated",
-                                        "updates": resolved,
-                                    }));
-                                }
-                            }
-                        });
-                    }
-                }
-                Err(e) => {
-                    send_socket(
-                        websocket,
-                        json!({
-                            "action": "libraryTracksResults",
-                            "ok": false,
-                            "error": e.to_string()
-                        }),
-                    )
-                    .await
-                    .ok();
-                }
-            }
+            send_socket(websocket, msg).await.ok();
         }
         Action::LibraryDashboard => {
-            let res = tokio::task::spawn_blocking(move || {
-                waxlab_app::similarity::db::with_db(|db| Ok(db.library_dashboard_stats()))
-            })
-            .await?;
-            match res {
-                Ok(data) => {
-                    send_socket(
-                        websocket,
-                        json!({
-                            "action": "libraryDashboard",
-                            "ok": true,
-                            "data": data
-                        }),
-                    )
-                    .await
-                    .ok();
-                }
-                Err(e) => {
-                    send_socket(
-                        websocket,
-                        json!({
-                            "action": "libraryDashboard",
-                            "ok": false,
-                            "error": e.to_string()
-                        }),
-                    )
-                    .await
-                    .ok();
-                }
-            }
+            let msg = tokio::task::spawn_blocking(move || library::dashboard()).await?;
+            send_socket(websocket, msg).await.ok();
         }
         Action::LibraryDuplicatePaths => {
-            let paths = tokio::task::spawn_blocking(move || {
-                waxlab_app::similarity::db::with_db(|db| Ok(db.library_duplicate_paths()))
-            })
-            .await?
-            .unwrap_or_default();
-            let items: Vec<_> = paths
-                .into_iter()
-                .map(|(path, track_id)| json!({ "path": path, "trackId": track_id }))
-                .collect();
-            send_socket(
-                websocket,
-                json!({
-                    "action": "libraryDuplicatePaths",
-                    "items": items
-                }),
-            )
-            .await
-            .ok();
+            let msg = tokio::task::spawn_blocking(move || library::duplicate_paths()).await?;
+            send_socket(websocket, msg).await.ok();
         }
-        Action::LibraryScanCancel => {
-            LIBRARY_SCAN_CANCELLED.store(true, std::sync::atomic::Ordering::Relaxed);
-            library_scan_notify().notify_waiters();
-        }
+        Action::LibraryScanCancel => library::scan_cancel(&context.app),
         Action::LibraryScanRoots { roots, excluded } => {
-            waxlab_app::similarity::set_library_scope(roots.clone(), excluded);
-            LIBRARY_SCAN_CANCELLED.store(false, std::sync::atomic::Ordering::Relaxed);
-            let tx = context.bg_tx.clone();
-            tokio::spawn(async move {
-                let existing_paths = std::sync::Arc::new(
-                    waxlab_app::similarity::db::with_db(|db| Ok(db.list_all_indexed_paths())).unwrap_or_default(),
-                );
-                let existing_ref = existing_paths.clone();
-                let notify = library_scan_notify();
-
-                // Stage 1: Discover audio files without holding DB lock
-                let tx_disc = tx.clone();
-                let roots_clone = roots.clone();
-                let discover_fut = tokio::task::spawn_blocking(move || {
-                    let mut files: Vec<(usize, String, PathBuf)> = Vec::new();
-                    let mut dirs_scanned = 0usize;
-                    let mut last_emit = std::time::Instant::now() - std::time::Duration::from_millis(200);
-                    let valid_roots: Vec<String> = roots_clone.into_iter().filter(|r| Path::new(r).is_dir()).collect();
-                    let total_folders = valid_roots.len();
-
-                    for (fi, root_str) in valid_roots.iter().enumerate() {
-                        let mut stack: Vec<PathBuf> = vec![PathBuf::from(root_str)];
-                        while let Some(dir) = stack.pop() {
-                            if LIBRARY_SCAN_CANCELLED.load(std::sync::atomic::Ordering::Relaxed) {
-                                return (files, total_folders, dirs_scanned, true);
-                            }
-                            dirs_scanned += 1;
-                            let dir_str = dir.to_string_lossy().to_string();
-                            let now = std::time::Instant::now();
-                            if now.duration_since(last_emit).as_millis() >= 80 {
-                                last_emit = now;
-                                let _ = tx_disc.send(json!({
-                                    "action": "libraryScanProgress",
-                                    "stage": "scanning",
-                                    "folder": root_str,
-                                    "currentSubdir": dir_str,
-                                    "folderIndex": fi + 1,
-                                    "totalFolders": total_folders,
-                                    "dirsScanned": dirs_scanned,
-                                    "loaded": 0,
-                                    "total": files.len(),
-                                    "added": 0,
-                                }));
-                            }
-                            if !waxlab_app::similarity::is_path_in_library(&dir_str) {
-                                continue;
-                            }
-                            let Ok(entries) = std::fs::read_dir(&dir) else { continue };
-                            for entry in entries.flatten() {
-                                let p = entry.path();
-                                let name = entry.file_name().to_string_lossy().to_string();
-                                if name.starts_with('.') {
-                                    // Stale leftover of a write interrupted by crash/power loss
-                                    // (tags, loudness, repair, converter; original is intact): reclaim the space.
-                                    if waxlab_tag::is_safe_rewrite_temp(&name) {
-                                        let stale = entry
-                                            .metadata()
-                                            .and_then(|m| m.modified())
-                                            .ok()
-                                            .and_then(|t| t.elapsed().ok())
-                                            .map_or(false, |age| age.as_secs() > 3600);
-                                        if stale {
-                                            let _ = waxlab_fs::remove_temp_file(waxlab_fs::real(), &p);
-                                        }
-                                    }
-                                    continue;
-                                }
-                                if p.is_dir() {
-                                    let p_str = p.to_string_lossy().to_string();
-                                    if waxlab_app::similarity::is_path_in_library(&p_str) {
-                                        stack.push(p);
-                                    }
-                                    continue;
-                                }
-                                let ext = p.extension().and_then(|s| s.to_str()).unwrap_or("");
-                                if waxlab_app::similarity::db::is_library_audio_ext(ext) {
-                                    let p_str = p.to_string_lossy().to_string();
-                                    match existing_paths.get(&p_str) {
-                                        None => files.push((fi, root_str.clone(), p)),
-                                        Some(&(size, mtime)) => {
-                                            // Already indexed: re-read only if it changed on disk
-                                            if waxlab_app::similarity::identity::get_file_stat(&p) != (size, mtime) {
-                                                files.push((fi, root_str.clone(), p));
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
-                    (files, total_folders, dirs_scanned, false)
-                });
-
-                let (files, total_folders, dirs_scanned, disc_cancelled) = tokio::select! {
-                    res = discover_fut => res.unwrap_or((Vec::new(), 0, 0, true)),
-                    _ = notify.notified() => (Vec::new(), 0, 0, true),
-                };
-
-                let total_files = files.len();
-                let mut total_added = 0usize;
-                let mut total_updated = 0usize;
-                let mut loaded = 0usize;
-                let mut cancelled = disc_cancelled || LIBRARY_SCAN_CANCELLED.load(std::sync::atomic::Ordering::Relaxed);
-
-                // Stage 2: Read tags in small chunks of 50 without holding DB lock, then commit batch
-                if !cancelled && total_files > 0 {
-                    for chunk in files.chunks(50) {
-                        if LIBRARY_SCAN_CANCELLED.load(std::sync::atomic::Ordering::Relaxed) {
-                            cancelled = true;
-                            break;
-                        }
-                        let chunk_vec = chunk.to_vec();
-                        let last_fi = chunk_vec.last().map(|x| x.0).unwrap_or(0);
-                        let last_root = chunk_vec.last().map(|x| x.1.clone()).unwrap_or_default();
-                        let last_subdir = chunk_vec
-                            .last()
-                            .and_then(|x| x.2.parent().map(|d| d.to_string_lossy().to_string()))
-                            .unwrap_or_else(|| last_root.clone());
-
-                        let parse_fut = tokio::task::spawn_blocking(move || {
-                            let mut parsed = Vec::with_capacity(chunk_vec.len());
-                            for (_, _, p) in chunk_vec {
-                                if LIBRARY_SCAN_CANCELLED.load(std::sync::atomic::Ordering::Relaxed) {
-                                    break;
-                                }
-                                parsed.push(waxlab_app::similarity::db::read_scanned_track(&p));
-                            }
-                            parsed
-                        });
-
-                        let parsed_opt = tokio::select! {
-                            res = parse_fut => res.ok(),
-                            _ = notify.notified() => {
-                                cancelled = true;
-                                None
-                            },
-                            _ = tokio::time::sleep(std::time::Duration::from_secs(15)) => None,
-                        };
-
-                        if cancelled {
-                            break;
-                        }
-                        if let Some(parsed) = parsed_opt {
-                            loaded += parsed.len();
-                            if !parsed.is_empty() {
-                                let (fresh, changed): (Vec<_>, Vec<_>) = parsed
-                                    .into_iter()
-                                    .partition(|t| !existing_ref.contains_key(t.path.to_string_lossy().as_ref()));
-                                let (added_now, updated_now) = waxlab_app::similarity::db::with_db(|db| {
-                                    Ok((db.insert_library_batch(&fresh), db.update_library_batch(&changed)))
-                                })
-                                .unwrap_or((0, 0));
-                                total_added += added_now;
-                                total_updated += updated_now;
-                            }
-                        } else {
-                            // Chunk timed out on a bad file: skip chunk and keep going
-                            loaded += chunk.len();
-                        }
-
-                        let _ = tx.send(json!({
-                            "action": "libraryScanProgress",
-                            "stage": "indexing",
-                            "folder": last_root,
-                            "currentSubdir": last_subdir,
-                            "folderIndex": last_fi + 1,
-                            "totalFolders": total_folders,
-                            "dirsScanned": dirs_scanned,
-                            "loaded": loaded,
-                            "total": total_files,
-                            "added": total_added,
-                        }));
-                    }
-                }
-
-                let list_res =
-                    waxlab_app::similarity::db::with_db(|db| Ok(db.list_library_tracks("", false, 1_000_000)));
-                match list_res {
-                    Ok(data) => {
-                        let _ = tx.send(json!({
-                            "action": "libraryScanDone",
-                            "ok": true,
-                            "cancelled": cancelled,
-                            "added": total_added,
-                            "updated": total_updated,
-                            "data": data
-                        }));
-                    }
-                    Err(e) => {
-                        let _ = tx.send(json!({
-                            "action": "libraryScanDone",
-                            "ok": false,
-                            "error": e.to_string()
-                        }));
-                    }
-                }
-            });
+            library::scan(&context.app, roots, excluded);
         }
         Action::SimilarityStats => {
-            let res = tokio::task::spawn_blocking(waxlab_app::similarity::search::get_stats).await?;
-            match res {
-                Ok(stats) => {
-                    send_socket(
-                        websocket,
-                        json!({
-                            "action": "similarityStats",
-                            "ok": true,
-                            "stats": stats
-                        }),
-                    )
-                    .await
-                    .ok();
-                }
-                Err(e) => {
-                    send_socket(
-                        websocket,
-                        json!({
-                            "action": "similarityStats",
-                            "ok": false,
-                            "error": e.to_string()
-                        }),
-                    )
-                    .await
-                    .ok();
-                }
-            }
+            let msg = tokio::task::spawn_blocking(move || library::stats()).await?;
+            send_socket(websocket, msg).await.ok();
         }
         Action::SimilarityRebuildIndex => {
-            let res = tokio::task::spawn_blocking(waxlab_app::similarity::search::rebuild_index).await?;
-            match res {
-                Ok(stats) => {
-                    send_socket(
-                        websocket,
-                        json!({
-                            "action": "similarityStats",
-                            "ok": true,
-                            "stats": stats
-                        }),
-                    )
-                    .await
-                    .ok();
-                }
-                Err(e) => {
-                    send_socket(
-                        websocket,
-                        json!({
-                            "action": "similarityStats",
-                            "ok": false,
-                            "error": e.to_string()
-                        }),
-                    )
-                    .await
-                    .ok();
-                }
-            }
+            let msg = tokio::task::spawn_blocking(move || library::rebuild_index()).await?;
+            send_socket(websocket, msg).await.ok();
         }
         Action::SimilarityPurgeMissing => {
-            let res = tokio::task::spawn_blocking(waxlab_app::similarity::search::purge_missing).await?;
-            match res {
-                Ok((purged, stats)) => {
-                    send_socket(
-                        websocket,
-                        json!({
-                            "action": "similarityPurged",
-                            "ok": true,
-                            "purged": purged,
-                            "stats": stats
-                        }),
-                    )
-                    .await
-                    .ok();
-                }
-                Err(e) => {
-                    send_socket(
-                        websocket,
-                        json!({
-                            "action": "similarityPurged",
-                            "ok": false,
-                            "error": e.to_string()
-                        }),
-                    )
-                    .await
-                    .ok();
-                }
-            }
+            let msg = tokio::task::spawn_blocking(move || library::purge_missing()).await?;
+            send_socket(websocket, msg).await.ok();
         }
         Action::SimilarityRootsList { stream_download_dir } => {
-            let res = tokio::task::spawn_blocking(move || {
-                waxlab_app::similarity::db::with_db(|db| {
-                    let auto_updated = db.sync_mounted_roots(stream_download_dir.as_deref());
-                    let roots = db.list_library_roots();
-                    let missing = db.list_missing_files(20);
-                    Ok((auto_updated, roots, missing))
-                })
-            })
-            .await?;
-            match res {
-                Ok((auto_updated, roots, missing)) => {
-                    if auto_updated > 0 {
-                        waxlab_app::similarity::search::invalidate_vector_cache();
-                    }
-                    send_socket(
-                        websocket,
-                        json!({
-                            "action": "similarityRoots",
-                            "autoUpdated": auto_updated,
-                            "roots": roots,
-                            "missingSamples": missing,
-                        }),
-                    )
-                    .await
-                    .ok();
-                }
-                Err(e) => {
-                    send_socket(websocket, json!({ "action": "error", "message": e.to_string() }))
-                        .await
-                        .ok();
-                }
-            }
+            let msg = tokio::task::spawn_blocking(move || library::roots(stream_download_dir.as_deref())).await??;
+            send_socket(websocket, msg).await.ok();
         }
         Action::SimilarityRootRelink { root_id, new_path } => {
-            let res = tokio::task::spawn_blocking(move || {
-                waxlab_app::similarity::db::with_db(|db| {
-                    let updated = db.relink_root(&root_id, &new_path);
-                    let roots = db.list_library_roots();
-                    let missing = db.list_missing_files(20);
-                    Ok((updated, roots, missing))
-                })
-            })
-            .await?;
-            match res {
-                Ok((updated, roots, missing)) => {
-                    waxlab_app::similarity::search::invalidate_vector_cache();
-                    send_socket(
-                        websocket,
-                        json!({
-                            "action": "similarityRootRelinked",
-                            "updated": updated,
-                            "roots": roots,
-                            "missingSamples": missing,
-                        }),
-                    )
-                    .await
-                    .ok();
-                }
-                Err(e) => {
-                    send_socket(websocket, json!({ "action": "error", "message": e.to_string() }))
-                        .await
-                        .ok();
-                }
-            }
+            let msg = tokio::task::spawn_blocking(move || library::relink_root(&root_id, &new_path)).await??;
+            send_socket(websocket, msg).await.ok();
         }
         Action::SimilarityRelocateMissing { old_path, new_path } => {
-            let res = tokio::task::spawn_blocking(move || {
-                waxlab_app::similarity::db::with_db(|db| {
-                    let updated = db.relocate_missing_prefix(&old_path, &new_path);
-                    let roots = db.list_library_roots();
-                    let missing = db.list_missing_files(20);
-                    Ok((updated, roots, missing))
-                })
-            })
-            .await?;
-            match res {
-                Ok((updated, roots, missing)) => {
-                    waxlab_app::similarity::search::invalidate_vector_cache();
-                    send_socket(
-                        websocket,
-                        json!({
-                            "action": "similarityMissingRelocated",
-                            "updated": updated,
-                            "roots": roots,
-                            "missingSamples": missing,
-                        }),
-                    )
-                    .await
-                    .ok();
-                }
-                Err(e) => {
-                    send_socket(websocket, json!({ "action": "error", "message": e.to_string() }))
-                        .await
-                        .ok();
-                }
-            }
+            let msg = tokio::task::spawn_blocking(move || library::relocate_missing(&old_path, &new_path)).await??;
+            send_socket(websocket, msg).await.ok();
         }
 
         Action::PlaylistListTree => {
@@ -3694,13 +2922,6 @@ fn df_space_bytes(path: &str) -> (u64, u64) {
         }
     }
     (0, 0)
-}
-
-static LIBRARY_SCAN_CANCELLED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
-static LIBRARY_SCAN_NOTIFY: std::sync::OnceLock<tokio::sync::Notify> = std::sync::OnceLock::new();
-
-fn library_scan_notify() -> &'static tokio::sync::Notify {
-    LIBRARY_SCAN_NOTIFY.get_or_init(tokio::sync::Notify::new)
 }
 
 fn sync_library_scope_from_ui(ui: &Value) {

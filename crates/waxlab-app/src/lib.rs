@@ -25,6 +25,7 @@ pub mod edit;
 pub mod events;
 pub mod explorer;
 pub mod jobs;
+pub mod library;
 pub mod loudness;
 pub mod power;
 pub mod quicktag;

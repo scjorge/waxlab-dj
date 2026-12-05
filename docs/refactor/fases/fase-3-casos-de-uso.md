@@ -47,7 +47,7 @@ Ordem sugerida (do mais crítico para arquivos ao menos):
       `app::analyzer`, `app::repair`.
 - [x] **3.10 Edit** — `Edit*` (load, analyze key, export, mixdown, projetos) → `app::edit`.
 - [x] **3.11 Stems** — `Stems*` (+ `stems.rs`) → `app::stems`.
-- [ ] **3.12 Biblioteca e similaridade** — `Library*`, `Similarity*`, `Discovery*` (+ `similarity/`)
+- [x] **3.12 Biblioteca e similaridade** — `Library*`, `Similarity*`, `Discovery*` (+ `similarity/`)
       → `app::library`; `LibraryRepo` sobre o SQLite atual.
 - [ ] **3.13 Playlists** — `Playlist*`, `GeneratePlaylist` → `app::playlists`.
 - [ ] **3.14 Transfer** — `Transfer*` → fino sobre `waxlab-transfer`.
@@ -291,3 +291,33 @@ Ordem sugerida (do mais crítico para arquivos ao menos):
       cancelamento; respostas de modelos e de cache, com a pasta de dados isolada;
     - protocolo: `waxlab-ui/tests/protocol_stems.rs` (modelos, cache, separação de um arquivo
       que não existe). A separação real precisa dos modelos e fica de fora.
+- 2026-12-05 — **3.12 concluída.** `waxlab_app::library`:
+  - `SqliteLibrary` é o `LibraryRepo` real sobre o banco atual (antes, `UiLibrary` no
+    `waxlab-ui`). O `app.rs` da UI ficou só com o contexto por processo.
+  - As consultas de similaridade, discovery, raízes e biblioteca devolvem a resposta pronta, com
+    o `reply(action, key, result)` cuidando do `{ok, data | error}` que se repetia em ~20 braços.
+    Elas chamam direto o `similarity` (o adaptador SQLite). Pôr cada consulta como método do
+    `LibraryRepo` não valeria o custo agora; a porta segue com as notificações que os outros
+    casos de uso usam.
+  - O scan (`scan` / `scan_cancel`) roda sobre o `JobRunner` (`LibraryScan`, `Restart`).
+    Removidos `LIBRARY_SCAN_CANCELLED`, `LIBRARY_SCAN_NOTIFY` e `library_scan_notify()`.
+  - **Mudança deliberada:** antes, dois scans podiam rodar ao mesmo tempo (o segundo só zerava
+    a flag de cancelamento). Agora o novo scan para o anterior e espera ele drenar. O
+    cancelamento passou de `Notify` + `select!` para o token, conferido a cada pasta (fase de
+    busca) e a cada arquivo (leitura de tags): demora no máximo uma pasta ou um arquivo e nada
+    grava depois do `libraryScanDone`.
+  - A busca de arquivos virou `library::discover`, síncrona e testável. A limpeza de temporários
+    antigos passa por `ctx.fs`.
+  - O preenchimento de durações ainda roda uma vez por execução, com o static privado do módulo
+    (antes ficava dentro do braço do socket).
+  - Testes:
+    - `tests/library.rs`, com a pasta de dados isolada e um lock, porque o banco e o escopo são
+      do processo: o scan indexa os novos e depois só os alterados; pastas excluídas ficam de
+      fora; temporários de mais de 1 h são apagados e os recentes não; cancelar não indexa
+      nada; mover/apagar pelo `SqliteLibrary` acompanha a listagem; formato das consultas;
+    - protocolo: `waxlab-ui/tests/protocol_library.rs`.
+  - `socket.rs`: 2947 linhas (eram ~5000 no início da fase).
+- 2026-12-05 — **Build do Windows (fix).** No movimento estrutural (e65da08), a dependência
+  `sysinfo` (só do Windows, usada em `browser.rs` e `similarity/roots.rs`) não veio para o
+  `waxlab-app`. A rodada local nos 3 SOs pegou; corrigido no commit 03a6322. O mac e o Linux não
+  usam esse código.
