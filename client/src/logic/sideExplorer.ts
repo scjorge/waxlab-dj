@@ -3,6 +3,7 @@
 import type { ExplorerEntry } from '../scripts/explorer';
 import type { LibraryTrackItem } from '../scripts/library';
 import { filenameOf } from './editModel';
+import { compareEntries } from './explorerSort';
 
 /** Besides folders, the side explorer lists the Library or the saved tracks */
 export type SideView = 'none' | 'saved' | 'library';
@@ -54,10 +55,7 @@ export function sideEntries(entries: ExplorerEntry[], filter: string | null | un
         if (q && !entry.filename.toLowerCase().includes(q)) return false;
         return true;
     });
-    return [...list].sort((a, b) => {
-        if (a.dir !== b.dir) return a.dir ? -1 : 1;
-        return a.filename.localeCompare(b.filename, undefined, { sensitivity: 'base' });
-    });
+    return [...list].sort(compareEntries('name', false));
 }
 
 /** The preview button of a row: pause or resume the track if it is the one loaded, else play it */

@@ -23,6 +23,11 @@ describe('side explorer', () => {
         expect(sideEntries(list, ' B. ', false).map(e => e.filename)).toEqual(['b.mp3']);
     });
 
+    it('sorts numbers the way people read them, like the Explorer panes', () => {
+        const list = [entry('Track 10.mp3'), entry('Track 2.mp3'), entry('Track 1.mp3')];
+        expect(sideEntries(list, '', true).map(e => e.filename)).toEqual(['Track 1.mp3', 'Track 2.mp3', 'Track 10.mp3']);
+    });
+
     it('the Library shows available tracks matching the filter, labelled artist - title', () => {
         const lib = [
             track({ title: 'One', artist: 'Daft', path: '/m/1.mp3', filename: '1.mp3' }),
