@@ -334,323 +334,13 @@
             </div>
 
             <!-- Advanced -->
-            <div v-if='tab == "advanced"'>
-                
-                <!-- Open settings folder -->
-                <div class='text-center q-mb-xl'>
-                <q-btn dense unelevated
-                    color='primary'
-                    class='rounded-borders q-px-md q-mt-xs text-weight-medium text-black'
-                    @click='$1t.send("openSettingsFolder")'
-                >{{ t('settings.gen.openDataFolder') }}</q-btn>
-                </div>
-                
-                <q-separator class='q-mx-auto' :style='"max-width: 513px; margin-top: -8px; margin-bottom: 35px"' inset color="darker"/>
-                
-                <div class='text-uppercase text-primary text-subtitle2 text-bold q-mt-lg q-mb-xs text-left'>{{ t('settings.gen.display') }}</div>
-                <q-checkbox
-                    v-model='$1t.settings.value.helpButton'
-                    :label='t("settings.gen.showHelp")'
-                    class='checkbox'
-                ></q-checkbox>     
-
-                <div class='text-uppercase text-primary text-subtitle2 text-bold q-mt-lg q-mb-xs text-left'>{{ t('common.player') }}</div>
-                <q-checkbox
-                    v-model='$1t.settings.value.continuePlayback'
-                    :label='t("settings.gen.continuePlayback")'
-                    class='checkbox'
-                    @update:model-value='$1t.saveSettings(false)'
-                ></q-checkbox><br>
-                <q-checkbox
-                    v-model='$1t.settings.value.playOnSeek'
-                    :label='t("settings.gen.playOnSeek")'
-                    class='checkbox'
-                    @update:model-value='$1t.saveSettings(false)'
-                ></q-checkbox><br>
-                <q-checkbox
-                    v-model='$1t.settings.value.autoPlayNext'
-                    :label='t("settings.gen.autoPlayNext")'
-                    class='checkbox'
-                    @update:model-value='$1t.saveSettings(false)'
-                ></q-checkbox><br>
-                <q-checkbox
-                    v-model='$1t.settings.value.alwaysStream'
-                    :label='t("settings.gen.alwaysStream")'
-                    class='checkbox'
-                    @update:model-value='$1t.saveSettings(false)'
-                ></q-checkbox>
-                <div class='text-caption text-grey-6 text-left q-ml-xl' style='max-width: 520px; margin-top: -4px;'>
-                    {{ t('settings.gen.alwaysStreamHint') }}
-                </div>
-                        
-                <!-- Color picker -->
-                <div class='text-uppercase text-primary text-subtitle2 text-bold q-mt-lg q-mb-sm text-left'>{{ t('settings.language') }}</div>
-                <q-select
-                    v-model='$1t.settings.value.language'
-                    filled
-                    dense
-                    emit-value
-                    map-options
-                    :options='LOCALE_OPTIONS'
-                    style='max-width: 260px;'
-                    @update:model-value='$1t.saveSettings(false)'
-                ></q-select>
-
-                <div class='text-uppercase text-primary text-subtitle2 text-bold q-mt-lg q-mb-md text-left'>{{ t('settings.primaryColor') }}</div>
-                <q-color 
-                    v-model='$1t.settings.value.primaryColor'
-                    @change='colorChange'
-                    flat
-                ></q-color>
-                <q-btn
-                    @click='$1t.settings.value.primaryColor = "#00d2bf"; colorChange()'
-                    color='primary'
-                    flat
-                    class='q-mt-sm'
-                >
-                    {{ t('settings.gen.resetColor') }}
-                </q-btn>
-
-                <!-- Library Roots & Smart Relocate (SQLite) -->
-                <div class='q-mt-lg q-pt-md' style='border-top: 1px solid rgba(255,255,255,0.08);'>
-                    <div class='row items-center justify-between q-mb-sm'>
-                        <div class='text-subtitle1 text-primary text-bold'>{{ t('settings.roots.title') }}</div>
-                        <q-btn flat dense no-caps size='sm' icon='mdi-refresh' color='primary' :label='t("settings.roots.scan")' @click='loadLibraryRoots' />
-                    </div>
-                    <div class='text-caption text-grey-5 q-mb-sm'>{{ t('settings.roots.desc') }}</div>
-                    <div v-if='explorerState.libraryRoots.length === 0' class='text-caption text-grey-6 q-mb-sm'>
-                        {{ t('settings.roots.empty') }}
-                    </div>
-                    <div v-for='root in explorerState.libraryRoots' :key='root.rootId' class='q-pa-xs q-mb-xs rounded-borders row items-center justify-between no-wrap' style='background: rgba(255,255,255,0.03); border: 1px solid rgba(255,255,255,0.06);'>
-                        <div class='col ellipsis q-pr-sm'>
-                            <div class='row items-center no-wrap q-gutter-x-xs'>
-                                <span class='text-caption text-weight-bold text-grey-2 ellipsis'>{{ root.label || root.rootId }}</span>
-                                <q-badge dense :color='root.mounted ? "primary" : "amber-9"' :text-color='root.mounted ? "black" : "white"' style='font-size: var(--fs-2xs);'>
-                                    {{ root.mounted ? 'ONLINE' : 'OFFLINE' }}
-                                </q-badge>
-                                <span class='text-caption text-grey-5 monospace'>{{ root.trackCount }} {{ t('exp.items') }}</span>
-                                <span v-if='root.missingCount > 0' class='text-caption text-amber-4 monospace'>({{ root.missingCount }} missing)</span>
-                            </div>
-                            <div class='text-caption text-grey-6 ellipsis monospace' style='font-size: var(--fs-2xs);'>{{ root.lastMountPath || root.rootId }}</div>
-                        </div>
-                        <q-btn flat dense no-caps size='xs' color='primary' icon='mdi-link-variant' :label='t("settings.roots.relink")' @click='promptRelinkRoot(root.rootId, root.lastMountPath)' />
-                    </div>
-
-                    <div v-if='explorerState.missingSamples.length > 0' class='q-mt-sm'>
-                        <div class='text-caption text-amber-4 text-weight-bold q-mb-xs'>{{ t('settings.roots.missingTitle') }}</div>
-                        <div v-for='mp in explorerState.missingSamples.slice(0, 5)' :key='mp' class='row items-center justify-between no-wrap q-py-xs'>
-                            <span class='col text-caption text-grey-5 ellipsis monospace' style='font-size: var(--fs-2xs);'>{{ mp }}</span>
-                            <q-btn flat dense no-caps size='xs' color='primary' icon='mdi-folder-search-outline' :label='t("settings.roots.locate")' @click='promptRelocateMissing(mp)' />
-                        </div>
-                    </div>
-                </div>
-
-                <!-- Updates section -->
-                <div class='q-mt-lg q-pt-md' style='border-top: 1px solid rgba(255,255,255,0.08);'>
-                    <div class='text-subtitle1 text-primary text-bold q-mb-sm'>{{ t('settings.gen.updates') }}</div>
-
-                    <!-- WaxLab DJ -->
-                    <div class='row items-center justify-between q-py-xs'>
-                        <div class='column'>
-                            <div class='text-body2 text-white text-weight-medium'>
-                                WaxLab DJ
-                                <span class='monospace text-caption text-grey-4 q-ml-xs'>v{{ $1t.info.value.version || '—' }}</span>
-                            </div>
-                            <div v-if='appUpdateStatus' class='text-caption' :class='appUpdateInfo ? "text-primary" : "text-grey-5"'>
-                                {{ appUpdateStatus }}
-                            </div>
-                        </div>
-                        <div class='row items-center q-gutter-xs'>
-                            <q-btn
-                                dense
-                                flat
-                                no-caps
-                                size='sm'
-                                color='grey-3'
-                                icon='mdi-refresh'
-                                :label='t("settings.gen.checkUpdate")'
-                                :loading='checkingAppUpdate'
-                                :disable='updatingApp'
-                                @click='checkAppUpdateNow'
-                            />
-                            <q-btn
-                                v-if='appUpdateInfo'
-                                dense
-                                unelevated
-                                no-caps
-                                size='sm'
-                                color='primary'
-                                text-color='black'
-                                icon='mdi-download'
-                                :label='t("settings.gen.installUpdate")'
-                                :loading='updatingApp'
-                                @click='applyAppUpdateNow'
-                            />
-                        </div>
-                    </div>
-
-                    <!-- yt-dlp -->
-                    <div class='row items-center justify-between q-py-xs q-mt-xs'>
-                        <div class='column'>
-                            <div class='text-body2 text-white text-weight-medium'>
-                                yt-dlp
-                                <span class='monospace text-caption text-grey-4 q-ml-xs'>{{ ytdlpVersion || t('settings.gen.notInstalled') }}</span>
-                            </div>
-                            <div v-if='ytdlpStatus' class='text-caption' :class='ytdlpUpdateAvailable ? "text-primary" : "text-grey-5"'>
-                                {{ ytdlpStatus }}
-                            </div>
-                        </div>
-                        <div class='row items-center q-gutter-xs'>
-                            <q-btn
-                                dense
-                                flat
-                                no-caps
-                                size='sm'
-                                color='grey-3'
-                                icon='mdi-refresh'
-                                :label='t("settings.gen.checkUpdate")'
-                                :loading='checkingYtdlp'
-                                :disable='updatingYtdlp'
-                                @click='checkYtdlpNow'
-                            />
-                            <q-btn
-                                v-if='ytdlpUpdateAvailable || !ytdlpVersion'
-                                dense
-                                unelevated
-                                no-caps
-                                size='sm'
-                                color='primary'
-                                text-color='black'
-                                icon='mdi-download'
-                                :label='t("settings.gen.installUpdate")'
-                                :loading='updatingYtdlp'
-                                @click='applyYtdlpUpdateNow'
-                            />
-                        </div>
-                    </div>
-                </div>
-            </div>
+            <SettingsGeneral v-show='tab == "advanced"' />
 
             <!-- Explorer transfer settings -->
-            <div v-if='tab == "explorer"'>
-                <div class='text-uppercase text-primary text-subtitle1 text-bold q-mb-xs text-center'>{{ t('transfer.settings') }}</div>
-                <div class='text-caption text-grey-5 text-center q-mb-md'>{{ t('transfer.backgroundNote') }}</div>
-
-                <div class='text-uppercase text-primary text-subtitle2 text-bold q-mt-sm q-mb-xs'>{{ t('transfer.conflictPolicy') }}</div>
-                <q-option-group
-                    v-model='transferState.preferences.conflictPolicy'
-                    :options='conflictOptions'
-                    color='primary'
-                    dense
-                    class='q-mb-md text-body2'
-                    @update:model-value='persistTransferPrefs'
-                />
-
-                <q-separator class='q-my-md' color='darker' />
-
-                <div class='q-mb-md'>
-                    <q-toggle
-                        v-model='transferState.preferences.verifyChecksum'
-                        :label='t("transfer.verifyChecksum")'
-                        color='primary'
-                        @update:model-value='persistTransferPrefs'
-                    />
-                    <div class='text-caption text-grey-5 q-ml-xl'>
-                        {{ t('transfer.verifyChecksumTip') }}
-                    </div>
-                </div>
-
-                <div>
-                    <q-toggle
-                        v-model='transferState.preferences.sanitizeFatNames'
-                        :label='t("transfer.sanitizeFat")'
-                        color='primary'
-                        @update:model-value='persistTransferPrefs'
-                    />
-                    <div class='text-caption text-grey-5 q-ml-xl'>
-                        {{ t('transfer.sanitizeFatTip') }}
-                    </div>
-                </div>
-            </div>
+            <SettingsTransfers v-if='tab == "explorer"' />
 
             <!-- Stream settings -->
-            <div v-if='tab == "stream"'>
-                <div class='text-uppercase text-primary text-subtitle1 text-bold q-mb-md text-center'>{{ t('settings.tab.downloads') }}</div>
-                <div class='row items-center justify-between q-mt-sm q-mb-xs'>
-                    <div class='text-uppercase text-primary text-subtitle2 text-bold'>{{ t('settings.downloadsFolder') }}</div>
-                    <q-btn
-                        v-if='defaultStreamDir && $1t.settings.value.streamDownloadDir !== defaultStreamDir'
-                        flat dense no-caps size='xs' icon='mdi-restore' color='grey-4'
-                        :label='t("settings.resetDefault")'
-                        @click='$1t.settings.value.streamDownloadDir = defaultStreamDir; $1t.saveSettings(false)'
-                    />
-                </div>
-                <ToolInputExplorer
-                    v-model='$1t.settings.value.streamDownloadDir'
-                    :folders-only='true'
-                    :label='t("settings.downloadsFolder")'
-                    @update:model-value='$1t.saveSettings(false)'
-                />
-
-                <q-separator class='q-my-lg' color='darker' />
-
-                <div class='text-uppercase text-primary text-subtitle2 text-bold q-mb-xs'>{{ t('settings.downloadsTemplate') }}</div>
-                <q-input
-                    filled
-                    dense
-                    class='monospace'
-                    v-model='$1t.settings.value.streamDownloadTemplate'
-                    :label='t("settings.downloadsTemplate")'
-                    placeholder='${artists} - ${title}'
-                    @update:model-value='$1t.saveSettings(false)'
-                ></q-input>
-
-                <div class='row items-center q-gutter-xs q-mt-sm'>
-                    <q-chip
-                        v-for='tok in DOWNLOAD_TOKENS'
-                        :key='tok.token'
-                        dense
-                        clickable
-                        outline
-                        color='primary'
-                        class='monospace'
-                        @click='insertDownloadToken(tok.token)'
-                    >
-                        {{tok.token}}
-                        <q-tooltip>{{tok.desc}}</q-tooltip>
-                    </q-chip>
-                </div>
-
-                <div class='row items-center q-gutter-xs q-mt-xs'>
-                    <q-btn flat dense no-caps size='sm' color='grey-4' label='${artists} - ${title}' @click='setDownloadTemplate("${artists} - ${title}")'></q-btn>
-                    <q-btn flat dense no-caps size='sm' color='grey-4' label='${title} - ${album}' @click='setDownloadTemplate("${title} - ${album}")'></q-btn>
-                    <q-btn flat dense no-caps size='sm' color='grey-4' label='${artist} - ${title} [${platform}]' @click='setDownloadTemplate("${artist} - ${title} [${platform}]")'></q-btn>
-                </div>
-
-                <div class='q-mt-md q-pa-sm bg-darker rounded-borders'>
-                    <div class='text-body2 monospace text-primary q-mt-xs'>{{downloadPreview}}.{{downloadPreviewExt}}</div>
-                </div>
-
-                <q-separator class='q-my-lg' color='darker' />
-
-                <q-checkbox
-                    v-model='$1t.settings.value.streamConvertOnDownload'
-                    :label='t("settings.downloadsConvert")'
-                    @update:model-value='$1t.saveSettings(false)'
-                ></q-checkbox>
-                <q-select
-                    v-if='$1t.settings.value.streamConvertOnDownload'
-                    filled
-                    dense
-                    class='q-mt-sm'
-                    v-model='$1t.settings.value.streamConvertFormat'
-                    :options='DOWNLOAD_CONVERT_FORMATS'
-                    emit-value
-                    map-options
-                    :label='t("settings.downloadsConvertFormat")'
-                    @update:model-value='$1t.saveSettings(false)'
-                ></q-select>
-            </div>
+            <SettingsDownloads v-if='tab == "stream"' />
 
         </q-card-section>
     </q-card>
@@ -659,89 +349,30 @@
 </template>
 
 <script lang='ts' setup>
+import { colors } from './settings/colors';
+import SettingsGeneral from './settings/SettingsGeneral.vue';
+import SettingsTransfers from './settings/SettingsTransfers.vue';
+import SettingsDownloads from './settings/SettingsDownloads.vue';
 import draggable from 'vuedraggable';
 import { computed, Ref, ref, watch } from 'vue';
-import axios from 'axios';
-import { compareVersions } from 'compare-versions';
 import { get1t } from '../scripts/onetagger';
-import { useServerEvent } from '../scripts/events';
-import { LOCALE_OPTIONS, useI18n } from '../scripts/i18n';
+import { useI18n } from '../scripts/i18n';
 import { FrameName, Keybind } from '../scripts/utils';
 import KeybindVue from './Keybind.vue';
 import ToolInputExplorer from './ToolInputExplorer.vue';
 import Separators from './Separators.vue';
 import TagFields from './TagFields.vue';
-import { setCssVar, useQuasar } from 'quasar';
-import { explorerState } from '../scripts/explorer';
-import { saveTransferPreferences, transferState } from '../scripts/transfers';
 
 const props = defineProps({
     modelValue: { type: Boolean, required: true }
 });
 const $1t = get1t();
-const $q = useQuasar();
 const { t } = useI18n();
 
-const conflictOptions = computed(() => [
-    { label: t('transfer.conflictRename'), value: 'rename' },
-    { label: t('transfer.conflictSkipIdentical'), value: 'skipIdentical' },
-    { label: t('transfer.conflictOverwrite'), value: 'overwrite' },
-]);
 
-function persistTransferPrefs() {
-    saveTransferPreferences(transferState.value.preferences);
-}
 
-function loadLibraryRoots() {
-    $1t.send('similarityRootsList', {
-        streamDownloadDir: $1t.settings.value.streamDownloadDir || undefined,
-    });
-}
 
-function promptRelinkRoot(rootId: string, currentPath: string) {
-    $q.dialog({
-        title: t('settings.roots.relink'),
-        message: t('settings.roots.relinkPrompt'),
-        prompt: { model: currentPath || '', type: 'text', color: 'primary', isValid: val => val.trim().length > 0 },
-        ok: { color: 'primary', flat: true },
-        cancel: { color: 'grey-5', flat: true },
-    }).onOk((newPath: string) => {
-        $1t.send('similarityRootRelink', { rootId, newPath: newPath.trim() });
-    });
-}
 
-function promptRelocateMissing(oldPath: string) {
-    $q.dialog({
-        title: t('settings.roots.locate'),
-        message: oldPath,
-        prompt: { model: oldPath, type: 'text', color: 'primary', isValid: val => val.trim().length > 0 },
-        ok: { color: 'primary', flat: true },
-        cancel: { color: 'grey-5', flat: true },
-    }).onOk((newPath: string) => {
-        $1t.send('similarityRelocateMissing', { oldPath, newPath: newPath.trim() });
-    });
-}
-const colors = [
-    'amber',
-    'blue', 'blue-4',
-    'blue-grey', 'blue-grey-9',
-    'brown',
-    'cyan', 'cyan-10',
-    'deep-orange', 'deep-orange-10',
-    'deep-purple', 'deep-purple-4',
-    'green', 'green-10',
-    'grey', 'grey-8',
-    'indigo', 'indigo-5',
-    'light-blue', 'light-blue-10',
-    'light-green', 
-    'lime', 'lime-9',
-    'orange',
-    'pink', 'pink-4',
-    'purple', 'purple-4',
-    'red', 'red-10',
-    'teal', 'teal-10',
-    'yellow',
-];
 const open = ref(props.modelValue);
 const tab = ref('quicktag');
 const qtSubTab = ref('default');
@@ -751,125 +382,15 @@ const newCustomQT = ref('');
 const customQTEdit = ref<boolean[]>([]);
 const emit = defineEmits(['close']);
 
-// Updates state (WaxLab DJ + yt-dlp)
-const checkingAppUpdate = ref(false);
-const updatingApp = ref(false);
-const appUpdateStatus = ref('');
-const appUpdateInfo = ref<{ version: string; url: string; assetUrl?: string } | null>(null);
 
-const ytdlpVersion = ref<string | null>(null);
-const checkingYtdlp = ref(false);
-const updatingYtdlp = ref(false);
-const ytdlpStatus = ref('');
-const ytdlpUpdateAvailable = ref(false);
 
-useServerEvent('ytdlpVersion', (json) => {
-    ytdlpVersion.value = json.version || null;
-});
 
-useServerEvent('ytdlpUpdateResult', (json) => {
-    updatingYtdlp.value = false;
-    if (json.ok) {
-        ytdlpVersion.value = json.version || ytdlpVersion.value;
-        ytdlpUpdateAvailable.value = false;
-        ytdlpStatus.value = `${t('settings.gen.upToDate')} (${ytdlpVersion.value || 'OK'})`;
-    } else {
-        ytdlpStatus.value = json.error || t('settings.gen.checkError');
-    }
-});
 
-async function checkAppUpdateNow() {
-    checkingAppUpdate.value = true;
-    appUpdateStatus.value = t('settings.gen.checking');
-    appUpdateInfo.value = null;
-    try {
-        const res = await axios.get('https://api.github.com/repos/scjorge/waxlab-dj/releases/latest', {
-            headers: { Accept: 'application/vnd.github+json' },
-        });
-        const release = res.data;
-        const latest = String(release?.tag_name || '').replace(/^v/i, '');
-        const current = String($1t.info.value.version || '0.0.0').replace(/^v/i, '');
-        if (latest && compareVersions(latest, current) === 1) {
-            const os = $1t.info.value.os;
-            const targetAssetName = os === 'macos'
-                ? 'WaxLabDJ-mac.zip'
-                : os === 'windows'
-                    ? 'WaxLabDJ-windows.exe'
-                    : 'WaxLabDJ-linux.tar.gz';
-            const assets: any[] = Array.isArray(release.assets) ? release.assets : [];
-            const matched = assets.find(a => a.name === targetAssetName);
-            appUpdateInfo.value = {
-                version: release.tag_name,
-                url: release.html_url || 'https://github.com/scjorge/waxlab-dj/releases/latest',
-                assetUrl: matched?.browser_download_url,
-            };
-            appUpdateStatus.value = `${t('settings.gen.updateAvailable')}: ${release.tag_name}`;
-        } else {
-            appUpdateStatus.value = `${t('settings.gen.upToDate')} (v${current})`;
-        }
-    } catch {
-        appUpdateStatus.value = t('settings.gen.checkError');
-    } finally {
-        checkingAppUpdate.value = false;
-    }
-}
 
-function applyAppUpdateNow() {
-    if (!appUpdateInfo.value || updatingApp.value) return;
-    if (!appUpdateInfo.value.assetUrl) {
-        $1t.url(appUpdateInfo.value.url);
-        return;
-    }
-    updatingApp.value = true;
-    appUpdateStatus.value = t('settings.gen.updating');
-    $1t.send('appSelfUpdate', { url: appUpdateInfo.value.assetUrl });
-}
 
-// Status of an update started here
-useServerEvent('appUpdateStatus', (json) => {
-    if (updatingApp.value && json.status === 'error') {
-        updatingApp.value = false;
-        appUpdateStatus.value = json.message || t('settings.gen.checkError');
-    }
-});
 
-async function checkYtdlpNow() {
-    checkingYtdlp.value = true;
-    ytdlpStatus.value = t('settings.gen.checking');
-    ytdlpUpdateAvailable.value = false;
-    $1t.send('ytdlpVersion');
-    try {
-        const res = await axios.get('https://api.github.com/repos/yt-dlp/yt-dlp/releases/latest', {
-            headers: { Accept: 'application/vnd.github+json' },
-        });
-        const latest = String(res.data?.tag_name || '').trim();
-        if (!ytdlpVersion.value) {
-            ytdlpUpdateAvailable.value = true;
-            ytdlpStatus.value = latest ? `${t('settings.gen.updateAvailable')}: ${latest}` : t('settings.gen.notInstalled');
-        } else if (latest && latest !== ytdlpVersion.value) {
-            ytdlpUpdateAvailable.value = true;
-            ytdlpStatus.value = `${t('settings.gen.updateAvailable')}: ${latest}`;
-        } else {
-            ytdlpStatus.value = `${t('settings.gen.upToDate')} (${ytdlpVersion.value})`;
-        }
-    } catch {
-        ytdlpStatus.value = t('settings.gen.checkError');
-    } finally {
-        checkingYtdlp.value = false;
-    }
-}
 
-function applyYtdlpUpdateNow() {
-    if (updatingYtdlp.value) return;
-    updatingYtdlp.value = true;
-    ytdlpStatus.value = t('settings.gen.updating');
-    $1t.send('ytdlpUpdate');
-}
 
-// Primary color change
-function colorChange() {
-    setCssVar('primary', $1t.settings.value.primaryColor);
-}
 
 // Adds new quicktag mood
 function addMood() {
@@ -934,44 +455,9 @@ function enableCustomSubgenreTag(enable: boolean) {
 }
 
 
-const DOWNLOAD_TOKENS = computed(() => [
-    { token: '${title}', desc: t('settings.dlToken.title') },
-    { token: '${artists}', desc: t('settings.dlToken.artists') },
-    { token: '${artist}', desc: t('settings.dlToken.artist') },
-    { token: '${album}', desc: t('settings.dlToken.album') },
-    { token: '${isrc}', desc: t('settings.dlToken.isrc') },
-    { token: '${platform}', desc: t('settings.dlToken.platform') },
-    { token: '${id}', desc: t('settings.dlToken.id') },
-]);
 
-const DOWNLOAD_CONVERT_FORMATS = [
-    { label: 'MP3 (320 kbps)', value: 'mp3_320', ext: 'mp3' },
-    { label: 'MP3 (VBR V0)', value: 'mp3_v0', ext: 'mp3' },
-    { label: 'FLAC (Lossless)', value: 'flac', ext: 'flac' },
-    { label: 'WAV (16-bit PCM)', value: 'wav', ext: 'wav' },
-    { label: 'AIFF (16-bit PCM)', value: 'aiff', ext: 'aiff' },
-    { label: 'M4A / AAC (256 kbps)', value: 'm4a_256', ext: 'm4a' },
-    { label: 'OGG Vorbis (q8)', value: 'ogg', ext: 'ogg' },
-];
 
-const downloadPreviewExt = computed(() => {
-    if (!$1t.settings.value.streamConvertOnDownload) return 'flac';
-    const found = DOWNLOAD_CONVERT_FORMATS.find(f => f.value === ($1t.settings.value.streamConvertFormat || 'mp3_320'));
-    return found ? found.ext : 'mp3';
-});
 
-const downloadPreview = computed(() => {
-    const raw = ($1t.settings.value.streamDownloadTemplate || '${artists} - ${title}').trim();
-    return raw
-        .replace(/\$\{artists\}/g, 'Daft Punk')
-        .replace(/\$\{artist\}/g, 'Daft Punk')
-        .replace(/\$\{title\}/g, 'One More Time')
-        .replace(/\$\{album\}/g, 'Discovery')
-        .replace(/\$\{isrc\}/g, 'GBDUW0000053')
-        .replace(/\$\{platform\}/g, 'TIDAL')
-        .replace(/\$\{id\}/g, '77646168')
-        .replace(/[/\\:*?"<>|]/g, '_') || 'Daft Punk - One More Time';
-});
 
 const defaultStreamDir = computed(() => $1t.info.value.systemDirs?.defaultStreamDir || '');
 const defaultEditsDir = computed(() => $1t.info.value.systemDirs?.defaultEditsDir || '');
@@ -986,16 +472,7 @@ watch(open, (isOpen) => {
     }
 }, { immediate: true });
 
-function insertDownloadToken(token: string) {
-    const cur = $1t.settings.value.streamDownloadTemplate || '';
-    $1t.settings.value.streamDownloadTemplate = cur ? `${cur} ${token}` : token;
-    $1t.saveSettings(false);
-}
 
-function setDownloadTemplate(tmpl: string) {
-    $1t.settings.value.streamDownloadTemplate = tmpl;
-    $1t.saveSettings(false);
-}
 
 // Add new custom quicktag
 function addCustomQT() {
@@ -1053,9 +530,6 @@ function close() {
 // Watch if opened or no
 watch(props, () => {
     open.value = props.modelValue;
-    if (props.modelValue) {
-        $1t.send('ytdlpVersion');
-    }
 });
 
 

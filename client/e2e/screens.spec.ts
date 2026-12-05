@@ -36,3 +36,23 @@ test('Playlists: create a playlist, rename it, and create a smart playlist', asy
 
     expect(errors).toEqual([]);
 });
+
+test('Settings: every tab opens with its content', async ({ page }) => {
+    const errors: string[] = [];
+    page.on('pageerror', (e) => errors.push(e.message));
+    await openApp(page);
+    await page.locator('.q-btn', { has: page.locator('.mdi-cog') }).first().click();
+    const dialog = page.locator('.q-dialog').last();
+    for (const tab of ['Tag', 'Explorer', 'Stream', 'Edit', 'General']) {
+        await dialog.getByRole('tab', { name: tab, exact: true }).click();
+    }
+    // General: the language picker and the updates section are there
+    await expect(dialog.getByText('yt-dlp').first()).toBeVisible();
+    // Explorer: the transfer options
+    await dialog.getByRole('tab', { name: 'Explorer', exact: true }).click();
+    await expect(dialog.getByText('File conflict behavior')).toBeVisible();
+    // Stream: the file name preview follows the template
+    await dialog.getByRole('tab', { name: 'Stream', exact: true }).click();
+    await expect(dialog.getByText('Daft Punk - One More Time').first()).toBeVisible();
+    expect(errors).toEqual([]);
+});
