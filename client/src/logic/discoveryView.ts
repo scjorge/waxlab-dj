@@ -8,6 +8,8 @@ import type {
     JourneyAlternative,
     JourneyStep,
 } from '../scripts/discovery';
+import { parseCamelot } from '../scripts/camelot';
+import { KEY_COLORS, OPENKEY_KEYS } from '../scripts/quicktag';
 
 type State = typeof discoveryState;
 
@@ -144,27 +146,96 @@ export function bpmRange(steps: JourneyStep[]): string {
     return `${Math.round(Math.min(...bpms))}–${Math.round(Math.max(...bpms))}`;
 }
 
-export function pointColor(pt: GalaxyPoint, colorBy: State['mapColorBy']): string {
-    if (colorBy === 'similarity') {
-        if (pt.similarity == null) return '#667085';
-        const norm = Math.max(0, Math.min(1, (pt.similarity - 40) / 60));
-        const hue = Math.round(180 - norm * 130); // cyan -> bright green/gold
-        const light = Math.round(35 + norm * 35);
-        return `hsl(${hue}, 88%, ${light}%)`;
-    }
-    if (colorBy === 'bpm') {
-        const norm = Math.max(0, Math.min(1, ((pt.bpm || 120) - 75) / 85));
-        return `hsl(${Math.round((1 - norm) * 220)}, 82%, 60%)`;
-    }
-    if (colorBy === 'key') {
-        const num = parseInt(String(pt.key || '0'), 10) || 0;
-        return num > 0 ? `hsl(${(num * 30) % 360}, 80%, 60%)` : '#667085';
-    }
-    // Genre hash
-    const g = (pt.genre || 'unknown').toLowerCase();
+/** Color of a galaxy point that has no value for the chosen coloring (no BPM, key or reference) */
+export const NO_VALUE_COLOR = '#667085';
+
+const BPM_MIN = 75;
+const BPM_MAX = 160;
+const SIM_MIN = 40;
+
+function bpmColor(bpm: number): string {
+    const norm = Math.max(0, Math.min(1, (bpm - BPM_MIN) / (BPM_MAX - BPM_MIN)));
+    return `hsl(${Math.round((1 - norm) * 220)}, 82%, 60%)`;
+}
+
+function similarityColor(sim: number): string {
+    const norm = Math.max(0, Math.min(1, (sim - SIM_MIN) / (100 - SIM_MIN)));
+    const hue = Math.round(180 - norm * 130); // cyan -> bright green/gold
+    const light = Math.round(35 + norm * 35);
+    return `hsl(${hue}, 88%, ${light}%)`;
+}
+
+/** The app's key color for a Camelot position; minor (A) a shade darker than major (B) */
+function camelotColor(num: number, letter: 'A' | 'B'): string {
+    const hex = KEY_COLORS[`${String(num).padStart(2, '0')}${letter}`];
+    if (!hex) return NO_VALUE_COLOR;
+    if (letter === 'B') return hex;
+    const shade = (i: number) => Math.round(parseInt(hex.slice(i, i + 2), 16) * 0.6).toString(16).padStart(2, '0');
+    return `#${shade(1)}${shade(3)}${shade(5)}`;
+}
+
+/** A key in Camelot (8A), standard (Am) or OpenKey (1m) notation, as a Camelot position */
+function galaxyKey(key: string | null): { num: number; letter: 'A' | 'B' } | null {
+    if (!key) return null;
+    return parseCamelot(key) ?? parseCamelot(OPENKEY_KEYS[key.trim().toLowerCase()]);
+}
+
+function genreColor(genre: string): string {
+    const g = genre.toLowerCase();
     let hash = 0;
     for (let i = 0; i < g.length; i++) hash = (hash * 31 + g.charCodeAt(i)) | 0;
     return `hsl(${Math.abs(hash) % 360}, 72%, 60%)`;
+}
+
+export function pointColor(pt: GalaxyPoint, colorBy: State['mapColorBy']): string {
+    if (colorBy === 'similarity') return pt.similarity == null ? NO_VALUE_COLOR : similarityColor(pt.similarity);
+    if (colorBy === 'bpm') return pt.bpm && pt.bpm > 0 ? bpmColor(pt.bpm) : NO_VALUE_COLOR;
+    if (colorBy === 'key') {
+        const k = galaxyKey(pt.key);
+        return k ? camelotColor(k.num, k.letter) : NO_VALUE_COLOR;
+    }
+    return pt.genre?.trim() ? genreColor(pt.genre.trim()) : NO_VALUE_COLOR;
+}
+
+/** What the colors of the galaxy map mean, for its legend */
+export type MapLegend =
+    | { kind: 'gradient'; stops: string[]; from: string; to: string; noValue: number }
+    | { kind: 'keys'; items: { num: number; minor: string; major: string }[]; noValue: number }
+    | { kind: 'swatches'; items: { label: string; color: string; count: number }[]; others: number; noValue: number };
+
+const LEGEND_GENRES = 8;
+
+export function mapLegend(points: GalaxyPoint[], colorBy: State['mapColorBy']): MapLegend {
+    if (colorBy === 'bpm' || colorBy === 'similarity') {
+        const isBpm = colorBy === 'bpm';
+        const [lo, hi] = isBpm ? [BPM_MIN, BPM_MAX] : [SIM_MIN, 100];
+        const stops = [0, 0.25, 0.5, 0.75, 1].map(f => (isBpm ? bpmColor : similarityColor)(lo + f * (hi - lo)));
+        const noValue = points.filter(p => pointColor(p, colorBy) === NO_VALUE_COLOR).length;
+        return isBpm
+            ? { kind: 'gradient', stops, from: `${BPM_MIN}`, to: `${BPM_MAX} BPM`, noValue }
+            : { kind: 'gradient', stops, from: `${SIM_MIN}%`, to: '100%', noValue };
+    }
+    if (colorBy === 'key') {
+        const items = Array.from({ length: 12 }, (_, i) => ({ num: i + 1, minor: camelotColor(i + 1, 'A'), major: camelotColor(i + 1, 'B') }));
+        return { kind: 'keys', items, noValue: points.filter(p => !galaxyKey(p.key)).length };
+    }
+    // Genre: the most common ones on the map (same color for different letter case), the rest summed
+    const counts = new Map<string, { label: string; count: number }>();
+    let noValue = 0;
+    for (const p of points) {
+        const label = (p.genre || '').trim();
+        if (!label) {
+            noValue++;
+            continue;
+        }
+        const entry = counts.get(label.toLowerCase());
+        if (entry) entry.count++;
+        else counts.set(label.toLowerCase(), { label, count: 1 });
+    }
+    const sorted = [...counts.values()].sort((a, b) => b.count - a.count || a.label.localeCompare(b.label));
+    const items = sorted.slice(0, LEGEND_GENRES).map(g => ({ label: g.label, color: genreColor(g.label), count: g.count }));
+    const others = sorted.slice(LEGEND_GENRES).reduce((n, g) => n + g.count, 0);
+    return { kind: 'swatches', items, others, noValue };
 }
 
 export function pointInPoly(x: number, y: number, poly: { x: number; y: number }[]): boolean {

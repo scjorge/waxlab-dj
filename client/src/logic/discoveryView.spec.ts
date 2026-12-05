@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-    bpmRange, journeyChart, lockedSlots, pointColor, pointInPoly, summaryOf, withAlternative,
+    bpmRange, journeyChart, lockedSlots, mapLegend, NO_VALUE_COLOR, pointColor, pointInPoly, summaryOf, withAlternative,
 } from './discoveryView';
 
 const track = (path: string, bpm: number | null, energy: number | null = null) => ({
@@ -49,11 +49,59 @@ describe('discoveryView', () => {
 
     it('colors galaxy points', () => {
         const pt = { trackId: 'a', path: 'a', title: '', artist: '', genre: 'House', bpm: 75, key: '8A', energy: null, similarity: null, x: 0, y: 0 } as any;
-        expect(pointColor(pt, 'similarity')).toBe('#667085');
+        expect(pointColor(pt, 'similarity')).toBe(NO_VALUE_COLOR);
         expect(pointColor(pt, 'bpm')).toBe('hsl(220, 82%, 60%)');
-        expect(pointColor(pt, 'key')).toBe('hsl(240, 80%, 60%)');
-        expect(pointColor({ ...pt, key: null }, 'key')).toBe('#667085');
+        expect(pointColor({ ...pt, key: null }, 'key')).toBe(NO_VALUE_COLOR);
         expect(pointColor(pt, 'genre')).toBe(pointColor({ ...pt, genre: 'house' }, 'genre'));
+        expect(pointColor({ ...pt, genre: ' ' }, 'genre')).toBe(NO_VALUE_COLOR);
+    });
+
+    it('colors a key the same in Camelot, standard and OpenKey notation, minor apart from major', () => {
+        const pt = { trackId: 'a', path: 'a', title: '', artist: '', genre: '', bpm: null, key: '8A', energy: null, similarity: null, x: 0, y: 0 } as any;
+        const camelot = pointColor(pt, 'key');
+        expect(camelot).not.toBe(NO_VALUE_COLOR);
+        expect(pointColor({ ...pt, key: 'Am' }, 'key')).toBe(camelot);
+        expect(pointColor({ ...pt, key: '1m' }, 'key')).toBe(camelot);
+        // 8B (C major) shares the wheel position but not the color
+        expect(pointColor({ ...pt, key: '8B' }, 'key')).not.toBe(camelot);
+        expect(pointColor({ ...pt, key: 'C' }, 'key')).toBe(pointColor({ ...pt, key: '8B' }, 'key'));
+        expect(pointColor({ ...pt, key: 'nonsense' }, 'key')).toBe(NO_VALUE_COLOR);
+    });
+
+    it('shows a track without BPM as having no value, not as 120 BPM', () => {
+        const pt = { trackId: 'a', path: 'a', title: '', artist: '', genre: '', bpm: null, key: null, energy: null, similarity: null, x: 0, y: 0 } as any;
+        expect(pointColor(pt, 'bpm')).toBe(NO_VALUE_COLOR);
+        expect(pointColor({ ...pt, bpm: 0 }, 'bpm')).toBe(NO_VALUE_COLOR);
+        expect(pointColor({ ...pt, bpm: 120 }, 'bpm')).not.toBe(NO_VALUE_COLOR);
+    });
+
+    it('builds the map legend for each coloring, with the same colors as the points', () => {
+        const pt = (genre: string) => ({ trackId: genre, path: genre, title: '', artist: '', genre, bpm: null, key: null, energy: null, similarity: null, x: 0, y: 0 }) as any;
+        const points = [pt('House'), pt('house'), pt('Techno'), pt(''), ...Array.from({ length: 9 }, (_, i) => pt(`G${i}`))];
+
+        const genre = mapLegend(points, 'genre');
+        if (genre.kind !== 'swatches') throw new Error(genre.kind);
+        expect(genre.items[0]).toEqual({ label: 'House', color: pointColor(pt('House'), 'genre'), count: 2 });
+        expect(genre.items.length).toBe(8);
+        expect(genre.others).toBe(13 - 1 - genre.items.reduce((n, i) => n + i.count, 0));
+        expect(genre.noValue).toBe(1);
+
+        const bpm = mapLegend(points, 'bpm');
+        if (bpm.kind !== 'gradient') throw new Error(bpm.kind);
+        expect(bpm.from).toBe('75');
+        expect(bpm.to).toBe('160 BPM');
+        expect(bpm.stops[0]).toBe(pointColor({ ...pt('x'), bpm: 75 }, 'bpm'));
+        expect(bpm.noValue).toBe(13);
+
+        const key = mapLegend(points, 'key');
+        if (key.kind !== 'keys') throw new Error(key.kind);
+        expect(key.items.length).toBe(12);
+        expect(key.items[7]).toEqual({ num: 8, minor: pointColor({ ...pt('x'), key: '8A' }, 'key'), major: pointColor({ ...pt('x'), key: '8B' }, 'key') });
+
+        const sim = mapLegend(points, 'similarity');
+        if (sim.kind !== 'gradient') throw new Error(sim.kind);
+        expect(sim.from).toBe('40%');
+        expect(sim.to).toBe('100%');
     });
 
     it('tests points against the lasso polygon', () => {

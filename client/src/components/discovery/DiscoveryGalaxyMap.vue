@@ -10,6 +10,7 @@
         @contextmenu.prevent="onGalaxyRightClick"
         @wheel.prevent="onGalaxyWheel"
     ></canvas>
+    <DiscoveryGalaxyLegend v-if="state.mapPoints.length > 0" :legend="legend" :title="legendTitle" :no-reference="state.mapColorBy === 'similarity' && effectiveMapSeeds.length === 0" />
     <div v-if="hoverPoint" class="galaxy-tooltip q-pa-xs rounded-borders" :style="{ left: hoverScreen.x + 14 + 'px', top: hoverScreen.y + 14 + 'px' }">
         <div class="text-caption text-weight-bold text-grey-1">{{ hoverPoint.title || '—' }}</div>
         <div class="text-caption text-grey-4">{{ hoverPoint.artist || '—' }}</div>
@@ -21,12 +22,17 @@
 </div></template>
 
 <script lang="ts" setup>
-import { nextTick, onMounted, onUnmounted, ref, watch } from 'vue';
+import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue';
 import type { GalaxyPoint } from '../../scripts/discovery';
-import { galaxyPointSummary, pointColor, pointInPoly } from '../../logic/discoveryView';
+import { galaxyPointSummary, mapLegend, pointColor, pointInPoly } from '../../logic/discoveryView';
 import { useDiscovery } from './context';
+import DiscoveryGalaxyLegend from './DiscoveryGalaxyLegend.vue';
 
 const { state, t, effectiveMapSeeds, playTrackNow, setGalaxyRefTrack } = useDiscovery();
+
+const legend = computed(() => mapLegend(state.mapPoints, state.mapColorBy));
+const LEGEND_TITLES = { genre: 'discovery.colorGenre', bpm: 'discovery.colorBpm', key: 'discovery.colorKey', similarity: 'discovery.presetSonic' } as const;
+const legendTitle = computed(() => t(LEGEND_TITLES[state.mapColorBy]));
 
 const galaxyCanvas = ref<HTMLCanvasElement | null>(null);
 const hoverPoint = ref<GalaxyPoint | null>(null);
