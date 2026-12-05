@@ -64,14 +64,13 @@
 </template>
 
 <script lang='ts' setup>
-import { useDialogPluginComponent, useQuasar } from 'quasar';
+import { useDialogPluginComponent, type QVirtualScroll } from 'quasar';
 import { get1t } from '../scripts/onetagger';
 import { computed, onMounted, ref } from 'vue';
 
 const { dialogRef, onDialogHide } = useDialogPluginComponent();
-const $q = useQuasar();
 const $1t = get1t();
-const logRef = ref(null);
+const logRef = ref<QVirtualScroll | null>(null);
 const fullLog = ref(false);
 const filterLevels = ref<string[]>(['DEBUG', 'WARN', 'ERROR', 'INFO']);
 
@@ -100,13 +99,11 @@ function devServer() {
 }
 
 function devtools() {
-    //@ts-ignore
     window.ipc.postMessage('devtools');
 }
 
 // Scroll to bottom
 function logBottom() {
-    //@ts-ignore
     logRef.value!.scrollTo(log.value.length);
 }
 

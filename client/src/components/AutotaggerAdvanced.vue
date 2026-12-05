@@ -373,7 +373,7 @@ import { FrameName } from '../scripts/utils';
 import Separators from './Separators.vue';
 import AdvancedSettingsToggle from './AdvancedSettingsToggle.vue';
 import TagFields from './TagFields.vue';
-import { SUPPORTED_TAGS, SupportedTag } from '../scripts/autotagger';
+import { SUPPORTED_TAGS } from '../scripts/autotagger';
 
 const $1t = get1t();
 const { t } = useI18n();

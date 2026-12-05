@@ -19,8 +19,8 @@ export const keyboardHooks: {
 /** Listen on the window (capture phase, so Space/Alt+Arrows are caught before scrollable containers) */
 export function installKeyboard() {
     window.addEventListener('keydown', (e) => {
-        // @ts-ignore
-        if (e.target && (e.target.nodeName == "INPUT" || e.target.nodeName == "TEXTAREA" || e.target.nodeName == "SELECT" || e.target.isContentEditable)) return true;
+        const target = e.target as HTMLElement | null;
+        if (target && (target.nodeName == "INPUT" || target.nodeName == "TEXTAREA" || target.nodeName == "SELECT" || target.isContentEditable)) return true;
 
         // Dev tools
         if (e.key == 'F3') {

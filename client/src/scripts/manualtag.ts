@@ -1,4 +1,4 @@
-import { AutotaggerConfig, Track } from "./autotagger";
+import { AutotaggerConfig } from "./autotagger";
 import { get1t } from "./onetagger";
 import { wsUrl } from "./utils";
 import type { TrackMatch as GeneratedTrackMatch } from '../generated/protocol';
@@ -14,7 +14,7 @@ class ManualTag {
     info?: ManualTagInfo;
 
     
-    _resolveSaving?: Function;
+    _resolveSaving?: (result: unknown) => void;
 
     constructor() {}
 
@@ -50,9 +50,9 @@ class ManualTag {
     async apply(matches: TrackMatch[], path: string, config: AutotaggerConfig) {
         // Send to socket and wait for response
         const $1t = get1t();
-        let promise = new Promise((res, rej) => this._resolveSaving = res);
+        const promise = new Promise((res) => this._resolveSaving = res);
         $1t.send('manualTagApply', { matches, path, config });
-        let r = await promise;
+        const r = await promise;
         this._resolveSaving = undefined;
         return r;
     }

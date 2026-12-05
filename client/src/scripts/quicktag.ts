@@ -1,7 +1,6 @@
 import { toRaw } from "vue";
 import { QuickTagSettings } from "./settings";
 import { FrameName, Keybind } from "./utils";
-import { get1t } from "./onetagger";
 import type { QuickTagFile as GeneratedQuickTagFile, TagChange, TagChanges } from '../generated/protocol';
 
 export interface QuickTagLoadJob {
@@ -74,7 +73,7 @@ class EnergyTag {
     tag: FrameName = new FrameName('TCOM', 'COMPOSER', '©wrt')
 
     static fromJson(data: any): EnergyTag {
-        let et: EnergyTag = Object.assign(new EnergyTag(), data);
+        const et: EnergyTag = Object.assign(new EnergyTag(), data);
         et.tag = FrameName.fromJson(data.tag);
         return et;
     }
@@ -124,7 +123,7 @@ class QTMultiTrack {
 
     /// Remove track from the multitrack
     removeTrack(track: QTTrack) {
-        let i = this.tracks.findIndex(t => t.path == track.path);
+        const i = this.tracks.findIndex(t => t.path == track.path);
         if (i != -1) {
             this.tracks.splice(i, 1);
         }
@@ -160,7 +159,7 @@ class QTMultiTrack {
     get mood(): string | undefined {
         if (this.tracks.length == 0) return;
         // All tracks have same mood
-        let mood = this.tracks[0].mood;
+        const mood = this.tracks[0].mood;
         if (this.tracks.every(t => t.mood == mood)) return mood;
         // Different moods = no mood selected
         return;
@@ -177,7 +176,7 @@ class QTMultiTrack {
     get energy(): number {
         if (this.tracks.length == 0) return 0;
         // All tracks have same energy
-        let energy = this.tracks[0].energy;
+        const energy = this.tracks[0].energy;
         if (this.tracks.every(t => t.energy == energy)) return energy;
         // Different energies = 0
         return 0;
@@ -199,7 +198,7 @@ class QTMultiTrack {
     /// Get note (if all tracks have the same one)
     getNote(): string {
         if (this.tracks.length == 0) return '';
-        let note = this.tracks[0].note;
+        const note = this.tracks[0].note;
         if (this.tracks.every(t => t.note == note)) return note;
         return '';
     }
@@ -216,7 +215,7 @@ class QTMultiTrack {
         // Remove genre
         if (this.tracks.find(t => t.genres.includes(genre))) {
             for (let i=0; i<this.tracks.length; i++) {
-                let j = this.tracks[i].genres.indexOf(genre);
+                const j = this.tracks[i].genres.indexOf(genre);
                 if (j != -1) {
                     this.tracks[i].genres.splice(j, 1);
                 }
@@ -274,9 +273,9 @@ class QTMultiTrack {
 
     /// Get all tracks changes
     getOutputs(): TagChanges[] {
-        let output: TagChanges[] = [];
+        const output: TagChanges[] = [];
         for (let i=0; i<this.tracks.length; i++) {
-            let out = this.tracks[i].getOutput();
+            const out = this.tracks[i].getOutput();
             if (out.changes.length > 0) {
                 output.push(out);
             }
@@ -329,7 +328,7 @@ class QTTrack implements QuickTagFile {
         this.originalGenres = JSON.parse(JSON.stringify(this.genres));
         // Add subgenres
         if (settings.subgenreTag) {
-            let subgenres = (this.tags[this.removeAbstractions(settings.subgenreTag.byFormat(this.format))] ?? []);
+            const subgenres = (this.tags[this.removeAbstractions(settings.subgenreTag.byFormat(this.format))] ?? []);
             this.originalGenres.push(...subgenres.filter(g => !this.genres.includes(g)));
             this.genres.push(...subgenres.filter(g => !this.genres.includes(g)));
         }
@@ -381,11 +380,11 @@ class QTTrack implements QuickTagFile {
         if (this.note || this.note === '') {
             return this.note;
         }
-        let field = this.removeAbstractions(this.settings.noteTag.tag.byFormat(this.format));
+        const field = this.removeAbstractions(this.settings.noteTag.tag.byFormat(this.format));
         let noteValues = this.tags[field] ?? [];
         
         // Remove custom tags from note
-        for (let custom of this.settings.custom) {
+        for (const custom of this.settings.custom) {
             if (custom.tag.byFormat(this.format) == field) {
                 noteValues = noteValues.filter(v => !custom.values.map(i => i.val).includes(v));
             }
@@ -403,7 +402,7 @@ class QTTrack implements QuickTagFile {
 
     // Get mood tag value
     getMood() {
-        let field = this.removeAbstractions(this.settings.moodTag.byFormat(this.format));
+        const field = this.removeAbstractions(this.settings.moodTag.byFormat(this.format));
         if (this.tags[field]??[].length >= 1) {
             return this.tags[field][0]
         }
@@ -416,7 +415,7 @@ class QTTrack implements QuickTagFile {
             return this.rating??0;
         }
         // Use custom symbols as energy
-        let t = this.tags[this.removeAbstractions(this.settings.energyTag.tag.byFormat(this.format))];
+        const t = this.tags[this.removeAbstractions(this.settings.energyTag.tag.byFormat(this.format))];
         if (t) {
             // Use first element of array
             let val = '';
@@ -434,7 +433,7 @@ class QTTrack implements QuickTagFile {
 
     /// Add or remove genre
     toggleGenre(genre: string) {
-        let i = this.genres.indexOf(genre);
+        const i = this.genres.indexOf(genre);
         if (i == -1) {
             this.genres.push(genre);
         } else {
@@ -471,8 +470,8 @@ class QTTrack implements QuickTagFile {
 
     // Load custom tags
     loadCustom() {
-        let output = [];
-        for (let custom of this.settings.custom) {
+        const output = [];
+        for (const custom of this.settings.custom) {
             let t = this.tags[this.removeAbstractions(custom.tag.byFormat(this.format))]??[];
             // Filter atributes if multiple custom tags use the same tag
             t = t.filter(t => custom.values.findIndex(v => v.val == t) != -1);
@@ -483,12 +482,12 @@ class QTTrack implements QuickTagFile {
 
     // Get all selected custom values + note (for chips)
     getAllCustom(): CustomTagInfo[] {
-        let out: CustomTagInfo[] = [];
+        const out: CustomTagInfo[] = [];
         let i = 0;
-        for (let custom of this.custom) {
+        for (const custom of this.custom) {
             // out = out.concat(custom.filter(v => !out.includes(v) && v));
-            for (let value of custom) {
-                let v = value.trim()
+            for (const value of custom) {
+                const v = value.trim()
                 if (v) {
                     out.push({value: v, type: 'custom', index: i});
                 }
@@ -498,7 +497,7 @@ class QTTrack implements QuickTagFile {
         // Add note tag
         // out = out.concat(this.note.split(',').filter(v => !out.includes(v) && v));
         i = 0;
-        for (let value of this.processNoteString(this.note)) {
+        for (const value of this.processNoteString(this.note)) {
             out.push({value: value, type: 'note', index: i});
             i += 1;
         }
@@ -507,7 +506,7 @@ class QTTrack implements QuickTagFile {
 
     // Get output tags
     getOutput(): TagChanges {
-        let changes: TagChange[] = [];
+        const changes: TagChange[] = [];
         // Mood change
         if (this.getMood() != this.mood) {
             changes.push({
@@ -537,13 +536,13 @@ class QTTrack implements QuickTagFile {
         if (this.isGenreChanged()) {
             // Subgenre custom tag
             if (this.settings.subgenreTag) {
-                let subgenres = this.processGenreArray(
+                const subgenres = this.processGenreArray(
                     this.genres.filter((genre) => 
                         this.settings.genres.find((g) => g.subgenres.includes(genre))
                     )
                 );
                 
-                let genres = this.processGenreArray(
+                const genres = this.processGenreArray(
                     this.genres.filter((g) => !subgenres.includes(g))
                 );
                 
@@ -570,16 +569,16 @@ class QTTrack implements QuickTagFile {
         
         // Note change
         if (this.originalNote != this.note) {
-            let field = this.removeAbstractions(this.settings.noteTag.tag.byFormat(this.format));
+            const field = this.removeAbstractions(this.settings.noteTag.tag.byFormat(this.format));
             
             // Process original note consistently
-            let original = this.processNoteString(this.originalNote);
+            const original = this.processNoteString(this.originalNote);
             
             // Filter out original note values from existing tags
-            let value = (this.tags[field] ?? []).filter(t => !original.includes(t));
+            const value = (this.tags[field] ?? []).filter(t => !original.includes(t));
             
             // Process new note consistently
-            let noteValues = this.processNoteString(this.note);
+            const noteValues = this.processNoteString(this.note);
             
             changes.push({
                 type: 'raw',
@@ -589,11 +588,11 @@ class QTTrack implements QuickTagFile {
         }
         
         // Custom tags
-        let original = this.loadCustom();
+        const original = this.loadCustom();
         for (let i=0; i<original.length; i++) {
-            let rawCustom = toRaw(this.custom[i]);
+            const rawCustom = toRaw(this.custom[i]);
             if (rawCustom && ((rawCustom.length != original[i].length) || !(rawCustom.every((v, j) => original[i][j] == v)))) {
-                let field = this.removeAbstractions(this.settings.custom[i].tag.byFormat(this.format));
+                const field = this.removeAbstractions(this.settings.custom[i].tag.byFormat(this.format));
                 let values: string[] = [];
                 let existingIndex = changes.findIndex(c => c.type == 'raw' && c.tag == field);
 

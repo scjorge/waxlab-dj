@@ -49,7 +49,7 @@
         <div class='row justify-between tags wrap' :class='{"q-ml-md": manualTag || tagsOnly, "q-ml-xl": !manualTag && !tagsOnly}'>
 
             <!-- All tags -->
-            <div v-for='tag in SUPPORTED_TAGS'>
+            <div v-for='tag in SUPPORTED_TAGS' :key='tag.tag'>
                 <q-checkbox 
                     :disable='!isSupported(tag.tag)'
                     class='tag checkbox text-grey-4' 

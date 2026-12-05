@@ -306,6 +306,7 @@ import { get1t } from '../scripts/onetagger';
 import { useI18n } from '../scripts/i18n';
 import { explorerState, formatBytes, getActiveTab } from '../scripts/explorer';
 import ExplorerPaneView from '../components/ExplorerPaneView.vue';
+import { useFavorites } from '../components/explorer/useFavorites';
 
 const $1t = get1t();
 const router = useRouter();
@@ -314,33 +315,11 @@ const { t } = useI18n();
 const systemDirs = computed(() => $1t.info.value.systemDirs || {});
 const oneTaggerDownloadDir = computed(() => ($1t.settings.value.streamDownloadDir || '').trim() || systemDirs.value.defaultStreamDir || systemDirs.value.downloads || '');
 const editsExportDir = computed(() => ($1t.settings.value.editsExportDir || '').trim() || systemDirs.value.defaultEditsDir || '');
-const favorites = computed(() => {
-    if (!Array.isArray($1t.settings.value.quickTag.favoriteFolders)) {
-        $1t.settings.value.quickTag.favoriteFolders = [];
-    }
-    return $1t.settings.value.quickTag.favoriteFolders;
-});
+const { favorites, isFavorite, toggleFavorite } = useFavorites();
 const focusedPath = computed(() => getActiveTab(explorerState.value.activePaneId)?.path || '');
 
 function folderName(p: string): string {
     return p.split(/[/\\]/).filter(Boolean).pop() || p;
-}
-
-function isFavorite(p?: string): boolean {
-    if (!p) return false;
-    return favorites.value.includes(p);
-}
-
-function toggleFavorite(p?: string) {
-    if (!p) return;
-    const list = favorites.value;
-    const idx = list.indexOf(p);
-    if (idx >= 0) {
-        list.splice(idx, 1);
-    } else {
-        list.push(p);
-    }
-    $1t.saveSettings(false);
 }
 
 function openInFocusedPane(path?: string) {

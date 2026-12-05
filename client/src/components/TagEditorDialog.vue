@@ -21,7 +21,7 @@
                 <div v-for='(tag, i) in Object.keys(file.tags)' :key='i' class='row q-my-sm'>
                     <div class='col-3 text-body2 text-uppercase text-primary text-weight-medium q-mt-sm q-pr-xs' style='text-overflow: ellipsis; overflow: hidden;'>
 
-                        <span v-if='ABSTRACTIONS[tag]'><span class='text-uppercase text-primary text-weight-medium'>{{ABSTRACTIONS[tag]}} </span><span class="text-grey-4 monospace text-caption"> {{tag}}</span></span>
+                        <span v-if='ABSTRACTIONS[tag]'><span class='text-uppercase text-primary text-weight-medium'>{{ABSTRACTIONS[tag]}} </span><span class="text-grey-4 monospace text-caption">&#x2008;{{tag}}</span></span>
                         <span v-if='!ABSTRACTIONS[tag]'>{{tag}}</span>
                     </div>
 

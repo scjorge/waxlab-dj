@@ -78,7 +78,6 @@ export function onOSMessage(json: any) {
             // Exit anyway
             else {
                 try {
-                    // @ts-ignore
                     window.ipc.postMessage('exit');
                 } catch (e) {
                     send('exit');

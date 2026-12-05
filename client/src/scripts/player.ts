@@ -105,7 +105,7 @@ class Player {
         this.generateDefaultWaveform();
         let waveformIndex = 0;
         // Separate socket = separate thread
-        let ws = new WebSocket(wsUrl());
+        const ws = new WebSocket(wsUrl());
         ws.addEventListener('message', (event) => {
             // Lock
             if (this._waveformLock.length > 1) {
@@ -114,7 +114,7 @@ class Player {
                 return;
             }
 
-            let json = JSON.parse(event.data);
+            const json = JSON.parse(event.data);
             // New wave
             if (json.action == 'waveformWave') {
                 this.waveform[waveformIndex] = json.wave;
@@ -186,7 +186,8 @@ class Player {
             this.wasPlaying = false;
             return;
         }
-        $1t.settings.value.clientSidePlayer ? this.audio.pause() : $1t.send("playerPause");
+        if ($1t.settings.value.clientSidePlayer) this.audio.pause();
+        else $1t.send("playerPause");
         this.playing = false;
         this.wasPlaying = false;
     }

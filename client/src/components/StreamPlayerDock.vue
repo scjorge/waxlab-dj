@@ -223,13 +223,13 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute } from 'vue-router';
 import { get1t } from '../scripts/onetagger';
 import { useI18n } from '../scripts/i18n';
-import { PLATFORMS, login, openTrack, formatDuration } from '../scripts/stream';
+import { PLATFORMS, login, openTrack } from '../scripts/stream';
 import { loadSoundCloud, loadSpotify, loadYouTube } from './stream/embedApis';
 import { useFloatingDock } from './stream/useFloatingDock';
 import { useNativeStreamAudio } from './stream/useNativeStreamAudio';
 import StreamTransport from './stream/StreamTransport.vue';
 import {
-    streamPlayer as sp, playStream, closeStream, claimAudio, setSpotifyPlayback, setTidalPlayback, setTidalQuality, requestTidalStream,
+    streamPlayer as sp, playStream, closeStream, claimAudio, setSpotifyPlayback, setTidalPlayback, setTidalQuality,
     appToggle, appCommand, loadDevices, selectDevice, appSeek, appVolume, registerStreamPlayer
 } from '../scripts/streamplayer';
 

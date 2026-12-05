@@ -1,5 +1,4 @@
 import { reactive } from 'vue';
-import { get1t } from './onetagger';
 import type { PlaylistNode } from './playlists';
 import { events } from './events';
 

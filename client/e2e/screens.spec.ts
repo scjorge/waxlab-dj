@@ -378,3 +378,52 @@ test('Edit: project with a clip from the side explorer; duplicate, undo / redo, 
 
     expect(errors).toEqual([]);
 });
+
+test('Tag side panels: hide, show and drag to resize, kept after a reload (6.7)', async ({ page }) => {
+    const errors: string[] = [];
+    page.on('pageerror', (e) => errors.push(e.message));
+    await page.setViewportSize({ width: 1400, height: 900 });
+    await openApp(page, '/tag');
+    const drawer = page.locator('.q-drawer--left');
+    const handle = page.locator('.panel-resizer-left');
+    const width = async () => Math.round((await drawer.boundingBox())!.width);
+    await expect(handle).toBeVisible();
+    const start = await width();
+    expect(start).toBeGreaterThan(100);
+
+    // Hide leaves a strip with the button, show brings the same width back
+    await handle.locator('.panel-resizer-btn').click();
+    await expect(handle).toHaveClass(/panel-resizer-hidden/);
+    await expect.poll(width).toBe(14);
+    await handle.locator('.panel-resizer-btn').click();
+    await expect(handle).not.toHaveClass(/panel-resizer-hidden/);
+    await expect.poll(width).toBe(start);
+
+    // Drag the edge 60 px to the right (clear of the button in the middle)
+    const box = (await handle.boundingBox())!;
+    const y = box.y + 40;
+    await page.mouse.move(box.x + box.width / 2, y);
+    await page.mouse.down();
+    await page.mouse.move(box.x + box.width / 2 + 30, y, { steps: 3 });
+    await page.mouse.move(box.x + box.width / 2 + 60, y, { steps: 3 });
+    await page.mouse.up();
+    await expect.poll(width).toBe(start + 60);
+
+    // Saved with the settings (the save leaves through the websocket: give it a moment before the
+    // reload drops the connection)
+    await page.waitForTimeout(1000);
+    await page.reload();
+    await expect(page.locator('.panel-resizer-left')).toBeVisible();
+    // The start-up "Loading platforms..." dialog covers the page until it closes
+    await expect(page.locator('.q-dialog')).toHaveCount(0);
+    await expect.poll(width).toBe(start + 60);
+
+    // Back to how it was, for the other tests
+    const box2 = (await page.locator('.panel-resizer-left').boundingBox())!;
+    await page.mouse.move(box2.x + box2.width / 2, box2.y + 40);
+    await page.mouse.down();
+    await page.mouse.move(box2.x + box2.width / 2 - 60, box2.y + 40, { steps: 5 });
+    await page.mouse.up();
+    await expect.poll(width).toBe(start);
+    expect(errors).toEqual([]);
+});

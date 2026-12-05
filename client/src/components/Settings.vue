@@ -85,7 +85,7 @@
                 </div>
                 <div class='q-mb-md'>
                     <draggable v-model='$1t.settings.value.quickTag.moods' :item-key='(e: any) => `mood`'>
-                        <template #item='{ element: mood, index: i }'>
+                        <template #item='{ index: i }'>
                             <div class='row justify-around'>
                                 <q-input 
                                     clearable 
@@ -141,7 +141,7 @@
                 </div>
                 <div>
                     <draggable v-model='$1t.settings.value.quickTag.genres' :item-key='(e: any) => `genre`'>
-                        <template #item='{ element, index: i }'>
+                        <template #item='{ index: i }'>
                             <div>
                                 <div class='row q-my-sm'>
                                     <q-input 
@@ -271,7 +271,7 @@
 
                     <!-- Values -->
                     <draggable v-model='tag.values' :item-key='(e: any) => `qtc-${i}`'>
-                        <template #item='{ element, index: j }'>
+                        <template #item='{ index: j }'>
                             <div class='row'>
                                 <q-btn class='col-1 q-mt-sm' round flat icon='mdi-close' @click='$1t.settings.value.quickTag.custom[i].values.splice(j, 1)'></q-btn>
                                 <q-input 

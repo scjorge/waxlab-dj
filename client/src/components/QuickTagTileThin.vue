@@ -29,17 +29,17 @@
                     </div>
                 </div>
             </div>
-            <div v-else-if='colId == "title"' class='text-caption text-grey-4 text-weight-medium q-px-sm text-no-wrap ellipsis qt-thin-col qt-thin-title'>{{ track.title }}</div>
-            <div v-else-if='colId == "artist"' class='text-caption title-span text-grey-6 text-weight-medium q-px-sm text-no-wrap ellipsis qt-thin-col qt-thin-artist'>{{ track.artists.join(", ") }}</div>
+            <div v-else-if='colId == "title"' class='text-caption text-grey-4 text-weight-medium q-px-sm text-no-wrap ellipsis qt-thin-col qt-thin-title'>{{ shown.title }}</div>
+            <div v-else-if='colId == "artist"' class='text-caption title-span text-grey-6 text-weight-medium q-px-sm text-no-wrap ellipsis qt-thin-col qt-thin-artist'>{{ shown.artists.join(", ") }}</div>
 
             <!-- Mood -->
             <div v-else-if='colId == "mood"' class='q-px-sm text-left text-weight-medium qt-thin-col qt-thin-mood'>
                 <q-chip 
                     dense 
-                    v-if='getMood(track.mood)' 
-                    :color='getMood(track.mood)!.color'  
-                    :outline='getMood(track.mood)!.outline'
-                    :label='getMood(track.mood)!.mood'
+                    v-if='getMood(shown.mood)' 
+                    :color='getMood(shown.mood)!.color'  
+                    :outline='getMood(shown.mood)!.outline'
+                    :label='getMood(shown.mood)!.mood'
                     class='text-no-wrap ellipsis'
                 ></q-chip>
             </div>
@@ -48,7 +48,7 @@
             <div v-else-if='colId == "energy"' class='q-px-sm qt-thin-col qt-thin-energy'>
                 <q-rating 
                     size='1.2em' 
-                    v-model='track.energy'
+                    v-model='shown.energy'
                     no-reset
                     :readonly='!selected'
                 ></q-rating>
@@ -58,21 +58,21 @@
             <div v-else-if='colId == "genre"' class='text-grey-4 text-caption text-weight-bold text-no-wrap ellipsis qt-thin-col qt-thin-genre'>
                 <span v-if='selected'>
                     <span 
-                        v-for='(genre, i) in track.genres' 
+                        v-for='(genre, i) in shown.genres' 
                         :key='"gen"+i'
                         :class='{"hover-strike": selected}'
-                        @click='track.toggleGenre(genre)'
+                        @click='shown.toggleGenre(genre)'
                     >
-                        {{genre}}<span v-if='i != track.genres.length - 1'>, </span>
+                        {{genre}}<span v-if='i != shown.genres.length - 1'>, </span>
                     </span>
                 </span>
-                <span v-if='!selected'>{{track.genres.join(', ')}}</span>
+                <span v-if='!selected'>{{shown.genres.join(', ')}}</span>
             </div>
 
             <!-- Year, BPM, Key -->
-            <div v-else-if='colId == "year"' class='text-caption monospace text-grey-6 text-weight-medium text-no-wrap ellipsis q-pl-sm qt-thin-col qt-thin-year'>{{track.year}}</div>
-            <div v-else-if='colId == "bpm"' class='text-caption monospace text-grey-4 text-weight-medium text-no-wrap ellipsis qt-thin-col qt-thin-bpm'><span v-if='track.bpm'>{{formatBpm(track.bpm)}}</span></div>
-            <div v-else-if='colId == "key"' class='text-caption monospace text-weight-medium text-no-wrap ellipsis qt-thin-col qt-thin-key' :style='keyColor(track.key)'>{{track.key}}</div>
+            <div v-else-if='colId == "year"' class='text-caption monospace text-grey-6 text-weight-medium text-no-wrap ellipsis q-pl-sm qt-thin-col qt-thin-year'>{{shown.year}}</div>
+            <div v-else-if='colId == "bpm"' class='text-caption monospace text-grey-4 text-weight-medium text-no-wrap ellipsis qt-thin-col qt-thin-bpm'><span v-if='shown.bpm'>{{formatBpm(shown.bpm)}}</span></div>
+            <div v-else-if='colId == "key"' class='text-caption monospace text-weight-medium text-no-wrap ellipsis qt-thin-col qt-thin-key' :style='keyColor(shown.key)'>{{shown.key}}</div>
 
             <!-- Custom -->
             <div
@@ -81,7 +81,7 @@
                 :class='$1t.settings.value.quickTag.columnWidths.custom ? "qt-thin-col" : "col qt-thin-custom"'
                 :style='$1t.settings.value.quickTag.columnWidths.custom ? `width: var(${columnVar("custom")}, 120px)` : ""'
             >
-                <div v-for='(tag, i) in track.getAllCustom()' :key='"qtc"+i'  @click='removeCustom(tag)'>
+                <div v-for='(tag, i) in shown.getAllCustom()' :key='"qtc"+i'  @click='removeCustom(tag)'>
                     <q-chip 
                         icon='mdi-close'
                         dense 
@@ -99,7 +99,7 @@
                 v-else
                 class='text-caption text-grey-5 text-weight-medium q-px-sm text-no-wrap ellipsis qt-thin-col'
                 :style='`width: var(${columnVar(colId)}, 120px)`'
-            >{{ columnValue(track, colId) }}</div>
+            >{{ columnValue(shown, colId) }}</div>
         </template>
     </q-card>
 </template>
@@ -144,39 +144,31 @@ function removeCustom(tag: CustomTagInfo) {
     if (!selected.value) return;
 
     if (tag.type === 'custom') {
-        track.value.removeCustom(tag.index, tag.value);
+        shown.value.removeCustom(tag.index, tag.value);
         return;
     }    
     // Note
-    let values = track.value.getNote().split(",")
+    let values = shown.value.getNote().split(",")
                 .map(n => n.trim())
                 .filter(n => n && n != tag.value);
-    track.value.setNote(values.join(", "));  // Note the space after comma
+    shown.value.setNote(values.join(", "));  // Note the space after comma
 }
 
 
 /// If selected, use selected track, else input track
-const track = computed(() => {
-    let track = $1t.quickTag.value.track.getTrack(inputTrack.value.path);
-    if (!track) track = inputTrack.value;
-    return track;
-});
-/// Is built-in column visible
-function visible(id: string) {
-    return !$1t.settings.value.quickTag.hiddenColumns.includes(id);
-}
+const shown = computed(() => $1t.quickTag.value.track.getTrack(inputTrack.value.path) ?? inputTrack.value);
 
-const art = computed(() => `${httpUrl()}/thumb?path=${encodeURIComponent(track.value.path)}${props.noArtCache ? "&_=" + Math.random().toString() : ""}`);
+const art = computed(() => `${httpUrl()}/thumb?path=${encodeURIComponent(shown.value.path)}${props.noArtCache ? "&_=" + Math.random().toString() : ""}`);
 
 /// Is track selected
-const selected = computed(() => $1t.quickTag.value.track.isSelected(track.value));
+const selected = computed(() => $1t.quickTag.value.track.isSelected(shown.value));
 
-const isTrackPlaying = computed(() => $1t.player.value.playing && $1t.player.value.path === track.value.path);
+const isTrackPlaying = computed(() => $1t.player.value.playing && $1t.player.value.path === shown.value.path);
 
 function toggleTrackPlay() {
-    const path = track.value.path;
+    const path = shown.value.path;
     if (!selected.value || $1t.quickTag.value.track.tracks.length !== 1) {
-        $1t.loadQTTrack(track.value);
+        $1t.loadQTTrack(shown.value);
     }
     if (isTrackPlaying.value) {
         $1t.player.value.pause();

@@ -1,5 +1,5 @@
 import { FrameName, RustDuration, Separators } from "./utils";
-import type { MultipleMatchesSort, StylesOptions, TaggingStatus as GeneratedTaggingStatus, TaggingStatusWrap as GeneratedTaggingStatusWrap, SupportedTag as GeneratedSupportedTag } from '../generated/protocol';
+import type { MultipleMatchesSort, StylesOptions, TaggingStatusWrap as GeneratedTaggingStatusWrap, SupportedTag as GeneratedSupportedTag } from '../generated/protocol';
 
 interface AutotaggerPlatform {
     builtIn: boolean;
@@ -130,7 +130,6 @@ class TaggerStatus {
 
 /// A tagging status, as the backend sends it (generated from Rust)
 type TaggingStatusWrap = GeneratedTaggingStatusWrap;
-type TaggingStatus = GeneratedTaggingStatus;
 
 /// The tags a platform can fill (`SupportedTag` of the generated contract)
 const SupportedTag = {
@@ -215,7 +214,7 @@ interface Track {
     url: string;
     label?: string;
     catalog_number?: string;
-    other: [FrameName, String][];
+    other: [FrameName, string][];
     track_id?: string;
     release_id: string;
     duration: RustDuration;

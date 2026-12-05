@@ -116,7 +116,7 @@
                 <q-item :key='i'>
                     <q-item-section>
                         <q-item-label overline>
-                            <span v-for='(i, index) in item'>
+                            <span v-for='(i, index) in item' :key='index'>
                                 <span v-if='$1t.taggerStatus.value.type != "audioFeatures"' class='selectable text-white'>{{platformText(i.platform)}}</span>
                                 <span v-if='$1t.taggerStatus.value.type == "audioFeatures"' class='selectable text-white'>AUDIO FEATURES</span>
                                 <q-badge v-if='i.status.usedShazam' color='blue-8' text-color='white' class='q-ml-sm q-px-xs' style='vertical-align: middle;'>

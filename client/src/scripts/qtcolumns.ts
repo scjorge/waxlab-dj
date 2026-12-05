@@ -120,7 +120,7 @@ function orderedThinColumnIds(qt: { columnOrder?: string[], hiddenColumns: strin
     const valid = new Set<string>([...builtinIds, ...qt.extraColumns]);
     const defaultOrder = [...builtinIds.filter(id => id != 'custom'), ...qt.extraColumns, 'custom'];
 
-    let order = (qt.columnOrder && qt.columnOrder.length > 0)
+    const order = (qt.columnOrder && qt.columnOrder.length > 0)
         ? qt.columnOrder.filter(id => valid.has(id))
         : [...defaultOrder];
 

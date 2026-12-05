@@ -20,7 +20,7 @@ Legenda: ⬜ não iniciada · 🔄 em andamento · ✅ concluída · ⏸️ paus
 | 3 | [Casos de uso e handlers](fases/fase-3-casos-de-uso.md) | G | ✅ | 22/22 tarefas · CI verde nos 3 SOs · cobertura `waxlab-app` 84,6% | 2026-12-05 (`d762a89`) |
 | 4 | [Contrato tipado front ↔ back](fases/fase-4-contrato-tipado.md) | M | ✅ | 6/6 tarefas · CI verde nos 3 SOs (contrato + amostras gravadas) | 2026-12-05 (`ecf2eb6`) |
 | 5 | [Erros e concorrência](fases/fase-5-erros-concorrencia.md) | M | ✅ | 7/7 tarefas · CI verde nos 3 SOs (locks, `unwrap`, rede e processos bloqueados pelo clippy) | 2026-12-05 (`82d8f94`) |
-| 6 | [Frontend](fases/fase-6-frontend.md) | G | 🔄 | 6/8 tarefas (6.6, 6.1–6.5) | — |
+| 6 | [Frontend](fases/fase-6-frontend.md) | G | 🔄 | 7/8 tarefas (6.6, 6.1–6.5, 6.7) | — |
 | 7 | [Validação real](fases/fase-7-validacao.md) | P | ⬜ | 0% | — |
 
 **Fase atual:** 6 — Frontend (Fases 0–5 concluídas)

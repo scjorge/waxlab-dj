@@ -182,8 +182,8 @@ jobs:
       run: cd client && pnpm install --no-frozen-lockfile
     - name: Typecheck
       run: cd client && npx vue-tsc --noEmit -p .
-    - name: Lint (warning only until the baseline is cleaned)
-      run: cd client && pnpm run lint || echo "::warning::ESLint reported problems"
+    - name: Lint (blocking, no errors and no warnings)
+      run: cd client && pnpm run lint
     - name: Unit tests
       run: cd client && pnpm run test
 

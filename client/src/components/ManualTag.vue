@@ -244,7 +244,7 @@
 
     <!-- Errors -->
     <q-card-section>
-        <div v-for='error in $1t.manualTag.value.errors' class='text-subtitle2'>
+        <div v-for='(error, ei) in $1t.manualTag.value.errors' :key='ei' class='text-subtitle2'>
             <span class="text-grey-5"><span class='text-grey-4 monospace'>{{ error.platform.toUpperCase() }}</span>: {{ error.error }}</span>
         </div>
     </q-card-section>

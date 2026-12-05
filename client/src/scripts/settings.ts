@@ -64,7 +64,7 @@ class Settings {
 
     // Read from json
     static fromJson(data: any): Settings {
-        let settings: Settings = Object.assign(new Settings(), data);
+        const settings: Settings = Object.assign(new Settings(), data);
         settings.renamer = Object.assign(new RenamerSettings(), data.renamer);
         settings.renamerProfiles = Array.isArray(data.renamerProfiles) ? data.renamerProfiles : [];
         if (settings.renamerProfiles.length === 0) {
@@ -101,7 +101,7 @@ class Settings {
 
     /// Save new AT profile
     saveATProfile(name: string, config: AutotaggerConfig) {
-        let i = this.autoTaggerProfiles.findIndex(p => p.name == name);
+        const i = this.autoTaggerProfiles.findIndex(p => p.name == name);
         if (i == -1) {
             this.autoTaggerProfiles.push({ name, config: JSON.parse(JSON.stringify(config)) });
             return;
@@ -113,7 +113,7 @@ class Settings {
     saveRenamerProfile(name: string, config: any) {
         const cloned = JSON.parse(JSON.stringify(config));
         delete cloned.path;
-        let i = this.renamerProfiles.findIndex(p => p.name == name);
+        const i = this.renamerProfiles.findIndex(p => p.name == name);
         if (i == -1) {
             this.renamerProfiles.push({ name, config: cloned });
             return;
@@ -125,7 +125,7 @@ class Settings {
     saveLoudnessProfile(name: string, config: any) {
         const cloned = JSON.parse(JSON.stringify(config));
         delete cloned.path;
-        let i = this.loudnessProfiles.findIndex(p => p.name == name);
+        const i = this.loudnessProfiles.findIndex(p => p.name == name);
         if (i == -1) {
             this.loudnessProfiles.push({ name, config: cloned });
             return;
@@ -137,7 +137,7 @@ class Settings {
     saveConverterProfile(name: string, config: any) {
         const cloned = JSON.parse(JSON.stringify(config));
         delete cloned.path;
-        let i = this.converterProfiles.findIndex(p => p.name == name);
+        const i = this.converterProfiles.findIndex(p => p.name == name);
         if (i == -1) {
             this.converterProfiles.push({ name, config: cloned });
             return;
@@ -149,7 +149,7 @@ class Settings {
     saveAnalyzerProfile(name: string, config: any) {
         const cloned = JSON.parse(JSON.stringify(config));
         delete cloned.path;
-        let i = this.analyzerProfiles.findIndex(p => p.name == name);
+        const i = this.analyzerProfiles.findIndex(p => p.name == name);
         if (i == -1) {
             this.analyzerProfiles.push({ name, config: cloned });
             return;
@@ -262,7 +262,7 @@ class AudioFeaturesSettings {
     config?: AudioFeaturesConfig;
 
     static fromJson(data: any): AudioFeaturesSettings {
-        let a: AudioFeaturesSettings = Object.assign(new AudioFeaturesSettings(), data);
+        const a: AudioFeaturesSettings = Object.assign(new AudioFeaturesSettings(), data);
         if (data.config)
             a.config = AudioFeaturesConfig.fromJson(data.config);
         return a;
@@ -381,7 +381,7 @@ class QuickTagSettings {
 
     // Manually load from JSON to restore classes
     static fromJson(data: any): QuickTagSettings {
-        let qt: QuickTagSettings = Object.assign(new QuickTagSettings(), data);
+        const qt: QuickTagSettings = Object.assign(new QuickTagSettings(), data);
         qt.noteTag = NoteTagSettings.fromJson(data.noteTag);
         qt.moodTag = FrameName.fromJson(data.moodTag);
         qt.energyTag = EnergyTag.fromJson(data.energyTag);
@@ -412,7 +412,7 @@ class NoteTagSettings {
     keybind?: Keybind
 
     static fromJson(data: any): NoteTagSettings {
-        let nt = new NoteTagSettings();
+        const nt = new NoteTagSettings();
         nt.tag = FrameName.fromJson(data.tag);
         nt.keybind = Keybind.fromJson(data.keybind);
         return nt;
@@ -439,7 +439,7 @@ class AudioFeaturesConfig {
     type?: string;
 
     static fromJson(data: any): AudioFeaturesConfig {
-        let c: AudioFeaturesConfig = Object.assign(new AudioFeaturesConfig(), data);
+        const c: AudioFeaturesConfig = Object.assign(new AudioFeaturesConfig(), data);
         c.mainTag = FrameName.fromJson(data.mainTag);
         for (const [k, v] of Object.entries(data.properties)) {
             c.properties[k] = AudioFeaturesProperty.fromJson(v);
@@ -460,7 +460,7 @@ class AudioFeaturesProperty {
     }
 
     static fromJson(data: any): AudioFeaturesProperty {
-        let p = new AudioFeaturesProperty(data.range.min, data.range.max, '');
+        const p = new AudioFeaturesProperty(data.range.min, data.range.max, '');
         p.enabled = data.enabled;
         p.tag = FrameName.fromJson(data.tag);
         return p;

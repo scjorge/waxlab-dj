@@ -60,7 +60,6 @@ defineEmits([...useDialogPluginComponent.emits]);
 
 function closeWindowOnly() {
     try {
-        // @ts-ignore
         window.ipc.postMessage('exit');
     } catch (_) {
         $1t.send('exit');

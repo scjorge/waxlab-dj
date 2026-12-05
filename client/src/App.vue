@@ -112,11 +112,11 @@
                 <!-- Hidden panels keep a strip with the button to show them -->
                 <q-drawer :breakpoint="1000" v-model="left" side="left" :width="panels.quickTagLeft.hidden ? 14 : panels.quickTagLeft.width" class='side-drawer'>
                     <QuickTagFileBrowser v-if='left && !panels.quickTagLeft.hidden'></QuickTagFileBrowser>
-                    <PanelResizer :panel='panels.quickTagLeft' side='left' class='side-drawer-resizer side-drawer-resizer-left'></PanelResizer>
+                    <PanelResizer v-model:panel='panels.quickTagLeft' side='left' class='side-drawer-resizer side-drawer-resizer-left'></PanelResizer>
                 </q-drawer>
                 <q-drawer :breakpoint="1000" v-model="right" side="right" :width="panels.quickTagRight.hidden ? 14 : panels.quickTagRight.width" class='side-drawer'>
                     <QuickTagRight v-if='!panels.quickTagRight.hidden'></QuickTagRight>
-                    <PanelResizer :panel='panels.quickTagRight' side='right' class='side-drawer-resizer side-drawer-resizer-right'></PanelResizer>
+                    <PanelResizer v-model:panel='panels.quickTagRight' side='right' class='side-drawer-resizer side-drawer-resizer-right'></PanelResizer>
                 </q-drawer>
             </div>
 
@@ -482,9 +482,8 @@ onMounted(() => {
 });
 
 // Dont show scrollbar while transition
-const contentContainer = ref(null);
+const contentContainer = ref<{ $el: HTMLElement } | null>(null);
 watch(useRoute(), (r) => {
-    // @ts-ignore
     contentContainer.value!.$el.style.overflowY = "hidden";
     if (r.path == '/tag') showSide();
 });
@@ -492,7 +491,6 @@ watch(useRoute(), (r) => {
 // Show again scrollbar after transition
 onUpdated(() => {
     setTimeout(() => {
-        // @ts-ignore
         contentContainer.value!.$el.style.overflowY = "auto";
     }, 250);
 });

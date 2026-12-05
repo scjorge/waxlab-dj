@@ -74,11 +74,6 @@ function valueClick(tag: number, value: string) {
     $1t.quickTag.value.track.toggleCustom(tag, value);           
 }
 
-// Sort values inside of tag
-function sortValues() {
-    $1t.quickTag.value.track.sortCustom();
-}
-
 // Show add new tag input
 const addNewTagRef = ref<any>();
 function showNewTag(i: number) {

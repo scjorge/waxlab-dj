@@ -80,7 +80,7 @@ import { computed, ref } from 'vue';
 import { useI18n } from '../scripts/i18n';
 import { playlistState, PlaylistNode } from '../scripts/playlists';
 
-const props = defineProps<{
+defineProps<{
     modelValue: boolean;
     selectedId: string | null;
 }>();

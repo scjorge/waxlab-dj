@@ -242,8 +242,8 @@ import ToolProfileBar from '../components/ToolProfileBar.vue';
 import ToolInputExplorer from '../components/ToolInputExplorer.vue';
 import { computed, onMounted, ref, watch } from 'vue';
 import { get1t } from '../scripts/onetagger';
-import { useServerEvent, useServerEvents } from '../scripts/events';
-import type { EventOf, EventsWithPrefix } from '../scripts/protocol';
+import { useServerEvents } from '../scripts/events';
+import type { EventsWithPrefix } from '../scripts/protocol';
 import { useI18n, translateError } from '../scripts/i18n';
 import { useQuasar } from 'quasar';
 

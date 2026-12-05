@@ -33,7 +33,7 @@ Componentes pequenos e testáveis, estado por feature e lógica fora da camada v
       operações de arquivo).
 - [x] **6.6 Smoke Playwright** contra o backend de teste (HOME isolado): abrir app, Explorer copiar
       arquivo, Converter 1 arquivo, Loudness 1 arquivo, Renamer prévia, salvar tag, tocar `.opus`.
-- [ ] **6.7 ESLint bloqueando** no CI.
+- [x] **6.7 ESLint bloqueando** no CI.
 - [ ] **6.8 Verificar reprodução nativa** por formato no webview de cada SO (A7) e garantir o
       fallback pelo backend quando `canPlayType` falhar.
 
@@ -224,3 +224,32 @@ Componentes pequenos e testáveis, estado por feature e lógica fora da camada v
   - Achado e corrigido: R-040 (apagar pasta no Windows deixava as faixas de dentro nas salvas).
     O teste foi escrito antes e falhou antes da correção.
   - vitest 130 (eram 93); vue-tsc limpo.
+- 2026-12-05 — **6.7 concluída.**
+  - ESLint de 121 problemas (89 erros, 32 avisos) para 0. O `pnpm run lint` agora é
+    `eslint src --max-warnings 0`, e o passo da CI deixou de ser só aviso: bloqueia.
+  - Configuração: `no-unused-vars` virou erro, e `catch (_) {}` vazio é permitido de propósito
+    (`allowEmptyCatch`, `caughtErrors: 'none'`). O padrão "melhor esforço" com localStorage e
+    APIs opcionais é intencional. `no-explicit-any` continua desligado.
+  - Correções mecânicas: `prefer-const` (autofix), imports e funções sem uso, `:key` nos `v-for`,
+    `{}` → `object` no `vite-env.d.ts`, ternário solto no `player.ts` virou `if`, e um espaço
+    U+2008 no template virou entidade (renderização igual).
+  - `@ts-ignore` → tipos de verdade (nenhum `@ts-expect-error` sobrou):
+    - `window.ipc` e `window.onWebviewEvent` declarados no `vite-env.d.ts` (a ponte do webview;
+      fora dele a chamada lança erro e quem chama já cai no websocket);
+    - `ref` de componente tipados;
+    - `e.target as HTMLElement` no teclado;
+    - índice tipado no `TagField`.
+  - Casos que eram mais que estilo:
+    - `TagField` `label`: computed sem retorno para formato desconhecido. Agora é explícito.
+    - `QuickTagTile`/`QuickTagTileThin`: a prop e o computed se chamavam `track`. O template usava
+      o computed (a ligação do setup vence), mas o nome era ambíguo. O computed virou `shown`.
+    - `PanelResizer` mudava a prop `panel`. Agora usa `defineModel` (`v-model:panel`) e substitui
+      o objeto. E2E novo (`screens.spec.ts`): esconder, mostrar, arrastar e a largura mantida
+      depois de recarregar.
+    - Favoritos do Explorer: `Explorer.vue` tinha uma cópia antiga do `useFavorites`, que gravava
+      nas configurações dentro de um computed e comparava caminhos sem normalizar (`/m/a/` e
+      `/m/a` eram favoritos diferentes). Agora usa o composable, que só cria a lista ao gravar.
+  - Achado, sem mudança: uma mensagem enviada pelo websocket logo antes de recarregar a página
+    pode se perder. O e2e espera 1 s antes do reload. Não envolve arquivos do usuário: no
+    máximo, uma configuração de interface alterada no último instante.
+  - vue-tsc limpo; vitest 130; Playwright 28/28 (capturas sem diferença).
