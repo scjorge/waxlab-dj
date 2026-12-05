@@ -109,6 +109,7 @@ export default {
     'notify.libraryScanningFolder': 'The Library is already scanning this folder',
     'notify.tagScanningFolder': 'This folder is already being scanned in Tag ({name})',
     'notify.downloaded': 'Downloaded: {name}',
+    'notify.downloadedNotConverted': 'Downloaded {name}, but the conversion failed: {error}',
     'notify.installing': 'Installing',
     'scan.foldersTracks': '{dirs} folders · {total}',
     'scan.foldersTracksFull': '{dirs} folders · {total} tracks',

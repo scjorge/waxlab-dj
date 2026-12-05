@@ -174,6 +174,10 @@ fn tag_downloaded_file(dest: &Path, track: &StreamTrack, meta: DownloadMetadata)
 const DEFAULT_TEMPLATE: &str = "${artists} - ${title}";
 
 /// Sanitize a filename (without directory separators) for macOS / Windows / Linux
+/// Longest stem a template renders: room is left for " (999)", the extension and yt-dlp's
+/// ".part" under the 255-byte limit of file names
+pub const MAX_STEM_BYTES: usize = 200;
+
 pub fn sanitize_filename(name: &str) -> String {
     // No leading dots/spaces either: a download must never become a hidden file
     let name = name.trim().trim_start_matches('.');
@@ -209,7 +213,16 @@ pub fn render_template(template: &str, track: &StreamTrack) -> String {
         .collect::<Vec<_>>()
         .join(" - ");
 
-    sanitize_filename(if collapsed.is_empty() { &rendered } else { &collapsed })
+    let mut stem = sanitize_filename(if collapsed.is_empty() { &rendered } else { &collapsed });
+    if stem.len() > MAX_STEM_BYTES {
+        let mut cut = MAX_STEM_BYTES;
+        while !stem.is_char_boundary(cut) {
+            cut -= 1;
+        }
+        stem.truncate(cut);
+        stem.truncate(stem.trim_end_matches([' ', '.']).len());
+    }
+    stem
 }
 
 fn default_download_dir() -> Result<PathBuf, Error> {
@@ -224,18 +237,89 @@ fn default_download_dir() -> Result<PathBuf, Error> {
     waxlab_shared::Settings::get_folder()
 }
 
-pub(crate) fn unique_path(dir: &Path, stem: &str, ext: &str) -> PathBuf {
-    let candidate = dir.join(format!("{stem}.{ext}"));
-    if !candidate.exists() {
-        return candidate;
+/// A stem being written by a download of this process: no other download gets it until it is
+/// dropped (by then the file exists). Keys are lowercase: case-insensitive disks see one name.
+pub(crate) struct Reserved {
+    path: PathBuf,
+    key: PathBuf,
+}
+
+impl AsRef<Path> for Reserved {
+    fn as_ref(&self) -> &Path {
+        &self.path
     }
-    for i in 1..1000 {
-        let next = dir.join(format!("{stem} ({i}).{ext}"));
-        if !next.exists() {
-            return next;
+}
+
+impl Drop for Reserved {
+    fn drop(&mut self) {
+        reserved_stems()
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .remove(&self.key);
+    }
+}
+
+fn reserved_stems() -> &'static std::sync::Mutex<std::collections::HashSet<PathBuf>> {
+    static SET: std::sync::OnceLock<std::sync::Mutex<std::collections::HashSet<PathBuf>>> = std::sync::OnceLock::new();
+    SET.get_or_init(Default::default)
+}
+
+fn stem_key(dir: &Path, stem: &str) -> PathBuf {
+    dir.join(stem.to_lowercase())
+}
+
+/// Reserve the first free stem among `stem`, `stem (1)`, `stem (2)`…, where `exists` says
+/// whether a file already takes a candidate. `path` builds the path handed out.
+fn reserve_stem(dir: &Path, stem: &str, exists: impl Fn(&str) -> bool, path: impl Fn(&str) -> PathBuf) -> Reserved {
+    let mut set = reserved_stems()
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    let candidates = std::iter::once(stem.to_string())
+        .chain((1..1000).map(|i| format!("{stem} ({i})")))
+        .chain(std::iter::once(format!("{stem}-{}", crate::now())));
+    for candidate in candidates {
+        let key = stem_key(dir, &candidate);
+        if !set.contains(&key) && !exists(&candidate) {
+            set.insert(key.clone());
+            return Reserved {
+                path: path(&candidate),
+                key,
+            };
         }
     }
-    dir.join(format!("{stem}-{}.{}", crate::now(), ext))
+    // Unreachable in practice (the timestamped name is free); stay unique anyway
+    let candidate = format!("{stem}-{}-{}", crate::now(), set.len());
+    let key = stem_key(dir, &candidate);
+    set.insert(key.clone());
+    Reserved {
+        path: path(&candidate),
+        key,
+    }
+}
+
+/// A free `<stem>.<ext>` in `dir` (`<stem> (1).<ext>`… when taken), reserved while it is written
+pub(crate) fn unique_path(dir: &Path, stem: &str, ext: &str) -> Reserved {
+    let file = |c: &str| dir.join(format!("{c}.{ext}"));
+    reserve_stem(dir, stem, |c| file(c).exists(), file)
+}
+
+/// Download `url` to a free `<stem>.<ext>` in `dir`, reserved until the file is complete
+pub(crate) fn download_http_unique(url: &str, dir: &Path, stem: &str, ext: &str) -> Result<PathBuf, Error> {
+    let slot = unique_path(dir, stem, ext);
+    download_http_file(url, slot.as_ref(), None)?;
+    Ok(slot.as_ref().to_path_buf())
+}
+
+/// Whether a file in `dir` has the stem `stem`, whatever its extension
+fn stem_taken(dir: &Path, stem: &str) -> bool {
+    std::fs::read_dir(dir).is_ok_and(|entries| {
+        entries.flatten().any(|e| {
+            let p = e.path();
+            p.file_stem()
+                .and_then(|s| s.to_str())
+                .is_some_and(|s| s.to_lowercase() == stem.to_lowercase())
+        })
+    })
 }
 
 fn ext_from_mime_or_url(mime: Option<&str>, url: &str, fallback: &str) -> String {
@@ -317,18 +401,10 @@ pub(crate) fn download_http_segments(urls: &[String], dest: &Path) -> Result<(),
     })
 }
 
-fn next_unique_stem(dir: &Path, stem: &str) -> String {
-    let mut candidate = stem.to_string();
-    for i in 1..1000 {
-        let exists = ["m4a", "mp3", "webm", "opus", "ogg", "mp4"]
-            .iter()
-            .any(|ext| dir.join(format!("{candidate}.{ext}")).exists());
-        if !exists {
-            return candidate;
-        }
-        candidate = format!("{stem} ({i})");
-    }
-    format!("{stem}-{}", crate::now())
+/// A free stem for yt-dlp, which picks the extension itself: taken by a file of any extension.
+/// The reservation's path is `dir/<stem>`.
+fn next_unique_stem(dir: &Path, stem: &str) -> Reserved {
+    reserve_stem(dir, stem, |c| stem_taken(dir, c), |c| dir.join(c))
 }
 
 /// One track through yt-dlp: a long mix on a slow connection still fits
@@ -336,13 +412,22 @@ const YTDLP_DOWNLOAD_TIMEOUT: Duration = Duration::from_secs(15 * 60);
 
 fn download_with_ytdlp(target: &str, dir: &Path, stem: &str) -> Result<PathBuf, Error> {
     let ytdlp_bin = ytdlp::ensure_ytdlp()?;
-    let unique_stem = next_unique_stem(dir, stem);
+    // Held until yt-dlp is done: no other download takes this stem meanwhile
+    let slot = next_unique_stem(dir, stem);
+    let unique_stem = slot
+        .as_ref()
+        .file_name()
+        .map(|n| n.to_string_lossy().to_string())
+        .unwrap_or_else(|| stem.to_string());
     let out_tpl = dir.join(format!("{unique_stem}.%(ext)s"));
     let out = waxlab_media::output_with_timeout(
         waxlab_media::command(&ytdlp_bin)
             .args([
                 "--no-playlist",
                 "--no-warnings",
+                "--no-overwrites",
+                "--print",
+                "after_move:filepath",
                 "-f",
                 "bestaudio[ext=m4a]/bestaudio",
                 "-o",
@@ -358,13 +443,29 @@ fn download_with_ytdlp(target: &str, dir: &Path, stem: &str) -> Result<PathBuf, 
             err.chars().take(250).collect::<String>()
         ));
     }
-    for ext in ["m4a", "mp3", "webm", "opus", "ogg", "mp4"] {
-        let p = dir.join(format!("{unique_stem}.{ext}"));
-        if p.exists() {
-            return Ok(p);
-        }
+    downloaded_file(dir, &unique_stem, &out.stdout)
+}
+
+/// The file yt-dlp wrote: the path it printed, else the one with our stem (whatever extension
+/// it chose). Never a path that does not exist.
+fn downloaded_file(dir: &Path, stem: &str, stdout: &[u8]) -> Result<PathBuf, Error> {
+    let printed = String::from_utf8_lossy(stdout)
+        .lines()
+        .map(str::trim)
+        .rfind(|l| !l.is_empty())
+        .map(PathBuf::from);
+    if let Some(p) = printed.filter(|p| p.is_file()) {
+        return Ok(p);
     }
-    Ok(dir.join(format!("{unique_stem}.m4a")))
+    std::fs::read_dir(dir)
+        .ok()
+        .and_then(|entries| {
+            entries
+                .flatten()
+                .map(|e| e.path())
+                .find(|p| p.is_file() && p.file_stem().and_then(|s| s.to_str()) == Some(stem))
+        })
+        .ok_or_else(|| anyhow!("yt-dlp finished but the downloaded file was not found"))
 }
 
 /// Download a stream track to `output_dir` using `template`. Returns the saved file path.
@@ -413,9 +514,10 @@ pub fn download_track(
             let target = if track.url.is_empty() { &track.id } else { &track.url };
             let url = bandcamp::Bandcamp { session }.resolve_stream_url(target)?;
             let ext = ext_from_mime_or_url(None, &url, "mp3");
-            let dest = unique_path(&dir, &stem, &ext);
-            download_http_file(&url, &dest, None)?;
-            (dest, DownloadMetadata::default())
+            (
+                download_http_unique(&url, &dir, &stem, &ext)?,
+                DownloadMetadata::default(),
+            )
         }
         Platform::Soundcloud => {
             let target = if track.url.is_empty() { &track.id } else { &track.url };
@@ -423,9 +525,7 @@ pub fn download_track(
                 soundcloud::SoundCloud { session }.resolve_track_stream_with_meta(target, &track.id)?;
             if !is_hls {
                 let ext = ext_from_mime_or_url(None, &url, "mp3");
-                let dest = unique_path(&dir, &stem, &ext);
-                download_http_file(&url, &dest, None)?;
-                (dest, meta)
+                (download_http_unique(&url, &dir, &stem, &ext)?, meta)
             } else {
                 if waxlab_media::ffmpeg().is_none() {
                     return Err(anyhow!(
@@ -439,22 +539,22 @@ pub fn download_track(
                 } else {
                     "mp3"
                 };
-                let dest = unique_path(&dir, &stem, ext);
+                let slot = unique_path(&dir, &stem, ext);
                 let job = waxlab_media::FfmpegJob::new().input(&url).args(["-c", "copy"]);
                 use waxlab_media::Transcoder;
                 waxlab_media::FfmpegTranscoder::default()
-                    .transcode(&job, &dest, &waxlab_media::Control::default())
+                    .transcode(&job, slot.as_ref(), &waxlab_media::Control::default())
                     .map_err(|e| anyhow!("ffmpeg failed downloading SoundCloud HLS: {e}"))?;
-                (dest, meta)
+                (slot.as_ref().to_path_buf(), meta)
             }
         }
         Platform::Youtube => {
             let mut downloaded = None;
             if let Ok(Some((url, ext, ua))) = youtube::resolve_audio_url(&track.id) {
-                let dest = unique_path(&dir, &stem, &ext);
+                let slot = unique_path(&dir, &stem, &ext);
                 // A failed attempt leaves nothing behind (temp removed by waxlab-fs)
-                if download_http_file(&url, &dest, Some(ua)).is_ok() {
-                    downloaded = Some(dest);
+                if download_http_file(&url, slot.as_ref(), Some(ua)).is_ok() {
+                    downloaded = Some(slot.as_ref().to_path_buf());
                 }
             }
             let dest = match downloaded {
@@ -502,5 +602,74 @@ mod tests {
             render_template("${title} - ${album}", &no_album),
             "One More Time _ Edit"
         );
+    }
+
+    fn path_of(p: &impl AsRef<Path>) -> PathBuf {
+        p.as_ref().to_path_buf()
+    }
+
+    #[test]
+    fn a_name_being_downloaded_is_never_handed_out_twice() {
+        // Bug: two downloads at once got the same name; the second replaced the first file
+        let d = tempfile::tempdir().unwrap();
+        let first = unique_path(d.path(), "Song", "mp3");
+        let second = unique_path(d.path(), "Song", "mp3");
+        assert_eq!(path_of(&first), d.path().join("Song.mp3"));
+        assert_eq!(path_of(&second), d.path().join("Song (1).mp3"));
+        // yt-dlp picks a stem for any extension: the reserved ones are taken too
+        let stem = next_unique_stem(d.path(), "song");
+        assert_eq!(path_of(&stem), d.path().join("song (2)"));
+        drop(first);
+        assert_eq!(
+            path_of(&unique_path(d.path(), "Song", "mp3")),
+            d.path().join("Song.mp3")
+        );
+    }
+
+    #[test]
+    fn a_stem_is_taken_by_a_file_of_any_extension() {
+        let d = tempfile::tempdir().unwrap();
+        std::fs::write(d.path().join("Song.flac"), b"mine").unwrap();
+        std::fs::write(d.path().join("Song (1).webm"), b"mine").unwrap();
+        assert_eq!(path_of(&next_unique_stem(d.path(), "Song")), d.path().join("Song (2)"));
+    }
+
+    #[test]
+    fn the_ytdlp_result_is_a_file_that_exists() {
+        // Bug: a success with an extension outside a fixed list reported a ".m4a" that didn't exist
+        let d = tempfile::tempdir().unwrap();
+        assert!(downloaded_file(d.path(), "Song", b"").is_err());
+        let webm = d.path().join("Song.webm");
+        std::fs::write(&webm, b"x").unwrap();
+        assert_eq!(downloaded_file(d.path(), "Song", b"\n").unwrap(), webm);
+        let printed = d.path().join("Other.opus");
+        std::fs::write(&printed, b"x").unwrap();
+        let out = format!("{}\n", printed.display());
+        assert_eq!(downloaded_file(d.path(), "Song", out.as_bytes()).unwrap(), printed);
+    }
+
+    #[test]
+    fn long_titles_leave_room_for_the_counter_and_the_extension() {
+        // Bug: a 255-byte name plus " (1).flac" was too long to create
+        let track = StreamTrack {
+            platform: Platform::Youtube,
+            id: "1".to_string(),
+            title: "ação ".repeat(80),
+            artists: vec!["A".repeat(100)],
+            album: None,
+            album_id: None,
+            duration: None,
+            isrc: None,
+            url: String::new(),
+            art: None,
+            explicit: false,
+        };
+        let stem = render_template("${artists} - ${title}", &track);
+        assert!(stem.len() <= MAX_STEM_BYTES, "{} bytes", stem.len());
+        let d = tempfile::tempdir().unwrap();
+        let dest = unique_path(d.path(), &stem, "flac");
+        std::fs::write(path_of(&dest), b"x").unwrap();
+        let next = unique_path(d.path(), &stem, "flac");
+        std::fs::write(path_of(&next), b"x").expect("the counted name can be created");
     }
 }

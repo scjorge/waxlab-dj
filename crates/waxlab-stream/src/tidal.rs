@@ -613,9 +613,7 @@ impl Tidal {
                 let is_flac = info.mime_type.as_deref().map(|m| m.contains("flac")).unwrap_or(false)
                     || info.codecs.as_deref().map(|c| c.contains("flac")).unwrap_or(false);
                 let ext = if is_flac { "flac" } else { "m4a" };
-                let dest = crate::download::unique_path(dest_dir, stem, ext);
-                crate::download::download_http_file(url, &dest, None)?;
-                return Ok(dest);
+                return crate::download::download_http_unique(url, dest_dir, stem, ext);
             }
         } else if manifest_mime == "application/dash+xml" {
             let codecs = extract_xml_attr(&manifest_text, "Representation", "codecs").unwrap_or_default();
@@ -627,7 +625,8 @@ impl Tidal {
                 crate::download::download_http_segments(&segs, &tmp_mp4)?;
                 if is_flac {
                     if waxlab_media::ffmpeg().is_some() {
-                        let dest = crate::download::unique_path(dest_dir, stem, "flac");
+                        let slot = crate::download::unique_path(dest_dir, stem, "flac");
+                        let dest = slot.as_ref().to_path_buf();
                         let job = waxlab_media::FfmpegJob::new()
                             .input(&tmp_mp4)
                             .args(["-vn", "-c:a", "flac"]);
@@ -648,19 +647,17 @@ impl Tidal {
                         warn!("ffmpeg not found for TIDAL DASH FLAC conversion");
                     }
                 }
-                let dest = crate::download::unique_path(dest_dir, stem, "m4a");
-                if let Err(e) = waxlab_fs::move_(waxlab_fs::real(), &tmp_mp4, &dest, waxlab_fs::Conflict::KeepBoth) {
-                    let _ = waxlab_fs::remove_temp_file(waxlab_fs::real(), &tmp_mp4);
-                    return Err(e.into());
-                }
-                return Ok(dest);
+                let slot = crate::download::unique_path(dest_dir, stem, "m4a");
+                let dest = slot.as_ref().to_path_buf();
+                // KeepBoth may pick another name: report where the file really is
+                let moved = waxlab_fs::move_(waxlab_fs::real(), &tmp_mp4, &dest, waxlab_fs::Conflict::KeepBoth)
+                    .inspect_err(|_| drop(waxlab_fs::remove_temp_file(waxlab_fs::real(), &tmp_mp4)))?;
+                return Ok(moved.dest);
             }
             let info = parse_dash_manifest(&manifest_text, resolved_id, resolved_quality);
             if let Some(url) = info.urls.first() {
                 let ext = if is_flac { "flac" } else { "m4a" };
-                let dest = crate::download::unique_path(dest_dir, stem, ext);
-                crate::download::download_http_file(url, &dest, None)?;
-                return Ok(dest);
+                return crate::download::download_http_unique(url, dest_dir, stem, ext);
             }
             warn!(
                 "TIDAL DASH manifest could not be parsed: {}",

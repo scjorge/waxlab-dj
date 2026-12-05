@@ -111,6 +111,7 @@ export default {
     'notify.libraryScanningFolder': 'A Biblioteca já está escaneando esta pasta',
     'notify.tagScanningFolder': 'Esta pasta já está sendo escaneada no Tag ({name})',
     'notify.downloaded': 'Baixado: {name}',
+    'notify.downloadedNotConverted': 'Baixado {name}, mas a conversão falhou: {error}',
     'notify.installing': 'Instalando',
     'scan.foldersTracks': '{dirs} pastas · {total}',
     'scan.foldersTracksFull': '{dirs} pastas · {total} faixas',

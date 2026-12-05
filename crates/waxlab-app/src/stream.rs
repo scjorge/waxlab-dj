@@ -257,15 +257,70 @@ pub struct DownloadRequest {
     pub convert_format: Option<String>,
 }
 
-/// Download a track (then convert it, if asked) and remember it as downloaded:
-/// `streamDownload {trackId, path, dir}`, or `streamError` with the `trackId`
-pub fn download(ctx: &AppContext, req: DownloadRequest) -> Value {
-    download_with(ctx, req, |r| {
+/// How many downloads run at once; the others wait their turn
+pub const PARALLEL_DOWNLOADS: usize = 3;
+
+/// The download turns in use
+#[derive(Default)]
+struct DownloadSlots {
+    busy: std::sync::Mutex<usize>,
+    freed: std::sync::Condvar,
+}
+
+impl DownloadSlots {
+    fn run<T>(&self, work: impl FnOnce() -> T) -> T {
+        {
+            let mut busy = self.busy.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+            while *busy >= PARALLEL_DOWNLOADS {
+                busy = self.freed.wait(busy).unwrap_or_else(std::sync::PoisonError::into_inner);
+            }
+            *busy += 1;
+        }
+        // Frees the turn even if the work panics
+        struct Release<'a>(&'a DownloadSlots);
+        impl Drop for Release<'_> {
+            fn drop(&mut self) {
+                let mut busy = self.0.busy.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+                *busy = busy.saturating_sub(1);
+                self.0.freed.notify_one();
+            }
+        }
+        let _release = Release(self);
+        work()
+    }
+}
+
+/// Download a track in the background (then convert it, if asked) and remember it as
+/// downloaded: `streamDownload {trackId, path, dir, convertError?}`, or `streamError` with the
+/// `trackId`. Returns at once: the connection keeps answering while files download.
+pub fn start_download(ctx: &AppContext, req: DownloadRequest) -> tokio::task::JoinHandle<()> {
+    start_download_with(ctx, req, |r| {
         waxlab_stream::download::download_track(&r.track, &r.output_dir, &r.template, r.tidal_quality.as_deref())
     })
 }
 
-/// `download` with the downloader injected (tests)
+/// `start_download` with the downloader injected (tests)
+pub fn start_download_with(
+    ctx: &AppContext,
+    req: DownloadRequest,
+    fetch: impl FnOnce(&DownloadRequest) -> Result<PathBuf, Error> + Send + 'static,
+) -> tokio::task::JoinHandle<()> {
+    let ctx = ctx.clone();
+    // A bug while downloading still frees the track's button
+    let crashed = stream_error(
+        req.track.platform,
+        "download",
+        anyhow!("internal error (see the log)"),
+        Some(req.track.id.clone()),
+    );
+    crate::jobs::spawn_blocking_guarded(ctx.events.clone(), "The download", Some(crashed.into()), move || {
+        let slots = ctx.state::<DownloadSlots>();
+        let msg = slots.run(|| download_with(&ctx, req, fetch));
+        ctx.events.emit(msg);
+    })
+}
+
+/// One download, start to end, on this thread
 pub fn download_with(
     ctx: &AppContext,
     req: DownloadRequest,
@@ -273,36 +328,41 @@ pub fn download_with(
 ) -> Value {
     let platform = req.track.platform;
     let track_id = req.track.id.clone();
-    let result = fetch(&req).and_then(
-        |path| match req.convert_format.as_deref().filter(|s| !s.trim().is_empty()) {
-            Some(fmt) => crate::converter::convert_audio(ctx, &path, fmt, Some(false)),
-            None => Ok(path),
-        },
-    );
-    match result {
-        Ok(path) => {
-            let path_str = path.to_string_lossy().to_string();
-            let plat = format!("{platform:?}").to_lowercase();
-            let _ = crate::similarity::db::with_db(|db| {
-                db.record_stream_download(&plat, &track_id, &path_str);
-                Ok(())
-            });
-            StreamEvent::StreamDownload {
-                platform,
-                track_id,
-                path: path_str,
-                dir: path
-                    .parent()
-                    .map(|p| p.to_string_lossy().to_string())
-                    .unwrap_or_default(),
-            }
-            .into()
-        }
+    let downloaded = match fetch(&req) {
+        Ok(path) => path,
         Err(e) => {
             warn!("Stream {} download: {e}", platform.id());
-            stream_error(platform, "download", e, Some(track_id)).into()
+            return stream_error(platform, "download", e, Some(track_id)).into();
         }
+    };
+    // A failed conversion keeps the download: the file is there and is reported as it is
+    let (path, convert_error) = match req.convert_format.as_deref().filter(|s| !s.trim().is_empty()) {
+        Some(fmt) => match crate::converter::convert_audio(ctx, &downloaded, fmt, Some(false)) {
+            Ok(converted) => (converted, None),
+            Err(e) => {
+                warn!("Stream {} conversion after download: {e}", platform.id());
+                (downloaded, Some(e.to_string()))
+            }
+        },
+        None => (downloaded, None),
+    };
+    let path_str = path.to_string_lossy().to_string();
+    let plat = format!("{platform:?}").to_lowercase();
+    let _ = crate::similarity::db::with_db(|db| {
+        db.record_stream_download(&plat, &track_id, &path_str);
+        Ok(())
+    });
+    StreamEvent::StreamDownload {
+        platform,
+        track_id,
+        path: path_str,
+        dir: path
+            .parent()
+            .map(|p| p.to_string_lossy().to_string())
+            .unwrap_or_default(),
+        convert_error,
     }
+    .into()
 }
 
 /// The tracks downloaded before (`platform:id`): `streamDownloadedKeys {keys}`
@@ -436,6 +496,10 @@ pub enum StreamEvent {
         track_id: String,
         path: String,
         dir: String,
+        /// The conversion asked for failed: `path` is the file as downloaded
+        #[serde(skip_serializing_if = "Option::is_none")]
+        #[ts(optional)]
+        convert_error: Option<String>,
     },
     StreamDownloadedKeys {
         keys: Vec<String>,

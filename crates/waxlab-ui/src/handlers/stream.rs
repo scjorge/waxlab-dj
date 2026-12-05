@@ -132,9 +132,9 @@ pub(crate) async fn handle(
             track_id,
             url,
         } => reply(ws, move || stream::audio_play(platform, &track_id, &url)).await?,
+        // In the background: the reply comes as an event when the file is on disk
         Action::StreamDownload(req) => {
-            let app = context.app.clone();
-            reply(ws, move || stream::download(&app, req)).await?
+            stream::start_download(&context.app, req);
         }
         Action::StreamDownloadedKeys => reply(ws, stream::downloaded_keys).await?,
     }

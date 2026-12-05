@@ -398,7 +398,11 @@ function onStreamEvent(json: EventsWithPrefix<'stream'>) {
                 get1t().saveSettings(false);
             }
             const fileName = String(json.path ?? '').split(/[/\\]/).pop() || json.path;
-            Notify.create({ message: t('notify.downloaded', { name: fileName }), color: 'positive', timeout: 3000, position: 'top-right' });
+            if (json.convertError) {
+                Notify.create({ message: t('notify.downloadedNotConverted', { name: fileName, error: json.convertError }), color: 'warning', timeout: 8000, position: 'top-right' });
+            } else {
+                Notify.create({ message: t('notify.downloaded', { name: fileName }), color: 'positive', timeout: 3000, position: 'top-right' });
+            }
             break;
         }
         case 'streamError':

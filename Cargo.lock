@@ -6488,6 +6488,7 @@ dependencies = [
  "serde_json",
  "sha2",
  "strsim",
+ "tempfile",
  "ts-rs",
  "urlencoding",
  "waxlab-fs",
