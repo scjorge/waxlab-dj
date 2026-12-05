@@ -1,5 +1,5 @@
 //! User-facing errors (phase 5.2): the errors the app knows (disk, ffmpeg) get a stable code the
-//! interface translates (`errors.<code>` in `client/src/scripts/i18n.ts`), with the data the
+//! interface translates (`errors.<code>` in `client/src/i18n/<language>/errors.ts`), with the data the
 //! message needs (path, preset...). Anything else keeps its text.
 
 use std::collections::BTreeMap;

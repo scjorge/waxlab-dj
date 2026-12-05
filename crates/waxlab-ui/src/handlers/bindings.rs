@@ -213,10 +213,10 @@ mod tests {
 mod error_translations {
     #[test]
     fn every_error_code_is_translated_in_english_and_portuguese() {
-        let path = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../client/src/scripts/i18n.ts");
-        let i18n = std::fs::read_to_string(path).unwrap();
-        let pt_start = i18n.find("'pt-BR': {").expect("pt-BR block");
-        let (en, pt) = i18n.split_at(pt_start);
+        // The interface texts, one file per feature and language (6.4)
+        let dir = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../client/src/i18n");
+        let read = |lang: &str| std::fs::read_to_string(dir.join(lang).join("errors.ts")).unwrap();
+        let (en, pt) = (read("en"), read("pt-BR"));
         for code in waxlab_app::errors::CODES {
             let key = format!("'errors.{code}':");
             assert!(en.contains(&key), "{key} missing in English");

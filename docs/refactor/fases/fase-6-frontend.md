@@ -193,6 +193,10 @@ Componentes pequenos e testáveis, estado por feature e lógica fora da camada v
     prefixo dinâmico). Ficam para a limpeza da 6.7, quando o ESLint passa a bloquear.
   - vue-tsc limpo; vitest 93 (eram 88); Playwright 27/27 (capturas sem diferença); os arquivos
     novos não têm aviso do ESLint.
+  - Corrigido depois (achado ao rodar os testes Rust na 6.8): o teste Rust
+    `every_error_code_is_translated_in_english_and_portuguese` lia o `scripts/i18n.ts` antigo e
+    passou a ler `i18n/<idioma>/errors.ts`. Lição: depois de mover arquivos do cliente, rodar
+    também os testes Rust, porque alguns leem fontes do cliente.
 - 2026-12-05 — **6.5 concluída.** O foco foram as features do frontend que disparam operação de
   arquivo.
   - `scripts/explorer.spec.ts` (10 testes):
