@@ -6193,6 +6193,7 @@ dependencies = [
  "tokio",
  "walkdir",
  "waxlab-fs",
+ "waxlab-loudness",
  "waxlab-media",
  "waxlab-playlist",
  "waxlab-tag",

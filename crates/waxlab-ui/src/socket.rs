@@ -9,7 +9,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use waxlab_autotag::audiofeatures::{AudioFeatures, AudioFeaturesConfig};
 use waxlab_autotag::{AudioFileInfoImpl, Tagger, TaggerConfigExt, AUTOTAGGER_PLATFORMS};
-use waxlab_loudness::{Loudness, LoudnessConfig};
+use waxlab_loudness::LoudnessConfig;
 use waxlab_platforms::spotify::Spotify;
 use waxlab_player::{AudioPlayer, AudioSources};
 use waxlab_playlist::{get_files_from_playlist_file, UIPlaylist, PLAYLIST_EXTENSIONS};
@@ -27,7 +27,7 @@ use crate::quicktag::{QuickTag, QuickTagFile};
 use crate::tageditor::TagEditor;
 use crate::StartContext;
 use waxlab_app::scan::{is_m3u_file, m3u_audio_files as resolve_m3u_audio_files};
-use waxlab_app::{converter, explorer};
+use waxlab_app::{converter, explorer, loudness};
 
 fn deserialize_double_option<'de, T, D>(deserializer: D) -> Result<Option<Option<T>>, D::Error>
 where
@@ -42,10 +42,8 @@ static RENAMER_STOP: waxlab_tag::StopSignal = waxlab_tag::StopSignal::new();
 static ANALYZER_CANCEL_TX: std::sync::OnceLock<tokio::sync::watch::Sender<u64>> = std::sync::OnceLock::new();
 static REPAIR_STOP: waxlab_tag::StopSignal = waxlab_tag::StopSignal::new();
 static REPAIR_RUN: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
-static LOUDNESS_RUN: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
 static ANALYZER_RUN: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
 static REPAIR_CANCEL_TX: std::sync::OnceLock<tokio::sync::watch::Sender<u64>> = std::sync::OnceLock::new();
-static LOUDNESS_CANCEL_TX: std::sync::OnceLock<tokio::sync::watch::Sender<u64>> = std::sync::OnceLock::new();
 
 fn analyzer_cancel_tx() -> &'static tokio::sync::watch::Sender<u64> {
     ANALYZER_CANCEL_TX.get_or_init(|| tokio::sync::watch::channel(0u64).0)
@@ -53,10 +51,6 @@ fn analyzer_cancel_tx() -> &'static tokio::sync::watch::Sender<u64> {
 
 fn repair_cancel_tx() -> &'static tokio::sync::watch::Sender<u64> {
     REPAIR_CANCEL_TX.get_or_init(|| tokio::sync::watch::channel(0u64).0)
-}
-
-fn loudness_cancel_tx() -> &'static tokio::sync::watch::Sender<u64> {
-    LOUDNESS_CANCEL_TX.get_or_init(|| tokio::sync::watch::channel(0u64).0)
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -2067,73 +2061,11 @@ async fn handle_message(text: &str, websocket: &mut WebSocket, context: &mut Soc
         }
         Action::LoudnessStart { config, files } => {
             info!("Loudness config: {config:?}");
-            let path = config.path.clone();
-            let tx = context.bg_tx.clone();
-            // Own token per run, taken before collecting files so a Stop during the scan counts
-            let stop = waxlab_loudness::STOP_LOUDNESS.begin();
-            let run_stop = stop.clone();
-
-            tokio::spawn(async move {
-                // Previous run (stopped by begin) finishes its in-flight files first
-                let _run = LOUDNESS_RUN.lock().await;
-                let (rx, total) = tokio::task::spawn_blocking(move || {
-                    let list = match files {
-                        Some(list) => list,
-                        None if is_m3u_file(&config.path) => resolve_m3u_audio_files(&config.path),
-                        None => Loudness::get_file_list(&config.path, config.subfolders),
-                    };
-                    Loudness::start_files_with_stop(config, list, run_stop)
-                })
-                .await
-                .unwrap_or_else(|_| {
-                    let (_, rx) = std::sync::mpsc::channel();
-                    (rx, 0)
-                });
-
-                if stop.is_stopped() {
-                    let _ = tx.send(json!({
-                        "action": "loudnessDone",
-                        "path": path
-                    }));
-                    return;
-                }
-
-                let _ = tx.send(json!({
-                    "action": "loudnessStart",
-                    "files": total
-                }));
-
-                let (async_tx, mut async_rx) = tokio::sync::mpsc::unbounded_channel();
-                std::thread::spawn(move || {
-                    while let Ok(status) = rx.recv() {
-                        if async_tx.send(status).is_err() {
-                            break;
-                        }
-                    }
-                });
-
-                // Forward until the worker ends. On Stop it ends right after the files in flight
-                // (a volume change can't be cut halfway), so "done" really means nothing is writing
-                // any more and those last results still reach the UI.
-                while let Some(status) = async_rx.recv().await {
-                    let _ = tx.send(json!({
-                        "action": "loudnessProgress",
-                        "status": status
-                    }));
-                }
-
-                let _ = tx.send(json!({
-                    "action": "loudnessDone",
-                    "path": path
-                }));
-            });
+            loudness::start(&context.app, config, files);
         }
         Action::LoudnessStop => {
             info!("LoudnessStop requested");
-            Loudness::stop();
-            let tx = loudness_cancel_tx();
-            let next = tx.borrow().wrapping_add(1);
-            let _ = tx.send(next);
+            loudness::stop(&context.app);
         }
 
         Action::ConverterStart { config, files } => {

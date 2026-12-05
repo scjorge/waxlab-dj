@@ -16,6 +16,7 @@ pub mod converter;
 pub mod events;
 pub mod explorer;
 pub mod jobs;
+pub mod loudness;
 pub mod scan;
 pub mod testing;
 

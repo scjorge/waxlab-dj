@@ -38,7 +38,7 @@ Ordem sugerida (do mais crítico para arquivos ao menos):
 - [x] **3.4 Explorer** — `ExplorerList/Copy/Move/Delete/Rename/Mkdir/Duplicate/Reveal`, `DeleteFiles`,
       `RevealFile`, `OpenFolder/OpenFile` → `app::explorer`.
 - [x] **3.5 Converter** — `ConverterStart/Stop`, `ConvertAudio` → `app::converter`.
-- [ ] **3.6 Loudness** — `LoudnessStart/Stop` → `app::loudness`.
+- [x] **3.6 Loudness** — `LoudnessStart/Stop` → `app::loudness`.
 - [ ] **3.7 Renamer** — `RenamerPreview/Start/Stop`, `RenamerSyntaxHighlight/Autocomplete` →
       `app::renamer`.
 - [ ] **3.8 Tags** — `QuickTag*`, `TagEditor*`, `ManualTag/ManualTagApply`, `TrackCuesLoad/Save` →
@@ -159,3 +159,19 @@ Ordem sugerida (do mais crítico para arquivos ao menos):
       arquivos ficam), subpastas na pasta de saída e preset desconhecido;
     - `tests/converter_real.rs`: os testes com ffmpeg real que estavam em `waxlab-ui/src/lib.rs`;
     - protocolo: `waxlab-ui/tests/protocol_converter.rs`.
+- 2026-12-04 — **3.6 concluída.** `waxlab_app::loudness::{start, stop, run}`:
+  - O lote roda sobre o `JobRunner` (`Restart`). A medição continua em `waxlab-loudness`, que
+    recebe o `StopToken` da execução.
+  - Removidos do `socket.rs`: `LOUDNESS_RUN`, `LOUDNESS_CANCEL_TX` e `loudness_cancel_tx`. O
+    canal `watch` não tinha mais leitores.
+  - Mudança deliberada: um Parar durante a varredura agora **espera** o worker terminar antes do
+    `loudnessDone`. Antes, o evento saía sem esperar.
+  - O `STOP_LOUDNESS` de `waxlab-loudness` continua só para a CLI (`Loudness::start`) até a
+    3.21.
+  - Testes:
+    - `tests/loudness.rs`: dry run mede tudo e não grava, Parar logo após o início, playlist;
+    - protocolo: `waxlab-ui/tests/protocol_loudness.rs`.
+  - **Teste local no Windows emulado:** `explorer_list_mkdir_and_rename` entrou na lista de
+    pulos do `scripts/test-all.sh`, que só vale em x86 emulado no Apple Silicon. O teste cria um
+    processo filho e derruba o Rosetta+Wine (mesma causa dos dois pulos da Fase 0). No CI
+    Windows real ele roda.
