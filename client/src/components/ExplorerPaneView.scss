@@ -180,18 +180,3 @@
     border-radius: var(--radius-md);
     box-shadow: 0 6px 18px rgba(0, 0, 0, 0.45);
 }
-.exp-home-drives-grid {
-    display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(210px, 260px));
-    gap: var(--space-3);
-}
-.exp-home-item {
-    max-width: 280px;
-}
-.exp-home-item:hover, .exp-home-drive:hover {
-    background: rgba(255, 255, 255, 0.06);
-}
-.exp-home-drive {
-    background: rgba(255, 255, 255, 0.025);
-    border: 1px solid rgba(255, 255, 255, 0.05);
-}

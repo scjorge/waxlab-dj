@@ -1,6 +1,8 @@
 // Screens split in 6.3: the parts moved into child components still work against the backend.
 import { expect, test } from '@playwright/test';
-import { openApp } from './helpers';
+import { copyFileSync, existsSync, mkdirSync, readdirSync } from 'node:fs';
+import { join } from 'node:path';
+import { explorerAt, inbox, music, openApp, row } from './helpers';
 
 test('Playlists: create a playlist, rename it, and create a smart playlist', async ({ page }) => {
     const errors: string[] = [];
@@ -54,5 +56,39 @@ test('Settings: every tab opens with its content', async ({ page }) => {
     // Stream: the file name preview follows the template
     await dialog.getByRole('tab', { name: 'Stream', exact: true }).click();
     await expect(dialog.getByText('Daft Punk - One More Time').first()).toBeVisible();
+    expect(errors).toEqual([]);
+});
+
+test('Explorer: context menu duplicates, a row drag moves into a folder, a new tab shows Places', async ({ page }) => {
+    const errors: string[] = [];
+    page.on('pageerror', (e) => errors.push(e.message));
+    const dir = join(music, 'split-explorer');
+    const dest = join(dir, 'dest');
+    mkdirSync(dest, { recursive: true });
+    copyFileSync(join(inbox, 'tone_b.mp3'), join(dir, 'tone_b.mp3'));
+    await explorerAt(page, dir);
+
+    // Context menu (ExplorerContextMenu) -> Duplicate
+    await row(page, 'tone_b.mp3').click({ button: 'right' });
+    await page.locator('.q-menu').getByText('Duplicate', { exact: true }).click();
+    await expect.poll(() => readdirSync(dir).filter((f) => f.endsWith('.mp3')).length).toBe(2);
+    expect(existsSync(join(dir, 'tone_b.mp3'))).toBe(true);
+
+    // Row drag (useRowDrag) onto the "dest" folder moves the file
+    await page.keyboard.press('Escape');
+    const src = await row(page, 'tone_b.mp3').boundingBox();
+    const target = await row(page, 'dest').boundingBox();
+    await page.mouse.move(src!.x + 40, src!.y + src!.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(src!.x + 60, src!.y + src!.height / 2 + 10, { steps: 4 });
+    await page.mouse.move(target!.x + 40, target!.y + target!.height / 2, { steps: 8 });
+    await page.mouse.up();
+    await expect.poll(() => existsSync(join(dest, 'tone_b.mp3'))).toBe(true);
+    expect(existsSync(join(dir, 'tone_b.mp3'))).toBe(false);
+
+    // Keyboard shortcut (usePaneKeys) opens a new tab on the Places page (ExplorerPlaces)
+    await row(page, 'dest').click();
+    await page.keyboard.press('ControlOrMeta+KeyT');
+    await expect(page.getByText('Quick Access', { exact: true }).first()).toBeVisible();
     expect(errors).toEqual([]);
 });
