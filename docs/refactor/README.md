@@ -21,9 +21,9 @@ Legenda: ⬜ não iniciada · 🔄 em andamento · ✅ concluída · ⏸️ paus
 | 4 | [Contrato tipado front ↔ back](fases/fase-4-contrato-tipado.md) | M | ✅ | 6/6 tarefas · CI verde nos 3 SOs (contrato + amostras gravadas) | 2026-12-05 (`ecf2eb6`) |
 | 5 | [Erros e concorrência](fases/fase-5-erros-concorrencia.md) | M | ✅ | 7/7 tarefas · CI verde nos 3 SOs (locks, `unwrap`, rede e processos bloqueados pelo clippy) | 2026-12-05 (`82d8f94`) |
 | 6 | [Frontend](fases/fase-6-frontend.md) | G | 🔄 | 8/8 tarefas · falta CI verde nos 3 SOs (vitest + Playwright, critério de pronto) | — |
-| 7 | [Validação real](fases/fase-7-validacao.md) | P | ⬜ | 0% | — |
+| 7 | [Validação real](fases/fase-7-validacao.md) | P | 🔄 | 3/5 tarefas (7.1, 7.2, 7.5) · 7.3 checklist manual e 7.4 beta ficam com o usuário | — |
 
-**Fase atual:** 6 — Frontend (Fases 0–5 concluídas)
+**Fase atual:** 7 — Validação real (Fases 0–5 concluídas; Fase 6 com 8/8 tarefas, aguardando CI verde)
 **Novas features:** liberadas após as Fases 0–2, sempre construídas sobre as camadas novas.
 
 ## Como usar este guia

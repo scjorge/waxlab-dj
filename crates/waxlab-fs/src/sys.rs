@@ -105,23 +105,60 @@ fn win_file_id(p: &Path) -> Option<(u32, u64)> {
 }
 
 /// Why the drive holding `p` has no recycle bin (removable or network drive), or None when it
-/// has one. Unknown drive types count as having one: `trash` then reports its own error.
+/// has one. A drive whose type cannot be read counts as having none: refusing the trash keeps
+/// the file, while Windows would erase it for good on a drive without a recycle bin.
 #[cfg(windows)]
 pub fn windows_no_recycle_bin(p: &Path) -> Option<&'static str> {
-    use std::os::windows::ffi::OsStrExt;
-    use windows_sys::Win32::Storage::FileSystem::{GetDriveTypeW, GetVolumePathNameW};
+    use windows_sys::Win32::Storage::FileSystem::GetDriveTypeW;
+    const DRIVE_UNKNOWN: u32 = 0;
+    const DRIVE_NO_ROOT_DIR: u32 = 1;
     const DRIVE_REMOVABLE: u32 = 2;
     const DRIVE_REMOTE: u32 = 4;
-    let wide: Vec<u16> = p.as_os_str().encode_wide().chain(Some(0)).collect();
-    let mut root = [0u16; 1024];
-    if unsafe { GetVolumePathNameW(wide.as_ptr(), root.as_mut_ptr(), root.len() as u32) } == 0 {
-        return None;
-    }
+    let Some(root) = volume_root(p) else {
+        return Some("drive type unknown");
+    };
     match unsafe { GetDriveTypeW(root.as_ptr()) } {
         DRIVE_REMOVABLE => Some("removable drive"),
         DRIVE_REMOTE => Some("network drive"),
+        DRIVE_UNKNOWN | DRIVE_NO_ROOT_DIR => Some("drive type unknown"),
         _ => None,
     }
+}
+
+/// The root of the volume holding `p` (`C:\`, `\\server\share\`, a mount folder), NUL ended.
+///
+/// A5: past `MAX_PATH` the API only takes the extended form (`\\?\C:\…`), the one the standard
+/// library uses internally for long paths; before this, a long path on a USB stick read as "has
+/// a recycle bin" and the trash erased the file.
+#[cfg(windows)]
+fn volume_root(p: &Path) -> Option<Vec<u16>> {
+    use std::os::windows::ffi::OsStrExt;
+    use windows_sys::Win32::Storage::FileSystem::GetVolumePathNameW;
+    let abs = std::path::absolute(p).ok()?;
+    let plain = abs.as_os_str().to_string_lossy().into_owned();
+    let extended = if plain.starts_with(r"\\?\") {
+        plain.clone()
+    } else if let Some(unc) = plain.strip_prefix(r"\\") {
+        format!(r"\\?\UNC\{unc}")
+    } else {
+        format!(r"\\?\{plain}")
+    };
+    for candidate in [plain, extended] {
+        let wide: Vec<u16> = std::ffi::OsStr::new(&candidate).encode_wide().chain(Some(0)).collect();
+        let mut root = [0u16; 1024];
+        if unsafe { GetVolumePathNameW(wide.as_ptr(), root.as_mut_ptr(), root.len() as u32) } == 0 {
+            continue;
+        }
+        let len = root.iter().position(|&c| c == 0).unwrap_or(root.len());
+        let root = String::from_utf16_lossy(&root[..len]);
+        // `GetDriveTypeW` wants the plain root (`C:\`, `\\server\share\`)
+        let root = match root.strip_prefix(r"\\?\UNC\") {
+            Some(unc) => format!(r"\\{unc}"),
+            None => root.strip_prefix(r"\\?\").map(str::to_string).unwrap_or(root),
+        };
+        return Some(std::ffi::OsStr::new(&root).encode_wide().chain(Some(0)).collect());
+    }
+    None
 }
 
 #[cfg(test)]
@@ -156,6 +193,23 @@ mod tests {
         perms.set_readonly(false);
         std::fs::set_permissions(&p, perms).unwrap();
         std::fs::remove_file(&p).unwrap();
+    }
+
+    /// A5: the drive of a path longer than `MAX_PATH` is found (it decides whether the trash is
+    /// safe), and it is the drive of its short parent
+    #[cfg(windows)]
+    #[test]
+    fn a5_the_drive_of_a_long_path_is_found() {
+        let base = std::env::temp_dir().join(format!("wl_long_{}", std::process::id()));
+        let mut deep = base.clone();
+        while deep.as_os_str().len() <= 300 {
+            deep = deep.join("a folder name long enough to pass max path quickly");
+        }
+        std::fs::create_dir_all(&deep).unwrap();
+        let short = volume_root(&base).expect("root of the short path");
+        assert_eq!(volume_root(&deep), Some(short));
+        assert_eq!(windows_no_recycle_bin(&deep), windows_no_recycle_bin(&base));
+        std::fs::remove_dir_all(&base).unwrap();
     }
 
     #[test]

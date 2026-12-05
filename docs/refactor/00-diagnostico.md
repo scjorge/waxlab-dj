@@ -107,8 +107,8 @@ progresso":
 | A2 | `browser.rs::move_entries` (fallback entre drives) | `copy_recursive` ignora symlinks e depois `remove_dir_all(src)` os apaga | 1 |
 | A3 | `browser.rs::copy_entries` | "Sobrescrever" grava direto sobre o destino (`std::fs::copy` trunca antes); queda no meio = arquivo truncado | 1 |
 | A4 | `browser.rs` | Comparações `dst == src` exatas; ignoram disco sem distinção de maiúsculas | 1 |
-| A5 | Windows | Caminhos > 260 caracteres falham (sem manifesto `longPathAware`) | 7 |
-| A6 | `crates/waxlab-dj/build.rs` | `#[cfg(windows)]` avalia o host: build cruzado via Docker não aplica o ícone | 7 |
+| A5 | Windows | Caminhos > 260 caracteres falham (sem manifesto `longPathAware`) — **7.1:** a biblioteca padrão já usa `\\?\` sozinha (teste de contrato com 300+ caracteres em todas as operações do `waxlab-fs`); manifesto `longPathAware` no `.exe`; a checagem de lixeira resolvia mal o drive de caminho longo (R-043). Execução no Windows: na próxima CI | 7 |
+| A6 | `crates/waxlab-dj/build.rs` | `#[cfg(windows)]` avalia o host: build cruzado via Docker não aplica o ícone — **7.2 ✅:** alvo por `CARGO_CFG_TARGET_OS`, `llvm-rc` no build cruzado; conferido no `.exe` do Docker (ICON, GROUP_ICON, MANIFEST) | 7 |
 | A7 | `client/src` | Webview pode não tocar `.opus` nativamente (não verificado) — **6.8:** decisão por `canPlayType` com codec, fallback pelo backend em erro ou travamento, e2e por formato no Chromium; WebKit no checklist 7.3 | 6/7 |
 
 ## Contrato front ↔ back
@@ -131,3 +131,33 @@ progresso":
 - `StopSignal`/`StopToken` por execução (base do futuro `JobRunner`).
 - `waxlab_shared::sys` (sync, command oculto, busca de binários, `same_file`) — embrião do
   `waxlab-fs`.
+
+## Depois (2026-12-05, fim das Fases 0–6 e das partes automatizáveis da Fase 7)
+
+Mesmas medidas da linha de base, sobre a branch `refact`.
+
+| Item | Antes (2026-12-04) | Depois |
+|---|---|---|
+| Crates Rust | 14 | 18 (`waxlab-fs`, `waxlab-media`, `waxlab-app`, `waxlab-test-support`) |
+| Linhas Rust | ~48.700 | ~67.000 (inclui ~365 testes e os casos de uso que saíram do `waxlab-ui`) |
+| `waxlab-ui` | ~18.000 linhas | 3.706 linhas (só protocolo e handlers finos) |
+| `socket.rs` / `handle_message` | 4.973 linhas, uma função de ~3.800 com 142 ações | 134 linhas; uma ação por handler em `handlers/` |
+| Maior arquivo Rust | `socket.rs` 4.973 | `similarity/db.rs` 3.523 (SQLite, sem regra de arquivo) |
+| Testes Rust | 76 | 365 `#[test]` (386 casos com os parametrizados); CI nos 3 SOs |
+| Cobertura | — | `waxlab-fs` ≥ 90%; `waxlab-app` (features de arquivo) 84,6% |
+| `unwrap`/`expect` fora de testes | 566 | 0: o clippy bloqueia em todos os crates de produção |
+| `.lock().unwrap()` | 51 | 0 (`PoisonError::into_inner`, lint bloqueando) |
+| Operações de disco fora de `waxlab-fs` | 12 implementações de "gravar/copiar/mover com segurança" | 0 (o `clippy::disallowed_methods` bloqueia) |
+| ffmpeg / decisão de formato fora de `waxlab-media` | espalhados | 0; um registro de formatos (`formats.rs`) |
+| Contrato front ↔ back | JSON livre | `generated/protocol.ts` gerado do Rust, checado na CI |
+| Maior arquivo do frontend | `Edit.vue` 5.779 | `scripts/quicktag.ts` 753; maior `.vue`: 598 |
+| `i18n.ts` | 3.095 linhas | 26 arquivos por feature e idioma; teste de chaves e placeholders |
+| Objeto global `$1t` | 1.626 linhas | fachada de 122 linhas sobre 10 stores |
+| Testes frontend | nenhum | vitest 134 · Playwright 34 (fluxos no disco, formatos, capturas) |
+| ESLint | sem lint | 0 problemas, bloqueando na CI (era 293 na linha de base da Fase 0) |
+| CI | só compilava | testes Rust + Playwright em Windows/macOS/Linux, cobertura, clippy, fmt, lint |
+| Bugs com teste de regressão | — | R-001…R-043 e A1–A8 em `regressoes.md` |
+
+Ainda em aberto (só em máquina real, checklist 7.3 e beta 7.4): pendrive exFAT removido no meio
+de uma movimentação, lixeira em pendrive no Windows (R-024), reprodução em WebKit (A7), app
+fechado à força durante um lote, console piscando no Windows.
