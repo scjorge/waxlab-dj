@@ -129,5 +129,10 @@ export default {
     'disc.lockWarn.duplicate': 'Locked track #{n} ignored: {file} is already in the journey',
     'disc.lockWarn.noEmbedding': 'Locked track #{n} ignored: {file} has no sound analysis for the active model',
     'disc.lockWarn.notFound': 'Locked track #{n} ignored: {file} is not in the library',
+    'disc.lockWarn.belowMinSimilarity': 'Track #{n} is below the minimum similarity: no track left in the library reached it ({file})',
+    'disc.seedsWithoutSound': '{n} seed(s) without sound analysis: BPM, key and energy only',
+    'disc.needsReanalysis': '{n} tracks hidden',
+    'disc.needsReanalysisTip': 'These tracks were analyzed only with the older sound model, so Discovery cannot compare them. Analyze them again to include them.',
+    'disc.clusterTracks': '{n} tracks',
     'disc.lockWarn.outOfRange': 'Locked track #{n} ignored: the journey is now shorter than that position ({file})',
 } satisfies Record<string, string>;

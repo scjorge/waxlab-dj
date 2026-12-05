@@ -250,6 +250,19 @@ export function pointInPoly(x: number, y: number, poly: { x: number; y: number }
 }
 
 /** Identifies what a galaxy map was loaded for; a different key means the map is stale. */
-export function mapKey(seeds: string[], s: State): string {
-    return `${seeds.join('|')}::${s.seedPlaylistId || ''}::${s.mapMinSimilarity}::${s.genreFilter}`;
+/** What the galaxy's similarity is measured against: a reference track, else the positive seeds
+ *  (pulled away from the negatives, like the seed search), else the playing track. */
+export function mapReference(s: State, playingPath: string | null | undefined): { seeds: string[]; negatives: string[] } {
+    if (s.mapRefTrack) return { seeds: [s.mapRefTrack.path], negatives: [] };
+    if (s.positiveSeeds.length > 0) return { seeds: s.positiveSeeds.map(x => x.path), negatives: s.negativeSeeds.map(x => x.path) };
+    return { seeds: playingPath ? [playingPath] : [], negatives: [] };
+}
+
+export function mapKey(ref: { seeds: string[]; negatives: string[] }, s: State): string {
+    return `${ref.seeds.join('|')}::${ref.negatives.join('|')}::${s.seedPlaylistId || ''}::${s.mapMinSimilarity}::${s.genreFilter}`;
+}
+
+/** A cluster's name: its label, or its track count when the backend had nothing to say */
+export function clusterLabel(label: string, trackCount: number, tracksText: (n: number) => string): string {
+    return label || tracksText(trackCount);
 }

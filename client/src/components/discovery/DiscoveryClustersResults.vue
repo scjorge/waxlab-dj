@@ -22,7 +22,7 @@
                     <span class="text-caption text-weight-bold text-primary">Cluster {{ cl.clusterId }}</span>
                     <q-badge color="dark" text-color="grey-3" class="monospace">{{ cl.trackCount }}</q-badge>
                 </div>
-                <div class="text-body2 text-grey-2 text-weight-medium ellipsis">{{ cl.label }}</div>
+                <div class="text-body2 text-grey-2 text-weight-medium ellipsis">{{ clusterName(cl) }}</div>
                 <div class="row items-center justify-between q-mt-xs text-caption text-grey-5">
                     <span>
                         <span v-if="cl.avgEnergy != null">E{{ Math.round(cl.avgEnergy * 100) }}</span>
@@ -42,7 +42,7 @@
         <template v-if="selectedCluster">
             <div class="row items-center justify-between q-mb-xs">
                 <div class="text-subtitle2 text-grey-2">
-                    Cluster {{ selectedCluster.clusterId }}: {{ selectedCluster.label }} ({{ selectedCluster.trackCount }})
+                    Cluster {{ selectedCluster.clusterId }}: {{ clusterName(selectedCluster) }} ({{ selectedCluster.trackCount }})
                 </div>
                 <q-btn
                     outline dense no-caps size="sm" color="primary" icon="mdi-playlist-plus"
@@ -95,5 +95,5 @@
 import PlaylistAddMenu from '../PlaylistAddMenu.vue';
 import { useDiscovery } from './context';
 
-const { state, $1t, t, addResultAsSeed, selectedCluster, saveClusterAsPlaylist, togglePlay, focusedIndex } = useDiscovery();
+const { state, $1t, t, addResultAsSeed, selectedCluster, clusterName, saveClusterAsPlaylist, togglePlay, focusedIndex } = useDiscovery();
 </script>

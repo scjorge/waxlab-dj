@@ -108,6 +108,10 @@ export const discoveryState = reactive({
     seedsLimit: 50,
     results: [] as DiscoveryTrackResult[],
     lastSeedCount: 0,
+    /// Positive seeds without a sound analysis (they count with BPM, key and energy only)
+    seedsWithoutSound: 0,
+    /// Tracks the active sound model can't see until they are analyzed again
+    needsReanalysis: 0,
     avgBpm: null as number | null,
     topKeys: [] as string[],
     totalIndexed: 0,
@@ -163,10 +167,12 @@ export function registerDiscoveryEvents(onSearchResults?: (tracks: DiscoveryTrac
                 discoveryState.error = null;
                 discoveryState.results = json.data.results || [];
                 discoveryState.lastSeedCount = json.data.seedCount || 0;
+                discoveryState.seedsWithoutSound = json.data.seedsWithoutSound || 0;
                 discoveryState.avgBpm = json.data.avgBpm ?? null;
                 discoveryState.topKeys = json.data.topKeys || [];
                 discoveryState.totalIndexed = json.data.totalIndexed || 0;
                 discoveryState.modelName = json.data.modelName || '';
+                discoveryState.needsReanalysis = json.data.needsReanalysis || 0;
             } else {
                 discoveryState.error = String(json.error || 'Discovery error');
             }
@@ -177,6 +183,7 @@ export function registerDiscoveryEvents(onSearchResults?: (tracks: DiscoveryTrac
                 discoveryState.journeySteps = json.data.steps || [];
                 discoveryState.journeyWarnings = json.data.warnings || [];
                 discoveryState.modelName = json.data.modelName || '';
+                discoveryState.needsReanalysis = json.data.needsReanalysis || 0;
             } else {
                 discoveryState.error = String(json.error || 'Journey error');
             }
@@ -194,6 +201,7 @@ export function registerDiscoveryEvents(onSearchResults?: (tracks: DiscoveryTrac
                 discoveryState.clusters = json.data.clusters || [];
                 discoveryState.totalIndexed = json.data.totalIndexed || 0;
                 discoveryState.modelName = json.data.modelName || '';
+                discoveryState.needsReanalysis = json.data.needsReanalysis || 0;
                 if (discoveryState.clusters.length > 0 && !discoveryState.clusters.some(c => c.clusterId === discoveryState.selectedClusterId)) {
                     discoveryState.selectedClusterId = discoveryState.clusters[0].clusterId;
                 }
@@ -207,6 +215,7 @@ export function registerDiscoveryEvents(onSearchResults?: (tracks: DiscoveryTrac
                 discoveryState.mapPoints = json.data.points || [];
                 discoveryState.totalIndexed = json.data.totalIndexed || 0;
                 discoveryState.modelName = json.data.modelName || '';
+                discoveryState.needsReanalysis = json.data.needsReanalysis || 0;
             } else {
                 discoveryState.error = String(json.error || 'Map error');
             }

@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import {
-    bpmRange, journeyChart, lockedSlots, mapLegend, NO_VALUE_COLOR, pointColor, pointInPoly, summaryOf, withAlternative,
+    bpmRange, clusterLabel, journeyChart, lockedSlots, mapKey, mapLegend, mapReference, NO_VALUE_COLOR, pointColor, pointInPoly,
+    summaryOf, withAlternative,
 } from './discoveryView';
+import { discoveryState } from '../scripts/discovery';
 
 const track = (path: string, bpm: number | null, energy: number | null = null) => ({
     trackId: path, path, filename: path, artist: '', title: path, genre: '', bpm, key: null, energy,
@@ -13,6 +15,29 @@ const step = (i: number, path: string, bpm: number | null, energy: number | null
 });
 
 describe('discoveryView', () => {
+    // The galaxy measured similarity to the positive seeds only, while the seed list also pulls
+    // away from the negatives: the two "% similar" disagreed
+    it('measures the galaxy against the same seeds as the seed search', () => {
+        const s: typeof discoveryState = JSON.parse(JSON.stringify(discoveryState));
+        const sum = (path: string) => summaryOf(track(path, null));
+        expect(mapReference(s, '/playing')).toEqual({ seeds: ['/playing'], negatives: [] });
+        s.positiveSeeds = [sum('/p')];
+        s.negativeSeeds = [sum('/n')];
+        expect(mapReference(s, '/playing')).toEqual({ seeds: ['/p'], negatives: ['/n'] });
+        const before = mapKey(mapReference(s, null), s);
+        s.negativeSeeds = [];
+        expect(mapKey(mapReference(s, null), s)).not.toBe(before);
+        s.mapRefTrack = sum('/ref');
+        s.negativeSeeds = [sum('/n')];
+        expect(mapReference(s, '/playing')).toEqual({ seeds: ['/ref'], negatives: [] });
+    });
+
+    // The backend named label-less clusters "N faixas" in Portuguese for every language
+    it('names a cluster without a label by its track count, translated', () => {
+        expect(clusterLabel('124 BPM · House', 9, n => `${n} tracks`)).toBe('124 BPM · House');
+        expect(clusterLabel('', 9, n => `${n} tracks`)).toBe('9 tracks');
+    });
+
     it('keeps only locked slots inside the journey', () => {
         expect(lockedSlots({ 0: '/a', 2: '/b', 9: '/c', 3: '' }, 5)).toEqual([{ index: 2, path: '/b' }]);
     });

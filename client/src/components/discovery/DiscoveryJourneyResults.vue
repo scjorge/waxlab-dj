@@ -9,9 +9,9 @@
         <div class="text-body1 text-center">{{ t('discovery.startTrack') }}</div>
     </div>
     <div v-else class="disc-results-list">
-        <!-- Locked slots that were ignored -->
+        <!-- Locked slots that were ignored, steps below the minimum similarity -->
         <q-banner v-if="state.journeyWarnings.length" dense rounded class="bg-darker text-amber-4 q-mb-sm text-caption">
-            <template #avatar><q-icon name="mdi-lock-alert" color="amber-4" /></template>
+            <template #avatar><q-icon name="mdi-alert-outline" color="amber-4" /></template>
             <div v-for="w in state.journeyWarnings" :key="w.index + w.path">
                 {{ t('disc.lockWarn.' + w.reason, { n: w.index + 1, file: w.path.split(/[\\/]/).pop() ?? '' }) }}
             </div>

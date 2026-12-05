@@ -49,6 +49,11 @@
                         <span v-if="state.totalIndexed">{{ t('disc.indexed', { n: state.totalIndexed }) }}</span>
                         <span v-if="state.mode === 'seeds' && state.avgBpm" class="q-ml-sm text-amber-4">• ~{{ Math.round(state.avgBpm) }} BPM</span>
                         <span v-if="state.mode === 'seeds' && state.topKeys.length" class="q-ml-sm text-cyan-4">• {{ state.topKeys.join(', ') }}</span>
+                        <span v-if="state.mode === 'seeds' && state.seedsWithoutSound" class="q-ml-sm text-amber-4">• {{ t('disc.seedsWithoutSound', { n: state.seedsWithoutSound }) }}</span>
+                        <span v-if="state.needsReanalysis" class="q-ml-sm text-amber-4">
+                            • {{ t('disc.needsReanalysis', { n: state.needsReanalysis }) }}
+                            <q-tooltip>{{ t('disc.needsReanalysisTip') }}</q-tooltip>
+                        </span>
                     </div>
                 </div>
             </div>

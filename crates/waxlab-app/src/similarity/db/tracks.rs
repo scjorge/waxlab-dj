@@ -531,6 +531,20 @@ impl SimilarityDb {
         rows.flatten().collect()
     }
 
+    /// Tracks with a completed analysis of model `with` but none of model `without` (name, version)
+    pub fn count_analyzed_without(&self, with: (&str, &str), without: (&str, &str)) -> usize {
+        self.conn
+            .query_row(
+                "SELECT COUNT(DISTINCT a.track_id) FROM audio_analyses a
+                 WHERE a.model_name = ?1 AND a.model_version = ?2 AND a.status = 'completed'
+                   AND NOT EXISTS (SELECT 1 FROM audio_analyses b WHERE b.track_id = a.track_id
+                       AND b.model_name = ?3 AND b.model_version = ?4 AND b.status = 'completed')",
+                params![with.0, with.1, without.0, without.1],
+                |r| r.get::<_, i64>(0),
+            )
+            .map_or(0, |n| n as usize)
+    }
+
     pub fn count_stats(&self, model_name: &str, model_version: &str) -> (usize, usize, usize) {
         let total_tracks: i64 = self
             .conn

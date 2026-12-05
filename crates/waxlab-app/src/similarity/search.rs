@@ -22,6 +22,26 @@ pub fn invalidate_vector_cache() {
     if let Ok(mut guard) = vector_cache().lock() {
         guard.clear();
     }
+    // A rebuilt map can reuse the old one's address and size: its baseline must not be reused
+    clear_baseline_cache();
+}
+
+/// Library baselines per vector map, keyed by (map address, size)
+static BASELINE_CACHE: Mutex<Option<HashMap<(usize, usize), f32>>> = Mutex::new(None);
+
+fn clear_baseline_cache() {
+    if let Ok(mut c) = BASELINE_CACHE.lock() {
+        *c = None;
+    }
+}
+
+/// Score (0..1) of a metric that can't be measured because a value is missing on either side:
+/// neither a match nor a clash. The one neutral value of similarity and discovery.
+pub(crate) const NEUTRAL_SCORE: f32 = 0.5;
+
+/// Energy closeness (0..1) of two energies on the 0..1 scale; `slope` sets how fast it falls
+pub(crate) fn energy_match(a: Option<f32>, b: Option<f32>, slope: f32) -> Option<f32> {
+    Some((1.0 - (a? - b?).abs() * slope).clamp(0.0, 1.0))
 }
 
 /// Load compact `.idx` snapshot into RAM in one sequential read when available.
@@ -165,11 +185,10 @@ pub struct SimilarityStats {
 #[inline]
 /// Low anchor of the cosine distribution between random pairs of the library's vectors. Audio embeddings are never centered:
 /// unrelated tracks commonly sit at 0.6..0.8, so raw cosine shown as "Sound %" reads far too high.
-/// Cached per vector map (address + size); deterministic pair sampling.
+/// Cached per vector map (address + size, cleared when the maps are rebuilt); deterministic pair sampling.
 pub(crate) fn sonic_baseline(map: &VectorMap) -> f32 {
-    static CACHE: Mutex<Option<HashMap<(usize, usize), f32>>> = Mutex::new(None);
     let key = (map as *const VectorMap as usize, map.len());
-    if let Some(b) = CACHE
+    if let Some(b) = BASELINE_CACHE
         .lock()
         .ok()
         .and_then(|c| c.as_ref().and_then(|m| m.get(&key).copied()))
@@ -196,7 +215,7 @@ pub(crate) fn sonic_baseline(map: &VectorMap) -> f32 {
     sample.sort_by(|x, y| x.total_cmp(y));
     let base = sample.get(sample.len() / 20).copied().unwrap_or(0.0);
     let base = base.clamp(0.0, 0.9);
-    if let Ok(mut c) = CACHE.lock() {
+    if let Ok(mut c) = BASELINE_CACHE.lock() {
         let m = c.get_or_insert_with(HashMap::new);
         if m.len() > 16 {
             m.clear();
@@ -332,6 +351,38 @@ mod key_tests {
     }
 }
 
+#[cfg(test)]
+mod score_tests {
+    use super::*;
+
+    // An unknown energy used to score 0.6 (60%), above a known moderate difference
+    #[test]
+    fn missing_values_score_the_one_neutral_value() {
+        let (_, dj_unknown) = compute_sonic_and_dj_pct(1.0, 0.0, None, None, Some(0.5), None);
+        let neutral = 0.52 + (0.22 + 0.18 + 0.08) * NEUTRAL_SCORE;
+        assert!((dj_unknown - neutral * 100.0).abs() < 0.01, "{dj_unknown}");
+        assert_eq!(energy_match(Some(0.5), None, 1.4), None);
+        assert_eq!(energy_match(None, Some(0.5), 1.4), None);
+        let moderate = energy_match(Some(0.5), Some(0.8), 1.4).unwrap();
+        assert!((moderate - 0.58).abs() < 1e-4, "{moderate}");
+    }
+
+    // The baseline cache was keyed by (address, size) only: a map rebuilt at the same address
+    // with the same size kept the old library's baseline
+    #[test]
+    fn invalidating_the_vectors_forgets_the_baselines() {
+        let mut map = VectorMap::new();
+        for i in 0..30 {
+            let v: Vec<f32> = (0..4).map(|j| if (i + j) % 4 == 0 { 1.0 } else { 0.1 }).collect();
+            map.insert(format!("t{i:02}"), v);
+        }
+        sonic_baseline(&map);
+        assert!(BASELINE_CACHE.lock().unwrap().as_ref().is_some_and(|m| !m.is_empty()));
+        invalidate_vector_cache();
+        assert!(BASELINE_CACHE.lock().unwrap().is_none());
+    }
+}
+
 pub(crate) fn camelot_compatibility(a: Option<&str>, b: Option<&str>) -> Option<f32> {
     let (na, la) = parse_camelot(a?)?;
     let (nb, lb) = parse_camelot(b?)?;
@@ -409,12 +460,9 @@ fn compute_sonic_and_dj_pct(
 ) -> (f32, f32) {
     let sim = calibrated_sim(raw_cos, baseline);
     let sonic_pct = sim * 100.0;
-    let bpm_score = bpm_info.map(|(s, _)| s).unwrap_or(0.5);
-    let key_score = key_compat.unwrap_or(0.5);
-    let energy_score = match (source_energy, cand_energy) {
-        (Some(ea), Some(eb)) => (1.0 - (ea - eb).abs() * 1.4).clamp(0.0, 1.0),
-        _ => 0.6,
-    };
+    let bpm_score = bpm_info.map(|(s, _)| s).unwrap_or(NEUTRAL_SCORE);
+    let key_score = key_compat.unwrap_or(NEUTRAL_SCORE);
+    let energy_score = energy_match(source_energy, cand_energy, 1.4).unwrap_or(NEUTRAL_SCORE);
     let dj_pct =
         ((sim * 0.52) + (bpm_score * 0.22) + (key_score * 0.18) + (energy_score * 0.08)).clamp(0.0, 1.0) * 100.0;
     (sonic_pct, dj_pct)

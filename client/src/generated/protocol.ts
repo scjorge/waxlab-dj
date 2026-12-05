@@ -85,7 +85,7 @@ export type DirectoryEntry = { children?: Array<DirectoryEntry>, path: string, }
 
 export type DiscoveryClustersQuery = { numClusters?: number | null, genreFilter?: string, };
 
-export type DiscoveryClustersResponse = { clusters: Array<VibeCluster>, totalIndexed: number, modelName: string, modelVersion: string, };
+export type DiscoveryClustersResponse = { clusters: Array<VibeCluster>, totalIndexed: number, needsReanalysis: number, modelName: string, modelVersion: string, };
 
 export type DiscoveryJourneyAlternativesQuery = { prevPath?: string | null, nextPath?: string | null, excludePaths?: Array<string>, maxBpmStep?: number, preferCompatibleKey?: boolean, matchMode?: string, minSimilarity?: number | null, limit?: number, };
 
@@ -95,15 +95,27 @@ export type DiscoveryJourneyQuery = { startPath: string, endPath?: string | null
 
 export type DiscoveryJourneyResponse = { steps: Array<JourneyStep>, 
 /**
- * Locked slots that couldn't be honoured (shown to the user)
+ * Locked slots that couldn't be honoured and steps below the minimum similarity (shown to the user)
  */
-warnings: Array<JourneyWarning>, modelName: string, modelVersion: string, };
+warnings: Array<JourneyWarning>, needsReanalysis: number, modelName: string, modelVersion: string, };
 
-export type DiscoveryMapQuery = { maxPoints?: number, genreFilter?: string, seedPaths?: Array<string>, playlistNodeId?: string | null, minSimilarity?: number | null, };
+export type DiscoveryMapQuery = { maxPoints?: number, genreFilter?: string, seedPaths?: Array<string>, 
+/**
+ * Pull the similarity reference away from these, like the seed search does
+ */
+negativePaths?: Array<string>, playlistNodeId?: string | null, minSimilarity?: number | null, };
 
-export type DiscoveryMapResponse = { points: Array<GalaxyPoint>, totalIndexed: number, modelName: string, modelVersion: string, };
+export type DiscoveryMapResponse = { points: Array<GalaxyPoint>, totalIndexed: number, needsReanalysis: number, modelName: string, modelVersion: string, };
 
-export type DiscoveryResponse = { seedCount: number, negativeCount: number, avgBpm: number | null, topKeys: Array<string>, results: Array<DiscoveryTrackResult>, totalIndexed: number, modelName: string, modelVersion: string, };
+export type DiscoveryResponse = { seedCount: number, negativeCount: number, 
+/**
+ * Positive seeds without a sound analysis for the active model: they count with BPM, key and energy only
+ */
+seedsWithoutSound: number, avgBpm: number | null, topKeys: Array<string>, results: Array<DiscoveryTrackResult>, totalIndexed: number, 
+/**
+ * Tracks the active model can't see (analyzed only with the older model)
+ */
+needsReanalysis: number, modelName: string, modelVersion: string, };
 
 export type DiscoverySeedQuery = { positivePaths?: Array<string>, negativePaths?: Array<string>, playlistNodeId?: string | null, excludeInAnyPlaylist?: boolean, weights?: DiscoveryWeights, bpmMin?: number | null, bpmMax?: number | null, allowHalfDoubleBpm?: boolean, allowedKeys?: Array<string>, genreFilter?: string, minSimilarity?: number | null, sortBy: string, limit?: number, };
 
@@ -204,11 +216,12 @@ export type JourneyStep = { stepIndex: number, track: DiscoveryTrackResult, bpmD
 
 export type JourneyWarning = { 
 /**
- * Locked slot index (1-based position in the journey)
+ * Position in the journey (0 = start track)
  */
 index: number, path: string, 
 /**
- * "duplicate" | "noEmbedding" | "notFound" | "outOfRange"
+ * Locked slots: "duplicate" | "noEmbedding" | "notFound" | "outOfRange".
+ * Chosen tracks: "belowMinSimilarity" (no track reached the minimum similarity)
  */
 reason: string, };
 
@@ -661,4 +674,4 @@ export type UIPlaylist = { data: string, filename: string, format: PlaylistForma
 export type VibeCluster = { clusterId: number, label: string, trackCount: number, avgBpm: number | null, avgEnergy: number | null, topGenres: Array<string>, topKeys: Array<string>, tracks: Array<DiscoveryTrackResult>, };
 
 /** Fingerprint of this contract; `init` carries the server's (`protocolVersion`) */
-export const PROTOCOL_VERSION = "adbc0896d9b2f3c2";
+export const PROTOCOL_VERSION = "02dd94c50f1dab66";

@@ -14,7 +14,7 @@ import {
     VibeCluster,
 } from '../../scripts/discovery';
 import {
-    alternativesQuery, journeyQuery, mapKey, seedsQuery, summaryOf, withAlternative,
+    alternativesQuery, clusterLabel, journeyQuery, mapKey, mapReference, seedsQuery, summaryOf, withAlternative,
 } from '../../logic/discoveryView';
 
 export type SearchMode = 'seeds' | 'journey' | 'galaxy';
@@ -173,22 +173,19 @@ function createDiscoveryContext() {
     }
 
     // ---- Galaxy map ----
-    const effectiveMapSeeds = computed(() => {
-        if (state.mapRefTrack) return [state.mapRefTrack.path];
-        if (state.positiveSeeds.length > 0) return state.positiveSeeds.map(s => s.path);
-        if (player().path) return [player().path as string];
-        return [];
-    });
+    const mapRef = computed(() => mapReference(state, player().path));
+    const effectiveMapSeeds = computed(() => mapRef.value.seeds);
     let lastMapKey = '';
     function loadGalaxyMap() {
         state.mapLoading = true;
-        const seeds = effectiveMapSeeds.value;
-        lastMapKey = mapKey(seeds, state);
+        const { seeds, negatives } = mapRef.value;
+        lastMapKey = mapKey(mapRef.value, state);
         $1t.send('discoveryGalaxyMap', {
             query: {
                 maxPoints: 2500,
                 genreFilter: state.genreFilter,
                 seedPaths: seeds,
+                negativePaths: negatives,
                 playlistNodeId: state.seedPlaylistId || null,
                 minSimilarity: state.mapMinSimilarity > 0 ? state.mapMinSimilarity : null,
             },
@@ -227,7 +224,7 @@ function createDiscoveryContext() {
 
     function onModeChange(m: string) {
         if (m === 'galaxy') {
-            if (state.mapPoints.length === 0 || mapKey(effectiveMapSeeds.value, state) !== lastMapKey) loadGalaxyMap();
+            if (state.mapPoints.length === 0 || mapKey(mapRef.value, state) !== lastMapKey) loadGalaxyMap();
         } else if (m === 'clusters' && state.clusters.length === 0 && !state.clustersLoading) {
             runClusters();
         }
@@ -237,10 +234,13 @@ function createDiscoveryContext() {
     function notifySaved(name: string, count: number) {
         $q.notify({ message: `${name} (${count})`, color: 'primary', textColor: 'black', timeout: 2200 });
     }
+    function clusterName(cl: VibeCluster) {
+        return clusterLabel(cl.label, cl.trackCount, n => t('disc.clusterTracks', { n }));
+    }
     function saveClusterAsPlaylist(cl: VibeCluster) {
         const paths = cl.tracks.map(x => x.path);
         if (!paths.length) return;
-        const name = `Cluster ${cl.clusterId}: ${cl.label}`;
+        const name = `Cluster ${cl.clusterId}: ${clusterName(cl)}`;
         $1t.playlists.createPlaylistWithTracks({ name }, paths);
         notifySaved(name, paths.length);
     }
@@ -344,7 +344,7 @@ function createDiscoveryContext() {
         addSeed, removeSeed, addResultAsSeed, refineResultSeed, applyPreset, toggleCamelotKey, runDiscoverySeeds, selectTop20,
         setJourneyEndpoint, runJourney, toggleJourneyLock, openJourneyAlternatives, applyJourneyAlternative,
         effectiveMapSeeds, loadGalaxyMap, setGalaxyRefTrack, clearGalaxyRefTrack, onMapColorChange, clearLasso,
-        selectedCluster, runClusters, saveClusterAsPlaylist, savePathsAsPlaylist, onModeChange,
+        selectedCluster, runClusters, clusterName, saveClusterAsPlaylist, savePathsAsPlaylist, onModeChange,
         togglePause, togglePlay, playTrackNow, loadTrackWithAutoplayState, testMix,
         currentList, scrollFocusedIntoView, playNextInList, dispose,
     };

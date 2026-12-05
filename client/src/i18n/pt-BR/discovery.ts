@@ -131,5 +131,10 @@ export default {
     'disc.lockWarn.duplicate': 'Faixa travada #{n} ignorada: {file} já está no percurso',
     'disc.lockWarn.noEmbedding': 'Faixa travada #{n} ignorada: {file} não tem análise de som no modelo ativo',
     'disc.lockWarn.notFound': 'Faixa travada #{n} ignorada: {file} não está na biblioteca',
+    'disc.lockWarn.belowMinSimilarity': 'Faixa #{n} abaixo da similaridade mínima: nenhuma faixa restante da biblioteca chegou a ela ({file})',
+    'disc.seedsWithoutSound': '{n} semente(s) sem análise de som: só BPM, tom e energia',
+    'disc.needsReanalysis': '{n} faixas ocultas',
+    'disc.needsReanalysisTip': 'Essas faixas foram analisadas só com o modelo de som antigo, então o Discovery não consegue compará-las. Analise-as de novo para incluí-las.',
+    'disc.clusterTracks': '{n} faixas',
     'disc.lockWarn.outOfRange': 'Faixa travada #{n} ignorada: o percurso ficou mais curto que essa posição ({file})',
 } satisfies Record<keyof typeof en, string>;
