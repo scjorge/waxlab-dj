@@ -27,7 +27,7 @@ testes e 51 `.lock().unwrap()`.
       (lint `clippy::await_holding_lock`).
 - [x] **5.5 Pânicos isolados**: tarefas de background com `catch_unwind`/`JoinError` tratado →
       evento de erro ao usuário em vez de feature morta em silêncio.
-- [ ] **5.6 Logging**: níveis consistentes, contexto (job id, arquivo), sem caminhos completos em
+- [x] **5.6 Logging**: níveis consistentes, contexto (job id, arquivo), sem caminhos completos em
       níveis acima de `debug` quando houver dado pessoal; rotação de log.
 - [ ] **5.7 Timeouts e cancelamento** em toda chamada de rede/processo externo.
 
@@ -134,3 +134,22 @@ testes e 51 `.lock().unwrap()`.
     - `waxlab-ui` lê o `i18n.ts` e exige `errors.<code>` em inglês e português para cada
       código;
     - vitest do `backendError`.
+- 2026-12-05 — **5.6 concluída.**
+  - Níveis:
+    - o logger tinha uma lista manual de crates e não incluía os criados pelo refactor
+      (`waxlab_app`, `waxlab_fs`, `waxlab_media`, `waxlab_transfer`, `waxlab_loudness`). Os
+      `info!` deles eram descartados;
+    - virou um filtro (`log_wanted`): todo alvo `waxlab*` (e `onetagger*`/`songrec`) no nível
+      do app, dependências só a partir de `warn`.
+  - Dado pessoal:
+    - acima de `debug`, o formatador troca a pasta pessoal (que tem o nome do usuário) por `~`
+      (`redact_home`). Vale também para caminhos dentro de textos de erro, e para as formas
+      `C:/…` e `C:\\…` do Windows;
+    - `debug` mantém o caminho completo para diagnóstico;
+    - o erro de uma requisição do websocket registrava a requisição inteira (configurações,
+      tokens) em `error`. Agora registra só a ação; o texto vai para `debug`.
+  - Contexto: cada run de job tem um rótulo (`Converter#3`). O log registra o início e o fim
+    (concluído ou parado, com a duração), e a falha de um worker leva o rótulo do run.
+  - Rotação: já existia (um arquivo por dia, 15 dias de retenção); ganhou um teste.
+  - Testes: `waxlab-shared` (`log_tests`: filtro, remoção da pasta pessoal, retenção) e
+    `waxlab-app` `tests/jobs.rs` (rótulo).

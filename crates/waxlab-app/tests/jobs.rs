@@ -241,3 +241,15 @@ async fn a_ticket_dropped_without_running_does_not_block_the_next() {
     let run = tokio::time::timeout(Duration::from_secs(2), c.run()).await;
     assert!(run.is_ok(), "the slot passed on");
 }
+
+/// 5.6: the log names each run by kind and generation, so its lines can be told apart
+#[test]
+fn each_run_has_a_label_for_the_log() {
+    let jobs = JobRunner::new();
+    let a = jobs.begin(JobKind::Converter, Policy::Restart).unwrap();
+    let b = jobs.begin(JobKind::Converter, Policy::Restart).unwrap();
+    let c = jobs.begin(JobKind::Other("probe"), Policy::Restart).unwrap();
+    assert_eq!(a.token().label(), "Converter#1");
+    assert_eq!(b.token().label(), "Converter#2");
+    assert_eq!(c.token().label(), "probe#1");
+}

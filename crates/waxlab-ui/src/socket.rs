@@ -55,7 +55,13 @@ pub(crate) async fn handle_ws_connection(mut websocket: WebSocket, context: Star
                                     Ok(_) => {},
                                     Err(err) => {
                                         // Send error to UI
-                                        error!("Websocket: {:?}, Data: {}", err, text);
+                                        // 5.6: the request may carry settings or tokens: only its action above debug
+                                        let action = serde_json::from_str::<serde_json::Value>(text)
+                                            .ok()
+                                            .and_then(|v| v.get("action").and_then(|a| a.as_str()).map(str::to_string))
+                                            .unwrap_or_default();
+                                        error!("Websocket action '{action}' failed: {err:#}");
+                                        debug!("Websocket request: {text}");
                                         send_socket(&mut websocket, waxlab_app::events::CommonEvent::failure(&err)).await.ok();
                                     }
                                 }

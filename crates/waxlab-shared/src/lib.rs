@@ -145,6 +145,33 @@ fn migrate_legacy_log_layout(base_dir: &Path, log_dir: &Path, runs_dir: &Path) {
     }
 }
 
+/// Whether a log record is kept: our crates up to `ours`, everything else from warnings up
+pub fn log_wanted(target: &str, level: log::Level, ours: LevelFilter) -> bool {
+    let own = ["waxlab", "onetagger", "songrec"].iter().any(|p| target.starts_with(p));
+    level <= if own { ours } else { LevelFilter::Warn }
+}
+
+/// Above `debug` the log carries no personal data from paths (5.6): the home folder, which holds
+/// the user's name, becomes `~`. Paths outside it (an external drive) keep only what the user
+/// named themselves.
+pub fn redact_home<'a>(message: &'a str, level: log::Level, home: Option<&str>) -> std::borrow::Cow<'a, str> {
+    use std::borrow::Cow;
+    let Some(home) = home.map(|h| h.trim_end_matches(['/', '\\'])).filter(|h| h.len() > 2) else {
+        return Cow::Borrowed(message);
+    };
+    if level >= log::Level::Debug {
+        return Cow::Borrowed(message);
+    }
+    // A Windows path may be written with `/`, or with doubled `\\` by `{:?}`
+    let mut out = Cow::Borrowed(message);
+    for variant in [home.to_string(), home.replace('\\', "/"), home.replace('\\', "\\\\")] {
+        if out.contains(variant.as_str()) {
+            out = Cow::Owned(out.replace(variant.as_str(), "~"));
+        }
+    }
+    out
+}
+
 /// A regex written in the code (not built from user input): the tests run every one, so it can't
 /// fail at runtime. The single place where building one may panic.
 #[allow(clippy::expect_used)]
@@ -194,26 +221,13 @@ pub fn setup() {
             None
         }
     });
+    // 5.6: every crate of ours logs at the app's level (the old per-crate list had missed the
+    // ones added by the refactor); dependencies only from warnings up
+    let home = directories::BaseDirs::new().map(|d| d.home_dir().to_string_lossy().into_owned());
+    let home2 = home.clone();
     let mut dispatch = Dispatch::new()
-        .level(LevelFilter::Warn)
-        .level_for("waxlab_shared", level)
-        .level_for("waxlab_autotag", level)
-        .level_for("waxlab_platforms", level)
-        .level_for("waxlab_player", level)
-        .level_for("waxlab_playlist", level)
-        .level_for("waxlab_renamer", level)
-        .level_for("waxlab_tag", level)
-        .level_for("waxlab_dj_cli", level)
-        .level_for("waxlab_dj_cli", level)
-        .level_for("waxlab_tagger", level)
-        .level_for("waxlab_ui", level)
-        .level_for("waxlab_stream", level)
-        .level_for("waxlab_dj", level)
-        .level_for("onetagger", level)
-        // Custom platforms
-        .level_for("onetagger_custom_platform", level)
-        // Songrec fork log
-        .level_for("songrec", level)
+        .level(level)
+        .filter(move |m| log_wanted(m.target(), m.level(), level))
         // Colored
         .chain(
             Dispatch::new()
@@ -223,7 +237,7 @@ pub fn setup() {
                         Local::now().format("%Y-%m-%d %H:%M:%S").to_string().bold(),
                         colors.color(record.level()),
                         record.target().bold(),
-                        message
+                        redact_home(&message.to_string(), record.level(), home.as_deref())
                     ))
                 })
                 .chain(std::io::stdout()),
@@ -238,7 +252,7 @@ pub fn setup() {
                         Local::now().format("%Y-%m-%d %H:%M:%S"),
                         record.level(),
                         record.target(),
-                        message
+                        redact_home(&message.to_string(), record.level(), home2.as_deref())
                     ))
                 })
                 .chain(Box::new(writer) as Box<dyn Write + Send>),
@@ -428,4 +442,90 @@ pub fn capitalize(input: &str) -> String {
         })
         .collect::<Vec<_>>()
         .join(" ")
+}
+
+#[cfg(test)]
+mod log_tests {
+    use super::*;
+    use log::Level;
+
+    #[test]
+    fn our_crates_log_at_the_app_level_and_dependencies_only_warn() {
+        for target in [
+            "waxlab_app::jobs",
+            "waxlab_fs::ops",
+            "waxlab_media",
+            "waxlab_transfer",
+            "songrec",
+        ] {
+            assert!(log_wanted(target, Level::Info, LevelFilter::Info), "{target}");
+            assert!(!log_wanted(target, Level::Debug, LevelFilter::Info), "{target}");
+        }
+        assert!(!log_wanted("hyper::proto", Level::Info, LevelFilter::Debug));
+        assert!(log_wanted("hyper::proto", Level::Warn, LevelFilter::Info));
+    }
+
+    #[test]
+    fn the_home_folder_leaves_the_log_above_debug() {
+        let home = Some("/Users/maria");
+        let msg = "Failed writing tags to \"/Users/maria/Music/a.mp3\": no space";
+        assert_eq!(
+            redact_home(msg, Level::Warn, home),
+            "Failed writing tags to \"~/Music/a.mp3\": no space"
+        );
+        assert_eq!(redact_home(msg, Level::Debug, home), msg, "debug keeps the full path");
+        assert_eq!(
+            redact_home("/Volumes/USB/a.mp3", Level::Error, home),
+            "/Volumes/USB/a.mp3"
+        );
+
+        let win = Some("C:\\Users\\Maria");
+        assert_eq!(
+            redact_home("open C:\\Users\\Maria\\Music\\a.mp3", Level::Info, win),
+            "open ~\\Music\\a.mp3"
+        );
+        assert_eq!(
+            redact_home("open \"C:\\\\Users\\\\Maria\\\\a.mp3\"", Level::Info, win),
+            "open \"~\\\\a.mp3\""
+        );
+        assert_eq!(
+            redact_home("open C:/Users/Maria/a.mp3", Level::Info, win),
+            "open ~/a.mp3"
+        );
+        assert_eq!(
+            redact_home("anything /", Level::Info, Some("/")),
+            "anything /",
+            "a root home changes nothing"
+        );
+    }
+
+    #[test]
+    fn log_rotation_removes_only_files_past_the_retention() {
+        let dir = std::env::temp_dir().join(format!("wl_shared_logs_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(dir.join("sub")).unwrap();
+        let old = dir.join("waxlab-dj-2026-01-01.log");
+        let new = dir.join("waxlab-dj-2026-12-05.log");
+        std::fs::write(&old, b"old").unwrap();
+        std::fs::write(&new, b"new").unwrap();
+        let days = |n: u64| SystemTime::now() - Duration::from_secs(n * 24 * 3600);
+        File::options()
+            .write(true)
+            .open(&old)
+            .unwrap()
+            .set_modified(days(20))
+            .unwrap();
+        File::options()
+            .write(true)
+            .open(&new)
+            .unwrap()
+            .set_modified(days(3))
+            .unwrap();
+
+        cleanup_old_files(&dir, LOG_RETENTION_DAYS);
+        assert!(!old.exists(), "20 days old: removed");
+        assert!(new.exists(), "3 days old: kept");
+        assert!(dir.join("sub").is_dir(), "folders are never touched");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 }

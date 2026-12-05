@@ -62,6 +62,7 @@ struct Slot {
 pub struct JobToken {
     stop: StopToken,
     generation: u64,
+    kind: JobKind,
     slot: Arc<Slot>,
 }
 
@@ -79,6 +80,13 @@ impl JobToken {
     }
     pub fn generation(&self) -> u64 {
         self.generation
+    }
+    /// The run's name in the log (5.6): `Converter#3`
+    pub fn label(&self) -> String {
+        match self.kind {
+            JobKind::Other(name) => format!("{name}#{}", self.generation),
+            kind => format!("{kind:?}#{}", self.generation),
+        }
     }
     /// No newer run of this kind has begun: results of an older one must be discarded
     pub fn is_current(&self) -> bool {
@@ -119,8 +127,10 @@ impl Ticket {
             (None, Some(wait)) => wait.await,
             (None, None) => self.token.slot.run.clone().lock_owned().await,
         };
+        log::info!("job {} started", self.token.label());
         Run {
             token: self.token,
+            started: std::time::Instant::now(),
             _guard: guard,
         }
     }
@@ -129,7 +139,19 @@ impl Ticket {
 /// An active run; dropping it frees the slot
 pub struct Run {
     pub token: JobToken,
+    started: std::time::Instant,
     _guard: OwnedMutexGuard<()>,
+}
+
+impl Drop for Run {
+    fn drop(&mut self) {
+        let how = if self.token.is_stopped() { "stopped" } else { "finished" };
+        log::info!(
+            "job {} {how} after {:.1}s",
+            self.token.label(),
+            self.started.elapsed().as_secs_f64()
+        );
+    }
 }
 
 #[derive(Default)]
@@ -180,7 +202,12 @@ impl JobRunner {
         let generation = slot.generation.fetch_add(1, Ordering::SeqCst) + 1;
         drop(current);
         Ok(Ticket {
-            token: JobToken { stop, generation, slot },
+            token: JobToken {
+                stop,
+                generation,
+                kind,
+                slot,
+            },
             guard,
             queued,
         })
@@ -279,7 +306,7 @@ where
                     Ok(payload) => panic_message(&*payload),
                     Err(e) => e.to_string(),
                 };
-                log::error!("job worker failed: {detail}");
+                log::error!("job {}: a worker failed: {detail}", token.label());
                 out.panicked += 1;
             }
         }
