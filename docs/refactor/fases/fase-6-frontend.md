@@ -76,3 +76,18 @@ Componentes pequenos e testáveis, estado por feature e lógica fora da camada v
   - `data-testid='player-play'` no botão de play, que é só ícone. Seletores por posição
     quebrariam na quebra dos componentes.
   - `@playwright/test` 1.65.2 (usa o Chromium já baixado na máquina).
+- 2026-12-05 — **6.1, parte A: barramento de eventos (6.1 segue aberta).**
+  - `EventBus` em `scripts/protocol.ts` (`on`, `onPrefix`, `emit`) e `scripts/events.ts`
+    (`events`, `useServerEvent`, `useServerEvents`, que se desinscrevem sozinhos no
+    `onBeforeUnmount`).
+  - Os ganchos de slot único (`$1t.onXEvent = …`) saíram: o `incomingEvent` trata só o estado
+    interno do `$1t` e entrega toda mensagem ao barramento. Mensagem sem dono nenhum vai ao log.
+  - Achado e corrigido: R-036 (um segundo ouvinte roubava os eventos do primeiro). Teste
+    `events.spec.ts::r036_every_listener_gets_the_message`.
+  - Telas migradas: App, Settings, FolderBrowser, PlayerBar, TagEditorDialog,
+    SimilarTracksDialog, Loudness, Converter, Renamer, Repair, Edit, Analyzer, AudioFeatures,
+    AutotaggerStatus, Playlists, QuickTag, e os scripts discovery, library, stems e stream.
+    A pasta solta numa tela de ferramenta virou mensagem `browse` com contexto no barramento.
+  - vue-tsc limpo; vitest 15/15; Playwright 17/17 (fluxos e capturas, sem diferença visual);
+    contagem do ESLint igual (214).
+  - Falta (parte B): estado e lógica do `onetagger.ts` para `client/src/stores/`, e ADR 007.

@@ -170,6 +170,7 @@ import { useQuasar } from 'quasar';
 import { computed, onMounted, ref } from 'vue';
 import { useRouter } from 'vue-router';
 import { get1t } from '../scripts/onetagger.js';
+import { useServerEvent } from '../scripts/events';
 import { useI18n } from '../scripts/i18n';
 import { TaggingStatusWrap } from '../scripts/autotagger';
 
@@ -265,7 +266,8 @@ onMounted(() => {
         time.value = `${Math.floor((s/60))}:${Math.round(s%60).toString().padStart(2, '0')}`;
     }, 400);
     // Done callback
-    $1t.onTaggingDone = (path) => {
+    useServerEvent('taggingDone', (json) => {
+        const path = json.path;
         $q.dialog({
             title: t('common.done'),
             message: t('at.doneMsg'),
@@ -286,7 +288,7 @@ onMounted(() => {
             }
         });
         stopping.value = false;
-    }
+    });
 });
 
 </script>

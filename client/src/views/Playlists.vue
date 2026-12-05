@@ -787,6 +787,7 @@ import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
 import { useQuasar } from 'quasar';
 import { useRouter } from 'vue-router';
 import { get1t } from '../scripts/onetagger';
+import { useServerEvent } from '../scripts/events';
 import { useI18n, fieldLabel } from '../scripts/i18n';
 import { keyColor, PLACEHOLDER_IMG } from '../scripts/quicktag';
 import { httpUrl } from '../scripts/utils';
@@ -1976,14 +1977,14 @@ onMounted(() => {
     window.addEventListener('keydown', onKeyDown, true);
     window.addEventListener('mousemove', onWindowMouseMove);
 
-    $1t.onSimilarityScoresEvent = (json) => {
+    useServerEvent('similarityTrackScores', (json) => {
         simLoading.value = false;
         if (!json.ok || !json.data) return;
         if (json.data.sourcePath !== $1t.player.value.path) return;
         simSourcePath.value = json.data.sourcePath;
         simSourceAnalyzed.value = Boolean(json.data.sourceAnalyzed);
         simScores.value = json.data.scores || {};
-    };
+    });
     if (highlightSimilarity.value) {
         scheduleSimilarityScores();
     }
@@ -2014,7 +2015,6 @@ onUnmounted(() => {
         clearTimeout(simRequestTimer);
         simRequestTimer = null;
     }
-    $1t.onSimilarityScoresEvent = () => {};
     playbackScope.value = 'library';
     playlistDrop.handler = null;
     $1t.onPlayerTrackEnded = null;

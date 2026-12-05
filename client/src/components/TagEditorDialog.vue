@@ -249,6 +249,7 @@ import TagEditorAlbumArt from './TagEditorAlbumArt.vue';
 import { ABSTRACTIONS } from '../scripts/tags';
 import { computed, onBeforeUnmount, ref, watch } from 'vue';
 import { get1t } from '../scripts/onetagger';
+import { useServerEvents } from '../scripts/events';
 import { useQuasar } from 'quasar';
 import { useI18n } from '../scripts/i18n';
 
@@ -276,14 +277,20 @@ watch(() => props.path, (path) => {
     saved = false;
     closeAfterSave = false;
     if (!path) {
-        $1t.onTagEditorEvent = () => {};
+        if ($1t.tagEditorSave === saveShortcut) $1t.tagEditorSave = null;
         return;
     }
-    $1t.onTagEditorEvent = wsCallback;
+    $1t.tagEditorSave = saveShortcut;
     $1t.send('tagEditorLoad', { path });
 }, { immediate: true });
 
-onBeforeUnmount(() => $1t.onTagEditorEvent = () => {});
+// Several screens hold a tag editor; only the open one (with a path) takes the answers
+useServerEvents('tagEditor', (e) => {
+    if (props.path) wsCallback(e);
+});
+onBeforeUnmount(() => {
+    if ($1t.tagEditorSave === saveShortcut) $1t.tagEditorSave = null;
+});
 
 /*
     Text Tags
@@ -535,11 +542,12 @@ function wsCallback(e: any) {
             });
             if (closeAfterSave) emit('exit', true);
             break;
-        // Internal callback (Ctrl + S outside of an input)
-        case '_tagEditorSave':
-            save();
-            break;
     }
+}
+
+/// Ctrl/Cmd + S outside of an input
+function saveShortcut() {
+    save();
 }
 
 const tagFormat = computed(() => {

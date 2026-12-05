@@ -275,6 +275,8 @@
 import { computed, onMounted, onUnmounted, reactive, ref, shallowRef } from 'vue';
 import { useQuasar } from 'quasar';
 import { get1t } from '../scripts/onetagger';
+import { useServerEvent, useServerEvents } from '../scripts/events';
+import type { EventOf, EventsWithPrefix } from '../scripts/protocol';
 import { useI18n } from '../scripts/i18n';
 import ToolProfileBar from '../components/ToolProfileBar.vue';
 import ToolInputExplorer from '../components/ToolInputExplorer.vue';
@@ -447,7 +449,7 @@ function stop() {
 }
 
 onMounted(() => {
-    $1t.onConverterEvent = (json) => {
+    const onConverterEvent = (json: EventsWithPrefix<'converter'>) => {
         if (json.action === 'converterStart') {
             running.value = true;
             started.value = true;
@@ -466,10 +468,10 @@ onMounted(() => {
             });
         }
     };
+    useServerEvents('converter', onConverterEvent);
 });
 
 onUnmounted(() => {
-    $1t.onConverterEvent = () => {};
 });
 </script>
 

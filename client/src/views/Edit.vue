@@ -1376,6 +1376,8 @@
 import { computed, nextTick, onMounted, onUnmounted, ref, watch, watchEffect } from 'vue';
 import { useQuasar } from 'quasar';
 import { get1t } from '../scripts/onetagger';
+import { useServerEvent, useServerEvents } from '../scripts/events';
+import type { EventOf, EventsWithPrefix } from '../scripts/protocol';
 import { httpUrl } from '../scripts/utils';
 import { ensureHealthyAudioContext, watchAudioClock, markAudioStart, markAudioStop, registerAudioResetHandler, decodeAudioDataSafe } from '../scripts/audioRecovery';
 import { translateError, backendError, useI18n, fieldLabel } from '../scripts/i18n';
@@ -5282,7 +5284,7 @@ watch(() => $1t.editPath.value, (p) => {
 });
 
 onMounted(() => {
-    $1t.onEditEvent = (json) => {
+    const onEditEvent = (json: EventsWithPrefix<'edit'>) => {
         if (json.action === 'editProjectsList') {
             projectsList.value = json.projects || [];
         } else if (json.action === 'editProjectLoaded' && json.project) {
@@ -5339,6 +5341,7 @@ onMounted(() => {
             }
         }
     };
+    useServerEvents('edit', onEditEvent);
 
     window.addEventListener('keydown', onKeyDown, true);
     window.addEventListener('keyup', onEditKeyUp, true);
@@ -5375,7 +5378,6 @@ onMounted(() => {
 onUnmounted(() => {
     unregisterEditAudioReset();
     // The global socket handler would otherwise keep this whole component scope alive
-    $1t.onEditEvent = () => {};
     cancelScheduledDraw();
     if (pruneTimer) {
         window.clearTimeout(pruneTimer);

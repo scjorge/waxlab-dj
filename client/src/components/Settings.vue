@@ -664,6 +664,7 @@ import { computed, Ref, ref, watch } from 'vue';
 import axios from 'axios';
 import { compareVersions } from 'compare-versions';
 import { get1t } from '../scripts/onetagger';
+import { useServerEvent } from '../scripts/events';
 import { LOCALE_OPTIONS, useI18n } from '../scripts/i18n';
 import { FrameName, Keybind } from '../scripts/utils';
 import KeybindVue from './Keybind.vue';
@@ -762,11 +763,11 @@ const updatingYtdlp = ref(false);
 const ytdlpStatus = ref('');
 const ytdlpUpdateAvailable = ref(false);
 
-$1t.onYtdlpVersionEvent = (json) => {
+useServerEvent('ytdlpVersion', (json) => {
     ytdlpVersion.value = json.version || null;
-};
+});
 
-$1t.onYtdlpUpdateResult = (json) => {
+useServerEvent('ytdlpUpdateResult', (json) => {
     updatingYtdlp.value = false;
     if (json.ok) {
         ytdlpVersion.value = json.version || ytdlpVersion.value;
@@ -775,7 +776,7 @@ $1t.onYtdlpUpdateResult = (json) => {
     } else {
         ytdlpStatus.value = json.error || t('settings.gen.checkError');
     }
-};
+});
 
 async function checkAppUpdateNow() {
     checkingAppUpdate.value = true;
@@ -821,14 +822,16 @@ function applyAppUpdateNow() {
     }
     updatingApp.value = true;
     appUpdateStatus.value = t('settings.gen.updating');
-    $1t.onAppUpdateEvent = (json) => {
-        if (json.status === 'error') {
-            updatingApp.value = false;
-            appUpdateStatus.value = json.message || t('settings.gen.checkError');
-        }
-    };
     $1t.send('appSelfUpdate', { url: appUpdateInfo.value.assetUrl });
 }
+
+// Status of an update started here
+useServerEvent('appUpdateStatus', (json) => {
+    if (updatingApp.value && json.status === 'error') {
+        updatingApp.value = false;
+        appUpdateStatus.value = json.message || t('settings.gen.checkError');
+    }
+});
 
 async function checkYtdlpNow() {
     checkingYtdlp.value = true;

@@ -276,6 +276,8 @@ import type { TrackLoudness as GeneratedTrackLoudness, TrackState as GeneratedTr
 import { computed, nextTick, onMounted, onUnmounted, reactive, ref, shallowRef } from 'vue';
 import { useQuasar } from 'quasar';
 import { get1t } from '../scripts/onetagger';
+import { useServerEvent, useServerEvents } from '../scripts/events';
+import type { EventOf, EventsWithPrefix } from '../scripts/protocol';
 import { useI18n } from '../scripts/i18n';
 import ToolProfileBar from '../components/ToolProfileBar.vue';
 import ToolInputExplorer from '../components/ToolInputExplorer.vue';
@@ -533,7 +535,7 @@ function gainColor(v?: number) {
 }
 
 onMounted(() => {
-    $1t.onLoudnessEvent = (json) => {
+    const onLoudnessEvent = (json: EventsWithPrefix<'loudness'> | EventOf<'browse'>) => {
         switch (json.action) {
             case 'browse':
                 config.value.path = json.path;
@@ -564,10 +566,11 @@ onMounted(() => {
                 break;
         }
     };
+    useServerEvents('loudness', onLoudnessEvent);
+    useServerEvent('browse', (e) => { if (e.context === 'ln') onLoudnessEvent(e); });
 });
 
 onUnmounted(() => {
-    $1t.onLoudnessEvent = () => {};
     clearInterval(timer);
     clearTimeout(rebuildTimer);
 });

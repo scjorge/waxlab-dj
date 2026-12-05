@@ -263,6 +263,8 @@ import { computed, onMounted, onUnmounted, ref } from 'vue';
 import { useRoute } from 'vue-router';
 import { useQuasar } from 'quasar';
 import { get1t } from '../scripts/onetagger';
+import { useServerEvent, useServerEvents } from '../scripts/events';
+import type { EventOf, EventsWithPrefix } from '../scripts/protocol';
 import { translateError, useI18n, fieldLabel } from '../scripts/i18n';
 import { formatBpm } from '../scripts/utils';
 import ToolProfileBar from '../components/ToolProfileBar.vue';
@@ -426,7 +428,7 @@ function stop() {
 }
 
 onMounted(() => {
-    $1t.onAnalyzerEvent = (json) => {
+    const onAnalyzerEvent = (json: EventsWithPrefix<'analyzer'> | EventOf<'browse'>) => {
         if (json.action === 'browse') {
             config.value.path = json.path;
         } else if (json.action === 'analyzerScanning') {
@@ -477,7 +479,9 @@ onMounted(() => {
             });
         }
     };
-    $1t.onSimilarityEvent = (json) => {
+    useServerEvents('analyzer', onAnalyzerEvent);
+    useServerEvent('browse', (e) => { if (e.context === 'an') onAnalyzerEvent(e); });
+    const onSimilarityEvent = (json: EventsWithPrefix<'similarity'>) => {
         if (json.action === 'similarityStats') {
             const wasRebuilding = rebuildingIndex.value;
             rebuildingIndex.value = false;
@@ -521,6 +525,7 @@ onMounted(() => {
             }
         }
     };
+    useServerEvents('similarity', onSimilarityEvent);
     const activeProf = $1t.settings.value.analyzerProfiles.find(
         p => p.name === $1t.settings.value.analyzerProfile,
     );
@@ -532,8 +537,6 @@ onMounted(() => {
 });
 
 onUnmounted(() => {
-    $1t.onAnalyzerEvent = () => {};
-    $1t.onSimilarityEvent = () => {};
 });
 </script>
 

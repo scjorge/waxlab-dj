@@ -5,6 +5,7 @@ import { get1t } from './onetagger';
 import { onStreamPlayerEvent, onStreamTidalEvent, onStreamAudioEvent } from './streamplayer';
 import type { Send, EventsWithPrefix } from './protocol';
 import type * as Generated from '../generated/protocol';
+import { events } from './events';
 
 type Platform = Generated.Platform;
 type CollectionKind = Generated.CollectionKind;
@@ -437,8 +438,11 @@ function formatDuration(ms?: number | null) {
 
 /// Register event handler, kept after the view is unmounted (eg. login finishing later).
 /// Not done on import because of the router <-> onetagger import cycle.
+let streamRegistered = false;
 function registerStreamEvents() {
-    get1t().onStreamEvent = onStreamEvent;
+    if (streamRegistered) return;
+    streamRegistered = true;
+    events.onPrefix('stream', onStreamEvent);
 }
 
 export type { Platform, CollectionKind, StreamTrack, StreamCollection, SearchResults, PlatformStatus, TrackMatch, MatchEntry, View };

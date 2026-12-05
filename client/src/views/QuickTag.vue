@@ -1015,9 +1015,10 @@
 
 <script lang='ts' setup>
 import { scroll, useQuasar } from 'quasar';
-import { Ref, computed, onMounted, onUnmounted, ref, watch } from 'vue';
+import { Ref, computed, onBeforeUnmount, onMounted, onUnmounted, ref, watch } from 'vue';
 import { useRouter } from 'vue-router';
 import { get1t } from '../scripts/onetagger.js';
+import { events } from '../scripts/events';
 import { cancelLibraryScan, libraryState as libState, type LibraryQuickFilter } from '../scripts/library';
 import { useI18n, fieldLabel, opLabel, backendError } from '../scripts/i18n';
 import { CustomTagInfo, QTTrack } from '../scripts/quicktag.js';
@@ -1390,7 +1391,7 @@ function startConvert() {
     if (convertDeleteOriginal.value && $1t.player.value.path == convertPath.value) {
         $1t.player.value.stop();
     }
-    $1t.onConvertAudioDone = (json) => {
+    listen('convertAudioDone', events.on('convertAudioDone', (json) => {
         converting.value = false;
         if (json.status === 'ok') {
             convertDone.value = true;
@@ -1411,7 +1412,7 @@ function startConvert() {
                 timeout: 5000,
             });
         }
-    };
+    }));
     $1t.send('convertAudio', {
         path: convertPath.value,
         format: convertFormat.value,
@@ -1525,11 +1526,11 @@ function updateRenamePreview() {
         renamePreview.value = [];
         return;
     }
-    $1t.onRenamerEvent = (json) => {
+    listen('renamer', events.onPrefix('renamer', (json) => {
         if (json.action === 'renamerPreview') {
             renamePreview.value = json.files ?? [];
         }
-    };
+    }));
     $1t.send('renamerPreview', {
         config: {
             ...renameConfig.value,
@@ -1562,7 +1563,7 @@ function startAutoRenameFiltered() {
     $1t.settings.value.renamer.overwrite = renameConfig.value.overwrite;
     $1t.saveSettings(false);
 
-    $1t.onRenamerEvent = (json) => {
+    listen('renamer', events.onPrefix('renamer', (json) => {
         if (json.action === 'renamerStart') {
             renameTotal.value = json.files ?? targetFiles.length;
         } else if (json.action === 'renamerProgress') {
@@ -1591,7 +1592,7 @@ function startAutoRenameFiltered() {
                 reloadQuickTagKeepingSelection(targetFiles.map(p => moved.get(p) ?? p));
             }
         }
-    };
+    }));
 
     $1t.send('renamerStart', {
         config: {
@@ -1687,7 +1688,7 @@ function startLoudnessFiltered() {
     let loudnessFailed = 0;
     const seen = new Set<string>();
 
-    $1t.onLoudnessEvent = (json) => {
+    listen('loudness', events.onPrefix('loudness', (json) => {
         if (json.action === 'loudnessStart') {
             loudnessTotal.value = json.files ?? targetFiles.length;
         } else if (json.action === 'loudnessProgress') {
@@ -1719,7 +1720,7 @@ function startLoudnessFiltered() {
                 reloadQuickTagKeepingSelection(targetFiles);
             }
         }
-    };
+    }));
 
     $1t.send('loudnessStart', {
         config: {
@@ -1812,7 +1813,7 @@ function startBatchConvert() {
     let convertFailed = 0;
     const convertedTo = new Map<string, string>();
 
-    $1t.onConverterEvent = (json) => {
+    listen('converter', events.onPrefix('converter', (json) => {
         if (json.action === 'converterStart') {
             batchConvertTotal.value = json.files ?? targetFiles.length;
         } else if (json.action === 'converterProgress') {
@@ -1839,7 +1840,7 @@ function startBatchConvert() {
                 reloadQuickTagKeepingSelection(keepOriginal ? targetFiles : targetFiles.map(p => convertedTo.get(p) ?? p));
             }
         }
-    };
+    }));
 
     $1t.send('converterStart', {
         config: {
@@ -1943,7 +1944,7 @@ function startRepairFiltered(dryRun: boolean) {
         : tracks.value.map(t => t.path);
     if (targetFiles.length == 0 || repairState.running) return;
     resetRepairRun(dryRun);
-    $1t.onRepairEvent = (json) => {
+    listen('repair', events.onPrefix('repair', (json) => {
         if (json.action === 'repairDone') {
             $q.notify({
                 message: t('repair.done') + stoppedSuffix(!!json.stopped, repairState.failedCount),
@@ -1956,7 +1957,7 @@ function startRepairFiltered(dryRun: boolean) {
                 reloadQuickTagKeepingSelection(targetFiles);
             }
         }
-    };
+    }));
     $1t.send('repairStart', {
         config: {
             path: $1t.settings.value.path || targetFiles[0],
@@ -1982,7 +1983,7 @@ function startAnalyzerFiltered() {
     let analyzerFailed = 0;
     let firstAnalyzerError = '';
 
-    $1t.onAnalyzerEvent = (json) => {
+    listen('analyzer', events.onPrefix('analyzer', (json) => {
         if (json.action === 'analyzerStart') {
             analyzerTotal.value = json.files ?? targetFiles.length;
         } else if (json.action === 'analyzerProgress') {
@@ -2012,7 +2013,7 @@ function startAnalyzerFiltered() {
                 reloadQuickTagKeepingSelection(targetFiles);
             }
         }
-    };
+    }));
 
     $1t.send('analyzerStart', {
         config: { ...analyzerConfig.value },
@@ -2061,7 +2062,7 @@ async function startAutoTagFiltered() {
     $1t.config.value.type = 'autoTagger';
     const config = JSON.parse(JSON.stringify($1t.config.value));
 
-    $1t.onTaggingDone = () => {
+    listen('taggingDone', events.on('taggingDone', () => {
         const stopped = autoTagStopping.value;
         autoTagRunning.value = false;
         autoTagStopping.value = false;
@@ -2075,7 +2076,7 @@ async function startAutoTagFiltered() {
         });
         noArtCacheList.value.push(...targetPaths);
         reloadQuickTagKeepingSelection(targetPaths);
-    };
+    }));
 
     setTimeout(() => {
         $1t.send('startTagging', {
@@ -2094,6 +2095,18 @@ const sortDescending = ref(false);
 const sortOption = ref('title');
 const failedDialog = ref(false);
 const manualTagPath = ref<string | undefined>(undefined);
+// Listeners of the tools run from this screen: a new run of a tool replaces the previous run's
+// listener, and leaving the screen stops them all
+const runListeners = new Map<string, () => void>();
+function listen(key: string, off: () => void) {
+    runListeners.get(key)?.();
+    runListeners.set(key, off);
+}
+onBeforeUnmount(() => {
+    runListeners.forEach((off) => off());
+    runListeners.clear();
+});
+
 const editTagsPath = ref<string | undefined>(undefined);
 const noArtCacheList = ref<string[]>([])
 

@@ -295,6 +295,8 @@ import ToolProfileBar from '../components/ToolProfileBar.vue';
 import ToolInputExplorer from '../components/ToolInputExplorer.vue';
 import { computed, onMounted, onUnmounted, ref, watch, watchEffect } from 'vue';
 import { get1t } from '../scripts/onetagger';
+import { useServerEvent, useServerEvents } from '../scripts/events';
+import type { EventOf, EventsWithPrefix } from '../scripts/protocol';
 import { useI18n, translateError } from '../scripts/i18n';
 import { useQuasar } from 'quasar';
 
@@ -642,7 +644,7 @@ function onScroll(e: Event) {
 }
 
 onMounted(() => {
-    $1t.onRenamerEvent = (json) => {
+    const onRenamerEvent = (json: EventsWithPrefix<'renamer'>) => {
         switch (json.action) {
             // Syntax highlight
             case 'renamerSyntaxHighlight':
@@ -701,7 +703,8 @@ onMounted(() => {
             default:
                 console.error(`Unknown action: ${json}`);
         }
-    }
+    };
+    useServerEvents('renamer', onRenamerEvent);
 
     // Restore settings
     if ($1t.settings.value.renamer) {

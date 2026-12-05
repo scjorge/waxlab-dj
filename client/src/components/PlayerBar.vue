@@ -449,6 +449,7 @@ import { playbackOpt } from '../scripts/playbackOptions';
 import { computed, onDeactivated, onMounted, onUnmounted, ref, watch } from 'vue';
 import { Notify } from 'quasar';
 import { get1t } from '../scripts/onetagger';
+import { useServerEvents } from '../scripts/events';
 import { httpUrl } from '../scripts/utils';
 import { ensureHealthyAudioContext, watchAudioClock, markAudioStart, markAudioStop, registerAudioResetHandler, decodeAudioDataSafe } from '../scripts/audioRecovery';
 import { useI18n, fieldLabel } from '../scripts/i18n';
@@ -2165,7 +2166,7 @@ onMounted(() => {
         playButton.value?.$el?.focus();
         playButton.value?.$el?.blur();
     };
-    $1t.onTrackCuesEvent = (json) => {
+    useServerEvents('trackCues', (json) => {
         if (json.action === 'trackCuesLoaded') {
             if (!json.ok || json.path !== loadedPath || !json.data) return;
             if (!json.data.hasEmbedded) return;
@@ -2208,7 +2209,7 @@ onMounted(() => {
                 timeout: 3000,
             });
         }
-    };
+    });
     $1t.player.value._djEngine = {
         loadTrack: engineLoadTrack,
         play: enginePlay,
@@ -2229,7 +2230,6 @@ onDeactivated(() => {
 
 onUnmounted(() => {
     flushPendingCueSave();
-    $1t.onTrackCuesEvent = () => {};
     if (rafId) cancelAnimationFrame(rafId);
     stopScratchAudio(true);
     stopSource();

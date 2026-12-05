@@ -218,6 +218,7 @@ import {computed, nextTick, onBeforeUnmount, onMounted, onUpdated, ref, watch} f
 import { useRoute, useRouter } from "vue-router";
 import { get1t } from "./scripts/onetagger.js";
 import { useI18n } from "./scripts/i18n";
+import { useServerEvent } from "./scripts/events";
 
 import HelpButton from './components/HelpButton.vue';
 import Settings from './components/Settings.vue';
@@ -428,18 +429,21 @@ function installUpdate() {
     if (!update.value?.assetUrl || updatingApp.value) return;
     updatingApp.value = true;
     updateStatusText.value = t('app.downloadingUpdate');
-    $1t.onAppUpdateEvent = (json: any) => {
-        if (json.status === 'downloading') {
-            updateStatusText.value = t('app.downloadingUpdate');
-        } else if (json.status === 'restarting') {
-            updateStatusText.value = t('app.restartingUpdate');
-        } else if (json.status === 'error') {
-            updatingApp.value = false;
-            updateStatusText.value = `${t('app.updateError')}: ${json.message || ''}`;
-        }
-    };
     $1t.send('appSelfUpdate', { url: update.value.assetUrl });
 }
+
+// Status of an update started from this dialog (Settings listens to its own)
+useServerEvent('appUpdateStatus', (json) => {
+    if (!updatingApp.value) return;
+    if (json.status === 'downloading') {
+        updateStatusText.value = t('app.downloadingUpdate');
+    } else if (json.status === 'restarting') {
+        updateStatusText.value = t('app.restartingUpdate');
+    } else if (json.status === 'error') {
+        updatingApp.value = false;
+        updateStatusText.value = `${t('app.updateError')}: ${json.message || ''}`;
+    }
+});
 
 // When settings closed
 function settingsClosed() {

@@ -17,7 +17,8 @@ import router from './router';
 import DevToolsVue from '../components/DevTools.vue';
 import PlatformsRepoVue from '../components/PlatformsRepo.vue';
 import { t, translateError, backendError } from './i18n';
-import { encodeAction, hasPrefix, type EventOf, type EventsWithPrefix, type OsBrowse, type Send, type ServerEvent } from './protocol';
+import { encodeAction, hasPrefix, type Send, type ServerEvent } from './protocol';
+import { events } from './events';
 import { PROTOCOL_VERSION } from '../generated/protocol';
 
 class OneTagger {
@@ -129,39 +130,16 @@ class OneTagger {
         }, true);
     }
 
-    // SHOULD BE OVERWRITTEN
+    // UI callbacks between screens (one owner each). Server messages go through `events`.
     quickTagUnfocus() {}
-    onTaggingDone(_: string | null) {}
     onQuickTagEvent(_: any, __?: any) {}
-    onQuickTagBrowserEvent(_: EventOf<'quickTagFolder' | 'externalStorages'> | { action: 'pathUpdate' }) {}
-    onTagEditorEvent(_: EventsWithPrefix<'tagEditor'> | { action: '_tagEditorSave' }) {}
-    onAudioFeaturesEvent(_: BrowseEvent | OsBrowse) {}
-    onRenamerEvent(_: EventsWithPrefix<'renamer'> | BrowseEvent | OsBrowse) {}
-    onLoudnessEvent(_: EventsWithPrefix<'loudness'> | BrowseEvent | OsBrowse) {}
-    onConverterEvent(_: EventsWithPrefix<'converter'> | BrowseEvent | OsBrowse) {}
-    onAnalyzerEvent(_: EventsWithPrefix<'analyzer'> | BrowseEvent | OsBrowse) {}
-    onRepairEvent(_: EventsWithPrefix<'repair'> | BrowseEvent) {}
-    onSimilarityEvent(_: EventsWithPrefix<'similarity'>) {}
-    onDiscoveryEvent(_: EventsWithPrefix<'discovery'>) {}
-    onLibraryEvent(_: EventsWithPrefix<'library'>) {}
-    onSimilarityScoresEvent(_: EventOf<'similarityTrackScores'>) {}
-    onStreamEvent(_: EventsWithPrefix<'stream'>) {}
-    onStemsEvent(_: EventsWithPrefix<'stems'>) {}
-    onEditEvent(_: EventsWithPrefix<'edit'>) {}
-    onConvertAudioDone(_: EventOf<'convertAudioDone'>) {}
-    onAppUpdateEvent(_: EventOf<'appUpdateStatus'>) {}
-    onYtdlpVersionEvent(_: EventOf<'ytdlpVersion'>) {}
-    onYtdlpUpdateResult(_: EventOf<'ytdlpUpdateResult'>) {}
-    onTrackCuesEvent(_: EventsWithPrefix<'trackCues'>) {}
-    /// Local player started, other audio must stop
+    /** Ctrl/Cmd+S while the tag editor is open */
+    tagEditorSave: (() => void) | null = null;
     onLocalAudioPlay() {}
     onPlayerTrackEnded: (() => boolean) | null = null;
-    onFolderBrowserEvent(_: EventOf<'folderBrowser'>) {}
-    // =======================
 
     private quickTagSaveHadError = false;
 
-    // Display error to the user
     /// `msg`: an `error` event (its code is translated) or a raw message
     onError(msg: any) {
         // Release any UI locks / pending modals or save waits on error
@@ -216,6 +194,8 @@ class OneTagger {
 
     // Process incoming event
     private async incomingEvent(json: ServerEvent) {
+        // Handled here (app state) or only by the screens listening on `events`
+        let internal = true;
         /*eslint-disable no-case-declarations*/
         switch (json.action) {
             // Initial info
@@ -334,10 +314,10 @@ class OneTagger {
                 var i = this.taggerStatus.value.statuses.findIndex((s) => s[0].status.path == json.status.status.path)
                 if (i != -1) {
                     this.taggerStatus.value.statuses[i].push(json.status);
-                    return;
+                } else {
+                    this.taggerStatus.value.statuses.unshift([json.status]);
                 }
-                this.taggerStatus.value.statuses.unshift([json.status]);
-                
+
                 break;
             // Tagging done
             case 'taggingDone':
@@ -345,7 +325,6 @@ class OneTagger {
                 this.taggerStatus.value.done = true;
                 this.taggerStatus.value.progress = 1.0;
                 this.taggerStatus.value.data = json.data;
-                this.onTaggingDone(json.path);
                 if (libraryState.tracks.length > 0) {
                     loadLibraryTracks();
                 }
@@ -571,9 +550,6 @@ class OneTagger {
                 }
                 this.onError(json.message);
                 break;
-            case 'convertAudioDone':
-                this.onConvertAudioDone(json);
-                break;
             case 'imageFileRead': {
                 // Only the latest request matters (the picker previews as the selection moves)
                 if (json.path !== this.imageReadPath) break;
@@ -583,25 +559,7 @@ class OneTagger {
                 resolve?.({ data: json.data ?? null, error: json.error ?? null });
                 break;
             }
-            case 'editFilePicked':
-            case 'editLoaded':
-            case 'editExportDone':
-            case 'editMixdownDone':
-            case 'editProjectsList':
-            case 'editProjectLoaded':
-            case 'editProjectSaved':
-            case 'editAudioImported':
-            case 'editKeyAnalyzed':
-                this.onEditEvent(json);
-                break;
-            // Browser folder
-            case 'quickTagFolder':
-                this.onQuickTagBrowserEvent(json);
-                break;
             case 'externalStorages':
-                this.explorer.handleExplorerEvent(json);
-                this.onQuickTagBrowserEvent(json);
-                break;
             case 'explorerList':
             case 'explorerOpDone':
             case 'similarityRoots':
@@ -673,17 +631,9 @@ class OneTagger {
             case 'playlistM3uImported':
                 this.playlists.handlePlaylistEvent(json);
                 break;
-            case 'trackCuesLoaded':
-            case 'trackCuesSaved':
-                this.onTrackCuesEvent(json);
-                break;
             // Spotify
             case 'spotifyAuthorized':
                 this.spotify.value.authorized = json.value;
-                break;
-            // Folder browser
-            case 'folderBrowser':
-                this.onFolderBrowserEvent(json);
                 break;
             // Manual tag applied tags
             case 'manualTagApplied':
@@ -753,60 +703,37 @@ class OneTagger {
                 });
                 break
 
-            // Debug
             default:
-                // Tag editor
-                if (hasPrefix(json, 'tagEditor')) {
-                    this.onTagEditorEvent(json);
-                    break;
-                }
-                // Renamer
-                if (hasPrefix(json, 'renamer')) {
-                    this.onRenamerEvent(json);
-                    break;
-                }
-                // Loudness
-                if (hasPrefix(json, 'loudness')) {
-                    this.onLoudnessEvent(json);
-                    break;
-                }
-                // Converter
-                if (hasPrefix(json, 'converter')) {
-                    this.onConverterEvent(json);
-                    break;
-                }
-                // Analyzer
-                if (hasPrefix(json, 'analyzer')) {
-                    if (json.action === 'analyzerProgress' && json.status?.path) {
-                        const simStatus = json.status.similarityStatus;
-                        if (simStatus === 'computed' || simStatus === 'reused') {
-                            markTrackAnalyzed(json.status.path);
-                            for (const pt of playlistState.value.tracks) {
-                                if (pt.path === json.status.path && !pt.analyzed) {
-                                    pt.analyzed = true;
-                                }
+                internal = false;
+                // Analyzer and repair results change what the library shows
+                if (json.action === 'analyzerProgress' && json.status?.path) {
+                    internal = true;
+                    const simStatus = json.status.similarityStatus;
+                    if (simStatus === 'computed' || simStatus === 'reused') {
+                        markTrackAnalyzed(json.status.path);
+                        for (const pt of playlistState.value.tracks) {
+                            if (pt.path === json.status.path && !pt.analyzed) {
+                                pt.analyzed = true;
                             }
-                        }
-                    } else if (json.action === 'analyzerDone') {
-                        registerLibraryEvents();
-                        if (!json.stopped) {
-                            loadAnalyzedPaths();
-                            if (libraryState.tracks.length > 0) {
-                                loadLibraryTracks();
-                            }
-                        }
-                        if (libraryState.dashboard) {
-                            loadLibraryDashboard();
-                        }
-                        if (!json.stopped && playlistState.value.selectedNodeId) {
-                            this.playlists.selectNode(playlistState.value.selectedNodeId);
                         }
                     }
-                    this.onAnalyzerEvent(json);
-                    break;
-                }
-                // Repair
-                if (hasPrefix(json, 'repair')) {
+                } else if (json.action === 'analyzerDone') {
+                    internal = true;
+                    registerLibraryEvents();
+                    if (!json.stopped) {
+                        loadAnalyzedPaths();
+                        if (libraryState.tracks.length > 0) {
+                            loadLibraryTracks();
+                        }
+                    }
+                    if (libraryState.dashboard) {
+                        loadLibraryDashboard();
+                    }
+                    if (!json.stopped && playlistState.value.selectedNodeId) {
+                        this.playlists.selectNode(playlistState.value.selectedNodeId);
+                    }
+                } else if (hasPrefix(json, 'repair')) {
+                    internal = true;
                     handleRepairSocketEvent(json);
                     if (json.action === 'repairDone' && !json.stopped && (json.fixedCount ?? 0) > 0) {
                         registerLibraryEvents();
@@ -818,54 +745,13 @@ class OneTagger {
                             this.playlists.selectNode(playlistState.value.selectedNodeId);
                         }
                     }
-                    this.onRepairEvent(json);
-                    break;
                 }
-                // Similarity
-                if (json.action === 'similarityTrackScores') {
-                    this.onSimilarityScoresEvent(json);
-                    break;
-                }
-                if (hasPrefix(json, 'similarity')) {
-                    this.onSimilarityEvent(json);
-                    break;
-                }
-                // Discovery
-                if (hasPrefix(json, 'discovery')) {
-                    this.onDiscoveryEvent(json);
-                    break;
-                }
-                // Library
-                if (hasPrefix(json, 'library')) {
-                    this.onLibraryEvent(json);
-                    break;
-                }
-                // Stream platforms
-                if (hasPrefix(json, 'stream')) {
-                    this.onStreamEvent(json);
-                    break;
-                }
-                // Stem separation
-                if (hasPrefix(json, 'stems')) {
-                    this.onStemsEvent(json);
-                    break;
-                }
-                if (json.action === 'appUpdateStatus') {
-                    this.onAppUpdateEvent(json);
-                    break;
-                }
-                if (json.action === 'ytdlpVersion') {
-                    this.onYtdlpVersionEvent(json);
-                    break;
-                }
-                if (json.action === 'ytdlpUpdateResult') {
-                    this.onYtdlpUpdateResult(json);
-                    break;
-                }
-
-                console.log(`Unknown action: ${json.action}`);
-                console.log(json);
                 break;
+        }
+        // Then to every screen listening (6.1)
+        const listened = events.emit(json);
+        if (!internal && listened === 0) {
+            console.log(`Unhandled server message: ${json.action}`);
         }
     }
 
@@ -882,23 +768,24 @@ class OneTagger {
                         this.config.value.path = json.path;
                         break;
                     case 'audiofeatures':
-                        this.onAudioFeaturesEvent(json);
+                        events.emit({ action: 'browse', path: json.path, context: 'af' });
                         break;
                     case 'quicktag':
                         this.settings.value.path = json.path;
                         this.loadQuickTag();
                         break;
+                    // A folder dropped on a tool's screen: as if picked there
                     case 'renamer':
-                        this.onRenamerEvent(json);
+                        events.emit({ action: 'browse', path: json.path, context: 'rn' });
                         break;
                     case 'loudness':
-                        this.onLoudnessEvent(json);
+                        events.emit({ action: 'browse', path: json.path, context: 'ln' });
                         break;
                     case 'converter':
-                        this.onConverterEvent(json);
+                        events.emit({ action: 'browse', path: json.path, context: 'cv' });
                         break;
                     case 'analyzer':
-                        this.onAnalyzerEvent(json);
+                        events.emit({ action: 'browse', path: json.path, context: 'an' });
                         break;
                     case 'downloads':
                         this.settings.value.streamDownloadDir = json.path;
@@ -1008,25 +895,12 @@ class OneTagger {
         // Quicktag path
         if (json.context == 'qt') {
             this.settings.value.path = json.path;
-            this.onQuickTagBrowserEvent({action: 'pathUpdate'});
             this.loadQuickTag();
         }
-        // Audio features path
-        if (json.context == 'af')
-            this.onAudioFeaturesEvent(json);
-        // Renamer
-        if (json.context == 'rn' || json.context == 'rnOutput')
-            this.onRenamerEvent(json)
-        // Loudness
-        if (json.context == 'ln')
-            this.onLoudnessEvent(json);
-        if (json.context == 'cv' || json.context == 'cvOutput')
-            this.onConverterEvent(json);
-        if (json.context == 'an')
-            this.onAnalyzerEvent(json);
+        // Tools (renamer, loudness, converter, analyzer, audio features) listen to `browse`
+        // on `events` and take the contexts that are theirs
         if (json.context == 'rp') {
             handleRepairSocketEvent(json);
-            this.onRepairEvent(json);
         }
         // Stream downloads folder
         if (json.context == 'dl') {
@@ -1608,8 +1482,8 @@ class OneTagger {
         }
 
         // Tag editor save
-        if (event.code == "KeyS" && (event.ctrlKey || event.metaKey) && this.onTagEditorEvent) {
-            this.onTagEditorEvent({action: '_tagEditorSave'});
+        if (event.code == "KeyS" && (event.ctrlKey || event.metaKey) && this.tagEditorSave) {
+            this.tagEditorSave();
             return true;
         }
 

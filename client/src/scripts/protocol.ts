@@ -30,24 +30,53 @@ export function encodeAction<K extends ActionName>(action: K, ...params: ParamsA
     return JSON.stringify({ ...(params[0] ?? {}), action });
 }
 
-type Handlers = { [K in EventName]?: Array<(event: EventOf<K>) => void> };
+type Handler = (event: ServerEvent) => void;
 
-/** Typed listeners of server messages: `events.on('explorerList', e => …)` gets `e` narrowed */
+/** Typed listeners of server messages: `events.on('explorerList', e => …)` gets `e` narrowed.
+ *  Any number of listeners per message (6.1, R-036): the old `$1t.onXEvent = …` hooks had one
+ *  slot, so a second screen listening silently took the events from the first. */
 export class EventBus {
-    private handlers: Handlers = {};
+    private byAction = new Map<string, Set<Handler>>();
+    private byPrefix = new Map<string, Set<Handler>>();
 
     on<K extends EventName>(action: K, handler: (event: EventOf<K>) => void): () => void {
-        const list = (this.handlers[action] ??= []) as Array<(event: EventOf<K>) => void>;
-        list.push(handler);
-        return () => {
-            const i = list.indexOf(handler);
-            if (i >= 0) list.splice(i, 1);
-        };
+        return this.add(this.byAction, action, handler as Handler);
     }
 
-    emit(event: ServerEvent) {
-        const list = this.handlers[event.action as EventName] as Array<(event: ServerEvent) => void> | undefined;
-        list?.forEach(h => h(event));
+    /** Every message whose name starts with `prefix` (`onPrefix('renamer', …)`) */
+    onPrefix<P extends string>(prefix: P, handler: (event: EventsWithPrefix<P>) => void): () => void {
+        return this.add(this.byPrefix, prefix, handler as Handler);
+    }
+
+    /** Deliver `event`; returns how many listeners got it */
+    emit(event: ServerEvent): number {
+        let n = 0;
+        // Copies: a listener may unsubscribe (or subscribe) while being called
+        const call = (h: Handler) => {
+            n++;
+            // One broken listener must not take the message from the others
+            try {
+                h(event);
+            } catch (e) {
+                console.error(`listener of ${event.action} failed`, e);
+            }
+        };
+        [...(this.byAction.get(event.action) ?? [])].forEach(call);
+        for (const [prefix, set] of this.byPrefix) {
+            if (event.action.startsWith(prefix)) [...set].forEach(call);
+        }
+        return n;
+    }
+
+    private add(map: Map<string, Set<Handler>>, key: string, handler: Handler): () => void {
+        let set = map.get(key);
+        if (!set) map.set(key, (set = new Set()));
+        // The same function twice still counts once per subscription
+        const h: Handler = (e) => handler(e);
+        set.add(h);
+        return () => {
+            set.delete(h);
+        };
     }
 }
 

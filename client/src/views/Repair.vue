@@ -161,6 +161,8 @@
 import { computed, onMounted, onUnmounted } from 'vue';
 import { useQuasar } from 'quasar';
 import { get1t } from '../scripts/onetagger';
+import { useServerEvent, useServerEvents } from '../scripts/events';
+import type { EventOf, EventsWithPrefix } from '../scripts/protocol';
 import { useI18n } from '../scripts/i18n';
 import { RepairResult, repairState, resetRepairRun } from '../scripts/repair';
 import ToolInputExplorer from '../components/ToolInputExplorer.vue';
@@ -256,7 +258,7 @@ function stop() {
 }
 
 onMounted(() => {
-    $1t.onRepairEvent = (json) => {
+    const onRepairEvent = (json: EventsWithPrefix<'repair'>) => {
         if (json.action === 'repairDone') {
             $q.notify({
                 message: json.stopped ? `${t('repair.done')} (Stopped)` : t('repair.done'),
@@ -267,10 +269,10 @@ onMounted(() => {
             });
         }
     };
+    useServerEvents('repair', onRepairEvent);
 });
 
 onUnmounted(() => {
-    $1t.onRepairEvent = () => {};
 });
 </script>
 
