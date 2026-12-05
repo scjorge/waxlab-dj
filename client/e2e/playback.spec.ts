@@ -40,17 +40,44 @@ async function play(page: Page, file: string): Promise<Route[]> {
     return [...new Set(routes)];
 }
 
-/// Settings › General › "Always stream tracks"
-async function setAlwaysStream(page: Page, on: boolean) {
+/// Open Settings › General; the "Always stream tracks" checkbox
+async function streamBox(page: Page) {
     await page.locator('.q-btn', { has: page.locator('.mdi-cog') }).first().click();
     const dialog = page.locator('.q-dialog').last();
     await dialog.getByRole('tab', { name: 'General', exact: true }).click();
-    const box = dialog.getByRole('checkbox', { name: /Always stream tracks/ });
-    if ((await box.getAttribute('aria-checked')) !== String(on)) await box.click();
-    await expect(box).toHaveAttribute('aria-checked', String(on));
-    // Closing the dialog saves the settings
+    return dialog.getByRole('checkbox', { name: /Always stream tracks/ });
+}
+
+/// Closing the dialog saves the settings
+async function closeSettings(page: Page) {
     await page.mouse.click(30, 450);
     await expect(page.locator('.q-dialog')).toHaveCount(0);
+}
+
+/// Settings › General › "Always stream tracks"
+async function setAlwaysStream(page: Page, on: boolean) {
+    const box = await streamBox(page);
+    if ((await box.getAttribute('aria-checked')) !== String(on)) await box.click();
+    await expect(box).toHaveAttribute('aria-checked', String(on));
+    await closeSettings(page);
+}
+
+/// Turn "always stream" off and wait until the backend has it: the save goes through the websocket,
+/// and a page closed right after the dialog loses it (on Windows the next spec then started with
+/// every deck streaming)
+async function resetAlwaysStream(page: Page) {
+    await page.unrouteAll({ behavior: 'ignoreErrors' });
+    await setAlwaysStream(page, false);
+    await expect(async () => {
+        await page.reload();
+        // The startup dialog ("Loading platforms...") closes first
+        await expect(page.locator('.q-dialog')).toHaveCount(0, { timeout: 10_000 });
+        const box = await streamBox(page);
+        const saved = await box.getAttribute('aria-checked');
+        if (saved !== 'false') await box.click();
+        await closeSettings(page);
+        expect(saved).toBe('false');
+    }).toPass({ timeout: 30_000 });
 }
 
 test.describe.configure({ mode: 'serial' });
@@ -79,7 +106,7 @@ test('with "always stream", every format plays: natively when the webview can, d
         // No webview engine the app runs on plays AIFF natively: the backend decodes it
         expect(used['f.aiff']).toEqual(['decoded']);
     } finally {
-        await setAlwaysStream(page, false);
+        await resetAlwaysStream(page);
     }
 });
 
@@ -93,7 +120,7 @@ test('a webview that claims a format and then fails on it falls back to the back
     try {
         expect(await play(page, 'f.aiff')).toEqual(['native', 'decoded']);
     } finally {
-        await setAlwaysStream(page, false);
+        await resetAlwaysStream(page);
     }
 });
 
@@ -105,8 +132,7 @@ test('a native load that stalls without an error falls back to the backend', asy
     try {
         expect(await play(page, 'f.mp3')).toEqual(['native', 'decoded']);
     } finally {
-        await page.unroute('**/audio_file?**');
-        await setAlwaysStream(page, false);
+        await resetAlwaysStream(page);
     }
 });
 
@@ -122,7 +148,6 @@ test('a native load that fails late, after play was pressed, falls back to the b
     try {
         expect(await play(page, 'f.flac')).toEqual(['native', 'decoded']);
     } finally {
-        await page.unroute('**/audio_file?**');
-        await setAlwaysStream(page, false);
+        await resetAlwaysStream(page);
     }
 });

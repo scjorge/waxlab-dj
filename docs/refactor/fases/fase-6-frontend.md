@@ -290,3 +290,9 @@ Componentes pequenos e testáveis, estado por feature e lógica fora da camada v
     (tocar cada formato pelos dois caminhos no app real). Nas duas plataformas o fallback garante
     a reprodução pelo backend.
   - vue-tsc limpo; ESLint 0; vitest 134; Playwright 34/34.
+  - Correção depois (CI 47539301363, só Windows): o teste "Player deck" de `screens.spec.ts`
+    achou os botões de semitom desativados, como no modo de transmissão. O último teste de
+    `playback.spec.ts` desligava "sempre transmitir" ao sair, mas a página fechava antes de o
+    save chegar ao backend pelo websocket (o mesmo achado da 6.7). A configuração vazava para o
+    spec seguinte. Agora `resetAlwaysStream` recarrega a página e confere que o backend gravou
+    "desligado", repetindo até gravar. É só isolamento de teste: o app não mudou.
