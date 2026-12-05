@@ -1,7 +1,7 @@
 use anyhow::Error;
 use chrono::NaiveDate;
 use reqwest::blocking::Client;
-use scraper::{Html, Selector};
+use scraper::{ElementRef, Html, Selector};
 use waxlab_tagger::{
     supported_tags, AudioFileInfo, AutotaggerSource, AutotaggerSourceBuilder, MatchingUtils, PlatformInfo,
     SupportedTag, TaggerConfig, Track, TrackMatch, TrackNumber,
@@ -11,18 +11,190 @@ pub struct Traxsource {
     client: Client,
 }
 
+/// A CSS selector written in the code
+fn sel(css: &str) -> Result<Selector, Error> {
+    Selector::parse(css).map_err(|e| anyhow!("invalid selector {css}: {e}"))
+}
+
+/// First element matching `css` under `el`
+fn select_first<'a>(el: ElementRef<'a>, css: &str) -> Option<ElementRef<'a>> {
+    el.select(&sel(css).ok()?).next()
+}
+
+/// First text node of the first element matching `css`
+fn first_text(el: ElementRef, css: &str) -> Option<String> {
+    select_first(el, css)?.text().next().map(String::from)
+}
+
+/// `/track/123/name` → `123`
+fn id_from_href(href: &str, prefix: &str) -> Option<String> {
+    let rest = href.strip_prefix(prefix)?;
+    Some(rest.split('/').next()?.to_string())
+}
+
+fn minify(data: &str) -> Result<String, Error> {
+    Ok(String::from_utf8(minify_html::minify(
+        data.as_bytes(),
+        &minify_html::Cfg::new(),
+    ))?)
+}
+
+/// Tracks of a search results page. A row Traxsource changed (missing title, link...) is skipped;
+/// a page without the results list is an error, never a panic (R-034).
+pub(crate) fn parse_search(html: &str) -> Result<Vec<Track>, Error> {
+    let document = Html::parse_document(html);
+    let track_list = document
+        .select(&sel("div#searchTrackList")?)
+        .next()
+        .ok_or(anyhow!("No results!"))?;
+    let rows = sel("div.trk-row")?;
+    Ok(track_list
+        .select(&rows)
+        .filter_map(|row| {
+            let track = parse_search_row(row);
+            if track.is_none() {
+                debug!("Traxsource: skipping a search row it could not read");
+            }
+            track
+        })
+        .collect())
+}
+
+fn parse_search_row(row: ElementRef) -> Option<Track> {
+    // Title, version, duration
+    let title_elem = select_first(row, "div.title")?;
+    let title_vec = title_elem.text().collect::<Vec<_>>();
+    let title = title_vec.first()?.to_string();
+    let (version, duration) = match title_vec.as_slice() {
+        [_, version, duration] => {
+            // Remove space at end because of duration
+            let mut v = version.to_string();
+            v.pop();
+            (Some(v), MatchingUtils::parse_duration(duration).ok()?)
+        }
+        [_, duration, ..] => (None, MatchingUtils::parse_duration(duration).ok()?),
+        _ => return None,
+    };
+
+    // URL, ID
+    let title_href = select_first(title_elem, "a")?.value().attr("href")?;
+    let track_id = id_from_href(title_href, "/track/")?;
+    let url = format!("https://www.traxsource.com{}", title_href);
+
+    let artists: Vec<String> = row
+        .select(&sel("div.artists a").ok()?)
+        .filter_map(|e| e.text().next().map(String::from))
+        .collect();
+    let label = first_text(row, "div.label");
+
+    // Key, BPM
+    let key_bpm_values = select_first(row, "div.key-bpm")
+        .map(|e| e.text().collect::<Vec<_>>())
+        .unwrap_or_default();
+    let (key, bpm) = match key_bpm_values.as_slice() {
+        [key, bpm] => (
+            Some(key.replace("maj", "").replace("min", "m")),
+            bpm.parse::<i64>().ok(),
+        ),
+        _ => (None, None),
+    };
+
+    let genre = first_text(row, "div.genre");
+    let release_date = first_text(row, "div.r-date")
+        .map(|raw| raw.replace("Pre-order for ", "").trim().to_owned())
+        .and_then(|d| NaiveDate::parse_from_str(&d, "%Y-%m-%d").ok());
+    let art_url = select_first(row, "div.thumb img")
+        .and_then(|e| e.attr("src"))
+        .map(String::from);
+
+    Some(Track {
+        platform: "traxsource".to_string(),
+        version,
+        artists,
+        bpm,
+        key,
+        title,
+        url,
+        album_artists: vec![],
+        label,
+        release_date,
+        genres: genre.map(|g| vec![g]).unwrap_or_default(),
+        track_id: Some(track_id),
+        release_id: None,
+        duration: duration.into(),
+        thumbnail: art_url,
+        ..Default::default()
+    })
+}
+
+/// Album name and release id from a track page; returns the release page URL
+pub(crate) fn parse_track_page(html: &str, track: &mut Track) -> Result<String, Error> {
+    let document = Html::parse_document(html);
+    let album_element = document
+        .select(&sel("div.ttl-info.ellip a")?)
+        .next()
+        .ok_or(anyhow!("Traxsource: no album on the track page"))?;
+    let album_url = album_element
+        .value()
+        .attr("href")
+        .ok_or(anyhow!("Traxsource: album without link"))?;
+    track.album = album_element.text().next().map(String::from);
+    track.release_id = id_from_href(album_url, "/title/");
+    Ok(album_url.to_string())
+}
+
+/// Catalog number, album artists, track number / total and art from a release page; returns the
+/// art URL
+pub(crate) fn parse_release_page(html: &str, track: &mut Track) -> Result<Option<String>, Error> {
+    let document = Html::parse_document(html);
+    let root = document.root_element();
+
+    // Catalog number
+    if let Some(rdate) = select_first(root, "div.cat-rdate") {
+        let release_date = rdate.text().collect::<Vec<_>>().join(" ");
+        let rd_split = release_date.split(" | ").collect::<Vec<_>>();
+        track.catalog_number = match rd_split.as_slice() {
+            [catalog, _, ..] => Some(catalog.trim().to_string()),
+            _ => None,
+        };
+    }
+
+    // Album artists
+    if let Some(artists) = select_first(root, "h1.artists") {
+        let text = artists.text().collect::<Vec<_>>().join(" ");
+        track.album_artists = text.split(',').map(|i| i.trim().to_string()).collect();
+    }
+
+    // Track number
+    if let Some(track_id) = track.track_id.as_ref() {
+        let number = select_first(root, &format!("div.trk-row.ptk-{track_id}"))
+            .and_then(|row| select_first(row, "div.tnum"))
+            .map(|e| e.text().collect::<Vec<_>>().join(""));
+        if let Some(Ok(tn)) = number.map(|n| n.trim().parse()) {
+            track.track_number = Some(TrackNumber::Number(tn));
+        }
+    }
+
+    // Track total
+    track.track_total = Some(document.select(&sel("div.trk-row.play-trk")?).count() as u16);
+
+    // Album art
+    let art_url = select_first(root, "div.t-image img")
+        .and_then(|e| e.value().attr("src"))
+        .map(String::from);
+    track.art = art_url.clone();
+    Ok(art_url)
+}
+
 impl Traxsource {
-    // Create new instance
-    pub fn new() -> Traxsource {
+    pub fn new() -> Result<Traxsource, Error> {
         let client = Client::builder()
             .user_agent("Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:85.0) Gecko/20100101 Firefox/85.0")
-            .build()
-            .unwrap();
-        Traxsource { client }
+            .build()?;
+        Ok(Traxsource { client })
     }
 
     pub fn search_tracks(&self, query: &str) -> Result<Vec<Track>, Error> {
-        // Fetch
         debug!("Q: {}", query);
         let data = self
             .client
@@ -30,151 +202,13 @@ impl Traxsource {
             .query(&[("term", query)])
             .send()?
             .text()?;
-
-        // Minify and parse
-        let data = String::from_utf8(minify_html::minify(&data.as_bytes(), &minify_html::Cfg::new()))?;
-        let document = Html::parse_document(&data);
-
-        // Track list
-        let list_selector = Selector::parse("div#searchTrackList").unwrap();
-        let track_list = document.select(&list_selector).next().ok_or(anyhow!("No results!"))?;
-        // Select track
-        let track_selector = Selector::parse("div.trk-row").unwrap();
-        let mut tracks = vec![];
-        for track_element in track_list.select(&track_selector) {
-            // Get title
-            let mut selector = Selector::parse("div.title").unwrap();
-            let title_elem = track_element.select(&selector).next().unwrap();
-            let title_vec = title_elem.text().collect::<Vec<_>>();
-            let title = title_vec[0].to_owned();
-            let (version, duration) = match title_vec.len() {
-                3 => {
-                    // Remove space at end because of duration
-                    let mut v = title_vec[1].to_owned();
-                    v.pop();
-                    // Parse duration
-                    let duration = MatchingUtils::parse_duration(title_vec[2]).unwrap();
-                    (Some(v), duration)
-                }
-                _ => (None, MatchingUtils::parse_duration(title_vec[1]).unwrap()),
-            };
-
-            // Get URL, ID
-            selector = Selector::parse("a").unwrap();
-            let title_link = title_elem.select(&selector).next().unwrap();
-            let title_href = title_link.value().attr("href").unwrap();
-            let mut track_id = title_href.replace("/track/", "");
-            track_id = track_id[..track_id.find("/").unwrap()].to_string();
-            let url = format!("https://www.traxsource.com{}", title_href);
-
-            // Artists
-            selector = Selector::parse("div.artists a").unwrap();
-            let artists: Vec<String> = track_element
-                .select(&selector)
-                .map(|e| e.text().collect::<Vec<_>>().first().unwrap().to_owned().to_owned())
-                .collect();
-
-            // Label
-            selector = Selector::parse("div.label").unwrap();
-            let label = track_element
-                .select(&selector)
-                .next()
-                .unwrap()
-                .text()
-                .collect::<Vec<_>>()
-                .first()
-                .unwrap()
-                .to_owned();
-
-            // Key, BPM
-            selector = Selector::parse("div.key-bpm").unwrap();
-            let key_bpm_values = track_element
-                .select(&selector)
-                .next()
-                .unwrap()
-                .text()
-                .collect::<Vec<_>>();
-            let mut key = None;
-            let mut bpm: Option<i64> = None;
-            if key_bpm_values.len() == 2 {
-                key = Some(key_bpm_values[0].to_owned().replace("maj", "").replace("min", "m"));
-                bpm = key_bpm_values[1].to_owned().parse().ok();
-            }
-
-            // Genre
-            selector = Selector::parse("div.genre").unwrap();
-            let genre = track_element
-                .select(&selector)
-                .next()
-                .map(|e| e.text().collect::<Vec<_>>().first().map(|v| v.to_string()))
-                .flatten();
-
-            // Release date
-            selector = Selector::parse("div.r-date").unwrap();
-            let release_date_raw = track_element
-                .select(&selector)
-                .next()
-                .unwrap()
-                .text()
-                .collect::<Vec<_>>()
-                .first()
-                .unwrap()
-                .to_owned();
-            let release_date_clean = release_date_raw.replace("Pre-order for ", "");
-            let release_date = release_date_clean.trim().to_owned();
-
-            // Art
-            selector = Selector::parse("div.thumb img").unwrap();
-            let art_url = track_element
-                .select(&selector)
-                .next()
-                .unwrap()
-                .attr("src")
-                .map(String::from);
-
-            // Create track
-            tracks.push(Track {
-                platform: "traxsource".to_string(),
-                version,
-                artists,
-                bpm,
-                key,
-                title,
-                url,
-                album_artists: vec![],
-                label: Some(label.to_string()),
-                release_date: NaiveDate::parse_from_str(&release_date, "%Y-%m-%d").ok(),
-                genres: genre.map(|g| vec![g]).unwrap_or_default(),
-                track_id: Some(track_id),
-                release_id: None,
-                duration: duration.into(),
-                thumbnail: art_url,
-                ..Default::default()
-            })
-        }
-
-        Ok(tracks)
+        parse_search(&minify(&data)?)
     }
 
     // Tracks in search don't have album name and art
     pub fn extend_track_traxsource(&self, track: &mut Track, album_meta: bool, album_art: bool) -> Result<(), Error> {
-        // Fetch
         let data = self.client.get(&track.url).send()?.text()?;
-
-        // Minify and parse
-        let data = String::from_utf8(minify_html::minify(data.as_bytes(), &minify_html::Cfg::new()))?;
-        let document = Html::parse_document(&data);
-
-        // Select album element
-        let mut selector = Selector::parse("div.ttl-info.ellip a").unwrap();
-        let album_element = document.select(&selector).next().unwrap();
-        let album_url = album_element.value().attr("href").unwrap();
-        let album_text = album_element.text().collect::<Vec<_>>();
-        track.album = Some(album_text.first().unwrap().to_owned().to_owned());
-
-        // Get release id
-        let release_id = album_url.replace("/title/", "");
-        track.release_id = Some(release_id[..release_id.find("/").unwrap()].to_string());
+        let album_url = parse_track_page(&minify(&data)?, track)?;
 
         // Album metadata
         if !album_meta {
@@ -185,50 +219,10 @@ impl Traxsource {
             .get(format!("https://www.traxsource.com{}", album_url))
             .send()?
             .text()?;
-        // Minify and parse
-        let data = String::from_utf8(minify_html::minify(data.as_bytes(), &minify_html::Cfg::new()))?;
-        let document = Html::parse_document(&data);
-
-        // Select catalog number
-        selector = Selector::parse("div.cat-rdate").unwrap();
-        let rdate_element = document.select(&selector).next().unwrap();
-        let release_date = rdate_element.text().collect::<Vec<_>>().join(" ");
-        let rd_split = release_date.split(" | ").collect::<Vec<_>>();
-        let mut catalog_number = None;
-        if rd_split.len() >= 2 {
-            catalog_number = Some(rd_split[0].trim().to_string());
-        }
-        track.catalog_number = catalog_number;
-
-        // Album artists
-        selector = Selector::parse("h1.artists").unwrap();
-        let album_artists_element = document.select(&selector).next().unwrap();
-        let album_artists_text = album_artists_element.text().collect::<Vec<_>>().join(" ");
-        let album_artists: Vec<String> = album_artists_text.split(",").map(|i| i.trim().to_string()).collect();
-        track.album_artists = album_artists;
-
-        // Track number
-        selector = Selector::parse(&format!("div.trk-row.ptk-{}", track.track_id.as_ref().unwrap())).unwrap();
-        let track_element = document.select(&selector).next().unwrap();
-        selector = Selector::parse("div.tnum").unwrap();
-        let track_number_element = track_element.select(&selector).next().unwrap();
-        let track_number_text = track_number_element.text().collect::<Vec<_>>().join("");
-        if let Ok(tn) = track_number_text.trim().parse() {
-            track.track_number = Some(TrackNumber::Number(tn));
-        }
-
-        // Track total
-        selector = Selector::parse("div.trk-row.play-trk").unwrap();
-        track.track_total = Some(document.select(&selector).count() as u16);
-
-        // Album art
-        selector = Selector::parse("div.t-image img").unwrap();
-        let img_element = document.select(&selector).next().unwrap();
-        let art_url = img_element.value().attr("src").unwrap();
-        track.art = Some(art_url.to_owned());
+        let art_url = parse_release_page(&minify(&data)?, track)?;
 
         // Pre fetch album art since traxsource changed something
-        if album_art {
+        if let (true, Some(art_url)) = (album_art, art_url) {
             self.client
                 .get(art_url)
                 .header("Referer", "https://www.traxsource.com/")
@@ -274,7 +268,7 @@ impl AutotaggerSourceBuilder for TraxsourceBuilder {
     }
 
     fn get_source(&mut self, _config: &TaggerConfig) -> Result<Box<dyn AutotaggerSource>, Error> {
-        Ok(Box::new(Traxsource::new()))
+        Ok(Box::new(Traxsource::new()?))
     }
 
     fn info(&self) -> PlatformInfo {
@@ -308,5 +302,34 @@ impl AutotaggerSourceBuilder for TraxsourceBuilder {
                 AlbumArt
             ),
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const ROW: &str = r#"<div class="trk-row"><div class="title"><a href="/track/123/song">Song</a> Extended Mix <span>6:01</span></div>
+        <div class="artists"><a>Artist A</a><a>Artist B</a></div><div class="label">Label X</div>
+        <div class="key-bpm">Amin</div><div class="key-bpm">124</div><div class="genre">House</div>
+        <div class="r-date">2023-05-01</div><div class="thumb"><img src="https://img/1.jpg"></div></div>"#;
+
+    /// R-034: a results page Traxsource changed (a row without title or link, or no results list)
+    /// panicked the tagging thread on `.next().unwrap()`
+    #[test]
+    fn r034_a_changed_page_is_an_error_or_a_skipped_row_never_a_panic() {
+        assert!(parse_search("<html><body>new layout</body></html>").is_err());
+        let page = format!(
+            r#"<div id="searchTrackList"><div class="trk-row"><span>no title</span></div>
+            <div class="trk-row"><div class="title">Only text</div></div>{ROW}</div>"#
+        );
+        let tracks = parse_search(&page).unwrap();
+        assert_eq!(tracks.len(), 1);
+        assert_eq!(tracks[0].track_id.as_deref(), Some("123"));
+        assert_eq!(tracks[0].title, "Song");
+
+        let mut track = Track::default();
+        assert!(parse_track_page("<html></html>", &mut track).is_err());
+        assert!(parse_release_page("<html></html>", &mut track).unwrap().is_none());
     }
 }

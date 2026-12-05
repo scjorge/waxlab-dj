@@ -25,12 +25,12 @@ static INFO_ID: ChunkId = ChunkId {
 /// ID3 Frame to RIFF ChunkID
 static ID3_RIFF: Lazy<HashMap<&'static str, ChunkId>> = Lazy::new(|| {
     let mut m = HashMap::new();
-    m.insert("TIT2", ChunkId::new("INAM").unwrap());
-    m.insert("TALB", ChunkId::new("IPRD").unwrap());
-    m.insert("TPE1", ChunkId::new("IART").unwrap());
-    m.insert("COMM", ChunkId::new("ICMT").unwrap());
-    m.insert("TCON", ChunkId::new("IGNR").unwrap());
-    m.insert("TSRC", ChunkId::new("ISRC").unwrap());
+    m.insert("TIT2", ChunkId { value: *b"INAM" });
+    m.insert("TALB", ChunkId { value: *b"IPRD" });
+    m.insert("TPE1", ChunkId { value: *b"IART" });
+    m.insert("COMM", ChunkId { value: *b"ICMT" });
+    m.insert("TCON", ChunkId { value: *b"IGNR" });
+    m.insert("TSRC", ChunkId { value: *b"ISRC" });
     m
 });
 

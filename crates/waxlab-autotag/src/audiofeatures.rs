@@ -358,7 +358,7 @@ impl AudioFeatures {
         let features = spotify.audio_features(&TrackId::from_id(
             &track_id.ok_or(anyhow!("Invalid track / no match"))?,
         )?)?;
-        Ok((features, full_track.unwrap()))
+        Ok((features, full_track.ok_or(anyhow!("Track not found on Spotify"))?))
     }
 
     // Write to path

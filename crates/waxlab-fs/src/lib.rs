@@ -6,6 +6,8 @@
 
 // The one crate allowed to call the disk-changing std functions (clippy.toml)
 #![allow(clippy::disallowed_methods)]
+// Phase 5: no panics in production code (tests may unwrap)
+#![cfg_attr(not(test), deny(clippy::unwrap_used, clippy::expect_used))]
 
 pub mod error;
 pub mod fault;

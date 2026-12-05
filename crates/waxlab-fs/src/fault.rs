@@ -54,35 +54,53 @@ impl<F: FileSystem> FaultFs<F> {
 
     /// The n-th changing operation (1-based) fails
     pub fn fail_step(self, n: usize, kind: io::ErrorKind) -> Self {
-        self.state.lock().unwrap().fail_steps.push((n, kind));
+        self.state
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .fail_steps
+            .push((n, kind));
         self
     }
 
     /// The nth (1-based) occurrence of `op` fails
     pub fn fail_on(self, op: Op, nth: usize, kind: io::ErrorKind) -> Self {
-        self.state.lock().unwrap().fail_ops.push((op, nth, kind));
+        self.state
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .fail_ops
+            .push((op, nth, kind));
         self
     }
 
     /// Every changing operation after the first `n` fails (no cleanup possible)
     pub fn crash_after(self, n: usize) -> Self {
-        self.state.lock().unwrap().crash_after = Some(n);
+        self.state
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .crash_after = Some(n);
         self
     }
 
     /// Changing operations executed successfully, in order
     pub fn log(&self) -> Vec<(Op, PathBuf)> {
-        self.state.lock().unwrap().log.clone()
+        self.state
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .log
+            .clone()
     }
 
     /// Changing operations attempted (failed ones included)
     pub fn steps(&self) -> usize {
-        self.state.lock().unwrap().steps
+        self.state
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .steps
     }
 
     /// Decide whether this attempt fails; records it
     fn gate(&self, op: Op, path: &Path) -> FsResult<()> {
-        let mut s = self.state.lock().unwrap();
+        let mut s = self.state.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
         s.steps += 1;
         let step = s.steps;
         let nth = match s.per_op.iter_mut().find(|(o, _)| *o == op) {
@@ -120,7 +138,11 @@ impl<F: FileSystem> FaultFs<F> {
     }
 
     fn record(&self, op: Op, path: &Path) {
-        self.state.lock().unwrap().log.push((op, path.to_path_buf()));
+        self.state
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .log
+            .push((op, path.to_path_buf()));
     }
 
     fn run<T>(&self, op: Op, path: &Path, f: impl FnOnce() -> FsResult<T>) -> FsResult<T> {

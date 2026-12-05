@@ -22,13 +22,12 @@ pub struct Beatport {
 
 impl Beatport {
     /// Create new instance
-    pub fn new(access_token: Arc<Mutex<Option<BeatportOAuth>>>) -> Beatport {
+    pub fn new(access_token: Arc<Mutex<Option<BeatportOAuth>>>) -> Result<Beatport, Error> {
         let client = Client::builder()
             .user_agent("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/138.0.0.0 Safari/537.36")
             .timeout(Duration::from_secs(60))
-            .build()
-            .unwrap();
-        Beatport { client, access_token }
+            .build()?;
+        Ok(Beatport { client, access_token })
     }
 
     /// Search for tracks on beatport via API v4 (avoids Cloudflare on web search)
@@ -86,7 +85,10 @@ impl Beatport {
 
     /// Update embed auth token
     pub fn update_token(&self) -> Result<String, Error> {
-        let mut token = self.access_token.lock().unwrap();
+        let mut token = self
+            .access_token
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
         // Fetch new if doesn't exist
         if (*token).is_none() {
             // Taken from https://embed.beatport.com/?id=4418593&type=release
@@ -103,7 +105,9 @@ impl Beatport {
             debug!("OAuth: {:?}", token);
         }
         // Expired
-        let t = token.clone().unwrap();
+        let Some(t) = token.clone() else {
+            return Err(anyhow!("Beatport: no OAuth token"));
+        };
         if t.expires_in <= timestamp!() {
             *token = None;
             return self.update_token();
@@ -495,7 +499,7 @@ impl AutotaggerSource for Beatport {
 
         // Extend search results track
         if track.other.is_empty() {
-            let id = track.track_id.as_ref().unwrap().parse().unwrap();
+            let id = track.track_id.as_ref().ok_or(anyhow!("Track without id"))?.parse()?;
             *track = self
                 .track(id)?
                 .ok_or(anyhow!("Restricted track"))?
@@ -555,7 +559,7 @@ impl AutotaggerSourceBuilder for BeatportBuilder {
     }
 
     fn get_source(&mut self, _config: &TaggerConfig) -> Result<Box<dyn AutotaggerSource>, Error> {
-        Ok(Box::new(Beatport::new(self.access_token.clone())))
+        Ok(Box::new(Beatport::new(self.access_token.clone())?))
     }
 
     fn info(&self) -> PlatformInfo {
@@ -649,7 +653,7 @@ fn test_album() {
 #[test]
 #[ignore = "live network: run with --ignored"]
 fn test_search() {
-    let bp = Beatport::new(Arc::new(Mutex::new(None)));
+    let bp = Beatport::new(Arc::new(Mutex::new(None))).unwrap();
     let res = bp.search("Daft Punk Around the World", 1, 5).unwrap();
     assert!(!res.data.is_empty(), "Beatport API v4 search returned 0 results");
 }

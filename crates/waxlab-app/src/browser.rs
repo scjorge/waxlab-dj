@@ -1,5 +1,4 @@
-// Moved from waxlab-ui (refactor 3.8): legacy code, unwrap/expect cleanup is phase 5
-#![allow(clippy::unwrap_used, clippy::expect_used)]
+// Moved from waxlab-ui (refactor 3.8)
 
 use anyhow::Error;
 use directories::UserDirs;
@@ -124,7 +123,7 @@ impl FileBrowser {
                     return None;
                 }
                 // Tag browser: only files whose tags can be edited
-                let extension = path.extension().unwrap().to_str()?;
+                let extension = path.extension()?.to_str()?;
                 if !waxlab_media::formats::is_taggable(extension) {
                     return None;
                 }
@@ -222,7 +221,7 @@ impl FolderBrowser {
                 children: Some(
                     children
                         .children
-                        .unwrap()
+                        .unwrap_or_default()
                         .into_iter()
                         .filter_map(|e| match last_entry.as_ref() {
                             Some(last) => {
@@ -247,7 +246,7 @@ impl FolderBrowser {
             }
         }
 
-        Ok(last_entry.unwrap())
+        last_entry.ok_or_else(|| anyhow::anyhow!("empty path"))
     }
 }
 

@@ -33,8 +33,14 @@ impl Spotify {
     pub fn create_client(client_id: &str, client_secret: &str) -> AuthCodeSpotify {
         let credentials = Credentials::new(client_id, client_secret);
         let mut config = Config::default();
-        config.cache_path = Settings::get_folder().unwrap().join("spotify_token_cache.json");
-        config.token_cached = true;
+        // Without an app folder the token is just not cached
+        match Settings::get_folder() {
+            Ok(folder) => {
+                config.cache_path = folder.join("spotify_token_cache.json");
+                config.token_cached = true;
+            }
+            Err(e) => warn!("Spotify token not cached: {e}"),
+        }
         config.token_refreshing = true;
         let mut oauth = OAuth::default();
         oauth.scopes = scopes!("user-read-private");
@@ -53,7 +59,7 @@ impl Spotify {
     pub fn try_cached_token(client_id: &str, client_secret: &str) -> Option<Spotify> {
         let client = Self::create_client(client_id, client_secret);
         let token = client.read_token_cache(true).ok()??;
-        *client.token.lock().unwrap() = Some(token);
+        *client.token.lock().unwrap_or_else(std::sync::PoisonError::into_inner) = Some(token);
         client.refresh_token().ok()?;
         client.auto_reauth().ok()?;
         Some(Spotify { spotify: client })
@@ -63,10 +69,19 @@ impl Spotify {
     pub fn auth_server(spotify: AuthCodeSpotify) -> Result<Spotify, Error> {
         // Wait for auth token
         {
-            WEBSERVER_CALLBACKS.lock().unwrap().remove("spotify")
+            WEBSERVER_CALLBACKS
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner)
+                .remove("spotify")
         };
         let token = loop {
-            if let Some(token) = { WEBSERVER_CALLBACKS.lock().unwrap().get("spotify").map(String::from) } {
+            if let Some(token) = {
+                WEBSERVER_CALLBACKS
+                    .lock()
+                    .unwrap_or_else(std::sync::PoisonError::into_inner)
+                    .get("spotify")
+                    .map(String::from)
+            } {
                 break format!("http://127.0.0.1:{}{}", *PORT, token);
             }
             std::thread::sleep(Duration::from_millis(100));
@@ -171,8 +186,12 @@ impl Spotify {
         }
 
         // Fetch genres from artist if album has them unavailable
-        if config.tag_enabled(SupportedTag::Genre) && track.custom.get("artist_ids").is_some() {
-            for id in track.custom.get("artist_ids").unwrap().split("\0") {
+        if let Some(artist_ids) = track
+            .custom
+            .get("artist_ids")
+            .filter(|_| config.tag_enabled(SupportedTag::Genre))
+        {
+            for id in artist_ids.split('\0') {
                 debug!("artist id: {id}");
                 match self.artist(&ArtistId::from_uri(id)?) {
                     Ok(artist) => {
@@ -267,7 +286,7 @@ fn full_track_to_track(track: FullTrack) -> Track {
         ),
         track_id: track.id.map(|i| i.id().to_string()),
         release_id: track.album.id.map(|i| i.id().to_string()),
-        duration: track.duration.to_std().unwrap().into(),
+        duration: track.duration.to_std().unwrap_or_default().into(),
         track_number: Some(TrackNumber::Number(track.track_number as i32)),
         isrc: track
             .external_ids
@@ -297,7 +316,7 @@ fn full_track_to_track(track: FullTrack) -> Track {
             .album
             .images
             .iter()
-            .min_by(|a, b| a.width.unwrap_or(1000).partial_cmp(&b.width.unwrap_or(1000)).unwrap())
+            .min_by_key(|i| i.width.unwrap_or(1000))
             .map(|i| i.url.to_string()),
         ..Default::default()
     }

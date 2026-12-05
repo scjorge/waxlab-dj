@@ -33,8 +33,11 @@ impl ProcessTree {
         })
     }
 
-    pub(crate) fn child(&mut self) -> &mut Child {
-        self.child.as_mut().expect("child taken")
+    /// The child, until the tree is killed and reaped
+    pub(crate) fn child(&mut self) -> std::io::Result<&mut Child> {
+        self.child
+            .as_mut()
+            .ok_or_else(|| std::io::Error::other("the process was already reaped"))
     }
 
     /// Kill the child and everything it started, then reap the child

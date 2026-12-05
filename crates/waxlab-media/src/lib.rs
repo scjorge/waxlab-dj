@@ -5,6 +5,9 @@
 //! - `presets`: encoding presets, with a fallback when an encoder is missing;
 //! - `transcode`: the `Transcoder` port, `FfmpegTranscoder` and `FakeTranscoder`.
 
+// Phase 5: no panics in production code (tests may unwrap)
+#![cfg_attr(not(test), deny(clippy::unwrap_used, clippy::expect_used))]
+
 pub mod error;
 pub mod fake;
 pub mod formats;

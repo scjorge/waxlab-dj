@@ -16,12 +16,11 @@ pub struct Bandcamp {
 
 impl Bandcamp {
     /// Create new instance
-    pub fn new() -> Bandcamp {
+    pub fn new() -> Result<Bandcamp, Error> {
         let client = Client::builder()
             .user_agent("Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:85.0) Gecko/20100101 Firefox/85.0")
-            .build()
-            .unwrap();
-        Bandcamp { client }
+            .build()?;
+        Ok(Bandcamp { client })
     }
 
     /// Search for tracks
@@ -60,7 +59,7 @@ impl Bandcamp {
         let response = response.text()?;
         // Get <script> tag
         let document = Html::parse_document(&response);
-        let selector = Selector::parse("script[type=\"application/ld+json\"]").unwrap();
+        let selector = Selector::parse("script[type=\"application/ld+json\"]").map_err(|e| anyhow!("selector: {e}"))?;
         let elem = document
             .select(&selector)
             .next()
@@ -110,7 +109,7 @@ impl AutotaggerSourceBuilder for BandcampBuilder {
     }
 
     fn get_source(&mut self, _config: &TaggerConfig) -> Result<Box<dyn AutotaggerSource>, Error> {
-        Ok(Box::new(Bandcamp::new()))
+        Ok(Box::new(Bandcamp::new()?))
     }
 
     fn info(&self) -> PlatformInfo {
@@ -260,7 +259,7 @@ struct BandcampPublisherSmall {
 impl BandcampPublisherSmall {
     /// Get genre of this song from url
     pub fn genre(&self) -> Option<String> {
-        let genre = self.genre.as_ref()?.rsplit("/").next().unwrap().to_string();
+        let genre = self.genre.as_ref()?.rsplit('/').next()?.to_string();
         Some(waxlab_shared::capitalize(&genre))
     }
 }
@@ -268,7 +267,7 @@ impl BandcampPublisherSmall {
 #[test]
 #[ignore = "live network: run with --ignored"]
 fn test_bandcamp() {
-    let b = Bandcamp::new();
+    let b = Bandcamp::new().unwrap();
     let results = b.search_tracks("mr kill myself").unwrap();
     for result in results {
         println!("{}", result.item_url_path);

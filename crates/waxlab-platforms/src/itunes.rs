@@ -18,12 +18,12 @@ pub struct ITunes {
 
 impl ITunes {
     /// Create new instance
-    pub fn new() -> ITunes {
-        ITunes {
-            client: Client::builder().user_agent("OneTagger/1.0").build().unwrap(),
+    pub fn new() -> Result<ITunes, Error> {
+        Ok(ITunes {
+            client: Client::builder().user_agent("OneTagger/1.0").build()?,
             rate_limit: 20,
             last_request: 0,
-        }
+        })
     }
 
     /// Make get request to API
@@ -178,7 +178,7 @@ impl AutotaggerSourceBuilder for ITunesBuilder {
     }
 
     fn get_source(&mut self, _config: &TaggerConfig) -> Result<Box<dyn AutotaggerSource>, Error> {
-        Ok(Box::new(ITunes::new()))
+        Ok(Box::new(ITunes::new()?))
     }
 
     fn info(&self) -> PlatformInfo {
@@ -232,7 +232,7 @@ mod tests {
     #[test]
     #[ignore = "live network: run with --ignored"]
     fn test_itunes_search() {
-        let mut itunes = ITunes::new();
+        let mut itunes = ITunes::new().unwrap();
         let res = itunes.search("Daft Punk Around the World").unwrap();
         assert!(!res.results.is_empty(), "iTunes search returned 0 results");
         let tracks: Vec<Track> = res.results.iter().filter_map(|r| r.into_track(1000)).collect();

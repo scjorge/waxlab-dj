@@ -19,14 +19,13 @@ pub struct Beatsource {
 
 impl Beatsource {
     /// Create new instance
-    pub fn new(token_manager: BeatsourceTokenManager) -> Beatsource {
-        Beatsource {
+    pub fn new(token_manager: BeatsourceTokenManager) -> Result<Beatsource, Error> {
+        Ok(Beatsource {
             client: Client::builder()
                 .user_agent("Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:85.0) Gecko/20100101 Firefox/85.0")
-                .build()
-                .unwrap(),
+                .build()?,
             token_manager,
-        }
+        })
     }
 
     /// Search for tracks
@@ -183,24 +182,23 @@ pub struct BeatsourceTokenManager {
 
 impl BeatsourceTokenManager {
     /// Create new instance and fetch token
-    pub fn new() -> BeatsourceTokenManager {
+    pub fn new() -> Result<BeatsourceTokenManager, Error> {
         let client = Client::builder()
             .user_agent("Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:85.0) Gecko/20100101 Firefox/85.0")
-            .build()
-            .unwrap();
-        BeatsourceTokenManager {
+            .build()?;
+        Ok(BeatsourceTokenManager {
             token: Arc::new(Mutex::new(BeatsourceToken {
                 token: String::new(),
                 // forces refresh
                 expires: 0,
             })),
             client,
-        }
+        })
     }
 
     /// Get and refresh token
     pub fn token(&self) -> Result<String, Error> {
-        let mut token = self.token.lock().unwrap();
+        let mut token = self.token.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
         // Valid
         if token.expires > timestamp!() {
             return Ok(token.token.to_string());
@@ -217,7 +215,7 @@ impl BeatsourceTokenManager {
         debug!("Updating Beatsource token!");
         let body = self.client.get("https://www.beatsource.com").send()?.text()?;
         let document = Html::parse_document(&body);
-        let selector = Selector::parse("script#__NEXT_DATA__").unwrap();
+        let selector = Selector::parse("script#__NEXT_DATA__").map_err(|e| anyhow!("selector: {e}"))?;
         let elem = document
             .select(&selector)
             .next()
@@ -229,7 +227,7 @@ impl BeatsourceTokenManager {
             .ok_or(anyhow!("Missing access_token"))?;
         let expires = json["props"]["rootStore"]["authStore"]["user"]["expires_in"]
             .as_u64()
-            .unwrap();
+            .ok_or(anyhow!("Missing expires_in"))?;
         debug!("New Beatsource token: {}", token);
         Ok(BeatsourceToken {
             token: token.to_string(),
@@ -240,18 +238,21 @@ impl BeatsourceTokenManager {
 
 #[derive(Debug, Clone)]
 pub struct BeatsourceBuilder {
-    token_manager: BeatsourceTokenManager,
+    /// Created on first use (shared by the threads): the HTTP client can fail to build
+    token_manager: Option<BeatsourceTokenManager>,
 }
 
 impl AutotaggerSourceBuilder for BeatsourceBuilder {
     fn new() -> BeatsourceBuilder {
-        BeatsourceBuilder {
-            token_manager: BeatsourceTokenManager::new(),
-        }
+        BeatsourceBuilder { token_manager: None }
     }
 
     fn get_source(&mut self, _config: &TaggerConfig) -> Result<Box<dyn AutotaggerSource>, Error> {
-        Ok(Box::new(Beatsource::new(self.token_manager.clone())))
+        let token_manager = match &self.token_manager {
+            Some(manager) => manager.clone(),
+            None => self.token_manager.insert(BeatsourceTokenManager::new()?).clone(),
+        };
+        Ok(Box::new(Beatsource::new(token_manager)?))
     }
 
     fn info(&self) -> PlatformInfo {
@@ -306,9 +307,9 @@ pub struct BeatsourceConfig {
 #[ignore = "live network: run with --ignored"]
 /// Make sure it doesn't panic / response format ok
 fn test_beatsource() {
-    let token_manager = BeatsourceTokenManager::new();
+    let token_manager = BeatsourceTokenManager::new().unwrap();
     let _token = token_manager.token().unwrap();
-    let b = Beatsource::new(token_manager);
+    let b = Beatsource::new(token_manager).unwrap();
     b.search("martin garrix").unwrap();
     b.search("illenium").unwrap();
     b.search("test").unwrap();

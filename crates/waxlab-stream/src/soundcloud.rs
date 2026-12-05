@@ -23,8 +23,8 @@ static CLIENT_ID_CACHE: Mutex<Option<String>> = Mutex::new(None);
 static CLIENT_ID_DISCOVERY_LOCK: Mutex<()> = Mutex::new(());
 
 lazy_static::lazy_static! {
-    static ref SCRIPT_RE: Regex = Regex::new(r#"<script[^>]+src=["']([^"']+)["']"#).unwrap();
-    static ref CLIENT_ID_RE: Regex = Regex::new(r#"client_id\s*:\s*"([0-9a-zA-Z]{32})""#).unwrap();
+    static ref SCRIPT_RE: Regex = waxlab_shared::literal_regex(r#"<script[^>]+src=["']([^"']+)["']"#);
+    static ref CLIENT_ID_RE: Regex = waxlab_shared::literal_regex(r#"client_id\s*:\s*"([0-9a-zA-Z]{32})""#);
 }
 
 fn http_client() -> Result<reqwest::blocking::Client, Error> {
@@ -93,21 +93,35 @@ fn discover_client_id() -> Result<String, Error> {
 
 /// Return cached `client_id` or discover a new one
 pub fn get_client_id() -> Result<String, Error> {
-    if let Some(id) = CLIENT_ID_CACHE.lock().unwrap().clone() {
+    if let Some(id) = CLIENT_ID_CACHE
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .clone()
+    {
         return Ok(id);
     }
-    let _guard = CLIENT_ID_DISCOVERY_LOCK.lock().unwrap();
-    if let Some(id) = CLIENT_ID_CACHE.lock().unwrap().clone() {
+    let _guard = CLIENT_ID_DISCOVERY_LOCK
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    if let Some(id) = CLIENT_ID_CACHE
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .clone()
+    {
         return Ok(id);
     }
     let id = discover_client_id()?;
-    *CLIENT_ID_CACHE.lock().unwrap() = Some(id.clone());
+    *CLIENT_ID_CACHE
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner) = Some(id.clone());
     Ok(id)
 }
 
 /// Invalidate cached `client_id` so the next request discovers a fresh one
 pub fn invalidate_client_id() {
-    *CLIENT_ID_CACHE.lock().unwrap() = None;
+    *CLIENT_ID_CACHE
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner) = None;
 }
 
 /// Extract `secret_token` from a shared SoundCloud URL (query param or trailing `s-...` segment)

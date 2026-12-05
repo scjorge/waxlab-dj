@@ -100,7 +100,9 @@ async fn restart_stops_the_old_run_and_waits_for_it_to_drain() {
         }
         // Cleaning up after the stop takes a while
         tokio::time::sleep(Duration::from_millis(50)).await;
-        o.lock().unwrap().push("old drained");
+        o.lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .push("old drained");
         drop(first);
     });
     // Start again while the first is running
@@ -109,9 +111,15 @@ async fn restart_stops_the_old_run_and_waits_for_it_to_drain() {
     assert!(!second.token().is_stopped());
     assert!(!old_token.is_current() && second.token().is_current());
     let run2 = second.run().await;
-    order.lock().unwrap().push("new started");
+    order
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .push("new started");
     old.await.unwrap();
-    assert_eq!(*order.lock().unwrap(), ["old drained", "new started"]);
+    assert_eq!(
+        *order.lock().unwrap_or_else(std::sync::PoisonError::into_inner),
+        ["old drained", "new started"]
+    );
     assert!(!run2.token.is_stopped());
 }
 
@@ -201,18 +209,25 @@ async fn r028_runs_take_the_slot_in_the_order_they_began() {
     let o = order.clone();
     let newer = tokio::spawn(async move {
         let run = second.run().await;
-        o.lock().unwrap().push(("second", run.token.is_stopped()));
+        o.lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .push(("second", run.token.is_stopped()));
     });
     tokio::time::sleep(Duration::from_millis(50)).await;
     let o = order.clone();
     let older = tokio::spawn(async move {
         let run = first.run().await;
-        o.lock().unwrap().push(("first", run.token.is_stopped()));
+        o.lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .push(("first", run.token.is_stopped()));
         tokio::time::sleep(Duration::from_millis(20)).await;
     });
     older.await.unwrap();
     newer.await.unwrap();
-    assert_eq!(*order.lock().unwrap(), [("first", true), ("second", false)]);
+    assert_eq!(
+        *order.lock().unwrap_or_else(std::sync::PoisonError::into_inner),
+        [("first", true), ("second", false)]
+    );
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]

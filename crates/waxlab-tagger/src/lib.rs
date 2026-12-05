@@ -1,3 +1,5 @@
+// Phase 5: no panics in production code (tests may unwrap)
+#![cfg_attr(not(test), deny(clippy::unwrap_used, clippy::expect_used))]
 #[macro_use]
 extern crate log;
 #[macro_use]
@@ -663,20 +665,20 @@ pub struct AudioFileInfo {
 impl AudioFileInfo {
     /// Get title (or error shorthand)
     pub fn title(&self) -> Result<&str, Error> {
-        if self.title.is_none() {
+        let Some(title) = self.title.as_ref() else {
             error!("Track is missing title tag. {:?}", self.path);
             return Err(anyhow!("Missing title tag!"));
-        }
-        Ok(self.title.as_ref().unwrap().as_str())
+        };
+        Ok(title.as_str())
     }
 
     /// Get first artist (or error shorthand)
     pub fn artist(&self) -> Result<&str, Error> {
-        if self.artists.is_empty() {
+        let Some(artist) = self.artists.first() else {
             error!("Track is missing artist tag. {:?}", self.path);
             return Err(anyhow!("Missing artist tag!"));
-        }
-        Ok(self.artists.first().unwrap().as_str())
+        };
+        Ok(artist.as_str())
     }
 }
 
@@ -687,7 +689,9 @@ impl AudioFileInfo {
         if input.len() > 1 {
             return input.into_iter().map(|v| v.to_owned()).collect();
         }
-        let src = input.first().unwrap();
+        let Some(src) = input.first() else {
+            return vec![];
+        };
         if src.contains(';') {
             return src
                 .split(';')
@@ -887,7 +891,7 @@ impl PlatformCustomOptionValue {
             PlatformCustomOptionValue::Boolean { value } => Value::from(*value),
             PlatformCustomOptionValue::Number { value, .. } => Value::from(*value),
             PlatformCustomOptionValue::String { value, .. } => Value::from(value.clone()),
-            PlatformCustomOptionValue::Tag { value } => serde_json::to_value(&value).unwrap(),
+            PlatformCustomOptionValue::Tag { value } => serde_json::to_value(value).unwrap_or(Value::Null),
             PlatformCustomOptionValue::Option { value, .. } => Value::from(value.to_string()),
             PlatformCustomOptionValue::Button => Value::Null,
         }
@@ -959,7 +963,7 @@ impl PlatformCustomOptions {
         for option in &self.options {
             out.insert(option.id.to_owned(), option.value.json_value());
         }
-        serde_json::to_value(&out).unwrap()
+        serde_json::to_value(&out).unwrap_or(Value::Null)
     }
 }
 
@@ -989,13 +993,13 @@ impl MatchingUtils {
 
     /// Step 2: Remove initial a/an/the
     fn clean_title_step2(input: &str) -> String {
-        let re = Regex::new(r"^( (a|an|the) )").unwrap();
+        let re = literal_regex(r"^( (a|an|the) )");
         re.replace(input, "").into_owned()
     }
 
     /// Step 3: Remove original mix/edit/version
     fn clean_title_step3(input: &str) -> String {
-        let re = Regex::new(r"((\(|\[)*)original( (mix|version|edit))*((\)|\])*)$").unwrap();
+        let re = literal_regex(r"((\(|\[)*)original( (mix|version|edit))*((\)|\])*)$");
         re.replace(input, "").into_owned()
     }
 
@@ -1010,7 +1014,7 @@ impl MatchingUtils {
 
     /// Step 5: Remove feat/ft
     fn clean_title_step5(input: &str) -> String {
-        let re = Regex::new(r" (\(|\[)?(feat|ft)\.? .+?(\)|\]|\(|$)").unwrap();
+        let re = literal_regex(r" (\(|\[)?(feat|ft)\.? .+?(\)|\]|\(|$)");
         re.replace(input, "").into_owned()
     }
 
@@ -1209,39 +1213,28 @@ impl MatchingUtils {
     /// Sort matched tracks by accuracy or release dates
     pub fn sort_tracks(tracks: &mut Vec<TrackMatch>, config: &TaggerConfig) {
         match config.multiple_matches {
-            MultipleMatchesSort::Default => tracks.sort_by(|a, b| b.partial_cmp(&a).unwrap()),
-            MultipleMatchesSort::Oldest => tracks.sort_by(|a, b| {
-                if a.track.release_date.is_none() || b.track.release_date.is_none() {
-                    Ordering::Equal
-                } else {
-                    a.track
-                        .release_date
-                        .as_ref()
-                        .unwrap()
-                        .cmp(b.track.release_date.as_ref().unwrap())
-                }
-            }),
-            MultipleMatchesSort::Newest => tracks.sort_by(|a, b| {
-                if a.track.release_date.is_none() || b.track.release_date.is_none() {
-                    Ordering::Equal
-                } else {
-                    b.track
-                        .release_date
-                        .as_ref()
-                        .unwrap()
-                        .cmp(a.track.release_date.as_ref().unwrap())
-                }
-            }),
+            MultipleMatchesSort::Default => tracks.sort_by(|a, b| b.partial_cmp(a).unwrap_or(Ordering::Equal)),
+            MultipleMatchesSort::Oldest => {
+                tracks.sort_by(|a, b| match (&a.track.release_date, &b.track.release_date) {
+                    (Some(a), Some(b)) => a.cmp(b),
+                    _ => Ordering::Equal,
+                })
+            }
+            MultipleMatchesSort::Newest => {
+                tracks.sort_by(|a, b| match (&a.track.release_date, &b.track.release_date) {
+                    (Some(a), Some(b)) => b.cmp(a),
+                    _ => Ordering::Equal,
+                })
+            }
         }
     }
 
     /// Match duration
     pub fn match_duration(info: &AudioFileInfo, track: &Track, config: &TaggerConfig) -> bool {
         // Disabled
-        if !config.match_duration || info.duration.is_none() {
+        let Some(duration) = info.duration.filter(|_| config.match_duration) else {
             return true;
-        }
-        let duration = *info.duration.as_ref().unwrap();
+        };
         //  No duration available
         if duration == Duration::ZERO || track.duration == Duration::ZERO {
             return true;
@@ -1264,4 +1257,10 @@ impl MatchingUtils {
         }
         Ok(Duration::from_secs(seconds))
     }
+}
+
+/// A regex written in the code: the tests run every one, so it can't fail at runtime
+#[allow(clippy::expect_used)]
+fn literal_regex(pattern: &str) -> Regex {
+    Regex::new(pattern).expect("literal regex")
 }

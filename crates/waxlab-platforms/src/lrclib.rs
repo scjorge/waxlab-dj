@@ -12,13 +12,12 @@ pub struct LrcLib {
 }
 
 impl LrcLib {
-    pub fn new() -> Self {
+    pub fn new() -> Result<Self, Error> {
         let client = Client::builder()
             .user_agent("WaxLabDJ/0.1 (https://github.com/waxlab-dj)")
             .timeout(std::time::Duration::from_secs(15))
-            .build()
-            .unwrap();
-        Self { client }
+            .build()?;
+        Ok(Self { client })
     }
 
     /// Fetch exact match from `/api/get`
@@ -169,16 +168,21 @@ struct LrcLibTrack {
 
 #[derive(Debug, Clone)]
 pub struct LrcLibBuilder {
-    lrclib: LrcLib,
+    /// Created on first use: the HTTP client can fail to build
+    lrclib: Option<LrcLib>,
 }
 
 impl AutotaggerSourceBuilder for LrcLibBuilder {
     fn new() -> Self {
-        Self { lrclib: LrcLib::new() }
+        Self { lrclib: None }
     }
 
     fn get_source(&mut self, _config: &TaggerConfig) -> Result<Box<dyn AutotaggerSource>, Error> {
-        Ok(Box::new(self.lrclib.clone()))
+        let lrclib = match &self.lrclib {
+            Some(lrclib) => lrclib.clone(),
+            None => self.lrclib.insert(LrcLib::new()?).clone(),
+        };
+        Ok(Box::new(lrclib))
     }
 
     fn info(&self) -> PlatformInfo {

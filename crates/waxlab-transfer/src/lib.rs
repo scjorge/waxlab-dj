@@ -1,3 +1,5 @@
+// Phase 5: no panics in production code (tests may unwrap)
+#![cfg_attr(not(test), deny(clippy::unwrap_used, clippy::expect_used))]
 pub mod db;
 pub mod engine;
 pub mod fs_utils;
@@ -546,7 +548,10 @@ mod tests {
         let synced = Arc::new(Mutex::new(Vec::<(String, String)>::new()));
         let synced_cl = Arc::clone(&synced);
         let sync_cb: SyncCallback = Arc::new(move |batch| {
-            synced_cl.lock().unwrap().extend(batch.pairs.clone());
+            synced_cl
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner)
+                .extend(batch.pairs.clone());
         });
 
         let app_data_worker = app_data.clone();
@@ -604,7 +609,10 @@ mod tests {
         });
 
         assert!(dst_dir.join("mix.mp3").exists());
-        assert_eq!(synced.lock().unwrap().len(), 1);
+        assert_eq!(
+            synced.lock().unwrap_or_else(std::sync::PoisonError::into_inner).len(),
+            1
+        );
 
         let bridge = rt.block_on(async { TransferBridge::new_at(app_data.clone(), false) });
         bridge.shutdown_worker_if_idle();

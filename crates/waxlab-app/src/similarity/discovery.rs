@@ -1561,7 +1561,7 @@ pub fn discover_clusters(query: DiscoveryClustersQuery) -> Result<DiscoveryClust
     centroids.push(items[0].1.clone());
     let mut min_dists = vec![f32::MAX; total_indexed];
     while centroids.len() < k {
-        let last_c = centroids.last().unwrap();
+        let Some(last_c) = centroids.last() else { break };
         let mut best_idx = 0usize;
         let mut best_dist = -1.0f32;
         for (i, (_, v)) in items.iter().enumerate() {

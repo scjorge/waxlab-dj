@@ -1,3 +1,5 @@
+// Phase 5: no panics in production code (tests may unwrap)
+#![cfg_attr(not(test), deny(clippy::unwrap_used, clippy::expect_used))]
 #[macro_use]
 extern crate log;
 #[macro_use]
@@ -343,7 +345,11 @@ impl Loudness {
             for _ in 0..threads.min(files.len()) {
                 s.spawn(|| {
                     loop {
-                        let Some(path) = queue.lock().unwrap().pop_front() else {
+                        let Some(path) = queue
+                            .lock()
+                            .unwrap_or_else(std::sync::PoisonError::into_inner)
+                            .pop_front()
+                        else {
                             break;
                         };
                         if stop.is_stopped() {
@@ -360,7 +366,10 @@ impl Loudness {
                                 track.true_peak = Some(m.true_peak);
                                 track.track_gain = Some(Self::gain(config, m.loudness, m.true_peak));
                                 send(track, 1);
-                                results.lock().unwrap().push((path, m));
+                                results
+                                    .lock()
+                                    .unwrap_or_else(std::sync::PoisonError::into_inner)
+                                    .push((path, m));
                             }
                             // Interrupted by stop, not a failure
                             Err(_) if stop.is_stopped() => break,
@@ -378,7 +387,7 @@ impl Loudness {
         }
 
         // Keep original order
-        let mut results = results.into_inner().unwrap();
+        let mut results = results.into_inner().unwrap_or_else(std::sync::PoisonError::into_inner);
         results.sort_by(|a, b| a.0.cmp(&b.0));
 
         // Album (folder) values
@@ -450,13 +459,10 @@ impl Loudness {
 
             // Tags describe the audio after the volume change (MP3 leaves a residual gain)
             let scale = 10f64.powf(applied / 20.0);
-            let track_tags = config.mode.track().then(|| {
-                (
-                    track.track_gain.unwrap() - applied,
-                    m.peak * scale,
-                    m.loudness + applied,
-                )
-            });
+            let track_tags = track
+                .track_gain
+                .filter(|_| config.mode.track())
+                .map(|gain| (gain - applied, m.peak * scale, m.loudness + applied));
             // Per track change makes the measured album values invalid
             let album_valid = config.apply != ApplyMode::Track || applied == 0.0;
             let album_tags = album
@@ -480,7 +486,11 @@ impl Loudness {
                     if stop.is_stopped() {
                         break;
                     }
-                    let Some((path, m)) = queue.lock().unwrap().pop_front() else {
+                    let Some((path, m)) = queue
+                        .lock()
+                        .unwrap_or_else(std::sync::PoisonError::into_inner)
+                        .pop_front()
+                    else {
                         break;
                     };
                     write_one(path, m);

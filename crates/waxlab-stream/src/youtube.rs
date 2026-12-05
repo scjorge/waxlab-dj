@@ -104,7 +104,9 @@ fn try_player_audio(
     let Some(best) = audio.first() else {
         return Ok(None);
     };
-    let url = best["url"].as_str().unwrap().to_string();
+    let Some(url) = best["url"].as_str().map(String::from) else {
+        return Ok(None);
+    };
     let mime = best["mimeType"].as_str().unwrap_or("");
     let ext = if mime.contains("audio/mp4") { "m4a" } else { "webm" }.to_string();
     Ok(Some((url, ext, ua)))

@@ -1,6 +1,6 @@
 # Fase 5 — Erros e concorrência
 
-**Status:** ⬜ · **Tamanho:** M · **Depende de:** Fase 3 (pode começar nos crates já migrados)
+**Status:** 🔄 · **Tamanho:** M · **Depende de:** Fase 3 (pode começar nos crates já migrados)
 
 ## Objetivo
 
@@ -19,10 +19,10 @@ testes e 51 `.lock().unwrap()`.
       `anyhow` só na borda (handlers/CLI).
 - [ ] **5.2 Mensagens ao usuário**: cada erro de domínio mapeia para uma chave i18n
       (`errors.fs.noSpace`, …) com dados (caminho, espaço necessário).
-- [ ] **5.3 Remover `unwrap`/`expect`** de produção, crate por crate, começando por `waxlab-fs`,
+- [x] **5.3 Remover `unwrap`/`expect`** de produção, crate por crate, começando por `waxlab-fs`,
       `waxlab-media`, `waxlab-app`, `waxlab-tag`, `waxlab-transfer`; ativar
       `#![deny(clippy::unwrap_used, clippy::expect_used)]` em cada crate concluído.
-- [ ] **5.4 Locks**: trocar `.lock().unwrap()` por `parking_lot` (sem envenenamento) ou
+- [x] **5.4 Locks**: trocar `.lock().unwrap()` por `parking_lot` (sem envenenamento) ou
       `unwrap_or_else(PoisonError::into_inner)`; nenhum lock segurado através de `.await`
       (lint `clippy::await_holding_lock`).
 - [ ] **5.5 Pânicos isolados**: tarefas de background com `catch_unwind`/`JoinError` tratado →
@@ -44,4 +44,44 @@ testes e 51 `.lock().unwrap()`.
 
 ## Notas de execução
 
-—
+- 2026-12-05 — **5.4 concluída.**
+  - Os 62 `.lock().unwrap()` viraram `.lock().unwrap_or_else(PoisonError::into_inner)`. Em
+    todos eles o dado protegido é cache, token ou fila, e seguir com o valor é melhor que uma
+    cascata de pânicos.
+  - A forma é a da std, porque `waxlab-fs` e `waxlab-media` não dependem do `waxlab-shared` e o
+    `parking_lot` trocaria os tipos dos `Mutex` usados com `Condvar`.
+  - Bloqueios na CI (e no `test-all.sh`):
+    - um passo procura `.lock()/.read()/.write()` seguido de `unwrap/expect`, inclusive com a
+      quebra de linha do rustfmt (os 2 do `waxlab-ui` escapavam do grep de uma linha);
+    - o clippy roda com `-D clippy::await_holding_lock`. Nenhum lock é segurado através de
+      `.await` em produção; os testes seguram de propósito o guard de serialização
+      (`isolated()`).
+- 2026-12-05 — **5.3 concluída.**
+  - Todos os crates de produção têm
+    `#![cfg_attr(not(test), deny(clippy::unwrap_used, clippy::expect_used))]`, e o clippy da CI
+    passa a bloquear. Conferido com um `unwrap` proposital no `waxlab-fs`.
+  - Isento só o `waxlab-test-support`, que é código de teste.
+  - O `waxlab-app` já tinha o `deny`, mas 8 módulos movidos na Fase 3 o desligavam com
+    `#![allow]`. Os allows saíram e os 10 casos foram corrigidos.
+  - Padrões das correções:
+    - `if x.is_some() { x.unwrap() }` virou `if let Some(x) = x.filter(..)` (script, no
+      autotagger);
+    - `?` com `ok_or` onde a função já devolve `Result`;
+    - fallback sem pânico onde não há erro a dar (preset WAV nomeado, `unwrap_or_default` em
+      nomes de arquivo).
+  - Construtores de cliente HTTP das plataformas devolvem `Result`; os builders que criavam o
+    cliente no `new()` do trait (Musixmatch, LrcLib, Beatsource) passaram a criá-lo no
+    `get_source`, que já devolve `Result`.
+  - Regex escrita no código passa por `waxlab_shared::literal_regex` (e por um equivalente
+    local no `waxlab-tagger`, que não depende do shared): é o único ponto que pode falhar, e
+    os testes passam por todas.
+  - Binários:
+    - o `waxlab-dj-cli` virou `run() -> anyhow::Result` com `.context(..)?`, e o `main`
+      imprime o erro e sai com código 1;
+    - o `waxlab-dj` registra a falha de partida e sai com código 1, sem pânico;
+    - o log em arquivo cai para só console quando a pasta de logs não pode ser criada.
+  - Bugs achados no caminho:
+    - R-033: data impossível derrubava o salvamento de M4A;
+    - R-034: uma página do Traxsource com layout novo derrubava a thread de tagging. O
+      parsing do Traxsource saiu do código de rede (`parse_search`, `parse_track_page`,
+      `parse_release_page`) e agora é testável sem rede.

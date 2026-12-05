@@ -1,3 +1,5 @@
+// Phase 5: no panics in production code (tests may unwrap)
+#![cfg_attr(not(test), deny(clippy::unwrap_used, clippy::expect_used))]
 #[macro_use]
 extern crate log;
 #[macro_use]
@@ -253,8 +255,8 @@ impl AudioPlayer {
 
     pub fn seek(&self, pos: u64) -> bool {
         self.tx.send(PlayerAction::Seek(pos)).ok();
-        // Wait for ready
-        self.rx.recv().unwrap()
+        // Wait for ready (a player thread that died answers "not seeked")
+        self.rx.recv().unwrap_or(false)
     }
 
     pub fn volume(&self, volume: f32) {

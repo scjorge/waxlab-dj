@@ -17,11 +17,11 @@ const UA_PRIMARY: &str = "Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:85.0) Gec
 const UA_FALLBACK: &str = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Safari/605.1.15";
 
 lazy_static::lazy_static! {
-    static ref TITLE_RE: Regex = Regex::new(r"(?is)<title[^>]*>(.*?)</title>").unwrap();
-    static ref OG_IMAGE_RE: Regex = Regex::new(r#"(?is)<meta[^>]+property=["']og:image["'][^>]+content=["']([^"']+)["']"#).unwrap();
-    static ref TAG_LINK_RE: Regex = Regex::new(r#"(?is)<a[^>]+class=["'][^"']*\btag\b[^"']*["'][^>]*>([^<]+)</a>"#).unwrap();
-    static ref MUSIC_GRID_RE: Regex = Regex::new(r#"(?is)<a[^>]+href=["'](/(?:album|track)/[^"']+)["'][^>]*>(.*?)</a>"#).unwrap();
-    static ref HTML_TAG_RE: Regex = Regex::new(r"(?s)<[^>]+>").unwrap();
+    static ref TITLE_RE: Regex = waxlab_shared::literal_regex(r"(?is)<title[^>]*>(.*?)</title>");
+    static ref OG_IMAGE_RE: Regex = waxlab_shared::literal_regex(r#"(?is)<meta[^>]+property=["']og:image["'][^>]+content=["']([^"']+)["']"#);
+    static ref TAG_LINK_RE: Regex = waxlab_shared::literal_regex(r#"(?is)<a[^>]+class=["'][^"']*\btag\b[^"']*["'][^>]*>([^<]+)</a>"#);
+    static ref MUSIC_GRID_RE: Regex = waxlab_shared::literal_regex(r#"(?is)<a[^>]+href=["'](/(?:album|track)/[^"']+)["'][^>]*>(.*?)</a>"#);
+    static ref HTML_TAG_RE: Regex = waxlab_shared::literal_regex(r"(?s)<[^>]+>");
 }
 
 fn client(ua: &str) -> Result<reqwest::blocking::Client, Error> {

@@ -27,10 +27,9 @@ impl Shazam {
         // Calculating singnature requires 6MB stack, because it allocates >2MB of buffers for some reason
         let signature = Builder::new()
             .stack_size(1024 * 1024 * 6)
-            .spawn(move || SignatureGenerator::make_signature_from_buffer(&buffer))
-            .unwrap()
+            .spawn(move || SignatureGenerator::make_signature_from_buffer(&buffer))?
             .join()
-            .unwrap();
+            .map_err(|_| anyhow!("Shazam signature thread panicked"))?;
         let response = songrec::recognize_song_from_signature(&signature, 0).map_err(|e| anyhow!("{e:?}"))?;
         let response: ShazamResponse = serde_json::from_value(response)?;
         let track = response.track.ok_or(anyhow!("Shazam returned no matches!"))?;

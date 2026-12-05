@@ -1,3 +1,6 @@
+// Phase 5: no panics in production code (tests may unwrap)
+#![cfg_attr(not(test), deny(clippy::unwrap_used, clippy::expect_used))]
+use anyhow::Context;
 #[macro_use]
 extern crate log;
 
@@ -26,29 +29,41 @@ fn context(dry_run: bool) -> AppContext {
     AppContext::real(Arc::new(SqliteLibrary), Arc::new(output::CliEvents { dry_run }))
 }
 
-fn runtime() -> tokio::runtime::Runtime {
-    tokio::runtime::Runtime::new().expect("Failed starting the async runtime!")
+fn runtime() -> anyhow::Result<tokio::runtime::Runtime> {
+    tokio::runtime::Runtime::new().context("Failed starting the async runtime!")
 }
 
-fn main() {
+fn main() -> std::process::ExitCode {
+    match run() {
+        Ok(()) => std::process::ExitCode::SUCCESS,
+        Err(e) => {
+            eprintln!("Error: {e:#}");
+            error!("{e:#}");
+            std::process::ExitCode::FAILURE
+        }
+    }
+}
+
+fn run() -> anyhow::Result<()> {
     let cli = Cli::parse();
 
     // Default configs
     if cli.autotagger_config {
-        let config =
-            serde_json::to_string_pretty(&TaggerConfig::custom_default()).expect("Failed serializing default config!");
+        let config = serde_json::to_string_pretty(&TaggerConfig::custom_default())
+            .context("Failed serializing default config!")?;
         println!("{config}");
-        return;
+        return Ok(());
     }
     if cli.audiofeatures_config {
-        let config = serde_json::to_string_pretty(&AudioFeaturesConfig::default()).expect("Failed serializing config!");
+        let config =
+            serde_json::to_string_pretty(&AudioFeaturesConfig::default()).context("Failed serializing config!")?;
         println!("{config}");
-        return;
+        return Ok(());
     }
 
     let Some(action) = cli.action.clone() else {
         println!("No action. Use waxlab-dj-cli --help to print help.");
-        return;
+        return Ok(());
     };
 
     // Setup logging
@@ -60,12 +75,12 @@ fn main() {
 
     match &action {
         Actions::Autotagger { path, .. } => {
-            let mut config = action.get_at_config().expect("Failed loading config file!");
+            let mut config = action.get_at_config().context("Failed loading config file!")?;
             debug!("{:?}", config);
             // A folder or an M3U playlist file
             config.path = Some(path.clone());
             let run = autotag::start(&context(false), TaggerConfigs::AutoTagger(config), None, None)
-                .expect("Failed starting the tagger!");
+                .context("Failed starting the tagger!")?;
             let _ = run.join();
         }
         Actions::Audiofeatures {
@@ -75,21 +90,22 @@ fn main() {
             client_secret,
             no_subfolders,
         } => {
-            let file = File::open(config).expect("Failed reading config file!");
-            let mut config: AudioFeaturesConfig = serde_json::from_reader(&file).expect("Failed parsing config file!");
+            let file = File::open(config).context("Failed reading config file!")?;
+            let mut config: AudioFeaturesConfig =
+                serde_json::from_reader(&file).context("Failed parsing config file!")?;
             if *no_subfolders {
                 config.include_subfolders = false;
             }
             config.path = Some(path.clone());
             let spotify = Spotify::try_cached_token(client_id, client_secret)
-                .expect("Spotify unauthorized, please run the authorize-spotify option or login to Spotify in UI at least once!");
+                .context("Spotify unauthorized, please run the authorize-spotify option or login to Spotify in UI at least once!")?;
             let run = autotag::start(
                 &context(false),
                 TaggerConfigs::AudioFeatures(config),
                 None,
                 Some(spotify),
             )
-            .expect("Failed starting Audio Features!");
+            .context("Failed starting Audio Features!")?;
             let _ = run.join();
         }
         // Spotify OAuth flow
@@ -100,29 +116,33 @@ fn main() {
             expose,
         } => {
             let (auth_url, client) =
-                Spotify::generate_auth_url(client_id, client_secret).expect("Failed generating auth URL!");
+                Spotify::generate_auth_url(client_id, client_secret).context("Failed generating auth URL!")?;
             println!("\nPlease go to the following URL and authorize WaxLab DJ:\n{auth_url}");
             // should cache the token
             match prompt {
                 true => {
                     println!("\nEnter the URL you were redirected to and press enter: ");
                     let mut url = String::new();
-                    std::io::stdin().read_line(&mut url).expect("Couldn't read from stdin!");
+                    std::io::stdin()
+                        .read_line(&mut url)
+                        .context("Couldn't read from stdin!")?;
                     let _spotify =
-                        Spotify::auth_token_code(client, url.trim()).expect("Spotify authentication failed!");
+                        Spotify::auth_token_code(client, url.trim()).context("Spotify authentication failed!")?;
                 }
                 false => {
                     let expose = *expose;
                     std::thread::spawn(move || {
-                        waxlab_ui::start_all(StartContext {
+                        if let Err(e) = waxlab_ui::start_all(StartContext {
                             server_mode: true,
                             start_path: None,
                             expose,
                             browser: false,
-                        })
-                        .expect("Failed starting server!");
+                        }) {
+                            error!("Failed starting server: {e:#}");
+                            std::process::exit(1);
+                        }
                     });
-                    let _spotify = Spotify::auth_server(client).expect("Spotify authentication failed!");
+                    let _spotify = Spotify::auth_server(client).context("Spotify authentication failed!")?;
                 }
             }
             info!("Succesfully authorized Spotify!");
@@ -151,14 +171,14 @@ fn main() {
                 keep_subfolders: *keep_subfolders,
             };
             if *preview {
-                let names = renamer::plan(&config).expect("Failed generating filenames!");
+                let names = renamer::plan(&config).context("Failed generating filenames!")?;
                 for (i, (from, to)) in names.iter().enumerate() {
                     println!("{}. {:?} -> {:?}", i + 1, from, to);
                 }
-                return;
+                return Ok(());
             }
             let ctx = context(false);
-            runtime().block_on(async { renamer::start(&ctx, config, None).await.ok() });
+            runtime()?.block_on(async { renamer::start(&ctx, config, None).await.ok() });
         }
         Actions::Loudness {
             path,
@@ -185,7 +205,7 @@ fn main() {
                 backup: !*no_backup,
             };
             let ctx = context(*dry_run);
-            runtime().block_on(async { loudness::start(&ctx, config, None).await.ok() });
+            runtime()?.block_on(async { loudness::start(&ctx, config, None).await.ok() });
         }
         // Server mode
         Actions::Server { expose, path, browser } => {
@@ -195,9 +215,10 @@ fn main() {
                 expose: *expose,
                 browser: *browser,
             })
-            .expect("Failed starting the server");
+            .context("Failed starting the server")?;
         }
     }
+    Ok(())
 }
 
 #[derive(Parser, Debug, Clone)]

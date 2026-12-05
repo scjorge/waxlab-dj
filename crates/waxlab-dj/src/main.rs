@@ -1,3 +1,5 @@
+// Phase 5: no panics in production code (tests may unwrap)
+#![cfg_attr(not(test), deny(clippy::unwrap_used, clippy::expect_used))]
 #![windows_subsystem = "windows"]
 
 #[macro_use]
@@ -68,17 +70,30 @@ fn main() {
 
     // Server mode
     if cli.server {
-        waxlab_ui::start_all(context).expect("Failed to start servers!");
+        if let Err(e) = waxlab_ui::start_all(context) {
+            fatal("Failed to start servers", e);
+        }
         return;
     }
 
     // GUI Mode
     std::thread::spawn(move || {
-        waxlab_ui::start_all(context).expect("Failed to start servers!");
+        if let Err(e) = waxlab_ui::start_all(context) {
+            fatal("Failed to start servers", e);
+        }
     });
-    start_webview().expect("Failed to start webview!");
+    if let Err(e) = start_webview() {
+        fatal("Failed to start the window", e);
+    }
     waxlab_ui::shutdown_transfer_worker_if_idle();
     debug!("Exitting gracefully...");
+}
+
+/// A startup failure: logged, shown on the console, and the process ends with an error code
+fn fatal(what: &str, e: impl std::fmt::Display) -> ! {
+    error!("{what}: {e}");
+    eprintln!("{what}: {e}");
+    std::process::exit(1);
 }
 
 #[derive(Parser, Debug, Clone)]
@@ -126,7 +141,7 @@ fn old_macos_warning() -> Result<(), Error> {
                 .arg("-e")
                 .arg(format!(
                     "tell application \"Terminal\" to do script \"{} --server --browser\"",
-                    std::env::args().next().unwrap()
+                    std::env::args().next().unwrap_or_default()
                 ))
                 .output()
                 .ok();
@@ -152,9 +167,7 @@ pub fn start_webview() -> Result<(), Error> {
         .with_min_inner_size(Size::Logical(LogicalSize::new(1150.0, 550.0)))
         .with_inner_size(Size::Logical(LogicalSize::new(1280.0, 720.0)))
         .with_resizable(true)
-        .with_window_icon(Some(
-            Icon::from_rgba(include_bytes!("../../../assets/64x64.bin").to_vec(), 64, 64).unwrap(),
-        ))
+        .with_window_icon(Icon::from_rgba(include_bytes!("../../../assets/64x64.bin").to_vec(), 64, 64).ok())
         .with_theme(Some(Theme::Dark))
         .build(&event_loop)?;
     window.set_inner_size(Size::Logical(LogicalSize::new(1280.0, 720.0)));

@@ -1,3 +1,5 @@
+// Phase 5: no panics in production code (tests may unwrap)
+#![cfg_attr(not(test), deny(clippy::unwrap_used, clippy::expect_used))]
 #[macro_use]
 extern crate log;
 #[macro_use]
@@ -73,10 +75,7 @@ pub fn get_files_from_playlist_file(path: impl AsRef<Path>) -> Result<Vec<PathBu
 
     // M3U
     let data = String::from_utf8(buf)?;
-    Ok(get_files_from_m3u(
-        &data,
-        Some(path.as_ref().parent().unwrap().to_owned()),
-    ))
+    Ok(get_files_from_m3u(&data, path.as_ref().parent().map(Path::to_path_buf)))
 }
 
 /// Get file list from M3U playlist

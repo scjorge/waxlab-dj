@@ -3,7 +3,6 @@ use chrono::{DateTime, Datelike, NaiveDate, NaiveTime, Utc};
 use mp4ameta::ident::DataIdent;
 use mp4ameta::{AdvisoryRating, Data, Img, ImgFmt, Tag};
 use std::collections::HashMap;
-use std::convert::TryInto;
 use std::path::Path;
 
 use crate::{CoverType, Field, Lyrics, Picture, TagDate, TagImpl};
@@ -41,8 +40,8 @@ impl MP4Tag {
             bytes = vec![MAGIC, bytes[2], bytes[3], bytes[4]];
         }
         // Fourcc
-        if bytes.len() == 4 {
-            return DataIdent::fourcc(bytes.try_into().unwrap());
+        if let Ok(fourcc) = <[u8; 4]>::try_from(bytes.as_slice()) {
+            return DataIdent::fourcc(fourcc);
         }
         // Convert string freeform
         let mut ident = ident.replacen("----:", "", 1);
@@ -154,7 +153,9 @@ impl TagImpl for MP4Tag {
                     while i.len() < 8 {
                         i.insert(0, 0);
                     }
-                    values = vec![i64::from_be_bytes(i[..8].try_into().unwrap()).to_string()]
+                    if let Ok(be) = <[u8; 8]>::try_from(&i[..8]) {
+                        values = vec![i64::from_be_bytes(be).to_string()]
+                    }
                 }
                 _ => {}
             }
@@ -170,15 +171,17 @@ impl TagImpl for MP4Tag {
         let ident = DataIdent::fourcc(*b"\xa9day");
         if self.raw_by_ident(&ident).is_none() || overwrite {
             // Write year or ISO timestamp
-            let value = if self.date_year_only || !date.has_md() {
-                date.year.to_string()
-            } else {
-                let naive_date =
-                    NaiveDate::from_ymd_opt(date.year, date.month.unwrap() as u32, date.day.unwrap() as u32)
-                        .unwrap()
-                        .and_time(NaiveTime::from_hms_opt(0, 0, 0).unwrap());
-                let date: DateTime<Utc> = DateTime::from_naive_utc_and_offset(naive_date, Utc);
-                format!("{}", date.format("%+"))
+            // R-033: a day that does not exist (2023-02-31) keeps just the year
+            let full = match (self.date_year_only, date.month, date.day) {
+                (false, Some(month), Some(day)) => NaiveDate::from_ymd_opt(date.year, month.into(), day.into()),
+                _ => None,
+            };
+            let value = match full {
+                Some(day) => {
+                    let date: DateTime<Utc> = DateTime::from_naive_utc_and_offset(day.and_time(NaiveTime::MIN), Utc);
+                    format!("{}", date.format("%+"))
+                }
+                None => date.year.to_string(),
             };
 
             self.tag.set_data(ident, Data::Utf8(value));

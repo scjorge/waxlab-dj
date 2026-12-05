@@ -6465,6 +6465,7 @@ dependencies = [
  "fern",
  "lazy_static",
  "log",
+ "regex",
  "serde",
  "serde_json",
  "waxlab-fs",

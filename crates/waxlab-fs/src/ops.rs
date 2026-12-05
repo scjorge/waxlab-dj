@@ -92,7 +92,7 @@ fn case_temp_path(from: &Path) -> FsResult<PathBuf> {
     let plain = temp_path_for(from)?;
     let name = plain
         .file_name()
-        .unwrap()
+        .ok_or_else(|| FsError::Invalid(from.display().to_string()))?
         .to_string_lossy()
         .replacen(TEMP_MARKER, CASE_MARKER, 1);
     Ok(plain.with_file_name(name))
@@ -323,7 +323,11 @@ pub fn temp_path_keeping_ext(target: &Path) -> FsResult<PathBuf> {
                 .file_stem()
                 .map(|s| s.to_string_lossy().to_string())
                 .unwrap_or_default();
-            let tag = plain.file_name().unwrap().to_string_lossy().to_string();
+            let tag = plain
+                .file_name()
+                .ok_or_else(|| FsError::Invalid(target.display().to_string()))?
+                .to_string_lossy()
+                .to_string();
             let suffix = &tag[tag.find(TEMP_MARKER).unwrap_or(0)..];
             let mut short = stem.as_str();
             while short.len() > 170 {

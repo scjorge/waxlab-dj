@@ -5,7 +5,6 @@
 //! The loading flows were moved from the websocket handler as they were (events unchanged).
 
 // Moved from waxlab-ui: legacy code, unwrap/expect cleanup is phase 5
-#![allow(clippy::unwrap_used, clippy::expect_used)]
 
 use crate::browser::{FileBrowser, FolderEntry};
 use crate::context::AppContext;

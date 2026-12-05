@@ -1,3 +1,5 @@
+// Phase 5: no panics in production code (tests may unwrap)
+#![cfg_attr(not(test), deny(clippy::unwrap_used, clippy::expect_used))]
 //! Browse Spotify, TIDAL, YouTube and SoundCloud with their official APIs and find tracks across platforms (ISRC / name)
 
 #[macro_use]
@@ -153,7 +155,7 @@ impl Store {
     }
 
     pub fn load() -> Store {
-        let _lock = STORE_LOCK.lock().unwrap();
+        let _lock = STORE_LOCK.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
         Self::path()
             .ok()
             .and_then(|p| std::fs::read_to_string(p).ok())
@@ -169,7 +171,7 @@ impl Store {
     pub fn update(platform: Platform, f: impl FnOnce(&mut PlatformAuth)) -> Result<(), Error> {
         let mut store = Self::load();
         f(store.platforms.entry(platform).or_default());
-        let _lock = STORE_LOCK.lock().unwrap();
+        let _lock = STORE_LOCK.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
         waxlab_shared::write_json_atomic(&Self::path()?, &store)?;
         Ok(())
     }
@@ -519,7 +521,7 @@ pub struct PlatformStatus {
 
 pub fn status() -> Vec<PlatformStatus> {
     let store = Store::load();
-    let logins = LOGINS.lock().unwrap().clone();
+    let logins = LOGINS.lock().unwrap_or_else(std::sync::PoisonError::into_inner).clone();
     Platform::ALL
         .into_iter()
         .map(|platform| {
@@ -606,7 +608,7 @@ pub fn login_start(platform: Platform) -> Result<LoginStart, Error> {
         let pending = tidal::start_device_auth(&auth)?;
         let url = pending.verification_uri.clone();
         let user_code = Some(pending.user_code.clone()).filter(|c| !c.is_empty());
-        LOGINS.lock().unwrap().insert(
+        LOGINS.lock().unwrap_or_else(std::sync::PoisonError::into_inner).insert(
             platform,
             LoginState {
                 pending: true,
@@ -625,7 +627,7 @@ pub fn login_start(platform: Platform) -> Result<LoginStart, Error> {
                 warn!("tidal login failed: {e}");
                 e.to_string()
             });
-            LOGINS.lock().unwrap().insert(
+            LOGINS.lock().unwrap_or_else(std::sync::PoisonError::into_inner).insert(
                 platform,
                 LoginState {
                     pending: false,
@@ -643,7 +645,7 @@ pub fn login_start(platform: Platform) -> Result<LoginStart, Error> {
         .ok_or(anyhow!("{} doesn't use OAuth PKCE", platform.name()))?;
     let pending = oauth::start(platform, oauth_cfg, &auth)?;
     let url = pending.url.clone();
-    LOGINS.lock().unwrap().insert(
+    LOGINS.lock().unwrap_or_else(std::sync::PoisonError::into_inner).insert(
         platform,
         LoginState {
             pending: true,
@@ -663,7 +665,7 @@ pub fn login_start(platform: Platform) -> Result<LoginStart, Error> {
             warn!("{} login failed: {e}", platform.id());
             e.to_string()
         });
-        LOGINS.lock().unwrap().insert(
+        LOGINS.lock().unwrap_or_else(std::sync::PoisonError::into_inner).insert(
             platform,
             LoginState {
                 pending: false,
@@ -724,7 +726,11 @@ fn login_finish(
 
 /// Stop waiting for the browser
 pub fn login_cancel(platform: Platform) {
-    if let Some(login) = LOGINS.lock().unwrap().remove(&platform) {
+    if let Some(login) = LOGINS
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .remove(&platform)
+    {
         login.cancel.store(true, Ordering::SeqCst);
     }
 }
@@ -1013,10 +1019,10 @@ pub fn parse_link(input: &str) -> Option<(Platform, LinkKind, String)> {
             }
         }
         h if h == "bandcamp.com" || h.ends_with(".bandcamp.com") => {
-            let has_show = query("show").is_some();
-            let kind = bandcamp::link_kind(&host, &segments, has_show)?;
-            let clean = if has_show {
-                format!("https://{host}/{}?show={}", segments.join("/"), query("show").unwrap())
+            let show = query("show");
+            let kind = bandcamp::link_kind(&host, &segments, show.is_some())?;
+            let clean = if let Some(show) = show {
+                format!("https://{host}/{}?show={}", segments.join("/"), show)
             } else if segments.is_empty() {
                 format!("https://{host}")
             } else {

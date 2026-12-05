@@ -1,3 +1,5 @@
+// Phase 5: no panics in production code (tests may unwrap)
+#![cfg_attr(not(test), deny(clippy::unwrap_used, clippy::expect_used))]
 #[macro_use]
 extern crate log;
 #[macro_use]
@@ -143,17 +145,34 @@ fn migrate_legacy_log_layout(base_dir: &Path, log_dir: &Path, runs_dir: &Path) {
     }
 }
 
+/// A regex written in the code (not built from user input): the tests run every one, so it can't
+/// fail at runtime. The single place where building one may panic.
+#[allow(clippy::expect_used)]
+pub fn literal_regex(pattern: &str) -> regex::Regex {
+    regex::Regex::new(pattern).expect("literal regex")
+}
+
 /// Setup onetagger logging and panic hooks
+///
+/// When the log folder can't be created (read-only home, full drive), the app still starts and
+/// logs to the console only.
 pub fn setup() {
-    let log_dir = Settings::get_log_folder().unwrap();
-    let runs_dir = Settings::get_runs_folder().unwrap();
-    if let Ok(base_dir) = Settings::get_folder() {
-        migrate_legacy_log_layout(&base_dir, &log_dir, &runs_dir);
-    }
+    let log_dir = match (Settings::get_log_folder(), Settings::get_runs_folder()) {
+        (Ok(log_dir), Ok(runs_dir)) => {
+            if let Ok(base_dir) = Settings::get_folder() {
+                migrate_legacy_log_layout(&base_dir, &log_dir, &runs_dir);
+            }
+            cleanup_old_files(&log_dir, LOG_RETENTION_DAYS);
+            cleanup_old_files(&runs_dir, LOG_RETENTION_DAYS);
+            Some(log_dir)
+        }
+        (Err(e), _) | (_, Err(e)) => {
+            eprintln!("No log folder ({e}), logging to the console only");
+            None
+        }
+    };
     let _ = Settings::migrate_legacy_config_file("settings.json");
     let _ = Settings::migrate_legacy_config_file("stream.json");
-    cleanup_old_files(&log_dir, LOG_RETENTION_DAYS);
-    cleanup_old_files(&runs_dir, LOG_RETENTION_DAYS);
 
     // Fern logger setup
     let colors = ColoredLevelConfig::new()
@@ -168,7 +187,14 @@ pub fn setup() {
         LevelFilter::Info
     };
 
-    Dispatch::new()
+    let file_log = log_dir.and_then(|dir| match DailyLogWriter::new(dir) {
+        Ok(writer) => Some(writer),
+        Err(e) => {
+            eprintln!("Can't open the log file ({e}), logging to the console only");
+            None
+        }
+    });
+    let mut dispatch = Dispatch::new()
         .level(LevelFilter::Warn)
         .level_for("waxlab_shared", level)
         .level_for("waxlab_autotag", level)
@@ -201,9 +227,10 @@ pub fn setup() {
                     ))
                 })
                 .chain(std::io::stdout()),
-        )
-        // Log file
-        .chain(
+        );
+    // Log file
+    if let Some(writer) = file_log {
+        dispatch = dispatch.chain(
             Dispatch::new()
                 .format(move |out, message, record| {
                     out.finish(format_args!(
@@ -214,10 +241,13 @@ pub fn setup() {
                         message
                     ))
                 })
-                .chain(Box::new(DailyLogWriter::new(log_dir).unwrap()) as Box<dyn Write + Send>),
-        )
-        .apply()
-        .unwrap();
+                .chain(Box::new(writer) as Box<dyn Write + Send>),
+        );
+    }
+    // A logger already installed (a second setup call, tests) keeps working
+    if let Err(e) = dispatch.apply() {
+        eprintln!("Logger not installed: {e}");
+    }
 
     // Panic hook
     std::panic::set_hook(Box::new(|p| {

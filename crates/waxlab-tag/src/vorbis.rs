@@ -54,9 +54,9 @@ impl VorbisTag {
     /// Set date in vorbis to tag
     fn set_date_inner(&mut self, tag: &str, date: &TagDate, overwrite: bool) {
         if overwrite || self.get_raw(tag).is_none() {
-            let v = match date.has_md() {
-                true => format!("{}-{:02}-{:02}", date.year, date.month.unwrap(), date.day.unwrap()),
-                false => date.year.to_string(),
+            let v = match (date.month, date.day) {
+                (Some(month), Some(day)) => format!("{}-{:02}-{:02}", date.year, month, day),
+                _ => date.year.to_string(),
             };
             self.tag.insert(tag.to_string(), v);
         }
@@ -243,8 +243,8 @@ impl TagImpl for VorbisTag {
         }
 
         // Separator override
-        if values.len() == 1 && self.separator.is_some() {
-            values = values[0].split(self.separator.as_ref().unwrap()).collect();
+        if let (1, Some(separator)) = (values.len(), self.separator.as_ref()) {
+            values = values[0].split(separator).collect();
         }
 
         Some(values.into_iter().map(|v| v.to_string()).collect())

@@ -20,18 +20,17 @@ pub struct Musixmatch {
 
 impl Musixmatch {
     /// Create new instance
-    pub fn new() -> Musixmatch {
+    pub fn new() -> Result<Musixmatch, Error> {
         let mut header_map = HeaderMap::new();
         header_map.insert("authority", HeaderValue::from_static("apic-desktop.musixmatch.com"));
         header_map.insert("cookie", HeaderValue::from_static("AWSELBCORS=0; AWSELB=0"));
-        Musixmatch {
+        Ok(Musixmatch {
             client: ClientBuilder::new()
                 .default_headers(header_map)
                 .user_agent("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/86.0.4240.183 Safari/537.36")
-                .build()
-                .unwrap(),
+                .build()?,
             token: Arc::new(Mutex::new(None)),
-        }
+        })
     }
 
     /// Get Musixmatch token
@@ -48,14 +47,20 @@ impl Musixmatch {
             .as_str()
             .ok_or(anyhow!("Couldn't fetch the token"))?
             .to_string();
-        *self.token.lock().unwrap() = Some(token);
+        *self.token.lock().unwrap_or_else(std::sync::PoisonError::into_inner) = Some(token);
         Ok(())
     }
 
     /// Make a GET request to musixmatch
     fn get<O: DeserializeOwned>(&self, action: &str, query: &[(&str, &str)]) -> Result<O, Error> {
         // Get token
-        if action != "token.get" && self.token.lock().unwrap().is_none() {
+        if action != "token.get"
+            && self
+                .token
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner)
+                .is_none()
+        {
             self.fetch_token()?;
         }
         // Modify qp
@@ -63,14 +68,18 @@ impl Musixmatch {
         let mut query = query.to_vec();
         query.push(("app_id", "web-desktop-app-v1.0"));
         // Add token
-        let token = self.token.lock().unwrap().to_owned();
+        let token = self
+            .token
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .to_owned();
         if let Some(token) = token.as_ref() {
             query.push(("usertoken", token));
         }
         // Timestamp
         let t = SystemTime::now()
             .duration_since(UNIX_EPOCH)
-            .unwrap()
+            .unwrap_or_default()
             .as_millis()
             .to_string();
         query.push(("t", t.as_str()));
@@ -344,16 +353,21 @@ impl Into<LyricsLine> for SubtitleLine {
 /// 1T source builder
 #[derive(Debug, Clone)]
 pub struct MusixmatchBuilder {
-    mxm: Musixmatch,
+    /// Created on first use: the HTTP client can fail to build
+    mxm: Option<Musixmatch>,
 }
 
 impl AutotaggerSourceBuilder for MusixmatchBuilder {
     fn new() -> Self {
-        MusixmatchBuilder { mxm: Musixmatch::new() }
+        MusixmatchBuilder { mxm: None }
     }
 
     fn get_source(&mut self, _config: &TaggerConfig) -> Result<Box<dyn AutotaggerSource>, Error> {
-        Ok(Box::new(self.mxm.clone()))
+        let mxm = match &self.mxm {
+            Some(mxm) => mxm.clone(),
+            None => self.mxm.insert(Musixmatch::new()?).clone(),
+        };
+        Ok(Box::new(mxm))
     }
 
     fn info(&self) -> PlatformInfo {

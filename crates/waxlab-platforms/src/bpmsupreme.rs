@@ -1,6 +1,5 @@
 use anyhow::Error;
 use chrono::{DateTime, Utc};
-use regex::Regex;
 use reqwest::blocking::Client;
 use reqwest::header::{HeaderMap, HeaderValue};
 use reqwest::StatusCode;
@@ -20,28 +19,23 @@ struct BPMSupreme {
 
 impl BPMSupreme {
     /// Create new instance
-    pub fn new(token: &str, library: BPMMusicLibrary) -> BPMSupreme {
+    pub fn new(token: &str, library: BPMMusicLibrary) -> Result<BPMSupreme, Error> {
         let mut header_map = HeaderMap::new();
-        header_map.append(
-            "Cookie",
-            HeaderValue::from_str(&format!("bpm_session={token}")).unwrap(),
-        );
-        BPMSupreme {
+        header_map.append("Cookie", HeaderValue::from_str(&format!("bpm_session={token}"))?);
+        Ok(BPMSupreme {
             library,
             client: Client::builder()
                 .user_agent("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/101.0.4951.67 Safari/537.36.")
                 .default_headers(header_map)
-                .build()
-                .unwrap(),
-        }
+                .build()?,
+        })
     }
 
     /// Login with email and password and get token
     pub fn login(email: &str, password: &str) -> Result<String, Error> {
         let client = Client::builder()
             .user_agent("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/101.0.4951.67 Safari/537.36.")
-            .build()
-            .unwrap();
+            .build()?;
         let res: BPMSupremeResponse<BPMSupremeUser> = client
             .post("https://api.bpmsupreme.com/v4/login")
             .json(&json!({
@@ -75,7 +69,7 @@ impl BPMSupreme {
             let delay = res
                 .headers()
                 .get("retry-after")
-                .map(|h| h.to_str().unwrap().parse().ok())
+                .map(|h| h.to_str().ok().and_then(|h| h.parse().ok()))
                 .flatten()
                 .unwrap_or(3);
             warn!("BPM Supreme rate limited, waiting for: {delay}s");
@@ -106,7 +100,7 @@ impl BPMSupreme {
 impl AutotaggerSource for BPMSupreme {
     fn match_track(&mut self, info: &AudioFileInfo, config: &TaggerConfig) -> Result<Vec<TrackMatch>, Error> {
         // Search and match
-        let re = Regex::new(" \\(.*\\)$").unwrap();
+        let re = waxlab_shared::literal_regex(" \\(.*\\)$");
         let title = MatchingUtils::clean_title(info.title()?);
         let title = re.replace(&title, "");
         let query = format!("{title} {}", MatchingUtils::clean_title(info.artist()?));
@@ -245,7 +239,7 @@ impl AutotaggerSourceBuilder for BPMSupremeBuilder {
         let token = BPMSupreme::login(&custom.email, &custom.password)?;
         self.library = custom.library;
 
-        Ok(Box::new(BPMSupreme::new(&token, self.library)))
+        Ok(Box::new(BPMSupreme::new(&token, self.library)?))
     }
 
     fn info(&self) -> PlatformInfo {

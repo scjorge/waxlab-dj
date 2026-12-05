@@ -1314,8 +1314,7 @@ impl SimilarityDb {
                         let Ok(h) = super::identity::compute_partial_fast_hash(new_path, *size) else {
                             break;
                         };
-                        computed_fast_hash = Some(h);
-                        computed_fast_hash.as_ref().unwrap()
+                        &*computed_fast_hash.insert(h)
                     }
                 };
                 if new_fh != &old_fast_hash {

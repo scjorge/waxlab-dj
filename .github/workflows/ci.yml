@@ -79,11 +79,19 @@ jobs:
       shell: bash
       run: cd client && pnpm install --no-frozen-lockfile && pnpm run build
 
+    # Phase 5: a panic while holding a lock must not take the feature down with it
+    - name: No poisoned-lock panics (.lock().unwrap())
+      shell: bash
+      run: |
+        if ! git ls-files '*.rs' | xargs perl -0ne 'while (/\.(?:lock|read|write)\(\)\s*\.(?:unwrap|expect)\(/g) { print "$ARGV\n"; $f = 1 } END { exit($f ? 1 : 0) }'; then
+          echo "::error::use .lock().unwrap_or_else(PoisonError::into_inner)"; exit 1
+        fi
+
     - name: File-operation lock (no disk changes outside waxlab-fs, per OS)
       shell: bash
       run: |
         rustup component add clippy
-        cargo clippy --workspace --release --lib --bins -- -A clippy::all -D clippy::disallowed_methods
+        cargo clippy --workspace --release --lib --bins -- -A clippy::all -D clippy::disallowed_methods -D clippy::await_holding_lock
 
     # Phase 4: client/src/generated/protocol.ts must match the Rust messages (the client-checks
     # job then typechecks the client against it)

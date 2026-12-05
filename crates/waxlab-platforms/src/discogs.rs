@@ -1,6 +1,5 @@
 use anyhow::Error;
 use chrono::NaiveDate;
-use regex::Regex;
 use reqwest::blocking::{Client, Response};
 use reqwest::StatusCode;
 use serde::{Deserialize, Serialize};
@@ -26,15 +25,15 @@ pub struct Discogs {
 
 impl Discogs {
     // Create new instance
-    pub fn new() -> Discogs {
-        let client = Client::builder().user_agent("OneTagger/1.0").build().unwrap();
-        Discogs {
+    pub fn new() -> Result<Discogs, Error> {
+        let client = Client::builder().user_agent("OneTagger/1.0").build()?;
+        Ok(Discogs {
             client,
             token: None,
             rate_limit: 25,
             last_request: 0,
             release_cache: HashMap::new(),
-        }
+        })
     }
 
     /// Set rate limit, -1 for no rate limit
@@ -82,11 +81,8 @@ impl Discogs {
         }
         // Create request
         let mut request = self.client.get(url).query(&query);
-        if self.token.is_some() {
-            request = request.header(
-                "Authorization",
-                format!("Discogs token={}", self.token.as_ref().unwrap()),
-            );
+        if let Some(token) = self.token.as_ref() {
+            request = request.header("Authorization", format!("Discogs token={token}"));
         }
         let response = request.send()?;
 
@@ -94,7 +90,7 @@ impl Discogs {
         let rate_limit_remaining = response
             .headers()
             .get("X-Discogs-Ratelimit-Remaining")
-            .map(|v| v.to_str().unwrap().parse::<i32>().ok())
+            .map(|v| v.to_str().ok().and_then(|v| v.parse::<i32>().ok()))
             .flatten()
             .unwrap_or(100);
         debug!("Discogs rate limit remaining: {}", rate_limit_remaining);
@@ -153,8 +149,8 @@ impl Discogs {
     // Get full release info
     pub fn full_release(&mut self, release_type: ReleaseType, id: i64) -> Result<ReleaseMaster, Error> {
         // Check if cached
-        if self.release_cache.contains_key(&id) {
-            return Ok(self.release_cache.get(&id).unwrap().to_owned());
+        if let Some(cached) = self.release_cache.get(&id) {
+            return Ok(cached.to_owned());
         }
         // Get
         let rtype = match release_type {
@@ -220,7 +216,7 @@ impl AutotaggerSource for Discogs {
                 Some("release,master"),
                 None,
                 Some(&MatchingUtils::clean_title(info.title()?)),
-                Some(&info.artists.first().unwrap()),
+                Some(info.artist()?),
             )?;
         }
         if results.is_empty() {
@@ -230,12 +226,13 @@ impl AutotaggerSource for Discogs {
         results.truncate(discogs_config.max_albums as usize);
         for release_data in results {
             // Get full
-            let r = self.full_release(release_data.rtype, release_data.id);
-            if r.is_err() {
-                error!("{:?}", r);
-                continue;
-            }
-            let release = r.unwrap();
+            let release = match self.full_release(release_data.rtype, release_data.id) {
+                Ok(release) => release,
+                Err(e) => {
+                    error!("{:?}", e);
+                    continue;
+                }
+            };
 
             let mut tracks = vec![];
             for i in 0..release.tracks.len() {
@@ -383,7 +380,7 @@ pub struct ReleaseMaster {
 impl ReleaseMaster {
     // Remove (n) at end of artist
     pub fn clean_artist(input: &str) -> String {
-        let re = Regex::new(r" \(\d{1,2}\)$").unwrap();
+        let re = waxlab_shared::literal_regex(r" \(\d{1,2}\)$");
         re.replace(input, "").to_string()
     }
 
@@ -412,10 +409,12 @@ impl ReleaseMaster {
         let position = self.tracks[track_index].position.to_string();
 
         if discogs_config.track_number_int {
-            let re = Regex::new("(\\d+)(\\.|-)(\\d+)").unwrap();
+            let re = waxlab_shared::literal_regex("(\\d+)(\\.|-)(\\d+)");
             if let Some(captures) = re.captures(&position) {
-                disc_number = Some(captures.get(1).unwrap().as_str().parse::<u16>().ok()).flatten();
-                track_number = TrackNumber::Number(captures.get(3).unwrap().as_str().parse().unwrap());
+                disc_number = captures.get(1).and_then(|m| m.as_str().parse::<u16>().ok());
+                if let Some(Ok(n)) = captures.get(3).map(|m| m.as_str().parse()) {
+                    track_number = TrackNumber::Number(n);
+                }
             }
         } else {
             track_number = TrackNumber::Custom(position);
@@ -514,7 +513,7 @@ impl AutotaggerSourceBuilder for DiscogsBuilder {
 
     fn get_source(&mut self, config: &TaggerConfig) -> Result<Box<dyn AutotaggerSource>, Error> {
         let config: DiscogsConfig = config.get_custom("discogs")?;
-        let mut discogs = Discogs::new();
+        let mut discogs = Discogs::new()?;
         // Auth
         discogs.set_auth_token(&config.token);
         if !discogs.validate_token() {

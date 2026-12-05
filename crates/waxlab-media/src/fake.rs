@@ -35,12 +35,15 @@ impl Default for FakeTranscoder {
 impl FakeTranscoder {
     pub fn failing(message: &str) -> Self {
         let f = Self::default();
-        *f.fail_with.lock().unwrap() = Some(message.to_string());
+        *f.fail_with.lock().unwrap_or_else(std::sync::PoisonError::into_inner) = Some(message.to_string());
         f
     }
 
     pub fn calls(&self) -> Vec<(Vec<String>, PathBuf)> {
-        self.calls.lock().unwrap().clone()
+        self.calls
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .clone()
     }
 }
 
@@ -53,14 +56,22 @@ impl Transcoder for FakeTranscoder {
         before_commit: &dyn Fn(&Path) -> MediaResult<()>,
     ) -> MediaResult<()> {
         let args = job.as_args().iter().map(|a| a.to_string_lossy().to_string()).collect();
-        self.calls.lock().unwrap().push((args, output.to_path_buf()));
+        self.calls
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .push((args, output.to_path_buf()));
         waxlab_fs::write_via_temp(waxlab_fs::real(), output, |tmp| {
             let mut f = std::fs::OpenOptions::new().write(true).create_new(true).open(tmp)?;
             if ctl.cancel.is_some_and(|c| c()) {
                 f.write_all(&self.output_bytes[..self.output_bytes.len() / 2])?;
                 return Err(MediaError::Cancelled);
             }
-            if let Some(msg) = self.fail_with.lock().unwrap().clone() {
+            if let Some(msg) = self
+                .fail_with
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner)
+                .clone()
+            {
                 return Err(MediaError::Ffmpeg { detail: msg });
             }
             f.write_all(&self.output_bytes)?;

@@ -78,7 +78,7 @@ fn download_latest_binary(dest: &Path) -> Result<(), Error> {
 
 /// Ensure the managed `yt-dlp` binary exists, downloading it if missing.
 pub fn ensure_ytdlp() -> Result<PathBuf, Error> {
-    let _guard = YTDLP_LOCK.lock().unwrap();
+    let _guard = YTDLP_LOCK.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
     let path = ytdlp_path()?;
     if path.exists() {
         return Ok(path);
@@ -89,7 +89,7 @@ pub fn ensure_ytdlp() -> Result<PathBuf, Error> {
 
 /// Check for `yt-dlp` updates (download if missing, else `yt-dlp -U`), throttled to every 12h.
 pub fn ensure_and_update() -> Result<(), Error> {
-    let _guard = YTDLP_LOCK.lock().unwrap();
+    let _guard = YTDLP_LOCK.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
     let dir = bin_dir()?;
     let path = ytdlp_path()?;
     let stamp = dir.join(".ytdlp_checked");
@@ -136,7 +136,7 @@ pub fn ytdlp_version() -> Result<Option<String>, Error> {
 
 /// Immediately install or update `yt-dlp` and return the resulting version string.
 pub fn update_now() -> Result<Option<String>, Error> {
-    let _guard = YTDLP_LOCK.lock().unwrap();
+    let _guard = YTDLP_LOCK.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
     let dir = bin_dir()?;
     let path = ytdlp_path()?;
     let stamp = dir.join(".ytdlp_checked");

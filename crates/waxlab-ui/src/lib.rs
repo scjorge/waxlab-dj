@@ -1,3 +1,5 @@
+// Phase 5: no panics in production code (tests may unwrap)
+#![cfg_attr(not(test), deny(clippy::unwrap_used, clippy::expect_used))]
 #[macro_use]
 extern crate log;
 #[macro_use]
@@ -224,7 +226,7 @@ async fn get_spotify_callback(request: Request<Body>) -> impl IntoResponse {
     info!("Got Spotify token from callback");
     WEBSERVER_CALLBACKS
         .lock()
-        .unwrap()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
         .insert("spotify".to_string(), request.uri().to_string());
     (
         StatusCode::OK,
@@ -248,7 +250,7 @@ async fn get_oauth_callback(
     info!("Got OAuth callback for {}", platform.id());
     WEBSERVER_CALLBACKS
         .lock()
-        .unwrap()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
         .insert(waxlab_stream::oauth::callback_key(platform), request.uri().to_string());
     (
         StatusCode::OK,

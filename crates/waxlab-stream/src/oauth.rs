@@ -72,7 +72,10 @@ pub fn start_with_creds(platform: Platform, config: &OAuthConfig, client_id: &st
         .map(|(k, v)| format!("{k}={}", urlencoding::encode(v)))
         .collect::<Vec<_>>()
         .join("&");
-    WEBSERVER_CALLBACKS.lock().unwrap().remove(&callback_key(platform));
+    WEBSERVER_CALLBACKS
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .remove(&callback_key(platform));
     Ok(PendingLogin {
         url: format!("{}?{query}", config.auth_url),
         verifier,
@@ -96,7 +99,11 @@ pub fn finish(
 ) -> Result<Token, Error> {
     let start = Instant::now();
     let uri = loop {
-        if let Some(uri) = WEBSERVER_CALLBACKS.lock().unwrap().remove(&callback_key(platform)) {
+        if let Some(uri) = WEBSERVER_CALLBACKS
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .remove(&callback_key(platform))
+        {
             break uri;
         }
         if cancel.load(Ordering::SeqCst) {

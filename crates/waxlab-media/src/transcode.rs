@@ -191,7 +191,11 @@ impl Transcoder for FfmpegTranscoder {
             .stdout(Stdio::piped())
             .stderr(Stdio::null());
         let mut tree = ProcessTree::spawn(&mut cmd)?;
-        let stdout = tree.child().stdout.take().expect("piped stdout");
+        let stdout = tree
+            .child()?
+            .stdout
+            .take()
+            .ok_or_else(|| std::io::Error::other("ffmpeg stdout is not piped"))?;
         Ok(Box::new(PcmReader { stdout, _guard: tree }))
     }
 }
@@ -240,8 +244,16 @@ pub fn stream(job: &FfmpegJob) -> MediaResult<FfmpegStream> {
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
     let mut guard = ProcessTree::spawn(&mut cmd)?;
-    let stdout = guard.child().stdout.take().expect("piped stdout");
-    let stderr = guard.child().stderr.take().expect("piped stderr");
+    let stdout = guard
+        .child()?
+        .stdout
+        .take()
+        .ok_or_else(|| std::io::Error::other("ffmpeg stdout is not piped"))?;
+    let stderr = guard
+        .child()?
+        .stderr
+        .take()
+        .ok_or_else(|| std::io::Error::other("ffmpeg stderr is not piped"))?;
     let err = std::thread::spawn(move || stderr_tail(stderr));
     Ok(FfmpegStream {
         stdout,
@@ -265,7 +277,7 @@ impl Read for FfmpegStream {
 impl FfmpegStream {
     /// Wait for ffmpeg to end (after reading everything); its error, with stderr, if it failed
     pub fn finish(mut self) -> MediaResult<()> {
-        let status = self.guard.child().wait()?;
+        let status = self.guard.child()?.wait()?;
         let tail = self.err.take().and_then(|h| h.join().ok()).unwrap_or_default();
         if status.success() {
             Ok(())
@@ -318,8 +330,8 @@ fn run(bin: &OsStr, args: &[OsString], ctl: &Control, capture: bool) -> MediaRes
         return Err(MediaError::Cancelled);
     }
     let mut guard = ProcessTree::spawn(&mut cmd)?;
-    let stdout = guard.child().stdout.take();
-    let stderr = guard.child().stderr.take();
+    let stdout = guard.child()?.stdout.take();
+    let stderr = guard.child()?.stderr.take();
 
     std::thread::scope(|s| {
         let err_tail = s.spawn(move || stderr.map(stderr_tail).unwrap_or_default());
@@ -351,7 +363,7 @@ fn run(bin: &OsStr, args: &[OsString], ctl: &Control, capture: bool) -> MediaRes
                 guard.kill();
                 return Err(MediaError::Cancelled);
             }
-            match guard.child().try_wait()? {
+            match guard.child()?.try_wait()? {
                 Some(st) => break st,
                 None => std::thread::sleep(Duration::from_millis(25)),
             }

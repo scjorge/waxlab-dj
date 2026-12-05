@@ -412,8 +412,12 @@ pub(crate) mod pcm {
         let mut out = vec![];
         let mut pos = start;
         while pos + 8 <= data.len() {
-            let id: [u8; 4] = data[pos..pos + 4].try_into().unwrap();
-            let size: [u8; 4] = data[pos + 4..pos + 8].try_into().unwrap();
+            let (Ok(id), Ok(size)) = (
+                <[u8; 4]>::try_from(&data[pos..pos + 4]),
+                <[u8; 4]>::try_from(&data[pos + 4..pos + 8]),
+            ) else {
+                break;
+            };
             let size = if big_endian {
                 u32::from_be_bytes(size)
             } else {

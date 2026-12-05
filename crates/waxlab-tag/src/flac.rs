@@ -67,9 +67,9 @@ impl FLACTag {
     // Set date in vorbis to tag
     fn set_date_inner(&mut self, tag: &str, date: &TagDate, overwrite: bool) {
         if overwrite || self.tag.get_vorbis(tag).is_none() {
-            let v = match date.has_md() {
-                true => format!("{}-{:02}-{:02}", date.year, date.month.unwrap(), date.day.unwrap()),
-                false => date.year.to_string(),
+            let v = match (date.month, date.day) {
+                (Some(month), Some(day)) => format!("{}-{:02}-{:02}", date.year, month, day),
+                _ => date.year.to_string(),
             };
             self.tag.set_vorbis(tag, vec![v]);
         }
@@ -213,7 +213,7 @@ impl TagImpl for FLACTag {
 
     // Set raw tag
     fn set_raw(&mut self, tag: &str, value: Vec<String>, overwrite: bool) {
-        if overwrite || self.tag.get_vorbis(&tag).is_none() || self.tag.get_vorbis(&tag).unwrap().next().is_none() {
+        if overwrite || self.tag.get_vorbis(&tag).is_none_or(|mut v| v.next().is_none()) {
             // Separator override
             if let Some(separator) = &self.separator {
                 self.tag.set_vorbis(tag, vec![value.join(separator)]);
@@ -232,8 +232,8 @@ impl TagImpl for FLACTag {
             }
 
             // Separator override
-            if v.len() == 1 && self.separator.is_some() {
-                v = v[0].split(self.separator.as_ref().unwrap()).collect();
+            if let (1, Some(separator)) = (v.len(), self.separator.as_ref()) {
+                v = v[0].split(separator).collect();
             }
 
             return Some(v.into_iter().map(|v| v.to_string()).collect());

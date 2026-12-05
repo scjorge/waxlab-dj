@@ -20,21 +20,15 @@ struct Deezer {
 
 impl Deezer {
     /// Create new instance
-    pub fn new(config: DeezerConfig) -> Deezer {
+    pub fn new(config: DeezerConfig) -> Result<Deezer, Error> {
         let mut headers = HeaderMap::new();
-        headers.append(
-            "Content-Language",
-            HeaderValue::from_str(&config.content_language).unwrap(),
-        );
-        headers.append(
-            "Accept-Language",
-            HeaderValue::from_str(&config.content_language).unwrap(),
-        );
+        headers.append("Content-Language", HeaderValue::from_str(&config.content_language)?);
+        headers.append("Accept-Language", HeaderValue::from_str(&config.content_language)?);
 
-        Deezer {
-            client: Client::builder().default_headers(headers).build().unwrap(),
+        Ok(Deezer {
+            client: Client::builder().default_headers(headers).build()?,
             config,
-        }
+        })
     }
 
     /// GET with rate limit wrap
@@ -87,11 +81,10 @@ impl AutotaggerSource for Deezer {
         let mut tracks = MatchingUtils::match_track(info, &tracks, config, true);
         // Inject art
         tracks.iter_mut().for_each(|track| {
-            track.track.art = Some(Self::image_url(
-                "cover",
-                track.track.art.as_ref().unwrap(),
-                self.config.art_resolution,
-            ))
+            let Some(art) = track.track.art.as_ref() else {
+                return;
+            };
+            track.track.art = Some(Self::image_url("cover", art, self.config.art_resolution))
         });
         Ok(tracks)
     }
@@ -99,7 +92,7 @@ impl AutotaggerSource for Deezer {
     fn extend_track(&mut self, track: &mut Track, config: &TaggerConfig) -> Result<(), Error> {
         // Extend with full track data
         if config.any_tag_enabled(&supported_tags!(TrackNumber, DiscNumber, BPM, ISRC, ReleaseDate)) {
-            let id = track.track_id.as_ref().unwrap().parse().unwrap();
+            let id = track.track_id.as_ref().ok_or(anyhow!("Track without id"))?.parse()?;
             match self.track(id) {
                 Ok(t) => {
                     track.track_number = t.track_position.map(|t| TrackNumber::Number(t));
@@ -306,7 +299,7 @@ impl AutotaggerSourceBuilder for DeezerBuilder {
 
     fn get_source(&mut self, config: &TaggerConfig) -> Result<Box<dyn AutotaggerSource>, Error> {
         let deezer_config: DeezerConfig = config.get_custom("deezer")?;
-        Ok(Box::new(Deezer::new(deezer_config)))
+        Ok(Box::new(Deezer::new(deezer_config)?))
     }
 
     fn info(&self) -> PlatformInfo {

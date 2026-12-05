@@ -62,7 +62,7 @@ run_mac() {
     fi
     local samples="$ROOT/target/contract-samples"
     rm -rf "$samples"
-    (cd "$ROOT" && cargo clippy --workspace --release --lib --bins -- -A clippy::all -D clippy::disallowed_methods \
+    (cd "$ROOT" && cargo clippy --workspace --release --lib --bins -- -A clippy::all -D clippy::disallowed_methods -D clippy::await_holding_lock \
         && WL_CONTRACT_SAMPLES="$samples" cargo test $PKG_ARGS --release)
     # Contract test (phase 4): the events recorded by the protocol tests typecheck against the
     # generated ServerEvent
@@ -96,7 +96,7 @@ run_linux() {
         export WL_REQUIRE_FFMPEG=1 CARGO_TARGET_DIR=/src/target/docker-linux
         rustup component add clippy > /dev/null 2>&1 || true
         # File-operation lock (refactor 1.20): no disk changes outside waxlab-fs
-        cargo clippy --workspace --release --lib --bins -- -A clippy::all -D clippy::disallowed_methods
+        cargo clippy --workspace --release --lib --bins -- -A clippy::all -D clippy::disallowed_methods -D clippy::await_holding_lock
         cargo test $WL_PKG_ARGS --release
     '
 }
@@ -113,7 +113,7 @@ run_windows() {
         ln -sf directml.lib "$UM_LIB/DirectML.lib"; ln -sf pathcch.lib "$UM_LIB/PathCch.lib"
         rustup component add clippy > /dev/null 2>&1 || true
         # File-operation lock on Windows-only code paths too
-        cargo xwin clippy --workspace --release --target x86_64-pc-windows-msvc --lib --bins -- -A clippy::all -D clippy::disallowed_methods
+        cargo xwin clippy --workspace --release --target x86_64-pc-windows-msvc --lib --bins -- -A clippy::all -D clippy::disallowed_methods -D clippy::await_holding_lock
         cargo xwin test --no-run $WL_PKG_ARGS --release --target x86_64-pc-windows-msvc \
             --message-format=json 2>/dev/null \
             | grep -o "\"executable\":\"[^\"]*\.exe\"" | cut -d\" -f4 \

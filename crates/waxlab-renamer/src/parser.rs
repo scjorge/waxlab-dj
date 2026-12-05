@@ -424,10 +424,7 @@ impl TokenVariable {
             if let Some(v) = info.tags.get(tag) {
                 // Artist/Album artist override
                 if self.var.to_lowercase() == "artists" || self.var.to_lowercase() == "albumartists" {
-                    if v.is_empty() {
-                        return None;
-                    }
-                    return Some(Data::String(v.first().unwrap().to_string()));
+                    return v.first().map(|first| Data::String(first.to_string()));
                 }
                 return Some(Data::Array(v.clone()));
             }
@@ -454,7 +451,11 @@ impl TokenVariable {
         // Built-ins
         match &self.var.to_lowercase()[..] {
             "filename" => Some(Data::String(
-                Path::new(&info.path).file_stem().unwrap().to_string_lossy().to_string(),
+                Path::new(&info.path)
+                    .file_stem()
+                    .unwrap_or_default()
+                    .to_string_lossy()
+                    .to_string(),
             )),
             "path" => Some(Data::String(info.path.to_string_lossy().to_string())),
             "abspath" => Some(Data::String(

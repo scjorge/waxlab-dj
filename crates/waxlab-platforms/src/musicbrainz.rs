@@ -15,10 +15,10 @@ pub struct MusicBrainz {
 }
 
 impl MusicBrainz {
-    pub fn new() -> MusicBrainz {
-        MusicBrainz {
-            client: Client::builder().user_agent("OneTagger/1.0").build().unwrap(),
-        }
+    pub fn new() -> Result<MusicBrainz, Error> {
+        Ok(MusicBrainz {
+            client: Client::builder().user_agent("OneTagger/1.0").build()?,
+        })
     }
 
     /// Make GET request to MusicBrainz, rate limit inlcuded
@@ -92,7 +92,7 @@ impl MusicBrainz {
                 .filter_map(|m| {
                     m.tracks
                         .iter()
-                        .find(|t| &t.recording.id == track.track_id.as_ref().unwrap())
+                        .find(|t| Some(&t.recording.id) == track.track_id.as_ref())
                 })
                 .next()
             {
@@ -121,7 +121,7 @@ impl AutotaggerSource for MusicBrainz {
     }
 
     fn extend_track(&mut self, track: &mut Track, _config: &TaggerConfig) -> Result<(), Error> {
-        let releases = self.full_release(track.track_id.as_ref().unwrap())?;
+        let releases = self.full_release(track.track_id.as_ref().ok_or(anyhow!("Track without id"))?)?;
         MusicBrainz::extend_track(track, releases);
         Ok(())
     }
@@ -324,7 +324,7 @@ impl AutotaggerSourceBuilder for MusicBrainzBuilder {
     }
 
     fn get_source(&mut self, _config: &TaggerConfig) -> Result<Box<dyn AutotaggerSource>, Error> {
-        Ok(Box::new(MusicBrainz::new()))
+        Ok(Box::new(MusicBrainz::new()?))
     }
 
     fn info(&self) -> PlatformInfo {
@@ -362,7 +362,7 @@ mod tests {
     #[test]
     #[ignore = "live network: run with --ignored"]
     pub fn test_search_serialization() {
-        let m = super::MusicBrainz::new();
+        let m = super::MusicBrainz::new().unwrap();
         m.search("marting garrix animals").expect("Search 1 failed");
         m.search("illenium needed you").expect("Search 2 failed");
         m.search("michael jackson").expect("Search 3 failed");
@@ -372,7 +372,7 @@ mod tests {
     #[test]
     #[ignore = "live network: run with --ignored"]
     pub fn text_full_release_serialization() {
-        let m = super::MusicBrainz::new();
+        let m = super::MusicBrainz::new().unwrap();
         let results = m.search("illenium needed you").expect("Search failed!");
         for r in results.recordings {
             println!("ID: {}", r.id);

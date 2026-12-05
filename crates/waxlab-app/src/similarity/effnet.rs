@@ -244,7 +244,9 @@ pub fn extract_effnet_full(samples: &[f32], sample_rate: usize) -> Result<Effnet
         .map_err(|e| anyhow!("EffNet tensor error: {e}"))?;
 
     let mut session_guard = lock_effnet_session()?;
-    let session = session_guard.as_mut().unwrap();
+    let session = session_guard
+        .as_mut()
+        .ok_or_else(|| anyhow!("EffNet session not loaded"))?;
 
     let input_name = session
         .inputs()

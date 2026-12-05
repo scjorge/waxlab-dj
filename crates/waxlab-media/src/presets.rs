@@ -28,6 +28,13 @@ const fn opt(encoder: &'static str, args: &'static [&'static str]) -> EncoderOpt
 
 const MP3_TAGS: &str = "3";
 
+/// 16-bit WAV: lossless and always encodable, the fallback of `same_as_source`
+const WAV: Preset = Preset {
+    id: "wav",
+    format: "wav",
+    options: &[opt("pcm_s16le", &[])],
+};
+
 pub const PRESETS: &[Preset] = &[
     Preset {
         id: "mp3_320",
@@ -54,11 +61,7 @@ pub const PRESETS: &[Preset] = &[
         format: "flac",
         options: &[opt("flac", &[])],
     },
-    Preset {
-        id: "wav",
-        format: "wav",
-        options: &[opt("pcm_s16le", &[])],
-    },
+    WAV,
     Preset {
         id: "wav_24",
         format: "wav",
@@ -120,7 +123,8 @@ pub fn same_as_source(src_ext: &str) -> &'static Preset {
         Some("opus") => "opus",
         _ => "wav",
     };
-    preset(id).expect("preset table holds every same_as_source target")
+    // Every id above is in the table (tested); WAV is the safe fallback
+    preset(id).unwrap_or(&WAV)
 }
 
 /// A preset made concrete for one ffmpeg build

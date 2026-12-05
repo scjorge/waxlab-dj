@@ -1,5 +1,4 @@
-// Moved from waxlab-ui (refactor 3.8-3.12): legacy code, unwrap/expect cleanup is phase 5
-#![allow(clippy::unwrap_used, clippy::expect_used)]
+// Moved from waxlab-ui (refactor 3.8-3.12)
 
 use anyhow::{anyhow, Error};
 use ort::session::Session;
@@ -22,7 +21,7 @@ pub fn get_ort_env() -> Result<&'static ort::environment::Environment, Error> {
     }
     let env = ort::init().build().map_err(|e| anyhow!("ORT init failed: {e}"))?;
     let _ = ORT_ENV.set(env);
-    Ok(ORT_ENV.get().unwrap())
+    ORT_ENV.get().ok_or_else(|| anyhow!("ORT environment not initialized"))
 }
 
 fn default_true() -> bool {
@@ -257,7 +256,7 @@ fn with_skey_session<T>(f: impl FnOnce(&mut Session) -> Result<T, Error>) -> Res
             .map_err(|e| anyhow!("Failed loading skey.onnx: {e}"))?;
         *guard = Some(session);
     }
-    f(guard.as_mut().unwrap())
+    f(guard.as_mut().ok_or_else(|| anyhow!("key model session not loaded"))?)
 }
 
 pub fn release_skey_session() {

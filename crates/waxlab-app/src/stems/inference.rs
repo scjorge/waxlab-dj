@@ -3,8 +3,7 @@
 //! (besides CoreML's compiled-model cache folder): reading, writing and caching the audio and the
 //! models is in the parent module.
 
-// Moved from waxlab-ui (refactor 3.8-3.12): legacy code, unwrap/expect cleanup is phase 5
-#![allow(clippy::unwrap_used, clippy::expect_used)]
+// Moved from waxlab-ui (refactor 3.8-3.12)
 
 use super::{find_model, models_dir, StemArch, StemModelSpec, StemProgress, Stems};
 use anyhow::{anyhow, Error};
@@ -228,7 +227,7 @@ fn with_model_session<T>(
     }
 
     let first_attempt = {
-        let cached = guard.as_mut().unwrap();
+        let cached = guard.as_mut().ok_or_else(|| anyhow!("stem model session not loaded"))?;
         let res = f(&mut cached.session);
         (res, cached.using_gpu)
     };
@@ -245,13 +244,12 @@ fn with_model_session<T>(
                 .unwrap_or(4);
             let session = build_cpu_session(env, model_path, threads)?;
             info!("Loaded stem model {model_id} using CPU (fallback)");
-            *guard = Some(CachedSession {
+            let cached = guard.insert(CachedSession {
                 model_id: model_id.to_string(),
                 provider: "CPU",
                 using_gpu: false,
                 session,
             });
-            let cached = guard.as_mut().unwrap();
             f(&mut cached.session)
         }
         (Err(err), _) => Err(err),

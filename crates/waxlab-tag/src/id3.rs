@@ -184,7 +184,10 @@ impl ID3Tag {
 
     // Convert between different cover/picture types
     fn picture_type(&self, cover_type: &CoverType) -> PictureType {
-        COVER_TYPES.iter().find(|(_, c)| c == cover_type).unwrap().0
+        COVER_TYPES
+            .iter()
+            .find(|(_, c)| c == cover_type)
+            .map_or(PictureType::Other, |(p, _)| *p)
     }
     fn cover_type(&self, picture_type: &PictureType) -> CoverType {
         COVER_TYPES
@@ -273,10 +276,11 @@ impl TagImpl for ID3Tag {
                 self.tag.set_text("TYER", date.year.to_string());
             }
             // Date
-            if date.has_md() && (overwrite || self.tag.get("TDAT").is_none()) {
-                self.tag.remove_date_recorded();
-                self.tag
-                    .set_text("TDAT", &format!("{:02}{:02}", date.day.unwrap(), date.month.unwrap()));
+            if let (Some(month), Some(day)) = (date.month, date.day) {
+                if overwrite || self.tag.get("TDAT").is_none() {
+                    self.tag.remove_date_recorded();
+                    self.tag.set_text("TDAT", &format!("{day:02}{month:02}"));
+                }
             }
             return;
         }

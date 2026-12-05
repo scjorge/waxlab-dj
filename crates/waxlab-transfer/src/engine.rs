@@ -308,7 +308,11 @@ impl TransferEngine {
             }
             let interrupted = job.status == JobStatus::Interrupted;
             db.update_job_status(job_id, JobStatus::Queued, None, None)?;
-            (db.get_job(job_id)?.unwrap(), interrupted)
+            (
+                db.get_job(job_id)?
+                    .ok_or_else(|| anyhow!("transfer job {job_id} disappeared"))?,
+                interrupted,
+            )
         };
 
         if was_interrupted {
@@ -351,7 +355,11 @@ impl TransferEngine {
             if job.status.can_resume() {
                 db.update_job_status(job_id, JobStatus::Queued, None, None)?;
             }
-            (db.get_job(job_id)?.unwrap(), interrupted)
+            (
+                db.get_job(job_id)?
+                    .ok_or_else(|| anyhow!("transfer job {job_id} disappeared"))?,
+                interrupted,
+            )
         };
 
         if was_interrupted {
@@ -413,7 +421,8 @@ impl TransferEngine {
                 // Job failed during pre-flight before items were populated: reset to Queued for rescan
             }
             db.update_job_status(job_id, JobStatus::Queued, None, None)?;
-            db.get_job(job_id)?.unwrap()
+            db.get_job(job_id)?
+                .ok_or_else(|| anyhow!("transfer job {job_id} disappeared"))?
         };
 
         let ctrl = self.get_or_create_control(job_id);
@@ -492,7 +501,7 @@ impl TransferEngine {
     }
 
     fn get_or_create_control(&self, job_id: &str) -> Arc<JobControl> {
-        let mut map = self.controls.lock().unwrap();
+        let mut map = self.controls.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
         map.entry(job_id.to_string())
             .or_insert_with(|| Arc::new(JobControl::default()))
             .clone()
@@ -500,7 +509,7 @@ impl TransferEngine {
 
     fn enqueue_for_volume(self: &Arc<Self>, volume_key: &str, job_id: &str, high_priority: bool) {
         let handle = {
-            let mut queues = self.queues.lock().unwrap();
+            let mut queues = self.queues.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
             let entry = queues.entry(volume_key.to_string()).or_insert_with(|| {
                 let state = Arc::new(Mutex::new(VolumeQueueState::new()));
                 let notify = Arc::new(Notify::new());
@@ -511,7 +520,7 @@ impl TransferEngine {
                 tokio::spawn(async move {
                     loop {
                         let next_job = {
-                            let mut st = q_state.lock().unwrap();
+                            let mut st = q_state.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
                             if let Some(id) = st.priority.pop_front() {
                                 st.current = Some(id.clone());
                                 Some((id, false))
@@ -567,7 +576,7 @@ impl TransferEngine {
                             warn!("Transfer worker task panicked: {e}");
                         }
                         {
-                            let mut st = q_state.lock().unwrap();
+                            let mut st = q_state.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
                             if st.current.as_deref() == Some(&jid) {
                                 st.current = None;
                             }
@@ -584,7 +593,7 @@ impl TransferEngine {
 
         let mut preempt_target: Option<String> = None;
         {
-            let mut st = handle.0.lock().unwrap();
+            let mut st = handle.0.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
             st.priority.retain(|id| id != job_id);
             st.normal.retain(|id| id != job_id);
             if st.preempted.as_deref() == Some(job_id) {
