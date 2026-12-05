@@ -6,6 +6,7 @@ import { httpUrl } from '../../scripts/utils';
 import { ensureHealthyAudioContext, watchAudioClock, markAudioStart, markAudioStop, registerAudioResetHandler, decodeAudioDataSafe } from '../../scripts/audioRecovery';
 import { detectBpmFromBuffer } from '../../scripts/bpm';
 import { computeRgbWave, estimateGridPhase, parseServerWave } from '../../logic/playerDeck';
+import { choosePlaybackRoute, NATIVE_STALL_MS } from '../../logic/playbackRoute';
 import { DeckState, isLocalTrackPath, KEEP_PITCH_KEY } from './deckState';
 import { DeckRender } from './deckRender';
 import { DeckScratch } from './deckScratch';
@@ -16,9 +17,6 @@ export function createDeckEngine(d: DeckState & DeckRender & DeckScratch) {
         cuePointSec, gridOffsetSec, detectedBpm, pitchSemitones, keepPitch, streamMode, baseBpm,
         setTrackDuration, loadDeckMeta, flushPendingCueSave, drawAll, stopScratchAudio, updateScratchAudio
     } = d;
-
-    // Long tracks (over this, in seconds) are streamed instead of decoded whole
-    const STREAM_AUTO_MIN_SEC = 20 * 60;
 
     function toggleKeepPitch() {
         keepPitch.value = !keepPitch.value;
@@ -52,7 +50,13 @@ export function createDeckEngine(d: DeckState & DeckRender & DeckScratch) {
         return rt.mediaEl;
     }
 
+    function clearStallWatch() {
+        if (rt.nativeStallTimer) clearTimeout(rt.nativeStallTimer);
+        rt.nativeStallTimer = undefined;
+    }
+
     function releaseMedia() {
+        clearStallWatch();
         if (!rt.mediaEl) return;
         rt.mediaEl.onerror = null;
         rt.mediaEl.onloadedmetadata = null;
@@ -92,9 +96,14 @@ export function createDeckEngine(d: DeckState & DeckRender & DeckScratch) {
             if (!resp.ok) return { stream: false, durationSec: 0 };
             const info = await resp.json();
             const dur = typeof info?.durationMs === 'number' ? info.durationMs / 1000 : 0;
-            if (!info?.mime || getMediaEl().canPlayType(info.mime) === '') return { stream: false, durationSec: dur };
-            const always = !!$1t.settings.value.alwaysStream;
-            return { stream: always || dur > STREAM_AUTO_MIN_SEC, durationSec: dur };
+            const el = getMediaEl();
+            const route = choosePlaybackRoute({
+                mime: info?.mime,
+                canPlayType: (mime) => el.canPlayType(mime),
+                durationSec: dur,
+                alwaysStream: !!$1t.settings.value.alwaysStream,
+            });
+            return { stream: route === 'native', durationSec: dur };
         } catch {
             return { stream: false, durationSec: 0 };
         }
@@ -107,14 +116,24 @@ export function createDeckEngine(d: DeckState & DeckRender & DeckScratch) {
         setMediaPreservesPitch(el, keepPitch.value);
         el.playbackRate = 1 + pitchPct.value / 100;
         el.volume = Math.max(0, Math.min(1, $1t.player.value.volume ?? 0.5));
-        el.onerror = () => {
-            // Format the webview cannot play after all: fall back to the decoded path
+        // Format the webview cannot play after all (an error, or a load that never starts): the
+        // backend decodes it instead (6.8)
+        const fallBackToDecoded = () => {
+            clearStallWatch();
             if (seq !== rt.loadSeq || !streamMode.value) return;
+            // R-041: play pressed while the native load was pending keeps playing once decoded
+            const resume = rt.pendingAutoPlay || $1t.player.value.playing;
             streamMode.value = false;
             releaseMedia();
+            $1t.player.value.playing = false;
+            rt.pendingAutoPlay = resume;
             loadBuffered(path, seq);
         };
+        clearStallWatch();
+        rt.nativeStallTimer = setTimeout(fallBackToDecoded, NATIVE_STALL_MS);
+        el.onerror = fallBackToDecoded;
         el.onloadedmetadata = () => {
+            clearStallWatch();
             if (seq !== rt.loadSeq || rt.streamWaveDuration) return;
             if (Number.isFinite(el.duration) && el.duration > 0) setTrackDuration(el.duration);
         };
@@ -163,6 +182,9 @@ export function createDeckEngine(d: DeckState & DeckRender & DeckScratch) {
         $1t.player.value.playing = true;
         const myPath = rt.loadedPath;
         el.play().then(() => markAudioStart()).catch(() => {
+            // A source the webview cannot play rejects play() before (or after, by engine) its
+            // error event: the fallback to the decoded route resumes playback (R-041)
+            if (el.error) return;
             if (rt.loadedPath === myPath && streamMode.value) $1t.player.value.playing = false;
         });
     }

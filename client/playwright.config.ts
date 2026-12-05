@@ -26,7 +26,7 @@ if (!existsSync(music)) {
     mkdirSync(data, { recursive: true });
     const ffmpeg = process.env.WL_FFMPEG ?? 'ffmpeg';
     const tone = (file: string, freq: number, codec: string[], meta: string[] = []) =>
-        execFileSync(ffmpeg, ['-v', 'error', '-y', '-f', 'lavfi', '-i', `sine=frequency=${freq}:duration=3`, ...codec, ...meta, join(music, file)]);
+        execFileSync(ffmpeg, ['-v', 'error', '-y', '-f', 'lavfi', '-i', `sine=frequency=${freq}:duration=3`, ...codec, ...meta, join(music, file)], { stdio: 'pipe' });
     tone('tone_a.mp3', 440, ['-c:a', 'libmp3lame', '-b:a', '128k'], ['-metadata', 'title=Tone A', '-metadata', 'artist=Test Artist']);
     tone('tone_b.mp3', 550, ['-c:a', 'libmp3lame', '-b:a', '128k'], ['-metadata', 'title=Tone B', '-metadata', 'artist=Test Artist']);
     tone('tone_c.opus', 660, ['-c:a', 'libopus', '-b:a', '64k'], ['-metadata', 'title=Tone C', '-metadata', 'artist=Test Artist']);
@@ -35,6 +35,19 @@ if (!existsSync(music)) {
     tone('../conv/tone_d.wav', 770, ['-c:a', 'pcm_s16le']);
     tone('../loud/tone_e.mp3', 880, ['-c:a', 'libmp3lame', '-b:a', '128k']);
     tone('../ren/tone_f.mp3', 990, ['-c:a', 'libmp3lame', '-b:a', '128k'], ['-metadata', 'title=Renamed Title', '-metadata', 'artist=Renamed Artist']);
+    // One file per format for the playback test (6.8). Vorbis: libvorbis is missing from some
+    // ffmpeg builds (A8), the native encoder needs stereo
+    const formats = join(home, 'Music', 'formats');
+    mkdirSync(formats, { recursive: true });
+    const fmt = (file: string, codec: string[], meta: string[] = []) =>
+        tone(`../formats/${file}`, 500, codec, ['-metadata', `title=Format ${file}`, ...meta]);
+    fmt('f.mp3', ['-c:a', 'libmp3lame', '-b:a', '128k']);
+    fmt('f.flac', ['-c:a', 'flac']);
+    fmt('f.wav', ['-c:a', 'pcm_s16le']);
+    fmt('f.aiff', ['-c:a', 'pcm_s16be'], ['-write_id3v2', '1']);
+    fmt('f.m4a', ['-c:a', 'aac', '-b:a', '128k']);
+    try { fmt('f.ogg', ['-c:a', 'libvorbis']); } catch { fmt('f.ogg', ['-ac', '2', '-c:a', 'vorbis', '-strict', '-2']); }
+    fmt('f.opus', ['-c:a', 'libopus', '-b:a', '64k']);
 }
 
 export default defineConfig({

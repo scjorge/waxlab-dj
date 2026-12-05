@@ -25,7 +25,9 @@ pub struct AudioFormat {
     pub id: &'static str,
     /// Lower-case extensions, the preferred one first
     pub extensions: &'static [&'static str],
-    /// MIME type a browser may be able to play natively
+    /// MIME type the interface asks the webview about (`canPlayType`) before playing the file
+    /// natively, and the `Content-Type` it is served with. Carries the codec when the container
+    /// alone does not say it: a webview may play Ogg Vorbis but not Ogg Opus (task 6.8, A7)
     pub mime: &'static str,
     /// None: the app can play/convert/analyze it, but not read or write its tags
     pub tag_family: Option<TagFamily>,
@@ -88,7 +90,7 @@ pub const FORMATS: &[AudioFormat] = &[
     AudioFormat {
         id: "opus",
         extensions: &["opus"],
-        mime: "audio/ogg",
+        mime: "audio/ogg; codecs=\"opus\"",
         tag_family: Some(TagFamily::Ogg),
         lossless: false,
         native_decode: false,
@@ -96,7 +98,7 @@ pub const FORMATS: &[AudioFormat] = &[
     AudioFormat {
         id: "spx",
         extensions: &["spx"],
-        mime: "audio/ogg",
+        mime: "audio/ogg; codecs=\"speex\"",
         tag_family: Some(TagFamily::Ogg),
         lossless: false,
         native_decode: false,
@@ -205,5 +207,19 @@ mod tests {
         // "alac" is a codec, not an extension: ALAC lives in .m4a
         assert!(!is_supported("alac"));
         assert!(by_extension("flac").unwrap().lossless && !by_extension("m4a").unwrap().lossless);
+    }
+
+    #[test]
+    fn a7_ogg_codecs_are_named_for_the_webview() {
+        // `audio/ogg` alone makes a webview that only plays Vorbis try an Opus file and fail
+        assert_eq!(by_extension("opus").unwrap().mime, "audio/ogg; codecs=\"opus\"");
+        assert_eq!(by_extension("spx").unwrap().mime, "audio/ogg; codecs=\"speex\"");
+        // .ogg may hold Vorbis or Opus: the container only, the player falls back on error
+        assert_eq!(by_extension("ogg").unwrap().mime, "audio/ogg");
+        for f in FORMATS {
+            assert!(f.mime.starts_with("audio/"), "{}", f.id);
+            // Also a `Content-Type` header value: printable ASCII only
+            assert!(f.mime.bytes().all(|b| b.is_ascii_graphic() || b == b' '), "{}", f.id);
+        }
     }
 }

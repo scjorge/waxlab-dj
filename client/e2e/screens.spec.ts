@@ -427,3 +427,26 @@ test('Tag side panels: hide, show and drag to resize, kept after a reload (6.7)'
     await expect.poll(width).toBe(start);
     expect(errors).toEqual([]);
 });
+
+test('r042_on_the_tag_view_with_tracks_a_dialog_gets_its_keys', async ({ page }) => {
+    // Tracks loaded in the Tag view turn its shortcuts on
+    await explorerAt(page, join(music, 'formats'));
+    await page.getByRole('button', { name: 'Open in Library' }).click();
+    await page.getByRole('tab', { name: 'Tag' }).click();
+    await page.getByText('Format f.flac', { exact: true }).first().click();
+    const remaining = page.locator('.dj-time-remaining');
+    await expect(remaining).not.toHaveText('-00:00.0');
+    const loaded = await remaining.textContent();
+
+    // Escape closes the help dialog
+    await page.locator('.help-button-container .q-btn').click();
+    const card = page.locator('.help-card');
+    await expect(card).toBeVisible();
+    // Arrow keys and Space belong to the dialog, not to the track list and player behind it
+    await page.keyboard.press('ArrowDown');
+    await page.keyboard.press('Space');
+    await page.keyboard.press('Escape');
+    await expect(card).toBeHidden();
+    await expect(remaining).toHaveText(loaded!);
+    await expect(page.getByTestId('player-play').locator('.mdi-play')).toBeVisible();
+});

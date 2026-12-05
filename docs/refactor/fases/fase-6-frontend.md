@@ -34,14 +34,14 @@ Componentes pequenos e testáveis, estado por feature e lógica fora da camada v
 - [x] **6.6 Smoke Playwright** contra o backend de teste (HOME isolado): abrir app, Explorer copiar
       arquivo, Converter 1 arquivo, Loudness 1 arquivo, Renamer prévia, salvar tag, tocar `.opus`.
 - [x] **6.7 ESLint bloqueando** no CI.
-- [ ] **6.8 Verificar reprodução nativa** por formato no webview de cada SO (A7) e garantir o
+- [x] **6.8 Verificar reprodução nativa** por formato no webview de cada SO (A7) e garantir o
       fallback pelo backend quando `canPlayType` falhar.
 
 ## Critérios de pronto
 
 - [x] `$1t` removido ou reduzido a fachada fina sobre as stores.
 - [x] Nenhum componente > 600 linhas.
-- [ ] `vitest` e smoke Playwright verdes no CI.
+- [ ] `vitest` e smoke Playwright verdes no CI. (verdes no macOS local; a CI roda no próximo push)
 - [x] i18n verificado por teste.
 
 ## Riscos e rollback
@@ -257,3 +257,36 @@ Componentes pequenos e testáveis, estado por feature e lógica fora da camada v
     pode se perder. O e2e espera 1 s antes do reload. Não envolve arquivos do usuário: no
     máximo, uma configuração de interface alterada no último instante.
   - vue-tsc limpo; vitest 130; Playwright 28/28 (capturas sem diferença).
+- 2026-12-05 — **6.8 concluída** (a parte WebKit vai para o checklist 7.3).
+  - Como o player decide: nativo (`<audio>` com o arquivo de `/audio_file`) só quando
+    `canPlayType` aceita o formato e a faixa é longa (> 20 min) ou "sempre transmitir" está
+    ligado. Fora isso, ou na dúvida, o backend decodifica para WAV (`/audio`), que toda webview
+    toca. A regra está em `logic/playbackRoute.ts` (pura, vitest).
+  - `waxlab-media`: o `mime` do Opus e do Speex passou a levar o codec
+    (`audio/ogg; codecs="opus"`). Só `audio/ogg` fazia uma webview que toca Vorbis mas não Opus
+    tentar e falhar. Teste: `formats::tests::a7_ogg_codecs_are_named_for_the_webview`.
+  - Vigia novo: uma carga nativa que nem começa nem dá erro em 8 s cai no caminho decodificado.
+    Algumas webviews travam sem erro num formato que disseram tocar.
+  - Bugs achados e corrigidos (teste antes):
+    - R-041: o play apertado durante a carga nativa se perdia quando ela falhava ou travava.
+      Ficava "tocando" sem som. O `catch` do `play()` também não desfaz mais o play quando a
+      falha é da fonte, já que a ordem rejeição/evento muda entre motores.
+    - R-042: na tela Tag com faixas, o atalho de teclado engolia toda tecla (`return true` na
+      fase de captura), então Esc não fechava diálogo nenhum, e setas e espaço mexiam na lista e
+      no player por trás. Com diálogo aberto, só o Ctrl+S do editor de tags passa. Antes, esse
+      Ctrl+S, aberto sobre a tela Tag, salvava a seleção do QuickTag e não o editor.
+  - `e2e/playback.spec.ts` (fixtures de MP3, FLAC, WAV, AIFF, M4A, OGG e Opus geradas com ffmpeg
+    no HOME temporário):
+    - todo formato toca decodificado;
+    - com "sempre transmitir", todo formato toca. No Chromium, MP3, FLAC, WAV, OGG e Opus vão
+      nativos e AIFF vai decodificado (a anotação `routes` do teste registra a rota de cada um);
+    - uma webview que diz tocar e falha cai no backend;
+    - uma carga nativa travada cai no backend (é o teste do R-041);
+    - uma falha tardia depois do play também cai no backend.
+    O teste do R-042 está em `screens.spec.ts`.
+  - Cobertura por motor: a CI roda o e2e no Chromium dos 3 SOs. No Windows, a webview é o
+    WebView2, que é Chromium. O WKWebView (macOS) e o WebKitGTK (Linux) são WebKit, que o
+    Playwright local não tinha instalado (exigiria baixar o navegador). Ficou no checklist 7.3
+    (tocar cada formato pelos dois caminhos no app real). Nas duas plataformas o fallback garante
+    a reprodução pelo backend.
+  - vue-tsc limpo; ESLint 0; vitest 134; Playwright 34/34.

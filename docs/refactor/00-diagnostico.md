@@ -109,7 +109,7 @@ progresso":
 | A4 | `browser.rs` | Comparações `dst == src` exatas; ignoram disco sem distinção de maiúsculas | 1 |
 | A5 | Windows | Caminhos > 260 caracteres falham (sem manifesto `longPathAware`) | 7 |
 | A6 | `crates/waxlab-dj/build.rs` | `#[cfg(windows)]` avalia o host: build cruzado via Docker não aplica o ícone | 7 |
-| A7 | `client/src` | Webview pode não tocar `.opus` nativamente (não verificado) | 6/7 |
+| A7 | `client/src` | Webview pode não tocar `.opus` nativamente (não verificado) — **6.8:** decisão por `canPlayType` com codec, fallback pelo backend em erro ou travamento, e2e por formato no Chromium; WebKit no checklist 7.3 | 6/7 |
 
 ## Contrato front ↔ back
 

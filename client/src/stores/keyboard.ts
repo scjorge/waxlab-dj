@@ -30,6 +30,17 @@ export function installKeyboard() {
             return true;
         }
 
+        // R-042: an open dialog gets its keys (Escape closes it, arrows and Space stay in it); the
+        // shortcuts of the screen behind it wait until it closes. The tag editor's Ctrl+S is the
+        // one shortcut that belongs to a dialog
+        if (document.querySelector('.q-dialog')) {
+            if (handleTagEditorSave(e)) {
+                e.preventDefault();
+                e.stopPropagation();
+            }
+            return true;
+        }
+
         if (handleKeyDown(e)) {
             e.preventDefault();
             e.stopPropagation();
@@ -167,11 +178,14 @@ export function handleKeyDown(event: KeyboardEvent): boolean {
         return true;
     }
 
-    // Tag editor save
+    return handleTagEditorSave(event);
+}
+
+/** Ctrl/Cmd+S while the tag editor is open */
+function handleTagEditorSave(event: KeyboardEvent): boolean {
     if (event.code == "KeyS" && (event.ctrlKey || event.metaKey) && keyboardHooks.tagEditorSave) {
         keyboardHooks.tagEditorSave();
         return true;
     }
-
     return false;
 }

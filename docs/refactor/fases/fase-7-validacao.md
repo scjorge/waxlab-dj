@@ -22,7 +22,9 @@ específicas de cada SO.
   - [ ] Remover o pendrive no meio de uma movimentação → nada perdido.
   - [ ] Salvar tags em MP3, FLAC, M4A, OGG, Opus, WAV, AIFF.
   - [ ] Converter (paralelo + parar), Loudness (aplicar + backup), Renamer (copiar/mover).
-  - [ ] Player: tocar cada formato, buscar posição, `.opus`.
+  - [ ] Player: tocar cada formato, buscar posição, `.opus`. No macOS (WKWebView) e no Linux
+        (WebKitGTK), tocar cada formato nos dois caminhos: o padrão e com Configurações › Geral ›
+        "Sempre transmitir" ligado (A7, ver 6.8). Esperado: todos tocam; nenhum fica mudo.
   - [ ] Nenhuma janela de console piscando (Windows).
   - [ ] App fechado à força durante um lote → reabrir sem arquivos temporários visíveis e sem
         perda.

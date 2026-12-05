@@ -39,6 +39,8 @@ function createRuntime() {
         stretchedRate: 1,
         stretchedForPath: '',
         stretchTimer: undefined as number | undefined,
+        /** Watchdog of a native load that never starts (6.8) */
+        nativeStallTimer: undefined as ReturnType<typeof setTimeout> | undefined,
         stretchSeq: 0,
         loadedPath: '',
         loadSeq: 0,
