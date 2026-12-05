@@ -314,3 +314,67 @@ test('Tag: grouped filter, spectrogram, and each batch tool dialog opens for the
 
     expect(errors).toEqual([]);
 });
+
+test('Edit: project with a clip from the side explorer; duplicate, undo / redo, play, delete, save and reopen', async ({ page }) => {
+    const errors: string[] = [];
+    page.on('pageerror', (e) => errors.push(e.message));
+    // The editor's side explorer shows the Explorer's first pane
+    await explorerAt(page, inbox);
+    await page.getByRole('tab', { name: 'Edit' }).click();
+
+    // New project from the hub
+    await page.getByLabel('Project Name').fill('E2E Edit');
+    await page.getByRole('button', { name: 'Create' }).click();
+    await expect(page.locator('.edit-project-title')).toContainText('E2E Edit');
+
+    // Tracks panel: add a track
+    const headers = page.locator('.edit-track-header');
+    const nTracks = await headers.count();
+    await page.getByRole('button', { name: 'Add Track' }).click();
+    await expect(headers).toHaveCount(nTracks + 1);
+
+    // Side explorer: double-click a file adds it as a clip on the active track (selected, inspector shows)
+    await page.locator('.edit-mode-btn').nth(1).click();
+    await page.locator('.edit-side-item', { hasText: 'tone_a.mp3' }).dblclick();
+    const inspector = page.locator('.edit-clip-row');
+    await expect(inspector).toHaveCSS('visibility', 'visible', { timeout: 20_000 });
+    const tool = (icon: string) => page.locator('.edit-toolbar .q-btn', { has: page.locator(`.${icon}`) }).first();
+    await expect(tool('mdi-undo')).toBeEnabled();
+
+    // Duplicate, undo, redo
+    await tool('mdi-content-duplicate').click();
+    await expect(tool('mdi-redo')).toBeDisabled();
+    await tool('mdi-undo').click();
+    await expect(tool('mdi-redo')).toBeEnabled();
+    await tool('mdi-redo').click();
+    await expect(tool('mdi-redo')).toBeDisabled();
+
+    // Play moves the LCD clock; stop
+    const lcd = page.locator('.edit-lcd-time').first();
+    const t0 = await lcd.textContent();
+    await tool('mdi-play').click();
+    await expect.poll(async () => await lcd.textContent(), { timeout: 15_000 }).not.toBe(t0);
+    await tool('mdi-stop').click();
+
+    // Delete the selected clip, then undo brings it back
+    await tool('mdi-delete-outline').click();
+    await expect(inspector).toHaveCSS('visibility', 'hidden');
+    await tool('mdi-undo').click();
+
+    // Save, back to the hub, reopen: the clips are there
+    await tool('mdi-content-save-outline').click();
+    await page.getByRole('button', { name: 'Projects' }).click();
+    const card = page.locator('.edit-hub-card', { hasText: 'E2E Edit' });
+    await expect(card).toBeVisible();
+    await card.click();
+    await expect(page.locator('.edit-project-title')).toContainText('E2E Edit');
+    await expect(tool('mdi-stop')).toBeEnabled();
+
+    // Leave the hub as it was (the visual baseline has no projects)
+    await page.getByRole('button', { name: 'Projects' }).click();
+    await card.locator('.q-btn', { has: page.locator('.mdi-delete-outline') }).click();
+    await page.locator('.q-dialog').getByRole('button', { name: 'Delete Project' }).click();
+    await expect(card).toHaveCount(0);
+
+    expect(errors).toEqual([]);
+});

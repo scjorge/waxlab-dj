@@ -1,0 +1,259 @@
+<!-- Project title, transport / edit / grid / zoom toolbar, stem separation progress (Edit screen) -->
+<template>
+<!-- Project title row -->
+<div class='edit-project-title row items-center no-wrap q-px-md'>
+    <q-icon name='mdi-music-box-multiple-outline' color='primary' size='18px' class='q-mr-sm' />
+    <span class='text-white text-weight-bold ellipsis'>{{ currentProjectName || t('edit.projects') }}</span>
+    <q-icon v-if='savingProject' name='mdi-content-save-outline' color='amber-5' size='14px' class='q-ml-sm'>
+        <q-tooltip>{{ t('edit.saving') }}</q-tooltip>
+    </q-icon>
+</div>
+<!-- Pro-DJ style top transport, edit & grid bar -->
+<div class='edit-toolbar row items-center no-wrap q-px-md q-py-xs' style='gap: var(--space-3); overflow-x: auto;'>
+    <!-- Project & Tracks Pill -->
+    <div class='row items-center no-wrap dj-pill-group' style='gap: var(--space-1); padding: var(--space-1) var(--space-3);'>
+        <q-btn
+            dense
+            flat
+            no-caps
+            size='sm'
+            color='grey-3'
+            icon='mdi-folder-music-outline'
+            :label='t("edit.projects")'
+            @click='closeProjectToHub'
+        >
+            <q-tooltip>{{ t('edit.backToProjects') }}</q-tooltip>
+        </q-btn>
+        <q-btn
+            v-if='currentProjectId'
+            dense
+            round
+            flat
+            size='xs'
+            :color='savingProject ? "amber-5" : "grey-4"'
+            icon='mdi-content-save-outline'
+            @click='saveCurrentProject'
+        >
+            <q-tooltip>{{ savingProject ? t("edit.saving") : t("edit.saveProject") }}</q-tooltip>
+        </q-btn>
+        <q-btn dense flat no-caps size='sm' color='grey-3' icon='mdi-plus' :label='t("edit.addTrack")' @click='addTrack' />
+        <q-btn dense flat no-caps size='sm' color='grey-3' icon='mdi-folder-open-outline' :label='t("edit.addClip")' :disable='pickingFile' @click='pickFileForTrack(activeTrackId)' />
+    </div>
+
+    <!-- Transport & Time Pill -->
+    <div class='row items-center no-wrap dj-pill-group' style='gap: var(--space-2); padding: var(--space-1) var(--space-3);'>
+        <q-btn
+            dense
+            round
+            unelevated
+            size='xs'
+            :color='playing ? "primary" : "white"'
+            text-color='black'
+            :icon='playing ? "mdi-pause" : "mdi-play"'
+            :disable='allClips.length === 0'
+            @click='togglePlay'
+        >
+            <q-tooltip>{{ t('edit.playPause') }}</q-tooltip>
+        </q-btn>
+        <q-btn dense round flat size='xs' color='grey-4' icon='mdi-stop' :disable='allClips.length === 0' @click='stopPlayback'>
+            <q-tooltip>{{ t('common.stop') }}</q-tooltip>
+        </q-btn>
+        <q-btn
+            dense
+            round
+            flat
+            size='xs'
+            :color='loop ? "primary" : "grey-6"'
+            icon='mdi-repeat'
+            :disable='allClips.length === 0'
+            @click='loop = !loop; draw()'
+        >
+            <q-tooltip>{{ t('edit.loop') }}</q-tooltip>
+        </q-btn>
+        <div class='edit-lcd monospace q-px-sm q-py-xs' :class='{ "edit-lcd-hours": showHours }'>
+            <span ref='lcdTimeEl' class='edit-lcd-time text-white'></span>
+            <span class='edit-lcd-sep text-grey-6'>/</span>
+            <span class='edit-lcd-time edit-lcd-total text-grey-5'>{{ fmtTime(arrangementEndSec, showHours) }}</span>
+            <span ref='lcdBarEl' class='edit-lcd-bar text-grey-3'></span>
+        </div>
+    </div>
+
+    <!-- History & Clip Edit Pill -->
+    <div class='row items-center no-wrap dj-pill-group' style='gap: var(--space-1); padding: var(--space-1) var(--space-3);'>
+        <q-btn dense flat round size='xs' color='grey-3' icon='mdi-undo' :disable='undoStack.length === 0' @click='undo'>
+            <q-tooltip>{{ t('edit.undo') }}</q-tooltip>
+        </q-btn>
+        <q-btn dense flat round size='xs' color='grey-3' icon='mdi-redo' :disable='redoStack.length === 0' @click='redo'>
+            <q-tooltip>{{ t('edit.redo') }}</q-tooltip>
+        </q-btn>
+        <q-btn dense flat round size='xs' color='grey-3' icon='mdi-select-all' :disable='allClips.length === 0' @click='selectAllClips'>
+            <q-tooltip>{{ t('edit.selectAll') }} (Cmd/Ctrl+A)</q-tooltip>
+        </q-btn>
+        <q-btn dense flat round size='xs' color='grey-3' icon='mdi-content-copy' :disable='!canCopyOrCut' @click='copySelection'>
+            <q-tooltip>{{ t('edit.copy') }} (Cmd/Ctrl+C)</q-tooltip>
+        </q-btn>
+        <q-btn dense flat round size='xs' color='grey-3' icon='mdi-content-cut' :disable='!canCopyOrCut' @click='cutSelection'>
+            <q-tooltip>{{ t('edit.cut') }} (Cmd/Ctrl+X)</q-tooltip>
+        </q-btn>
+        <q-btn dense flat round size='xs' color='grey-3' icon='mdi-content-paste' :disable='clipboardClips.length === 0' @click='pasteClipboard'>
+            <q-tooltip>{{ t('edit.paste') }} (Cmd/Ctrl+V)</q-tooltip>
+        </q-btn>
+        <q-btn dense flat round size='xs' color='grey-3' icon='mdi-content-duplicate' :disable='!selectedClip' @click='duplicateSelectedClip'>
+            <q-tooltip>{{ t('edit.dup') }} (Cmd/Ctrl+D)</q-tooltip>
+        </q-btn>
+        <q-btn dense flat round size='xs' color='grey-3' icon='mdi-arrow-split-vertical' :disable='!canSplit' @click='splitAtPlayheadOrSelection'>
+            <q-tooltip>{{ t('edit.split') }} (Cmd/Ctrl+E)</q-tooltip>
+        </q-btn>
+        <q-btn
+            dense
+            flat
+            round
+            size='xs'
+            :color='editStemsJob?.running ? "primary" : "grey-3"'
+            :icon='editStemsJob?.running ? undefined : "mdi-layers-triple"'
+            :disable='!canRunEditStems'
+        >
+            <q-spinner v-if='editStemsJob?.running' size='14px' color='primary' />
+            <q-tooltip>{{ t('stems.title') }} · {{ selectedClipIds.length === 1 && selectedClip ? t('stems.separate') : t('stems.editSelectClip') }}</q-tooltip>
+            <q-menu dark style='background: #181a1f; border: 1px solid rgba(255,255,255,0.12); min-width: 280px;'>
+                <q-list dense>
+                    <q-item
+                        v-for='m in stemsState.models'
+                        :key='m.id'
+                        clickable
+                        v-close-popup
+                        @click='startEditStems(m.id)'
+                    >
+                        <q-item-section avatar style='min-width: 24px; padding-right: var(--space-3);'>
+                            <q-icon :name='m.downloaded ? "mdi-check-circle-outline" : "mdi-download-outline"' size='xs' :color='m.downloaded ? "positive" : "amber-5"' />
+                        </q-item-section>
+                        <q-item-section>
+                            <q-item-label class='text-caption text-white'>{{ m.name }}</q-item-label>
+                            <q-item-label caption class='text-grey-5'>{{ m.description }} · {{ formatModelSize(m.bytes) }}</q-item-label>
+                        </q-item-section>
+                    </q-item>
+                </q-list>
+            </q-menu>
+        </q-btn>
+        <q-btn dense flat round size='xs' color='red-4' icon='mdi-delete-outline' :disable='!canCopyOrCut' @click='deleteSelectionOrClip'>
+            <q-tooltip>{{ t('common.delete') }} (Del)</q-tooltip>
+        </q-btn>
+    </div>
+
+    <q-space />
+
+    <!-- Tempo / Grid Pill -->
+    <div class='row items-center no-wrap dj-pill-group' style='gap: var(--space-2); padding: var(--space-1) var(--space-3);'>
+        <q-input
+            v-model.number='bpm'
+            type='number'
+            :min='20'
+            :max='300'
+            dense
+            filled
+            suffix='BPM'
+            style='width: 118px;'
+            @update:model-value='draw'
+            @change='draw'
+        />
+        <q-btn
+            dense
+            flat
+            no-caps
+            size='sm'
+            :color='tapPulse ? "primary" : "grey-3"'
+            label='TAP'
+            class='q-px-xs text-weight-bold'
+            @pointerdown.prevent='tapBpm'
+        >
+            <q-tooltip>{{ t('edit.tapBpmTip') }}</q-tooltip>
+        </q-btn>
+        <q-btn
+            dense
+            round
+            flat
+            size='xs'
+            :color='metronome ? "primary" : "grey-6"'
+            icon='mdi-metronome'
+            @click='metronome = !metronome'
+        >
+            <q-tooltip>{{ t('edit.metronome') }}</q-tooltip>
+        </q-btn>
+        <q-btn
+            dense
+            flat
+            no-caps
+            size='sm'
+            :color='snapToGrid ? "grey-2" : "grey-6"'
+            icon='mdi-grid'
+            :label='t("edit.snap")'
+            @click='snapToGrid = !snapToGrid'
+        />
+        <q-select
+            v-model='gridDiv'
+            dense
+            filled
+            emit-value
+            map-options
+            :options='GRID_OPTIONS'
+            style='width: 80px;'
+            @update:model-value='draw'
+        />
+    </div>
+
+    <!-- Zoom & Export Pill -->
+    <div class='row items-center no-wrap dj-pill-group' style='gap: var(--space-1); padding: var(--space-1) var(--space-3);'>
+        <q-btn dense round flat size='xs' icon='mdi-magnify-minus-outline' color='grey-4' @click='zoomOut' />
+        <q-btn dense flat no-caps size='sm' color='grey-4' :label='t("edit.fit")' @click='zoomFit' />
+        <q-btn dense round flat size='xs' icon='mdi-magnify-plus-outline' color='grey-4' @click='zoomIn' />
+        <q-btn
+            dense
+            flat
+            no-caps
+            size='sm'
+            color='grey-2'
+            icon='mdi-export'
+            :label='t("edit.export")'
+            :loading='exporting'
+            :disable='allClips.length === 0'
+            @click='openExportDialog'
+        />
+    </div>
+</div>
+
+<!-- Stem separation progress bar -->
+<div v-if='editStemsJob?.running' class='row items-center no-wrap q-px-md q-py-xs bg-darker' style='gap: var(--space-4); border-bottom: 1px solid rgba(255,255,255,0.08);'>
+    <q-spinner size='14px' color='primary' />
+    <span class='text-caption text-grey-3 text-no-wrap'>{{ editStemsProgressLabel }}</span>
+    <q-linear-progress
+        :value='editStemsJob.progress'
+        :indeterminate='editStemsJob.stage === "starting" || editStemsJob.stage === "decoding" || editStemsJob.stage === "saving"'
+        color='primary'
+        track-color='grey-9'
+        rounded
+        size='6px'
+        class='col'
+    />
+    <q-btn dense flat no-caps size='xs' color='grey-4' icon='mdi-close' :label='t("stems.cancel")' @click='cancelEditStems' />
+</div>
+</template>
+
+<script lang='ts' setup>
+import { formatModelSize } from '../../scripts/stems';
+import { stemsState } from '../../scripts/stems';
+import { GRID_OPTIONS } from '../../logic/editModel';
+import { useEditor } from './context';
+
+const {
+    t, activeTrackId, selectedClipIds, clipboardClips, undoStack, redoStack, undo, redo, pickingFile,
+    exporting, playing, loop, metronome, bpm, tapPulse, snapToGrid, gridDiv, currentProjectId,
+    currentProjectName, savingProject, editStemsJob, editStemsProgressLabel, canRunEditStems, allClips,
+    selectedClip, arrangementEndSec, canCopyOrCut, canSplit, showHours, lcdTimeEl, lcdBarEl, fmtTime,
+    togglePlay, stopPlayback, tapBpm, addTrack, pickFileForTrack, splitAtPlayheadOrSelection,
+    copySelection, cutSelection, pasteClipboard, deleteSelectionOrClip, duplicateSelectedClip,
+    startEditStems, cancelEditStems, openExportDialog, zoomIn, zoomOut, zoomFit, draw,
+    closeProjectToHub, saveCurrentProject, selectAllClips,
+} = useEditor();
+</script>
+
+<style scoped src='../../views/Edit.css'></style>
