@@ -107,7 +107,7 @@ progresso":
 | A2 | `browser.rs::move_entries` (fallback entre drives) | `copy_recursive` ignora symlinks e depois `remove_dir_all(src)` os apaga | 1 |
 | A3 | `browser.rs::copy_entries` | "Sobrescrever" grava direto sobre o destino (`std::fs::copy` trunca antes); queda no meio = arquivo truncado | 1 |
 | A4 | `browser.rs` | Comparações `dst == src` exatas; ignoram disco sem distinção de maiúsculas | 1 |
-| A5 | Windows | Caminhos > 260 caracteres falham (sem manifesto `longPathAware`) — **7.1:** a biblioteca padrão já usa `\\?\` sozinha (teste de contrato com 300+ caracteres em todas as operações do `waxlab-fs`); manifesto `longPathAware` no `.exe`; a checagem de lixeira resolvia mal o drive de caminho longo (R-043). Execução no Windows: na próxima CI | 7 |
+| A5 | Windows | Caminhos > 260 caracteres falham (sem manifesto `longPathAware`) — **7.1:** a biblioteca padrão já usa `\\?\` sozinha (teste de contrato com 300+ caracteres em todas as operações do `waxlab-fs`); manifesto `longPathAware` no `.exe`; a checagem de lixeira resolvia mal o drive de caminho longo (R-043). Testes verdes na CI Windows (47545773948) | 7 |
 | A6 | `crates/waxlab-dj/build.rs` | `#[cfg(windows)]` avalia o host: build cruzado via Docker não aplica o ícone — **7.2 ✅:** alvo por `CARGO_CFG_TARGET_OS`, `llvm-rc` no build cruzado; conferido no `.exe` do Docker (ICON, GROUP_ICON, MANIFEST) | 7 |
 | A7 | `client/src` | Webview pode não tocar `.opus` nativamente (não verificado) — **6.8:** decisão por `canPlayType` com codec, fallback pelo backend em erro ou travamento, e2e por formato no Chromium; WebKit no checklist 7.3 | 6/7 |
 

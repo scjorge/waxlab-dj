@@ -35,7 +35,7 @@ específicas de cada SO.
 ## Critérios de pronto
 
 - [ ] Checklist 7.3 completo nos três SOs, sem perda de dados.
-- [ ] A5 e A6 fechados. (A6 conferido no `.exe` do build cruzado; A5 implementado, falta a execução na CI Windows)
+- [x] A5 e A6 fechados. (A6 conferido no `.exe` do build cruzado; A5 com `long_paths.rs` e `a5_the_drive_of_a_long_path_is_found` verdes na CI Windows 47539301363 e 47545773948)
 - [ ] Nenhum bug crítico aberto do beta.
 
 ## Notas de execução

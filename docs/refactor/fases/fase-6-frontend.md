@@ -1,6 +1,6 @@
 # Fase 6 — Frontend
 
-**Status:** 🔄 · **Tamanho:** G · **Depende de:** Fase 4
+**Status:** ✅ · **Tamanho:** G · **Depende de:** Fase 4
 
 ## Objetivo
 
@@ -41,7 +41,7 @@ Componentes pequenos e testáveis, estado por feature e lógica fora da camada v
 
 - [x] `$1t` removido ou reduzido a fachada fina sobre as stores.
 - [x] Nenhum componente > 600 linhas.
-- [ ] `vitest` e smoke Playwright verdes no CI. (verdes no macOS local; a CI roda no próximo push)
+- [x] `vitest` e smoke Playwright verdes no CI. (CI 47545773948, `3f55727`: Linux, macOS e Windows)
 - [x] i18n verificado por teste.
 
 ## Riscos e rollback
@@ -304,3 +304,5 @@ Componentes pequenos e testáveis, estado por feature e lógica fora da camada v
     - `waxlab-transfer` `test_worker_single_instance_lock` (macOS): outro teste do crate cria
       processos (fork e depois exec), e o filho segura uma cópia do descritor, e com ela o
       `flock`, até o exec. O teste espera até 5 s pela liberação.
+- 2026-12-05 — **Fase 6 concluída.** CI 47545773948 (`3f55727`) verde nos 3 SOs: vitest,
+  ESLint bloqueante e Playwright (inclusive a reprodução por formato no Chromium do Windows).
