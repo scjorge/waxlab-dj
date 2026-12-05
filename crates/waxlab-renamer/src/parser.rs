@@ -798,17 +798,13 @@ impl Token for TokenFunction {
             }
             // Conver to camelot
             "camelot" => match data {
-                Data::String(s) => Some(Data::String(waxlab_tagger::to_camelot(s).to_owned())),
-                Data::Array(a) => Some(Data::Array(
-                    a.iter().map(|v| waxlab_tagger::to_camelot(v).to_owned()).collect(),
-                )),
+                Data::String(s) => Some(Data::String(waxlab_tagger::to_camelot(s))),
+                Data::Array(a) => Some(Data::Array(a.iter().map(|v| waxlab_tagger::to_camelot(v)).collect())),
             },
             // Convert from camelot
             "uncamelot" => match data {
-                Data::String(s) => Some(Data::String(waxlab_tagger::from_camelot(s).to_owned())),
-                Data::Array(a) => Some(Data::Array(
-                    a.iter().map(|v| waxlab_tagger::from_camelot(v).to_owned()).collect(),
-                )),
+                Data::String(s) => Some(Data::String(waxlab_tagger::from_camelot(s))),
+                Data::Array(a) => Some(Data::Array(a.iter().map(|v| waxlab_tagger::from_camelot(v)).collect())),
             },
             f => {
                 error!("Invalid function: {f}!");

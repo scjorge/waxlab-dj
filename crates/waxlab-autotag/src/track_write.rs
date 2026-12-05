@@ -89,7 +89,7 @@ impl TrackImpl for Track {
             let mut value = key.to_string();
             // Convert to camelot
             if config.camelot {
-                value = waxlab_tagger::to_camelot(&value).to_owned();
+                value = waxlab_tagger::to_camelot(&value);
             }
             tag.set_field(Field::Key, vec![value], config.overwrite_tag(SupportedTag::Key));
         }
