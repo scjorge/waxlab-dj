@@ -8,6 +8,7 @@ members = [
     "crates/waxlab-shared",
     "crates/waxlab-fs",
     "crates/waxlab-media",
+    "crates/waxlab-app",
     "crates/waxlab-player",
     "crates/waxlab-tagger",
     "crates/waxlab-renamer",

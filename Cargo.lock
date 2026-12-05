@@ -6179,6 +6179,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "waxlab-app"
+version = "0.0.0"
+dependencies = [
+ "log",
+ "serde",
+ "serde_json",
+ "thiserror 2.0.12",
+ "tokio",
+ "waxlab-fs",
+ "waxlab-media",
+ "waxlab-tag",
+]
+
+[[package]]
 name = "waxlab-autotag"
 version = "0.1.0"
 dependencies = [

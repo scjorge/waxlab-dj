@@ -1,0 +1,19 @@
+//! The application layer (refactor phase 3): one use case per feature, shared by the GUI and the
+//! CLI. Interfaces (`waxlab-ui` handlers, the CLI) parse input, call a use case and forward its
+//! events; they hold no business rules.
+//!
+//! - [`context`]: `AppContext`, the ports a use case may use (files, media, library, events, jobs);
+//! - [`events`]: `EventSink`, where use cases publish what happens (websocket today, a recorder in
+//!   tests);
+//! - [`jobs`]: `JobRunner`, the one implementation of start / stop / drain / generations that every
+//!   long job uses.
+
+#![deny(clippy::unwrap_used, clippy::expect_used)]
+
+pub mod context;
+pub mod events;
+pub mod jobs;
+
+pub use context::{AppContext, LibraryRepo, NoLibrary};
+pub use events::{EventSink, Events, RecordingSink};
+pub use jobs::{run_pool, JobError, JobKind, JobRunner, JobToken, Policy, PoolOutcome, ProgressEvent, Run};

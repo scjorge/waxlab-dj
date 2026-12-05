@@ -1,6 +1,6 @@
 # Fase 3 — Casos de uso (`waxlab-app`) e handlers finos
 
-**Status:** ⬜ · **Tamanho:** G · **Depende de:** Fases 1 e 2
+**Status:** 🔄 · **Tamanho:** G · **Depende de:** Fases 1 e 2
 
 ## Objetivo
 
@@ -18,9 +18,9 @@ de uso.
 
 ### 3.A Infraestrutura
 
-- [ ] **3.1 Criar `crates/waxlab-app`** com `AppContext { fs: Arc<dyn FileSystem>, media:
+- [x] **3.1 Criar `crates/waxlab-app`** com `AppContext { fs: Arc<dyn FileSystem>, media:
       Arc<dyn Transcoder>, library: Arc<dyn LibraryRepo>, settings, events: EventSink }`.
-- [ ] **3.2 `JobRunner`** (substitui `STOP_*`, `*_RUN`, `MANUAL_TAG_GEN` e as 4 cópias de "drenar o
+- [x] **3.2 `JobRunner`** (substitui `STOP_*`, `*_RUN`, `MANUAL_TAG_GEN` e as 4 cópias de "drenar o
       JoinSet"):
   - `start(kind, job)` → `JobHandle` com `StopToken` por execução;
   - política por tipo: `Exclusive` (nova execução espera/recusa) ou `Restart` (nova cancela a
@@ -29,7 +29,7 @@ de uso.
   - progresso padronizado (`ProgressEvent { done, total, current, state }`);
   - testes: parar durante, iniciar enquanto para, duas execuções simultâneas, geração antiga
     descartada.
-- [ ] **3.3 `EventSink`**: abstração de envio de eventos (websocket hoje; canal em testes).
+- [x] **3.3 `EventSink`**: abstração de envio de eventos (websocket hoje; canal em testes).
 
 ### 3.B Extração de casos de uso (um commit por feature; lógica move, comportamento igual)
 
@@ -85,4 +85,24 @@ Ordem sugerida (do mais crítico para arquivos ao menos):
 
 ## Notas de execução
 
-—
+- 2026-12-04 — **3.1–3.3 concluídas.** Crate `crates/waxlab-app` (com
+  `deny(unwrap_used, expect_used)`):
+  - **`AppContext`:** `{ fs, media, library, events, jobs }`. Ficaram de fora por enquanto:
+    - `settings`: entra quando um caso de uso precisar dela;
+    - o `LibraryRepo` real: começa com uma operação (`file_moved`) e cresce à medida que as
+      features entram (3.12 põe o SQLite atrás dele).
+  - **`EventSink`:** os eventos continuam sendo o JSON que o frontend já entende; o formato é
+    tipado na Fase 4. Implementado para o canal do websocket. O `RecordingSink` grava os eventos
+    para os testes.
+  - **`JobRunner`:**
+    - `begin` é síncrono, no handler, então um Parar durante a varredura de pastas não se perde;
+    - `Ticket::run` espera a execução anterior **drenar**;
+    - políticas `Restart` (como os `STOP_*` + `*_RUN` atuais) e `Exclusive`;
+    - `JobToken::is_current` substitui o `MANUAL_TAG_GEN`;
+    - `stop`, `drain` e `stop_and_drain`.
+  - **`run_pool`:** o "drenar o JoinSet" que estava copiado em converter, analyzer, repair e
+    loudness. Depois de um stop não inicia nada novo, drena o que está em andamento e entrega
+    esses resultados. Um worker que entra em pânico é contado e o lote continua.
+  - **Testes** em `tests/jobs.rs`: parar durante a execução, parar antes de começar, reiniciar
+    enquanto a anterior para, `Exclusive` com duas execuções, gerações, `stop_and_drain` e
+    pânico.
