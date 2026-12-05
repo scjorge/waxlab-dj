@@ -189,3 +189,67 @@ test('Playlists: tracks added from the Explorer; row menu, duplicate, remove and
     await expect(page.locator('.playlists-table th', { hasText: 'Title' }).locator('.mdi-arrow-up')).toBeVisible();
     expect(errors).toEqual([]);
 });
+
+test('Player deck: play, hot cue set and clear, loop, key shift, tap tempo, waveform colour', async ({ page }) => {
+    const errors: string[] = [];
+    page.on('pageerror', (e) => errors.push(e.message));
+    // A double-click in the Explorer plays the file (no Library folder is added: later screenshots
+    // expect an empty Library)
+    await explorerAt(page, inbox);
+    await row(page, 'tone_a.mp3').dblclick();
+    await expect(page.locator('.dj-time-remaining')).not.toHaveText('-00:00.0');
+    const elapsed = page.locator('.dj-time-elapsed');
+    await expect.poll(async () => (await elapsed.textContent())?.trim(), { timeout: 15_000 }).not.toBe('00:00.0');
+    // Pause, then play / pause again from the deck
+    const play = page.getByTestId('player-play');
+    await play.click();
+    await expect(play.locator('.mdi-play')).toBeVisible();
+    await play.click();
+    await expect(play.locator('.mdi-pause')).toBeVisible();
+    await play.click();
+
+    // Hot cue 1: click sets it (kept in the deck metadata), right-click clears it
+    const pad = page.locator('.dj-pad').first();
+    await pad.click();
+    await expect(pad).toHaveClass(/dj-pad-set/);
+    const meta = () => page.evaluate(() => {
+        const map = JSON.parse(localStorage.getItem('waxlab_dj_deck_meta_v1') || '{}');
+        const path = Object.keys(map).find((p) => p.endsWith('tone_a.mp3'));
+        return path ? map[path] : null;
+    });
+    expect(typeof (await meta())?.hotCues?.[0]).toBe('number');
+    await pad.click({ button: 'right' });
+    await expect(pad).not.toHaveClass(/dj-pad-set/);
+    expect((await meta())?.hotCues?.[0]).toBeNull();
+
+    // Auto loop toggles on and off
+    const loopBtn = page.locator('.dj-pill-group .q-btn', { hasText: /^4$/ });
+    await loopBtn.click();
+    await expect(loopBtn).toHaveClass(/bg-primary/);
+    await loopBtn.click();
+    await expect(loopBtn).not.toHaveClass(/bg-primary/);
+
+    // Key shift +1 semitone, then reset
+    const keyGroup = page.locator('.dj-pill-group', { hasText: 'st' });
+    await keyGroup.locator('.q-btn', { has: page.locator('.mdi-plus') }).click();
+    await expect(keyGroup).toContainText('+1st');
+    await keyGroup.locator('.q-btn', { has: page.locator('.mdi-restore') }).click();
+    await expect(keyGroup).toContainText('0st');
+
+    // Tap tempo: four taps half a second apart land near 120 BPM
+    const tap = page.getByRole('button', { name: 'TAP' });
+    for (let i = 0; i < 4; i++) {
+        await tap.click();
+        if (i < 3) await page.waitForTimeout(500);
+    }
+    const bpmText = page.locator('.dj-pill-group', { hasText: 'BPM' }).locator('.text-weight-bold').first();
+    await expect.poll(async () => Number((await bpmText.textContent())?.trim())).toBeGreaterThan(90);
+    expect(Number((await bpmText.textContent())?.trim())).toBeLessThan(130);
+
+    // Waveform colour menu stores the choice
+    await page.locator('.q-btn', { has: page.locator('.mdi-palette') }).click();
+    await page.getByText('Mono White', { exact: true }).click();
+    expect(await page.evaluate(() => localStorage.getItem('waxlab_dj_wave_theme_v1'))).toBe('mono');
+
+    expect(errors).toEqual([]);
+});

@@ -1,0 +1,29 @@
+.dj-pad {
+    width: 24px;
+    height: 24px;
+    border: 1px solid rgba(255, 255, 255, 0.16);
+    border-radius: var(--radius-sm);
+    font-size: var(--fs-xs);
+    font-weight: 700;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    transition: transform 0.06s ease, filter 0.1s ease;
+}
+.dj-pad:hover:not(:disabled) {
+    filter: brightness(1.15);
+}
+.dj-pad:active:not(:disabled) {
+    transform: scale(0.94);
+}
+.dj-pad:disabled {
+    opacity: 0.35;
+    cursor: default;
+}
+.dj-pill-group {
+    background: rgba(255, 255, 255, 0.04);
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    border-radius: var(--radius-sm);
+    padding: 1px 3px;
+}

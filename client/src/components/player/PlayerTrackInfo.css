@@ -1,0 +1,55 @@
+.dj-info-block {
+    position: relative;
+    min-width: 280px;
+    flex-shrink: 0;
+    padding-right: 12px;
+    border-right: 1px solid rgba(255, 255, 255, 0.08);
+}
+.dj-time-display {
+    gap: var(--space-2);
+    font-size: var(--fs-lg);
+    line-height: 1.1;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+    flex-shrink: 0;
+}
+.dj-time-display.dj-time-hours {
+    font-size: var(--fs-md);
+}
+.dj-time-elapsed {
+    display: inline-block;
+    width: 7ch;
+    text-align: left;
+    flex-shrink: 0;
+}
+.dj-time-remaining {
+    display: inline-block;
+    width: 8ch;
+    text-align: left;
+    flex-shrink: 0;
+}
+.dj-time-display.dj-time-hours .dj-time-elapsed {
+    width: 10ch;
+}
+.dj-time-display.dj-time-hours .dj-time-remaining {
+    width: 11ch;
+}
+.dj-info-resizer {
+    position: absolute;
+    top: 2px;
+    bottom: 2px;
+    right: -3px;
+    width: 6px;
+    cursor: col-resize;
+    z-index: 4;
+}
+.dj-info-resizer:hover {
+    border-right: 2px solid var(--q-primary);
+}
+.dj-color-dot {
+    width: 14px;
+    height: 14px;
+    border-radius: 50%;
+    display: inline-block;
+    border: 1px solid rgba(255, 255, 255, 0.25);
+}
