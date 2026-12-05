@@ -130,10 +130,21 @@ run_windows() {
             # Test executables live in subfolders: put the runtime DLLs (DirectML, onnxruntime)
             # next to them, as the app bundle does
             cp -n "$REL"/*.dll "$(dirname "$exe")/" 2> /dev/null || true
-            set +e
-            /usr/lib/wine/wine64 "$exe" --test-threads=1 "${SKIPS[@]}"
-            rc=$?
-            set -e
+            # On an emulated x86, Rosetta itself sometimes crashes a test process ("rosetta
+            # error: invalid gdt selector"), in a different test each run: that is the
+            # emulator, not a failing test. Such a crash is retried (up to 3 runs); a failing
+            # test still fails.
+            for attempt in 1 2 3; do
+                set +e
+                /usr/lib/wine/wine64 "$exe" --test-threads=1 "${SKIPS[@]}" 2>&1 | tee /tmp/wl-test-run.log
+                rc=${PIPESTATUS[0]}
+                set -e
+                if [ $rc -ne 0 ] && [ "${WL_HOST_ARCH:-}" = "arm64" ] && grep -q "rosetta error" /tmp/wl-test-run.log; then
+                    echo "NOTE: emulator crash (rosetta), retrying $(basename "$exe") (attempt $attempt)"
+                    continue
+                fi
+                break
+            done
             if [ $rc -eq 53 ]; then
                 echo "ERROR: $(basename "$exe") did not start (missing DLL, exit 53)"
             fi

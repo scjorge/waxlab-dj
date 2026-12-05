@@ -29,11 +29,9 @@ struct QtLoadJobHandle {
     cancel: std::sync::Arc<std::sync::atomic::AtomicBool>,
 }
 
-fn qt_load_jobs() -> &'static std::sync::Mutex<HashMap<String, QtLoadJobHandle>> {
-    static QT_LOAD_JOBS: std::sync::OnceLock<std::sync::Mutex<HashMap<String, QtLoadJobHandle>>> =
-        std::sync::OnceLock::new();
-    QT_LOAD_JOBS.get_or_init(|| std::sync::Mutex::new(HashMap::new()))
-}
+/// The running Quick Tag loads, by job id
+#[derive(Default)]
+struct QtLoadJobs(std::sync::Mutex<HashMap<String, QtLoadJobHandle>>);
 
 /// Load a folder or playlist into Quick Tag. Small sets answer with one `quickTagLoad`; large ones
 /// stream `quickTagLoadStart` / `quickTagLoadChunk`... / `quickTagLoadDone` (cached rows first,
@@ -49,6 +47,7 @@ pub fn quicktag_load(
     use std::sync::atomic::{AtomicBool, Ordering};
     use std::sync::Arc;
 
+    let jobs = ctx.state::<QtLoadJobs>();
     let job_id = uuid::Uuid::new_v4().to_string();
     let job_path = path.clone().unwrap_or_else(|| "Playlist".to_string());
     let is_recursive = recursive.unwrap_or(false);
@@ -56,7 +55,7 @@ pub fn quicktag_load(
     let paused_flag = Arc::new(AtomicBool::new(false));
     let cancel_flag = Arc::new(AtomicBool::new(false));
     let mut covered_by_parent: Option<String> = None;
-    if let Ok(mut map) = qt_load_jobs().lock() {
+    if let Ok(mut map) = jobs.0.lock() {
         // Cancel duplicate job on the same path (unless an active full job is already running
         // and the user just returned to browse the initial 300), or cancel covered child jobs.
         let new_p = Path::new(&job_path);
@@ -93,7 +92,7 @@ pub fn quicktag_load(
             "childPath": job_path,
         }));
         if !is_limited {
-            if let Ok(mut map) = qt_load_jobs().lock() {
+            if let Ok(mut map) = jobs.0.lock() {
                 map.remove(&job_id);
             }
             return;
@@ -159,7 +158,7 @@ pub fn quicktag_load(
                     })
                     .await
                     .unwrap_or_default();
-                    if let Ok(mut map) = qt_load_jobs().lock() {
+                    if let Ok(mut map) = jobs.0.lock() {
                         map.remove(&job_id);
                     }
                     tx.emit(json!({
@@ -184,7 +183,7 @@ pub fn quicktag_load(
                             tokio::time::sleep(std::time::Duration::from_millis(80)).await;
                         }
                         if cancel_flag.load(Ordering::SeqCst) {
-                            if let Ok(mut map) = qt_load_jobs().lock() {
+                            if let Ok(mut map) = jobs.0.lock() {
                                 map.remove(&job_id);
                             }
                             tx.emit(json!({
@@ -245,14 +244,14 @@ pub fn quicktag_load(
         let mut files = match collected {
             Ok(Ok(f)) => f,
             Ok(Err(e)) => {
-                if let Ok(mut map) = qt_load_jobs().lock() {
+                if let Ok(mut map) = jobs.0.lock() {
                     map.remove(&job_id);
                 }
                 tx.emit(json!({ "action": "error", "message": e.to_string() }));
                 return;
             }
             Err(e) => {
-                if let Ok(mut map) = qt_load_jobs().lock() {
+                if let Ok(mut map) = jobs.0.lock() {
                     map.remove(&job_id);
                 }
                 tx.emit(json!({ "action": "error", "message": e.to_string() }));
@@ -264,7 +263,7 @@ pub fn quicktag_load(
         if had_cached_stream {
             files.retain(|p| !already_sent_paths.contains(&p.to_string_lossy().to_string()));
             if files.is_empty() {
-                if let Ok(mut map) = qt_load_jobs().lock() {
+                if let Ok(mut map) = jobs.0.lock() {
                     map.remove(&job_id);
                 }
                 tx.emit(json!({
@@ -281,7 +280,7 @@ pub fn quicktag_load(
         let total = already_sent_paths.len() + files.len();
         if !had_cached_stream && total <= 300 {
             let res = tokio::task::spawn_blocking(move || QuickTag::load_files(files, &separators)).await;
-            if let Ok(mut map) = qt_load_jobs().lock() {
+            if let Ok(mut map) = jobs.0.lock() {
                 map.remove(&job_id);
             }
             match res {
@@ -325,7 +324,7 @@ pub fn quicktag_load(
                 tokio::time::sleep(std::time::Duration::from_millis(80)).await;
             }
             if job_path != "Playlist" && !Path::new(&job_path).exists() {
-                if let Ok(mut map) = qt_load_jobs().lock() {
+                if let Ok(mut map) = jobs.0.lock() {
                     map.remove(&job_id);
                 }
                 tx.emit(json!({
@@ -339,7 +338,7 @@ pub fn quicktag_load(
                 return;
             }
             if cancel_flag.load(Ordering::SeqCst) {
-                if let Ok(mut map) = qt_load_jobs().lock() {
+                if let Ok(mut map) = jobs.0.lock() {
                     map.remove(&job_id);
                 }
                 tx.emit(json!({
@@ -367,7 +366,7 @@ pub fn quicktag_load(
                 }));
             }
         }
-        if let Ok(mut map) = qt_load_jobs().lock() {
+        if let Ok(mut map) = jobs.0.lock() {
             map.remove(&job_id);
         }
         tx.emit(json!({
@@ -385,11 +384,12 @@ pub fn quicktag_load_files(ctx: &AppContext, paths: Vec<PathBuf>, separators: Ta
     use std::sync::atomic::{AtomicBool, Ordering};
     use std::sync::Arc;
 
+    let jobs = ctx.state::<QtLoadJobs>();
     let job_path = path.unwrap_or_else(|| "__saved__".to_string());
     let job_id = uuid::Uuid::new_v4().to_string();
     let paused_flag = Arc::new(AtomicBool::new(false));
     let cancel_flag = Arc::new(AtomicBool::new(false));
-    if let Ok(mut map) = qt_load_jobs().lock() {
+    if let Ok(mut map) = jobs.0.lock() {
         for existing in map.values() {
             if existing.path == job_path {
                 existing.cancel.store(true, Ordering::SeqCst);
@@ -411,7 +411,7 @@ pub fn quicktag_load_files(ctx: &AppContext, paths: Vec<PathBuf>, separators: Ta
     let tx = ctx.events.clone();
     tokio::spawn(async move {
         if paths.is_empty() {
-            if let Ok(mut map) = qt_load_jobs().lock() {
+            if let Ok(mut map) = jobs.0.lock() {
                 map.remove(&job_id);
             }
             tx.emit(json!({
@@ -423,7 +423,7 @@ pub fn quicktag_load_files(ctx: &AppContext, paths: Vec<PathBuf>, separators: Ta
         }
         let total = paths.len();
         if total <= 300 {
-            if let Ok(mut map) = qt_load_jobs().lock() {
+            if let Ok(mut map) = jobs.0.lock() {
                 map.remove(&job_id);
             }
             match tokio::task::spawn_blocking(move || {
@@ -504,7 +504,7 @@ pub fn quicktag_load_files(ctx: &AppContext, paths: Vec<PathBuf>, separators: Ta
             }));
             for chunk in rest_cached.chunks(500) {
                 if cancel_flag.load(Ordering::SeqCst) {
-                    if let Ok(mut map) = qt_load_jobs().lock() {
+                    if let Ok(mut map) = jobs.0.lock() {
                         map.remove(&job_id);
                     }
                     tx.emit(json!({
@@ -545,7 +545,7 @@ pub fn quicktag_load_files(ctx: &AppContext, paths: Vec<PathBuf>, separators: Ta
                     tokio::time::sleep(std::time::Duration::from_millis(80)).await;
                 }
                 if cancel_flag.load(Ordering::SeqCst) {
-                    if let Ok(mut map) = qt_load_jobs().lock() {
+                    if let Ok(mut map) = jobs.0.lock() {
                         map.remove(&job_id);
                     }
                     tx.emit(json!({
@@ -584,7 +584,7 @@ pub fn quicktag_load_files(ctx: &AppContext, paths: Vec<PathBuf>, separators: Ta
             }
         }
 
-        if let Ok(mut map) = qt_load_jobs().lock() {
+        if let Ok(mut map) = jobs.0.lock() {
             map.remove(&job_id);
         }
         tx.emit(json!({
@@ -611,16 +611,16 @@ pub fn quicktag_load_track(ctx: &AppContext, path: PathBuf, separators: TagSepar
     });
 }
 
-pub fn quicktag_load_pause(job_id: &str, paused: bool) {
-    if let Ok(map) = qt_load_jobs().lock() {
+pub fn quicktag_load_pause(ctx: &AppContext, job_id: &str, paused: bool) {
+    if let Ok(map) = ctx.state::<QtLoadJobs>().0.lock() {
         if let Some(handle) = map.get(job_id) {
             handle.paused.store(paused, std::sync::atomic::Ordering::SeqCst);
         }
     }
 }
 
-pub fn quicktag_load_cancel(job_id: &str) {
-    if let Ok(map) = qt_load_jobs().lock() {
+pub fn quicktag_load_cancel(ctx: &AppContext, job_id: &str) {
+    if let Ok(map) = ctx.state::<QtLoadJobs>().0.lock() {
         if let Some(handle) = map.get(job_id) {
             handle.cancel.store(true, std::sync::atomic::Ordering::SeqCst);
             handle.paused.store(false, std::sync::atomic::Ordering::SeqCst);

@@ -140,6 +140,25 @@ impl Desktop for RecordingDesktop {
     }
 }
 
+/// Process-wide state of the use cases, one value per type, created on first use (job registries,
+/// "once per run" flags). Part of the context, so each test context starts empty.
+#[derive(Default)]
+pub struct States(Mutex<std::collections::HashMap<std::any::TypeId, Arc<dyn std::any::Any + Send + Sync>>>);
+
+impl States {
+    pub fn get<T: Default + Send + Sync + 'static>(&self) -> Arc<T> {
+        let mut map = self.0.lock().unwrap_or_else(|e| e.into_inner());
+        let entry = map
+            .entry(std::any::TypeId::of::<T>())
+            .or_insert_with(|| Arc::new(T::default()));
+        match entry.clone().downcast::<T>() {
+            Ok(v) => v,
+            // Unreachable: the key is the type
+            Err(_) => Arc::new(T::default()),
+        }
+    }
+}
+
 #[derive(Clone)]
 pub struct AppContext {
     pub fs: Arc<dyn FileSystem>,
@@ -152,6 +171,8 @@ pub struct AppContext {
     pub claims: Arc<Claims>,
     /// The transfer worker (connected on first use)
     pub transfers: Arc<crate::transfer::Transfers>,
+    /// See [`States`]
+    pub states: Arc<States>,
 }
 
 impl AppContext {
@@ -166,7 +187,13 @@ impl AppContext {
             jobs: Arc::new(JobRunner::new()),
             claims: Arc::new(Claims::new()),
             transfers: Arc::new(crate::transfer::Transfers::new()),
+            states: Arc::new(States::default()),
         }
+    }
+
+    /// The process-wide `T` of this context (see [`States`])
+    pub fn state<T: Default + Send + Sync + 'static>(&self) -> Arc<T> {
+        self.states.get::<T>()
     }
 
     /// Same ports and jobs, events to another receiver (one websocket connection)

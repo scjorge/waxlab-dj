@@ -134,8 +134,8 @@ pub(crate) async fn handle(
             path,
         } => tags::quicktag_load_files(&context.app, paths, separators, path),
         Action::QuickTagLoadTrack { path, separators } => tags::quicktag_load_track(&context.app, path, separators),
-        Action::QuickTagLoadPause { job_id, paused } => tags::quicktag_load_pause(&job_id, paused),
-        Action::QuickTagLoadCancel { job_id } => tags::quicktag_load_cancel(&job_id),
+        Action::QuickTagLoadPause { job_id, paused } => tags::quicktag_load_pause(&context.app, &job_id, paused),
+        Action::QuickTagLoadCancel { job_id } => tags::quicktag_load_cancel(&context.app, &job_id),
         Action::QuickTagSave { changes } => {
             let app = context.app.clone();
             let msg = tokio::task::spawn_blocking(move || tags::quicktag_save(&app, changes)).await?;

@@ -229,10 +229,17 @@ pub fn tracks(ctx: &AppContext, query: Option<&str>, only_unanalyzed: bool, limi
     reply("libraryTracksResults", "data", res)
 }
 
+/// Whether the duration backfill already ran in this process
+#[derive(Default)]
+struct DurationBackfill(std::sync::atomic::AtomicBool);
+
 fn start_duration_backfill(ctx: &AppContext) {
     // Once per run: files whose duration can't be read would be retried on every listing
-    static STARTED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
-    if STARTED.swap(true, std::sync::atomic::Ordering::SeqCst) {
+    if ctx
+        .state::<DurationBackfill>()
+        .0
+        .swap(true, std::sync::atomic::Ordering::SeqCst)
+    {
         return;
     }
     let events = ctx.events.clone();

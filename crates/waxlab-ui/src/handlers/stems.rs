@@ -35,7 +35,7 @@ pub(crate) async fn handle(
             let msg = tokio::task::spawn_blocking(move || waxlab_app::stems::cache_reply(&path, &model_id)).await?;
             send_socket(websocket, msg).await.ok();
         }
-        Action::StemsCancel { job_id } => waxlab_app::stems::cancel_job(&job_id),
+        Action::StemsCancel { job_id } => waxlab_app::stems::cancel_job(&context.app, &job_id),
         Action::StemsSeparate(req) => {
             waxlab_app::stems::separate(&context.app, req);
         }

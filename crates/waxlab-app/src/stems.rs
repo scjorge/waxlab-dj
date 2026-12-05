@@ -148,7 +148,6 @@ struct CachedSession {
 
 static CACHED_SESSION: OnceLock<Mutex<Option<CachedSession>>> = OnceLock::new();
 static FORCED_CPU_MODELS: OnceLock<Mutex<HashSet<String>>> = OnceLock::new();
-static STEMS_CANCELS: OnceLock<Mutex<HashMap<String, Arc<AtomicBool>>>> = OnceLock::new();
 
 fn forced_cpu_models() -> &'static Mutex<HashSet<String>> {
     FORCED_CPU_MODELS.get_or_init(|| Mutex::new(HashSet::new()))
@@ -176,28 +175,28 @@ pub fn active_provider_for_model(model_id: &str) -> Option<&'static str> {
         .map(|cached| cached.provider)
 }
 
-fn cancels_map() -> &'static Mutex<HashMap<String, Arc<AtomicBool>>> {
-    STEMS_CANCELS.get_or_init(|| Mutex::new(HashMap::new()))
-}
+/// Cancel flags of the running separations, by job id
+#[derive(Default)]
+struct StemsCancels(Mutex<HashMap<String, Arc<AtomicBool>>>);
 
-pub fn register_cancel(job_id: &str) -> Arc<AtomicBool> {
+fn register_cancel(ctx: &crate::AppContext, job_id: &str) -> Arc<AtomicBool> {
     let flag = Arc::new(AtomicBool::new(false));
-    if let Ok(mut map) = cancels_map().lock() {
+    if let Ok(mut map) = ctx.state::<StemsCancels>().0.lock() {
         map.insert(job_id.to_string(), flag.clone());
     }
     flag
 }
 
-pub fn cancel_job(job_id: &str) {
-    if let Ok(map) = cancels_map().lock() {
+pub fn cancel_job(ctx: &crate::AppContext, job_id: &str) {
+    if let Ok(map) = ctx.state::<StemsCancels>().0.lock() {
         if let Some(flag) = map.get(job_id) {
             flag.store(true, Ordering::SeqCst);
         }
     }
 }
 
-pub fn finish_job_cancel(job_id: &str) {
-    if let Ok(mut map) = cancels_map().lock() {
+fn finish_job_cancel(ctx: &crate::AppContext, job_id: &str) {
+    if let Ok(mut map) = ctx.state::<StemsCancels>().0.lock() {
         map.remove(job_id);
     }
 }
@@ -1361,7 +1360,8 @@ where
 {
     use serde_json::json;
     let events = ctx.events.clone();
-    let cancel = register_cancel(&req.job_id);
+    let cancel = register_cancel(ctx, &req.job_id);
+    let job_ctx = ctx.clone();
     events.emit(json!({
         "action": "stemsStart",
         "jobId": req.job_id,
@@ -1409,7 +1409,7 @@ where
         })
         .await;
         drop(keep_awake);
-        finish_job_cancel(&req.job_id);
+        finish_job_cancel(&job_ctx, &req.job_id);
         release_cached_session();
         let cancelled = cancel.load(Ordering::SeqCst);
         let error = |cancelled: bool, error: String| {

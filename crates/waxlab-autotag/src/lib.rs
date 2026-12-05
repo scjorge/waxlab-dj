@@ -39,7 +39,6 @@ pub mod repo;
 pub use platforms::{AutotaggerPlatforms, AUTOTAGGER_PLATFORMS};
 
 /// Stop switch of the running tagging job
-pub static STOP_TAGGING: waxlab_tag::StopSignal = waxlab_tag::StopSignal::new();
 
 pub trait TaggerConfigExt {
     /// Add custom platform configs to the default config
@@ -920,13 +919,13 @@ impl TaggingStatusWrap {
 pub struct Tagger {}
 impl Tagger {
     // Returtns progress receiver, and file count
+    /// `stop`: this run's stop token (the caller's `StopSignal::begin`)
     pub fn tag_files(
         cfg: &TaggerConfig,
         mut files: Vec<PathBuf>,
         finished: Arc<Mutex<Option<TaggerFinishedData>>>,
+        stop: waxlab_tag::StopToken,
     ) -> Receiver<TaggingStatusWrap> {
-        let stop = STOP_TAGGING.begin();
-
         // Shuffle so album tag is more "efficient"
         if cfg.album_tagging {
             let mut rng = rand::rng();

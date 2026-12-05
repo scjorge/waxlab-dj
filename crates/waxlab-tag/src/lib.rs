@@ -143,6 +143,7 @@ where
 /// Stop switch for a long running job. Every run gets its own [`StopToken`] from [`StopSignal::begin`],
 /// which also stops whatever run was still going: a Stop followed quickly by a new Start can never
 /// revive the old run (a single shared flag reset on Start would).
+#[derive(Default)]
 pub struct StopSignal(std::sync::Mutex<Option<StopToken>>);
 
 impl StopSignal {

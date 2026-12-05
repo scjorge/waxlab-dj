@@ -11,7 +11,7 @@ use waxlab_platforms::spotify::{rspotify, Spotify};
 use waxlab_tag::{AudioFileFormat, FrameName, Tag, TagSeparators};
 use waxlab_tagger::{AudioFileInfo, MatchingUtils};
 
-use crate::{AudioFileInfoImpl, TaggingState, TaggingStatus, TaggingStatusWrap, STOP_TAGGING};
+use crate::{AudioFileInfoImpl, TaggingState, TaggingStatus, TaggingStatusWrap};
 
 // Config from UI
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -246,8 +246,8 @@ impl AudioFeatures {
         config: AudioFeaturesConfig,
         spotify: Spotify,
         files: Vec<PathBuf>,
+        stop: waxlab_tag::StopToken,
     ) -> Receiver<TaggingStatusWrap> {
-        let stop = STOP_TAGGING.begin();
         let file_count = files.len();
         // Start
         let (tx, rx) = unbounded();

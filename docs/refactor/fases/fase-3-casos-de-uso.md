@@ -65,7 +65,7 @@ Ordem sugerida (do mais crítico para arquivos ao menos):
       preservando os nomes de ação atuais (o frontend não muda nesta fase).
 - [x] **3.20 `handle_message`** reduzido a desserializar e despachar.
 - [x] **3.21 CLI** (`waxlab-dj-cli`) passa a usar `waxlab-app` (mesmos casos de uso do GUI).
-- [ ] **3.22 Estado global**: remover `static`s de controle restantes de `socket.rs`/`lib.rs`
+- [x] **3.22 Estado global**: remover `static`s de controle restantes de `socket.rs`/`lib.rs`
       (vão para `AppContext`/`JobRunner`).
 
 ## Critérios de pronto
@@ -497,3 +497,26 @@ Ordem sugerida (do mais crítico para arquivos ao menos):
       não renomeia e renomear move os dois arquivos gerados; loudness `--dry-run` reporta e não
       grava;
     - os dois entram na lista de testes pulados sob Wine no arm64 (disparam processo filho).
+- 2026-12-05 — **3.22 concluída.** Estado global de controle:
+  - `socket.rs` e `lib.rs` não têm mais `static` de controle (em `lib.rs` só restam os arquivos
+    do frontend embutidos).
+  - `AppContext.states` (`ctx.state::<T>()`): um valor por tipo, criado no primeiro uso,
+    compartilhado pelas conexões do processo e separado em cada `TestApp`. Para lá foram:
+    - o registro das cargas do Quick Tag (`QtLoadJobs`, antes `QT_LOAD_JOBS`). Pausar e cancelar
+      passam a receber o contexto;
+    - os cancelamentos de stems por job (`StemsCancels`, antes `STEMS_CANCELS`);
+    - o "uma vez por execução" do preenchimento de durações da biblioteca (`DurationBackfill`);
+    - a parada do Autotag (`TaggingStop`). O `static STOP_TAGGING` do `waxlab-autotag` foi
+      removido: `Tagger::tag_files` e `AudioFeatures::start_tagging` recebem o `StopToken` da
+      execução.
+  - Ficam, de propósito:
+    - o contexto base do processo (`app.rs`: `BASE` e a troca de transferências dos testes);
+    - na interface, `PICKING_FILE` (um diálogo nativo por vez) e `WAVE_GENERATION` (o pedido
+      de waveform mais recente vence, no endpoint HTTP);
+    - caches e sessões de modelos (ONNX, mel bank, vetores), o banco da biblioteca e o escopo
+      da biblioteca, que são recursos do processo e não controle de job.
+  - Testes: `tests/states.rs` (compartilhado entre conexões, separado entre apps; parar sem
+    execução não faz nada); os de stems e Quick Tag seguem passando com o contexto.
+  - `test-all.sh`: no Windows emulado (arm64), um executável de teste derrubado pelo próprio
+    Rosetta ("rosetta error: invalid gdt selector", um teste diferente a cada execução,
+    inclusive depois do R-029) é repetido até 3 vezes. Falha de teste continua reprovando.

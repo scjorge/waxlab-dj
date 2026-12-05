@@ -7,8 +7,8 @@
 //! success is reported to the library (`LibraryRepo::tags_updated`) so Library / Playlists /
 //! Quick Tag don't show stale tags.
 //!
-//! The stop signal is `waxlab_autotag::STOP_TAGGING`, owned by the domain crate (its taggers
-//! begin it themselves); `stop` raises it.
+//! One run at a time per process: a new run stops the previous one (`TaggingStop`, in the
+//! context's state); `stop` stops the current run.
 
 use crate::context::AppContext;
 use crate::scan::{is_m3u_file, m3u_audio_files};
@@ -26,6 +26,10 @@ use waxlab_autotag::{
 use waxlab_platforms::spotify::Spotify;
 use waxlab_playlist::UIPlaylist;
 use waxlab_tagger::{AudioFileInfo, TaggerConfig};
+
+/// The stop switch of the tagging runs
+#[derive(Default)]
+struct TaggingStop(waxlab_tag::StopSignal);
 
 /// Which tagger to run, with its settings
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -103,7 +107,10 @@ pub fn start(
                 folder = Some(path);
             }
             let count = files.len();
-            (("autoTagger", count), Tagger::tag_files(&c, files, finished.clone()))
+            (
+                ("autoTagger", count),
+                Tagger::tag_files(&c, files, finished.clone(), ctx.state::<TaggingStop>().0.begin()),
+            )
         }
         TaggerConfigs::AudioFeatures(c) => {
             let spotify = spotify.ok_or(anyhow!("Spotify unauthorized!"))?;
@@ -115,7 +122,7 @@ pub fn start(
             let count = files.len();
             (
                 ("audioFeatures", count),
-                AudioFeatures::start_tagging(c, spotify, files),
+                AudioFeatures::start_tagging(c, spotify, files, ctx.state::<TaggingStop>().0.begin()),
             )
         }
     };
@@ -152,8 +159,8 @@ pub fn report(
 }
 
 /// Stop the running tagging (no-op when none runs)
-pub fn stop() {
-    waxlab_autotag::STOP_TAGGING.stop();
+pub fn stop(ctx: &AppContext) {
+    ctx.state::<TaggingStop>().0.stop();
 }
 
 /// Sign in to Spotify: a cached token, or else the browser login (`open_url`) and the local

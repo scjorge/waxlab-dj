@@ -48,6 +48,7 @@ impl TestApp {
                 jobs: Arc::new(JobRunner::new()),
                 claims: Arc::new(crate::claims::Claims::new()),
                 transfers: Arc::new(crate::transfer::Transfers::new()),
+                states: Arc::new(crate::context::States::default()),
             },
             events,
             library,

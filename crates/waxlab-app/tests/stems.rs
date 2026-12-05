@@ -94,9 +94,9 @@ async fn cancel_by_job_id_ends_with_a_cancelled_error() {
             Err(anyhow::anyhow!("never cancelled"))
         },
     );
-    stems::cancel_job("other-job"); // another job's cancel changes nothing here
+    stems::cancel_job(&app.ctx, "other-job"); // another job's cancel changes nothing here
     tokio::time::sleep(Duration::from_millis(30)).await;
-    stems::cancel_job("j2");
+    stems::cancel_job(&app.ctx, "j2");
     h.await.unwrap();
     let err = &app.events.of("stemsError")[0];
     assert_eq!(err["cancelled"], true, "{err}");
