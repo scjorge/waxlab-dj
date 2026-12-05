@@ -111,7 +111,7 @@ function openNew(name: string, parentId: string | null) {
 
 function openFor(node: PlaylistNode) {
     let parsed: SmartRulesConfig = { matchMode: 'all', rules: [] };
-    try { if (node.smartRulesJson) parsed = JSON.parse(node.smartRulesJson); } catch (_) {}
+    try { if (node.smartRulesJson) parsed = JSON.parse(node.smartRulesJson); } catch { /* invalid rules: start empty */ }
     dlg.value = {
         open: true, nodeId: node.nodeId, name: node.name, parentId: node.parentId || null,
         matchMode: parsed.matchMode || 'all', rules: (parsed.rules || []).map(r => ({ ...r })),

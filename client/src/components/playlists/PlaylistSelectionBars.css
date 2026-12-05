@@ -1,0 +1,8 @@
+.pl-batch-bar {
+    background: rgba(0, 210, 191, 0.08);
+    border-bottom: 1px solid rgba(0, 210, 191, 0.2);
+}
+.pl-reorder-bar {
+    background: rgba(255, 193, 7, 0.10);
+    border-bottom: 1px solid rgba(255, 193, 7, 0.35);
+}

@@ -146,3 +146,46 @@ test('Discovery: each mode shows its panel and results area', async ({ page }) =
     await expect(sidebar.locator('.camelot-pill-active', { hasText: '8A' })).toBeVisible();
     expect(errors).toEqual([]);
 });
+
+test('Playlists: tracks added from the Explorer; row menu, duplicate, remove and reorder mode', async ({ page }) => {
+    const errors: string[] = [];
+    page.on('pageerror', (e) => errors.push(e.message));
+    // "E2E Peak" was created by the first Playlists test; add two files to it from the Explorer menu
+    await explorerAt(page, inbox);
+    await row(page, 'tone_a.mp3').click();
+    await row(page, 'tone_b.mp3').click({ modifiers: ['ControlOrMeta'] });
+    await row(page, 'tone_b.mp3').click({ button: 'right' });
+    await page.locator('.q-menu').getByText('Add to Playlist', { exact: true }).click();
+    await page.locator('.q-menu').getByText('E2E Peak', { exact: true }).click();
+
+    await page.getByRole('tab', { name: 'Playlists' }).click();
+    await page.locator('.pl-tree-root').getByText('E2E Peak', { exact: true }).click();
+    const rows = page.locator('.playlists-table tbody tr.track-row');
+    await expect(rows).toHaveCount(2);
+    await expect(page.locator('.playlists-toolbar')).toContainText('2');
+
+    // Row menu (PlaylistTrackMenu)
+    await rows.first().click({ button: 'right' });
+    await expect(page.locator('.q-menu').getByText('Show Similar', { exact: true })).toBeVisible();
+    await page.keyboard.press('Escape');
+
+    // D duplicates the selected row, R removes it again (usePlaylistKeys)
+    await rows.first().click();
+    await page.keyboard.press('KeyD');
+    await expect(rows).toHaveCount(3);
+    await rows.nth(2).click();
+    await page.keyboard.press('KeyR');
+    await expect(rows).toHaveCount(2);
+
+    // C enters the reorder mode (PlaylistSelectionBars banner), Esc leaves it
+    await rows.first().click();
+    await page.keyboard.press('KeyC');
+    await expect(page.locator('.pl-reorder-bar')).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(page.locator('.pl-reorder-bar')).toBeHidden();
+
+    // Sorting by a column (PlaylistTrackTable header)
+    await page.locator('.playlists-table th', { hasText: 'Title' }).click();
+    await expect(page.locator('.playlists-table th', { hasText: 'Title' }).locator('.mdi-arrow-up')).toBeVisible();
+    expect(errors).toEqual([]);
+});
