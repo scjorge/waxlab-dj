@@ -16,7 +16,6 @@ use serde_json::{json, Value};
 
 mod analyzer;
 mod autotag;
-#[cfg(test)]
 mod bindings;
 mod converter;
 mod edit;

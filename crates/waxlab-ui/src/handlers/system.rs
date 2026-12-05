@@ -103,9 +103,12 @@ pub(crate) async fn handle(
 /// The initial info, then the transfer queue (read off the runtime: it may wait for the worker)
 async fn init(websocket: &mut WebSocket, context: &mut SocketContext) -> Result<(), Error> {
     let start_context = serde_json::to_value(&context.start_context)?;
-    send_socket(websocket, system::init(&context.app, start_context))
-        .await
-        .ok();
+    send_socket(
+        websocket,
+        system::init(&context.app, start_context, super::bindings::protocol_version()),
+    )
+    .await
+    .ok();
     let app = context.app.clone();
     tokio::spawn(async move {
         let events = app.events.clone();

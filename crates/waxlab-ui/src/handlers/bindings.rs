@@ -7,6 +7,7 @@
 
 use std::any::TypeId;
 use std::collections::{BTreeMap, HashSet};
+use std::sync::OnceLock;
 use ts_rs::{Config, TypeVisitor, TS};
 
 /// Collects the declaration of every named type reachable from the roots
@@ -131,7 +132,32 @@ pub(crate) fn generate() -> (String, Vec<String>) {
     }
     out.truncate(out.trim_end().len());
     out.push('\n');
+    let version = fingerprint(&out);
+    out.push_str(&format!(
+        "\n/** Fingerprint of this contract; `init` carries the server's (`protocolVersion`) */\n\
+         export const PROTOCOL_VERSION = \"{version}\";\n"
+    ));
     (out, c.clashes)
+}
+
+/// FNV-1a (64 bits) of the contract text: any change to a message changes it, on every OS
+fn fingerprint(text: &str) -> String {
+    let mut h: u64 = 0xcbf2_9ce4_8422_2325;
+    for b in text.replace("\r\n", "\n").bytes() {
+        h ^= u64::from(b);
+        h = h.wrapping_mul(0x0000_0100_0000_01b3);
+    }
+    format!("{h:016x}")
+}
+
+/// The fingerprint of the contract this server speaks (computed once)
+pub(crate) fn protocol_version() -> &'static str {
+    static VERSION: OnceLock<String> = OnceLock::new();
+    VERSION.get_or_init(|| {
+        let (text, _) = generate();
+        let body = text.split("\n/** Fingerprint").next().unwrap_or_default().to_string();
+        fingerprint(&body)
+    })
 }
 
 #[cfg(test)]
@@ -160,6 +186,14 @@ mod tests {
             committed == fresh,
             "client/src/generated/protocol.ts is out of date: run `WL_UPDATE_BINDINGS=1 cargo test -p waxlab-ui bindings`"
         );
+    }
+
+    /// 4.5: the version the server sends in `init` is the one written in the generated file
+    #[test]
+    fn protocol_version_matches_the_generated_constant() {
+        let (fresh, _) = super::generate();
+        let line = format!("export const PROTOCOL_VERSION = \"{}\";", super::protocol_version());
+        assert!(fresh.contains(&line), "{line} not in the generated contract");
     }
 
     /// R-032: two Rust types with the same name (`TrackMatch` of the tagger and of the streaming

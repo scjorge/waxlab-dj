@@ -38,8 +38,9 @@ fn init_reply_echoes_the_start_context_and_creates_nothing_when_refused() {
     // The disk refuses every change: the default folders are not created, init still answers
     let fs = Arc::new(FaultFs::new(RealFs).crash_after(0));
     let app = TestApp::with_fs(fs.clone());
-    let v = system::init(&app.ctx, json!({ "serverMode": false }));
+    let v = system::init(&app.ctx, json!({ "serverMode": false }), "abc123");
     assert_eq!(v["action"], "init");
+    assert_eq!(v["protocolVersion"], "abc123");
     assert_eq!(v["startContext"]["serverMode"], false);
     assert_eq!(v["os"], std::env::consts::OS);
     assert!(

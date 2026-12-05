@@ -18,6 +18,7 @@ import DevToolsVue from '../components/DevTools.vue';
 import PlatformsRepoVue from '../components/PlatformsRepo.vue';
 import { t, translateError } from './i18n';
 import { encodeAction, hasPrefix, type EventOf, type EventsWithPrefix, type OsBrowse, type Send, type ServerEvent } from './protocol';
+import { PROTOCOL_VERSION } from '../generated/protocol';
 
 class OneTagger {
     // Singleton
@@ -218,6 +219,22 @@ class OneTagger {
         switch (json.action) {
             // Initial info
             case 'init':
+                // A UI built for another message contract (stale cache, mismatched build) breaks in
+                // subtle ways: say so instead
+                if (json.protocolVersion !== PROTOCOL_VERSION) {
+                    console.warn(`Protocol mismatch: server ${json.protocolVersion}, client ${PROTOCOL_VERSION}`);
+                    Notify.create({
+                        message: t('notify.protocolMismatch'),
+                        color: 'warning',
+                        textColor: 'black',
+                        position: 'top',
+                        timeout: 0,
+                        actions: [
+                            { label: t('notify.protocolReload'), color: 'black', handler: () => window.location.reload() },
+                            { icon: 'close', color: 'black' },
+                        ],
+                    });
+                }
                 // Fill AppInfo
                 Object.assign(this.info.value, json);
                 this.info.value.platforms = [];

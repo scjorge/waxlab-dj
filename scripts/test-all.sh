@@ -60,7 +60,15 @@ run_mac() {
             export SDKROOT
         fi
     fi
-    (cd "$ROOT" && cargo clippy --workspace --release --lib --bins -- -A clippy::all -D clippy::disallowed_methods && cargo test $PKG_ARGS --release)
+    local samples="$ROOT/target/contract-samples"
+    rm -rf "$samples"
+    (cd "$ROOT" && cargo clippy --workspace --release --lib --bins -- -A clippy::all -D clippy::disallowed_methods \
+        && WL_CONTRACT_SAMPLES="$samples" cargo test $PKG_ARGS --release)
+    # Contract test (phase 4): the events recorded by the protocol tests typecheck against the
+    # generated ServerEvent
+    if [ -d "$samples" ] && [ -d "$ROOT/client/node_modules" ]; then
+        (cd "$ROOT" && node scripts/check-contract.mjs "$samples")
+    fi
 }
 
 docker_run() {

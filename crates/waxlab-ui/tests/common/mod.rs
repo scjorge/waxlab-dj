@@ -33,6 +33,29 @@ fn isolate_app_data() {
     });
 }
 
+/// Contract samples (4.6): with `WL_CONTRACT_SAMPLES=<dir>`, every event the server sends is
+/// appended to `<dir>/<pid>.jsonl`; `scripts/check-contract.mjs` then typechecks them against
+/// the generated `ServerEvent`
+fn record_sample(v: &Value) {
+    use std::io::Write;
+    static FILE: OnceLock<Option<std::sync::Mutex<std::fs::File>>> = OnceLock::new();
+    let file = FILE.get_or_init(|| {
+        let dir = std::path::PathBuf::from(std::env::var_os("WL_CONTRACT_SAMPLES")?);
+        // Test output requested by the caller (not user data)
+        std::fs::create_dir_all(&dir).ok()?;
+        let f = std::fs::OpenOptions::new()
+            .create(true)
+            .append(true)
+            .open(dir.join(format!("{}.jsonl", std::process::id())))
+            .ok()?;
+        Some(std::sync::Mutex::new(f))
+    });
+    if let Some(f) = file {
+        let mut f = f.lock().unwrap_or_else(|e| e.into_inner());
+        let _ = writeln!(f, "{v}");
+    }
+}
+
 pub struct TestServer {
     pub addr: SocketAddr,
     _shutdown: tokio::sync::oneshot::Sender<()>,
@@ -106,7 +129,9 @@ impl WsClient {
                 .expect("websocket closed")
                 .expect("websocket error");
             if let Message::Text(t) = msg {
-                return serde_json::from_str(&t).expect("server sent invalid JSON");
+                let v: Value = serde_json::from_str(&t).expect("server sent invalid JSON");
+                record_sample(&v);
+                return v;
             }
         }
     }

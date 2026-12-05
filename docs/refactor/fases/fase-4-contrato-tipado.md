@@ -18,20 +18,20 @@ classe de bug do tipo R-014 (`json.track` × `json.status.track`).
 - [x] **4.1 Escolher o gerador** (`ts-rs` ou `specta`) e registrar ADR.
 - [x] **4.2 Eventos tipados no backend**: substituir `json!({...})` por structs/enum `ServerEvent`
       serializáveis, por feature.
-- [ ] **4.3 Gerar tipos** em `client/src/generated/protocol.ts` num passo de build
+- [x] **4.3 Gerar tipos** em `client/src/generated/protocol.ts` num passo de build
       (`cargo test export_bindings` ou `build.rs`); CI falha se o arquivo gerado estiver desatualizado.
 - [x] **4.4 Cliente tipado**: `send<A extends Action>(a)` e `on<E extends ServerEvent['action']>(...)`
       em `client/src/scripts/`, substituindo envios literais (feature por feature).
-- [ ] **4.5 Versão de protocolo**: `Init` troca `protocolVersion`; incompatibilidade gera aviso
+- [x] **4.5 Versão de protocolo**: `Init` troca `protocolVersion`; incompatibilidade gera aviso
       claro.
-- [ ] **4.6 Testes de contrato**: para cada ação, o harness de protocolo valida que os eventos
+- [x] **4.6 Testes de contrato**: para cada ação, o harness de protocolo valida que os eventos
       emitidos desserializam nos tipos gerados (mesmo schema dos dois lados).
 
 ## Critérios de pronto
 
-- [ ] Nenhum `json!` de evento no backend; nenhum envio literal de ação no frontend.
-- [ ] Tipos gerados versionados e verificados no CI.
-- [ ] Mudar o nome de um campo de evento no Rust quebra o `vue-tsc`.
+- [x] Nenhum `json!` de evento no backend; nenhum envio literal de ação no frontend.
+- [x] Tipos gerados versionados e verificados no CI.
+- [x] Mudar o nome de um campo de evento no Rust quebra o `vue-tsc`.
 
 ## Riscos e rollback
 
@@ -84,3 +84,33 @@ classe de bug do tipo R-014 (`json.track` × `json.status.track`).
   - R-014 ✅: o Loudness lendo um campo inexistente agora é erro do `vue-tsc`.
   - Ficam com `any` só o barramento interno da UI (`onQuickTagEvent`) e o `fromJson` das
     configurações (JSON livre, Fase 6).
+- 2026-12-05 — **4.3 concluída.** O arquivo é gerado pelo teste `bindings_are_up_to_date` (não por
+  `build.rs`: gerar no build escreveria no repositório a cada compilação). Na CI, o passo
+  "TypeScript contract is up to date" roda esse teste nos 3 SOs (o teste ignora `\r\n`, então o
+  checkout do Windows não acusa diferença) e o job `client-checks` roda o `vue-tsc` contra o
+  arquivo versionado.
+- 2026-12-05 — **4.5 concluída.**
+  - A versão é uma impressão digital (FNV-1a de 64 bits) do próprio contrato gerado, e não um
+    número mantido à mão: qualquer mudança de mensagem muda a versão, sem depender de lembrar.
+  - O `protocol.ts` exporta `PROTOCOL_VERSION`; o `init` traz `protocolVersion`, calculado uma vez
+    pelo servidor (`handlers::bindings::protocol_version`); o teste
+    `protocol_version_matches_the_generated_constant` garante que os dois são o mesmo valor.
+  - Se diferirem (UI em cache, build misturado), o cliente mostra um aviso fixo com
+    "Recarregar" (en/pt) e registra no console. Conferido no app real, com `HOME` temporário:
+    versões iguais, nenhum aviso.
+- 2026-12-05 — **4.6 concluída.**
+  - O harness de protocolo (`tests/common`) grava cada evento recebido em
+    `$WL_CONTRACT_SAMPLES/<pid>.jsonl`.
+  - `scripts/check-contract.mjs` guarda uma amostra por formato (até 8 por ação), escreve cada uma
+    como `const eN: ServerEvent = {…}` e roda o `tsc --strict`: campo faltando, tipo errado ou
+    campo a mais falham.
+  - Hoje: 263 eventos, 76 formatos, 72 ações, sem erros.
+  - Controle negativo: um `loudnessProgress {track}` (a forma do R-014) e um
+    `explorerOpDone {op: "delete", deleted}` (a forma antiga) foram recusados.
+  - Roda na CI após os testes, nos 3 SOs, e no `scripts/test-all.sh mac`.
+- 2026-12-05 — **Critérios de pronto conferidos.**
+  - Renomear `status` → `state` em `LoudnessEvent::LoudnessProgress` fez o teste de bindings
+    falhar ("out of date"). Depois de regenerar, o `vue-tsc` acusou `Loudness.vue` e
+    `QuickTag.vue`. A mudança foi revertida.
+  - Os envios do cliente passam todos por `send`/`encodeAction` (nenhum objeto `{action}` montado
+    à mão).

@@ -50,8 +50,8 @@ pub fn log() -> Value {
 
 /// What `init` answers: version, platform, renamer docs, folders. The default download and edit
 /// folders (in the user's Music folder) are created if missing. `start_context` comes from the
-/// interface.
-pub fn init(ctx: &AppContext, start_context: Value) -> Value {
+/// interface, and so does `protocol_version` (the fingerprint of the generated TypeScript contract).
+pub fn init(ctx: &AppContext, start_context: Value, protocol_version: &str) -> Value {
     let user_dirs = directories::UserDirs::new();
     let music_dir = user_dirs
         .as_ref()
@@ -70,6 +70,7 @@ pub fn init(ctx: &AppContext, start_context: Value) -> Value {
         |f: fn(&directories::UserDirs) -> Option<&Path>| user_dirs.as_ref().and_then(|d| f(d).map(Path::to_path_buf));
     SystemEvent::Init(Box::new(InitInfo {
         version: waxlab_shared::VERSION.to_string(),
+        protocol_version: protocol_version.to_string(),
         os: std::env::consts::OS.to_string(),
         arch: std::env::consts::ARCH.to_string(),
         custom_platform_compat: waxlab_tagger::custom::CUSTOM_PLATFORM_COMPATIBILITY,
@@ -485,6 +486,9 @@ pub struct ExternalStorage {
 #[serde(rename_all = "camelCase")]
 pub struct InitInfo {
     pub version: String,
+    /// Fingerprint of the message contract the server speaks; the client compares it with the
+    /// `PROTOCOL_VERSION` it was built with
+    pub protocol_version: String,
     pub os: String,
     pub arch: String,
     pub custom_platform_compat: i32,

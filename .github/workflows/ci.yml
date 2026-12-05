@@ -85,9 +85,23 @@ jobs:
         rustup component add clippy
         cargo clippy --workspace --release --lib --bins -- -A clippy::all -D clippy::disallowed_methods
 
+    # Phase 4: client/src/generated/protocol.ts must match the Rust messages (the client-checks
+    # job then typechecks the client against it)
+    - name: TypeScript contract is up to date
+      shell: bash
+      run: cargo test --release -p waxlab-ui --lib bindings
+
     - name: Tests
       shell: bash
+      env:
+        WL_CONTRACT_SAMPLES: ${{ runner.temp }}/contract-samples
       run: cargo test --workspace --release
+
+    # Phase 4 contract test: every event the server sent during the protocol tests typechecks
+    # against the generated ServerEvent (a missing, mistyped or extra field fails)
+    - name: Contract samples match the TypeScript contract
+      shell: bash
+      run: node scripts/check-contract.mjs "${{ runner.temp }}/contract-samples"
 
   fs-coverage:
     name: waxlab-fs coverage (>= 90% lines)

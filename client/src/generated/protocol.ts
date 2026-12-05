@@ -181,7 +181,12 @@ export type ID3Comment = { lang: string, description: string, text: string, };
 
 export type ID3Popularimeter = { email: string, rating: number, counter: number, };
 
-export type InitInfo = { version: string, os: string, arch: string, customPlatformCompat: number, 
+export type InitInfo = { version: string, 
+/**
+ * Fingerprint of the message contract the server speaks; the client compares it with the
+ * `PROTOCOL_VERSION` it was built with
+ */
+protocolVersion: string, os: string, arch: string, customPlatformCompat: number, 
 /**
  * The interface's `StartContext` (how the app was started)
  */
@@ -650,3 +655,6 @@ export type True = true;
 export type UIPlaylist = { data: string, filename: string, format: PlaylistFormat, };
 
 export type VibeCluster = { clusterId: number, label: string, trackCount: number, avgBpm: number | null, avgEnergy: number | null, topGenres: Array<string>, topKeys: Array<string>, tracks: Array<DiscoveryTrackResult>, };
+
+/** Fingerprint of this contract; `init` carries the server's (`protocolVersion`) */
+export const PROTOCOL_VERSION = "6bddc9d1ce4a3cf6";
