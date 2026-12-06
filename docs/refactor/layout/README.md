@@ -23,7 +23,7 @@ Legend: ⬜ not started · 🔄 in progress · ✅ done · ⏸️ paused
 | 3 | [Reference migration: the Edit export dialog](phases/phase-3-reference-migration.md) | S | ✅ | 4/4 | 2026-12-05 |
 | 4 | [Guards in the build](phases/phase-4-guards.md) | M | 🔄 | 6/6 · waiting for CI on the 3 systems | — |
 | 5 | [Migrate every dialog](phases/phase-5-migrate-dialogs.md) | L | 🔄 | 5/6 · 5.1–5.5 done; 5.6 done except `ManualTag` / `AudioFeatures` (unreachable: waits for the user) | — |
-| 6 | [Screens, panels and inline styles](phases/phase-6-screens-and-inline-styles.md) | L | ⬜ | 0/6 | — |
+| 6 | [Screens, panels and inline styles](phases/phase-6-screens-and-inline-styles.md) | L | 🔄 | 1/6 · 6.1 measured: 179 static pixel styles, 20 constant `:style` strings | — |
 | 7 | [Close: empty baselines, measure again](phases/phase-7-close.md) | S | ⬜ | 0/4 | — |
 
 **Current phase:** 4 (Phases 0–3 are closed; Phase 1 was done first, on request). Sizes: S = up to a day of work, M = a few days, L = a week or more.

@@ -1,6 +1,6 @@
 # Phase 6: Screens, panels and inline styles
 
-**Status:** ⬜ · **Size:** L · **Depends on:** Phase 5
+**Status:** 🔄 · **Size:** L · **Depends on:** Phase 5
 
 ## Goal
 
@@ -18,7 +18,7 @@ to every component.
 
 ## Tasks
 
-- [ ] **6.1 Measure and sort**: list the inline styles per file (command in
+- [x] **6.1 Measure and sort**: list the inline styles per file (command in
       [00-diagnosis.md](../00-diagnosis.md)), classify each as *static* (a fixed number: must go)
       or *dynamic* (bound to data, like `:style='{ width: sidebarWidth + "px" }'`: may stay).
       Record the counts per file in the notes; that list drives 6.2–6.4.
@@ -59,3 +59,44 @@ README, "Verifying a change"; the e2e of each screen touched.
 ## Execution notes
 
 - 2026-12-05 — Phase created (plan only, nothing executed).
+- 2026-12-06 — **6.1 done** (measure only, no code change). After Phase 5, over the `.vue`
+  templates outside `components/ui/` (a script that reads each template; the old one-line grep
+  also counted `:style`):
+  - **514 static `style=` attributes in 99 files, 179 of them with a pixel size, spacing, offset
+    or font size** (the ones that must go); the other 335 are colours, `flex`, `overflow`,
+    `cursor`, `white-space` or token values (`var(--…)`), which the rule allows.
+  - **118 `:style` bindings**, almost all dynamic (drag widths, colours from data, computed
+    offsets). But **20 are constant strings in disguise**, like
+    `:style='"max-width: 513px; margin-top: 21px"'` (AutotaggerAdvanced 6, AudioFeatures 4,
+    Renamer 2, Loudness 2, AutotaggerTags 2, AutotaggerPlatformSpecific 2, SettingsGeneral 1,
+    PlaylistDropZone 1): the Phase 4 rule only sees static `style`, so **6.5 must also flag a
+    `:style` whose value is a string literal**.
+  - The 20 files with the most pixel styles (pixel / all static / dynamic):
+
+  | File | px | static | dynamic |
+  |---|---|---|---|
+  | `components/edit/EditClipInspector.vue` | 13 | 31 | 5 |
+  | `views/Converter.vue` | 12 | 13 | 0 |
+  | `views/Analyzer.vue` | 8 | 9 | 0 |
+  | `components/player/PlayerTrackInfo.vue` | 7 | 21 | 2 |
+  | `components/edit/EditProjectsHub.vue` | 7 | 19 | 0 |
+  | `views/AudioFeatures.vue` | 6 | 9 | 4 |
+  | `views/Renamer.vue` | 6 | 9 | 2 |
+  | `components/AutotaggerAdvanced.vue` | 6 | 8 | 6 |
+  | `views/Loudness.vue` | 6 | 8 | 2 |
+  | `components/player/PlayerDeckControls.vue` | 5 | 15 | 2 |
+  | `App.vue` | 5 | 7 | 0 |
+  | `components/quicktag/QtSearchBar.vue` | 5 | 6 | 0 |
+  | `views/Explorer.vue` | 4 | 12 | 1 |
+  | `components/edit/EditToolbar.vue` | 4 | 11 | 0 |
+  | `components/StreamPlayerDock.vue` | 4 | 7 | 4 |
+  | `components/playlists/PlaylistTrackTable.vue` | 4 | 6 | 10 |
+  | `components/TransferDock.vue` | 3 | 23 | 0 |
+  | `components/help/HelpTag.vue` | 3 | 18 | 0 |
+  | `components/help/HelpRenamer.vue` | 3 | 7 | 0 |
+  | `views/Autotagger.vue` | 3 | 5 | 0 |
+
+  Most pixel styles repeat a few patterns: the `max-width: 513px` section lines with ad hoc
+  margins (the same pattern `Settings` and the tag editor had, now `st-sep` / `te-sep`), fixed
+  column widths in track rows, and icon / thumbnail sizes. A shared section-separator class (or
+  `WlSection`) will remove most of the tool screens' share in 6.2.
