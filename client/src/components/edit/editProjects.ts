@@ -2,26 +2,31 @@
 // autosave, loading a saved project, and the mixdown export.
 import { computed, ref } from 'vue';
 import { TRACK_COLORS, defaultClipFx, clipTempoRatio, uid, EditProjectSummary, ProjectFolder } from '../../logic/editModel';
+import type { MixdownClip } from '../../generated/protocol';
+import { send } from '../../stores/connection';
+import { exportOptions, renderProgress, renderTargets, rememberExportOptions } from '../../stores/editExport';
 import type { EditState } from './editState';
 import type { EditorLinks } from './links';
 
 export function createEditProjects(d: EditState & EditorLinks) {
     const {
         tracks, clips, activeTrackId, selectedClipIds, rangeSelection, undoStack, redoStack, bufferCache,
-        trackMixNodes, decodingCount, exporting, loop, metronome, playheadSec, markerSec, bpm, snapToGrid,
-        gridDiv, exportFormat, exportFileName, normalize, showFx, projectsList, currentProjectId,
+        trackMixNodes, decodingCount, exporting, exportRange, loop, metronome, playheadSec, markerSec, bpm, snapToGrid,
+        gridDiv, exportFileName, showFx, projectsList, currentProjectId,
         currentProjectName, currentProjectCopyAudio, savingProject, newProjectName, importWaiters,
         stretchCache, viewStart, viewEnd, scrollY, $1t, t, $q, rt,
     } = d;
 
     function exportMixdown() {
         if (exporting.value) return;
-        const active: any[] = [];
+        const active: MixdownClip[] = [];
         for (const tr of tracks.value) {
             if (!d.isTrackAudible(tr)) continue;
             for (const c of clips.value.filter(cl => cl.trackId === tr.id)) {
                 active.push({
                     path: c.path,
+                    trackId: tr.id,
+                    trackName: tr.name,
                     timelineStart: c.timelineStart,
                     trimStart: c.trimStart,
                     trimEnd: c.trimEnd,
@@ -50,14 +55,25 @@ export function createEditProjects(d: EditState & EditorLinks) {
             $q.notify({ message: t('edit.noActiveClipsExport'), color: 'warning', textColor: 'black', position: 'top-right' });
             return;
         }
+        const range = exportRange.value === 'loop' && rangeSelection.value
+            ? { startSec: rangeSelection.value.startSec, endSec: rangeSelection.value.endSec }
+            : null;
+        rememberExportOptions();
         exporting.value = true;
-        $1t.send('editMixdown', {
+        renderProgress.value = 0;
+        send('editMixdown', {
             clips: active,
-            format: exportFormat.value,
-            normalize: normalize.value,
+            options: exportOptions.value,
             outputDir: d.resolvedEditsExportDir.value,
             outputName: exportFileName.value.trim() || 'mixdown',
+            range,
+            targets: renderTargets.value,
         });
+    }
+
+    /** Stop the running export: finished files are kept */
+    function stopExport() {
+        send('editStopRender');
     }
 
     function fmtProjectDate(ts: number) {
@@ -329,8 +345,6 @@ export function createEditProjects(d: EditState & EditorLinks) {
             viewEnd: viewEnd.value,
             scrollY: scrollY.value,
             showFx: showFx.value,
-            exportFormat: exportFormat.value,
-            normalize: normalize.value,
             metronome: metronome.value,
             undoStack: undoStack.value.slice(),
             redoStack: redoStack.value.slice(),
@@ -383,8 +397,6 @@ export function createEditProjects(d: EditState & EditorLinks) {
             playheadSec.value = typeof saved.playheadSec === 'number' ? saved.playheadSec : 0;
             markerSec.value = typeof saved.markerSec === 'number' ? saved.markerSec : 0;
             showFx.value = typeof saved.showFx === 'boolean' ? saved.showFx : true;
-            exportFormat.value = saved.exportFormat || 'wav';
-            normalize.value = typeof saved.normalize === 'boolean' ? saved.normalize : false;
             metronome.value = typeof saved.metronome === 'boolean' ? saved.metronome : false;
             undoStack.value = Array.isArray(saved.undoStack) ? saved.undoStack : [];
             redoStack.value = Array.isArray(saved.redoStack) ? saved.redoStack : [];
@@ -449,7 +461,7 @@ export function createEditProjects(d: EditState & EditorLinks) {
     }
 
     return {
-        exportMixdown, fmtProjectDate, PROJECTS_FOLDERS_KEY, PROJECTS_VIEW_KEY, projectFolders,
+        exportMixdown, stopExport, fmtProjectDate, PROJECTS_FOLDERS_KEY, PROJECTS_VIEW_KEY, projectFolders,
         projectFolderMap, selectedFolderId, projectsViewMode, setProjectsViewMode, loadProjectFolders,
         saveProjectFolders, filteredHubProjects, getProjectFolderName, createProjectFolder,
         renameProjectFolder, deleteProjectFolder, moveProjectToFolder, clearEditAudioCaches,

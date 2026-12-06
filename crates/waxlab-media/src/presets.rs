@@ -204,6 +204,97 @@ impl Encoding {
     }
 }
 
+impl Encoding {
+    /// The rate actually written for `sr`: the encoder may not take it (MP3 at 96 kHz -> 48 kHz).
+    /// A preset that fixes `-ar` (native Opus) writes that rate.
+    pub fn fit_rate(&self, sr: u32) -> u32 {
+        let fixed = self
+            .args
+            .iter()
+            .position(|a| *a == "-ar")
+            .and_then(|i| self.args.get(i + 1))
+            .and_then(|r| r.parse().ok());
+        fixed.unwrap_or_else(|| fit_rate(sr, self.rates))
+    }
+
+    /// The output arguments with the encoding the user tuned (Edit export options). Each setting
+    /// applies only to the encoders that have it, clamped to its range; the rest keep the preset's.
+    pub fn tuned_args(&self, q: &Quality) -> Vec<String> {
+        let mut args: Vec<String> = self.args.iter().map(|a| a.to_string()).collect();
+        match self.encoder {
+            "libmp3lame" => match (q.vbr, q.bitrate_kbps) {
+                (Some(v), _) => {
+                    remove_flag(&mut args, "-b:a");
+                    set_flag(&mut args, "-q:a", v.min(9).to_string());
+                }
+                (None, Some(kbps)) => {
+                    remove_flag(&mut args, "-q:a");
+                    set_flag(&mut args, "-b:a", format!("{}k", kbps.clamp(128, 320)));
+                }
+                (None, None) => {}
+            },
+            "aac" => {
+                if let Some(kbps) = q.bitrate_kbps {
+                    set_flag(&mut args, "-b:a", format!("{}k", kbps.clamp(128, 320)));
+                }
+            }
+            "libopus" | "opus" => {
+                if let Some(kbps) = q.bitrate_kbps {
+                    set_flag(&mut args, "-b:a", format!("{}k", kbps.clamp(64, 256)));
+                }
+            }
+            "libvorbis" => {
+                if let Some(v) = q.vorbis_quality {
+                    set_flag(&mut args, "-q:a", v.min(10).to_string());
+                }
+            }
+            "flac" => {
+                if let Some(c) = q.compression {
+                    set_flag(&mut args, "-compression_level", c.min(8).to_string());
+                }
+                match q.flac_bits {
+                    Some(24) => {
+                        set_flag(&mut args, "-sample_fmt", "s32".to_string());
+                        set_flag(&mut args, "-bits_per_raw_sample", "24".to_string());
+                    }
+                    Some(_) => set_flag(&mut args, "-sample_fmt", "s16".to_string()),
+                    None => {}
+                }
+            }
+            _ => {}
+        }
+        args
+    }
+}
+
+/// Encoder settings chosen in the Edit export dialog; `None` keeps the preset's value
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct Quality {
+    /// CBR bitrate: MP3 (128–320), AAC (128–320), Opus (64–256)
+    pub bitrate_kbps: Option<u32>,
+    /// MP3 VBR level 0–9 (wins over the bitrate)
+    pub vbr: Option<u8>,
+    /// FLAC compression 0–8
+    pub compression: Option<u8>,
+    /// Vorbis quality 0–10 (`libvorbis` only: the native encoder ignores it)
+    pub vorbis_quality: Option<u8>,
+    /// FLAC sample depth: 16 or 24
+    pub flac_bits: Option<u8>,
+}
+
+fn set_flag(args: &mut Vec<String>, flag: &str, value: String) {
+    match args.iter().position(|a| a == flag) {
+        Some(i) if i + 1 < args.len() => args[i + 1] = value,
+        _ => args.extend([flag.to_string(), value]),
+    }
+}
+
+fn remove_flag(args: &mut Vec<String>, flag: &str) {
+    if let Some(i) = args.iter().position(|a| a == flag) {
+        args.drain(i..(i + 2).min(args.len()));
+    }
+}
+
 fn fit_rate(sr: u32, rates: &[u32]) -> u32 {
     if rates.is_empty() || rates.contains(&sr) {
         return sr;
@@ -366,6 +457,67 @@ mod tests {
         let wav = res("wav_24", &|_| true);
         assert_eq!(wav.rate_and_channel_args(Some(96_000), None), ["-ar", "96000"]);
         assert!(wav.rate_and_channel_args(None, None).is_empty());
+    }
+
+    #[test]
+    fn tuned_args_apply_only_to_the_encoders_that_have_them() {
+        let res = |id: &str| preset(id).unwrap().resolve_with(|_| true).unwrap();
+        let vbr = Quality {
+            vbr: Some(2),
+            bitrate_kbps: Some(192),
+            ..Quality::default()
+        };
+        assert_eq!(
+            res("mp3_320").tuned_args(&vbr),
+            ["-vn", "-c:a", "libmp3lame", "-id3v2_version", "3", "-q:a", "2"]
+        );
+        let cbr = Quality {
+            bitrate_kbps: Some(999),
+            ..Quality::default()
+        };
+        assert_eq!(
+            res("mp3_v0").tuned_args(&cbr),
+            ["-vn", "-c:a", "libmp3lame", "-id3v2_version", "3", "-b:a", "320k"]
+        );
+        assert_eq!(res("opus").tuned_args(&cbr), ["-vn", "-c:a", "libopus", "-b:a", "256k"]);
+        let flac = Quality {
+            compression: Some(12),
+            flac_bits: Some(24),
+            ..Quality::default()
+        };
+        assert_eq!(
+            res("flac").tuned_args(&flac),
+            [
+                "-vn",
+                "-c:a",
+                "flac",
+                "-compression_level",
+                "8",
+                "-sample_fmt",
+                "s32",
+                "-bits_per_raw_sample",
+                "24"
+            ]
+        );
+        let vorbis = Quality {
+            vorbis_quality: Some(4),
+            ..Quality::default()
+        };
+        assert_eq!(
+            res("ogg").tuned_args(&vorbis),
+            ["-vn", "-c:a", "libvorbis", "-q:a", "4"]
+        );
+        // Settings of other encoders change nothing
+        assert_eq!(res("wav_24").tuned_args(&flac), ["-vn", "-c:a", "pcm_s24le"]);
+    }
+
+    #[test]
+    fn the_written_rate_is_fitted_or_fixed_by_the_encoder() {
+        let res = |id: &str, has: &dyn Fn(&str) -> bool| preset(id).unwrap().resolve_with(has).unwrap();
+        assert_eq!(res("mp3_320", &|_| true).fit_rate(96_000), 48_000);
+        assert_eq!(res("opus", &|_| true).fit_rate(44_100), 48_000);
+        assert_eq!(res("opus", &|e| e != "libopus").fit_rate(16_000), 48_000);
+        assert_eq!(res("wav", &|_| true).fit_rate(192_000), 192_000);
     }
 
     #[test]

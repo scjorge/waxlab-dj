@@ -33,6 +33,8 @@ pub enum JobKind {
     LibraryScan,
     Tagging,
     Stems,
+    /// An export of the Edit screen (clip or mixdown)
+    EditRender,
     /// Tests and one-off jobs
     Other(&'static str),
 }

@@ -20,7 +20,7 @@ async fn edit_export_mixdown_and_projects() {
 
     ws.send(json!({
         "action": "editExport", "path": &src, "startSec": 0.5, "endSec": 2.0, "fadeInSec": 0.2,
-        "fadeOutSec": 0.2, "gainDb": 0.0, "normalize": false, "format": "flac", "overwrite": false
+        "fadeOutSec": 0.2, "gainDb": 0.0, "options": { "format": "flac" }, "overwrite": false
     }))
     .await;
     let (exp, _) = ws.expect("editExportDone", T).await;
@@ -32,7 +32,7 @@ async fn edit_export_mixdown_and_projects() {
     let clip = json!({ "path": &src, "timelineStart": 0.0, "trimStart": 0.0, "trimEnd": 1.0,
         "fadeIn": 0.0, "fadeOut": 0.0, "gainDb": 0.0, "pan": 0.0 });
     ws.send(json!({
-        "action": "editMixdown", "clips": [clip], "format": "wav", "normalize": false,
+        "action": "editMixdown", "clips": [clip], "options": { "format": "wav" },
         "outputDir": dir.join("mix"), "outputName": "m"
     }))
     .await;

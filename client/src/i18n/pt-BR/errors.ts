@@ -31,4 +31,5 @@ export default {
     'errors.media.encoderMissing': 'Este FFmpeg não consegue gerar {preset} (tentados: {tried}).',
     'errors.media.ffmpeg': 'O FFmpeg falhou: {detail}',
     'errors.media.cancelled': 'Cancelado.',
+    'errors.jobs.busy': 'Esta tarefa já está em andamento. Espere terminar ou pare-a antes.',
 } satisfies Record<keyof typeof en, string>;

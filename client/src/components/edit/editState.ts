@@ -122,6 +122,9 @@ export function createEditState(d: EditorLinks) {
 
     const exporting = ref(false);
 
+    /** What a mixdown renders: the whole arrangement or the loop region */
+    const exportRange = ref<'all' | 'loop'>('all');
+
     const playing = ref(false);
 
     const loop = ref(false);
@@ -140,11 +143,7 @@ export function createEditState(d: EditorLinks) {
 
     const gridDiv = ref(1);
 
-    const exportFormat = ref('wav');
-
     const exportFileName = ref('');
-
-    const normalize = ref(false);
 
     const exportDialog = ref(false);
 
@@ -273,8 +272,8 @@ export function createEditState(d: EditorLinks) {
     return {
         $1t, t, $q, rt, tracks, clips, activeTrackId, selectedClipIds, selectedClipId, rangeSelection,
         marqueeBox, clipboardClips, undoStack, redoStack, cloneSnapshot, pushHistory, applySnapshot, undo,
-        redo, bufferCache, trackMixNodes, decodingCount, pickingFile, exporting, playing, loop, metronome,
-        playheadSec, markerSec, bpm, tapPulse, snapToGrid, gridDiv, exportFormat, exportFileName, normalize,
+        redo, bufferCache, trackMixNodes, decodingCount, pickingFile, exporting, exportRange, playing, loop, metronome,
+        playheadSec, markerSec, bpm, tapPulse, snapToGrid, gridDiv, exportFileName,
         exportDialog, showFx, projectsList, currentProjectId, currentProjectName, currentProjectCopyAudio,
         savingProject, newProjectName, importWaiters, editStemsJobId, editStemsJob, editStemsProgressLabel,
         canRunEditStems, stretchCache, viewStart, viewEnd, canvasRef, canvasWrap, hscrollTrack,

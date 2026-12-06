@@ -24,6 +24,8 @@ pub(crate) enum Action {
     },
     EditExport(edit::ExportRequest),
     EditMixdown(edit::MixdownRequest),
+    /// Stop the running export (clip or mixdown)
+    EditStopRender,
     EditListProjects,
     #[serde(rename_all = "camelCase")]
     EditCreateProject {
@@ -73,15 +75,12 @@ pub(crate) async fn handle(
             send_socket(websocket, msg).await.ok();
         }
         Action::EditExport(req) => {
-            let app = context.app.clone();
-            let msg = tokio::task::spawn_blocking(move || edit::export(&app, &req)).await?;
-            send_socket(websocket, msg).await.ok();
+            edit::start_export(&context.app, req);
         }
         Action::EditMixdown(req) => {
-            let app = context.app.clone();
-            let msg = tokio::task::spawn_blocking(move || edit::mixdown(&app, &req)).await?;
-            send_socket(websocket, msg).await.ok();
+            edit::start_mixdown(&context.app, req);
         }
+        Action::EditStopRender => edit::stop_render(&context.app),
         Action::EditListProjects => {
             send_socket(websocket, edit::Projects::new(&context.app)?.list()?)
                 .await

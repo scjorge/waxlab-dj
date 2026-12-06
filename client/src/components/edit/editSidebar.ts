@@ -6,12 +6,13 @@ import { libraryState, loadLibraryTracks, registerLibraryEvents } from '../../sc
 import { playlistState, type PlaylistNode, type PlaylistTrackItem } from '../../scripts/playlists';
 import { RULER_H, TRACK_H, filenameOf } from '../../logic/editModel';
 import { sideEntries, sideHeaderLabel, sideSpecialTracks, togglePreview, type SideView } from '../../logic/sideExplorer';
+import { exportOptions, loadExportOptions, renderTargets } from '../../stores/editExport';
 import type { EditState } from './editState';
 import type { EditorLinks } from './links';
 
 export function createEditSidebar(d: EditState & EditorLinks) {
     const {
-        tracks, activeTrackId, exportFormat, exportFileName, exportDialog, currentProjectName, canvasRef,
+        tracks, activeTrackId, exportFileName, exportDialog, currentProjectName, canvasRef,
         trackScrollRef, scrollY, allClips, $1t, t, rt,
     } = d;
 
@@ -133,17 +134,11 @@ export function createEditSidebar(d: EditState & EditorLinks) {
 
     const resolvedEditsExportDir = computed(() => ($1t.settings.value.editsExportDir || '').trim() || editSystemDirs.value.defaultEditsDir || '~/Music/waxlab/edits');
 
-    const exportExt = computed(() => {
-        const f = exportFormat.value;
-        if (f.startsWith('mp3')) return 'mp3';
-        if (f.startsWith('m4a')) return 'm4a';
-        return f || 'wav';
-    });
-
     const exportDestinationPreview = computed(() => {
         const base = resolvedEditsExportDir.value.replace(/[/\\]+$/, '');
         const name = (exportFileName.value || 'mixdown').trim() || 'mixdown';
-        return `${base}/${name}.${exportExt.value}`;
+        if (renderTargets.value === 'tracks') return `${base}/${name}/`;
+        return `${base}/${name}.${exportOptions.value.format}`;
     });
 
     function openExportDialog() {
@@ -154,6 +149,8 @@ export function createEditSidebar(d: EditState & EditorLinks) {
                 : '';
             exportFileName.value = currentProjectName.value.trim() || clipStem || 'mixdown';
         }
+        const key = allClips.value.find(c => c.origKey)?.origKey;
+        loadExportOptions({ title: exportFileName.value.trim(), bpm: String(Math.round(Number(d.bpm.value) || 0) || ''), key });
         exportDialog.value = true;
     }
 
@@ -404,7 +401,7 @@ export function createEditSidebar(d: EditState & EditorLinks) {
         MIN_LEFT_PANEL_W, MAX_LEFT_PANEL_W, DEFAULT_LEFT_PANEL_W, LEFT_PANEL_WIDTH_KEY, loadLeftPanelWidth,
         leftPanelWidth, resizingLeftPanel, leftPanelMode, formatTrackDisplayName, startLeftPanelResize,
         resetLeftPanelWidth, setLeftPanelMode, filenameOf, togglePreviewTrack, editExpTab, editSystemDirs,
-        editStreamDownloadDir, editEditsExportDir, resolvedEditsExportDir, exportExt,
+        editStreamDownloadDir, editEditsExportDir, resolvedEditsExportDir,
         exportDestinationPreview, openExportDialog, editExpFavorites, editExpAudioOnly, editExpFilter,
         editExpSpecialView, editExpHeaderLabel, editExpFilteredSpecialTracks, editExpEntries,
         editExpOpenLibrary, editExpOpenDir, editExpGoBack, editExpGoHome, editExpRefresh,

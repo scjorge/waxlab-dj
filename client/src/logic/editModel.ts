@@ -21,16 +21,6 @@ export const GRID_OPTIONS = [
 ];
 
 
-export const EXPORT_FORMATS = [
-    { label: 'WAV (16-bit)', value: 'wav' },
-    { label: 'FLAC (Lossless)', value: 'flac' },
-    { label: 'MP3 (320 kbps)', value: 'mp3_320' },
-    { label: 'MP3 (VBR V0)', value: 'mp3_v0' },
-    { label: 'AIFF (16-bit)', value: 'aiff' },
-    { label: 'M4A (256 kbps)', value: 'm4a_256' },
-];
-
-
 export interface DawClip {
     id: string;
     trackId: string;

@@ -17,6 +17,12 @@ pub struct FakeTranscoder {
     pub calls: Mutex<Vec<(Vec<String>, PathBuf)>>,
     /// Make the transcodes panic with this message (a bug inside a job, phase 5.5)
     pub panic_with: Option<String>,
+    /// What `measure` reports
+    pub level: crate::measure::Level,
+    /// Fail the transcode with this index (0-based, counting every call) and only that one
+    pub fail_call: Option<usize>,
+    /// Ask for a stop (through `stop`) when the transcode with this index starts
+    pub stop_at_call: Option<(usize, std::sync::Arc<std::sync::atomic::AtomicBool>)>,
 }
 
 impl Default for FakeTranscoder {
@@ -32,6 +38,13 @@ impl Default for FakeTranscoder {
             fail_with: Mutex::new(None),
             calls: Mutex::new(vec![]),
             panic_with: None,
+            level: crate::measure::Level {
+                integrated_lufs: Some(-20.0),
+                sample_peak_db: Some(-10.0),
+                true_peak_db: Some(-9.8),
+            },
+            fail_call: None,
+            stop_at_call: None,
         }
     }
 }
@@ -71,10 +84,17 @@ impl Transcoder for FakeTranscoder {
             panic!("{msg}");
         }
         let args = job.as_args().iter().map(|a| a.to_string_lossy().to_string()).collect();
-        self.calls
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .push((args, output.to_path_buf()));
+        let index = {
+            let mut calls = self.calls.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+            calls.push((args, output.to_path_buf()));
+            calls.len() - 1
+        };
+        if let Some((at, stop)) = &self.stop_at_call {
+            if *at == index {
+                stop.store(true, std::sync::atomic::Ordering::SeqCst);
+            }
+        }
+        let fail_now = self.fail_call == Some(index);
         waxlab_fs::write_via_temp(waxlab_fs::real(), output, |tmp| {
             let mut f = std::fs::OpenOptions::new().write(true).create_new(true).open(tmp)?;
             if ctl.cancel.is_some_and(|c| c()) {
@@ -88,6 +108,12 @@ impl Transcoder for FakeTranscoder {
                 .clone()
             {
                 return Err(MediaError::Ffmpeg { detail: msg });
+            }
+            if fail_now {
+                f.write_all(&self.output_bytes[..self.output_bytes.len() / 2])?;
+                return Err(MediaError::Ffmpeg {
+                    detail: "No space left on device".to_string(),
+                });
             }
             f.write_all(&self.output_bytes)?;
             if let (Some(p), Some(ms)) = (ctl.progress, self.probe.duration_ms) {
@@ -110,6 +136,10 @@ impl Transcoder for FakeTranscoder {
         depth: Option<crate::transcode::SampleDepth>,
     ) -> MediaResult<crate::presets::Encoding> {
         crate::presets::preset_for(preset, src_ext, depth)?.resolve_with(|_| true)
+    }
+
+    fn measure(&self, _path: &Path) -> MediaResult<crate::measure::Level> {
+        Ok(self.level)
     }
 
     /// Silence of the probed duration

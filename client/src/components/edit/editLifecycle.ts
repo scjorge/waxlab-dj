@@ -1,13 +1,32 @@
 // Editor lifecycle: autosave and cache watches, mount (events, listeners, project restore) and unmount.
 import { onMounted, onUnmounted, watch } from 'vue';
 import { useServerEvents } from '../../scripts/events';
-import type { EventsWithPrefix } from '../../scripts/protocol';
+import type { EventOf, EventsWithPrefix } from '../../scripts/protocol';
+import { renderProgress } from '../../stores/editExport';
 import { translateError, backendError } from '../../scripts/i18n';
 import { fetchStemModels, onStemsDone, onStemsError } from '../../scripts/stems';
 import type { EditState } from './editState';
 import type { EditorLinks } from './links';
 
 export function createEditLifecycle(d: EditState & EditorLinks) {
+    /** The end of a mixdown: the files written, or why it stopped (finished files are kept) */
+    function onMixdownDone(json: EventOf<'editMixdownDone'>) {
+        exporting.value = false;
+        const notify = (message: string, color: string, timeout: number) =>
+            $q.notify({ message, color, textColor: color === 'negative' ? 'white' : 'black', position: 'top-right', timeout });
+        const kept = json.files.length ? ' ' + t('edit.exp.filesKept', { count: json.files.length }) : '';
+        if (json.status === 'ok') {
+            d.exportDialog.value = false;
+            const more = json.files.length > 1 ? ' ' + t('edit.exp.filesWritten', { count: json.files.length }) : '';
+            notify(t('edit.mixdownExported', { path: json.outputPath }) + more, 'positive', 4500);
+            if ($1t.settings.value.path) $1t.loadQuickTag();
+        } else if (json.status === 'cancelled') {
+            notify(t('edit.exp.stopped') + kept, 'warning', 4500);
+        } else {
+            notify(t('edit.exportFailed', { error: backendError(json) }) + kept, 'negative', 6000);
+        }
+    }
+
     const {
         tracks, clips, activeTrackId, pickingFile, exporting, loop, markerSec, bpm, snapToGrid, gridDiv,
         projectsList, currentProjectId, savingProject, importWaiters, editStemsJobId, $1t, t, $q, rt,
@@ -73,25 +92,10 @@ export function createEditLifecycle(d: EditState & EditorLinks) {
                         c.origKey = json.standardKey || undefined;
                     }
                 }
+            } else if (json.action === 'editRenderProgress') {
+                renderProgress.value = json.progress;
             } else if (json.action === 'editMixdownDone') {
-                exporting.value = false;
-                if (json.status === 'ok') {
-                    $q.notify({
-                        message: t('edit.mixdownExported', { path: json.outputPath }),
-                        color: 'positive',
-                        textColor: 'black',
-                        position: 'top-right',
-                        timeout: 4500,
-                    });
-                    if ($1t.settings.value.path) $1t.loadQuickTag();
-                } else if (json.status === 'error') {
-                    $q.notify({
-                        message: t('edit.exportFailed', { error: backendError(json) }),
-                        color: 'negative',
-                        position: 'top-right',
-                        timeout: 5000,
-                    });
-                }
+                onMixdownDone(json);
             }
         };
         useServerEvents('edit', onEditEvent);

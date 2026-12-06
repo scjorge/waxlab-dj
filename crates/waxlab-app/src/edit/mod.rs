@@ -2,16 +2,21 @@
 //! `Transcoder` port (temporary output swapped in atomically: a failed ffmpeg never leaves a half
 //! file nor destroys the one being replaced, R-017); folders and copies through `ctx.fs`.
 //!
-//! Replies: `editLoaded`, `editKeyAnalyzed`, `editExportDone {status, outputPath | error}`,
-//! `editMixdownDone {…}`, `editProjectsList`, `editProjectLoaded`, `editProjectSaved`,
-//! `editAudioImported`.
+//! Exports (spec `docs/specs/edit-export-options.md`) take one `ExportOptions` (format, encoding,
+//! rate, channels, dither, normalization, tags), run as an `EditRender` job (one at a time, with
+//! progress and stop) and report the files they finished, also on a failure or a stop.
+//!
+//! Replies: `editLoaded`, `editKeyAnalyzed`, `editRenderProgress {progress}`,
+//! `editExportDone` / `editMixdownDone {status: ok | cancelled | error, files, …}`,
+//! `editProjectsList`, `editProjectLoaded`, `editProjectSaved`, `editAudioImported`.
 
 use crate::context::AppContext;
 use anyhow::Error;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
-use waxlab_media::{Control, FfmpegJob};
+use waxlab_media::FfmpegJob;
 use waxlab_tag::TagSeparators;
 
 #[derive(Debug, Clone, Serialize, Deserialize, ts_rs::TS)]
@@ -19,6 +24,14 @@ use waxlab_tag::TagSeparators;
 #[ts(optional_fields = nullable)]
 pub struct MixdownClip {
     pub path: PathBuf,
+    /// The track the clip is on: track files of a mixdown group by it
+    #[serde(default)]
+    #[ts(optional)]
+    pub track_id: Option<String>,
+    /// Name of that track (the name of its file)
+    #[serde(default)]
+    #[ts(optional)]
+    pub track_name: Option<String>,
     pub timeline_start: f64,
     pub trim_start: f64,
     pub trim_end: f64,
@@ -137,16 +150,105 @@ pub struct ExportRequest {
     pub fade_in_sec: f64,
     pub fade_out_sec: f64,
     pub gain_db: f64,
-    pub normalize: bool,
-    /// Preset id; `"same"` keeps the source format
-    pub format: String,
+    /// Format `"same"` keeps the source format
+    pub options: ExportOptions,
     /// Replace the source when the format is the same; otherwise `<stem> (edit).<ext>`
     pub overwrite: bool,
 }
 
 /// Export a clip: `editExportDone`
 pub fn export(ctx: &AppContext, req: &ExportRequest) -> Value {
-    EditEvent::EditExportDone(export_clip(ctx, req).into()).into()
+    export_with(ctx, req, &Watch::none())
+}
+
+/// [`export`] that can be stopped and reports its progress
+pub fn export_with(ctx: &AppContext, req: &ExportRequest, watch: &Watch) -> Value {
+    let mut report = RenderReport::default();
+    match export_clip(ctx, req, watch, &mut report) {
+        Ok(out) => {
+            (watch.progress)(1.0);
+            report.output_path = Some(out.clone());
+            report.files.push(out);
+        }
+        Err(e) => report.error = Some(e),
+    }
+    EditEvent::EditExportDone(report.into()).into()
+}
+
+/// What a render finished: the files written (kept on a failure or a stop) and its error
+#[derive(Debug, Default)]
+pub struct RenderReport {
+    /// The master file (or the track folder of a tracks-only mixdown)
+    pub output_path: Option<PathBuf>,
+    /// Every finished file
+    pub files: Vec<PathBuf>,
+    /// The rate written, after fitting it to the encoder
+    pub sample_rate: Option<u32>,
+    pub error: Option<Error>,
+}
+
+/// How an export ended
+#[derive(Debug, Clone, Serialize, ts_rs::TS)]
+#[serde(tag = "status", rename_all = "camelCase")]
+pub enum RenderOutcome {
+    #[serde(rename_all = "camelCase")]
+    Ok {
+        output_path: PathBuf,
+        files: Vec<PathBuf>,
+        sample_rate: Option<u32>,
+    },
+    /// Stopped: the files already finished are kept
+    Cancelled { files: Vec<PathBuf> },
+    /// Failed: the files already finished are kept
+    Error {
+        error: String,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        #[ts(optional)]
+        code: Option<String>,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        #[ts(optional)]
+        params: Option<BTreeMap<String, String>>,
+        files: Vec<PathBuf>,
+    },
+}
+
+impl RenderOutcome {
+    pub fn failure(e: &Error, files: Vec<PathBuf>) -> RenderOutcome {
+        let code = crate::errors::describe_anyhow(e);
+        RenderOutcome::Error {
+            error: e.to_string(),
+            code: code.as_ref().map(|c| c.code.to_string()),
+            params: code.map(|c| c.params),
+            files,
+        }
+    }
+}
+
+impl From<RenderReport> for RenderOutcome {
+    fn from(r: RenderReport) -> RenderOutcome {
+        match (r.error, r.output_path) {
+            (Some(e), _) if is_cancel(&e) => RenderOutcome::Cancelled { files: r.files },
+            (Some(e), _) => RenderOutcome::failure(&e, r.files),
+            (None, Some(output_path)) => RenderOutcome::Ok {
+                output_path,
+                files: r.files,
+                sample_rate: r.sample_rate,
+            },
+            (None, None) => RenderOutcome::failure(&anyhow!("Nothing was exported"), r.files),
+        }
+    }
+}
+
+fn is_cancel(e: &Error) -> bool {
+    e.chain().any(|c| {
+        matches!(
+            c.downcast_ref::<waxlab_media::MediaError>(),
+            Some(waxlab_media::MediaError::Cancelled)
+        ) || matches!(
+            c.downcast_ref::<waxlab_fs::FsError>(),
+            Some(waxlab_fs::FsError::Cancelled)
+        )
+    })
 }
 
 /// Where an exported clip goes: the source itself (overwrite, same format), else
@@ -197,16 +299,27 @@ fn source_rate<'a>(ctx: &AppContext, sources: impl IntoIterator<Item = &'a Path>
         .max()
 }
 
-fn export_clip(ctx: &AppContext, req: &ExportRequest) -> Result<PathBuf, Error> {
+fn export_clip(
+    ctx: &AppContext,
+    req: &ExportRequest,
+    watch: &Watch,
+    report: &mut RenderReport,
+) -> Result<PathBuf, Error> {
     let path = &req.path;
     let src_ext = path
         .extension()
         .and_then(|e| e.to_str())
         .unwrap_or("wav")
         .to_lowercase();
-    let enc = ctx.media.resolve_for(&req.format, path)?;
+    let opts = &req.options;
+    let enc = ctx.media.resolve_for(&opts.preset_id(), path)?;
     let claim = export_target(ctx, path, enc.ext, &src_ext, req.overwrite)?;
     let final_out = claim.path().to_path_buf();
+    let rate = opts
+        .sample_rate
+        .or_else(|| source_rate(ctx, [path.as_path()]))
+        .unwrap_or(44_100);
+    report.sample_rate = Some(enc.fit_rate(rate));
 
     let clip_dur = (req.end_sec - req.start_sec).max(0.05);
     let mut filters: Vec<String> = Vec::new();
@@ -221,10 +334,10 @@ fn export_clip(ctx: &AppContext, req: &ExportRequest) -> Result<PathBuf, Error> 
         let st = (clip_dur - req.fade_out_sec).max(0.0);
         filters.push(format!("afade=t=out:st={:.3}:d={:.3}", st, req.fade_out_sec));
     }
-    if req.normalize {
-        filters.push(loudnorm(-14.0));
+    if filters.is_empty() {
+        filters.push("anull".to_string());
     }
-    let mut job = FfmpegJob::new()
+    let job = FfmpegJob::new()
         .input_with(
             [
                 "-ss".to_string(),
@@ -235,26 +348,34 @@ fn export_clip(ctx: &AppContext, req: &ExportRequest) -> Result<PathBuf, Error> 
             path,
         )
         .args(["-map_metadata", "0"]);
-    if !filters.is_empty() {
-        job = job.arg("-af").arg(filters.join(","));
-    }
-    job = job
-        .args(enc.args.iter())
-        .args(enc.rate_and_channel_args(source_rate(ctx, [path.as_path()]), None));
-    ctx.media
-        .transcode_with(&job, &final_out, &Control::default(), &|write_target| {
-            if let Err(e) = crate::converter::copy_tags_and_art(path, write_target) {
-                warn!("Failed copying tags/art on edit export: {e}");
-            }
-            Ok(())
-        })?;
+    let src = render::Source {
+        job,
+        graph: format!("[0:a]{}[mix]", filters.join(",")),
+        seconds: clip_dur,
+    };
+    let plan = render::Plan { opts, enc: &enc, rate };
+    render::render(ctx, &src, &final_out, &plan, watch, &|write_target| {
+        if let Err(e) = crate::converter::copy_tags_and_art(path, write_target) {
+            warn!("Failed copying tags/art on edit export: {e}");
+        }
+        if let Err(e) = options::write_tags(write_target, &opts.tags) {
+            warn!("Could not write the export tags: {e}");
+        }
+        Ok(())
+    })?;
     Ok(final_out)
 }
 
+mod jobs;
 mod mixdown;
+pub mod options;
 mod projects;
-pub use mixdown::{append_atempo_chain, mixdown, mixdown_dir, MixdownRequest};
+mod render;
+pub use jobs::{start_export, start_mixdown, stop_render};
+pub use mixdown::{append_atempo_chain, mixdown, mixdown_dir, mixdown_with, MixdownRequest, RenderTargets, TimeRange};
+pub use options::{ExportOptions, ExportTags, Normalize};
 pub use projects::{EditProjectSummary, Projects};
+pub use render::Watch;
 
 /// Events of the editor. A project document is the interface's own format (it is stored and sent
 /// back as it came), so it travels untyped.
@@ -278,8 +399,12 @@ pub enum EditEvent {
         confidence: Option<f32>,
         error: Option<String>,
     },
-    EditExportDone(crate::events::FileOutcome),
-    EditMixdownDone(crate::events::FileOutcome),
+    /// Progress of the running export, 0.0 to 1.0
+    EditRenderProgress {
+        progress: f64,
+    },
+    EditExportDone(RenderOutcome),
+    EditMixdownDone(RenderOutcome),
     EditProjectsList {
         projects: Vec<EditProjectSummary>,
     },

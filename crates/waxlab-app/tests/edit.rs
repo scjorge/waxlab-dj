@@ -6,7 +6,7 @@ use serde_json::{json, Value};
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
-use waxlab_app::edit::{self, ExportRequest, MixdownRequest, Projects};
+use waxlab_app::edit::{self, ExportRequest, MixdownRequest, Normalize, Projects};
 use waxlab_app::testing::TestApp;
 use waxlab_fs::RealFs;
 use waxlab_media::FakeTranscoder;
@@ -20,7 +20,7 @@ fn touch(p: &Path, data: &[u8]) -> PathBuf {
 fn export_req(path: &Path, format: &str, overwrite: bool) -> ExportRequest {
     serde_json::from_value(json!({
         "path": path, "startSec": 1.0, "endSec": 11.0, "fadeInSec": 2.0, "fadeOutSec": 0.0,
-        "gainDb": 3.0, "normalize": false, "format": format, "overwrite": overwrite
+        "gainDb": 3.0, "options": { "format": format }, "overwrite": overwrite
     }))
     .unwrap()
 }
@@ -34,7 +34,7 @@ fn clip(path: &Path, start: f64) -> Value {
 
 fn mix_req(clips: Vec<Value>, dir: &Path, name: &str, format: &str) -> MixdownRequest {
     serde_json::from_value(json!({
-        "clips": clips, "format": format, "normalize": false, "outputDir": dir, "outputName": name
+        "clips": clips, "options": { "format": format }, "outputDir": dir, "outputName": name
     }))
     .unwrap()
 }
@@ -336,6 +336,11 @@ fn the_editor_loads_tags_and_analyzes_a_clip_key_without_writing() {
     assert!(missing["meta"].is_null());
 }
 
+const LOUDNESS: Normalize = Normalize::Loudness {
+    lufs: -14.0,
+    ceiling: -1.0,
+};
+
 fn fake_at_rate(rate: u32) -> FakeTranscoder {
     let mut media = FakeTranscoder::default();
     media.probe.sample_rate = Some(rate);
@@ -381,16 +386,29 @@ fn normalizing_keeps_the_source_sample_rate() {
     let src = touch(&d.join("song.wav"), b"source");
     let app = TestApp::with(Arc::new(RealFs), fake_at_rate(48_000));
     let mut req = export_req(&src, "wav", false);
-    req.normalize = true;
+    req.options.normalize = LOUDNESS;
     assert_eq!(edit::export(&app.ctx, &req)["status"], "ok");
-    assert!(joined_args(&app, 0).contains("-ar 48000"), "{}", joined_args(&app, 0));
+    // Two passes (measure, then encode with the gain): both at the source rate
+    for call in [0, 1] {
+        assert!(
+            joined_args(&app, call).contains("-ar 48000"),
+            "{}",
+            joined_args(&app, call)
+        );
+    }
 
     let mut fx = clip(&src, 0.0);
     fx["normalize"] = json!(true);
     let mut req = mix_req(vec![fx, clip(&src, 1.0)], d.path(), "m", "wav");
-    req.normalize = true;
+    req.options.normalize = LOUDNESS;
     assert_eq!(edit::mixdown(&app.ctx, &req)["status"], "ok");
-    assert!(joined_args(&app, 1).contains("-ar 48000"), "{}", joined_args(&app, 1));
+    for call in [2, 3] {
+        assert!(
+            joined_args(&app, call).contains("-ar 48000"),
+            "{}",
+            joined_args(&app, call)
+        );
+    }
 }
 
 #[test]
@@ -483,7 +501,7 @@ fn real_ffmpeg_exports_panned_normalized_audio_at_the_source_rate() {
             .unwrap()
     };
     let mut req = export_req(&stereo, "flac", false);
-    (req.start_sec, req.end_sec, req.normalize) = (0.5, 2.5, true);
+    (req.start_sec, req.end_sec, req.options.normalize) = (0.5, 2.5, LOUDNESS);
     let p = probe(&edit::export(&app.ctx, &req));
     assert_eq!((p.sample_rate, p.channels), (Some(48_000), Some(2)));
 
@@ -492,7 +510,7 @@ fn real_ffmpeg_exports_panned_normalized_audio_at_the_source_rate() {
     let mut right = clip(&mono, 1.0);
     (right["pan"], right["trimEnd"]) = (json!(1.0), json!(2.0));
     let mut req = mix_req(vec![left, right], d.path(), "mix", "wav");
-    req.normalize = true;
+    req.options.normalize = LOUDNESS;
     let p = probe(&edit::mixdown(&app.ctx, &req));
     assert_eq!((p.sample_rate, p.channels), (Some(48_000), Some(2)));
 }

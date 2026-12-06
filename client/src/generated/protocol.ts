@@ -133,9 +133,9 @@ export type DuplicatePath = { path: string, trackId: string, };
 
 export type DurationUpdate = { path: string, durationSec: number, };
 
-export type EditAction = { "action": "editPickFile" } | { "action": "editLoad", path: string, } | { "action": "editAnalyzeKey", path: string, clipId: string, } | { "action": "editExport" } & ExportRequest | { "action": "editMixdown" } & MixdownRequest | { "action": "editListProjects" } | { "action": "editCreateProject", name: string, copyAudio: boolean, } | { "action": "editLoadProject", id: string, } | { "action": "editSaveProject", project: JsonValue, } | { "action": "editRenameProject", id: string, name: string, } | { "action": "editDeleteProject", id: string, } | { "action": "editImportAudio", projectId: string, path: string, copyAudio: boolean, };
+export type EditAction = { "action": "editPickFile" } | { "action": "editLoad", path: string, } | { "action": "editAnalyzeKey", path: string, clipId: string, } | { "action": "editExport" } & ExportRequest | { "action": "editMixdown" } & MixdownRequest | { "action": "editStopRender" } | { "action": "editListProjects" } | { "action": "editCreateProject", name: string, copyAudio: boolean, } | { "action": "editLoadProject", id: string, } | { "action": "editSaveProject", project: JsonValue, } | { "action": "editRenameProject", id: string, name: string, } | { "action": "editDeleteProject", id: string, } | { "action": "editImportAudio", projectId: string, path: string, copyAudio: boolean, };
 
-export type EditEvent = { "action": "editFilePicked", path: string | null, } | { "action": "editLoaded", path: string, meta: QuickTagFile | null, } | { "action": "editKeyAnalyzed", clipId: string, camelot: string | null, openKey: string | null, standardKey: string | null, confidence: number | null, error: string | null, } | { "action": "editExportDone" } & FileOutcome | { "action": "editMixdownDone" } & FileOutcome | { "action": "editProjectsList", projects: Array<EditProjectSummary>, } | { "action": "editProjectLoaded", project: { id: string, [key: string]: JsonValue }, } | { "action": "editProjectSaved", id: string, updatedAt: number, } | { "action": "editAudioImported", originalPath: string, path: string, };
+export type EditEvent = { "action": "editFilePicked", path: string | null, } | { "action": "editLoaded", path: string, meta: QuickTagFile | null, } | { "action": "editKeyAnalyzed", clipId: string, camelot: string | null, openKey: string | null, standardKey: string | null, confidence: number | null, error: string | null, } | { "action": "editRenderProgress", progress: number, } | { "action": "editExportDone" } & RenderOutcome | { "action": "editMixdownDone" } & RenderOutcome | { "action": "editProjectsList", projects: Array<EditProjectSummary>, } | { "action": "editProjectLoaded", project: { id: string, [key: string]: JsonValue }, } | { "action": "editProjectSaved", id: string, updatedAt: number, } | { "action": "editAudioImported", originalPath: string, path: string, };
 
 export type EditProjectSummary = { id: string, name: string, copyAudio: boolean, createdAt: number, updatedAt: number, trackCount: number, clipCount: number, };
 
@@ -159,15 +159,51 @@ export type ExplorerEvent = { "action": "explorerList", paneId: string | null, p
 
 export type ExplorerOp = "rename" | "mkdir";
 
-export type ExportRequest = { path: string, startSec: number, endSec: number, fadeInSec: number, fadeOutSec: number, gainDb: number, normalize: boolean, 
+export type ExportOptions = { 
 /**
- * Preset id; `"same"` keeps the source format
+ * `wav`, `aiff`, `flac`, `mp3`, `m4a`, `ogg` or `opus` (an encoding preset id also works)
  */
 format: string, 
+/**
+ * `"16"`, `"24"` or `"f32"` (WAV, AIFF, FLAC; AIFF and FLAC have no float)
+ */
+bitDepth?: string | null, 
+/**
+ * CBR bitrate: MP3, AAC, Opus
+ */
+bitrateKbps?: number | null, 
+/**
+ * MP3 VBR level 0–9 (wins over the bitrate)
+ */
+vbrQuality?: number | null, 
+/**
+ * FLAC compression 0–8
+ */
+compression?: number | null, 
+/**
+ * Vorbis quality 0–10
+ */
+vorbisQuality?: number | null, 
+/**
+ * None: the source's rate (the highest among the clips)
+ */
+sampleRate?: number | null, mono: boolean, 
+/**
+ * Triangular dither when the result is 16-bit
+ */
+dither: boolean, normalize: Normalize, tags: ExportTags, };
+
+export type ExportRequest = { path: string, startSec: number, endSec: number, fadeInSec: number, fadeOutSec: number, gainDb: number, 
+/**
+ * Format `"same"` keeps the source format
+ */
+options: ExportOptions, 
 /**
  * Replace the source when the format is the same; otherwise `<stem> (edit).<ext>`
  */
 overwrite: boolean, };
+
+export type ExportTags = { title?: string | null, artist?: string | null, album?: string | null, genre?: string | null, bpm?: string | null, key?: string | null, };
 
 export type ExternalStorage = { name: string, path: string, fsType: string, readOnly: boolean, totalBytes: number, freeBytes: number, };
 
@@ -301,9 +337,21 @@ export type MatchOutcome = { matches: Array<StreamTrackMatch>, } | { error: stri
 
 export type MatchReason = "fuzzy" | "isrc" | "id" | "album";
 
-export type MixdownClip = { path: string, timelineStart: number, trimStart: number, trimEnd: number, fadeIn: number, fadeOut: number, gainDb: number, pan: number, normalize?: boolean, loudnessLufs?: number, comp?: boolean, hpfHz?: number, lpfHz?: number, eqLowDb?: number, eqMidDb?: number, eqHighDb?: number, delayMix?: number, delayMs?: number, reverbMix?: number, tempoRatio?: number, preservePitch?: boolean, pitchSemitones?: number, };
+export type MixdownClip = { path: string, 
+/**
+ * The track the clip is on: track files of a mixdown group by it
+ */
+trackId?: string, 
+/**
+ * Name of that track (the name of its file)
+ */
+trackName?: string, timelineStart: number, trimStart: number, trimEnd: number, fadeIn: number, fadeOut: number, gainDb: number, pan: number, normalize?: boolean, loudnessLufs?: number, comp?: boolean, hpfHz?: number, lpfHz?: number, eqLowDb?: number, eqMidDb?: number, eqHighDb?: number, delayMix?: number, delayMs?: number, reverbMix?: number, tempoRatio?: number, preservePitch?: boolean, pitchSemitones?: number, };
 
-export type MixdownRequest = { clips: Array<MixdownClip>, format: string, normalize: boolean, outputDir?: string | null, outputName?: string | null, };
+export type MixdownRequest = { clips: Array<MixdownClip>, options: ExportOptions, outputDir?: string | null, outputName?: string | null, 
+/**
+ * Only this part of the timeline (the loop region); none: the whole arrangement
+ */
+range?: TimeRange | null, targets: RenderTargets, };
 
 export type MultipleMatchesSort = "Default" | "Oldest" | "Newest";
 
@@ -318,6 +366,8 @@ export type NodeUpdate = { nodeId: string, name?: string | null,
  * `null` moves the node to the top level
  */
 parentId?: string | null | null, color?: string | null, smartRulesJson?: string | null, smartLimit?: number | null | null, smartSort?: string | null, };
+
+export type Normalize = { "mode": "off" } | { "mode": "loudness", lufs: number, ceiling: number, } | { "mode": "peak", db: number, };
 
 export type Platform = "spotify" | "tidal" | "youtube" | "soundcloud" | "bandcamp";
 
@@ -412,6 +462,10 @@ export type RenamerAction = { "action": "renamerSyntaxHighlight", template: stri
 export type RenamerConfig = { path?: string, outDir?: string | null, template?: string, copy: boolean, subfolders: boolean, overwrite: boolean, separator: string, keepSubfolders: boolean, };
 
 export type RenamerEvent = { "action": "renamerSyntaxHighlight", html: string, } | { "action": "renamerAutocomplete", suggestions: Array<SymbolDoc>, offset: number, } | { "action": "renamerPreview", files: Array<[string, string]>, } | { "action": "renamerLoading", loaded: number, } | { "action": "renamerStart", files: number, } | { "action": "renamerProgress", done: number, total: number, outcome: RenameOutcome, } | { "action": "renamerDone", stopped?: boolean, error?: string, results: Array<RenameOutcome>, };
+
+export type RenderOutcome = { "status": "ok", outputPath: string, files: Array<string>, sampleRate: number | null, } | { "status": "cancelled", files: Array<string>, } | { "status": "error", error: string, code?: string, params?: { [key in string]: string }, files: Array<string>, };
+
+export type RenderTargets = "master" | "tracks" | "both";
 
 export type RepairConfig = { path?: string | null, subfolders?: boolean, 
 /**
@@ -591,6 +645,8 @@ export type TagsAction = { "action": "quickTagLoad", path?: string | null, playl
 
 export type TagsEvent = { "action": "quickTagCoveredByParent", parentPath: string, childPath: string, } | { "action": "quickTagLoad", path: string, data: QuickTagData, jobId?: string, loaded?: number, total?: number, } | { "action": "quickTagLoadStart", jobId: string, path: string, total: number, } | { "action": "quickTagLoadChunk", jobId: string, path: string, data: QuickTagData, loaded: number, total: number, } | { "action": "quickTagLoadScanning", jobId: string, path: string, } | { "action": "quickTagLoadDone", jobId: string, path: string, total: number, cancelled: boolean, disconnected?: boolean, } | { "action": "quickTagTrackLoaded", file: QuickTagFile, } | { "action": "quickTagSaved", path: string, file: QuickTagFile, } | { "action": "quickTagSaveError", path: string, message: string, } | { "action": "quickTagFolder", files: Array<FolderEntry>, path: string, } | { "action": "tagEditorFolder", files: Array<FolderEntry>, path: string, recursive: boolean, } | { "action": "tagEditorLoad", data: TagEditorFile, } | { "action": "trackMetadataUpdated", path: string, file: QuickTagFile, } | { "action": "tagEditorSave" } | { "action": "manualTagInfo", usedShazam: boolean, shazamEnabled: boolean, forceShazam: boolean, shazamError: string | null, title: string | null, artists: Array<string>, } | { "action": "manualTag", platform: string, } & ({ "status": "ok", matches: Array<TrackMatch>, } | { "status": "error", error: string, }) | { "action": "manualTagDone" } | { "action": "manualTagApplied", status: Status, error?: string, } | { "action": "trackCuesLoaded", path: string, ok: boolean, data?: TrackCueData, error?: string, } | { "action": "trackCuesSaved", path: string, ok: boolean, error?: string, };
 
+export type TimeRange = { startSec: number, endSec: number, };
+
 export type Track = { 
 /**
  * Use platform id
@@ -678,4 +734,4 @@ export type UIPlaylist = { data: string, filename: string, format: PlaylistForma
 export type VibeCluster = { clusterId: number, label: string, trackCount: number, avgBpm: number | null, avgEnergy: number | null, topGenres: Array<string>, topKeys: Array<string>, tracks: Array<DiscoveryTrackResult>, };
 
 /** Fingerprint of this contract; `init` carries the server's (`protocolVersion`) */
-export const PROTOCOL_VERSION = "64efe6f6fedb7b53";
+export const PROTOCOL_VERSION = "10fc8e78d63268f6";

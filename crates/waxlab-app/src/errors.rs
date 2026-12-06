@@ -46,6 +46,7 @@ pub const CODES: &[&str] = &[
     "media.encoderMissing",
     "media.ffmpeg",
     "media.cancelled",
+    "jobs.busy",
 ];
 
 fn fs_code(e: &FsError) -> ErrorCode {
@@ -101,6 +102,9 @@ pub fn describe(err: &(dyn StdError + 'static)) -> Option<ErrorCode> {
         }
         if let Some(e) = e.downcast_ref::<MediaError>() {
             return Some(media_code(e));
+        }
+        if let Some(crate::jobs::JobError::Busy(_)) = e.downcast_ref::<crate::jobs::JobError>() {
+            return Some(ErrorCode::new("jobs.busy"));
         }
         if let Some(e) = e.downcast_ref::<std::io::Error>() {
             if let Some(c) = io_code(e) {
@@ -183,6 +187,7 @@ mod tests {
             }),
             media_code(&MediaError::Ffmpeg { detail: "d".into() }),
             media_code(&MediaError::Cancelled),
+            describe(&crate::jobs::JobError::Busy(crate::jobs::JobKind::EditRender)).unwrap(),
         ];
         let mut codes: Vec<_> = all.iter().map(|c| c.code).collect();
         codes.sort();

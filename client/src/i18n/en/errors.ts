@@ -29,4 +29,5 @@ export default {
     'errors.media.encoderMissing': 'This FFmpeg cannot encode {preset} (tried: {tried}).',
     'errors.media.ffmpeg': 'FFmpeg failed: {detail}',
     'errors.media.cancelled': 'Cancelled.',
+    'errors.jobs.busy': 'This task is already running. Wait for it to finish or stop it first.',
 } satisfies Record<string, string>;

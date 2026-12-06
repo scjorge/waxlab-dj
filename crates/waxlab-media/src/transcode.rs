@@ -143,6 +143,9 @@ pub trait Transcoder: Send + Sync {
 
     /// Decoded PCM of `path` from `from_ms` on. Dropping the stream stops the decoder.
     fn decode_pcm(&self, path: &Path, spec: PcmSpec, from_ms: u64) -> MediaResult<PcmStream>;
+
+    /// Integrated loudness and peaks of `path` (EBU R128)
+    fn measure(&self, path: &Path) -> MediaResult<crate::measure::Level>;
 }
 
 /// The real adapter
@@ -225,6 +228,10 @@ impl Transcoder for FfmpegTranscoder {
             .take()
             .ok_or_else(|| std::io::Error::other("ffmpeg stdout is not piped"))?;
         Ok(Box::new(PcmReader { stdout, _guard: tree }))
+    }
+
+    fn measure(&self, path: &Path) -> MediaResult<crate::measure::Level> {
+        crate::measure::measure_with(&self.bin()?, path)
     }
 }
 

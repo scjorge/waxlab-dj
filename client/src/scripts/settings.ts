@@ -34,6 +34,9 @@ class Settings {
     /// Stream downloads folder, filename template & auto-convert
     streamDownloadDir: string = '';
     editsExportDir: string = '';
+    /// Edit: the last export options (format, encoding, rate, normalize…) and what a mixdown renders
+    editExport?: unknown;
+    editExportTargets?: string;
     libraryRoots: string[] = [];
     libraryExcluded: string[] = [];
     libraryRootsInitialized: boolean = false;
