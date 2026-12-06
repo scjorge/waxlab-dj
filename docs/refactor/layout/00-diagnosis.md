@@ -60,7 +60,7 @@ inline styles. Status: ⬜ not migrated · 🔄 in progress · ✅ on `component
 
 | File | Lines | Width today | Size | Gutters | `q-btn-toggle` | Batch | Status |
 |---|---|---|---|---|---|---|---|
-| `components/edit/EditExportDialog.vue` (+ `EditExportOptions.vue`) | 129 (+205) | 460 (fixed) | md | 0 | 2 (+2) | R | ⬜ |
+| `components/edit/EditExportDialog.vue` (+ `EditExportOptions.vue`) | 129 (+205) | 460 (fixed) | md | 0 | 2 (+2) | R | ✅ |
 | `components/quicktag/tools/QtAnalyzerDialog.vue` | 197 | min 440, max 90vw | md | 1 | 0 | 5.1 | ⬜ |
 | `components/quicktag/tools/QtAutoTagDialog.vue` | 217 | min 440 | md | 2 | 0 | 5.1 | ⬜ |
 | `components/quicktag/tools/QtBatchConvertDialog.vue` | 193 | min 440, max 90vw | md | 1 | 0 | 5.1 | ⬜ |

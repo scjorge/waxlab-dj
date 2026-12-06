@@ -136,7 +136,7 @@ const LAYOUT_SMART = 'Layout Smart';
 export const DIALOGS: DialogRecipe[] = [
     // Reference (Phase 3)
     {
-        id: 'edit-export', file: 'components/edit/EditExportDialog.vue',
+        id: 'edit-export', file: 'components/edit/EditExportDialog.vue', migrated: true,
         open: async (page) => {
             await editProject(page, LAYOUT_PROJECT);
             await page.locator('.edit-toolbar .q-btn', { has: page.locator('.mdi-export') }).first().click();

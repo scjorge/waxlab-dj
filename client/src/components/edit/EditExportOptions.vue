@@ -2,7 +2,7 @@
      encoding, sample rate, channels, dither, normalization and tags. Shared by every export. -->
 <template>
 <div class='exp-stack'>
-    <div class='exp-grid'>
+    <WlFormGrid>
         <q-select
             :model-value='o.format'
             dense filled emit-value map-options
@@ -27,7 +27,7 @@
             :options='bitrates.map(b => ({ value: b, label: `${b} kbps` }))'
             @update:model-value='(b: number) => set({ bitrateKbps: b })'
         />
-    </div>
+    </WlFormGrid>
 
     <q-toggle
         v-if='o.format === "mp3"'
@@ -36,18 +36,13 @@
         :label='t("edit.exp.vbr")'
         @update:model-value='(on: boolean) => set({ vbrQuality: on ? 0 : null, bitrateKbps: on ? null : 320 })'
     />
-    <div v-for='s in sliders' :key='s.label' class='exp-slider'>
-        <div class='text-caption text-grey-5'>{{ s.label }}</div>
-        <q-slider
-            :model-value='s.value'
-            :min='s.min' :max='s.max' :step='1'
-            markers label color='primary' dense
-            @update:model-value='(v: number | null) => s.set(v ?? s.min)'
-        />
-        <div class='monospace text-caption exp-value'>{{ s.value }}</div>
-    </div>
+    <WlSlider
+        v-for='s in sliders' :key='s.label'
+        :model-value='s.value' :label='s.label' :min='s.min' :max='s.max'
+        @update:model-value='s.set'
+    />
 
-    <div class='exp-grid exp-align-top'>
+    <WlFormGrid>
         <q-select
             :model-value='o.sampleRate'
             dense filled emit-value map-options
@@ -56,15 +51,12 @@
             :hint='rateHint'
             @update:model-value='(r: number | null) => set({ sampleRate: r })'
         />
-        <q-btn-toggle
-            class='exp-toggle'
+        <WlSegmented
             :model-value='o.mono'
-            no-caps unelevated dense
-            toggle-color='primary' toggle-text-color='black' color='grey-9'
             :options='[{ value: false, label: t("edit.exp.stereo") }, { value: true, label: t("edit.exp.mono") }]'
             @update:model-value='(m: boolean) => set({ mono: m })'
         />
-    </div>
+    </WlFormGrid>
     <q-toggle
         v-if='canDither(o)'
         :model-value='o.dither'
@@ -73,64 +65,62 @@
         @update:model-value='(d: boolean) => set({ dither: d })'
     />
 
-    <div class='text-caption text-grey-5 exp-section'>{{ t('edit.exp.normalize') }}</div>
-    <q-btn-toggle
-        class='exp-toggle'
-        :model-value='o.normalize.mode'
-        no-caps unelevated dense
-        toggle-color='primary' toggle-text-color='black' color='grey-9'
-        :options='normalizeModes'
-        data-test='export-normalize'
-        @update:model-value='setMode'
-    />
-    <template v-if='o.normalize.mode === "loudness"'>
-        <div class='exp-chips'>
-            <q-chip
-                v-for='p in LOUDNESS_PRESETS'
-                :key='p.key'
-                clickable dense square
-                :color='o.normalize.lufs === p.lufs ? "primary" : "grey-9"'
-                :text-color='o.normalize.lufs === p.lufs ? "black" : "white"'
-                :label='`${t("edit.exp." + p.key)} ${p.lufs}`'
-                @click='set({ normalize: { ...o.normalize, lufs: p.lufs } })'
-            />
-        </div>
-        <div class='exp-grid'>
-            <q-input
-                :model-value='o.normalize.lufs'
-                type='number' dense filled suffix='LUFS' :min='-40' :max='0' :step='0.5'
-                :label='t("edit.exp.target")'
-                @update:model-value='(v: string | number | null) => set({ normalize: { ...loud, lufs: num(v, -40, 0, -14) } })'
-            />
-            <q-input
-                :model-value='o.normalize.ceiling'
-                type='number' dense filled suffix='dBTP' :min='-2' :max='0' :step='0.1'
-                :label='t("edit.exp.ceiling")'
-                @update:model-value='(v: string | number | null) => set({ normalize: { ...loud, ceiling: num(v, -2, 0, -1) } })'
-            />
-        </div>
-    </template>
-    <q-input
-        v-if='o.normalize.mode === "peak"'
-        :model-value='o.normalize.db'
-        type='number' dense filled suffix='dBFS' :min='-20' :max='0' :step='0.1'
-        :label='t("edit.exp.peakLevel")'
-        @update:model-value='(v: string | number | null) => set({ normalize: { mode: "peak", db: num(v, -20, 0, -1) } })'
-    />
+    <WlSection :title='t("edit.exp.normalize")'>
+        <WlSegmented
+            :model-value='o.normalize.mode'
+            :options='normalizeModes'
+            data-test='export-normalize'
+            @update:model-value='setMode'
+        />
+        <template v-if='o.normalize.mode === "loudness"'>
+            <div class='exp-chips'>
+                <q-chip
+                    v-for='p in LOUDNESS_PRESETS'
+                    :key='p.key'
+                    clickable dense square
+                    :color='o.normalize.lufs === p.lufs ? "primary" : "grey-9"'
+                    :text-color='o.normalize.lufs === p.lufs ? "black" : "white"'
+                    :label='`${t("edit.exp." + p.key)} ${p.lufs}`'
+                    @click='set({ normalize: { ...o.normalize, lufs: p.lufs } })'
+                />
+            </div>
+            <WlFormGrid>
+                <q-input
+                    :model-value='o.normalize.lufs'
+                    type='number' dense filled suffix='LUFS' :min='-40' :max='0' :step='0.5'
+                    :label='t("edit.exp.target")'
+                    @update:model-value='(v: string | number | null) => set({ normalize: { ...loud, lufs: num(v, -40, 0, -14) } })'
+                />
+                <q-input
+                    :model-value='o.normalize.ceiling'
+                    type='number' dense filled suffix='dBTP' :min='-2' :max='0' :step='0.1'
+                    :label='t("edit.exp.ceiling")'
+                    @update:model-value='(v: string | number | null) => set({ normalize: { ...loud, ceiling: num(v, -2, 0, -1) } })'
+                />
+            </WlFormGrid>
+        </template>
+        <q-input
+            v-if='o.normalize.mode === "peak"'
+            :model-value='o.normalize.db'
+            type='number' dense filled suffix='dBFS' :min='-20' :max='0' :step='0.1'
+            :label='t("edit.exp.peakLevel")'
+            @update:model-value='(v: string | number | null) => set({ normalize: { mode: "peak", db: num(v, -20, 0, -1) } })'
+        />
+    </WlSection>
 
-    <q-expansion-item dense dense-toggle :label='t("edit.exp.tags")' header-class='text-caption text-grey-5 q-px-none'>
-        <div class='exp-grid exp-tags'>
+    <WlSection :title='t("edit.exp.tags")' collapsible>
+        <WlFormGrid>
             <q-input
                 v-for='f in TAG_FIELDS'
                 :key='f'
-                :class='{ "exp-wide": f === "title" }'
+                :class='{ "wl-span-all": f === "title" }'
                 :model-value='o.tags[f] ?? ""'
                 dense filled
                 :label='t("edit.exp.tag." + f)'
                 @update:model-value='(v: string | number | null) => set({ tags: { ...o.tags, [f]: String(v ?? "") || null } })'
             />
-        </div>
-    </q-expansion-item>
+        </WlFormGrid>
+    </WlSection>
 </div>
 </template>
 
@@ -142,6 +132,7 @@ import {
     withFormat, type ExportFormat,
 } from '../../logic/exportOptions';
 import { t } from '../../scripts/i18n';
+import { WlFormGrid, WlSection, WlSegmented, WlSlider } from '../ui';
 
 const model = defineModel<ExportOptions>({ required: true });
 const o = computed(() => model.value);
@@ -183,7 +174,7 @@ const rateHint = computed(() => {
     return real === r ? undefined : t('edit.exp.rateFitted', { rate: formatRate(real) });
 });
 
-const normalizeModes = computed(() => [
+const normalizeModes = computed<{ value: Normalize['mode']; label: string }[]>(() => [
     { value: 'off', label: t('edit.exp.off') },
     { value: 'loudness', label: t('edit.exp.loudness') },
     { value: 'peak', label: t('edit.exp.peak') },
@@ -197,16 +188,8 @@ function setMode(mode: Normalize['mode']) {
 }
 </script>
 
-<style scoped src='./exportToggle.css'></style>
 <style scoped>
-.exp-stack { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
-.exp-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 8px; }
-.exp-align-top { align-items: start; }
-.exp-wide { grid-column: 1 / -1; }
-.exp-tags { padding-top: 4px; }
-.exp-section { margin-top: 4px; }
-.exp-slider { display: grid; grid-template-columns: 110px minmax(0, 1fr) 22px; align-items: center; gap: 8px; }
-.exp-value { text-align: right; }
-.exp-chips { display: flex; flex-wrap: wrap; gap: 4px; }
+.exp-stack { display: flex; flex-direction: column; gap: var(--form-gap); min-width: 0; }
+.exp-chips { display: flex; flex-wrap: wrap; gap: var(--space-2); }
 .exp-chips .q-chip { margin: 0; }
 </style>

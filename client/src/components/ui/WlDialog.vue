@@ -74,5 +74,5 @@ defineExpose({
 }
 .wl-dialog__body > :deep(*) { min-width: 0; }
 /* Quasar spaces the buttons itself (8px between q-btn-items) */
-.wl-dialog__actions { padding: 0 var(--space-5) var(--space-5); }
+.wl-dialog__actions { padding: var(--space-3) var(--space-5) var(--space-5); }
 </style>
