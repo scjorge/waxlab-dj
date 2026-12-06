@@ -94,3 +94,22 @@ e2e of the screens the batch touches (`e2e/screens.spec.ts`, `e2e/smoke.spec.ts`
   - Full Playwright: 105 passed, 5 skipped, 1 failed once: `edit-export.spec.ts` found a second,
     empty seamless `q-dialog` on the page (`locator('.q-dialog')` strict mode). Three reruns pass;
     nothing in `src` makes a seamless dialog. Watched in the next runs.
+- 2026-12-05 — **Batch 5.2, part 1** (`PlaylistNodeDialog`, `SmartRulesDialog`,
+  `DiscoveryPlaylistTreeDialog`, `DiscoveryTrackPickerDialog`; `SimilarTracksDialog` follows in its
+  own commit).
+  - Playlist node → `sm`; the colour swatches use `gap` instead of `q-gutter-xs`.
+  - Smart rules → `lg`; the match-mode select sits in `header-extra`, each rule is a grid
+    (field 140 / operator 150 / value / max 110 / delete, the widths the inline styles had), the
+    value spans the max column unless the operator is "between". The amber wand stays:
+    `WlDialog` gained an `iconColor` prop (default `primary`). The body's own `max-height: 55vh`
+    is gone: `WlDialog`'s body scrolls at `--dialog-max-h`.
+  - The two Discovery pickers → `sm` / `xl`. Their headers (icon, title, close) and the
+    "use current player track" button (`header-extra`) come from `WlDialog`; the actions use a
+    `q-space` instead of `align="between"`. The list heights (360 / 380) stay fixed in scoped CSS,
+    so the dialog doesn't jump while filtering.
+  - Differences in the before/after shots: widths 380+ → 400, 420+ → 400 and 720 → 800; the
+    Discovery pickers lose their own border lines and `bg-darker` (now the `bg-dark` of every
+    dialog) and their title is `subtitle1` like the others.
+  - `migrated: true` for the four recipes; the probe reports nothing at both sizes. Baselines
+    `dialog-smart-rules` and `dialog-playlist-node` updated on purpose.
+  - `layout-baseline.json`: 66 → 54 exemptions.

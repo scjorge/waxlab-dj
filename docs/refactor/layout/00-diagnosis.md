@@ -68,10 +68,10 @@ inline styles. Status: ⬜ not migrated · 🔄 in progress · ✅ on `component
 | `components/quicktag/tools/QtLoudnessDialog.vue` | 201 | min 440, max 90vw | md | 1 | 0 | 5.1 | ✅ |
 | `components/quicktag/tools/QtRenameDialog.vue` | 230 | min 440, max 90vw | md | 1 | 0 | 5.1 | ✅ |
 | `components/quicktag/tools/QtRepairDialog.vue` | 96 | min 460, max 90vw | md | 2 | 0 | 5.1 | ✅ |
-| `components/playlists/PlaylistNodeDialog.vue` | 131 | min 380 | sm | 2 | 0 | 5.2 | ⬜ |
-| `components/playlists/SmartRulesDialog.vue` | 141 | min 640, max 92vw | lg | 3 | 0 | 5.2 | ⬜ |
-| `components/DiscoveryPlaylistTreeDialog.vue` | 176 | min 420, max 90vw | sm | 1 | 0 | 5.2 | ⬜ |
-| `components/DiscoveryTrackPickerDialog.vue` | 235 | 720, max 94vw | xl | 5 | 0 | 5.2 | ⬜ |
+| `components/playlists/PlaylistNodeDialog.vue` | 131 | min 380 | sm | 2 | 0 | 5.2 | ✅ |
+| `components/playlists/SmartRulesDialog.vue` | 141 | min 640, max 92vw | lg | 3 | 0 | 5.2 | ✅ |
+| `components/DiscoveryPlaylistTreeDialog.vue` | 176 | min 420, max 90vw | sm | 1 | 0 | 5.2 | ✅ |
+| `components/DiscoveryTrackPickerDialog.vue` | 235 | 720, max 94vw | xl | 5 | 0 | 5.2 | ✅ |
 | `components/SimilarTracksDialog.vue` | 564 | — (inner flex) | xl | 6 | 1 | 5.2 | ⬜ |
 | `components/Settings.vue` | 538 | max 513 (inner) | md | 0 | 0 | 5.3 | ⬜ |
 | `components/TagEditorDialog.vue` | 598 | max 513 (inner) | md | 0 | 0 | 5.3 | ⬜ |

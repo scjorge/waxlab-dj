@@ -1,51 +1,47 @@
 <template>
-    <q-dialog v-model="dlg.open">
-        <q-card style="min-width: 640px; max-width: 92vw;" class="bg-dark text-white">
-            <q-card-section class="row items-center justify-between">
-                <div class="text-subtitle1 text-weight-bold">
-                    <q-icon name="mdi-auto-fix" color="amber-5" class="q-mr-xs" />
-                    {{ t('playlists.smartRulesTitle') }} — {{ dlg.name }}
-                </div>
-                <q-select
-                    v-model="dlg.matchMode"
-                    :options="[{ label: t('playlists.matchAll'), value: 'all' }, { label: t('playlists.matchAny'), value: 'any' }]"
-                    emit-value map-options dense outlined style="width: 180px;"
+    <WlDialog v-model="dlg.open" size="lg" :title="`${t('playlists.smartRulesTitle')} — ${dlg.name}`" :closable="false"
+        icon="mdi-auto-fix" icon-color="amber-5">
+        <template #header-extra>
+            <q-select
+                v-model="dlg.matchMode"
+                :options="[{ label: t('playlists.matchAll'), value: 'all' }, { label: t('playlists.matchAny'), value: 'any' }]"
+                emit-value map-options dense outlined class="sr-match"
+            />
+        </template>
+
+        <div class="sr-rules">
+            <div v-for="(rule, i) in dlg.rules" :key="i" class="sr-rule">
+                <q-select v-model="rule.field" :options="smartFieldOptions" emit-value map-options dense outlined />
+                <q-select v-model="rule.op" :options="opsForField(rule.field)" emit-value map-options dense outlined />
+                <q-input
+                    v-if="!['is_empty', 'is_not_empty', 'is_true', 'is_false'].includes(rule.op) && rule.field !== 'analyzed'"
+                    v-model="rule.value" dense outlined
+                    :class="{ 'sr-value-wide': rule.op !== 'between' }"
+                    :placeholder="rule.op === 'between' ? t('common.min') : t('playlists.value')"
                 />
-            </q-card-section>
+                <q-input v-if="rule.op === 'between'" v-model="rule.value2" dense outlined :placeholder="t('common.max')" />
+                <q-btn flat round dense icon="mdi-delete-outline" color="negative" class="sr-delete" @click="dlg.rules.splice(i, 1)" />
+            </div>
+            <q-btn flat dense no-caps icon="mdi-plus" color="primary" class="self-start" :label="t('playlists.addRule')" @click="addRule" />
+        </div>
+        <q-separator />
 
-            <q-card-section class="q-gutter-sm" style="max-height: 55vh; overflow-y: auto;">
-                <div v-for="(rule, i) in dlg.rules" :key="i" class="row items-center q-gutter-xs">
-                    <q-select v-model="rule.field" :options="smartFieldOptions" emit-value map-options dense outlined style="width: 140px;" />
-                    <q-select v-model="rule.op" :options="opsForField(rule.field)" emit-value map-options dense outlined style="width: 150px;" />
-                    <q-input
-                        v-if="!['is_empty', 'is_not_empty', 'is_true', 'is_false'].includes(rule.op) && rule.field !== 'analyzed'"
-                        v-model="rule.value" dense outlined class="col"
-                        :placeholder="rule.op === 'between' ? t('common.min') : t('playlists.value')"
-                    />
-                    <q-input v-if="rule.op === 'between'" v-model="rule.value2" dense outlined style="width: 110px;" :placeholder="t('common.max')" />
-                    <q-btn flat round dense icon="mdi-delete-outline" color="negative" @click="dlg.rules.splice(i, 1)" />
-                </div>
+        <div class="sr-sort">
+            <q-select v-model="dlg.sort" :options="smartSortOptions" emit-value map-options dense outlined :label="t('playlists.sortBy')" />
+            <q-input v-model.number="dlg.limit" type="number" dense outlined :label="t('playlists.limitLabel')" />
+        </div>
 
-                <q-btn flat dense no-caps icon="mdi-plus" color="primary" :label="t('playlists.addRule')" @click="addRule" />
-                <q-separator class="q-my-sm" />
-
-                <div class="row q-gutter-sm">
-                    <q-select v-model="dlg.sort" :options="smartSortOptions" emit-value map-options dense outlined class="col" :label="t('playlists.sortBy')" />
-                    <q-input v-model.number="dlg.limit" type="number" dense outlined style="width: 140px;" :label="t('playlists.limitLabel')" />
-                </div>
-            </q-card-section>
-
-            <q-card-actions align="right">
-                <q-btn flat no-caps :label="t('common.cancel')" v-close-popup />
-                <q-btn color="primary" text-color="black" no-caps :label="t('common.save')" @click="save" />
-            </q-card-actions>
-        </q-card>
-    </q-dialog>
+        <template #actions>
+            <q-btn flat no-caps :label="t('common.cancel')" v-close-popup />
+            <q-btn color="primary" text-color="black" no-caps :label="t('common.save')" @click="save" />
+        </template>
+    </WlDialog>
 </template>
 
 <script lang="ts" setup>
 // Rules, sort and limit of a smart playlist (6.3, from PlaylistTreePanel)
 import { computed, ref } from 'vue';
+import { WlDialog } from '../ui';
 import { get1t } from '../../scripts/onetagger';
 import { useI18n, fieldLabel, opLabel } from '../../scripts/i18n';
 import { PlaylistNode, SmartRule, SmartRulesConfig } from '../../scripts/playlists';
@@ -139,3 +135,15 @@ function save() {
 
 defineExpose({ openNew, openFor });
 </script>
+
+<style scoped>
+/* Field and operator columns keep the widths the rules had (140 / 150 px), the value takes the rest;
+   "between" splits it in min and max (110 px) */
+.sr-match { width: 180px; }
+.sr-rules { display: flex; flex-direction: column; gap: var(--form-gap); }
+.sr-rule { display: grid; grid-template-columns: 140px 150px minmax(0, 1fr) 110px auto; gap: var(--space-2); align-items: center; }
+.sr-rule > * { min-width: 0; }
+.sr-value-wide { grid-column: 3 / 5; }
+.sr-delete { grid-column: 5; }
+.sr-sort { display: grid; grid-template-columns: minmax(0, 1fr) 140px; gap: var(--form-gap); }
+</style>

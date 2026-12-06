@@ -5,7 +5,8 @@
          <template #actions><q-btn … /></template>
      </WlDialog>
      Props: v-model, title, size ('sm' | 'md' | 'lg' | 'xl' | '2xl', default md), persistent,
-     closable (default true; the close button hides while persistent), icon, separator (the line
+     closable (default true; the close button hides while persistent), icon, iconColor (default
+     primary), separator (the line
      under the header, default true).
      Slots: default (body), actions (footer, right-aligned), header-extra (beside the title),
      title (replaces the title text, for a header of another style: QtToolDialog).
@@ -15,7 +16,7 @@
 <q-dialog ref='dialog' v-model='open' :persistent='persistent' v-bind='$attrs'>
     <q-card class='wl-dialog bg-dark text-white' :class='`wl-dialog--${size}`'>
         <q-card-section v-if='title || icon || $slots.title || $slots["header-extra"] || showClose' class='wl-dialog__header'>
-            <q-icon v-if='icon' :name='icon' size='sm' color='primary' />
+            <q-icon v-if='icon' :name='icon' size='sm' :color='iconColor' />
             <div class='wl-dialog__title'>
                 <slot name='title'><div class='text-subtitle1 text-weight-bold ellipsis'>{{ title }}</div></slot>
             </div>
@@ -47,8 +48,9 @@ const props = withDefaults(defineProps<{
     persistent?: boolean;
     closable?: boolean;
     icon?: string;
+    iconColor?: string;
     separator?: boolean;
-}>(), { title: '', size: 'md', persistent: false, closable: true, icon: undefined, separator: true });
+}>(), { title: '', size: 'md', persistent: false, closable: true, icon: undefined, iconColor: 'primary', separator: true });
 
 const open = defineModel<boolean>({ default: false });
 const dialog = ref<QDialog | null>(null);

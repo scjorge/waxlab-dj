@@ -170,7 +170,7 @@ export const DIALOGS: DialogRecipe[] = [
 
     // Batch 5.2: Playlists and Discovery
     {
-        id: 'playlist-node', file: 'components/playlists/PlaylistNodeDialog.vue',
+        id: 'playlist-node', file: 'components/playlists/PlaylistNodeDialog.vue', migrated: true,
         open: async (page) => {
             await start(page, '/playlists');
             await page.locator('.pl-tree-header .q-btn', { has: page.locator('.mdi-playlist-plus') }).first().click();
@@ -178,7 +178,7 @@ export const DIALOGS: DialogRecipe[] = [
         },
     },
     {
-        id: 'smart-rules', file: 'components/playlists/SmartRulesDialog.vue',
+        id: 'smart-rules', file: 'components/playlists/SmartRulesDialog.vue', migrated: true,
         open: async (page) => {
             await start(page, '/playlists');
             await page.locator('.pl-tree-header .q-btn', { has: page.locator('.mdi-auto-fix') }).first().click();
@@ -201,7 +201,7 @@ export const DIALOGS: DialogRecipe[] = [
         },
     },
     {
-        id: 'discovery-playlist-tree', file: 'components/DiscoveryPlaylistTreeDialog.vue',
+        id: 'discovery-playlist-tree', file: 'components/DiscoveryPlaylistTreeDialog.vue', migrated: true,
         open: async (page) => {
             await start(page, '/discovery');
             await page.locator('.disc-mode-toggle').getByRole('button', { name: 'Seed & Grow' }).click();
@@ -210,7 +210,7 @@ export const DIALOGS: DialogRecipe[] = [
         },
     },
     {
-        id: 'discovery-track-picker', file: 'components/DiscoveryTrackPickerDialog.vue',
+        id: 'discovery-track-picker', file: 'components/DiscoveryTrackPickerDialog.vue', migrated: true,
         open: async (page) => {
             await start(page, '/discovery');
             await page.locator('.disc-mode-toggle').getByRole('button', { name: 'Seed & Grow' }).click();
