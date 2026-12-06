@@ -55,7 +55,7 @@ pub(crate) async fn handle(
             }
         }
         Action::StartTagging { config, playlist } => {
-            autotag::start(&context.app, config, playlist, context.spotify.clone())?;
+            autotag::start(&context.app, config, playlist)?;
         }
         Action::StopTagging => autotag::stop(&context.app),
         Action::SpotifyAuthorize {

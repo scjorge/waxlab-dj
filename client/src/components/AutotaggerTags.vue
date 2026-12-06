@@ -3,7 +3,7 @@
 <div class='text-center'>
 
     <!-- Path -->
-    <div v-if='!manualTag && !tagsOnly'>
+    <div v-if='!tagsOnly'>
         <div class='text-subtitle2 text-bold text-primary'>{{ t('at.selectInput') }}</div>
         <div class='text-subtitle2 q-mb-md text-grey-6'>{{ t('renamer.ioHint') }}</div>
         <div class='row justify-center input' style='max-width: 725px; margin: auto;'>
@@ -46,7 +46,7 @@
     <div class='text-subtitle2 q-mb-sm text-grey-6'>{{ t('at.selectTagsHint') }}</div>
     
     <div class='q-pt-xs q-mb-md' :style='"max-width: 550px; margin: auto;"'>
-        <div class='row justify-between tags wrap' :class='{"q-ml-md": manualTag || tagsOnly, "q-ml-xl": !manualTag && !tagsOnly}'>
+        <div class='row justify-between tags wrap' :class='{"q-ml-md": tagsOnly, "q-ml-xl": !tagsOnly}'>
 
             <!-- All tags -->
             <div v-for='tag in SUPPORTED_TAGS' :key='tag.tag'>
@@ -85,8 +85,7 @@ import PlaylistDropZone from './PlaylistDropZone.vue';
 
 const $1t = get1t();
 const { t } = useI18n();
-const { manualTag, tagsOnly } = defineProps({
-    manualTag: { type: Boolean, default: false },
+const { tagsOnly } = defineProps({
     tagsOnly: { type: Boolean, default: false }
 });
 

@@ -259,15 +259,17 @@ class LoudnessSettings {
     backup: boolean = true;
 }
 
+/** The Spotify app keys of the Spotify login. The section keeps its old name so saved settings
+ *  still load; the Audio Features tagger it was made for is gone (Spotify shut the API down),
+ *  and its old `config` is dropped on load. */
 class AudioFeaturesSettings {
     spotifyClientId?: string;
     spotifyClientSecret?: string;
-    config?: AudioFeaturesConfig;
 
     static fromJson(data: any): AudioFeaturesSettings {
-        const a: AudioFeaturesSettings = Object.assign(new AudioFeaturesSettings(), data);
-        if (data.config)
-            a.config = AudioFeaturesConfig.fromJson(data.config);
+        const a = new AudioFeaturesSettings();
+        a.spotifyClientId = data?.spotifyClientId;
+        a.spotifyClientSecret = data?.spotifyClientSecret;
         return a;
     }
 }
@@ -422,53 +424,5 @@ class NoteTagSettings {
     }
 }
 
-class AudioFeaturesConfig {
-    path?: string;
-    metaTag = true;
-    skipTagged = false;
-    includeSubfolders = true;
-    mainTag = FrameName.same('AUDIO_FEATURES');
-    separators = new Separators();
-    properties: Record<string, AudioFeaturesProperty> = {
-        acousticness: new AudioFeaturesProperty(0, 90, '1T_ACOUSTICNESS'),
-        danceability: new AudioFeaturesProperty(20, 80, '1T_DANCEABILITY'),
-        energy: new AudioFeaturesProperty(20, 90, '1T_ENERGY'),
-        instrumentalness: new AudioFeaturesProperty(50, 90, '1T_INSTRUMENTALNESS'),
-        liveness: new AudioFeaturesProperty(0, 80, '1T_LIVENESS'), 
-        speechiness: new AudioFeaturesProperty(0, 70, '1T_SPEECHINESS'),
-        valence: new AudioFeaturesProperty(15, 85, '1T_VALENCE'), 
-        popularity: new AudioFeaturesProperty(0, 80, '1T_POPULARITY'), 
-    }
-    type?: string;
-
-    static fromJson(data: any): AudioFeaturesConfig {
-        const c: AudioFeaturesConfig = Object.assign(new AudioFeaturesConfig(), data);
-        c.mainTag = FrameName.fromJson(data.mainTag);
-        for (const [k, v] of Object.entries(data.properties)) {
-            c.properties[k] = AudioFeaturesProperty.fromJson(v);
-        }
-        return c;
-    }
-}
-
-class AudioFeaturesProperty {
-    tag: FrameName;
-    enabled: boolean;
-    range: { min: number, max: number }
-
-    constructor(min: number, max: number, frameName: string) {
-        this.tag = FrameName.same(frameName);
-        this.range = { min, max };
-        this.enabled = true;
-    }
-
-    static fromJson(data: any): AudioFeaturesProperty {
-        const p = new AudioFeaturesProperty(data.range.min, data.range.max, '');
-        p.enabled = data.enabled;
-        p.tag = FrameName.fromJson(data.tag);
-        return p;
-    }
-}
-
 export type { SidePanel };
-export { Settings, QuickTagSettings, AudioFeaturesConfig, AudioFeaturesProperty };
+export { Settings, QuickTagSettings };

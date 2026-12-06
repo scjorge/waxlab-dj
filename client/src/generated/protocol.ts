@@ -7,12 +7,6 @@ export type ClientAction = ExplorerAction | AutotagAction | AnalyzerAction | Lib
 /** Every message the server can send */
 export type ServerEvent = CommonEvent | ExplorerEvent | TransferEvent | ConverterEvent | RenamerEvent | LoudnessEvent | RepairEvent | AnalyzerEvent | ScanEvent | StemsEvent | PlayerEvent | AutotagEvent | SystemEvent | PlaylistEvent | EditEvent | LibraryEvent | StreamEvent | TagsEvent;
 
-export type AFProperties = { acousticness: AFProperty, danceability: AFProperty, energy: AFProperty, instrumentalness: AFProperty, liveness: AFProperty, speechiness: AFProperty, valence: AFProperty, popularity: AFProperty, };
-
-export type AFProperty = { tag: FrameName, range: AFRange, enabled: boolean, };
-
-export type AFRange = { min: number, max: number, };
-
 export type AnalyzerAction = { "action": "analyzerStart", config: AnalyzerConfig, files?: Array<string> | null, } | { "action": "analyzerStop" } | { "action": "repairStart", config: RepairConfig, files?: Array<string> | null, } | { "action": "repairStop" };
 
 export type AnalyzerConfig = { path?: string | null, subfolders?: boolean, analyzeBpm?: boolean, analyzeKey?: boolean, keyFormat?: string, overwriteBpm?: boolean, overwriteKey?: boolean, dryRun?: boolean, roundBpm?: boolean, analyzeSimilarity?: boolean, forceReanalyzeSimilarity?: boolean, useDiscogsEffnet?: boolean, saveGenreFromModel?: boolean, overwriteGenre?: boolean, };
@@ -23,8 +17,6 @@ export type AnalyzerFileResult = { path: string, state: string, bpm: number | nu
 
 export type ApplyMode = "none" | "track" | "album";
 
-export type AudioFeaturesConfig = { path?: string | null, mainTag: FrameName, separators: TagSeparators, properties: AFProperties, metaTag: boolean, skipTagged: boolean, includeSubfolders: boolean, };
-
 export type AudioFileFormat = "flac" | "aiff" | "mp3" | "mp4" | "wav" | "ogg";
 
 export type AudioInfo = { durationMs: number | null, mime: string | null, };
@@ -33,9 +25,9 @@ export type AutotagAction = { "action": "loadPlatforms" } | { "action": "startTa
 
 export type AutotagEvent = { "action": "loadPlatforms", platforms: Array<AutotaggerPlatformInfo>, } | { "action": "configCallback", platform: string, response: ConfigCallbackResponse, } | { "action": "startTagging", files: number, 
 /**
- * `autoTagger` or `audioFeatures`
+ * Always `autoTagger` (the Audio Features tagger was removed)
  */
-type: "autoTagger" | "audioFeatures", } | { "action": "taggingProgress", status: TaggingStatusWrap, } | { "action": "taggingDone", path: string | null, data: TaggerFinishedData | null, } | { "action": "spotifyAuthorized", value: boolean, } | { "action": "repoManifest", manifest: JsonValue, } | { "action": "installPlatform", status: Status, error?: string, };
+type: "autoTagger", } | { "action": "taggingProgress", status: TaggingStatusWrap, } | { "action": "taggingDone", path: string | null, data: TaggerFinishedData | null, } | { "action": "spotifyAuthorized", value: boolean, } | { "action": "repoManifest", manifest: JsonValue, } | { "action": "installPlatform", status: Status, error?: string, };
 
 export type AutotaggerPlatformInfo = { builtIn: boolean, platform: PlatformInfo, 
 /**
@@ -318,20 +310,6 @@ export type LoudnessStatus = { track: TrackLoudness,
  * 0.0 - 1.0
  */
 progress: number, };
-
-export type Lyrics = { 
-/**
- * Double vec for paragraph separation
- */
-paragraphs: Array<Array<LyricsLine>>, language: string, };
-
-export type LyricsLine = { text: string, start: { secs: number, nanos: number } | null, end: { secs: number, nanos: number } | null, 
-/**
- * Optional
- */
-parts: Array<LyricsLinePart>, };
-
-export type LyricsLinePart = { text: string, start: { secs: number, nanos: number } | null, end: { secs: number, nanos: number } | null, };
 
 export type MatchOutcome = { matches: Array<StreamTrackMatch>, } | { error: string, };
 
@@ -631,7 +609,7 @@ coverFilename?: string | null,
  */
 custom: PlatformTaggerConfig, spotify?: SpotifyConfig | null, };
 
-export type TaggerConfigs = { "type": "autoTagger" } & TaggerConfig | { "type": "audioFeatures" } & AudioFeaturesConfig;
+export type TaggerConfigs = { "type": "autoTagger" } & TaggerConfig;
 
 export type TaggerFinishedData = { failedFile: string, successFile: string, };
 
@@ -641,37 +619,11 @@ export type TaggingStatus = { status: TaggingState, path: string, message: strin
 
 export type TaggingStatusWrap = { status: TaggingStatus, platform: string, progress: number, };
 
-export type TagsAction = { "action": "quickTagLoad", path?: string | null, playlist?: UIPlaylist | null, recursive?: boolean | null, separators: TagSeparators, limit?: boolean | null, } | { "action": "quickTagLoadFiles", paths: Array<string>, separators: TagSeparators, path?: string | null, } | { "action": "quickTagLoadTrack", path: string, separators: TagSeparators, } | { "action": "quickTagLoadPause", jobId: string, paused: boolean, } | { "action": "quickTagLoadCancel", jobId: string, } | { "action": "quickTagSave", changes: TagChanges, } | { "action": "quickTagFolder", path?: string | null, subdir?: string | null, } | { "action": "tagEditorFolder", path?: string | null, subdir?: string | null, recursive?: boolean | null, } | { "action": "tagEditorLoad", path: string, } | { "action": "tagEditorSave", changes: TagChanges, } | { "action": "manualTag", config: TaggerConfig, path: string, } | { "action": "manualTagApply", matches: Array<TrackMatch>, path: string, config: TaggerConfig, } | { "action": "trackCuesLoad", path: string, } | { "action": "trackCuesSave", path: string, mainCueMs?: number | null, hotCues: Array<HotCuePoint>, savedLoops?: Array<SavedLoopPoint> | null, trackColor?: string | null, bpmLock?: boolean | null, beatgrid?: SeratoBeatGrid | null, autotags?: SeratoAutotags | null, };
+export type TagsAction = { "action": "quickTagLoad", path?: string | null, playlist?: UIPlaylist | null, recursive?: boolean | null, separators: TagSeparators, limit?: boolean | null, } | { "action": "quickTagLoadFiles", paths: Array<string>, separators: TagSeparators, path?: string | null, } | { "action": "quickTagLoadTrack", path: string, separators: TagSeparators, } | { "action": "quickTagLoadPause", jobId: string, paused: boolean, } | { "action": "quickTagLoadCancel", jobId: string, } | { "action": "quickTagSave", changes: TagChanges, } | { "action": "quickTagFolder", path?: string | null, subdir?: string | null, } | { "action": "tagEditorFolder", path?: string | null, subdir?: string | null, recursive?: boolean | null, } | { "action": "tagEditorLoad", path: string, } | { "action": "tagEditorSave", changes: TagChanges, } | { "action": "trackCuesLoad", path: string, } | { "action": "trackCuesSave", path: string, mainCueMs?: number | null, hotCues: Array<HotCuePoint>, savedLoops?: Array<SavedLoopPoint> | null, trackColor?: string | null, bpmLock?: boolean | null, beatgrid?: SeratoBeatGrid | null, autotags?: SeratoAutotags | null, };
 
-export type TagsEvent = { "action": "quickTagCoveredByParent", parentPath: string, childPath: string, } | { "action": "quickTagLoad", path: string, data: QuickTagData, jobId?: string, loaded?: number, total?: number, } | { "action": "quickTagLoadStart", jobId: string, path: string, total: number, } | { "action": "quickTagLoadChunk", jobId: string, path: string, data: QuickTagData, loaded: number, total: number, } | { "action": "quickTagLoadScanning", jobId: string, path: string, } | { "action": "quickTagLoadDone", jobId: string, path: string, total: number, cancelled: boolean, disconnected?: boolean, } | { "action": "quickTagTrackLoaded", file: QuickTagFile, } | { "action": "quickTagSaved", path: string, file: QuickTagFile, } | { "action": "quickTagSaveError", path: string, message: string, } | { "action": "quickTagFolder", files: Array<FolderEntry>, path: string, } | { "action": "tagEditorFolder", files: Array<FolderEntry>, path: string, recursive: boolean, } | { "action": "tagEditorLoad", data: TagEditorFile, } | { "action": "trackMetadataUpdated", path: string, file: QuickTagFile, } | { "action": "tagEditorSave" } | { "action": "manualTagInfo", usedShazam: boolean, shazamEnabled: boolean, forceShazam: boolean, shazamError: string | null, title: string | null, artists: Array<string>, } | { "action": "manualTag", platform: string, } & ({ "status": "ok", matches: Array<TrackMatch>, } | { "status": "error", error: string, }) | { "action": "manualTagDone" } | { "action": "manualTagApplied", status: Status, error?: string, } | { "action": "trackCuesLoaded", path: string, ok: boolean, data?: TrackCueData, error?: string, } | { "action": "trackCuesSaved", path: string, ok: boolean, error?: string, };
+export type TagsEvent = { "action": "quickTagCoveredByParent", parentPath: string, childPath: string, } | { "action": "quickTagLoad", path: string, data: QuickTagData, jobId?: string, loaded?: number, total?: number, } | { "action": "quickTagLoadStart", jobId: string, path: string, total: number, } | { "action": "quickTagLoadChunk", jobId: string, path: string, data: QuickTagData, loaded: number, total: number, } | { "action": "quickTagLoadScanning", jobId: string, path: string, } | { "action": "quickTagLoadDone", jobId: string, path: string, total: number, cancelled: boolean, disconnected?: boolean, } | { "action": "quickTagTrackLoaded", file: QuickTagFile, } | { "action": "quickTagSaved", path: string, file: QuickTagFile, } | { "action": "quickTagSaveError", path: string, message: string, } | { "action": "quickTagFolder", files: Array<FolderEntry>, path: string, } | { "action": "tagEditorFolder", files: Array<FolderEntry>, path: string, recursive: boolean, } | { "action": "tagEditorLoad", data: TagEditorFile, } | { "action": "trackMetadataUpdated", path: string, file: QuickTagFile, } | { "action": "tagEditorSave" } | { "action": "trackCuesLoaded", path: string, ok: boolean, data?: TrackCueData, error?: string, } | { "action": "trackCuesSaved", path: string, ok: boolean, error?: string, };
 
 export type TimeRange = { startSec: number, endSec: number, };
-
-export type Track = { 
-/**
- * Use platform id
- */
-platform: string, 
-/**
- * Short title
- */
-title: string, version?: string | null, artists: Array<string>, album_artists: Array<string>, album?: string | null, key?: string | null, bpm?: number | null, genres: Array<string>, styles: Array<string>, art?: string | null, url: string, label?: string | null, catalog_number?: string | null, 
-/**
- * Tag name, Value
- */
-other: Array<[FrameName, Array<string>]>, track_id?: string | null, release_id?: string | null, duration: { secs: number, nanos: number }, remixers: Array<string>, track_number?: TrackNumber | null, track_total?: number | null, disc_number?: number | null, isrc?: string | null, mood?: string | null, 
-/**
- * None = unknown
- */
-explicit?: boolean | null, lyrics?: Lyrics | null, release_year?: number | null, release_date: string | null, publish_year?: number | null, publish_date: string | null, 
-/**
- * URL to cover thumbnail
- */
-thumbnail?: string | null, 
-/**
- * Custom fields for passing into extend_track
- */
-custom: { [key in string]: string }, };
 
 export type TrackCueData = { mainCueMs: number | null, hotCues: Array<HotCuePoint>, hasEmbedded: boolean, hasCueTags: boolean, savedLoops: Array<SavedLoopPoint> | null, trackColor: string | null, bpmLock: boolean | null, beatgrid: SeratoBeatGrid | null, autotags: SeratoAutotags | null, };
 
@@ -700,10 +652,6 @@ trackGain: number | null, albumGain: number | null, albumLoudness: number | null
  * Gain applied to the audio data in dB
  */
 appliedGain: number | null, };
-
-export type TrackMatch = { accuracy: number, track: Track, reason: MatchReason, };
-
-export type TrackNumber = number | string;
 
 export type TrackPage = { tracks: Array<StreamTrack>, next: string | null, total: number | null, };
 
@@ -734,4 +682,4 @@ export type UIPlaylist = { data: string, filename: string, format: PlaylistForma
 export type VibeCluster = { clusterId: number, label: string, trackCount: number, avgBpm: number | null, avgEnergy: number | null, topGenres: Array<string>, topKeys: Array<string>, tracks: Array<DiscoveryTrackResult>, };
 
 /** Fingerprint of this contract; `init` carries the server's (`protocolVersion`) */
-export const PROTOCOL_VERSION = "10fc8e78d63268f6";
+export const PROTOCOL_VERSION = "0961a7e452f0e070";

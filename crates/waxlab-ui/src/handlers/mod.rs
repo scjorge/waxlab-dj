@@ -155,8 +155,6 @@ mod tests {
                 "tagEditorFolder",
                 "tagEditorLoad",
                 "tagEditorSave",
-                "manualTag",
-                "manualTagApply",
                 "trackCuesLoad",
                 "trackCuesSave",
             ],

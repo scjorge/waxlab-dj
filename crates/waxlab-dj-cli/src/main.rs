@@ -13,7 +13,6 @@ use std::sync::Arc;
 use waxlab_app::autotag::{self, TaggerConfigs};
 use waxlab_app::library::SqliteLibrary;
 use waxlab_app::{loudness, renamer, AppContext};
-use waxlab_autotag::audiofeatures::AudioFeaturesConfig;
 use waxlab_autotag::TaggerConfigExt;
 use waxlab_loudness::{ApplyMode, GainMode, LoudnessConfig};
 use waxlab_platforms::spotify::Spotify;
@@ -54,12 +53,6 @@ fn run() -> anyhow::Result<()> {
         println!("{config}");
         return Ok(());
     }
-    if cli.audiofeatures_config {
-        let config =
-            serde_json::to_string_pretty(&AudioFeaturesConfig::default()).context("Failed serializing config!")?;
-        println!("{config}");
-        return Ok(());
-    }
 
     let Some(action) = cli.action.clone() else {
         println!("No action. Use waxlab-dj-cli --help to print help.");
@@ -79,33 +72,8 @@ fn run() -> anyhow::Result<()> {
             debug!("{:?}", config);
             // A folder or an M3U playlist file
             config.path = Some(path.clone());
-            let run = autotag::start(&context(false), TaggerConfigs::AutoTagger(config), None, None)
+            let run = autotag::start(&context(false), TaggerConfigs::AutoTagger(config), None)
                 .context("Failed starting the tagger!")?;
-            let _ = run.join();
-        }
-        Actions::Audiofeatures {
-            path,
-            config,
-            client_id,
-            client_secret,
-            no_subfolders,
-        } => {
-            let file = File::open(config).context("Failed reading config file!")?;
-            let mut config: AudioFeaturesConfig =
-                serde_json::from_reader(&file).context("Failed parsing config file!")?;
-            if *no_subfolders {
-                config.include_subfolders = false;
-            }
-            config.path = Some(path.clone());
-            let spotify = Spotify::try_cached_token(client_id, client_secret)
-                .context("Spotify unauthorized, please run the authorize-spotify option or login to Spotify in UI at least once!")?;
-            let run = autotag::start(
-                &context(false),
-                TaggerConfigs::AudioFeatures(config),
-                None,
-                Some(spotify),
-            )
-            .context("Failed starting Audio Features!")?;
             let _ = run.join();
         }
         // Spotify OAuth flow
@@ -231,10 +199,6 @@ struct Cli {
     /// Prints the default Autotagger config and exits
     #[clap(long)]
     autotagger_config: bool,
-
-    /// Prints the default Audio Features config and exits
-    #[clap(long)]
-    audiofeatures_config: bool,
 }
 
 #[derive(Subcommand, Debug, Clone)]
@@ -332,28 +296,6 @@ enum Actions {
         /// Tag on multiple platforms instead of the default fallback mode
         #[clap(long)]
         multiplatform: bool,
-    },
-    /// Start Audio Features in CLI mode
-    Audiofeatures {
-        /// Path to music files (overrides config)
-        #[clap(short, long)]
-        path: PathBuf,
-
-        /// Specify a path to config file
-        #[clap(short, long)]
-        config: String,
-
-        /// Spotify Client ID
-        #[clap(long)]
-        client_id: String,
-
-        /// Spotify Client Secret
-        #[clap(long)]
-        client_secret: String,
-
-        /// Don't include subfolders
-        #[clap(long)]
-        no_subfolders: bool,
     },
     /// Authorize Spotify and cache the token
     AuthorizeSpotify {

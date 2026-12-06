@@ -34,9 +34,8 @@ async fn autotag_platforms_tagging_and_spotify_state() {
     assert_eq!(std::fs::read(&song).unwrap(), b"x");
     ws.send(json!({ "action": "stopTagging" })).await;
 
-    // Audio Features without signing in to Spotify: an error, the connection keeps working
-    let mut af = serde_json::to_value(waxlab_autotag::audiofeatures::AudioFeaturesConfig::default()).unwrap();
-    af["type"] = json!("audioFeatures");
+    // The removed Audio Features tagger: an error, the connection keeps working
+    let af = json!({ "type": "audioFeatures", "path": null });
     ws.send(json!({ "action": "startTagging", "config": af, "playlist": null }))
         .await;
     ws.expect("error", T).await;

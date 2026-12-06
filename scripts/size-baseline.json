@@ -1,7 +1,6 @@
 {
     "crates/waxlab-app/src/analyzer.rs": 861,
     "crates/waxlab-app/src/similarity/playlists.rs": 1050,
-    "crates/waxlab-app/src/tags.rs": 924,
     "crates/waxlab-platforms/src/bandcamp_genres.rs": 2206,
     "crates/waxlab-renamer/src/parser.rs": 816,
     "crates/waxlab-stream/src/lib.rs": 1079,

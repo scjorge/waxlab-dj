@@ -90,8 +90,8 @@ class AutotaggerConfig {
     // { platform: { option1: value, option2: value ... }, ... }
     custom: Record<string, Record<string, any>> = {};
 
-    // autotagger or audiofeatures, not actually serialized, dynamically changed
-    type?: 'autoTagger' | 'audioFeatures';
+    // Always autoTagger: the tagger kind the backend expects
+    type?: 'autoTagger';
 
     /// Load settings from JSON
     loadSettings(data: any) {
@@ -113,7 +113,7 @@ class TaggerStatus {
     done: boolean = false;
     total: number = 0;
     ok: number = 0;
-    type?: 'autoTagger' | 'audioFeatures';
+    type?: 'autoTagger';
     data?: any;
 
     reset() {

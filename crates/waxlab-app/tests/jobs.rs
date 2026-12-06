@@ -150,10 +150,18 @@ async fn kinds_are_independent() {
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn old_generation_results_are_recognised() {
-    // Manual tag: every request restarts; a slow old lookup must not overwrite the new one
+    // A lookup that every request restarts: a slow old one must not overwrite the new one
     let jobs = JobRunner::new();
-    let g1 = jobs.begin(JobKind::ManualTag, Policy::Restart).unwrap().token().clone();
-    let g2 = jobs.begin(JobKind::ManualTag, Policy::Restart).unwrap().token().clone();
+    let g1 = jobs
+        .begin(JobKind::Other("lookup"), Policy::Restart)
+        .unwrap()
+        .token()
+        .clone();
+    let g2 = jobs
+        .begin(JobKind::Other("lookup"), Policy::Restart)
+        .unwrap()
+        .token()
+        .clone();
     assert!(g2.generation() > g1.generation());
     assert!(!g1.is_current() && g2.is_current());
 }
@@ -233,9 +241,9 @@ async fn r028_runs_take_the_slot_in_the_order_they_began() {
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_ticket_dropped_without_running_does_not_block_the_next() {
     let jobs = JobRunner::new();
-    let a = jobs.begin(JobKind::ManualTag, Policy::Restart).unwrap();
-    let b = jobs.begin(JobKind::ManualTag, Policy::Restart).unwrap();
-    let c = jobs.begin(JobKind::ManualTag, Policy::Restart).unwrap();
+    let a = jobs.begin(JobKind::Other("lookup"), Policy::Restart).unwrap();
+    let b = jobs.begin(JobKind::Other("lookup"), Policy::Restart).unwrap();
+    let c = jobs.begin(JobKind::Other("lookup"), Policy::Restart).unwrap();
     drop(b);
     drop(a);
     let run = tokio::time::timeout(Duration::from_secs(2), c.run()).await;

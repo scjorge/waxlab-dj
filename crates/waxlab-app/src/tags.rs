@@ -1,5 +1,5 @@
 //! Tags (task 3.8): Quick Tag (folder / playlist loading with the library cache, pause and
-//! cancel, saving), Tag Editor, manual tagging and Serato cues. Tag reading and writing live in
+//! cancel, saving), Tag Editor and Serato cues. Tag reading and writing live in
 //! `waxlab-tag` / `waxlab-autotag`; every write is followed by `LibraryRepo::tags_updated`.
 //!
 //! The loading flows were moved from the websocket handler as they were (events unchanged).
@@ -8,8 +8,7 @@
 
 use crate::browser::{FileBrowser, FolderEntry};
 use crate::context::AppContext;
-use crate::events::{CommonEvent, Status};
-use crate::jobs::{JobKind, Policy};
+use crate::events::CommonEvent;
 use crate::quicktag::{QuickTag, QuickTagData, QuickTagFile};
 use crate::tageditor::{TagEditor, TagEditorFile};
 use anyhow::Error;
@@ -19,7 +18,6 @@ use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use waxlab_playlist::{get_files_from_playlist_file, UIPlaylist, PLAYLIST_EXTENSIONS};
 use waxlab_tag::{TagChanges, TagSeparators};
-use waxlab_tagger::{TaggerConfig, TrackMatch};
 
 /// A running Quick Tag load: pause / cancel flags, and what it covers
 struct QtLoadJobHandle {
@@ -575,89 +573,6 @@ pub fn tag_editor_save(ctx: &AppContext, changes: TagChanges) -> Result<Vec<Valu
     Ok(out)
 }
 
-/// The config in the log, for later debugging, without secrets
-pub fn log_config(config: &TaggerConfig) {
-    let mut c = config.clone();
-    c.custom = HashMap::new().into();
-    c.spotify = None;
-    info!("AutoTagger config: {c:?}");
-}
-
-/// Look a file up on the tagging platforms. A newer request supersedes an older one: results of
-/// the old generation never reach the UI. Events: `manualTagInfo`, `manualTag` per platform,
-/// `manualTagDone`.
-pub fn manual_tag(ctx: &AppContext, config: TaggerConfig, path: PathBuf) {
-    info!("Manual tag starting for path: {path:?}");
-    log_config(&config);
-    let Ok(ticket) = ctx.jobs.begin(JobKind::ManualTag, Policy::Restart) else {
-        return;
-    };
-    // Network lookups can take long and aren't cancelled: older lookups just stop reporting
-    let token = ticket.token().clone();
-    drop(ticket);
-    let tx = ctx.events.clone();
-    tokio::task::spawn_blocking(move || {
-        let current = || token.is_current();
-        let send = |v: Value| {
-            if current() {
-                tx.emit(v);
-            }
-        };
-        let shazam_enabled = config.enable_shazam;
-        let force_shazam = config.force_shazam;
-        match waxlab_autotag::manual_tagger(path, &config) {
-            Ok(res) => {
-                send(
-                    TagsEvent::ManualTagInfo {
-                        used_shazam: res.used_shazam,
-                        shazam_enabled,
-                        force_shazam,
-                        shazam_error: res.shazam_error.clone(),
-                        title: res.info.title.clone(),
-                        artists: res.info.artists.clone(),
-                    }
-                    .into(),
-                );
-                if let Some(shazam_match) = res.shazam_match {
-                    send(manual_tag_event("shazam", Ok(vec![shazam_match])));
-                }
-                for (platform, r) in res.receiver {
-                    if !current() {
-                        break;
-                    }
-                    send(manual_tag_event(&platform, r));
-                }
-            }
-            Err(e) => send(manual_tag_event(if shazam_enabled { "shazam" } else { "file" }, Err(e))),
-        }
-        send(TagsEvent::ManualTagDone.into());
-    });
-}
-
-/// Apply manual-tagger matches (writes the file): `manualTagApplied {status}`
-pub fn manual_tag_apply(ctx: &AppContext, matches: Vec<TrackMatch>, path: PathBuf, config: TaggerConfig) {
-    let ctx = ctx.clone();
-    tokio::task::spawn_blocking(move || {
-        let msg = match waxlab_autotag::manual_tagger_apply(matches, path.clone(), &config) {
-            Ok(_) => {
-                ctx.library.tags_updated(&path);
-                TagsEvent::ManualTagApplied {
-                    status: Status::Ok,
-                    error: None,
-                }
-            }
-            Err(e) => {
-                error!("Failed applying manual tag: {e}");
-                TagsEvent::ManualTagApplied {
-                    status: Status::Error,
-                    error: Some(e.to_string()),
-                }
-            }
-        };
-        ctx.events.emit(msg.into());
-    });
-}
-
 /// Embedded Serato cues of a file: `trackCuesLoaded {path, ok, data | error}`
 pub fn track_cues_load(ctx: &AppContext, path: PathBuf) {
     let tx = ctx.events.clone();
@@ -772,17 +687,6 @@ fn load_done(job_id: &str, path: &str, total: usize, cancelled: bool, disconnect
     .into()
 }
 
-fn manual_tag_event(platform: &str, result: Result<Vec<TrackMatch>, Error>) -> Value {
-    TagsEvent::ManualTag {
-        platform: platform.to_string(),
-        outcome: match result {
-            Ok(matches) => ManualTagOutcome::Ok { matches },
-            Err(e) => ManualTagOutcome::Error { error: e.to_string() },
-        },
-    }
-    .into()
-}
-
 fn cues_failed(path: PathBuf, e: impl std::fmt::Display) -> TagsEvent {
     TagsEvent::TrackCuesLoaded {
         path,
@@ -792,15 +696,7 @@ fn cues_failed(path: PathBuf, e: impl std::fmt::Display) -> TagsEvent {
     }
 }
 
-/// A platform's answer in the manual tagger
-#[derive(Debug, Clone, Serialize, ts_rs::TS)]
-#[serde(tag = "status", rename_all = "camelCase")]
-pub enum ManualTagOutcome {
-    Ok { matches: Vec<TrackMatch> },
-    Error { error: String },
-}
-
-/// Events of Quick Tag, the Tag Editor, the manual tagger and the Serato cues
+/// Events of Quick Tag, the Tag Editor and the Serato cues
 #[derive(Debug, Clone, Serialize, ts_rs::TS)]
 #[serde(tag = "action", rename_all = "camelCase")]
 pub enum TagsEvent {
@@ -881,27 +777,6 @@ pub enum TagsEvent {
         file: QuickTagFile,
     },
     TagEditorSave,
-    #[serde(rename_all = "camelCase")]
-    ManualTagInfo {
-        used_shazam: bool,
-        shazam_enabled: bool,
-        force_shazam: bool,
-        shazam_error: Option<String>,
-        title: Option<String>,
-        artists: Vec<String>,
-    },
-    ManualTag {
-        platform: String,
-        #[serde(flatten)]
-        outcome: ManualTagOutcome,
-    },
-    ManualTagDone,
-    ManualTagApplied {
-        status: Status,
-        #[serde(skip_serializing_if = "Option::is_none")]
-        #[ts(optional)]
-        error: Option<String>,
-    },
     TrackCuesLoaded {
         path: PathBuf,
         ok: bool,

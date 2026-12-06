@@ -29,7 +29,6 @@ pub enum JobKind {
     Analyzer,
     Repair,
     Renamer,
-    ManualTag,
     LibraryScan,
     Tagging,
     Stems,

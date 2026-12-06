@@ -87,7 +87,7 @@ fn autotagger_run_over_a_folder_starts_and_finishes() {
     let mut config = TaggerConfig::default();
     config.platforms = vec![];
     config.path = Some(d.path().to_path_buf());
-    let run = autotag::start(&app.ctx, TaggerConfigs::AutoTagger(config), None, None).unwrap();
+    let run = autotag::start(&app.ctx, TaggerConfigs::AutoTagger(config), None).unwrap();
     run.join().unwrap();
 
     let ev = app.events.events();
@@ -107,11 +107,11 @@ fn autotagger_run_over_a_folder_starts_and_finishes() {
 }
 
 #[test]
-fn audio_features_without_spotify_is_an_error_and_starts_nothing() {
-    let app = TestApp::new();
-    let r = autotag::start(&app.ctx, TaggerConfigs::AudioFeatures(Default::default()), None, None);
-    assert!(r.unwrap_err().to_string().contains("Spotify"));
-    assert!(app.events.events().is_empty());
+fn the_removed_audio_features_tagger_is_refused() {
+    // Spotify shut its Audio Features API down and the tagger went away: an old request is a
+    // clear parse error, never a run
+    let cfg = json!({ "type": "audioFeatures", "path": "/music" });
+    assert!(serde_json::from_value::<TaggerConfigs>(cfg).is_err());
 }
 
 #[test]

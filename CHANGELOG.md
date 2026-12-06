@@ -1,3 +1,13 @@
+# Unreleased
+
+### Removed:
+- **Audio Features** (the tagger, its screen and the `audiofeatures` CLI command, with
+  `--audiofeatures-config`): Spotify shut its Audio Features API down, so it could no longer fetch
+  anything. Saved settings still load, and the Spotify app keys stay for the Spotify login.
+- The manual tagger (look one file up on every platform and pick a match), which was no longer
+  reachable from the app. Auto Tag and the Tag Editor cover it.
+
+
 # 1.7.0
 **(03.08.2023)**
 

@@ -33,19 +33,16 @@ use waxlab_tagger::{FileTaggedStatus, LyricsExt, MatchReason, MatchingUtils, Sup
 use crate::shazam::Shazam;
 mod shazam;
 
-pub mod audiofeatures;
 pub mod platforms;
 pub mod repo;
 
 mod album;
 mod file_info;
-mod manual;
 mod tagger;
 mod track_write;
 
 // Re-exports
 pub use file_info::*;
-pub use manual::*;
 pub use platforms::{AutotaggerPlatforms, AUTOTAGGER_PLATFORMS};
 pub use tagger::*;
 pub use track_write::*;

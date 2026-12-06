@@ -7,7 +7,6 @@
 use serde_json::{json, Value};
 use std::path::{Path, PathBuf};
 use std::time::Duration;
-use waxlab_app::jobs::{JobKind, Policy};
 use waxlab_app::tags;
 use waxlab_app::testing::TestApp;
 use waxlab_tag::TagChanges;
@@ -132,18 +131,6 @@ async fn track_cues_save_then_load_round_trip() {
     assert_eq!(wait_for(&app, "trackCuesLoaded").await["ok"], false);
 }
 
-#[test]
-fn a_newer_manual_tag_request_supersedes_the_older_one() {
-    // The manual tagger reports only while its generation is current (was MANUAL_TAG_GEN)
-    let app = TestApp::new();
-    let old = app.ctx.jobs.begin(JobKind::ManualTag, Policy::Restart).unwrap();
-    let old = old.token().clone();
-    assert!(old.is_current());
-    let new = app.ctx.jobs.begin(JobKind::ManualTag, Policy::Restart).unwrap();
-    assert!(!old.is_current(), "results of the older lookup are discarded");
-    assert!(new.token().is_current());
-}
-
 fn png() -> Vec<u8> {
     let img = image::RgbImage::from_pixel(64, 48, image::Rgb([200, 30, 90]));
     let mut out = vec![];
@@ -237,43 +224,4 @@ fn quick_tag_file_lists_follow_playlists_and_stop_at_the_limit() {
             .len(),
         1
     );
-}
-
-#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn manual_tag_without_platforms_reports_the_file_and_finishes() {
-    let d = TestDir::new("tags_manual");
-    let Some(f) = Fixture::new(Format::Flac)
-        .name("m.flac")
-        .tag("artist", "Someone")
-        .tag("title", "Manual")
-        .write(d.path())
-    else {
-        return;
-    };
-    let before = std::fs::read(&f).unwrap();
-    let mut config = waxlab_tagger::TaggerConfig::default();
-    config.platforms = vec!["no-such-platform".into()];
-    config.enable_shazam = false;
-    let app = TestApp::new();
-    tags::manual_tag(&app.ctx, config.clone(), f.clone());
-    wait_for(&app, "manualTagDone").await;
-    let info = &app.events.of("manualTagInfo")[0];
-    assert_eq!(info["title"], "Manual", "{info}");
-    assert_eq!(info["usedShazam"], false);
-
-    // A file that can't be read: an error from the file, then done
-    let app = TestApp::new();
-    tags::manual_tag(&app.ctx, config.clone(), d.join("gone.flac"));
-    wait_for(&app, "manualTagDone").await;
-    let err = &app.events.of("manualTag")[0];
-    assert_eq!(err["status"], "error");
-    assert_eq!(err["platform"], "file");
-
-    // Applying no match writes nothing but still refreshes the library
-    let app = TestApp::new();
-    tags::manual_tag_apply(&app.ctx, vec![], f.clone(), config);
-    let applied = wait_for(&app, "manualTagApplied").await;
-    assert_eq!(applied["status"], "ok");
-    assert_eq!(std::fs::read(&f).unwrap(), before);
-    assert_eq!(app.library.calls().len(), 1);
 }

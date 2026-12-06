@@ -8,7 +8,6 @@ use std::path::PathBuf;
 use waxlab_app::tags;
 use waxlab_playlist::UIPlaylist;
 use waxlab_tag::{TagChanges, TagSeparators};
-use waxlab_tagger::{TaggerConfig, TrackMatch};
 
 #[derive(Debug, Clone, Serialize, Deserialize, ts_rs::TS)]
 #[serde(tag = "action", rename_all = "camelCase")]
@@ -56,15 +55,6 @@ pub(crate) enum Action {
     },
     TagEditorSave {
         changes: TagChanges,
-    },
-    ManualTag {
-        config: TaggerConfig,
-        path: PathBuf,
-    },
-    ManualTagApply {
-        matches: Vec<TrackMatch>,
-        path: PathBuf,
-        config: TaggerConfig,
     },
     /// Read embedded Serato Hot Cues & Main CUE from audio file
     #[serde(rename_all = "camelCase")]
@@ -163,9 +153,6 @@ pub(crate) async fn handle(
                 send_socket(websocket, msg).await.ok();
             }
         }
-        Action::ManualTag { config, path } => tags::manual_tag(&context.app, config, path),
-        // Apply the tags from manual tagger (writes files: keep it off the socket loop)
-        Action::ManualTagApply { matches, path, config } => tags::manual_tag_apply(&context.app, matches, path, config),
     }
     Ok(())
 }

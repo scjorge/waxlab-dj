@@ -206,7 +206,6 @@ export default {
     'at.platformInstalledTitle': 'Plataforma instalada',
     'at.platformInstalledMsg': 'Plataforma instalada com sucesso. Clique em OK para continuar.',
     'at.platformInstallFailedTitle': 'Falha ao instalar plataforma',
-    'at.audioFeatures': 'Audio features',
     'at.shazamForce': 'Shazam (forçado)',
     'at.shazamFallback': 'Shazam (reserva)',
 } satisfies Record<keyof typeof en, string>;

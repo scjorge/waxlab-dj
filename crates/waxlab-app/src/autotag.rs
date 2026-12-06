@@ -20,7 +20,6 @@ use serde_json::Value;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
-use waxlab_autotag::audiofeatures::{AudioFeatures, AudioFeaturesConfig};
 use waxlab_autotag::{
     AudioFileInfoImpl, Tagger, TaggerFinishedData, TaggingState, TaggingStatusWrap, AUTOTAGGER_PLATFORMS,
 };
@@ -37,7 +36,6 @@ struct TaggingStop(waxlab_tag::StopSignal);
 #[serde(rename_all = "camelCase", tag = "type")]
 pub enum TaggerConfigs {
     AutoTagger(TaggerConfig),
-    AudioFeatures(AudioFeaturesConfig),
 }
 
 impl TaggerConfigs {
@@ -49,9 +47,6 @@ impl TaggerConfigs {
                 c.custom = HashMap::new().into();
                 c.spotify = None;
                 info!("AutoTagger config: {:?}", c);
-            }
-            TaggerConfigs::AudioFeatures(c) => {
-                info!("AudioFeatures Config: {:?}", c);
             }
         }
     }
@@ -91,13 +86,12 @@ fn files_at(path: &Path, subfolders: bool) -> Vec<PathBuf> {
     }
 }
 
-/// Start tagging the playlist's files, or else the configured folder. Audio Features needs a
-/// Spotify session (`spotify`). Returns once the run has started; it goes on in the background.
+/// Start tagging the playlist's files, or else the configured folder. Returns once the run has
+/// started; it goes on in the background.
 pub fn start(
     ctx: &AppContext,
     config: TaggerConfigs,
     playlist: Option<UIPlaylist>,
-    spotify: Option<Spotify>,
 ) -> Result<std::thread::JoinHandle<()>, Error> {
     config.debug_print();
     let mut files = match playlist {
@@ -117,19 +111,6 @@ pub fn start(
             (
                 ("autoTagger", count),
                 Tagger::tag_files(&c, files, finished.clone(), ctx.state::<TaggingStop>().0.begin()),
-            )
-        }
-        TaggerConfigs::AudioFeatures(c) => {
-            let spotify = spotify.ok_or(anyhow!("Spotify unauthorized!"))?;
-            if files.is_empty() {
-                let path = c.path.clone().unwrap_or_default();
-                files = files_at(&path, c.include_subfolders);
-                folder = Some(path);
-            }
-            let count = files.len();
-            (
-                ("audioFeatures", count),
-                AudioFeatures::start_tagging(c, spotify, files, ctx.state::<TaggingStop>().0.begin()),
             )
         }
     };
@@ -231,9 +212,9 @@ pub enum AutotagEvent {
     },
     StartTagging {
         files: usize,
-        /// `autoTagger` or `audioFeatures`
+        /// Always `autoTagger` (the Audio Features tagger was removed)
         #[serde(rename = "type")]
-        #[ts(type = "\"autoTagger\" | \"audioFeatures\"")]
+        #[ts(type = "\"autoTagger\"")]
         kind: String,
     },
     TaggingProgress {
