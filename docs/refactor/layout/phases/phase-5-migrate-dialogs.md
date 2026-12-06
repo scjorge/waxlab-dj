@@ -32,7 +32,7 @@ spec. At the end no dialog is exempt from any layout rule.
       `QtBatchConvertDialog`, `QtConvertDialog`, `QtLoudnessDialog`, `QtRenameDialog`,
       `QtRepairDialog`. Expect a shared "tool dialog" shape; if all seven repeat it, one
       `QtToolDialog` wrapper over `WlDialog` (CLAUDE.md, "No repetition").
-- [ ] **5.2 Playlists and Discovery**: `PlaylistNodeDialog`, `SmartRulesDialog`,
+- [x] **5.2 Playlists and Discovery**: `PlaylistNodeDialog`, `SmartRulesDialog`,
       `DiscoveryPlaylistTreeDialog`, `DiscoveryTrackPickerDialog`, `SimilarTracksDialog`
       (the last one is big: one commit of its own).
 - [ ] **5.3 Settings and editors**: `Settings`, `TagEditorDialog`, `ManualTag`, `PlatformsRepo`,
@@ -113,3 +113,16 @@ e2e of the screens the batch touches (`e2e/screens.spec.ts`, `e2e/smoke.spec.ts`
   - `migrated: true` for the four recipes; the probe reports nothing at both sizes. Baselines
     `dialog-smart-rules` and `dialog-playlist-node` updated on purpose.
   - `layout-baseline.json`: 66 → 54 exemptions.
+- 2026-12-05 — **Batch 5.2 done**: `SimilarTracksDialog` (its own commit).
+  - `xl` (was 820 px, max 84vh, with its own scrolling body at 56vh: now `WlDialog`'s body).
+    The play button and the two-line title go in the `title` slot, "add to playlist" in
+    `header-extra`. The Sonic / DJ toggle is a `WlSegmented` (was a raw dense `q-btn-toggle`
+    with labels of their own width): `--control-h` tall, equal segments. Filters wrap with `gap` instead of
+    `q-gutter-*`; the inline widths (BPM select, BPM / key columns, empty-state text, play column)
+    are scoped CSS with a comment each.
+  - Differences in the shots: 820 → 800 px wide; the controls bar loses its light background and
+    sits in the body, under the same 16 px padding as the list; result rows are inset 8 px instead
+    of 16, to line up with the controls; the footer has `WlDialog`'s padding.
+  - Not shown in the shots: a list with results (the test library has no analyzed tracks). The
+    row markup is unchanged apart from classes.
+  - `layout-baseline.json`: 54 → 50 exemptions.

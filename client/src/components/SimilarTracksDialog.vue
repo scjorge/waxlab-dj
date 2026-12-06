@@ -1,225 +1,205 @@
 <template>
-<q-dialog v-model='open' @hide='onHide'>
-    <q-card class='sim-dialog bg-darker text-grey-2'>
-        <!-- Header -->
-        <q-card-section class='sim-header row items-center justify-between q-px-md q-py-sm'>
-            <div class='row items-center q-gutter-x-sm' style='min-width: 0; flex: 1;'>
-                <q-btn
-                    round
-                    flat
-                    dense
-                    :color='isPlaying(trackPath || "") ? "primary" : "grey-3"'
-                    :icon='isPlaying(trackPath || "") ? "mdi-pause-circle" : "mdi-play-circle"'
-                    :disable='!trackPath'
-                    @click='trackPath && togglePlay(trackPath)'
-                >
-                    <q-tooltip>{{ isPlaying(trackPath || "") ? t('common.pause') : t('common.play') }}</q-tooltip>
-                </q-btn>
-                <div style='min-width: 0;'>
-                    <div class='text-subtitle1 text-bold text-primary ellipsis'>
-                        {{ t('qt.similar.title') }}
-                    </div>
-                    <div class='text-caption text-grey-5 ellipsis' v-if='sourceLabel'>
-                        {{ sourceLabel }}
-                        <span v-if='sourceInfo?.bpm' class='q-ml-xs text-amber-4 monospace'>{{ formatBpm(sourceInfo.bpm) }} BPM</span>
-                        <span v-if='sourceInfo?.key' class='q-ml-xs text-primary monospace'>{{ sourceInfo.key }}</span>
-                    </div>
+<WlDialog v-model='open' size='xl' @hide='onHide'>
+    <template #title>
+        <div class='sim-title'>
+            <q-btn
+                round
+                flat
+                dense
+                :color='isPlaying(trackPath || "") ? "primary" : "grey-3"'
+                :icon='isPlaying(trackPath || "") ? "mdi-pause-circle" : "mdi-play-circle"'
+                :disable='!trackPath'
+                @click='trackPath && togglePlay(trackPath)'
+            >
+                <q-tooltip>{{ isPlaying(trackPath || "") ? t('common.pause') : t('common.play') }}</q-tooltip>
+            </q-btn>
+            <div class='sim-title__text'>
+                <div class='text-subtitle1 text-bold text-primary ellipsis'>
+                    {{ t('qt.similar.title') }}
+                </div>
+                <div class='text-caption text-grey-5 ellipsis' v-if='sourceLabel'>
+                    {{ sourceLabel }}
+                    <span v-if='sourceInfo?.bpm' class='q-ml-xs text-amber-4 monospace'>{{ formatBpm(sourceInfo.bpm) }} BPM</span>
+                    <span v-if='sourceInfo?.key' class='q-ml-xs text-primary monospace'>{{ sourceInfo.key }}</span>
                 </div>
             </div>
-            <div class='row items-center q-gutter-x-xs'>
-                <q-btn v-if='trackPath' flat round dense icon='mdi-playlist-plus' color='grey-4'>
-                    <q-tooltip>{{ t('playlists.addToPlaylist') }}</q-tooltip>
-                    <PlaylistAddMenu anchor="bottom right" self="top right" :close-depth="1" @select='(pid) => $1t.playlists.addTracks(pid, [trackPath!])' />
-                </q-btn>
-                <q-btn flat round dense icon='mdi-close' color='grey-5' v-close-popup />
-            </div>
-        </q-card-section>
+        </div>
+    </template>
+    <template #header-extra>
+        <q-btn v-if='trackPath' flat round dense icon='mdi-playlist-plus' color='grey-4'>
+            <q-tooltip>{{ t('playlists.addToPlaylist') }}</q-tooltip>
+            <PlaylistAddMenu anchor="bottom right" self="top right" :close-depth="1" @select='(pid) => $1t.playlists.addTracks(pid, [trackPath!])' />
+        </q-btn>
+    </template>
 
-        <!-- Controls bar -->
-        <q-card-section class='sim-controls row items-center justify-between wrap q-gutter-sm q-px-md q-py-sm'>
-            <q-btn-toggle
-                v-model='mode'
+    <!-- Controls bar -->
+    <div class='sim-controls'>
+        <WlSegmented v-model='mode' :options='modeOptions' class='sim-mode' @update:model-value='fetchSimilar' />
+        <div class='sim-filters'>
+            <q-select
+                v-model='bpmTolerance'
                 dense
-                no-caps
-                unelevated
-                toggle-color='primary'
-                toggle-text-color='black'
-                color='dark'
-                text-color='grey-4'
-                :options='[
-                    { label: t("qt.similar.modeSonic"), value: "sonic" },
-                    { label: t("qt.similar.modeDj"), value: "dj" },
-                ]'
+                outlined
+                dark
+                emit-value
+                map-options
+                :options='bpmOptions'
+                :label='t("qt.similar.bpmRange")'
+                class='sim-bpm'
                 @update:model-value='fetchSimilar'
             />
+            <q-toggle
+                v-model='onlyCompatibleKey'
+                dense
+                color='primary'
+                :label='t("qt.similar.compatibleKey")'
+                @update:model-value='fetchSimilar'
+            />
+            <q-toggle
+                v-model='sameGenreOnly'
+                dense
+                color='primary'
+                :label='t("qt.similar.sameGenre")'
+                @update:model-value='fetchSimilar'
+            />
+        </div>
+    </div>
 
-            <div class='row items-center q-gutter-x-md'>
-                <q-select
-                    v-model='bpmTolerance'
-                    dense
-                    outlined
-                    dark
-                    emit-value
-                    map-options
-                    :options='bpmOptions'
-                    :label='t("qt.similar.bpmRange")'
-                    style='min-width: 118px;'
-                    @update:model-value='fetchSimilar'
-                />
-                <q-toggle
-                    v-model='onlyCompatibleKey'
-                    dense
-                    color='primary'
-                    :label='t("qt.similar.compatibleKey")'
-                    @update:model-value='fetchSimilar'
-                />
-                <q-toggle
-                    v-model='sameGenreOnly'
-                    dense
-                    color='primary'
-                    :label='t("qt.similar.sameGenre")'
-                    @update:model-value='fetchSimilar'
-                />
+    <q-separator dark />
+
+    <div class='sim-results'>
+        <div v-if='loading || analyzingSource' class='column flex-center q-pa-xl text-grey-5'>
+            <q-spinner-dots color='primary' size='40px' />
+            <div class='text-caption q-mt-sm'>
+                {{ analyzingSource ? t('qt.similar.analyzingTrack') : t('qt.similar.searching') }}
             </div>
-        </q-card-section>
+        </div>
 
-        <q-separator color='grey-9' />
-
-        <!-- Body -->
-        <q-card-section class='sim-body q-pa-none'>
-            <div v-if='loading || analyzingSource' class='column flex-center q-pa-xl text-grey-5'>
-                <q-spinner-dots color='primary' size='40px' />
-                <div class='text-caption q-mt-sm'>
-                    {{ analyzingSource ? t('qt.similar.analyzingTrack') : t('qt.similar.searching') }}
-                </div>
+        <div v-else-if='notAnalyzedError' class='column flex-center q-pa-xl text-center'>
+            <q-icon name='mdi-waveform' color='grey-6' size='48px' />
+            <div class='text-subtitle2 text-grey-3 q-mt-sm'>{{ t('qt.similar.notAnalyzedTitle') }}</div>
+            <div class='text-caption text-grey-5 q-mt-xs q-mb-md sim-empty-desc'>
+                {{ t('qt.similar.notAnalyzedDesc') }}
             </div>
+            <q-btn
+                color='primary'
+                text-color='black'
+                no-caps
+                icon='mdi-sine-wave'
+                :label='t("qt.similar.analyzeNow")'
+                @click='analyzeSourceNow'
+            />
+        </div>
 
-            <div v-else-if='notAnalyzedError' class='column flex-center q-pa-xl text-center'>
-                <q-icon name='mdi-waveform' color='grey-6' size='48px' />
-                <div class='text-subtitle2 text-grey-3 q-mt-sm'>{{ t('qt.similar.notAnalyzedTitle') }}</div>
-                <div class='text-caption text-grey-5 q-mt-xs q-mb-md' style='max-width: 420px;'>
-                    {{ t('qt.similar.notAnalyzedDesc') }}
-                </div>
-                <q-btn
-                    color='primary'
-                    text-color='black'
-                    no-caps
-                    icon='mdi-sine-wave'
-                    :label='t("qt.similar.analyzeNow")'
-                    @click='analyzeSourceNow'
-                />
+        <div v-else-if='errorMsg' class='column flex-center q-pa-xl text-center text-red-4'>
+            <q-icon name='mdi-alert-circle-outline' size='40px' />
+            <div class='text-body2 q-mt-sm'>{{ errorMsg }}</div>
+        </div>
+
+        <div v-else-if='results.length === 0' class='column flex-center q-pa-xl text-center text-grey-5'>
+            <q-icon name='mdi-music-note-off-outline' size='40px' />
+            <div class='text-subtitle2 text-grey-3 q-mt-sm'>{{ t('qt.similar.empty') }}</div>
+            <div class='text-caption text-grey-6 q-mt-xs'>
+                {{ t('qt.similar.emptyHint', { count: totalIndexed }) }}
             </div>
+        </div>
 
-            <div v-else-if='errorMsg' class='column flex-center q-pa-xl text-center text-red-4'>
-                <q-icon name='mdi-alert-circle-outline' size='40px' />
-                <div class='text-body2 q-mt-sm'>{{ errorMsg }}</div>
-            </div>
+        <q-list v-else separator dark class='sim-list'>
+            <q-item
+                v-for='(item, idx) in results'
+                :key='item.trackId'
+                :data-sim-idx='idx'
+                class='sim-row q-px-sm q-py-sm clickable'
+                :class='{ "sim-row-playing": isPlaying(item.path), "sim-row-focused": focusedIndex === idx }'
+                @click='focusedIndex = idx'
+                @dblclick='item.available && togglePlay(item.path)'
+            >
+                <q-item-section avatar class='sim-play-col'>
+                    <q-btn
+                        round
+                        flat
+                        dense
+                        :color='isPlaying(item.path) ? "primary" : "grey-4"'
+                        :icon='isPlaying(item.path) ? "mdi-pause-circle" : "mdi-play-circle-outline"'
+                        :disable='!item.available'
+                        @click='togglePlay(item.path)'
+                    />
+                </q-item-section>
 
-            <div v-else-if='results.length === 0' class='column flex-center q-pa-xl text-center text-grey-5'>
-                <q-icon name='mdi-music-note-off-outline' size='40px' />
-                <div class='text-subtitle2 text-grey-3 q-mt-sm'>{{ t('qt.similar.empty') }}</div>
-                <div class='text-caption text-grey-6 q-mt-xs'>
-                    {{ t('qt.similar.emptyHint', { count: totalIndexed }) }}
-                </div>
-            </div>
+                <q-item-section class='sim-text-col'>
+                    <q-item-label class='text-body2 text-weight-medium text-grey-2 ellipsis'>
+                        {{ item.title || item.filename }}
+                    </q-item-label>
+                    <q-item-label caption class='text-grey-5 ellipsis'>
+                        <span>{{ item.artist || '-' }}</span>
+                        <span v-if='item.genre' class='q-mx-xs'>·</span>
+                        <span v-if='item.genre' class='text-grey-4'>{{ item.genre }}</span>
+                    </q-item-label>
+                </q-item-section>
 
-            <q-list v-else separator dark class='sim-list'>
-                <q-item
-                    v-for='(item, idx) in results'
-                    :key='item.trackId'
-                    :data-sim-idx='idx'
-                    class='sim-row q-px-md q-py-sm clickable'
-                    :class='{ "sim-row-playing": isPlaying(item.path), "sim-row-focused": focusedIndex === idx }'
-                    @click='focusedIndex = idx'
-                    @dblclick='item.available && togglePlay(item.path)'
-                >
-                    <q-item-section avatar style='min-width: 38px;'>
-                        <q-btn
-                            round
-                            flat
-                            dense
-                            :color='isPlaying(item.path) ? "primary" : "grey-4"'
-                            :icon='isPlaying(item.path) ? "mdi-pause-circle" : "mdi-play-circle-outline"'
-                            :disable='!item.available'
-                            @click='togglePlay(item.path)'
-                        />
-                    </q-item-section>
-
-                    <q-item-section style='min-width: 0;'>
-                        <q-item-label class='text-body2 text-weight-medium text-grey-2 ellipsis'>
-                            {{ item.title || item.filename }}
-                        </q-item-label>
-                        <q-item-label caption class='text-grey-5 ellipsis'>
-                            <span>{{ item.artist || '-' }}</span>
-                            <span v-if='item.genre' class='q-mx-xs'>·</span>
-                            <span v-if='item.genre' class='text-grey-4'>{{ item.genre }}</span>
-                        </q-item-label>
-                    </q-item-section>
-
-                    <q-item-section side class='sim-meta-col'>
-                        <div class='row items-center no-wrap q-gutter-x-sm'>
-                            <span class='monospace text-caption text-amber-4' style='width: 52px; text-align: right;'>
-                                {{ item.bpm != null ? `${Math.round(item.bpm)}` : '-' }}
-                            </span>
-                            <span class='monospace text-caption text-primary text-bold' style='width: 34px; text-align: center;'>
-                                {{ item.key || '-' }}
-                            </span>
-                            <div class='row items-center q-gutter-x-xs'>
-                                <q-chip
-                                    v-for='reason in item.matchReasons.slice(0, 2)'
-                                    :key='reason'
-                                    dense
-                                    size='sm'
-                                    color='dark'
-                                    text-color='grey-4'
-                                    class='q-ma-none'
-                                >
-                                    {{ reason }}
-                                </q-chip>
-                            </div>
-                            <q-badge
-                                :color='item.score >= 85 ? "primary" : item.score >= 70 ? "teal-6" : "grey-7"'
-                                text-color='black'
-                                class='monospace text-bold sim-score-badge'
-                            >
-                                {{ Math.round(item.score) }}%
-                            </q-badge>
-                            <q-btn
-                                flat
-                                round
+                <q-item-section side class='sim-meta-col'>
+                    <div class='row items-center no-wrap sim-meta'>
+                        <span class='monospace text-caption text-amber-4 sim-bpm-col'>
+                            {{ item.bpm != null ? `${Math.round(item.bpm)}` : '-' }}
+                        </span>
+                        <span class='monospace text-caption text-primary text-bold sim-key-col'>
+                            {{ item.key || '-' }}
+                        </span>
+                        <div class='row items-center sim-reasons'>
+                            <q-chip
+                                v-for='reason in item.matchReasons.slice(0, 2)'
+                                :key='reason'
                                 dense
                                 size='sm'
-                                color='primary'
-                                icon='mdi-playlist-plus'
+                                color='dark'
+                                text-color='grey-4'
+                                class='q-ma-none'
                             >
-                                <q-tooltip>{{ t('playlists.addToPlaylist') }}</q-tooltip>
-                                <PlaylistAddMenu anchor="bottom right" self="top right" :close-depth="1" @select='(pid) => $1t.playlists.addTracks(pid, [item.path])' />
-                            </q-btn>
-                            <q-btn
-                                v-if='$1t.editProjectId.value'
-                                flat
-                                round
-                                dense
-                                size='sm'
-                                color='grey-5'
-                                icon='mdi-content-cut'
-                                @click='openInEdit(item.path)'
-                            >
-                                <q-tooltip>{{ t('qt.ctx.openEdit') }}</q-tooltip>
-                            </q-btn>
+                                {{ reason }}
+                            </q-chip>
                         </div>
-                    </q-item-section>
-                </q-item>
-            </q-list>
-        </q-card-section>
+                        <q-badge
+                            :color='item.score >= 85 ? "primary" : item.score >= 70 ? "teal-6" : "grey-7"'
+                            text-color='black'
+                            class='monospace text-bold sim-score-badge'
+                        >
+                            {{ Math.round(item.score) }}%
+                        </q-badge>
+                        <q-btn
+                            flat
+                            round
+                            dense
+                            size='sm'
+                            color='primary'
+                            icon='mdi-playlist-plus'
+                        >
+                            <q-tooltip>{{ t('playlists.addToPlaylist') }}</q-tooltip>
+                            <PlaylistAddMenu anchor="bottom right" self="top right" :close-depth="1" @select='(pid) => $1t.playlists.addTracks(pid, [item.path])' />
+                        </q-btn>
+                        <q-btn
+                            v-if='$1t.editProjectId.value'
+                            flat
+                            round
+                            dense
+                            size='sm'
+                            color='grey-5'
+                            icon='mdi-content-cut'
+                            @click='openInEdit(item.path)'
+                        >
+                            <q-tooltip>{{ t('qt.ctx.openEdit') }}</q-tooltip>
+                        </q-btn>
+                    </div>
+                </q-item-section>
+            </q-item>
+        </q-list>
+    </div>
 
-        <q-separator color='grey-9' />
-        <q-card-actions class='row items-center justify-between q-px-md q-py-xs text-caption text-grey-6'>
-            <span>{{ t('qt.similar.indexedCount', { count: totalIndexed }) }}</span>
-            <q-btn flat dense no-caps color='grey-4' :label='t("common.close")' v-close-popup />
-        </q-card-actions>
-    </q-card>
-</q-dialog>
+    <template #actions>
+        <span class='text-caption text-grey-6'>{{ t('qt.similar.indexedCount', { count: totalIndexed }) }}</span>
+        <q-space />
+        <q-btn flat dense no-caps color='grey-4' :label='t("common.close")' v-close-popup />
+    </template>
+</WlDialog>
 </template>
 
 <script lang='ts' setup>
@@ -232,6 +212,7 @@ import { useI18n } from '../scripts/i18n';
 import { formatBpm } from '../scripts/utils';
 import { playbackOpt } from '../scripts/playbackOptions';
 import PlaylistAddMenu from './PlaylistAddMenu.vue';
+import { WlDialog, WlSegmented } from './ui';
 
 const props = defineProps<{
     modelValue: boolean;
@@ -255,6 +236,11 @@ const mode = ref<'sonic' | 'dj'>('dj');
 const bpmTolerance = ref<number | null>(8);
 const onlyCompatibleKey = ref(false);
 const sameGenreOnly = ref(false);
+
+const modeOptions = computed<{ value: 'sonic' | 'dj'; label: string }[]>(() => [
+    { value: 'sonic', label: t('qt.similar.modeSonic') },
+    { value: 'dj', label: t('qt.similar.modeDj') },
+]);
 
 const bpmOptions = computed(() => [
     { label: t('qt.similar.bpmAll'), value: null },
@@ -523,26 +509,24 @@ onUnmounted(() => {
 </script>
 
 <style lang='scss' scoped>
-.sim-dialog {
-    width: 820px;
-    max-width: 94vw;
-    max-height: 84vh;
-    display: flex;
-    flex-direction: column;
-    border: 1px solid rgba(255, 255, 255, 0.1);
-}
-.sim-header {
-    border-bottom: 1px solid rgba(255, 255, 255, 0.08);
-}
-.sim-controls {
-    background: rgba(255, 255, 255, 0.02);
-}
-.sim-body {
-    flex: 1 1 auto;
-    min-height: 220px;
-    max-height: 56vh;
-    overflow-y: auto;
-}
+.sim-title { display: flex; align-items: center; gap: var(--space-3); min-width: 0; }
+.sim-title__text { min-width: 0; }
+.sim-controls { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--form-gap); }
+.sim-mode { flex: 0 1 320px; }
+.sim-filters { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-5); }
+/* Fits the longest option ("±12 BPM") and its label */
+.sim-bpm { width: 118px; }
+/* The empty and error states keep at least this height, so the dialog doesn't shrink to a line */
+.sim-results { min-height: 220px; }
+/* The explanation under "not analyzed" wraps at a readable width */
+.sim-empty-desc { max-width: 420px; }
+.sim-play-col { min-width: 38px; }
+.sim-text-col { min-width: 0; }
+.sim-meta { gap: var(--space-3); }
+.sim-reasons { gap: var(--space-2); }
+/* BPM and key columns: fixed so the rows line up */
+.sim-bpm-col { width: 52px; text-align: right; }
+.sim-key-col { width: 34px; text-align: center; }
 .sim-row {
     transition: background 0.12s ease;
     &:hover {

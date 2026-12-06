@@ -9,7 +9,6 @@
         "src/components/ManualTag.vue",
         "src/components/PlatformsRepo.vue",
         "src/components/Settings.vue",
-        "src/components/SimilarTracksDialog.vue",
         "src/components/SpectrogramDialog.vue",
         "src/components/StreamPlatform.vue",
         "src/components/TagEditorDialog.vue",
@@ -20,7 +19,6 @@
     ],
     "q-btn-toggle": [
         "src/components/QuickTagFileBrowser.vue",
-        "src/components/SimilarTracksDialog.vue",
         "src/components/SpectrogramDialog.vue",
         "src/components/discovery/DiscoveryJourneyPanel.vue",
         "src/components/discovery/DiscoverySeedsPanel.vue",
@@ -35,7 +33,6 @@
     "gutter-in-dialog": [
         "src/App.vue",
         "src/components/ExitDialog.vue",
-        "src/components/SimilarTracksDialog.vue",
         "src/components/StreamPlatform.vue",
         "src/views/Autotagger.vue",
         "src/views/Library.vue"
@@ -54,7 +51,6 @@
         "src/components/ManualTag.vue",
         "src/components/PlatformsRepo.vue",
         "src/components/Settings.vue",
-        "src/components/SimilarTracksDialog.vue",
         "src/components/SpectrogramDialog.vue",
         "src/components/StreamPlatform.vue",
         "src/components/TagEditorDialog.vue",

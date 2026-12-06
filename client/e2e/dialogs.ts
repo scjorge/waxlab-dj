@@ -219,7 +219,7 @@ export const DIALOGS: DialogRecipe[] = [
         },
     },
     {
-        id: 'similar-tracks', file: 'components/SimilarTracksDialog.vue',
+        id: 'similar-tracks', file: 'components/SimilarTracksDialog.vue', migrated: true,
         open: async (page) => {
             await tagView(page);
             return tagMenu(page, 'Show Similar');

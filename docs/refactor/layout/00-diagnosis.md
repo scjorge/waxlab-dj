@@ -72,7 +72,7 @@ inline styles. Status: ⬜ not migrated · 🔄 in progress · ✅ on `component
 | `components/playlists/SmartRulesDialog.vue` | 141 | min 640, max 92vw | lg | 3 | 0 | 5.2 | ✅ |
 | `components/DiscoveryPlaylistTreeDialog.vue` | 176 | min 420, max 90vw | sm | 1 | 0 | 5.2 | ✅ |
 | `components/DiscoveryTrackPickerDialog.vue` | 235 | 720, max 94vw | xl | 5 | 0 | 5.2 | ✅ |
-| `components/SimilarTracksDialog.vue` | 564 | — (inner flex) | xl | 6 | 1 | 5.2 | ⬜ |
+| `components/SimilarTracksDialog.vue` | 564 | — (inner flex) | xl | 6 | 1 | 5.2 | ✅ |
 | `components/Settings.vue` | 538 | max 513 (inner) | md | 0 | 0 | 5.3 | ⬜ |
 | `components/TagEditorDialog.vue` | 598 | max 513 (inner) | md | 0 | 0 | 5.3 | ⬜ |
 | `components/ManualTag.vue` | 417 | min 650, min-height 50vh | lg | 0 | 0 | — unreachable (Phase 0) | ⬜ |
