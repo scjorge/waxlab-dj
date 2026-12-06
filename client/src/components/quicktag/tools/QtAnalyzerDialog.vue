@@ -1,62 +1,53 @@
 <!-- BPM / key / similarity analysis with an analyzer profile (Tag screen) -->
 <template>
-<q-dialog v-model='analyzerDialog' :persistent='analyzing'>
-    <q-card style='min-width: 440px; max-width: 90vw;'>
-        <q-card-section class='q-pb-sm'>
-            <div class='text-subtitle2 text-bold text-primary'>{{ t('nav.analyzer').toUpperCase() }}</div>
-            <div class='text-caption text-grey-5'>
-                {{ analyzerCustomPaths?.length === 1 ? analyzerCustomPaths[0].split(/[\\/]/).pop() : t('qt.anModal.desc', { count: analyzerCustomPaths ? analyzerCustomPaths.length : tracks.length }) }}
-            </div>
-        </q-card-section>
-        <q-card-section class='q-gutter-sm'>
-            <q-select
-                filled
-                dense
-                v-model='selectedAnalyzerProfile'
-                :options='analyzerProfileNames'
-                :label="t('qt.atModal.profile')"
-                :disable='analyzing'
-                popup-content-class='no-shadow'
-                @update:model-value='onSelectAnalyzerProfile'
-            />
-            <div class='q-pa-sm bg-darker rounded-borders text-caption'>
-                <div class='text-grey-4'>
-                    <span class='text-grey-6'>BPM:</span>
-                    <span class='text-white q-ml-xs'>{{ analyzerConfig.analyzeBpm ? (analyzerConfig.overwriteBpm ? t('qt.modal.overwrite') : t('common.on')) : t('common.off') }}</span>
-                    <span class='text-grey-6 q-ml-md'>{{ t('field.key') }}:</span>
-                    <span class='text-white q-ml-xs'>{{ analyzerConfig.analyzeKey ? `${analyzerConfig.keyFormat.toUpperCase()}${analyzerConfig.overwriteKey ? t('qt.modal.overwriteSuffix') : ''}` : t('common.off') }}</span>
-                </div>
-                <div class='text-grey-4 q-mt-xs'>
-                    <span class='text-grey-6'>{{ t('analyzer.dryRun') }}:</span>
-                    <span class='text-white q-ml-xs'>{{ analyzerConfig.dryRun ? t('common.on') : t('common.off') }}</span>
-                    <span class='text-grey-6 q-ml-md'>{{ t('analyzer.similarityShort') }}:</span>
-                    <span class='text-primary q-ml-xs'>{{ analyzerConfig.analyzeSimilarity ? (analyzerConfig.useDiscogsEffnet ? 'Discogs-EffNet' : t('qt.modal.spectral')) : t('common.off') }}</span>
-                </div>
-                <div class='text-grey-4 q-mt-xs'>
-                    <span class='text-grey-6'>{{ t('field.genre') }}:</span>
-                    <span class='text-cyan-4 q-ml-xs'>{{ analyzerConfig.saveGenreFromModel ? (analyzerConfig.overwriteGenre ? t('qt.modal.modelOverwrite') : t('qt.modal.model')) : t('common.off') }}</span>
-                </div>
-            </div>
-            <QtToolProgress v-if='analyzing || analyzerDoneCount > 0' :label="analyzing ? t('analyzer.analyzing') : t('analyzer.done')" :count="`${analyzerDoneCount} / ${analyzerTotal}`" :value="analyzerTotal > 0 ? analyzerDoneCount / analyzerTotal : 0" />
-        </q-card-section>
-        <q-card-actions align='right'>
-            <q-btn v-if='analyzing' flat color='red' :loading='analyzerStopping' :label="t('common.stop')" @click='stopAnalyzerFiltered' />
-            <q-btn v-else flat color='grey-5' :label="t('common.close')" v-close-popup />
-            <q-btn
-                v-if='!analyzing'
-                flat
-                color='primary'
-                icon='mdi-sine-wave'
-                :label="t('common.start')"
-                :disable='!analyzerConfig.analyzeBpm && !analyzerConfig.analyzeKey && !analyzerConfig.analyzeSimilarity'
-                @click='startAnalyzerFiltered'
-            />
-        </q-card-actions>
-    </q-card>
-</q-dialog>
+<QtToolDialog v-model='analyzerDialog' :persistent='analyzing' :title="t('nav.analyzer').toUpperCase()" :subtitle="analyzerCustomPaths?.length === 1 ? analyzerCustomPaths[0].split(/[\\/]/).pop() : t('qt.anModal.desc', { count: analyzerCustomPaths ? analyzerCustomPaths.length : tracks.length })">
+    <q-select
+        filled
+        dense
+        v-model='selectedAnalyzerProfile'
+        :options='analyzerProfileNames'
+        :label="t('qt.atModal.profile')"
+        :disable='analyzing'
+        popup-content-class='no-shadow'
+        @update:model-value='onSelectAnalyzerProfile'
+    />
+    <div class='q-pa-sm bg-darker rounded-borders text-caption'>
+        <div class='text-grey-4'>
+            <span class='text-grey-6'>BPM:</span>
+            <span class='text-white q-ml-xs'>{{ analyzerConfig.analyzeBpm ? (analyzerConfig.overwriteBpm ? t('qt.modal.overwrite') : t('common.on')) : t('common.off') }}</span>
+            <span class='text-grey-6 q-ml-md'>{{ t('field.key') }}:</span>
+            <span class='text-white q-ml-xs'>{{ analyzerConfig.analyzeKey ? `${analyzerConfig.keyFormat.toUpperCase()}${analyzerConfig.overwriteKey ? t('qt.modal.overwriteSuffix') : ''}` : t('common.off') }}</span>
+        </div>
+        <div class='text-grey-4 q-mt-xs'>
+            <span class='text-grey-6'>{{ t('analyzer.dryRun') }}:</span>
+            <span class='text-white q-ml-xs'>{{ analyzerConfig.dryRun ? t('common.on') : t('common.off') }}</span>
+            <span class='text-grey-6 q-ml-md'>{{ t('analyzer.similarityShort') }}:</span>
+            <span class='text-primary q-ml-xs'>{{ analyzerConfig.analyzeSimilarity ? (analyzerConfig.useDiscogsEffnet ? 'Discogs-EffNet' : t('qt.modal.spectral')) : t('common.off') }}</span>
+        </div>
+        <div class='text-grey-4 q-mt-xs'>
+            <span class='text-grey-6'>{{ t('field.genre') }}:</span>
+            <span class='text-cyan-4 q-ml-xs'>{{ analyzerConfig.saveGenreFromModel ? (analyzerConfig.overwriteGenre ? t('qt.modal.modelOverwrite') : t('qt.modal.model')) : t('common.off') }}</span>
+        </div>
+    </div>
+    <QtToolProgress v-if='analyzing || analyzerDoneCount > 0' :label="analyzing ? t('analyzer.analyzing') : t('analyzer.done')" :count="`${analyzerDoneCount} / ${analyzerTotal}`" :value="analyzerTotal > 0 ? analyzerDoneCount / analyzerTotal : 0" />
+    <template #actions>
+        <q-btn v-if='analyzing' flat color='red' :loading='analyzerStopping' :label="t('common.stop')" @click='stopAnalyzerFiltered' />
+        <q-btn v-else flat color='grey-5' :label="t('common.close')" v-close-popup />
+        <q-btn
+            v-if='!analyzing'
+            flat
+            color='primary'
+            icon='mdi-sine-wave'
+            :label="t('common.start')"
+            :disable='!analyzerConfig.analyzeBpm && !analyzerConfig.analyzeKey && !analyzerConfig.analyzeSimilarity'
+            @click='startAnalyzerFiltered'
+        />
+    </template>
+</QtToolDialog>
 </template>
 
 <script lang='ts' setup>
+import QtToolDialog from './QtToolDialog.vue';
 import QtToolProgress from './QtToolProgress.vue';
 import { computed, ref } from 'vue';
 import { useQuasar } from 'quasar';

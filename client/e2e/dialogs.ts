@@ -82,7 +82,7 @@ async function tagMenu(page: Page, item: string, tool = false) {
 /** A Quick Tag tool dialog, opened from the track context menu */
 function qtTool(id: string, file: string, item: string): DialogRecipe {
     return {
-        id, file: `components/quicktag/tools/${file}.vue`,
+        id, file: `components/quicktag/tools/${file}.vue`, migrated: true,
         open: async (page) => {
             await tagView(page);
             return tagMenu(page, item, true);
@@ -154,7 +154,7 @@ export const DIALOGS: DialogRecipe[] = [
     qtTool('qt-analyzer', 'QtAnalyzerDialog', 'Analyzer'),
     qtTool('qt-autotag', 'QtAutoTagDialog', 'Auto Tag'),
     {
-        id: 'qt-batch-convert', file: 'components/quicktag/tools/QtBatchConvertDialog.vue',
+        id: 'qt-batch-convert', file: 'components/quicktag/tools/QtBatchConvertDialog.vue', migrated: true,
         open: async (page) => {
             await tagView(page);
             await tile(page, 'Tone A').click();

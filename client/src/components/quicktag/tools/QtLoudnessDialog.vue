@@ -1,58 +1,49 @@
 <!-- Loudness analysis / normalisation with a loudness profile (Tag screen) -->
 <template>
-<q-dialog v-model='loudnessDialog' :persistent='loudnessRunning'>
-    <q-card style='min-width: 440px; max-width: 90vw;'>
-        <q-card-section class='q-pb-sm'>
-            <div class='text-subtitle2 text-bold text-primary'>LOUDNESS</div>
-            <div class='text-caption text-grey-5'>
-                {{ loudnessCustomPaths?.length === 1 ? loudnessCustomPaths[0].split(/[\\/]/).pop() : t('qt.lnModal.desc', { count: loudnessCustomPaths ? loudnessCustomPaths.length : tracks.length }) }}
-            </div>
-        </q-card-section>
-        <q-card-section class='q-gutter-sm'>
-            <q-select
-                filled
-                dense
-                v-model='selectedLoudnessProfile'
-                :options='loudnessProfileNames'
-                :label="t('qt.atModal.profile')"
-                :disable='loudnessRunning'
-                popup-content-class='no-shadow'
-                @update:model-value='onSelectLoudnessProfile'
-            />
-            <div class='q-pa-sm bg-darker rounded-borders text-caption'>
-                <div class='text-grey-4'>
-                    <span class='text-grey-6'>{{ t('qt.modal.target') }}:</span>
-                    <span class='text-white monospace q-ml-xs'>{{ loudnessConfig.target }} LUFS</span>
-                    <span class='text-grey-6 q-ml-md'>{{ t('loudness.gainTitle') }}:</span>
-                    <span class='text-white q-ml-xs'>{{ loudnessConfig.mode }}</span>
-                </div>
-                <div class='text-grey-4 q-mt-xs'>
-                    <span class='text-grey-6'>{{ t('loudness.dryRun') }}:</span>
-                    <span class='text-white q-ml-xs'>{{ loudnessConfig.dryRun ? 'ON' : 'OFF' }}</span>
-                    <span class='text-grey-6 q-ml-md'>{{ t('loudness.changeVolTitle') }}:</span>
-                    <span class='text-white q-ml-xs'>{{ loudnessConfig.apply }}</span>
-                </div>
-            </div>
-            <QtToolProgress v-if='loudnessRunning || loudnessDoneCount > 0' :label="loudnessRunning ? t('qt.lnModal.processing') : t('qt.lnModal.done')" :count="`${loudnessDoneCount} / ${loudnessTotal}`" :value="loudnessTotal > 0 ? loudnessDoneCount / loudnessTotal : 0" />
-            <QtToolLog :log='toolLog' />
-        </q-card-section>
-        <q-card-actions align='right'>
-            <q-btn v-if='loudnessRunning' flat color='red' :loading='loudnessStopping' :label="t('common.stop')" @click='stopLoudnessFiltered' />
-            <q-btn v-else flat color='grey-5' :label="t('common.close')" v-close-popup />
-            <q-btn
-                v-if='!loudnessRunning'
-                flat
-                color='primary'
-                :icon='loudnessConfig.dryRun ? "mdi-waveform" : (loudnessConfig.apply != "none" ? "mdi-volume-high" : "mdi-play")'
-                :label='loudnessConfig.dryRun ? t("loudness.analyze") : (loudnessConfig.apply != "none" ? t("loudness.startChange") : t("common.start"))'
-                @click='startLoudnessFiltered'
-            />
-        </q-card-actions>
-    </q-card>
-</q-dialog>
+<QtToolDialog v-model='loudnessDialog' :persistent='loudnessRunning' title='LOUDNESS' :subtitle="loudnessCustomPaths?.length === 1 ? loudnessCustomPaths[0].split(/[\\/]/).pop() : t('qt.lnModal.desc', { count: loudnessCustomPaths ? loudnessCustomPaths.length : tracks.length })">
+    <q-select
+        filled
+        dense
+        v-model='selectedLoudnessProfile'
+        :options='loudnessProfileNames'
+        :label="t('qt.atModal.profile')"
+        :disable='loudnessRunning'
+        popup-content-class='no-shadow'
+        @update:model-value='onSelectLoudnessProfile'
+    />
+    <div class='q-pa-sm bg-darker rounded-borders text-caption'>
+        <div class='text-grey-4'>
+            <span class='text-grey-6'>{{ t('qt.modal.target') }}:</span>
+            <span class='text-white monospace q-ml-xs'>{{ loudnessConfig.target }} LUFS</span>
+            <span class='text-grey-6 q-ml-md'>{{ t('loudness.gainTitle') }}:</span>
+            <span class='text-white q-ml-xs'>{{ loudnessConfig.mode }}</span>
+        </div>
+        <div class='text-grey-4 q-mt-xs'>
+            <span class='text-grey-6'>{{ t('loudness.dryRun') }}:</span>
+            <span class='text-white q-ml-xs'>{{ loudnessConfig.dryRun ? 'ON' : 'OFF' }}</span>
+            <span class='text-grey-6 q-ml-md'>{{ t('loudness.changeVolTitle') }}:</span>
+            <span class='text-white q-ml-xs'>{{ loudnessConfig.apply }}</span>
+        </div>
+    </div>
+    <QtToolProgress v-if='loudnessRunning || loudnessDoneCount > 0' :label="loudnessRunning ? t('qt.lnModal.processing') : t('qt.lnModal.done')" :count="`${loudnessDoneCount} / ${loudnessTotal}`" :value="loudnessTotal > 0 ? loudnessDoneCount / loudnessTotal : 0" />
+    <QtToolLog :log='toolLog' />
+    <template #actions>
+        <q-btn v-if='loudnessRunning' flat color='red' :loading='loudnessStopping' :label="t('common.stop')" @click='stopLoudnessFiltered' />
+        <q-btn v-else flat color='grey-5' :label="t('common.close')" v-close-popup />
+        <q-btn
+            v-if='!loudnessRunning'
+            flat
+            color='primary'
+            :icon='loudnessConfig.dryRun ? "mdi-waveform" : (loudnessConfig.apply != "none" ? "mdi-volume-high" : "mdi-play")'
+            :label='loudnessConfig.dryRun ? t("loudness.analyze") : (loudnessConfig.apply != "none" ? t("loudness.startChange") : t("common.start"))'
+            @click='startLoudnessFiltered'
+        />
+    </template>
+</QtToolDialog>
 </template>
 
 <script lang='ts' setup>
+import QtToolDialog from './QtToolDialog.vue';
 import QtToolProgress from './QtToolProgress.vue';
 import QtToolLog from './QtToolLog.vue';
 import { computed, ref } from 'vue';

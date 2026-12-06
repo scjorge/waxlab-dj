@@ -1,38 +1,31 @@
 <!-- Convert one file to another format (Tag screen) -->
 <template>
-<q-dialog v-model='convertDialog' :persistent='converting'>
-    <q-card style='min-width: 440px;'>
-        <q-card-section class='q-pb-sm'>
-            <div class='text-subtitle2 text-bold text-primary'>{{ t('qt.convert.title') }}</div>
-            <div class='text-caption text-grey-5 monospace' style='word-break: break-all;'>{{ convertPath }}</div>
-        </q-card-section>
-        <q-card-section class='q-gutter-sm'>
-            <q-select
-                filled
-                dense
-                v-model='convertFormat'
-                :options='CONVERT_FORMATS'
-                emit-value
-                map-options
-                :label="t('qt.convert.format')"
-                :disable='converting'
-            />
-            <q-checkbox
-                v-model='convertDeleteOriginal'
-                :label="t('qt.convert.deleteOriginal')"
-                :disable='converting'
-            />
-            <QtToolProgress v-if='converting || convertDone' :label="converting ? t('converter.converting') : t('converter.done')" :count="convertDone ? '100%' : '...'" :value="convertDone ? 1 : 0" :indeterminate="converting" />
-        </q-card-section>
-        <q-card-actions align='right'>
-            <q-btn flat color='grey-5' :label="convertDone ? t('common.close') : t('common.cancel')" :disable='converting' v-close-popup />
-            <q-btn v-if='!converting' flat color='primary' :label="t('qt.convert.convert')" @click='startConvert' />
-        </q-card-actions>
-    </q-card>
-</q-dialog>
+<QtToolDialog v-model='convertDialog' :persistent='converting' :title="t('qt.convert.title')" :subtitle="convertPath" mono>
+    <q-select
+        filled
+        dense
+        v-model='convertFormat'
+        :options='CONVERT_FORMATS'
+        emit-value
+        map-options
+        :label="t('qt.convert.format')"
+        :disable='converting'
+    />
+    <q-checkbox
+        v-model='convertDeleteOriginal'
+        :label="t('qt.convert.deleteOriginal')"
+        :disable='converting'
+    />
+    <QtToolProgress v-if='converting || convertDone' :label="converting ? t('converter.converting') : t('converter.done')" :count="convertDone ? '100%' : '...'" :value="convertDone ? 1 : 0" :indeterminate="converting" />
+    <template #actions>
+        <q-btn flat color='grey-5' :label="convertDone ? t('common.close') : t('common.cancel')" :disable='converting' v-close-popup />
+        <q-btn v-if='!converting' flat color='primary' :label="t('qt.convert.convert')" @click='startConvert' />
+    </template>
+</QtToolDialog>
 </template>
 
 <script lang='ts' setup>
+import QtToolDialog from './QtToolDialog.vue';
 import QtToolProgress from './QtToolProgress.vue';
 import { ref } from 'vue';
 import { useQuasar } from 'quasar';

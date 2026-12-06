@@ -1,62 +1,53 @@
 <!-- Batch conversion with a converter profile (Tag screen) -->
 <template>
-<q-dialog v-model='batchConvertDialog' :persistent='batchConverting'>
-    <q-card style='min-width: 440px; max-width: 90vw;'>
-        <q-card-section class='q-pb-sm'>
-            <div class='text-subtitle2 text-bold text-primary'>{{ t('nav.converter').toUpperCase() }}</div>
-            <div class='text-caption text-grey-5'>
-                {{ t('qt.cvModal.desc', { count: batchConvertCustomPaths ? batchConvertCustomPaths.length : tracks.length }) }}
-            </div>
-        </q-card-section>
-        <q-card-section class='q-gutter-sm'>
-            <q-select
-                filled
-                dense
-                v-model='selectedConverterProfile'
-                :options='converterProfileNames'
-                :label="t('qt.atModal.profile')"
-                :disable='batchConverting'
-                popup-content-class='no-shadow'
-                @update:model-value='onSelectConverterProfile'
-            />
-            <div class='q-pa-sm bg-darker rounded-borders text-caption'>
-                <div class='text-grey-4'>
-                    <span class='text-grey-6'>{{ t('qt.convert.format') }}:</span>
-                    <span class='text-white text-bold q-ml-xs'>{{ batchConvertConfig.format }}</span>
-                    <span class='text-grey-6 q-ml-md'>{{ t('converter.sampleRate') }}:</span>
-                    <span class='text-white q-ml-xs'>{{ batchConvertConfig.sampleRate ? `${batchConvertConfig.sampleRate} Hz` : t('converter.original') }}</span>
-                </div>
-                <div class='text-grey-4 q-mt-xs ellipsis' v-if='batchConvertConfig.outDir'>
-                    <span class='text-grey-6'>{{ t('renamer.outputFolder') }}:</span>
-                    <span class='text-white q-ml-xs'>{{ batchConvertConfig.outDir }}</span>
-                </div>
-                <div class='text-grey-4 q-mt-xs'>
-                    <span class='text-grey-6'>{{ t('converter.copyTags') }}:</span>
-                    <span class='text-white q-ml-xs'>{{ batchConvertConfig.copyTags ? 'ON' : 'OFF' }}</span>
-                    <span class='text-grey-6 q-ml-md'>{{ t('converter.originalActionTitle') }}:</span>
-                    <span class='text-white q-ml-xs'>{{ batchConvertConfig.originalAction }}</span>
-                </div>
-            </div>
-            <QtToolProgress v-if='batchConverting || batchConvertDoneCount > 0' :label="batchConverting ? t('converter.converting') : t('converter.done')" :count="`${batchConvertDoneCount} / ${batchConvertTotal}`" :value="batchConvertTotal > 0 ? batchConvertDoneCount / batchConvertTotal : 0" />
-            <QtToolLog :log='toolLog' />
-        </q-card-section>
-        <q-card-actions align='right'>
-            <q-btn v-if='batchConverting' flat color='red' :label="t('common.stop')" @click='stopBatchConvert' />
-            <q-btn v-else flat color='grey-5' :label="t('common.close')" v-close-popup />
-            <q-btn
-                v-if='!batchConverting'
-                flat
-                color='primary'
-                icon='mdi-swap-horizontal'
-                :label="t('qt.convert.convert')"
-                @click='startBatchConvert'
-            />
-        </q-card-actions>
-    </q-card>
-</q-dialog>
+<QtToolDialog v-model='batchConvertDialog' :persistent='batchConverting' :title="t('nav.converter').toUpperCase()" :subtitle="t('qt.cvModal.desc', { count: batchConvertCustomPaths ? batchConvertCustomPaths.length : tracks.length })">
+    <q-select
+        filled
+        dense
+        v-model='selectedConverterProfile'
+        :options='converterProfileNames'
+        :label="t('qt.atModal.profile')"
+        :disable='batchConverting'
+        popup-content-class='no-shadow'
+        @update:model-value='onSelectConverterProfile'
+    />
+    <div class='q-pa-sm bg-darker rounded-borders text-caption'>
+        <div class='text-grey-4'>
+            <span class='text-grey-6'>{{ t('qt.convert.format') }}:</span>
+            <span class='text-white text-bold q-ml-xs'>{{ batchConvertConfig.format }}</span>
+            <span class='text-grey-6 q-ml-md'>{{ t('converter.sampleRate') }}:</span>
+            <span class='text-white q-ml-xs'>{{ batchConvertConfig.sampleRate ? `${batchConvertConfig.sampleRate} Hz` : t('converter.original') }}</span>
+        </div>
+        <div class='text-grey-4 q-mt-xs ellipsis' v-if='batchConvertConfig.outDir'>
+            <span class='text-grey-6'>{{ t('renamer.outputFolder') }}:</span>
+            <span class='text-white q-ml-xs'>{{ batchConvertConfig.outDir }}</span>
+        </div>
+        <div class='text-grey-4 q-mt-xs'>
+            <span class='text-grey-6'>{{ t('converter.copyTags') }}:</span>
+            <span class='text-white q-ml-xs'>{{ batchConvertConfig.copyTags ? 'ON' : 'OFF' }}</span>
+            <span class='text-grey-6 q-ml-md'>{{ t('converter.originalActionTitle') }}:</span>
+            <span class='text-white q-ml-xs'>{{ batchConvertConfig.originalAction }}</span>
+        </div>
+    </div>
+    <QtToolProgress v-if='batchConverting || batchConvertDoneCount > 0' :label="batchConverting ? t('converter.converting') : t('converter.done')" :count="`${batchConvertDoneCount} / ${batchConvertTotal}`" :value="batchConvertTotal > 0 ? batchConvertDoneCount / batchConvertTotal : 0" />
+    <QtToolLog :log='toolLog' />
+    <template #actions>
+        <q-btn v-if='batchConverting' flat color='red' :label="t('common.stop')" @click='stopBatchConvert' />
+        <q-btn v-else flat color='grey-5' :label="t('common.close')" v-close-popup />
+        <q-btn
+            v-if='!batchConverting'
+            flat
+            color='primary'
+            icon='mdi-swap-horizontal'
+            :label="t('qt.convert.convert')"
+            @click='startBatchConvert'
+        />
+    </template>
+</QtToolDialog>
 </template>
 
 <script lang='ts' setup>
+import QtToolDialog from './QtToolDialog.vue';
 import QtToolProgress from './QtToolProgress.vue';
 import QtToolLog from './QtToolLog.vue';
 import { computed, ref } from 'vue';

@@ -1,69 +1,59 @@
 <!-- Auto Rename with a renamer profile: preview, progress and per-file errors (Tag screen) -->
 <template>
-<q-dialog v-model='autoRenameDialog' :persistent='renaming'>
-    <q-card style='min-width: 440px; max-width: 90vw;'>
-        <q-card-section class='q-pb-sm'>
-            <div class='text-subtitle2 text-bold text-primary'>AUTO RENAME</div>
-            <div class='text-caption text-grey-5'>
-                {{ autoRenameCustomPaths?.length === 1 ? autoRenameCustomPaths[0].split(/[\\/]/).pop() : t('qt.rnModal.desc', { count: autoRenameCustomPaths ? autoRenameCustomPaths.length : tracks.length }) }}
-            </div>
-        </q-card-section>
-        <q-card-section class='q-gutter-sm'>
-            <q-select
-                filled
-                dense
-                v-model='selectedRenamerProfile'
-                :options='renamerProfileNames'
-                :label="t('qt.atModal.profile')"
-                :disable='renaming'
-                popup-content-class='no-shadow'
-                @update:model-value='onSelectRenamerProfile'
-            />
-            <div class='q-pa-sm bg-darker rounded-borders text-caption'>
-                <div class='text-grey-4 ellipsis'>
-                    <span class='text-grey-6'>Template:</span>
-                    <span class='text-white monospace q-ml-xs'>{{ renameConfig.template }}</span>
-                </div>
-                <div class='text-grey-4 q-mt-xs ellipsis' v-if='renameConfig.outDir'>
-                    <span class='text-grey-6'>{{ t('renamer.outputFolder') }}:</span>
-                    <span class='text-white q-ml-xs'>{{ renameConfig.outDir }}</span>
-                </div>
-                <div class='text-grey-4 q-mt-xs'>
-                    <span class='text-grey-6'>{{ t('renamer.copyFiles') }}:</span>
-                    <span class='text-white q-ml-xs'>{{ renameConfig.copy ? 'ON' : 'OFF' }}</span>
-                    <span class='text-grey-6 q-ml-md'>{{ t('renamer.overwrite') }}:</span>
-                    <span class='text-white q-ml-xs'>{{ renameConfig.overwrite ? 'ON' : 'OFF' }}</span>
-                </div>
-            </div>
-            <div v-if='renamePreview.length > 0' class='q-pa-sm bg-darker rounded-borders'>
-                <div class='text-caption text-primary text-bold q-mb-xs'>{{ t('renamer.preview') }}</div>
-                <div v-for='(f, idx) in renamePreview' :key='"rp"+idx' class='text-caption monospace text-grey-4 ellipsis'>
-                    {{ f[1] }}
-                </div>
-            </div>
-            <QtToolProgress v-if='renaming || renameDone' :label="renaming ? t('renamer.renaming') : t('renamer.done')" :count="renameTotal > 0 ? `${renameDoneCount} / ${renameTotal}` : '...'" :value="renameDone ? 1 : (renameTotal > 0 ? renameDoneCount / renameTotal : 0)" :indeterminate="renaming && renameTotal == 0">
-                <div v-if='renameDone && renameSkipped > 0' class='text-caption text-grey-5 q-mt-xs'>{{ t('qt.tool.skippedCount', { count: renameSkipped }) }}</div>
-            </QtToolProgress>
-            <QtToolLog :log='toolLog' />
-        </q-card-section>
-        <q-card-actions align='right'>
-            <q-btn v-if='renaming' flat color='red' :label="t('common.stop')" @click='stopAutoRename' />
-            <q-btn v-else flat color='grey-5' :label="renameDone ? t('common.close') : t('common.cancel')" v-close-popup />
-            <q-btn
-                v-if='!renaming'
-                flat
-                color='primary'
-                icon='mdi-play'
-                :label="t('common.start')"
-                :disable='!renameConfig.template || !renameConfig.template.trim()'
-                @click='startAutoRenameFiltered'
-            />
-        </q-card-actions>
-    </q-card>
-</q-dialog>
+<QtToolDialog v-model='autoRenameDialog' :persistent='renaming' title='AUTO RENAME' :subtitle="autoRenameCustomPaths?.length === 1 ? autoRenameCustomPaths[0].split(/[\\/]/).pop() : t('qt.rnModal.desc', { count: autoRenameCustomPaths ? autoRenameCustomPaths.length : tracks.length })">
+    <q-select
+        filled
+        dense
+        v-model='selectedRenamerProfile'
+        :options='renamerProfileNames'
+        :label="t('qt.atModal.profile')"
+        :disable='renaming'
+        popup-content-class='no-shadow'
+        @update:model-value='onSelectRenamerProfile'
+    />
+    <div class='q-pa-sm bg-darker rounded-borders text-caption'>
+        <div class='text-grey-4 ellipsis'>
+            <span class='text-grey-6'>Template:</span>
+            <span class='text-white monospace q-ml-xs'>{{ renameConfig.template }}</span>
+        </div>
+        <div class='text-grey-4 q-mt-xs ellipsis' v-if='renameConfig.outDir'>
+            <span class='text-grey-6'>{{ t('renamer.outputFolder') }}:</span>
+            <span class='text-white q-ml-xs'>{{ renameConfig.outDir }}</span>
+        </div>
+        <div class='text-grey-4 q-mt-xs'>
+            <span class='text-grey-6'>{{ t('renamer.copyFiles') }}:</span>
+            <span class='text-white q-ml-xs'>{{ renameConfig.copy ? 'ON' : 'OFF' }}</span>
+            <span class='text-grey-6 q-ml-md'>{{ t('renamer.overwrite') }}:</span>
+            <span class='text-white q-ml-xs'>{{ renameConfig.overwrite ? 'ON' : 'OFF' }}</span>
+        </div>
+    </div>
+    <div v-if='renamePreview.length > 0' class='q-pa-sm bg-darker rounded-borders'>
+        <div class='text-caption text-primary text-bold q-mb-xs'>{{ t('renamer.preview') }}</div>
+        <WlPathText v-for='(f, idx) in renamePreview' :key='"rp"+idx' :value='f[1]' class='text-caption text-grey-4' />
+    </div>
+    <QtToolProgress v-if='renaming || renameDone' :label="renaming ? t('renamer.renaming') : t('renamer.done')" :count="renameTotal > 0 ? `${renameDoneCount} / ${renameTotal}` : '...'" :value="renameDone ? 1 : (renameTotal > 0 ? renameDoneCount / renameTotal : 0)" :indeterminate="renaming && renameTotal == 0">
+        <div v-if='renameDone && renameSkipped > 0' class='text-caption text-grey-5 q-mt-xs'>{{ t('qt.tool.skippedCount', { count: renameSkipped }) }}</div>
+    </QtToolProgress>
+    <QtToolLog :log='toolLog' />
+    <template #actions>
+        <q-btn v-if='renaming' flat color='red' :label="t('common.stop')" @click='stopAutoRename' />
+        <q-btn v-else flat color='grey-5' :label="renameDone ? t('common.close') : t('common.cancel')" v-close-popup />
+        <q-btn
+            v-if='!renaming'
+            flat
+            color='primary'
+            icon='mdi-play'
+            :label="t('common.start')"
+            :disable='!renameConfig.template || !renameConfig.template.trim()'
+            @click='startAutoRenameFiltered'
+        />
+    </template>
+</QtToolDialog>
 </template>
 
 <script lang='ts' setup>
+import QtToolDialog from './QtToolDialog.vue';
+import { WlPathText } from '../../ui';
 import QtToolProgress from './QtToolProgress.vue';
 import QtToolLog from './QtToolLog.vue';
 import { computed, ref } from 'vue';

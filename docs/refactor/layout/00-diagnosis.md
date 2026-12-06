@@ -61,13 +61,13 @@ inline styles. Status: ⬜ not migrated · 🔄 in progress · ✅ on `component
 | File | Lines | Width today | Size | Gutters | `q-btn-toggle` | Batch | Status |
 |---|---|---|---|---|---|---|---|
 | `components/edit/EditExportDialog.vue` (+ `EditExportOptions.vue`) | 129 (+205) | 460 (fixed) | md | 0 | 2 (+2) | R | ✅ |
-| `components/quicktag/tools/QtAnalyzerDialog.vue` | 197 | min 440, max 90vw | md | 1 | 0 | 5.1 | ⬜ |
-| `components/quicktag/tools/QtAutoTagDialog.vue` | 217 | min 440 | md | 2 | 0 | 5.1 | ⬜ |
-| `components/quicktag/tools/QtBatchConvertDialog.vue` | 193 | min 440, max 90vw | md | 1 | 0 | 5.1 | ⬜ |
-| `components/quicktag/tools/QtConvertDialog.vue` | 110 | min 440 | md | 1 | 0 | 5.1 | ⬜ |
-| `components/quicktag/tools/QtLoudnessDialog.vue` | 201 | min 440, max 90vw | md | 1 | 0 | 5.1 | ⬜ |
-| `components/quicktag/tools/QtRenameDialog.vue` | 230 | min 440, max 90vw | md | 1 | 0 | 5.1 | ⬜ |
-| `components/quicktag/tools/QtRepairDialog.vue` | 96 | min 460, max 90vw | md | 2 | 0 | 5.1 | ⬜ |
+| `components/quicktag/tools/QtAnalyzerDialog.vue` | 197 | min 440, max 90vw | md | 1 | 0 | 5.1 | ✅ |
+| `components/quicktag/tools/QtAutoTagDialog.vue` | 217 | min 440 | md | 2 | 0 | 5.1 | ✅ |
+| `components/quicktag/tools/QtBatchConvertDialog.vue` | 193 | min 440, max 90vw | md | 1 | 0 | 5.1 | ✅ |
+| `components/quicktag/tools/QtConvertDialog.vue` | 110 | min 440 | md | 1 | 0 | 5.1 | ✅ |
+| `components/quicktag/tools/QtLoudnessDialog.vue` | 201 | min 440, max 90vw | md | 1 | 0 | 5.1 | ✅ |
+| `components/quicktag/tools/QtRenameDialog.vue` | 230 | min 440, max 90vw | md | 1 | 0 | 5.1 | ✅ |
+| `components/quicktag/tools/QtRepairDialog.vue` | 96 | min 460, max 90vw | md | 2 | 0 | 5.1 | ✅ |
 | `components/playlists/PlaylistNodeDialog.vue` | 131 | min 380 | sm | 2 | 0 | 5.2 | ⬜ |
 | `components/playlists/SmartRulesDialog.vue` | 141 | min 640, max 92vw | lg | 3 | 0 | 5.2 | ⬜ |
 | `components/DiscoveryPlaylistTreeDialog.vue` | 176 | min 420, max 90vw | sm | 1 | 0 | 5.2 | ⬜ |

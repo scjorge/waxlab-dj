@@ -1,6 +1,6 @@
 # Phase 5: Migrate every dialog
 
-**Status:** ⬜ · **Size:** L · **Depends on:** Phase 4
+**Status:** 🔄 · **Size:** L · **Depends on:** Phase 4
 
 ## Goal
 
@@ -28,7 +28,7 @@ spec. At the end no dialog is exempt from any layout rule.
 
 ## Tasks
 
-- [ ] **5.1 Quick Tag tool dialogs** (7, alike): `QtAnalyzerDialog`, `QtAutoTagDialog`,
+- [x] **5.1 Quick Tag tool dialogs** (7, alike): `QtAnalyzerDialog`, `QtAutoTagDialog`,
       `QtBatchConvertDialog`, `QtConvertDialog`, `QtLoudnessDialog`, `QtRenameDialog`,
       `QtRepairDialog`. Expect a shared "tool dialog" shape; if all seven repeat it, one
       `QtToolDialog` wrapper over `WlDialog` (CLAUDE.md, "No repetition").
@@ -74,3 +74,23 @@ e2e of the screens the batch touches (`e2e/screens.spec.ts`, `e2e/smoke.spec.ts`
 ## Execution notes
 
 - 2026-12-05 — Phase created (plan only, nothing executed).
+- 2026-12-05 — **Batch 5.1 done** (the seven Quick Tag tool dialogs, one commit). Phase 4 still
+  waits for CI; the batch was done locally on top of it.
+  - All seven repeated the same frame (small primary title, a caption with the file or the track
+    count, no close button, a body with `q-gutter-sm`, Close/Stop + Start): one
+    `QtToolDialog.vue` over `WlDialog size='md'`. To keep that header, `WlDialog` gained a
+    `title` slot and a `separator` prop (01-target §2 updated).
+  - Fixed on the way: Auto Tag's status list (`q-gutter-y-xs` and an inline `max-height: 150px`)
+    and Repair's counters (`q-gutter-x-md`) use `gap` and scoped CSS.
+  - Before/after shots of the seven (scratch folder, outside the repo). Differences:
+    - width: min 440 / 460 and growing with the content → 480 (`md`). The rename dialog grew to
+      910 px to show a long preview path; it is now 480 and the preview uses `WlPathText`, which
+      keeps the end of the path (the new file name) instead of the start;
+    - the parts of the body are 12 px apart (`--section-gap`) instead of 8 (`q-gutter-sm`);
+    - the footer has `WlDialog`'s padding (8 / 16 / 16) instead of Quasar's 8 all round.
+  - `migrated: true` for the seven recipes; the probe reports nothing for them at both sizes.
+    Baseline `dialog-qt-convert` updated on purpose.
+  - `layout-baseline.json`: 87 → 66 exemptions (`--update`).
+  - Full Playwright: 105 passed, 5 skipped, 1 failed once: `edit-export.spec.ts` found a second,
+    empty seamless `q-dialog` on the page (`locator('.q-dialog')` strict mode). Three reruns pass;
+    nothing in `src` makes a seamless dialog. Watched in the next runs.

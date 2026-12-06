@@ -48,7 +48,9 @@ The frame of every dialog.
 
 - Props: `modelValue`, `title`, `size: 'sm' | 'md' | 'lg' | 'xl' | '2xl'` (default `md`), `persistent`,
   `closable` (default true; hidden while `persistent`), optional `icon`.
-- Slots: default (body), `actions` (footer, aligned right), `header-extra` (next to the title).
+- Slots: default (body), `actions` (footer, aligned right), `header-extra` (next to the title),
+  `title` (replaces the title text: the tool dialogs' two-line header, batch 5.1). Prop `separator`
+  (default true) draws the line under the header.
 - Body: `display: flex; flex-direction: column; gap: var(--section-gap)`,
   `max-height: var(--dialog-max-h)`, `overflow-y: auto; overflow-x: hidden`, and
   `> * { min-width: 0 }`. **The body never scrolls sideways**, whatever is put in it.

@@ -5,20 +5,24 @@
          <template #actions><q-btn … /></template>
      </WlDialog>
      Props: v-model, title, size ('sm' | 'md' | 'lg' | 'xl' | '2xl', default md), persistent,
-     closable (default true; the close button hides while persistent), icon.
-     Slots: default (body), actions (footer, right-aligned), header-extra (beside the title).
+     closable (default true; the close button hides while persistent), icon, separator (the line
+     under the header, default true).
+     Slots: default (body), actions (footer, right-aligned), header-extra (beside the title),
+     title (replaces the title text, for a header of another style: QtToolDialog).
      Other attributes and listeners (@show, @hide, @escape-key…) go to q-dialog; show() and hide()
      are exposed, so a Dialog plugin component can use it as its `dialogRef`. -->
 <template>
 <q-dialog ref='dialog' v-model='open' :persistent='persistent' v-bind='$attrs'>
     <q-card class='wl-dialog bg-dark text-white' :class='`wl-dialog--${size}`'>
-        <q-card-section v-if='title || icon || $slots["header-extra"] || showClose' class='wl-dialog__header'>
+        <q-card-section v-if='title || icon || $slots.title || $slots["header-extra"] || showClose' class='wl-dialog__header'>
             <q-icon v-if='icon' :name='icon' size='sm' color='primary' />
-            <div class='wl-dialog__title text-subtitle1 text-weight-bold ellipsis'>{{ title }}</div>
+            <div class='wl-dialog__title'>
+                <slot name='title'><div class='text-subtitle1 text-weight-bold ellipsis'>{{ title }}</div></slot>
+            </div>
             <slot name='header-extra' />
             <q-btn v-if='showClose' dense flat round icon='mdi-close' color='grey-5' v-close-popup data-test='wl-dialog-close' />
         </q-card-section>
-        <q-separator dark />
+        <q-separator v-if='separator' dark />
         <q-card-section class='wl-dialog__body'>
             <slot />
         </q-card-section>
@@ -43,7 +47,8 @@ const props = withDefaults(defineProps<{
     persistent?: boolean;
     closable?: boolean;
     icon?: string;
-}>(), { title: '', size: 'md', persistent: false, closable: true, icon: undefined });
+    separator?: boolean;
+}>(), { title: '', size: 'md', persistent: false, closable: true, icon: undefined, separator: true });
 
 const open = defineModel<boolean>({ default: false });
 const dialog = ref<QDialog | null>(null);

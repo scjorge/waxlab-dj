@@ -22,7 +22,7 @@ Legend: ⬜ not started · 🔄 in progress · ✅ done · ⏸️ paused
 | 2 | [Layout components (`components/ui/`)](phases/phase-2-ui-components.md) | M | ✅ | 7/7 | 2026-12-05 |
 | 3 | [Reference migration: the Edit export dialog](phases/phase-3-reference-migration.md) | S | ✅ | 4/4 | 2026-12-05 |
 | 4 | [Guards in the build](phases/phase-4-guards.md) | M | 🔄 | 6/6 · waiting for CI on the 3 systems | — |
-| 5 | [Migrate every dialog](phases/phase-5-migrate-dialogs.md) | L | ⬜ | 0/6 | — |
+| 5 | [Migrate every dialog](phases/phase-5-migrate-dialogs.md) | L | 🔄 | 1/6 · batch 5.1 done | — |
 | 6 | [Screens, panels and inline styles](phases/phase-6-screens-and-inline-styles.md) | L | ⬜ | 0/6 | — |
 | 7 | [Close: empty baselines, measure again](phases/phase-7-close.md) | S | ⬜ | 0/4 | — |
 
