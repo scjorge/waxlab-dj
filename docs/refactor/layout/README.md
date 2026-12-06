@@ -21,12 +21,12 @@ Legend: ⬜ not started · 🔄 in progress · ✅ done · ⏸️ paused
 | 1 | [Tokens and the written rule](phases/phase-1-tokens-and-rules.md) | S | ✅ | 5/5 · done before Phase 0, on request · 5 dialog sizes (2xl added) | 2026-12-05 (`fe17b8e`, closed in the next commit) |
 | 2 | [Layout components (`components/ui/`)](phases/phase-2-ui-components.md) | M | ✅ | 7/7 | 2026-12-05 |
 | 3 | [Reference migration: the Edit export dialog](phases/phase-3-reference-migration.md) | S | ✅ | 4/4 | 2026-12-05 |
-| 4 | [Guards in the build](phases/phase-4-guards.md) | M | 🔄 | 6/6 · waiting for CI on the 3 systems | — |
-| 5 | [Migrate every dialog](phases/phase-5-migrate-dialogs.md) | L | 🔄 | 6/6 · every dialog on `components/ui/`, baseline empty · waiting for CI on the 3 systems | — |
-| 6 | [Screens, panels and inline styles](phases/phase-6-screens-and-inline-styles.md) | L | 🔄 | 6/6 · 0 static pixel styles, 0 gutters, rules on every file, baseline empty · waiting for CI on the 3 systems | — |
-| 7 | [Close: empty baselines, measure again](phases/phase-7-close.md) | S | 🔄 | 3/4 · measured, scaffolding gone · 7.4 (archive the plan) once CI is green | — |
+| 4 | [Guards in the build](phases/phase-4-guards.md) | M | ✅ | 6/6 | 2026-12-06 (CI green on `3b45f6a`) |
+| 5 | [Migrate every dialog](phases/phase-5-migrate-dialogs.md) | L | ✅ | 6/6 · every dialog on `components/ui/` | 2026-12-06 (`5e82e51`) |
+| 6 | [Screens, panels and inline styles](phases/phase-6-screens-and-inline-styles.md) | L | ✅ | 6/6 · 0 static pixel styles, 0 gutters, rules on every file | 2026-12-06 (`7bcfd4c`) |
+| 7 | [Close: empty baselines, measure again](phases/phase-7-close.md) | S | ✅ | 4/4 · measured, scaffolding gone, plan archived in the next commit | 2026-12-06 (`a651546`, this commit) |
 
-**Current phase:** 4 (Phases 0–3 are closed; Phase 1 was done first, on request). Sizes: S = up to a day of work, M = a few days, L = a week or more.
+**Current phase:** none, every phase is closed. The rules live in CLAUDE.md ("Layout") and ADR 001. Sizes: S = up to a day of work, M = a few days, L = a week or more.
 
 ## How to use this guide
 

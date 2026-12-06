@@ -1,6 +1,6 @@
 # Phase 4: Guards in the build
 
-**Status:** 🔄 · **Size:** M · **Depends on:** Phase 3
+**Status:** ✅ · **Size:** M · **Depends on:** Phase 3
 
 ## Goal
 
@@ -50,7 +50,7 @@ that may only shrink (as `scripts/size-baseline.json` does for file sizes).
       `eslint --max-warnings 0`).
 - [x] The baseline guard runs in CI and refuses a growing baseline.
 - [x] The layout spec fails for migrated dialogs; the proof of 4.5 is in the notes.
-- [ ] All checks green on CI on the 3 systems.
+- [x] All checks green on CI on the 3 systems.
 
 ## How to verify
 

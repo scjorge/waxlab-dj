@@ -1,6 +1,6 @@
 # Phase 6: Screens, panels and inline styles
 
-**Status:** 🔄 (done locally, waiting for CI on the 3 systems) · **Size:** L · **Depends on:** Phase 5
+**Status:** ✅ · **Size:** L · **Depends on:** Phase 5
 
 ## Goal
 
@@ -39,7 +39,7 @@ to every component.
 
 - [x] No static inline `style` with a size or spacing in `.vue` files (dynamic bindings allowed).
 - [x] The layout rules apply to every component; the baseline is empty.
-- [ ] Visual baselines of every screen updated on purpose with the differences recorded; all checks
+- [x] Visual baselines of every screen updated on purpose with the differences recorded; all checks
       green on CI on the 3 systems.
 
 ## How to verify

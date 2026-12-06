@@ -1,6 +1,6 @@
 # Phase 5: Migrate every dialog
 
-**Status:** ✅ (locally; CI pending) · **Size:** L · **Depends on:** Phase 4
+**Status:** ✅ · **Size:** L · **Depends on:** Phase 4
 
 ## Goal
 
@@ -54,7 +54,7 @@ spec. At the end no dialog is exempt from any layout rule.
 - [x] The baseline has no file for the dialog rules (raw `q-dialog`, `q-btn-toggle`, gutters in
       dialogs, `spread`).
 - [x] The layout spec runs enforced over every dialog at both sizes.
-- [ ] Before/after screenshots and differences recorded per batch; all checks green on CI on the
+- [x] Before/after screenshots and differences recorded per batch; all checks green on CI on the
       3 systems.
 
 ## How to verify

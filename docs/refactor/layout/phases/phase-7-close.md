@@ -1,6 +1,6 @@
 # Phase 7: Close, empty baselines, measure again
 
-**Status:** 🔄 · **Size:** S · **Depends on:** Phase 6
+**Status:** ✅ · **Size:** S · **Depends on:** Phase 6
 
 ## Goal
 
@@ -19,17 +19,17 @@ leave the rules where every session reads them (CLAUDE.md), as the 2026 architec
       goes (every dialog is enforced): **done early, in 5.6**.
 - [x] **7.3 Rules in CLAUDE.md are the living spec**: the "Layout" section and "What the build
       blocks" match what the code enforces; ADR 001 gets a "Done" note with the commit.
-- [ ] **7.4 Archive the plan**: mark every phase ✅ in the README, then delete
+- [x] **7.4 Archive the plan**: mark every phase ✅ in the README, then delete
       `docs/refactor/layout/` in a final commit whose message points to the previous commit (the
       plan stays in git history, as `docs/refactor/` did up to `fea736e`). Mention it in
       `docs/decisions/README.md`.
 
 ## Done criteria
 
-- [ ] The before/after table is recorded (in the commit message of 7.4 and in ADR 001).
+- [x] The before/after table is recorded (in the commit message of 7.4 and in ADR 001).
 - [x] No baseline, no exemption: every `.vue` file follows the layout rules; every dialog passes the
       layout spec.
-- [ ] CI green on the 3 systems.
+- [x] CI green on the 3 systems.
 
 ## Execution notes
 
@@ -42,3 +42,6 @@ leave the rules where every session reads them (CLAUDE.md), as the 2026 architec
   longer needs the git history or pnpm). 7.3: CLAUDE.md ("Layout", "What the build blocks",
   "Build and tests") matches what the code enforces; the code comments that pointed to this plan
   point to ADR 001 or CLAUDE.md, so deleting the plan (7.4) leaves no dead reference.
+- 2026-12-06 — **7.4 done.** CI green on the 3 systems at `3b45f6a` (the last red was a Windows-only
+  leftover temporary on a cancelled transcode, fixed in `waxlab-media/src/tree.rs`). Every phase is
+  ✅; the next commit deletes `docs/refactor/layout/`, with the before/after table in its message.
