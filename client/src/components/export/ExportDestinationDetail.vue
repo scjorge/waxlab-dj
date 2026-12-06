@@ -135,10 +135,14 @@ const preview = computed(() => exportState.value.preview[d.value.id]);
 
 const selectionText = computed(() => {
     const s = d.value.selection;
-    if (s.kind === 'library') return t('export.selection.library');
-    if (s.kind === 'allPlaylists') return t('export.selection.allPlaylists');
-    const names = chosenPlaylists(s, playlistState.value.nodes).map(n => n.name);
-    return t('export.selectionHint.count', { n: names.length }) + (names.length ? `: ${names.slice(0, 8).join(', ')}${names.length > 8 ? '…' : ''}` : '');
+    const parts = s.library ? [t('export.library')] : [];
+    if (s.playlists.kind === 'all') parts.push(t('export.allPlaylists'));
+    if (s.playlists.kind === 'chosen') {
+        const names = chosenPlaylists(s.playlists, playlistState.value.nodes).map(n => n.name);
+        const list = names.length ? `: ${names.slice(0, 8).join(', ')}${names.length > 8 ? '…' : ''}` : '';
+        parts.push(t('export.selectionHint.count', { n: names.length }) + list);
+    }
+    return parts.join(' + ');
 });
 
 function trackCounts(before: number | null, now: number | null): string {

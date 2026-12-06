@@ -44,11 +44,17 @@ describe('export destinations', () => {
         expect(uniqueName('New', [])).toBe('New');
     });
 
-    it('a destination needs a name, a folder (M3U) and at least one chosen playlist', () => {
+    it('a destination needs a name, a folder (M3U) and something to export', () => {
         const d = newDestination('m3u', ' ');
-        d.selection = { kind: 'playlists', nodes: [] };
+        d.selection = { library: true, playlists: { kind: 'chosen', nodes: [] } };
         expect(draftIssues(d)).toEqual(['noName', 'noFolder', 'noPlaylists']);
         expect(draftIssues(newDestination('appleMusic', 'Music'))).toEqual([]);
+        // The library and the playlists go together or alone, never neither
+        const m = newDestination('appleMusic', 'Music');
+        m.selection = { library: false, playlists: { kind: 'none' } };
+        expect(draftIssues(m)).toEqual(['nothing']);
+        m.selection.library = true;
+        expect(draftIssues(m)).toEqual([]);
     });
 });
 
@@ -74,9 +80,9 @@ describe('playlist choice tree', () => {
     });
 
     it('the playlists exported: smart ones count as lists, folders never', () => {
-        expect(chosenPlaylists({ kind: 'allPlaylists' }, nodes).map(n => n.nodeId)).toEqual(['fri', 'sat', 'a', 'b', 'warmup', 'peak']);
-        expect(chosenPlaylists({ kind: 'playlists', nodes: ['old', 'peak'] }, nodes).map(n => n.nodeId)).toEqual(['a', 'b', 'peak']);
-        expect(chosenPlaylists({ kind: 'library' }, nodes)).toEqual([]);
+        expect(chosenPlaylists({ kind: 'all' }, nodes).map(n => n.nodeId)).toEqual(['fri', 'sat', 'a', 'b', 'warmup', 'peak']);
+        expect(chosenPlaylists({ kind: 'chosen', nodes: ['old', 'peak'] }, nodes).map(n => n.nodeId)).toEqual(['a', 'b', 'peak']);
+        expect(chosenPlaylists({ kind: 'none' }, nodes)).toEqual([]);
     });
 });
 

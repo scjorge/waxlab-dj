@@ -26,6 +26,9 @@ test('an M3U destination syncs the playlists to a folder in the background', asy
     await expect(editor).toBeVisible();
     await page.waitForTimeout(400); // the dialog's open transition
     await editor.locator('[data-test=export-name]').fill('E2E USB');
+    // The whole library goes along with every playlist
+    await editor.locator('[data-test=export-library]').click();
+    await expect(editor.locator('[data-test=export-library]')).toHaveAttribute('aria-checked', 'true');
     // No folder yet: Save stays off
     await expect(editor.locator('[data-test=export-save]')).toBeDisabled();
     const folder = editor.locator('.tool-exp-wrap input').first();
@@ -44,6 +47,7 @@ test('an M3U destination syncs the playlists to a folder in the background', asy
     await expect(detail.locator('[data-test=export-state]')).toContainText('Up to date', { timeout: 30_000 });
     await expect(detail.locator('[data-test=export-summary]').first()).toContainText('Completed');
     expect(existsSync(join(out, '.waxlab-export.json'))).toBe(true);
+    expect(readFileSync(join(out, 'Library.m3u8'), 'utf8').startsWith('#EXTM3U')).toBe(true);
     const manifest = JSON.parse(readFileSync(join(out, '.waxlab-export.json'), 'utf8'));
     for (const rel of Object.keys(manifest.files)) {
         expect(readFileSync(join(out, rel), 'utf8').startsWith('#EXTM3U')).toBe(true);

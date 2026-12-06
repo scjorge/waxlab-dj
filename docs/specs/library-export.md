@@ -40,7 +40,8 @@ The Library gets two sub-tabs, like Tools: **Collection** (today's screen) and *
 
 ## Selection (every destination type)
 
-- **Whole library**, or **Playlists**: **All playlists** or **Choose**. Choose shows the playlist
+- **Whole library** (one list, "Library") and **Playlists** (**None**, **All** or **Choose**) go
+  together or alone; at least one of them is needed. Choose shows the playlist
   tree with checkboxes (tri-state for folders). A checked folder includes everything inside it,
   **now and later**: the folder is saved, not a snapshot, so a playlist created in it later goes
   with the next sync. Same for All playlists.
@@ -173,7 +174,8 @@ Each one becomes a test (use-case tests with `FaultFs` and a fake Music driver):
 - [ ] The Library has the Collection and Export & Sync sub-tabs; Apple Music is offered only on
       macOS.
 - [ ] Destinations can be added, edited, duplicated and deleted; two on the same folder are refused.
-- [ ] Selection: whole library, all playlists, or chosen folders and playlists; a playlist created
+- [ ] Selection: the whole library and/or all playlists or chosen folders and playlists (never
+      neither); a playlist created
       later in a chosen folder goes on the next sync.
 - [ ] Pending changes list what changed since the last sync, per playlist, without touching disk.
 - [ ] M3U: M3U8/M3U, absolute/relative paths, subfolders/flat, portable unique names, `#EXTINF`.

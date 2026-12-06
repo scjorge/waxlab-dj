@@ -24,8 +24,8 @@ use std::sync::Arc;
 use waxlab_export::m3u::{Format, PathStyle};
 use waxlab_export::music::MusicDriver;
 use waxlab_export::names::Layout;
-pub use waxlab_export::plan::Selection;
 use waxlab_export::plan::{self, Change};
+pub use waxlab_export::plan::{PlaylistChoice, Selection};
 use waxlab_fs::FileSystem;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS)]
@@ -151,6 +151,8 @@ pub enum ExportRefusal {
     NotSupported,
     /// The last sync has no failed items
     NothingToRetry,
+    /// Neither the library nor any playlist is chosen
+    NothingChosen,
     /// The background tasks log or the library database can't be opened
     StoreUnavailable,
 }
@@ -376,6 +378,9 @@ pub fn save_with(ctx: &AppContext, mut dest: ExportDestination, deps: &Deps) -> 
     }
     if !deps.kinds().contains(&dest.kind) {
         return refused(id, ExportRefusal::NotSupported);
+    }
+    if dest.selection.is_empty() {
+        return refused(id, ExportRefusal::NothingChosen);
     }
     match dest.kind {
         DestinationKind::M3u => {

@@ -1,7 +1,7 @@
 // Library Export & Sync (spec docs/specs/library-export.md): the pure rules of the Export & Sync
 // tab: new destinations, the playlist choice tree (tri-state), what a destination shows.
 import type {
-    DestinationKind, DestinationState, DestinationView, ExportDestination, ExportSelection, ExportSyncSummary,
+    DestinationKind, DestinationState, DestinationView, ExportDestination, ExportPlaylistChoice, ExportSyncSummary,
 } from '../generated/protocol';
 
 /** A node of the playlist tree, as the playlist screen and the contract both have it */
@@ -22,7 +22,7 @@ export function newDestination(kind: DestinationKind, name: string): ExportDesti
         id: '',
         name,
         kind,
-        selection: { kind: 'allPlaylists' },
+        selection: { library: false, playlists: { kind: 'all' } },
         m3u: kind === 'm3u'
             ? { folder: '', format: 'm3u8', paths: 'absolute', layout: 'subfolders', conflict: 'skip' }
             : null,
@@ -38,14 +38,16 @@ export function uniqueName(base: string, taken: string[]): string {
     return `${base} ${n}`;
 }
 
-export type DraftIssue = 'noName' | 'noFolder' | 'noPlaylists';
+export type DraftIssue = 'noName' | 'noFolder' | 'noPlaylists' | 'nothing';
 
 /** What keeps a destination from being saved (the backend checks again, the folder overlap too) */
 export function draftIssues(d: ExportDestination): DraftIssue[] {
     const out: DraftIssue[] = [];
     if (!d.name.trim()) out.push('noName');
     if (d.kind === 'm3u' && !d.m3u?.folder.trim()) out.push('noFolder');
-    if (d.selection.kind === 'playlists' && d.selection.nodes.length === 0) out.push('noPlaylists');
+    const p = d.selection.playlists;
+    if (p.kind === 'chosen' && p.nodes.length === 0) out.push('noPlaylists');
+    else if (!d.selection.library && p.kind === 'none') out.push('nothing');
     return out;
 }
 
@@ -106,12 +108,12 @@ export function toggle(id: string, nodes: TreeNode[], chosen: string[]): string[
     return next;
 }
 
-/** The playlists a selection exports now (smart ones included, as plain lists) */
-export function chosenPlaylists<N extends TreeNode>(selection: ExportSelection, nodes: N[]): N[] {
-    if (selection.kind === 'library') return [];
+/** The playlists a choice exports now (smart ones included, as plain lists) */
+export function chosenPlaylists<N extends TreeNode>(choice: ExportPlaylistChoice, nodes: N[]): N[] {
+    if (choice.kind === 'none') return [];
     const lists = nodes.filter(n => n.kind !== 'folder');
-    if (selection.kind === 'allPlaylists') return lists;
-    return lists.filter(n => checkOf(n.nodeId, nodes, selection.nodes) === 'on');
+    if (choice.kind === 'all') return lists;
+    return lists.filter(n => checkOf(n.nodeId, nodes, choice.nodes) === 'on');
 }
 
 // --- What a destination shows ---

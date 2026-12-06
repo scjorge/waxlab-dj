@@ -1,11 +1,11 @@
 //! What a destination should have now, read from the library database: the selected playlists
-//! (smart ones evaluated now, exported as plain lists) or the whole library, with their tracks.
+//! (smart ones evaluated now, exported as plain lists) and/or the whole library, with their tracks.
 
 use crate::similarity::db::with_db;
 use crate::similarity::playlists::{get_tracks, list_nodes};
 use anyhow::Error;
 use waxlab_export::m3u::Track;
-use waxlab_export::plan::{self, Node, NodeKind, Planned, Selection, LIBRARY_KEY};
+use waxlab_export::plan::{self, Node, NodeKind, Planned, PlaylistChoice, Selection, LIBRARY_KEY};
 
 /// One playlist (or the library list) to export
 #[derive(Debug, Clone)]
@@ -102,16 +102,19 @@ fn library() -> Result<Item, Error> {
     })
 }
 
-/// What `selection` takes now
+/// What `selection` takes now: the library list first (when chosen), then the playlists
 pub(crate) fn load(selection: &Selection) -> Result<Source, Error> {
-    if *selection == Selection::Library {
+    let mut items = vec![];
+    if selection.library {
+        items.push(library()?);
+    }
+    if selection.playlists == PlaylistChoice::None {
         return Ok(Source {
-            items: vec![library()?],
+            items,
             missing_choices: vec![],
         });
     }
     let nodes = tree()?;
-    let mut items = vec![];
     for s in plan::selected(&nodes, selection) {
         let (tracks, available) = tracks_of!(get_tracks(&s.id)?);
         items.push(Item {

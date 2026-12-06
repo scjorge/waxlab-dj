@@ -434,7 +434,8 @@ export const DIALOGS: DialogRecipe[] = [
             await page.locator('[data-test=export-add-m3u]').click();
             const card = await shown(page);
             // The playlist tree too (the tallest state)
-            await card.locator('[data-test=export-selection]').getByRole('button', { name: 'Choose' }).click();
+            await card.locator('[data-test=export-library]').click();
+            await card.locator('[data-test=export-playlists]').getByRole('button', { name: 'Choose' }).click();
             return card;
         },
         close: async (page) => {

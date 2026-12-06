@@ -11,7 +11,7 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock};
 use std::time::{Duration, Instant};
-use waxlab_app::export::{self, Deps, DestinationKind, ExportDestination, M3uOptions, Selection};
+use waxlab_app::export::{self, Deps, DestinationKind, ExportDestination, M3uOptions, PlaylistChoice, Selection};
 use waxlab_app::playlists::{self, NewNode};
 use waxlab_app::testing::TestApp;
 use waxlab_app::tooljobs::{ItemQuery, ToolJobItem, ToolJobs, ToolKind};
@@ -84,14 +84,48 @@ fn tree(d: &TestDir) -> Tree {
     }
 }
 
+/// These folders and playlists, without the library
+fn chosen(nodes: &[&str]) -> Selection {
+    Selection {
+        library: false,
+        playlists: PlaylistChoice::Chosen {
+            nodes: nodes.iter().map(|s| s.to_string()).collect(),
+        },
+    }
+}
+
+/// The files in the library database as a scan puts them (BPM by index), the scope on `d`
+fn index_library(d: &TestDir, files: &[PathBuf], bpm: impl Fn(usize) -> f32) {
+    waxlab_app::similarity::set_library_scope(vec![d.path().to_string_lossy().into_owned()], vec![]);
+    let scanned: Vec<_> = files
+        .iter()
+        .enumerate()
+        .map(|(i, p)| waxlab_app::similarity::db::ScannedTrackInput {
+            path: p.clone(),
+            artist: "A".into(),
+            title: format!("T{i}"),
+            album: String::new(),
+            genre: String::new(),
+            year: None,
+            bpm: Some(bpm(i)),
+            key: None,
+            mood: String::new(),
+            comments: String::new(),
+            rating: 0,
+            file_size: 1,
+            mtime_sec: 1,
+            fast_hash: format!("h{i}"),
+        })
+        .collect();
+    waxlab_app::similarity::db::with_db(|db| Ok(db.insert_library_batch(&scanned))).unwrap();
+}
+
 fn m3u_destination(name: &str, folder: &Path, nodes: &[&str]) -> ExportDestination {
     ExportDestination {
         id: String::new(),
         name: name.into(),
         kind: DestinationKind::M3u,
-        selection: Selection::Playlists {
-            nodes: nodes.iter().map(|s| s.to_string()).collect(),
-        },
+        selection: chosen(nodes),
         m3u: Some(M3uOptions {
             folder: folder.to_path_buf(),
             format: Default::default(),
@@ -574,9 +608,7 @@ fn music_destination(name: &str, nodes: &[&str]) -> ExportDestination {
         id: String::new(),
         name: name.into(),
         kind: DestinationKind::AppleMusic,
-        selection: Selection::Playlists {
-            nodes: nodes.iter().map(|s| s.to_string()).collect(),
-        },
+        selection: chosen(nodes),
         m3u: None,
         music: Some(export::AppleMusicOptions {
             folder_name: "WaxLab DJ".into(),
@@ -760,29 +792,7 @@ async fn a_smart_playlist_is_exported_as_a_plain_list_of_its_tracks_now() {
     let app = app(&d);
     let t = tree(&d);
     // Indexed like a scan does: only c is at 128 BPM
-    waxlab_app::similarity::set_library_scope(vec![d.path().to_string_lossy().into_owned()], vec![]);
-    let scanned: Vec<_> = t
-        .files
-        .iter()
-        .enumerate()
-        .map(|(i, p)| waxlab_app::similarity::db::ScannedTrackInput {
-            path: p.clone(),
-            artist: "A".into(),
-            title: format!("T{i}"),
-            album: String::new(),
-            genre: String::new(),
-            year: None,
-            bpm: Some(if i == 2 { 128.0 } else { 90.0 }),
-            key: None,
-            mood: String::new(),
-            comments: String::new(),
-            rating: 0,
-            file_size: 1,
-            mtime_sec: 1,
-            fast_hash: format!("h{i}"),
-        })
-        .collect();
-    waxlab_app::similarity::db::with_db(|db| Ok(db.insert_library_batch(&scanned))).unwrap();
+    index_library(&d, &t.files, |i| if i == 2 { 128.0 } else { 90.0 });
     let rules =
         json!({ "matchMode": "all", "rules": [{ "field": "bpm", "op": "between", "value": "125", "value2": "130" }] });
     let n: NewNode = serde_json::from_value(json!({
@@ -841,4 +851,43 @@ async fn a_renamed_or_moved_playlist_moves_its_file_and_trashes_the_old_one() {
         !manifest.contains("Warmup.m3u8") && !manifest.contains("Sets/Friday.m3u8"),
         "{manifest}"
     );
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn the_whole_library_goes_along_with_playlists_or_alone_but_not_nothing() {
+    let _g = isolated();
+    let d = TestDir::new("exp_both");
+    let app = app(&d);
+    let t = tree(&d);
+    index_library(&d, &t.files, |_| 120.0);
+    let out = d.join("lists");
+    let (deps, _) = local_deps(&d);
+    let mut both = m3u_destination("M3U both", &out, &[&t.warmup]);
+    both.selection.library = true;
+    let id = save(&app, both, &deps);
+    let s = sync(&app, &id, false, &deps).await;
+    assert_eq!(
+        (s["result"].as_str(), s["created"].as_u64()),
+        (Some("completed"), Some(2)),
+        "{s}"
+    );
+    // The library list holds every library track; the playlist its own
+    let lines = |p: &Path| read(p).lines().filter(|l| !l.starts_with('#') && !l.is_empty()).count();
+    assert_eq!(lines(&out.join("Library.m3u8")), 3);
+    assert_eq!(lines(&out.join("Warmup.m3u8")), 1);
+
+    // The library alone; nothing at all is refused
+    let mut alone = m3u_destination("M3U library", &d.join("lists2"), &[]);
+    alone.selection = Selection {
+        library: true,
+        playlists: PlaylistChoice::None,
+    };
+    let id = save(&app, alone, &deps);
+    sync(&app, &id, false, &deps).await;
+    assert_eq!(
+        waxlab_test_support::list_names(&d.join("lists2")),
+        [".waxlab-export.json", "Library.m3u8"]
+    );
+    let none = m3u_destination("M3U none", &d.join("lists3"), &[]);
+    assert_eq!(export::save_with(&app.ctx, none, &deps)["reason"], "nothingChosen");
 }

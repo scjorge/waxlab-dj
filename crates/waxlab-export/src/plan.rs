@@ -4,17 +4,41 @@
 use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet};
 
-/// What a destination exports
+/// What a destination exports: the whole library (one list), playlists, or both
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(rename = "ExportSelection")]
+pub struct Selection {
+    /// Every track of the library, as one list ("Library")
+    #[serde(default)]
+    pub library: bool,
+    pub playlists: PlaylistChoice,
+}
+
+/// The playlists a destination exports
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS)]
 #[serde(tag = "kind", rename_all = "camelCase")]
-#[ts(rename = "ExportSelection")]
-pub enum Selection {
-    /// Every track of the library, as one list
-    Library,
+#[ts(rename = "ExportPlaylistChoice")]
+pub enum PlaylistChoice {
+    None,
     /// Every playlist, the ones created later too
-    AllPlaylists,
+    All,
     /// These folders (everything inside them, now and later) and playlists
-    Playlists { nodes: Vec<String> },
+    Chosen {
+        nodes: Vec<String>,
+    },
+}
+
+impl Selection {
+    /// Nothing to export: no library and no playlist chosen
+    pub fn is_empty(&self) -> bool {
+        !self.library
+            && match &self.playlists {
+                PlaylistChoice::None => true,
+                PlaylistChoice::All => false,
+                PlaylistChoice::Chosen { nodes } => nodes.is_empty(),
+            }
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -68,12 +92,12 @@ pub const LIBRARY_KEY: &str = "library";
 /// folder takes everything under it; a chosen id that no longer exists is ignored (see
 /// [`missing_choices`]).
 pub fn selected(nodes: &[Node], selection: &Selection) -> Vec<Selected> {
-    let chosen: HashSet<&str> = match selection {
-        Selection::Library => return vec![],
-        Selection::AllPlaylists => HashSet::new(),
-        Selection::Playlists { nodes } => nodes.iter().map(String::as_str).collect(),
+    let chosen: HashSet<&str> = match &selection.playlists {
+        PlaylistChoice::None => return vec![],
+        PlaylistChoice::All => HashSet::new(),
+        PlaylistChoice::Chosen { nodes } => nodes.iter().map(String::as_str).collect(),
     };
-    let all = matches!(selection, Selection::AllPlaylists);
+    let all = selection.playlists == PlaylistChoice::All;
     let ids: HashSet<&str> = nodes.iter().map(|n| n.id.as_str()).collect();
     let mut children: HashMap<Option<&str>, Vec<&Node>> = HashMap::new();
     for n in nodes {
@@ -115,7 +139,7 @@ pub fn selected(nodes: &[Node], selection: &Selection) -> Vec<Selected> {
 
 /// The chosen folders and playlists that are no longer in the tree
 pub fn missing_choices(nodes: &[Node], selection: &Selection) -> Vec<String> {
-    let Selection::Playlists { nodes: chosen } = selection else {
+    let PlaylistChoice::Chosen { nodes: chosen } = &selection.playlists else {
         return vec![];
     };
     let ids: HashSet<&str> = nodes.iter().map(|n| n.id.as_str()).collect();
@@ -231,25 +255,54 @@ mod tests {
         ]
     }
 
+    fn playlists(p: PlaylistChoice) -> Selection {
+        Selection {
+            library: false,
+            playlists: p,
+        }
+    }
+
     fn labels(s: &[Selected]) -> Vec<String> {
         s.iter().map(Selected::label).collect()
     }
 
     #[test]
     fn all_playlists_follow_the_tree_order_with_their_folders() {
-        let s = selected(&tree(), &Selection::AllPlaylists);
+        let s = selected(&tree(), &playlists(PlaylistChoice::All));
         assert_eq!(
             labels(&s),
             ["WARMUP", "HOUSE / TECH", "HOUSE / DEEP", "HOUSE / OLD / Y2K"]
         );
-        assert!(selected(&tree(), &Selection::Library).is_empty());
+        let library_only = Selection {
+            library: true,
+            playlists: PlaylistChoice::None,
+        };
+        assert!(selected(&tree(), &library_only).is_empty());
+        // The library goes along with playlists: the playlists are the same
+        let both = Selection {
+            library: true,
+            playlists: PlaylistChoice::All,
+        };
+        assert_eq!(selected(&tree(), &both), s);
+    }
+
+    #[test]
+    fn a_selection_without_library_or_playlists_is_empty() {
+        assert!(playlists(PlaylistChoice::None).is_empty());
+        assert!(playlists(PlaylistChoice::Chosen { nodes: vec![] }).is_empty());
+        assert!(!Selection {
+            library: true,
+            playlists: PlaylistChoice::None
+        }
+        .is_empty());
+        assert!(!playlists(PlaylistChoice::All).is_empty());
     }
 
     #[test]
     fn a_chosen_folder_takes_what_is_inside_it_now_and_later() {
-        let choice = Selection::Playlists {
+        let choice = playlists(PlaylistChoice::Chosen {
             nodes: vec!["old".into(), "warmup".into()],
-        };
+        });
         assert_eq!(labels(&selected(&tree(), &choice)), ["WARMUP", "HOUSE / OLD / Y2K"]);
         let mut later = tree();
         later.push(node("new", Some("old"), NodeKind::Playlist, 0));
@@ -261,9 +314,9 @@ mod tests {
 
     #[test]
     fn a_deleted_choice_is_reported_and_ignored() {
-        let choice = Selection::Playlists {
+        let choice = playlists(PlaylistChoice::Chosen {
             nodes: vec!["gone".into(), "deep".into()],
-        };
+        });
         assert_eq!(missing_choices(&tree(), &choice), ["gone"]);
         assert_eq!(labels(&selected(&tree(), &choice)), ["HOUSE / DEEP"]);
     }

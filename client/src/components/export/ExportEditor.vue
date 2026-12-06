@@ -15,11 +15,14 @@
         <q-input v-model='draft.name' :label='t("export.name")' dense outlined dark data-test='export-name' />
 
         <WlSection :title='t("export.what")'>
-            <WlSegmented v-model='selectionKind' :options='selectionOptions' data-test='export-selection' />
-            <template v-if='draft.selection.kind === "playlists"'>
-                <ExportPlaylistTree v-model='chosen' :nodes='nodes' />
-            </template>
-            <div class='text-caption text-grey-5'>{{ selectionHint }}</div>
+            <div class='column'>
+                <q-toggle v-model='draft.selection.library' dense :label='t("export.library")' data-test='export-library' />
+                <div class='text-caption text-grey-5'>{{ t('export.libraryHint') }}</div>
+            </div>
+            <div class='text-caption text-grey-5'>{{ t('export.playlists') }}</div>
+            <WlSegmented v-model='choiceKind' :options='choiceOptions' data-test='export-playlists' />
+            <ExportPlaylistTree v-if='draft.selection.playlists.kind === "chosen"' v-model='chosen' :nodes='nodes' />
+            <div v-if='draft.selection.playlists.kind !== "none"' class='text-caption text-grey-5'>{{ playlistsHint }}</div>
         </WlSection>
 
         <WlSection v-if='draft.m3u' :title='t("export.m3u.title")'>
@@ -35,7 +38,7 @@
 
         <WlSection v-if='draft.music' :title='t("export.music.title")'>
             <q-input v-model='draft.music.folderName' :label='t("export.music.folder")' dense outlined dark data-test='export-music-folder' />
-            <q-toggle v-if='draft.selection.kind === "library"' v-model='draft.music.libraryPlaylist' dense :label='t("export.music.libraryPlaylist")' />
+            <q-toggle v-if='draft.selection.library' v-model='draft.music.libraryPlaylist' dense :label='t("export.music.libraryPlaylist")' />
             <q-toggle v-model='draft.music.refresh' dense :label='t("export.music.refresh")' />
             <div class='ee-notice text-caption text-grey-3 row no-wrap wl-gap-sm' data-test='export-music-notice'>
                 <q-icon name='mdi-information-outline' color='primary' size='18px' />
@@ -66,7 +69,7 @@
 
 <script lang='ts' setup>
 import { computed } from 'vue';
-import type { ExportConflict, ExportLayout, ExportSelection, M3uFormat, M3uPaths } from '../../generated/protocol';
+import type { ExportConflict, ExportLayout, ExportPlaylistChoice, M3uFormat, M3uPaths } from '../../generated/protocol';
 import { chosenPlaylists, draftIssues, KIND_ICON, MUSIC_FOLDER } from '../../logic/export';
 import { playlistState } from '../../scripts/playlists';
 import { useI18n } from '../../scripts/i18n';
@@ -80,31 +83,33 @@ const editor = computed(() => exportState.value.editor);
 const draft = computed(() => exportState.value.editor.draft);
 const nodes = computed(() => playlistState.value.nodes);
 
-type SelectionKind = ExportSelection['kind'];
-const selectionOptions = computed(() => (['allPlaylists', 'playlists', 'library'] as SelectionKind[])
-    .map(value => ({ value, label: t(`export.selection.${value}`) })));
+type ChoiceKind = ExportPlaylistChoice['kind'];
+const choiceOptions = computed(() => (['none', 'all', 'chosen'] as ChoiceKind[])
+    .map(value => ({ value, label: t(`export.choice.${value}`) })));
 
 /** The playlists chosen so far are kept while the user looks at the other kinds */
 let lastChosen: string[] = [];
-const selectionKind = computed<SelectionKind>({
-    get: () => draft.value?.selection.kind ?? 'allPlaylists',
+const choiceKind = computed<ChoiceKind>({
+    get: () => draft.value?.selection.playlists.kind ?? 'all',
     set: (kind) => {
-        const d = draft.value;
-        if (!d) return;
-        if (d.selection.kind === 'playlists') lastChosen = d.selection.nodes;
-        d.selection = kind === 'playlists' ? { kind, nodes: lastChosen } : { kind };
+        const s = draft.value?.selection;
+        if (!s) return;
+        if (s.playlists.kind === 'chosen') lastChosen = s.playlists.nodes;
+        s.playlists = kind === 'chosen' ? { kind, nodes: lastChosen } : { kind };
     },
 });
 const chosen = computed<string[]>({
-    get: () => (draft.value?.selection.kind === 'playlists' ? draft.value.selection.nodes : []),
-    set: (ids) => { if (draft.value) draft.value.selection = { kind: 'playlists', nodes: ids }; },
+    get: () => {
+        const p = draft.value?.selection.playlists;
+        return p?.kind === 'chosen' ? p.nodes : [];
+    },
+    set: (ids) => { if (draft.value) draft.value.selection.playlists = { kind: 'chosen', nodes: ids }; },
 });
 
-const selectionHint = computed(() => {
+const playlistsHint = computed(() => {
     const d = draft.value;
     if (!d) return '';
-    if (d.selection.kind === 'library') return t('export.selectionHint.library');
-    const lists = chosenPlaylists(d.selection, nodes.value);
+    const lists = chosenPlaylists(d.selection.playlists, nodes.value);
     const smart = lists.filter(n => n.kind === 'smart').length;
     const count = t('export.selectionHint.count', { n: lists.length });
     return smart ? `${count} ${t('export.selectionHint.smart', { n: smart })}` : count;

@@ -248,6 +248,8 @@ sampleRate?: number | null, mono: boolean,
  */
 dither: boolean, normalize: Normalize, tags: ExportTags, };
 
+export type ExportPlaylistChoice = { "kind": "none" } | { "kind": "all" } | { "kind": "chosen", nodes: Array<string>, };
+
 export type ExportProblem = { cause: ExportProblemCause, count: number, 
 /**
  * One of the items, to show
@@ -256,7 +258,7 @@ example: string | null, };
 
 export type ExportProblemCause = "missingFile" | "writeFailed" | "notOurs" | "editedByUser" | "keptAbsolute" | "musicPermission" | "musicNotInstalled" | "musicTimeout" | "musicFailed" | "countMismatch" | "folderGone" | "choiceGone";
 
-export type ExportRefusal = "busy" | "notFound" | "unavailable" | "noName" | "noFolder" | "sameFolder" | "notSupported" | "nothingToRetry" | "storeUnavailable";
+export type ExportRefusal = "busy" | "notFound" | "unavailable" | "noName" | "noFolder" | "sameFolder" | "notSupported" | "nothingToRetry" | "nothingChosen" | "storeUnavailable";
 
 export type ExportRequest = { path: string, startSec: number, endSec: number, fadeInSec: number, fadeOutSec: number, gainDb: number, 
 /**
@@ -268,7 +270,11 @@ options: ExportOptions,
  */
 overwrite: boolean, };
 
-export type ExportSelection = { "kind": "library" } | { "kind": "allPlaylists" } | { "kind": "playlists", nodes: Array<string>, };
+export type ExportSelection = { 
+/**
+ * Every track of the library, as one list ("Library")
+ */
+library: boolean, playlists: ExportPlaylistChoice, };
 
 export type ExportSyncResult = "completed" | "warnings" | "failed" | "stopped";
 
@@ -856,4 +862,4 @@ export type Unavailable = "folderGone" | "notSupported" | "musicNotInstalled";
 export type VibeCluster = { clusterId: number, label: string, trackCount: number, avgBpm: number | null, avgEnergy: number | null, topGenres: Array<string>, topKeys: Array<string>, tracks: Array<DiscoveryTrackResult>, };
 
 /** Fingerprint of this contract; `init` carries the server's (`protocolVersion`) */
-export const PROTOCOL_VERSION = "356eff4b341d4f20";
+export const PROTOCOL_VERSION = "9e199537d843eca7";
