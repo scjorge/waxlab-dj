@@ -1,12 +1,12 @@
 // Background tasks (ADR 002): the batch tool jobs, the open job's log (one page at a time) and the
 // panel. Live updates reach every window from the backend; the log is never loaded whole.
-import { Notify } from 'quasar';
 import { computed, ref } from 'vue';
 import type { ItemState, ToolJobItem, ToolJobSummary } from '../generated/protocol';
 import { currentPhase, phasesOf, runProgress, type PhaseView } from '../logic/standardize';
 import { appendPage, hasPhases, isRunning, needsAttention, nextAfterSeq, progressOf, upsertJob } from '../logic/toolJobs';
 import { t } from '../scripts/i18n';
 import { send, storeEvents } from './connection';
+import { notify } from '../scripts/notify';
 
 export const toolJobsState = ref({
     jobs: [] as ToolJobSummary[],
@@ -128,7 +128,7 @@ export function clearFinishedJobs() {
 /** A batch went to the background: the dialog that started it closes, the user follows it in the
  *  panel (the icon and the pill) */
 export function notifyStartedInBackground() {
-    Notify.create({ message: t('jobs.startedHint'), color: 'grey-9', position: 'top-right', timeout: 3000 });
+    notify(t('jobs.startedHint'), { tone: 'neutral', timeout: 3000 });
 }
 
 /** One batch tool at a time (ADR 002): true, after telling the user, when one is running */
@@ -139,14 +139,7 @@ export function busyWithJob(): boolean {
     const message = hasPhases(job)
         ? t('jobs.busyPhases', { tool: t(`jobs.kind.${job.kind}`), n: phase?.phase ?? 1, total: job.plan.length })
         : t('jobs.busy', { tool: t(`jobs.kind.${job.kind}`), pct: Math.round(progressOf(job) * 100) });
-    Notify.create({
-        message,
-        color: 'warning',
-        textColor: 'black',
-        position: 'top-right',
-        timeout: 4000,
-        actions: [{ label: t('jobs.openLog'), color: 'black', handler: () => openJobLog(job.jobId) }],
-    });
+    notify(message, { tone: 'warning', timeout: 4000, actions: [{ label: t('jobs.openLog'), color: 'black', handler: () => openJobLog(job.jobId) }] });
     return true;
 }
 
@@ -173,7 +166,7 @@ export function registerToolJobsEvents() {
         if (s.openJobId && gone.has(s.openJobId)) openJobLog(null);
     });
     storeEvents.on('toolJobResumeRefused', (e) => {
-        Notify.create({ message: t(`jobs.resumeRefused.${e.reason}`), color: 'warning', textColor: 'black', position: 'top-right', timeout: 4000 });
+        notify(t(`jobs.resumeRefused.${e.reason}`), { tone: 'warning', timeout: 4000 });
     });
     storeEvents.on('toolJobItems', (e) => {
         const s = toolJobsState.value;

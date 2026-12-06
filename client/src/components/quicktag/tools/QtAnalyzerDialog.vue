@@ -50,15 +50,14 @@
 import QtToolDialog from './QtToolDialog.vue';
 import QtToolProgress from './QtToolProgress.vue';
 import { computed, ref } from 'vue';
-import { useQuasar } from 'quasar';
 import { get1t } from '../../../scripts/onetagger';
 import { events } from '../../../scripts/events';
 import { busyWithJob, notifyStartedInBackground } from '../../../stores/toolJobs';
 import { useI18n } from '../../../scripts/i18n';
 import { useQtToolHost } from '../context';
+import { notify } from '../../../scripts/notify';
 
 const $1t = get1t();
-const $q = useQuasar();
 const { t } = useI18n();
 const { tracks, stoppedSuffix, listen, reloadQuickTagKeepingSelection } = useQtToolHost();
 
@@ -166,14 +165,7 @@ function startAnalyzerFiltered() {
             analyzing.value = false;
             analyzerStopping.value = false;
             const stopped = !!json.stopped;
-            $q.notify({
-                message: t('analyzer.done') + stoppedSuffix(stopped, analyzerFailed),
-                caption: analyzerFailed > 0 ? firstAnalyzerError : undefined,
-                color: stopped || analyzerFailed > 0 ? 'warning' : 'positive',
-                textColor: 'black',
-                position: 'top-right',
-                timeout: analyzerFailed > 0 ? 8000 : 3000,
-            });
+            notify(t('analyzer.done') + stoppedSuffix(stopped, analyzerFailed), { tone: stopped || analyzerFailed > 0 ? 'warning' : 'success', timeout: analyzerFailed > 0 ? 8000 : 3000, caption: analyzerFailed > 0 ? firstAnalyzerError : undefined });
             if (!analyzerConfig.value.dryRun && analyzerDoneCount.value > 0) {
                 reloadQuickTagKeepingSelection(targetFiles);
             }

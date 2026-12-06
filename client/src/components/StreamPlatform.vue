@@ -294,7 +294,6 @@
 
 <script lang='ts' setup>
 import { computed, nextTick, onMounted, ref, watch } from 'vue';
-import { useQuasar } from 'quasar';
 import { get1t } from '../scripts/onetagger';
 import { useI18n } from '../scripts/i18n';
 import StreamConnect from './StreamConnect.vue';
@@ -304,11 +303,11 @@ import {
     PLATFORMS, Platform, StreamTrack, streamState, isUsable, streamSend, loadLibrary, openCollection, openTrack, goBack, loadMore,
     search, matchTracks, cancelQueue, downloadTrack, matchKey, formatDuration
 } from '../scripts/stream';
+import { notify } from '../scripts/notify';
 
 const props = defineProps<{ platform: Platform }>();
 const $1t = get1t();
 const { t } = useI18n();
-const $q = useQuasar();
 
 const p = computed(() => streamState.value.platforms[props.platform]);
 const info = computed(() => PLATFORMS.find(x => x.id == props.platform)!);
@@ -366,7 +365,7 @@ function toggleTarget(id: Platform) {
 
 function copyUrl(url?: string) {
     if (!url) return;
-    navigator.clipboard.writeText(url).then(() => $q.notify({ message: t('common.urlCopied'), timeout: 1000, position: 'top-right' }));
+    navigator.clipboard.writeText(url).then(() => notify(t('common.urlCopied'), { timeout: 1000 }));
 }
 
 function openMatches(track: StreamTrack) {

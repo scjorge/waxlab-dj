@@ -1,5 +1,4 @@
 // The Tag view: its track list, the selected tracks, saving, saved tracks (6.1)
-import { Notify } from 'quasar';
 import { markRaw, ref, type Ref } from 'vue';
 import { QTTrack, QuickTag, type QuickTagFile } from '../scripts/quicktag';
 import { libraryState, loadLibraryDashboard, loadLibraryTracks, patchLibraryTracks, pathsOverlap, registerLibraryEvents, type LibraryQuickFilter, type LibraryTrackItem } from '../scripts/library';
@@ -14,6 +13,7 @@ import { lock, onError } from './app';
 import { settings, saveSettings } from './settings';
 import { player } from './player';
 import { playlists } from './files';
+import { notify } from '../scripts/notify';
 
 export type QuickTagTool = 'manual-tag' | 'auto-rename' | 'loudness' | 'convert' | 'analyzer' | 'repair';
 
@@ -116,13 +116,7 @@ export async function saveQTTrack(): Promise<boolean> {
 export function loadQuickTag(playlist?: Playlist, limit?: boolean) {
     const currentPath = settings.value.path;
     if (!playlist && currentPath && libraryState.scanning && libraryState.scanningRoots.some(r => pathsOverlap(r, currentPath))) {
-        Notify.create({
-            message: t('notify.libraryScanningFolder'),
-            color: 'warning',
-            textColor: 'black',
-            position: 'top-right',
-            timeout: 3200,
-        });
+        notify(t('notify.libraryScanningFolder'), { tone: 'warning', timeout: 3200 });
         return;
     }
     const effectiveLimit = limit !== undefined
@@ -364,13 +358,7 @@ export function onPlaylistTracksForQuickTag(json: EventOf<'playlistTracks'>) {
     quickTag.value.wasLimited = false;
     quickTag.value.loadedPath = `__playlist__:${json.nodeId}`;
     if (missingCount > 0) {
-        Notify.create({
-            message: t('playlists.missingOnDisk', { count: missingCount }),
-            color: 'warning',
-            textColor: 'black',
-            position: 'top-right',
-            timeout: 3000,
-        });
+        notify(t('playlists.missingOnDisk', { count: missingCount }), { tone: 'warning', timeout: 3000 });
     }
     if (paths.length > 0) {
         pendingSpecialLoadedPath = `__playlist__:${json.nodeId}`;
@@ -475,13 +463,7 @@ export function registerQuickTagEvents() {
         lock.value.locked = false;
         quickTag.value.loadJobs = quickTag.value.loadJobs.filter(j => j.jobId !== json.jobId);
         if (json.disconnected) {
-            Notify.create({
-                message: t('err.driveDisconnected', { path: json.path }),
-                color: 'warning',
-                textColor: 'black',
-                position: 'top-right',
-                timeout: 4500,
-            });
+            notify(t('err.driveDisconnected', { path: json.path }), { tone: 'warning', timeout: 4500 });
         }
         if (json.path === settings.value.path) {
             quickTag.value.wasLimited = !!json.cancelled;
@@ -494,13 +476,7 @@ export function registerQuickTagEvents() {
             j => !(j.scanning && j.path === json.childPath)
         );
         const parentName = (json.parentPath || '').split(/[\\/]/).filter(Boolean).pop() || json.parentPath;
-        Notify.create({
-            message: t('qt.subfolderAlreadyScanning', { parent: parentName }),
-            color: 'info',
-            textColor: 'black',
-            position: 'top-right',
-            timeout: 3500,
-        });
+        notify(t('qt.subfolderAlreadyScanning', { parent: parentName }), { tone: 'info', timeout: 3500 });
     });
     storeEvents.on('quickTagTrackLoaded', (json) => {
         const file: QuickTagFile | undefined = json.file;

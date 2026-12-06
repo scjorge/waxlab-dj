@@ -23,6 +23,18 @@ export default tseslint.config(
             // `catch (_) {}` is how the code says "best effort" (localStorage, optional APIs)
             'no-empty': ['error', { allowEmptyCatch: true }],
             'vue/multi-word-component-names': 'off',
+            // Notifications go through scripts/notify.ts, so where they show and how each tone looks
+            // stays in one place
+            'no-restricted-syntax': ['error',
+                {
+                    selector: "CallExpression[callee.object.name='Notify'][callee.property.name='create']",
+                    message: 'Use notify() from scripts/notify.ts',
+                },
+                {
+                    selector: "CallExpression[callee.property.name='notify'][callee.object.name=/^\\$?q$/]",
+                    message: 'Use notify() from scripts/notify.ts',
+                },
+            ],
         },
     },
     // Layout rules (ADR 001, CLAUDE.md "Layout"): dialogs, toggles, gutters and inline styles, in

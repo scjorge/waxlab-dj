@@ -250,6 +250,7 @@ import { get1t } from '../scripts/onetagger';
 import { useServerEvents } from '../scripts/events';
 import { useQuasar } from 'quasar';
 import { useI18n } from '../scripts/i18n';
+import { notify } from '../scripts/notify';
 
 const props = defineProps<{ path?: string }>();
 /// saved: tags were written, the track should be reloaded
@@ -307,11 +308,7 @@ function removeTag(tag: string) {
 function addNewTag() {
     if (!newTag.value) return;
     if (file.value.tags[newTag.value]) {
-        $q.notify({
-            message: t('tagEditor.exists'),
-            timeout: 2000,
-            position: 'top-right'
-        });
+        notify(t('tagEditor.exists'), { timeout: 2000 });
         return;
     }
     // Remove removal of tag
@@ -531,11 +528,7 @@ function wsCallback(e: any) {
             break;
         case 'tagEditorSave':
             saved = true;
-            $q.notify({
-                message: t('tagEditor.written'),
-                timeout: 4000,
-                position: 'top-right'
-            });
+            notify(t('tagEditor.written'), { timeout: 4000 });
             if (closeAfterSave) emit('exit', true);
             break;
     }

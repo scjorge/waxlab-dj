@@ -22,6 +22,7 @@ import type QtRepairDialog from './tools/QtRepairDialog.vue';
 import type QtBatchConvertDialog from './tools/QtBatchConvertDialog.vue';
 import type QtConvertDialog from './tools/QtConvertDialog.vue';
 import type SpectrogramDialog from '../SpectrogramDialog.vue';
+import { notify } from '../../scripts/notify';
 
 const { setVerticalScrollPosition } = scroll;
 
@@ -355,13 +356,7 @@ function createQuickTagView() {
         if (save) {
             const savedOk = await $1t.saveQTTrack();
             if (savedOk) {
-                $q.notify({
-                    message: t('qt.tagsSaved'),
-                    color: 'primary',
-                    textColor: 'black',
-                    timeout: 500,
-                    position: 'top-right'
-                });
+                notify(t('qt.tagsSaved'), { tone: 'accent', timeout: 500 });
             }
         }
         $1t.loadQTTrack(undefined, true);

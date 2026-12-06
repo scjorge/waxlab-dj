@@ -1,7 +1,7 @@
 import { computed, ref } from 'vue';
-import { Notify } from 'quasar';
 import { t } from './i18n';
 import type { Send , EventsWithPrefix } from './protocol';
+import { notify } from './notify';
 
 export type TransferOp = 'copy' | 'move' | 'duplicate' | 'delete' | 'deletePermanent';
 export type ConflictPolicy = 'rename' | 'skipIdentical' | 'overwrite';
@@ -251,31 +251,14 @@ export function useTransferActions(
         if (job.status === 'completed') {
             const count = job.doneFiles || job.skippedFiles;
             if (count > 0) {
-                Notify.create({
-                    message: t('notify.explorerSynced', { op: (t(`transfer.op.${job.op}`) !== `transfer.op.${job.op}` ? t(`transfer.op.${job.op}`) : job.op), count }),
-                    color: 'primary',
-                    textColor: 'black',
-                    position: 'top-right',
-                    timeout: 2000,
-                });
+                notify(t('notify.explorerSynced', { op: (t(`transfer.op.${job.op}`) !== `transfer.op.${job.op}` ? t(`transfer.op.${job.op}`) : job.op), count }), { tone: 'accent', timeout: 2000 });
             }
         } else if (job.status === 'completedWithErrors') {
             transferState.value.drawerOpen = true;
-            Notify.create({
-                message: t('notify.transferErrors', { count: job.failedFiles }),
-                color: 'warning',
-                textColor: 'black',
-                position: 'top-right',
-                timeout: 3500,
-            });
+            notify(t('notify.transferErrors', { count: job.failedFiles }), { tone: 'warning', timeout: 3500 });
         } else if (job.status === 'failed') {
             transferState.value.drawerOpen = true;
-            Notify.create({
-                message: job.errorMessage || 'Transfer failed',
-                color: 'negative',
-                position: 'top-right',
-                timeout: 4000,
-            });
+            notify(job.errorMessage || 'Transfer failed', { tone: 'error', timeout: 4000 });
         }
     }
 

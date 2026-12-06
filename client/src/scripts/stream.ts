@@ -1,11 +1,11 @@
 import { ref } from 'vue';
-import { Notify } from 'quasar';
 import { t, translateError } from './i18n';
 import { get1t } from './onetagger';
 import { onStreamPlayerEvent, onStreamTidalEvent, onStreamAudioEvent } from './streamplayer';
 import type { Send, EventsWithPrefix } from './protocol';
 import type * as Generated from '../generated/protocol';
 import { events } from './events';
+import { notify } from './notify';
 
 type Platform = Generated.Platform;
 type CollectionKind = Generated.CollectionKind;
@@ -399,16 +399,16 @@ function onStreamEvent(json: EventsWithPrefix<'stream'>) {
             }
             const fileName = String(json.path ?? '').split(/[/\\]/).pop() || json.path;
             if (json.convertError) {
-                Notify.create({ message: t('notify.downloadedNotConverted', { name: fileName, error: json.convertError }), color: 'warning', timeout: 8000, position: 'top-right' });
+                notify(t('notify.downloadedNotConverted', { name: fileName, error: json.convertError }), { tone: 'warning', timeout: 8000 });
             } else {
-                Notify.create({ message: t('notify.downloaded', { name: fileName }), color: 'positive', timeout: 3000, position: 'top-right' });
+                notify(t('notify.downloaded', { name: fileName }), { tone: 'success', timeout: 3000 });
             }
             break;
         }
         case 'streamError':
             if (json.context == 'download') {
                 if (json.trackId) delete state.value.downloading[`${json.platform}:${json.trackId}`];
-                Notify.create({ message: translateError(json.message), color: 'negative', timeout: 5000, position: 'top-right' });
+                notify(translateError(json.message), { tone: 'error', timeout: 5000 });
                 break;
             }
             if (json.context == 'player') {

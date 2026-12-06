@@ -1,8 +1,8 @@
 import { markRaw, ref, watch } from 'vue';
-import { Notify } from 'quasar';
 import { t, translateError } from './i18n';
 import { transferState } from './transfers';
 import type { Send , EventOf } from './protocol';
+import { notify } from './notify';
 
 export interface ExplorerEntry {
     path: string;
@@ -486,13 +486,7 @@ export function useExplorerActions(send: Send, onSavedPathsSync?: (op: string, p
                 explorerState.value.missingSamples = json.missingSamples;
             }
             if ((json.action === 'similarityRootRelinked' || json.action === 'similarityMissingRelocated') && (json.updated ?? 0) > 0) {
-                Notify.create({
-                    message: t('notify.relinked', { count: json.updated }),
-                    color: 'primary',
-                    textColor: 'black',
-                    position: 'top-right',
-                    timeout: 2400,
-                });
+                notify(t('notify.relinked', { count: json.updated }), { tone: 'accent', timeout: 2400 });
             }
             return;
         }
@@ -515,13 +509,7 @@ export function useExplorerActions(send: Send, onSavedPathsSync?: (op: string, p
             if (seq !== undefined && tab.reqSeq !== undefined && seq !== tab.reqSeq) return;
             tab.loading = false;
             if ('error' in json) {
-                Notify.create({
-                    message: t('notify.explorerError', { error: translateError(json.error) }),
-                    color: 'warning',
-                    textColor: 'black',
-                    position: 'top-right',
-                    timeout: 3500,
-                });
+                notify(t('notify.explorerError', { error: translateError(json.error) }), { tone: 'warning', timeout: 3500 });
                 // Keep showing the last good listing; drop a failed history step
                 if (tab.historyIndex > 0 && tab.history[tab.historyIndex] === json.path && tab.path !== json.path) {
                     tab.history.splice(tab.historyIndex, 1);
@@ -562,13 +550,7 @@ export function useExplorerActions(send: Send, onSavedPathsSync?: (op: string, p
 
             const count = pairs.length || (json.createdPath ? 1 : 0);
             if (count > 0) {
-                Notify.create({
-                    message: t('notify.explorerSynced', { op: (t(`transfer.op.${op}`) !== `transfer.op.${op}` ? t(`transfer.op.${op}`) : op), count }),
-                    color: 'primary',
-                    textColor: 'black',
-                    position: 'top-right',
-                    timeout: 1800,
-                });
+                notify(t('notify.explorerSynced', { op: (t(`transfer.op.${op}`) !== `transfer.op.${op}` ? t(`transfer.op.${op}`) : op), count }), { tone: 'accent', timeout: 1800 });
             }
         }
     }

@@ -100,7 +100,7 @@
 
 <script lang='ts' setup>
 import { ref } from 'vue';
-import { useQuasar } from 'quasar';
+import { notify, type NotifyTone } from '../../scripts/notify';
 import { get1t } from '../../scripts/onetagger';
 import { useI18n } from '../../scripts/i18n';
 import { ExplorerEntry, explorerState } from '../../scripts/explorer';
@@ -120,7 +120,6 @@ import { useFavorites } from './useFavorites';
 const props = defineProps<{ paneId: 'left' | 'right'; compact?: boolean }>();
 
 const $1t = get1t();
-const $q = useQuasar();
 const { t } = useI18n();
 const { activeTab, ensureSelected, playTrack, openInQuickTag, promptRename, confirmDelete } = usePaneActions(props);
 const { isFavorite, toggleFavorite } = useFavorites();
@@ -135,27 +134,27 @@ function show(entry: ExplorerEntry, e: MouseEvent) {
 }
 defineExpose({ show });
 
-function notify(message: string, color: string, timeout = 1600) {
-    $q.notify({ message, color, textColor: color === 'grey-8' ? undefined : 'black', timeout, position: 'top-right' });
+function toast(message: string, tone: NotifyTone, timeout = 1600) {
+    notify(message, { tone, timeout });
 }
 
 function toggleLibraryRootFromExplorer(path: string) {
     if (isExactLibraryRoot(path)) {
         removeLibraryRoot(path);
-        notify(t('explorer.removeFromLibrary'), 'grey-8');
+        toast(t('explorer.removeFromLibrary'), 'muted');
     } else {
         addLibraryRoot(path);
-        notify(t('explorer.addToLibrary'), 'primary', 1800);
+        toast(t('explorer.addToLibrary'), 'accent', 1800);
     }
 }
 
 function toggleLibraryExcludeFromExplorer(path: string) {
     if (isExactLibraryExclusion(path)) {
         removeLibraryExclusion(path);
-        notify(t('library.removeExcluded'), 'primary');
+        toast(t('library.removeExcluded'), 'accent');
     } else {
         addLibraryExclusion(path);
-        notify(t('explorer.excludeFromLibrary'), 'amber-6');
+        toast(t('explorer.excludeFromLibrary'), 'highlight');
     }
 }
 
@@ -181,11 +180,11 @@ function pathToDiscoverySummary(p: string) {
 function sendExplorerToDiscovery(fallbackPath: string) {
     const paths = audioTargets(fallbackPath);
     addTracksToDiscoverySeeds(paths.map(pathToDiscoverySummary), 'pos');
-    notify(`${t('discovery.sendToDiscovery')} (${paths.length})`, 'primary', 1800);
+    toast(`${t('discovery.sendToDiscovery')} (${paths.length})`, 'accent', 1800);
 }
 
 function sendExplorerToJourney(path: string, which: 'start' | 'end') {
     setDiscoveryJourneyTrack(pathToDiscoverySummary(path), which);
-    notify(which === 'start' ? t('discovery.sendJourneyStart') : t('discovery.sendJourneyEnd'), which === 'start' ? 'primary' : 'amber-5', 1800);
+    toast(which === 'start' ? t('discovery.sendJourneyStart') : t('discovery.sendJourneyEnd'), which === 'start' ? 'accent' : 'highlight', 1800);
 }
 </script>

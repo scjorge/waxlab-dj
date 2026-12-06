@@ -24,16 +24,15 @@
 import QtToolDialog from './QtToolDialog.vue';
 import QtToolProgress from './QtToolProgress.vue';
 import { computed, ref } from 'vue';
-import { useQuasar } from 'quasar';
 import { get1t } from '../../../scripts/onetagger';
 import { events } from '../../../scripts/events';
 import { busyWithJob, notifyStartedInBackground } from '../../../stores/toolJobs';
 import { useI18n } from '../../../scripts/i18n';
 import { repairState, resetRepairRun } from '../../../scripts/repair';
 import { useQtToolHost } from '../context';
+import { notify } from '../../../scripts/notify';
 
 const $1t = get1t();
-const $q = useQuasar();
 const { t } = useI18n();
 const { tracks, stoppedSuffix, listen, reloadQuickTagKeepingSelection } = useQtToolHost();
 
@@ -63,13 +62,7 @@ function startRepairFiltered(dryRun: boolean) {
     resetRepairRun(dryRun);
     listen('repair', events.onPrefix('repair', (json) => {
         if (json.action === 'repairDone') {
-            $q.notify({
-                message: t('repair.done') + stoppedSuffix(!!json.stopped, repairState.failedCount),
-                color: json.stopped || repairState.failedCount > 0 ? 'warning' : 'positive',
-                textColor: 'black',
-                position: 'top-right',
-                timeout: 3000,
-            });
+            notify(t('repair.done') + stoppedSuffix(!!json.stopped, repairState.failedCount), { tone: json.stopped || repairState.failedCount > 0 ? 'warning' : 'success', timeout: 3000 });
             if (!dryRun && repairState.fixedCount > 0) {
                 reloadQuickTagKeepingSelection(targetFiles);
             }

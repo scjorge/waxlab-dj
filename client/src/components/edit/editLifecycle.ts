@@ -4,6 +4,7 @@ import { useServerEvents } from '../../scripts/events';
 import type { EventOf, EventsWithPrefix } from '../../scripts/protocol';
 import { renderProgress } from '../../stores/editExport';
 import { translateError, backendError } from '../../scripts/i18n';
+import { notify } from '../../scripts/notify';
 import { fetchStemModels, onStemsDone, onStemsError } from '../../scripts/stems';
 import type { EditState } from './editState';
 import type { EditorLinks } from './links';
@@ -12,24 +13,22 @@ export function createEditLifecycle(d: EditState & EditorLinks) {
     /** The end of a mixdown: the files written, or why it stopped (finished files are kept) */
     function onMixdownDone(json: EventOf<'editMixdownDone'>) {
         exporting.value = false;
-        const notify = (message: string, color: string, timeout: number) =>
-            $q.notify({ message, color, textColor: color === 'negative' ? 'white' : 'black', position: 'top-right', timeout });
         const kept = json.files.length ? ' ' + t('edit.exp.filesKept', { count: json.files.length }) : '';
         if (json.status === 'ok') {
             d.exportDialog.value = false;
             const more = json.files.length > 1 ? ' ' + t('edit.exp.filesWritten', { count: json.files.length }) : '';
-            notify(t('edit.mixdownExported', { path: json.outputPath }) + more, 'positive', 4500);
+            notify(t('edit.mixdownExported', { path: json.outputPath }) + more, { tone: 'success', timeout: 4500 });
             if ($1t.settings.value.path) $1t.loadQuickTag();
         } else if (json.status === 'cancelled') {
-            notify(t('edit.exp.stopped') + kept, 'warning', 4500);
+            notify(t('edit.exp.stopped') + kept, { tone: 'warning', timeout: 4500 });
         } else {
-            notify(t('edit.exportFailed', { error: backendError(json) }) + kept, 'negative', 6000);
+            notify(t('edit.exportFailed', { error: backendError(json) }) + kept, { tone: 'error', timeout: 6000 });
         }
     }
 
     const {
         tracks, clips, activeTrackId, pickingFile, exporting, loop, markerSec, bpm, snapToGrid, gridDiv,
-        projectsList, currentProjectId, savingProject, importWaiters, editStemsJobId, $1t, t, $q, rt,
+        projectsList, currentProjectId, savingProject, importWaiters, editStemsJobId, $1t, t, rt,
     } = d;
 
     watch([tracks, clips, bpm, gridDiv, snapToGrid, loop], () => {
@@ -84,7 +83,7 @@ export function createEditLifecycle(d: EditState & EditorLinks) {
                 }
             } else if (json.action === 'editKeyAnalyzed') {
                 if (json.error && !json.camelot) {
-                    $q.notify({ message: t('edit.keyAnalysisFailed', { error: translateError(json.error) }), color: 'warning', textColor: 'black', position: 'top-right', timeout: 3000 });
+                    notify(t('edit.keyAnalysisFailed', { error: translateError(json.error) }), { tone: 'warning', timeout: 3000 });
                 }
                 for (const c of clips.value) {
                     if (c.id === json.clipId || (!c.origCamelot && clips.value.find(x => x.id === json.clipId)?.path === c.path)) {
@@ -116,9 +115,8 @@ export function createEditLifecycle(d: EditState & EditorLinks) {
             onStemsError((job, error, cancelled) => {
                 if (!job || job.context !== 'edit') return;
                 if (job.jobId === editStemsJobId.value) editStemsJobId.value = null;
-                $q.notify(cancelled
-                    ? { message: t('stems.cancelled'), color: 'grey-8', position: 'top-right' }
-                    : { message: t('stems.error', { error }), color: 'negative', position: 'top-right' });
+                if (cancelled) notify(t('stems.cancelled'), { tone: 'muted' });
+                else notify(t('stems.error', { error }), { tone: 'error' });
             }),
         ];
         $1t.send('editListProjects');

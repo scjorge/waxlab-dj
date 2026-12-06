@@ -154,16 +154,15 @@ import { WlSegmented } from '../components/ui';
 import { busyWithJob } from '../stores/toolJobs';
 import { baseName, filterRepairResults } from '../logic/toolResults';
 import { computed, onMounted, onUnmounted } from 'vue';
-import { useQuasar } from 'quasar';
 import { get1t } from '../scripts/onetagger';
 import { useServerEvents } from '../scripts/events';
 import type { EventsWithPrefix } from '../scripts/protocol';
 import { useI18n } from '../scripts/i18n';
 import { RepairResult, repairState, resetRepairRun } from '../scripts/repair';
 import ToolInputExplorer from '../components/ToolInputExplorer.vue';
+import { notify } from '../scripts/notify';
 
 const $1t = get1t();
-const $q = useQuasar();
 const { t } = useI18n();
 
 if (!repairState.path && $1t.settings.value.path) {
@@ -250,13 +249,7 @@ function stop() {
 onMounted(() => {
     const onRepairEvent = (json: EventsWithPrefix<'repair'>) => {
         if (json.action === 'repairDone') {
-            $q.notify({
-                message: json.stopped ? `${t('repair.done')} (Stopped)` : t('repair.done'),
-                color: json.stopped || repairState.failedCount > 0 ? 'warning' : 'positive',
-                textColor: 'black',
-                position: 'top-right',
-                timeout: 3000,
-            });
+            notify(json.stopped ? `${t('repair.done')} (Stopped)` : t('repair.done'), { tone: json.stopped || repairState.failedCount > 0 ? 'warning' : 'success', timeout: 3000 });
         }
     };
     useServerEvents('repair', onRepairEvent);

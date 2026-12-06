@@ -198,6 +198,7 @@ import ToolJobsButton from './components/jobs/ToolJobsButton.vue';
 import ToolJobsDock from './components/jobs/ToolJobsDock.vue';
 import PanelResizer from './components/PanelResizer.vue';
 import { activeJobs, aggregateProgress, attentionJobs, transferState } from './scripts/transfers';
+import { notify } from './scripts/notify';
 
 const $1t = get1t();
 const { t } = useI18n();
@@ -369,14 +370,7 @@ async function checkUpdates() {
         url: release.html_url || 'https://github.com/scjorge/waxlab-dj/releases/latest',
         assetUrl: matchedAsset?.browser_download_url,
     };
-    $q.notify({
-        message: `${t('app.newUpdate')} (${release.tag_name})`,
-        icon: 'mdi-update',
-        color: 'dark',
-        textColor: 'white',
-        timeout: 10000,
-        progress: true,
-        actions: [
+    notify(`${t('app.newUpdate')} (${release.tag_name})`, { tone: 'dark', timeout: 10000, icon: 'mdi-update', progress: true, actions: [
             {
                 label: t('common.show'),
                 color: 'primary',
@@ -384,9 +378,7 @@ async function checkUpdates() {
                     updateDialog.value = true;
                 },
             },
-        ],
-        position: 'top-right'
-    });
+        ] });
 }
 
 function installUpdate() {

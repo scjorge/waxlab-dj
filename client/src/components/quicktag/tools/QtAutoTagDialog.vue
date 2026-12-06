@@ -89,7 +89,6 @@
 import QtToolDialog from './QtToolDialog.vue';
 import QtToolProgress from './QtToolProgress.vue';
 import { computed, ref } from 'vue';
-import { useQuasar } from 'quasar';
 import { get1t } from '../../../scripts/onetagger';
 import { events } from '../../../scripts/events';
 import { busyWithJob, notifyStartedInBackground } from '../../../stores/toolJobs';
@@ -97,9 +96,9 @@ import { useI18n } from '../../../scripts/i18n';
 import { useRouter } from 'vue-router';
 import type { UIPlaylist } from '../../../generated/protocol';
 import { useQtToolHost } from '../context';
+import { notify } from '../../../scripts/notify';
 
 const $1t = get1t();
-const $q = useQuasar();
 const { t } = useI18n();
 const router = useRouter();
 const { tracks, stoppedSuffix, listen, reloadQuickTagKeepingSelection, releaseTrack, noArtCacheList } = useQtToolHost();
@@ -153,13 +152,7 @@ async function startAutoTagFiltered() {
     if ($1t.config.value.platforms.length == 0) {
         $1t.autoTaggerPlaylist.value = playlist;
         autoTagDialog.value = false;
-        $q.notify({
-            message: t('qt.needPlatform'),
-            color: 'warning',
-            textColor: 'black',
-            position: 'top-right',
-            timeout: 3000,
-        });
+        notify(t('qt.needPlatform'), { tone: 'warning', timeout: 3000 });
         router.push('/autotagger');
         return;
     }
@@ -177,13 +170,7 @@ async function startAutoTagFiltered() {
         autoTagRunning.value = false;
         autoTagStopping.value = false;
         autoTagDone.value = true;
-        $q.notify({
-            message: t('qt.atModal.done') + stoppedSuffix(stopped, 0),
-            color: 'positive',
-            textColor: 'black',
-            position: 'top-right',
-            timeout: 3000,
-        });
+        notify(t('qt.atModal.done') + stoppedSuffix(stopped, 0), { tone: 'success', timeout: 3000 });
         noArtCacheList.value.push(...targetPaths);
         reloadQuickTagKeepingSelection(targetPaths);
     }));

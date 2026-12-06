@@ -28,14 +28,13 @@
 import QtToolDialog from './QtToolDialog.vue';
 import QtToolProgress from './QtToolProgress.vue';
 import { ref } from 'vue';
-import { useQuasar } from 'quasar';
 import { get1t } from '../../../scripts/onetagger';
 import { events } from '../../../scripts/events';
 import { useI18n, backendError } from '../../../scripts/i18n';
 import { useQtToolHost } from '../context';
+import { notify } from '../../../scripts/notify';
 
 const $1t = get1t();
-const $q = useQuasar();
 const { t } = useI18n();
 const { listen, reloadQuickTagKeepingSelection } = useQtToolHost();
 
@@ -74,22 +73,11 @@ function startConvert() {
         converting.value = false;
         if (json.status === 'ok') {
             convertDone.value = true;
-            $q.notify({
-                message: t('qt.convert.done', { path: json.outputPath }),
-                color: 'positive',
-                textColor: 'black',
-                position: 'top-right',
-                timeout: 3500,
-            });
+            notify(t('qt.convert.done', { path: json.outputPath }), { tone: 'success', timeout: 3500 });
             // Original gone (trash/delete): keep the converted file selected instead
             reloadQuickTagKeepingSelection([convertDeleteOriginal.value && json.outputPath ? json.outputPath : convertPath.value]);
         } else {
-            $q.notify({
-                message: t('qt.convert.failed', { error: backendError(json) }),
-                color: 'negative',
-                position: 'top-right',
-                timeout: 5000,
-            });
+            notify(t('qt.convert.failed', { error: backendError(json) }), { tone: 'error', timeout: 5000 });
         }
     }));
     $1t.send('convertAudio', {

@@ -7,6 +7,7 @@ import { send } from '../../stores/connection';
 import { exportOptions, renderProgress, renderTargets, rememberExportOptions } from '../../stores/editExport';
 import type { EditState } from './editState';
 import type { EditorLinks } from './links';
+import { notify } from '../../scripts/notify';
 
 export function createEditProjects(d: EditState & EditorLinks) {
     const {
@@ -52,7 +53,7 @@ export function createEditProjects(d: EditState & EditorLinks) {
             }
         }
         if (active.length === 0) {
-            $q.notify({ message: t('edit.noActiveClipsExport'), color: 'warning', textColor: 'black', position: 'top-right' });
+            notify(t('edit.noActiveClipsExport'), { tone: 'warning' });
             return;
         }
         const range = exportRange.value === 'loop' && rangeSelection.value

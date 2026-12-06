@@ -16,6 +16,7 @@ import {
 import {
     alternativesQuery, clusterLabel, journeyQuery, mapKey, mapReference, seedsQuery, summaryOf, withAlternative,
 } from '../../logic/discoveryView';
+import { notify } from '../../scripts/notify';
 
 export type SearchMode = 'seeds' | 'journey' | 'galaxy';
 
@@ -232,7 +233,7 @@ function createDiscoveryContext() {
 
     // ---- Playlists ----
     function notifySaved(name: string, count: number) {
-        $q.notify({ message: `${name} (${count})`, color: 'primary', textColor: 'black', timeout: 2200 });
+        notify(`${name} (${count})`, { tone: 'accent', timeout: 2200 });
     }
     function clusterName(cl: VibeCluster) {
         return clusterLabel(cl.label, cl.trackCount, n => t('disc.clusterTracks', { n }));

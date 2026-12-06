@@ -1,7 +1,6 @@
 // Library standardize (spec docs/specs/library-standardize.md): the profiles kept in the settings,
 // the dialog and the Start that hands the run to the backend (it runs in the background, followed
 // in the Background tasks panel).
-import { Notify } from 'quasar';
 import { ref } from 'vue';
 import type { StandardizeScope } from '../generated/protocol';
 import { buildRequest, newProfile, uniqueName, type StandardizeProfile, type ToolProfiles } from '../logic/standardize';
@@ -9,6 +8,7 @@ import { t } from '../scripts/i18n';
 import { send, storeEvents } from './connection';
 import { saveSettings, settings } from './settings';
 import { busyWithJob, notifyStartedInBackground } from './toolJobs';
+import { notify } from '../scripts/notify';
 
 export const standardizeState = ref({
     open: false,
@@ -90,17 +90,14 @@ export function stopStandardize() {
     send('standardizeStop');
 }
 
-function notify(message: string, warn = false) {
-    Notify.create({
-        message, position: 'top-right', timeout: warn ? 4000 : 6000,
-        color: warn ? 'warning' : 'grey-9', textColor: warn ? 'black' : 'white',
-    });
+function toast(message: string, warn = false) {
+    notify(message, { tone: warn ? 'warning' : 'neutral', timeout: warn ? 4000 : 6000 });
 }
 
 export function registerStandardizeEvents() {
-    storeEvents.on('standardizeRefused', (e) => notify(t(`std.refused.${e.reason}`), true));
+    storeEvents.on('standardizeRefused', (e) => toast(t(`std.refused.${e.reason}`), true));
     storeEvents.on('standardizeDone', (e) => {
-        if (e.stopped) notify(t('std.stopped'));
-        else notify(t(e.simulate ? 'std.doneSimulate' : 'std.done', { through: e.through, left: e.left }));
+        if (e.stopped) toast(t('std.stopped'));
+        else toast(t(e.simulate ? 'std.doneSimulate' : 'std.done', { through: e.through, left: e.left }));
     });
 }

@@ -15,6 +15,7 @@ import {
 } from '../../logic/playlistView';
 import type PlaylistTreePanel from '../PlaylistTreePanel.vue';
 import type SpectrogramDialog from '../SpectrogramDialog.vue';
+import { notify } from '../../scripts/notify';
 
 export type ResizableCol = 'title' | 'artist' | 'genre' | 'bpm' | 'key' | 'energy' | 'mood' | 'comments' | 'duration';
 type SortCol = 'manual' | 'similarity' | 'status' | ResizableCol;
@@ -41,7 +42,7 @@ function createPlaylistsView() {
     const { t } = useI18n();
     const player = () => $1t.player.value;
     const notifyOk = (message: string, timeout = 2200) =>
-        $q.notify({ message, color: 'positive', textColor: 'black', position: 'top-right', timeout });
+        notify(message, { tone: 'success', timeout });
 
     const treePanelRef = ref<InstanceType<typeof PlaylistTreePanel> | null>(null);
     const virtualScrollRef = ref<{ scrollTo?: (i: number, align?: string) => void } | null>(null);
@@ -419,11 +420,11 @@ function createPlaylistsView() {
             : [fallback];
         if (items.length === 0) return;
         addTracksToDiscoverySeeds(items.map(toDiscoverySummary), 'pos');
-        $q.notify({ message: `${t('discovery.sendToDiscovery')} (${items.length})`, color: 'primary', textColor: 'black', timeout: 1800, position: 'top-right' });
+        notify(`${t('discovery.sendToDiscovery')} (${items.length})`, { tone: 'accent', timeout: 1800 });
     }
     function sendPlaylistTrackToJourney(tr: PlaylistTrackItem, which: 'start' | 'end') {
         setDiscoveryJourneyTrack(toDiscoverySummary(tr), which);
-        $q.notify({ message: which === 'start' ? t('discovery.sendJourneyStart') : t('discovery.sendJourneyEnd'), color: 'primary', textColor: 'black', timeout: 1800, position: 'top-right' });
+        notify(which === 'start' ? t('discovery.sendJourneyStart') : t('discovery.sendJourneyEnd'), { tone: 'accent', timeout: 1800 });
     }
 
     // ---- Manual order: arrows, reorder mode (C key), drag ----
@@ -437,7 +438,7 @@ function createPlaylistsView() {
     function enterReorderMode() {
         if (!selectedNode.value || selectedNode.value.kind === 'folder') return;
         if (searchFilter.value.trim()) {
-            $q.notify({ message: t('playlists.clearFilterToReorder'), color: 'warning', textColor: 'black', position: 'top-right', timeout: 2200 });
+            notify(t('playlists.clearFilterToReorder'), { tone: 'warning', timeout: 2200 });
             return;
         }
         const list = displayedTracks.value;

@@ -57,16 +57,15 @@ import { WlPathText } from '../../ui';
 import QtToolProgress from './QtToolProgress.vue';
 import QtToolLog from './QtToolLog.vue';
 import { computed, ref } from 'vue';
-import { useQuasar } from 'quasar';
 import { get1t } from '../../../scripts/onetagger';
 import { events } from '../../../scripts/events';
 import { busyWithJob, notifyStartedInBackground } from '../../../stores/toolJobs';
 import { useI18n } from '../../../scripts/i18n';
 import type { RenameOutcome } from '../../../generated/protocol';
 import { useQtToolHost } from '../context';
+import { notify } from '../../../scripts/notify';
 
 const $1t = get1t();
-const $q = useQuasar();
 const { t } = useI18n();
 const { tracks, toolLog, logToolError, stoppedSuffix, listen, reloadQuickTagKeepingSelection } = useQtToolHost();
 
@@ -194,13 +193,7 @@ function startAutoRenameFiltered() {
             toolLog.value = results.filter(r => r.state === 'failed').map(r => ({ path: r.from, error: r.error ?? '' }));
             if (json.error) logToolError(targetFiles[0], json.error);
             const failed = toolLog.value.length;
-            $q.notify({
-                message: t('renamer.done') + stoppedSuffix(!!json.stopped, failed),
-                color: json.stopped || failed > 0 || json.error ? 'warning' : 'positive',
-                textColor: 'black',
-                position: 'top-right',
-                timeout: 3000,
-            });
+            notify(t('renamer.done') + stoppedSuffix(!!json.stopped, failed), { tone: json.stopped || failed > 0 || json.error ? 'warning' : 'success', timeout: 3000 });
             // Files got new paths: reload the list pointing the selection to the renamed files
             const moved = new Map(results.filter(r => r.state === 'done').map(r => [r.from, r.to]));
             if (moved.size > 0) {

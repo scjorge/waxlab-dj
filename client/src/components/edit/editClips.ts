@@ -6,6 +6,7 @@ import { detectBpmFromBuffer } from '../../scripts/bpm';
 import { RULER_H, TRACK_H, TRACK_COLORS, DawClip, defaultClipFx, clipTempoRatio, clipTimelineDuration, DawTrack, uid, ClipFxKey, transposeKeyStr, copiedClipSound } from '../../logic/editModel';
 import type { EditState } from './editState';
 import type { EditorLinks } from './links';
+import { notify } from '../../scripts/notify';
 
 export function createEditClips(d: EditState & EditorLinks) {
     const {
@@ -150,7 +151,7 @@ export function createEditClips(d: EditState & EditorLinks) {
                 d.draw();
             }
         } catch (e: any) {
-            $q.notify({ message: t('edit.loadClipFailed', { error: translateError(e?.message || e) }), color: 'negative', position: 'top-right' });
+            notify(t('edit.loadClipFailed', { error: translateError(e?.message || e) }), { tone: 'error' });
         } finally {
             decodingCount.value = Math.max(0, decodingCount.value - 1);
         }
@@ -245,7 +246,7 @@ export function createEditClips(d: EditState & EditorLinks) {
             }
             if (copied.length > 0) {
                 clipboardClips.value = copied;
-                $q.notify({ message: t('edit.selectionCopied'), color: 'primary', textColor: 'black', position: 'top-right', timeout: 1200 });
+                notify(t('edit.selectionCopied'), { tone: 'accent', timeout: 1200 });
             }
             return;
         }
@@ -269,7 +270,7 @@ export function createEditClips(d: EditState & EditorLinks) {
                 trackOffset: ti - minTrackIdx,
             };
         });
-        $q.notify({ message: selClips.length > 1 ? t('edit.clipsCopied', { count: selClips.length }) : t('edit.clipCopied'), color: 'primary', textColor: 'black', position: 'top-right', timeout: 1200 });
+        notify(selClips.length > 1 ? t('edit.clipsCopied', { count: selClips.length }) : t('edit.clipCopied'), { tone: 'accent', timeout: 1200 });
     }
 
     function cutSelection() {

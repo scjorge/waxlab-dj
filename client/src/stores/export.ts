@@ -1,7 +1,7 @@
 // Library Export & Sync (spec docs/specs/library-export.md): the destinations with their state, the
 // one open in the tab, its history and preview, the editor, and the syncs handed to the backend
 // (they run in the background, followed in the Background tasks panel).
-import { Notify } from 'quasar';
+import { notify, type NotifyTone } from '../scripts/notify';
 import { computed, ref } from 'vue';
 import type {
     DestinationKind, DestinationView, ExportDestination, ExportPlaylistChoice, ExportSyncSummary, PreviewRow,
@@ -106,14 +106,11 @@ export function openSyncLog(jobId: string) {
     openJobLog(jobId);
 }
 
-function notify(message: string, kind: 'info' | 'warn' | 'error' = 'info', jobId?: string) {
-    Notify.create({
-        message,
-        position: 'top-right',
-        timeout: kind === 'info' ? 4000 : 7000,
-        color: kind === 'error' ? 'negative' : kind === 'warn' ? 'warning' : 'grey-9',
-        textColor: kind === 'warn' ? 'black' : 'white',
-        actions: jobId ? [{ label: t('jobs.openLog'), color: kind === 'warn' ? 'black' : 'white', handler: () => openJobLog(jobId) }] : [],
+function toast(message: string, tone: NotifyTone = 'neutral', jobId?: string) {
+    notify(message, {
+        tone,
+        timeout: tone === 'neutral' ? 4000 : 7000,
+        actions: jobId ? [{ label: t('jobs.openLog'), handler: () => openJobLog(jobId) }] : [],
     });
 }
 
@@ -145,14 +142,14 @@ export function registerExportEvents() {
             editor.refused = e.reason;
             return;
         }
-        notify(t(`export.refused.${e.reason}`), 'warn');
+        toast(t(`export.refused.${e.reason}`), 'warning');
     });
     storeEvents.on('exportDone', (e) => {
         const s = e.summary;
         if (exportState.value.selectedId === e.destId) send('exportHistory', { id: e.destId });
         // What it previewed is done (or out of date)
         exportState.value.preview[e.destId] = undefined;
-        const kind = s.result === 'failed' ? 'error' : s.result === 'warnings' ? 'warn' : 'info';
-        notify(t(`export.done.${s.result}`, { name: e.name }), kind, s.jobId);
+        const tone = s.result === 'failed' ? 'error' : s.result === 'warnings' ? 'warning' : 'neutral';
+        toast(t(`export.done.${s.result}`, { name: e.name }), tone, s.jobId);
     });
 }

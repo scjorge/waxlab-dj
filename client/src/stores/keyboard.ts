@@ -1,6 +1,6 @@
 // Keyboard shortcuts (6.1)
 import { isJKey, isKKey } from '../logic/keys';
-import { Dialog, Notify } from 'quasar';
+import { Dialog } from 'quasar';
 import router from '../scripts/router';
 import { Keybind } from '../scripts/utils';
 import { t } from '../scripts/i18n';
@@ -8,6 +8,7 @@ import DevToolsVue from '../components/DevTools.vue';
 import { settings } from './settings';
 import { player } from './player';
 import { quickTag, quickTagHooks, saveQTTrack, toggleSavedTrack } from './quicktag';
+import { notify } from '../scripts/notify';
 
 /** Callbacks between screens (one owner each) */
 export const keyboardHooks: {
@@ -129,11 +130,7 @@ export function handleKeyDown(event: KeyboardEvent): boolean {
         // Save
         if (event.code == "KeyS" && (event.ctrlKey || event.metaKey)) {
             saveQTTrack().then(() => {
-                Notify.create({
-                    message: t('qt.trackSaved'),
-                    timeout: 3000,
-                    position: 'top-right'
-                });
+                notify(t('qt.trackSaved'), { timeout: 3000 });
             });
             return true;
         }

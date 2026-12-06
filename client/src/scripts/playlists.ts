@@ -1,7 +1,7 @@
 import { ref } from 'vue';
-import { Notify } from 'quasar';
 import { t } from './i18n';
 import type { Send , EventsWithPrefix } from './protocol';
+import { notify } from './notify';
 
 export interface PlaylistNode {
     nodeId: string;
@@ -228,13 +228,7 @@ export function usePlaylistActions(send: Send) {
                 if (json.playlistId === playlistState.value.selectedNodeId) {
                     selectNode(json.playlistId);
                 }
-                Notify.create({
-                    message: t('playlists.tracksAdded', { count: json.added ?? 0 }),
-                    color: 'positive',
-                    textColor: 'black',
-                    position: 'top-right',
-                    timeout: 2200,
-                });
+                notify(t('playlists.tracksAdded', { count: json.added ?? 0 }), { tone: 'success', timeout: 2200 });
                 break;
             case 'playlistItemsRemoved':
                 playlistState.value.nodes = json.nodes || [];
@@ -249,13 +243,7 @@ export function usePlaylistActions(send: Send) {
                 }
                 const count = (json.newItemIds || []).length;
                 if (count > 0) {
-                    Notify.create({
-                        message: t('playlists.tracksDuplicated', { count }),
-                        color: 'positive',
-                        textColor: 'black',
-                        position: 'top-right',
-                        timeout: 2200,
-                    });
+                    notify(t('playlists.tracksDuplicated', { count }), { tone: 'success', timeout: 2200 });
                 }
                 break;
             }
@@ -265,26 +253,14 @@ export function usePlaylistActions(send: Send) {
                 }
                 break;
             case 'playlistM3uExported':
-                Notify.create({
-                    message: `Exported ${json.count ?? 0} track(s) to M3U8`,
-                    color: 'positive',
-                    textColor: 'black',
-                    position: 'top-right',
-                    timeout: 2500,
-                });
+                notify(`Exported ${json.count ?? 0} track(s) to M3U8`, { tone: 'success', timeout: 2500 });
                 break;
             case 'playlistM3uImported':
                 playlistState.value.nodes = json.nodes || [];
                 if (json.node?.nodeId) {
                     selectNode(json.node.nodeId);
                 }
-                Notify.create({
-                    message: t('notify.imported', { count: json.count ?? 0 }),
-                    color: 'positive',
-                    textColor: 'black',
-                    position: 'top-right',
-                    timeout: 2500,
-                });
+                notify(t('notify.imported', { count: json.count ?? 0 }), { tone: 'success', timeout: 2500 });
                 break;
         }
     }

@@ -1,9 +1,9 @@
 import { markRaw, reactive, shallowReactive } from 'vue';
-import { Notify } from 'quasar';
 import { t } from './i18n';
 import { get1t } from './onetagger';
 import { events } from './events';
 import type { AudioFileFormat } from '../generated/protocol';
+import { notify } from './notify';
 
 export interface LibraryTrackItem {
     trackId: string;
@@ -176,13 +176,7 @@ export function syncLibrarySettingsAndScan(scan = false) {
         const activeQtJobs = $1t.quickTag.value.loadJobs || [];
         const conflict = activeQtJobs.find((j: any) => roots.some((r: string) => pathsOverlap(r, j.path || '')));
         if (conflict) {
-            Notify.create({
-                message: t('notify.tagScanningFolder', { name: conflict.folderName || conflict.path }),
-                color: 'warning',
-                textColor: 'black',
-                position: 'top-right',
-                timeout: 3200,
-            });
+            notify(t('notify.tagScanningFolder', { name: conflict.folderName || conflict.path }), { tone: 'warning', timeout: 3200 });
             $1t.send('librarySyncConfig', { roots, excluded });
             return;
         }

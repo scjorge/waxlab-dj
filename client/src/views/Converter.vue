@@ -231,7 +231,6 @@ import { busyWithJob } from '../stores/toolJobs';
 import { baseName } from '../logic/toolResults';
 import { useResultBuffer } from '../composables/useResultBuffer';
 import { computed, onMounted, onUnmounted, ref } from 'vue';
-import { useQuasar } from 'quasar';
 import { get1t } from '../scripts/onetagger';
 import { useServerEvents } from '../scripts/events';
 import type { EventsWithPrefix } from '../scripts/protocol';
@@ -239,6 +238,7 @@ import { useI18n } from '../scripts/i18n';
 import ToolProfileFooter from '../components/tools/ToolProfileFooter.vue';
 import ToolRunSetup from '../components/tools/ToolRunSetup.vue';
 import ToolInputExplorer from '../components/ToolInputExplorer.vue';
+import { notify } from '../scripts/notify';
 
 const FORMAT_OPTIONS = [
     { label: 'MP3 (320 kbps CBR)', value: 'mp3_320' },
@@ -258,7 +258,6 @@ const FORMAT_OPTIONS = [
 
 const $1t = get1t();
 const { t } = useI18n();
-const $q = useQuasar();
 
 const SAMPLE_RATE_OPTIONS = computed(() => [
     { label: t('converter.original'), value: null },
@@ -405,13 +404,7 @@ onMounted(() => {
         } else if (json.action === 'converterDone') {
             running.value = false;
             flushResults();
-            $q.notify({
-                message: json.stopped ? `${t('converter.done')} ${t('qt.tool.stopped')}` : t('converter.done'),
-                color: 'positive',
-                textColor: 'black',
-                position: 'top-right',
-                timeout: 3000,
-            });
+            notify(json.stopped ? `${t('converter.done')} ${t('qt.tool.stopped')}` : t('converter.done'), { tone: 'success', timeout: 3000 });
         }
     };
     useServerEvents('converter', onConverterEvent);

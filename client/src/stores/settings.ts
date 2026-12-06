@@ -1,5 +1,5 @@
 // The user's settings: loaded from and saved to the backend (6.1)
-import { Notify, setCssVar } from 'quasar';
+import { setCssVar } from 'quasar';
 import { ref, type Ref } from 'vue';
 import { Settings } from '../scripts/settings';
 import { t } from '../scripts/i18n';
@@ -7,6 +7,7 @@ import { send, storeEvents } from './connection';
 import { info, spotify } from './app';
 import { config } from './autotagger';
 import { player } from './player';
+import { notify } from '../scripts/notify';
 
 export const settings: Ref<Settings> = ref(new Settings());
 
@@ -18,13 +19,7 @@ export function saveSettings(notif = true) {
     settings.value.volume = player.value.volume;
     send('saveSettings', { settings: JSON.parse(JSON.stringify(settings.value)) });
     if (notif)
-        Notify.create({
-            message: t('settings.saved'),
-            color: 'primary',
-            textColor: 'black',
-            timeout: 500,
-            position: 'top-right'
-        });
+        notify(t('settings.saved'), { tone: 'accent', timeout: 500 });
 }
 
 /** Apply settings read from the backend */

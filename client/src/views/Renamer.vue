@@ -207,6 +207,7 @@ import { useServerEvents } from '../scripts/events';
 import type { EventsWithPrefix } from '../scripts/protocol';
 import { useI18n, translateError } from '../scripts/i18n';
 import { useQuasar } from 'quasar';
+import { notify } from '../scripts/notify';
 
 class RenamerConfig {
     path?: string;
@@ -349,23 +350,11 @@ function updatePreview() {
 function start(force = false) {
     if (busyWithJob()) return;
     if (!config.value.path || !config.value.path.trim()) {
-        $q.notify({
-            message: t('err.selectPathFirst'),
-            color: 'warning',
-            textColor: 'black',
-            position: 'top-right',
-            timeout: 3000,
-        });
+        notify(t('err.selectPathFirst'), { tone: 'warning', timeout: 3000 });
         return;
     }
     if (!config.value.template || !config.value.template.trim()) {
-        $q.notify({
-            message: t('err.missingTemplate'),
-            color: 'warning',
-            textColor: 'black',
-            position: 'top-right',
-            timeout: 3000,
-        });
+        notify(t('err.missingTemplate'), { tone: 'warning', timeout: 3000 });
         return;
     }
 

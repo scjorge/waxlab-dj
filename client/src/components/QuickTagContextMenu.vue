@@ -169,12 +169,12 @@
 <script lang='ts' setup>
 import { computed, toRefs } from 'vue';
 import { useRouter } from 'vue-router';
-import { useQuasar } from 'quasar';
 import { get1t } from '../scripts/onetagger';
 import { useI18n } from '../scripts/i18n';
 import { addTracksToDiscoverySeeds, DiscoveryTrackSummary, setDiscoveryJourneyTrack } from '../scripts/discovery';
 import { explorerState } from '../scripts/explorer';
 import PlaylistAddMenu from './PlaylistAddMenu.vue';
+import { notify } from '../scripts/notify';
 
 const emit = defineEmits(['manual-tag', 'auto-rename', 'loudness', 'convert', 'analyzer', 'repair', 'edit-tags', 'spectrogram', 'similar']);
 const props = defineProps({
@@ -182,7 +182,6 @@ const props = defineProps({
 });
 const { path } = toRefs(props);
 const $1t = get1t();
-const $q = useQuasar();
 const { t } = useI18n();
 const router = useRouter();
 
@@ -240,13 +239,13 @@ function buildQtSummary(p: string): DiscoveryTrackSummary {
 function sendToDiscoverySeeds() {
     const list = targetPaths.value.map(buildQtSummary);
     addTracksToDiscoverySeeds(list, 'pos');
-    $q.notify({ message: `${t('discovery.sendToDiscovery')} (${list.length})`, color: 'primary', textColor: 'black', timeout: 1800, position: 'top-right' });
+    notify(`${t('discovery.sendToDiscovery')} (${list.length})`, { tone: 'accent', timeout: 1800 });
 }
 
 function sendToDiscoveryJourney(which: 'start' | 'end') {
     const tr = buildQtSummary(path.value);
     setDiscoveryJourneyTrack(tr, which);
-    $q.notify({ message: which === 'start' ? t('discovery.sendJourneyStart') : t('discovery.sendJourneyEnd'), color: 'primary', textColor: 'black', timeout: 1800, position: 'top-right' });
+    notify(which === 'start' ? t('discovery.sendJourneyStart') : t('discovery.sendJourneyEnd'), { tone: 'accent', timeout: 1800 });
 }
 
 </script>

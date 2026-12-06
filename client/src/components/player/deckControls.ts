@@ -1,7 +1,6 @@
 // DJ deck controls: CUE and hot cues, loops, beat grid and tempo, pitch and key, waveform
 // scrubbing, and cues read back from the file's tags.
 import { watch } from 'vue';
-import { Notify } from 'quasar';
 import { playbackOpt } from '../../scripts/playbackOptions';
 import { parseCamelot, semitonesBetweenCamelot, transposeCamelot } from '../../scripts/camelot';
 import { estimateGridPhase, HOT_CUE_COLORS, hotCuesFromTags, LOOP_BAR_STEPS, loopLengthSec, parseTagBpm, tapTempo } from '../../logic/playerDeck';
@@ -9,6 +8,7 @@ import { DeckState } from './deckState';
 import { DeckRender } from './deckRender';
 import { DeckScratch } from './deckScratch';
 import { DeckEngine } from './deckEngine';
+import { notify } from '../../scripts/notify';
 
 export function createDeckControls(d: DeckState & DeckRender & DeckScratch & DeckEngine) {
     const {
@@ -393,13 +393,7 @@ export function createDeckControls(d: DeckState & DeckRender & DeckScratch & Dec
             return;
         }
         if (json.action === 'trackCuesSaved' && !json.ok) {
-            Notify.create({
-                message: `${t('player.cueSaveError')}: ${json.error || ''}`,
-                color: 'warning',
-                textColor: 'black',
-                position: 'top-right',
-                timeout: 3000,
-            });
+            notify(`${t('player.cueSaveError')}: ${json.error || ''}`, { tone: 'warning', timeout: 3000 });
         }
     }
 

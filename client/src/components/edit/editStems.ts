@@ -4,11 +4,12 @@ import { stemMeta, startStemsSeparation, cancelStemsJob, type StemFile } from '.
 import { DawClip, DawTrack, uid } from '../../logic/editModel';
 import type { EditState } from './editState';
 import type { EditorLinks } from './links';
+import { notify } from '../../scripts/notify';
 
 export function createEditStems(d: EditState & EditorLinks) {
     const {
         tracks, clips, pushHistory, decodingCount, currentProjectId, currentProjectCopyAudio,
-        editStemsJobId, canRunEditStems, selectedClip, t, $q,
+        editStemsJobId, canRunEditStems, selectedClip, t,
     } = d;
 
     function startEditStems(modelId: string) {
@@ -82,9 +83,9 @@ export function createEditStems(d: EditState & EditorLinks) {
             d.draw();
             d.restartIfPlaying();
             d.scheduleAutoSave();
-            $q.notify({ message: t('stems.editDone'), color: 'positive', textColor: 'black', position: 'top-right', timeout: 2500 });
+            notify(t('stems.editDone'), { tone: 'success', timeout: 2500 });
         } catch (e: any) {
-            $q.notify({ message: t('stems.loadFailed', { error: translateError(e?.message || e) }), color: 'negative', position: 'top-right' });
+            notify(t('stems.loadFailed', { error: translateError(e?.message || e) }), { tone: 'error' });
         } finally {
             decodingCount.value = Math.max(0, decodingCount.value - 1);
         }

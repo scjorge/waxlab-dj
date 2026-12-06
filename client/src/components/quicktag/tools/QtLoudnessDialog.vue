@@ -47,15 +47,14 @@ import QtToolDialog from './QtToolDialog.vue';
 import QtToolProgress from './QtToolProgress.vue';
 import QtToolLog from './QtToolLog.vue';
 import { computed, ref } from 'vue';
-import { useQuasar } from 'quasar';
 import { get1t } from '../../../scripts/onetagger';
 import { events } from '../../../scripts/events';
 import { busyWithJob, notifyStartedInBackground } from '../../../stores/toolJobs';
 import { useI18n } from '../../../scripts/i18n';
 import { useQtToolHost } from '../context';
+import { notify } from '../../../scripts/notify';
 
 const $1t = get1t();
-const $q = useQuasar();
 const { t } = useI18n();
 const { tracks, toolLog, logToolError, stoppedSuffix, listen, reloadQuickTagKeepingSelection } = useQtToolHost();
 
@@ -165,13 +164,7 @@ function startLoudnessFiltered() {
             const stopped = loudnessStopping.value;
             loudnessRunning.value = false;
             loudnessStopping.value = false;
-            $q.notify({
-                message: t('qt.lnModal.finished') + stoppedSuffix(stopped, loudnessFailed),
-                color: loudnessFailed > 0 ? 'warning' : 'positive',
-                textColor: 'black',
-                position: 'top-right',
-                timeout: 3000,
-            });
+            notify(t('qt.lnModal.finished') + stoppedSuffix(stopped, loudnessFailed), { tone: loudnessFailed > 0 ? 'warning' : 'success', timeout: 3000 });
             // Tags (and maybe audio) changed: refresh so the list shows the new values
             if (!loudnessConfig.value.dryRun && loudnessDoneCount.value > loudnessFailed) {
                 reloadQuickTagKeepingSelection(targetFiles);

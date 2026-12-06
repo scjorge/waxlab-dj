@@ -113,10 +113,10 @@
 
 <script lang='ts' setup>
 import { computed, ref, watch } from 'vue';
-import { useQuasar } from 'quasar';
 import { get1t } from '../scripts/onetagger';
 import { useI18n } from '../scripts/i18n';
 import { PLATFORMS, Platform, streamState, streamSend, login, cancelLogin } from '../scripts/stream';
+import { notify } from '../scripts/notify';
 
 /// Text, link, inline code, redirect URI or bold text
 type Part = string | { link?: string, text?: string, code?: string, redirect?: boolean, bold?: string };
@@ -247,7 +247,6 @@ const GUIDES_PT: Record<Platform, Guide> = {
 const props = defineProps<{ platform: Platform }>();
 const $1t = get1t();
 const { t, locale } = useI18n();
-const $q = useQuasar();
 
 const info = computed(() => PLATFORMS.find(p => p.id == props.platform)!);
 /// YouTube is connected with an API key only
@@ -299,7 +298,7 @@ function removeApiKey() {
 
 function copy(text?: string) {
     if (!text) return;
-    navigator.clipboard.writeText(text).then(() => $q.notify({ message: t('stream.copied'), timeout: 1000, position: 'top-right' }));
+    navigator.clipboard.writeText(text).then(() => notify(t('stream.copied'), { timeout: 1000 }));
 }
 </script>
 

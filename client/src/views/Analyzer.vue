@@ -212,6 +212,7 @@ import { translateError, useI18n, fieldLabel } from '../scripts/i18n';
 import { formatBpm } from '../scripts/utils';
 import ToolProfileFooter from '../components/tools/ToolProfileFooter.vue';
 import ToolRunSetup from '../components/tools/ToolRunSetup.vue';
+import { notify } from '../scripts/notify';
 
 const KEY_FORMATS = computed(() => [
     { label: 'Camelot (8A / 8B)', value: 'camelot' },
@@ -301,13 +302,7 @@ function rebuildSimilarityIndex() {
 function confirmPurgeMissing() {
     if (purgingMissing.value) return;
     if (!similarityStats.value?.missingFiles) {
-        $q.notify({
-            message: t('analyzer.purgeMissingNone'),
-            color: 'info',
-            textColor: 'black',
-            position: 'top-right',
-            timeout: 2500,
-        });
+        notify(t('analyzer.purgeMissingNone'), { tone: 'info', timeout: 2500 });
         return;
     }
     $q.dialog({
@@ -422,17 +417,11 @@ onMounted(() => {
             stopping.value = false;
             scanningDirs.value = false;
             fetchSimilarityStats();
-            $q.notify({
-                message: json.disconnected
+            notify(json.disconnected
                     ? t('analyzer.driveDisconnected')
                     : json.stopped
                         ? `${t('analyzer.done')} (Stopped)`
-                        : t('analyzer.done'),
-                color: json.disconnected || json.stopped ? 'warning' : 'positive',
-                textColor: 'black',
-                position: 'top-right',
-                timeout: json.disconnected ? 5000 : 3000,
-            });
+                        : t('analyzer.done'), { tone: json.disconnected || json.stopped ? 'warning' : 'success', timeout: json.disconnected ? 5000 : 3000 });
         }
     };
     useServerEvents('analyzer', onAnalyzerEvent);
@@ -444,40 +433,18 @@ onMounted(() => {
             if (json.ok) {
                 similarityStats.value = json.stats;
                 if (wasRebuilding) {
-                    $q.notify({
-                        message: t('analyzer.rebuildIndexDone', { count: json.stats?.analyzedEmbeddings ?? 0 }),
-                        color: 'positive',
-                        textColor: 'black',
-                        position: 'top-right',
-                        timeout: 3000,
-                    });
+                    notify(t('analyzer.rebuildIndexDone', { count: json.stats?.analyzedEmbeddings ?? 0 }), { tone: 'success', timeout: 3000 });
                 }
             } else if (wasRebuilding) {
-                $q.notify({
-                    message: json.error ? translateError(json.error) : t('analyzer.rebuildIndexError'),
-                    color: 'negative',
-                    position: 'top-right',
-                    timeout: 4000,
-                });
+                notify(json.error ? translateError(json.error) : t('analyzer.rebuildIndexError'), { tone: 'error', timeout: 4000 });
             }
         } else if (json.action === 'similarityPurged') {
             purgingMissing.value = false;
             if (json.ok) {
                 similarityStats.value = json.stats;
-                $q.notify({
-                    message: t('analyzer.purgeMissingDone', { count: json.purged ?? 0 }),
-                    color: 'positive',
-                    textColor: 'black',
-                    position: 'top-right',
-                    timeout: 3000,
-                });
+                notify(t('analyzer.purgeMissingDone', { count: json.purged ?? 0 }), { tone: 'success', timeout: 3000 });
             } else {
-                $q.notify({
-                    message: json.error ? translateError(json.error) : t('analyzer.purgeMissingError'),
-                    color: 'negative',
-                    position: 'top-right',
-                    timeout: 4000,
-                });
+                notify(json.error ? translateError(json.error) : t('analyzer.purgeMissingError'), { tone: 'error', timeout: 4000 });
             }
         }
     };

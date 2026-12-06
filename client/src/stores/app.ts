@@ -1,5 +1,5 @@
 // App-wide state: backend info, the UI lock, dialogs, folder picking, errors (6.1)
-import { Dialog, Notify } from 'quasar';
+import { Dialog } from 'quasar';
 import { ref, type Ref } from 'vue';
 import type { AutotaggerPlatform } from '../scripts/autotagger';
 import { Spotify } from '../scripts/utils';
@@ -10,6 +10,7 @@ import { send, storeEvents } from './connection';
 import { settings, saveSettings } from './settings';
 import { config, hidePlatformsDialog } from './autotagger';
 import { quickTagSaveFailed, loadQuickTag } from './quicktag';
+import { notify } from '../scripts/notify';
 
 export interface AppInfo {
     version: string;
@@ -144,17 +145,10 @@ export function registerAppEvents() {
         // subtle ways: say so instead
         if (json.protocolVersion !== PROTOCOL_VERSION) {
             console.warn(`Protocol mismatch: server ${json.protocolVersion}, client ${PROTOCOL_VERSION}`);
-            Notify.create({
-                message: t('notify.protocolMismatch'),
-                color: 'warning',
-                textColor: 'black',
-                position: 'top',
-                timeout: 0,
-                actions: [
+            notify(t('notify.protocolMismatch'), { tone: 'warning', banner: true, timeout: 0, actions: [
                     { label: t('notify.protocolReload'), color: 'black', handler: () => window.location.reload() },
                     { icon: 'close', color: 'black' },
-                ],
-            });
+                ] });
         }
         // Fill AppInfo
         Object.assign(info.value, json);
@@ -189,11 +183,6 @@ export function registerAppEvents() {
         spotify.value.authorized = json.value;
     });
     storeEvents.on('notify', (json) => {
-        Notify.create({
-            position: 'top-right',
-            timeout: 5000,
-            progress: true,
-            message: json.message
-        });
+        notify(json.message, { timeout: 5000, progress: true });
     });
 }
