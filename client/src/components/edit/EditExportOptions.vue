@@ -1,10 +1,9 @@
 <!-- Export options of the Edit screen (spec docs/specs/edit-export-options.md): format and its
      encoding, sample rate, channels, dither, normalization and tags. Shared by every export. -->
 <template>
-<div class='column q-gutter-sm edit-export-options'>
-    <div class='row q-col-gutter-sm'>
+<div class='exp-stack'>
+    <div class='exp-grid'>
         <q-select
-            class='col-6'
             :model-value='o.format'
             dense filled emit-value map-options
             :label='t("edit.outputFormat")'
@@ -14,7 +13,6 @@
         />
         <q-select
             v-if='depths.length'
-            class='col-6'
             :model-value='o.bitDepth'
             dense filled emit-value map-options
             :label='t("edit.exp.bitDepth")'
@@ -23,7 +21,6 @@
         />
         <q-select
             v-else-if='bitrates && !vbr'
-            class='col-6'
             :model-value='o.bitrateKbps'
             dense filled emit-value map-options
             :label='t("edit.exp.bitrate")'
@@ -39,21 +36,19 @@
         :label='t("edit.exp.vbr")'
         @update:model-value='(on: boolean) => set({ vbrQuality: on ? 0 : null, bitrateKbps: on ? null : 320 })'
     />
-    <div v-for='s in sliders' :key='s.label' class='row items-center no-wrap q-gutter-sm'>
-        <div class='text-caption text-grey-5 edit-exp-label'>{{ s.label }}</div>
+    <div v-for='s in sliders' :key='s.label' class='exp-slider'>
+        <div class='text-caption text-grey-5'>{{ s.label }}</div>
         <q-slider
-            class='col'
             :model-value='s.value'
             :min='s.min' :max='s.max' :step='1'
             markers label color='primary' dense
             @update:model-value='(v: number | null) => s.set(v ?? s.min)'
         />
-        <div class='monospace text-caption edit-exp-value'>{{ s.value }}</div>
+        <div class='monospace text-caption exp-value'>{{ s.value }}</div>
     </div>
 
-    <div class='row q-col-gutter-sm items-center'>
+    <div class='exp-grid exp-align-top'>
         <q-select
-            class='col-6'
             :model-value='o.sampleRate'
             dense filled emit-value map-options
             :label='t("edit.exp.sampleRate")'
@@ -62,9 +57,9 @@
             @update:model-value='(r: number | null) => set({ sampleRate: r })'
         />
         <q-btn-toggle
-            class='col-6'
+            class='exp-toggle'
             :model-value='o.mono'
-            no-caps unelevated dense spread
+            no-caps unelevated dense
             toggle-color='primary' toggle-text-color='black' color='grey-9'
             :options='[{ value: false, label: t("edit.exp.stereo") }, { value: true, label: t("edit.exp.mono") }]'
             @update:model-value='(m: boolean) => set({ mono: m })'
@@ -78,17 +73,18 @@
         @update:model-value='(d: boolean) => set({ dither: d })'
     />
 
-    <div class='text-caption text-grey-5 q-mt-sm'>{{ t('edit.exp.normalize') }}</div>
+    <div class='text-caption text-grey-5 exp-section'>{{ t('edit.exp.normalize') }}</div>
     <q-btn-toggle
+        class='exp-toggle'
         :model-value='o.normalize.mode'
-        no-caps unelevated dense spread
+        no-caps unelevated dense
         toggle-color='primary' toggle-text-color='black' color='grey-9'
         :options='normalizeModes'
         data-test='export-normalize'
         @update:model-value='setMode'
     />
     <template v-if='o.normalize.mode === "loudness"'>
-        <div class='row q-gutter-xs'>
+        <div class='exp-chips'>
             <q-chip
                 v-for='p in LOUDNESS_PRESETS'
                 :key='p.key'
@@ -99,16 +95,14 @@
                 @click='set({ normalize: { ...o.normalize, lufs: p.lufs } })'
             />
         </div>
-        <div class='row q-col-gutter-sm'>
+        <div class='exp-grid'>
             <q-input
-                class='col-6'
                 :model-value='o.normalize.lufs'
                 type='number' dense filled suffix='LUFS' :min='-40' :max='0' :step='0.5'
                 :label='t("edit.exp.target")'
                 @update:model-value='(v: string | number | null) => set({ normalize: { ...loud, lufs: num(v, -40, 0, -14) } })'
             />
             <q-input
-                class='col-6'
                 :model-value='o.normalize.ceiling'
                 type='number' dense filled suffix='dBTP' :min='-2' :max='0' :step='0.1'
                 :label='t("edit.exp.ceiling")'
@@ -125,11 +119,11 @@
     />
 
     <q-expansion-item dense dense-toggle :label='t("edit.exp.tags")' header-class='text-caption text-grey-5 q-px-none'>
-        <div class='row q-col-gutter-sm q-pt-xs'>
+        <div class='exp-grid exp-tags'>
             <q-input
                 v-for='f in TAG_FIELDS'
                 :key='f'
-                :class='f === "title" ? "col-12" : "col-6"'
+                :class='{ "exp-wide": f === "title" }'
                 :model-value='o.tags[f] ?? ""'
                 dense filled
                 :label='t("edit.exp.tag." + f)'
@@ -203,7 +197,16 @@ function setMode(mode: Normalize['mode']) {
 }
 </script>
 
+<style scoped src='./exportToggle.css'></style>
 <style scoped>
-.edit-exp-label { width: 92px; }
-.edit-exp-value { width: 20px; text-align: right; }
+.exp-stack { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.exp-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 8px; }
+.exp-align-top { align-items: start; }
+.exp-wide { grid-column: 1 / -1; }
+.exp-tags { padding-top: 4px; }
+.exp-section { margin-top: 4px; }
+.exp-slider { display: grid; grid-template-columns: 110px minmax(0, 1fr) 22px; align-items: center; gap: 8px; }
+.exp-value { text-align: right; }
+.exp-chips { display: flex; flex-wrap: wrap; gap: 4px; }
+.exp-chips .q-chip { margin: 0; }
 </style>

@@ -1,0 +1,4 @@
+/* Compact full-width segmented toggles of the export dialog (EditExportDialog, EditExportOptions) */
+.exp-toggle { display: flex; border: 1px solid rgba(255, 255, 255, 0.12); border-radius: 4px; overflow: hidden; }
+.exp-toggle :deep(.q-btn) { flex: 1 1 0; min-width: 0; min-height: 32px; padding: 0 8px; font-size: 12px; }
+.exp-toggle :deep(.q-btn .q-btn__content) { flex-wrap: nowrap; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
