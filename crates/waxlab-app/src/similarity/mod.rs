@@ -10,6 +10,7 @@ pub mod identity;
 pub mod playlists;
 pub mod roots;
 pub mod search;
+mod smart_rules;
 
 #[derive(Debug, Clone, Default)]
 pub struct LibraryScope {

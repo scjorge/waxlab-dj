@@ -1,5 +1,5 @@
 use anyhow::{anyhow, Error};
-use rusqlite::{params, types::Value, OptionalExtension};
+use rusqlite::{params, OptionalExtension};
 use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
@@ -7,6 +7,7 @@ use uuid::Uuid;
 use waxlab_tag::{Field, Tag};
 
 use super::db::{with_db, SimilarityDb};
+use super::smart_rules::{build_smart_where, first_in_library};
 
 fn now_ts() -> i64 {
     std::time::SystemTime::now()
@@ -366,117 +367,6 @@ pub fn reorder_nodes_db(
     Ok(())
 }
 
-fn build_smart_where(cfg: &SmartRulesConfig) -> (String, Vec<Value>) {
-    let mut clauses: Vec<String> = Vec::new();
-    let mut params_vec: Vec<Value> = Vec::new();
-
-    for rule in &cfg.rules {
-        let field = rule.field.trim().to_lowercase();
-        let op = rule.op.trim().to_lowercase();
-        let val = rule.value.trim();
-        let val2 = rule.value2.trim();
-
-        let text_col = match field.as_str() {
-            "artist" => Some("t.artist"),
-            "title" => Some("t.title"),
-            "album" => Some("t.album"),
-            "genre" => Some("t.genre"),
-            "key" => Some("COALESCE(t.key_str, '')"),
-            "filename" => Some("af.filename"),
-            "path" => Some("af.rel_path"),
-            _ => None,
-        };
-
-        if let Some(col) = text_col {
-            match op.as_str() {
-                "contains" if !val.is_empty() => {
-                    params_vec.push(Value::Text(format!("%{}%", val.to_lowercase())));
-                    clauses.push(format!("LOWER({col}) LIKE ?{}", params_vec.len()));
-                }
-                "not_contains" if !val.is_empty() => {
-                    params_vec.push(Value::Text(format!("%{}%", val.to_lowercase())));
-                    clauses.push(format!("LOWER({col}) NOT LIKE ?{}", params_vec.len()));
-                }
-                "equals" => {
-                    params_vec.push(Value::Text(val.to_lowercase()));
-                    clauses.push(format!("LOWER({col}) = ?{}", params_vec.len()));
-                }
-                "starts_with" if !val.is_empty() => {
-                    params_vec.push(Value::Text(format!("{}%", val.to_lowercase())));
-                    clauses.push(format!("LOWER({col}) LIKE ?{}", params_vec.len()));
-                }
-                "is_empty" => clauses.push(format!("({col} IS NULL OR TRIM({col}) = '')")),
-                "is_not_empty" => clauses.push(format!("({col} IS NOT NULL AND TRIM({col}) != '')")),
-                _ => {}
-            }
-            continue;
-        }
-
-        let num_col = match field.as_str() {
-            "bpm" => Some("t.bpm"),
-            "year" => Some("CAST(t.year AS REAL)"),
-            "duration" => Some("t.duration_sec"),
-            "energy" => Some("t.energy"),
-            _ => None,
-        };
-        if let Some(col) = num_col {
-            let n1 = val.parse::<f64>().ok();
-            let n2 = val2.parse::<f64>().ok();
-            match (op.as_str(), n1, n2) {
-                ("equals", Some(a), _) => {
-                    params_vec.push(Value::Real(a));
-                    clauses.push(format!(
-                        "({col} IS NOT NULL AND ABS({col} - ?{}) < 0.05)",
-                        params_vec.len()
-                    ));
-                }
-                ("gt", Some(a), _) => {
-                    params_vec.push(Value::Real(a));
-                    clauses.push(format!("({col} IS NOT NULL AND {col} > ?{})", params_vec.len()));
-                }
-                ("gte", Some(a), _) => {
-                    params_vec.push(Value::Real(a));
-                    clauses.push(format!("({col} IS NOT NULL AND {col} >= ?{})", params_vec.len()));
-                }
-                ("lt", Some(a), _) => {
-                    params_vec.push(Value::Real(a));
-                    clauses.push(format!("({col} IS NOT NULL AND {col} < ?{})", params_vec.len()));
-                }
-                ("lte", Some(a), _) => {
-                    params_vec.push(Value::Real(a));
-                    clauses.push(format!("({col} IS NOT NULL AND {col} <= ?{})", params_vec.len()));
-                }
-                ("between", Some(a), Some(b)) => {
-                    let (lo, hi) = if a <= b { (a, b) } else { (b, a) };
-                    params_vec.push(Value::Real(lo));
-                    let p1 = params_vec.len();
-                    params_vec.push(Value::Real(hi));
-                    let p2 = params_vec.len();
-                    clauses.push(format!("({col} IS NOT NULL AND {col} BETWEEN ?{p1} AND ?{p2})"));
-                }
-                _ => {}
-            }
-            continue;
-        }
-
-        if field == "analyzed" {
-            let exists_sql =
-                "EXISTS (SELECT 1 FROM audio_analyses aa WHERE aa.track_id = t.track_id AND aa.status = 'completed')";
-            if op == "is_false" || val == "false" {
-                clauses.push(format!("NOT {exists_sql}"));
-            } else {
-                clauses.push(exists_sql.to_string());
-            }
-        }
-    }
-
-    if clauses.is_empty() {
-        return ("1 = 1".to_string(), params_vec);
-    }
-    let joiner = if cfg.match_mode == "any" { " OR " } else { " AND " };
-    (format!("({})", clauses.join(joiner)), params_vec)
-}
-
 pub fn get_tracks_db(db: &SimilarityDb, node_id: &str) -> Result<Vec<PlaylistTrackItem>, Error> {
     let node = get_node_db(db, node_id)?;
     if node.kind == "folder" {
@@ -546,7 +436,7 @@ pub fn get_tracks_db(db: &SimilarityDb, node_id: &str) -> Result<Vec<PlaylistTra
 
     // Smart playlist evaluation against tracks + audio_files
     let cfg: SmartRulesConfig = serde_json::from_str(&node.smart_rules_json).unwrap_or_default();
-    let (where_sql, mut params_vec) = build_smart_where(&cfg);
+    let (where_sql, params_vec) = build_smart_where(&cfg);
     let order_sql = match node.smart_sort.as_str() {
         "artist_asc" => "LOWER(t.artist) ASC, LOWER(t.title) ASC",
         "title_asc" => "LOWER(t.title) ASC, LOWER(t.artist) ASC",
@@ -556,13 +446,6 @@ pub fn get_tracks_db(db: &SimilarityDb, node_id: &str) -> Result<Vec<PlaylistTra
         "energy_desc" => "t.energy DESC NULLS LAST, LOWER(t.artist) ASC",
         "duration_asc" => "t.duration_sec ASC, LOWER(t.artist) ASC",
         _ => "t.updated_at DESC, LOWER(t.artist) ASC",
-    };
-    let limit_sql = match node.smart_limit {
-        Some(lim) if lim > 0 => {
-            params_vec.push(Value::Integer(lim));
-            format!("LIMIT ?{}", params_vec.len())
-        }
-        _ => String::new(),
     };
 
     let sql = format!(
@@ -575,8 +458,7 @@ pub fn get_tracks_db(db: &SimilarityDb, node_id: &str) -> Result<Vec<PlaylistTra
          JOIN audio_files af ON af.track_id = t.track_id
          WHERE {where_sql}
          GROUP BY t.track_id
-         ORDER BY {order_sql}
-         {limit_sql}"
+         ORDER BY {order_sql}"
     );
     let mut stmt = db.conn.prepare(&sql)?;
     let rows = stmt.query_map(rusqlite::params_from_iter(params_vec.iter()), |r| {
@@ -616,15 +498,19 @@ pub fn get_tracks_db(db: &SimilarityDb, node_id: &str) -> Result<Vec<PlaylistTra
             needs_file_tags: false,
         })
     })?;
-    let mut items: Vec<PlaylistTrackItem> = rows
-        .flatten()
-        .filter(|item| crate::similarity::is_path_in_library(&item.path))
-        .enumerate()
-        .map(|(i, mut item)| {
-            item.position = i as i64;
-            item
-        })
-        .collect();
+    let mut items: Vec<PlaylistTrackItem> = first_in_library(
+        rows.flatten(),
+        |item| &item.path,
+        node.smart_limit,
+        crate::similarity::is_path_in_library,
+    )
+    .into_iter()
+    .enumerate()
+    .map(|(i, mut item)| {
+        item.position = i as i64;
+        item
+    })
+    .collect();
 
     let mut custom_order: HashMap<String, i64> = HashMap::new();
     if let Ok(mut ord_stmt) = db

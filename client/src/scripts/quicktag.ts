@@ -680,7 +680,6 @@ const CAMELOT_KEYS: Record<string, string> = {
     "BBM" :"03A",
     "C#"  :"03B",
     "DB"  :"03B",
-    "DD"  :"03B",
     "FM"  :"04A",
     "G#"  :"04B",
     "AB"  :"04B",

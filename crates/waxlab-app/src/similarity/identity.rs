@@ -210,18 +210,8 @@ pub fn read_track_metadata(path: &Path, duration_sec: f32) -> TrackMetadata {
         if let Some(v) = t.get_field(Field::Genre).and_then(|v| v.first().cloned()) {
             meta.genre = v.trim().to_string();
         }
-        if let Some(v) = t.get_field(Field::BPM).and_then(|v| v.first().cloned()) {
-            if let Ok(bpm) = v.trim().parse::<f32>() {
-                if bpm > 0.0 {
-                    meta.bpm = Some(bpm);
-                }
-            }
-        }
-        if let Some(v) = t.get_field(Field::Key).and_then(|v| v.first().cloned()) {
-            if !v.trim().is_empty() {
-                meta.key = Some(v.trim().to_string());
-            }
-        }
+        meta.bpm = waxlab_tag::read_bpm(*t).map(|b| b as f32);
+        meta.key = waxlab_tag::read_key(*t);
         if let Some(date) = t.get_date() {
             meta.year = Some(date.year);
         }

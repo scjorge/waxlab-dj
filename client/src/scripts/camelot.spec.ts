@@ -8,6 +8,18 @@ describe('parseCamelot', () => {
         expect(parseCamelot(' 12B ')).toEqual({ num: 12, letter: 'B' });
     });
 
+    it('accepts Open Key notation (Traktor): 1m is A minor (8A), 1d C major (8B)', () => {
+        expect(parseCamelot('1m')).toEqual({ num: 8, letter: 'A' });
+        expect(parseCamelot('1d')).toEqual({ num: 8, letter: 'B' });
+        expect(parseCamelot(' 12M ')).toEqual({ num: 7, letter: 'A' });
+        expect(parseCamelot('5d')).toEqual({ num: 12, letter: 'B' });
+    });
+
+    it('accepts musical keys', () => {
+        expect(parseCamelot('Am')).toEqual({ num: 8, letter: 'A' });
+        expect(parseCamelot('Db')).toEqual({ num: 3, letter: 'B' });
+    });
+
     it('rejects empty and out of range keys', () => {
         expect(parseCamelot(undefined)).toBeNull();
         expect(parseCamelot('')).toBeNull();

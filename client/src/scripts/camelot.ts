@@ -1,4 +1,4 @@
-import { CAMELOT_KEYS, KEY_COLORS } from './quicktag';
+import { CAMELOT_KEYS, KEY_COLORS, OPENKEY_KEYS } from './quicktag';
 
 export const CAMELOT_NOTES_MINOR: Record<number, string> = {
     1: 'G#m', 2: 'Ebm', 3: 'Bbm', 4: 'Fm', 5: 'Cm', 6: 'Gm',
@@ -24,11 +24,11 @@ export const CAMELOT_WHEEL_DATA = Array.from({ length: 12 }, (_, i) => {
     };
 });
 
-/** Parse a Camelot or standard musical key into { num: 1..12, letter: 'A' | 'B' }. */
+/** Parse a Camelot, Open Key (Traktor: 1m, 1d) or standard musical key into { num: 1..12, letter: 'A' | 'B' }. */
 export function parseCamelot(k?: string): { num: number; letter: 'A' | 'B' } | null {
     if (!k) return null;
     const raw = k.trim();
-    const mapped = CAMELOT_KEYS[raw.toUpperCase()] ?? raw;
+    const mapped = CAMELOT_KEYS[raw.toUpperCase()] ?? OPENKEY_KEYS[raw.toLowerCase()] ?? raw;
     const m = /^0?(\d+)([AB])$/i.exec(mapped);
     if (!m) return null;
     const num = parseInt(m[1], 10);

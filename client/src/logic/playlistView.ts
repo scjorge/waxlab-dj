@@ -92,9 +92,9 @@ export function harmonicMatch(ref: KeyBpm, track: KeyBpm): 'perfect' | 'key' | n
     if (!keyCompatible) return null;
     const refBpm = ref.bpm || 0;
     const trBpm = track.bpm || 0;
-    if (refBpm > 0 && trBpm > 0) {
-        const ratio = trBpm / refBpm;
-        if ([1, 2, 0.5].some(r => Math.abs(ratio - r) <= 0.06)) return 'perfect';
+    // Within 6% of the playing BPM, as is or at half / double time (6% of the BPM, not of the ratio)
+    if (refBpm > 0 && trBpm > 0 && [1, 2, 0.5].some(k => Math.abs(trBpm * k - refBpm) <= 0.06 * refBpm)) {
+        return 'perfect';
     }
     return 'key';
 }

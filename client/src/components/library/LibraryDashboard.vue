@@ -143,7 +143,7 @@ const pendingPills = computed(() => {
     const d = state.dashboard;
     if (!d) return [];
     const pills: { filter: LibraryQuickFilter; label: string; count: number; cls?: string }[] = [
-        { filter: 'notAnalyzed', label: 'library.dash.notAnalyzed', count: Math.max(0, d.totalTracks - d.analyzedCount) },
+        { filter: 'notAnalyzed', label: 'library.dash.notAnalyzed', count: d.notAnalyzedCount },
         { filter: 'noGenre', label: 'library.dash.noGenre', count: d.missingGenreCount },
         { filter: 'noBpm', label: 'library.dash.noBpm', count: d.missingBpmCount },
         { filter: 'noKey', label: 'library.dash.noKey', count: d.missingKeyCount },

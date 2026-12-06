@@ -295,16 +295,17 @@ impl TagImpl for ID3Tag {
     fn get_rating(&self) -> Option<u8> {
         let tag = self.tag.get("POPM")?;
         if let Content::Popularimeter(popm) = tag.content() {
-            let rating = (popm.rating as f32 / 51.0).ceil() as u8;
-            if rating == 0 {
-                return Some(1);
+            // 0 is "unrated" (a POPM frame that only counts plays)
+            if popm.rating == 0 {
+                return None;
             }
-            return Some(rating);
+            return Some((popm.rating as f32 / 51.0).ceil() as u8);
         }
         None
     }
 
     fn set_rating(&mut self, rating: u8, overwrite: bool) {
+        let rating = rating.min(5);
         let frame: Popularimeter = ID3Popularimeter::new("no@email", rating * 51, 0).into();
         if overwrite || self.tag.get("POPM").is_none() {
             self.tag.remove("POPM");

@@ -234,6 +234,34 @@ where
     f(&mut guard)
 }
 
+/// A fresh database under `tmp` (created), with `tmp` as its only root
+#[cfg(test)]
+pub(crate) fn open_test_db(tmp: &Path) -> SimilarityDb {
+    let base_dir = tmp.join("similarity");
+    let db_dir = tmp.join("database");
+    fs::create_dir_all(&base_dir).unwrap();
+    fs::create_dir_all(&db_dir).unwrap();
+    let db_path = db_dir.join("library.db");
+    let conn = Connection::open(&db_path).unwrap();
+    SimilarityDb::init_schema(&conn).unwrap();
+    let mut root_mounts = HashMap::new();
+    root_mounts.insert("@test".to_string(), tmp.to_string_lossy().to_string());
+    let detected_roots = vec![crate::similarity::roots::DetectedRoot {
+        root_id: "@test".to_string(),
+        volume_uuid: String::new(),
+        label: "Test".to_string(),
+        mount_path: tmp.to_string_lossy().to_string(),
+        kind: "custom".to_string(),
+    }];
+    SimilarityDb {
+        base_dir,
+        db_path,
+        conn,
+        detected_roots,
+        root_mounts,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -241,31 +269,7 @@ mod tests {
     #[test]
     fn test_db_resolve_save_record_roundtrip() {
         let tmp = std::env::temp_dir().join(format!("waxlab_sim_test_{}", Uuid::new_v4()));
-        let base_dir = tmp.join("similarity");
-        let db_dir = tmp.join("database");
-        fs::create_dir_all(&base_dir).unwrap();
-        fs::create_dir_all(&db_dir).unwrap();
-        let db_path = db_dir.join("library.db");
-        let conn = Connection::open(&db_path).unwrap();
-        SimilarityDb::init_schema(&conn).unwrap();
-
-        let mut root_mounts = HashMap::new();
-        root_mounts.insert("@test".to_string(), tmp.to_string_lossy().to_string());
-        let detected_roots = vec![crate::similarity::roots::DetectedRoot {
-            root_id: "@test".to_string(),
-            volume_uuid: String::new(),
-            label: "Test".to_string(),
-            mount_path: tmp.to_string_lossy().to_string(),
-            kind: "custom".to_string(),
-        }];
-
-        let mut db = SimilarityDb {
-            base_dir: base_dir.clone(),
-            db_path,
-            conn,
-            detected_roots,
-            root_mounts,
-        };
+        let mut db = open_test_db(&tmp);
         let spec = crate::similarity::model_spec(true);
         let meta = TrackMetadata {
             artist: "Test".into(),

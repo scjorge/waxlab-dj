@@ -10,7 +10,7 @@ use std::path::Path;
 use std::path::PathBuf;
 use walkdir::WalkDir;
 use waxlab_playlist::get_files_from_playlist_file;
-use waxlab_tag::{AudioFileFormat, Field, Tag, TagImpl, TagSeparators};
+use waxlab_tag::{AudioFileFormat, Field, Tag, TagSeparators};
 
 pub struct QuickTag {}
 
@@ -289,14 +289,10 @@ impl QuickTagFile {
             artists: tag.get_field(Field::Artist).unwrap_or(vec![]),
             genres: tag.get_field(Field::Genre).unwrap_or(vec![]),
             rating: tag.get_rating().unwrap_or(0),
-            bpm: Self::first_value(tag.get_field(Field::BPM), &["BPM", "TEMPO"], *tag)
-                // Some apps write decimal BPM (eg. 89.5)
-                .and_then(|b| b.replace(',', ".").parse::<f64>().ok())
-                .map(|b| b.round() as i64)
-                .filter(|b| *b > 0),
+            bpm: waxlab_tag::read_bpm(*tag).map(|b| b.round() as i64).filter(|b| *b > 0),
             tags: all_tags,
             year: tag.get_date().map(|d| d.year),
-            key: Self::first_value(tag.get_field(Field::Key), &["INITIALKEY", "KEY"], *tag),
+            key: waxlab_tag::read_key(*tag),
             duration: props.duration_ms,
             bitrate: props.bitrate,
             sample_rate: props.sample_rate,
@@ -305,17 +301,6 @@ impl QuickTagFile {
             file_size: props.file_size,
             modified_at: props.modified_at,
         })
-    }
-
-    /// First non empty value of the field, falling back to other (non standard) tag names
-    /// (eg. ID3 `TXXX:BPM` / `TXXX:INITIALKEY` written by some DJ apps)
-    fn first_value(value: Option<Vec<String>>, fallback: &[&str], tag: &dyn TagImpl) -> Option<String> {
-        value
-            .into_iter()
-            .chain(fallback.iter().map(|t| tag.get_raw(t)).flatten())
-            .flatten()
-            .map(|v| v.replace("\0", "").trim().to_string())
-            .find(|v| !v.is_empty())
     }
 
     /// Load album art from tag and downscale

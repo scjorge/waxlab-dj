@@ -33,6 +33,13 @@ pub mod vorbis;
 #[cfg(feature = "tag")]
 mod wav;
 
+#[cfg(feature = "tag")]
+mod values;
+#[cfg(feature = "tag")]
+pub(crate) use values::{rating_from_percent, set_percent_rating};
+#[cfg(feature = "tag")]
+pub use values::{read_bpm, read_key};
+
 /// macOS stores extended attributes of files on exFAT/FAT/SMB drives in hidden `._<name>`
 /// "AppleDouble" companions. They carry the audio extension but contain no audio.
 pub fn is_appledouble(path: &std::path::Path) -> bool {
@@ -448,39 +455,6 @@ pub(crate) fn vorbis_date(data: &str) -> Option<TagDate> {
         });
     }
     None
-}
-
-/// A rating saved as 20, 40, 60, 80, 100 (Vorbis comments): 1 to 5
-pub(crate) fn rating_from_percent(raw: &str) -> Option<u8> {
-    let rating = raw.parse::<i32>().ok()? / 20;
-    if rating <= 5 {
-        if rating == 0 {
-            return Some(1);
-        }
-        return Some(rating as u8);
-    }
-    None
-}
-
-/// Save a rating as 20 to 100 under `key` (0 removes it), and as Windows Media Player's
-/// (1, 64, 128, 192, 255) under "RATING WMP"
-pub(crate) fn set_percent_rating<T: TagImpl + ?Sized>(tag: &mut T, key: &str, rating: u8, overwrite: bool) {
-    if rating > 0 {
-        tag.set_raw(key, vec![(rating * 20).to_string()], overwrite);
-    } else {
-        tag.remove_raw(key);
-    }
-    if overwrite || tag.get_raw("RATING WMP").is_none() {
-        tag.remove_raw("RATING WMP");
-        if rating > 0 {
-            let value = match rating {
-                1 => 1,
-                5 => 255,
-                i => (i - 1) * 64,
-            };
-            tag.set_raw("RATING WMP", vec![value.to_string()], overwrite);
-        }
-    }
 }
 
 #[derive(Debug, Clone)]

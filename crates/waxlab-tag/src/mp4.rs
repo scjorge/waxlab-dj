@@ -195,13 +195,7 @@ impl TagImpl for MP4Tag {
 
     // RATING NOT FINAL, used same as KID3
     fn get_rating(&self) -> Option<u8> {
-        let val = self.get_raw("rate")?.first()?.parse::<u8>().ok()?;
-        let rating = val / 20;
-        if rating == 0 {
-            Some(1)
-        } else {
-            Some(rating)
-        }
+        crate::rating_from_percent(self.get_raw("rate")?.first()?)
     }
 
     fn set_rating(&mut self, rating: u8, overwrite: bool) {

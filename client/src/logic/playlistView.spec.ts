@@ -15,6 +15,23 @@ describe('playlistView', () => {
         expect(harmonicMatch({ key: null }, { key: '8A' })).toBeNull();
     });
 
+    it('allows 6% of BPM at half and double time too, the same both ways', () => {
+        // The ratio was compared with a fixed 0.06: 12% at half time, 3% at double time, so
+        // 128 -> 70 (140 at double time, 9.4% off) matched while 70 -> 128 did not
+        expect(harmonicMatch({ key: '8A', bpm: 128 }, { key: '8A', bpm: 70 })).toBe('key');
+        expect(harmonicMatch({ key: '8A', bpm: 70 }, { key: '8A', bpm: 128 })).toBe('key');
+        // 132 at half time is 66, 3.1% off 64
+        expect(harmonicMatch({ key: '8A', bpm: 64 }, { key: '8A', bpm: 132 })).toBe('perfect');
+        expect(harmonicMatch({ key: '8A', bpm: 132 }, { key: '8A', bpm: 64 })).toBe('perfect');
+        expect(harmonicMatch({ key: '8A', bpm: 100 }, { key: '8A', bpm: 106 })).toBe('perfect');
+        expect(harmonicMatch({ key: '8A', bpm: 100 }, { key: '8A', bpm: 107 })).toBe('key');
+    });
+
+    it('matches keys written in Open Key (Traktor)', () => {
+        expect(harmonicMatch({ key: '1m' }, { key: '8A' })).toBe('key');
+        expect(harmonicMatch({ key: '1m' }, { key: '2m' })).toBe('key');
+    });
+
     it('formats durations', () => {
         expect(formatDuration(0)).toBe('0:00');
         expect(formatDuration(65.4)).toBe('1:05');

@@ -50,9 +50,12 @@ pub struct LibraryDashboardStats {
     pub analyzed_count: usize,
     pub total_size_bytes: u64,
     pub total_duration_sec: f64,
+    /// The pending-work counts (no genre, BPM or key, not analyzed) cover only the files that
+    /// are there: their pills open the Tag view, which lists only those
     pub missing_genre_count: usize,
     pub missing_bpm_count: usize,
     pub missing_key_count: usize,
+    pub not_analyzed_count: usize,
     pub duplicate_hash_count: usize,
     pub lossless_count: usize,
     pub mp3_count: usize,
@@ -217,6 +220,7 @@ impl SimilarityDb {
         let mut missing_genre_count = 0usize;
         let mut missing_bpm_count = 0usize;
         let mut missing_key_count = 0usize;
+        let mut not_analyzed_count = 0usize;
         let mut lossless_count = 0usize;
         let mut mp3_count = 0usize;
         let mut aac_count = 0usize;
@@ -279,13 +283,16 @@ impl SimilarityDb {
                     }
                     let _ = status;
                     total_tracks += 1;
-                    if matches!(resolved, Some(ref p) if p.exists()) {
+                    let present = matches!(resolved, Some(ref p) if p.exists());
+                    if present {
                         available_count += 1;
                     } else {
                         missing_count += 1;
                     }
                     if analyzed {
                         analyzed_count += 1;
+                    } else if present {
+                        not_analyzed_count += 1;
                     }
                     total_size_bytes = total_size_bytes.saturating_add(fsize);
                     let dur = if af_dur > 0.0 { af_dur } else { t_dur.max(0.0) };
@@ -304,7 +311,7 @@ impl SimilarityDb {
 
                     let g_trimmed = genre.trim();
                     if g_trimmed.is_empty() {
-                        missing_genre_count += 1;
+                        missing_genre_count += usize::from(present);
                     } else {
                         for part in g_trimmed.split(',').map(|s| s.trim()).filter(|s| !s.is_empty()) {
                             // Rows scanned before ID3v1 index resolution may still hold "(15)".
@@ -326,7 +333,7 @@ impl SimilarityDb {
                             else { bpm_gt135 += 1; }
                         }
                         _ => {
-                            missing_bpm_count += 1;
+                            missing_bpm_count += usize::from(present);
                             bpm_none += 1;
                         }
                     }
@@ -336,7 +343,7 @@ impl SimilarityDb {
                             *key_counts.entry(k.trim().to_string()).or_insert(0) += 1;
                         }
                         _ => {
-                            missing_key_count += 1;
+                            missing_key_count += usize::from(present);
                         }
                     }
                 }
@@ -440,6 +447,7 @@ impl SimilarityDb {
             missing_genre_count,
             missing_bpm_count,
             missing_key_count,
+            not_analyzed_count,
             duplicate_hash_count,
             lossless_count,
             mp3_count,
@@ -634,5 +642,45 @@ impl SimilarityDb {
             return Vec::new();
         };
         rows.flatten().collect()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::super::open_test_db;
+    use super::*;
+
+    fn track(path: PathBuf, genre: &str) -> ScannedTrackInput {
+        ScannedTrackInput {
+            title: "t".into(),
+            genre: genre.into(),
+            path,
+            ..Default::default()
+        }
+    }
+
+    /// The pending pills open the Tag view, which lists only files that are there: "No genre 2"
+    /// opened a list of 1 when the other file had gone missing
+    #[test]
+    fn pending_counts_cover_only_files_that_are_there() {
+        let tmp = std::env::temp_dir().join(format!("waxlab_dash_test_{}", uuid::Uuid::new_v4()));
+        let mut db = open_test_db(&tmp);
+        let present = tmp.join("present.mp3");
+        std::fs::write(&present, b"x").unwrap();
+        let gone = tmp.join("gone.mp3");
+        assert_eq!(db.insert_library_batch(&[track(present, ""), track(gone, "")]), 2);
+
+        let d = db.library_dashboard_stats();
+        assert_eq!((d.total_tracks, d.available_count, d.missing_count), (2, 1, 1));
+        assert_eq!(d.missing_genre_count, 1);
+        assert_eq!(d.missing_bpm_count, 1);
+        assert_eq!(d.missing_key_count, 1);
+        assert_eq!(d.not_analyzed_count, 1);
+        // The distribution still covers the whole collection
+        assert_eq!(
+            d.bpm_buckets.iter().find(|b| b.label == "Sem BPM").map(|b| b.count),
+            Some(2)
+        );
+        let _ = std::fs::remove_dir_all(&tmp);
     }
 }

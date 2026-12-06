@@ -31,8 +31,7 @@ impl UIPlaylist {
                 // Decode base64 from JS
                 let bytes = base64::engine::general_purpose::STANDARD
                     .decode(self.data[self.data.find(';').ok_or(anyhow!("Invalid data!"))? + 8..].trim())?;
-                let m3u = String::from_utf8(bytes)?;
-                get_files_from_m3u(&m3u, None)
+                get_files_from_m3u(&decode_text(&bytes), None)
             }
         };
         // Filter extensions
@@ -74,8 +73,39 @@ pub fn get_files_from_playlist_file(path: impl AsRef<Path>) -> Result<Vec<PathBu
     // TODO: Check format if multiple
 
     // M3U
-    let data = String::from_utf8(buf)?;
-    Ok(get_files_from_m3u(&data, path.as_ref().parent().map(Path::to_path_buf)))
+    Ok(get_files_from_m3u(
+        &decode_text(&buf),
+        path.as_ref().parent().map(Path::to_path_buf),
+    ))
+}
+
+/// The text of a playlist file: UTF-8 (with or without a BOM), UTF-16 with a BOM, or else
+/// Windows-1252, which Windows apps use for `.m3u` (accented names failed as "invalid utf-8")
+fn decode_text(bytes: &[u8]) -> String {
+    let no_bom = bytes.strip_prefix(b"\xEF\xBB\xBF").unwrap_or(bytes);
+    match std::str::from_utf8(no_bom) {
+        Ok(text) => text.to_string(),
+        // Decoding sniffs a UTF-16 BOM, and falls back to Windows-1252 without one
+        Err(_) => encoding_rs::WINDOWS_1252.decode(bytes).0.into_owned(),
+    }
+}
+
+/// `file:///music/a%20b.mp3` (also `file://localhost/…` and `file:///C:/…`) as a path
+fn file_uri_path(entry: &str) -> Option<String> {
+    let rest = entry
+        .get(..7)
+        .filter(|s| s.eq_ignore_ascii_case("file://"))
+        .map(|_| &entry[7..])?;
+    let rest = rest.strip_prefix("localhost").unwrap_or(rest);
+    let decoded = urlencoding::decode(rest)
+        .map(|d| d.into_owned())
+        .unwrap_or_else(|_| rest.to_string());
+    // "/C:/Music/a.mp3": the drive letter comes first on Windows
+    let bytes = decoded.as_bytes();
+    if bytes.len() > 2 && bytes[0] == b'/' && bytes[1].is_ascii_alphabetic() && bytes[2] == b':' {
+        return Some(decoded[1..].to_string());
+    }
+    Some(decoded)
 }
 
 /// Get file list from M3U playlist
@@ -84,12 +114,16 @@ pub fn get_files_from_m3u(m3u: &str, base_path: Option<PathBuf>) -> Vec<PathBuf>
     let entries = clean.split("\n");
     let mut out = vec![];
     for raw in entries {
-        let entry = raw.trim();
+        let entry = raw.trim().trim_start_matches('\u{feff}');
         if !entry.is_empty()
             && !entry.starts_with('#')
             && !entry.starts_with("http://")
             && !entry.starts_with("https://")
         {
+            if let Some(path) = file_uri_path(entry) {
+                out.push(PathBuf::from(path));
+                continue;
+            }
             // Decode
             let decoded = match urlencoding::decode(entry) {
                 Ok(e) => e.trim().to_string(),

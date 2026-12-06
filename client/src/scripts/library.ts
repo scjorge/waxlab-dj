@@ -41,6 +41,7 @@ export interface LibraryDashboardStats {
     missingGenreCount: number;
     missingBpmCount: number;
     missingKeyCount: number;
+    notAnalyzedCount: number;
     duplicateHashCount: number;
     losslessCount: number;
     mp3Count: number;
