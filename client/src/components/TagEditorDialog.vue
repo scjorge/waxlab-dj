@@ -1,31 +1,31 @@
 <template>
 <!-- Tag editor for one file, opened from Quick Tag -->
-<q-dialog :model-value='!!path' @update:model-value='(v: boolean) => { if (!v) close(); }' :persistent='changes.length > 0' @escape-key='close'>
-    <q-card class='te-dialog column no-wrap' @keydown='onKeyDown'>
-        <!-- Header -->
-        <div class='row items-center no-wrap q-px-md q-py-sm te-dialog-header'>
-            <q-icon name='mdi-pencil' color='primary' class='q-mr-sm'></q-icon>
-            <div class='col ellipsis text-subtitle1 text-weight-medium text-grey-3'>{{file?.filename ?? t('tagEditor.loading')}}</div>
-            <q-badge v-if='changes.length' color='primary' text-color='black' class='q-mx-sm'>{{ t('tagEditor.unsaved') }}</q-badge>
-            <q-btn flat round dense icon='mdi-close' @click='close'></q-btn>
-        </div>
+<WlDialog
+    :model-value='!!path' size='xl' icon='mdi-pencil' :closable='false' :persistent='changes.length > 0'
+    @update:model-value='(v: boolean) => { if (!v) close(); }' @escape-key='close' @keydown='onKeyDown'
+>
+    <template #title>
+        <div class='ellipsis text-subtitle1 text-weight-medium text-grey-3'>{{file?.filename ?? t('tagEditor.loading')}}</div>
+    </template>
+    <template #header-extra>
+        <q-badge v-if='changes.length' color='primary' text-color='black'>{{ t('tagEditor.unsaved') }}</q-badge>
+        <q-btn flat round dense icon='mdi-close' @click='close'></q-btn>
+    </template>
 
+    <div class='te-body'>
         <!-- Loading -->
-        <div v-if='!file' class='col row flex-center q-pa-xl'>
+        <div v-if='!file' class='row flex-center q-pa-xl'>
             <q-circular-progress indeterminate color='primary' size='48px'></q-circular-progress>
         </div>
 
         <!-- Tags -->
-        <div v-if='file' class='col scroll q-px-md q-pb-md'>
-            <div class='q-mt-md'>
+        <div v-if='file'>
+            <div>
                 <div v-for='(tag, i) in Object.keys(file.tags)' :key='i' class='row q-my-sm'>
                     <div class='col-3 text-body2 text-uppercase text-primary text-weight-medium q-mt-sm q-pr-xs' style='text-overflow: ellipsis; overflow: hidden;'>
-
                         <span v-if='ABSTRACTIONS[tag]'><span class='text-uppercase text-primary text-weight-medium'>{{ABSTRACTIONS[tag]}} </span><span class="text-grey-4 monospace text-caption">&#x2008;{{tag}}</span></span>
                         <span v-if='!ABSTRACTIONS[tag]'>{{tag}}</span>
                     </div>
-
-
                     <q-input
                         v-model='file.tags[tag]'
                         filled
@@ -41,10 +41,10 @@
                     </div>
                 </div>
             </div>
-            <q-separator class='q-mx-auto' :style='"max-width: 513px; margin-top: 40px;"' inset color="dark"/>
+            <q-separator class='te-sep' inset color="dark"/>
 
             <!-- Add new tag -->
-            <div class='row q-mt-lg' style='margin-top: 40px;'>
+            <div class='row'>
                 <div class='col-3 q-pt-sm text-weight-medium text-grey-4 text-body2'>{{ t('tagEditor.addTextTag') }}</div>
                 <TagField tageditor class='col-8' dense :format='tagFormat!' @update:model-value='newTag = $event'></TagField>
                 <div class='col-1 q-pl-md q-pt-xs'>
@@ -53,7 +53,7 @@
                     </q-btn>
                 </div>
             </div>
-            <q-separator class='q-mx-auto' :style='"max-width: 513px; margin-top: 20px; margin-bottom: 25px;"' inset color="dark"/>
+            <q-separator class='te-sep' inset color="dark"/>
 
             <!-- Album art -->
             <div class='text-uppercase text-primary text-weight-medium'>
@@ -207,7 +207,7 @@
                         </div>
                     </div>
                 </div>
-                <q-separator class='q-mx-auto' :style='"max-width: 513px; margin-top: 32px; margin-bottom: 25px;"' inset color="dark"/>
+                <q-separator class='te-sep' inset color="dark"/>
 
                 <!-- ID3v2.4 -->
                 <div class='q-mt-lg text-center'>
@@ -216,35 +216,33 @@
                     </div>
                 </div>
                 <div class='column flex-center'>
-                    <q-toggle :label='t("tagEditor.useId3v24")' left-label style='width: 160px;' class='justify-between' v-model='id3v24'></q-toggle>
+                    <q-toggle :label='t("tagEditor.useId3v24")' left-label class='justify-between te-id3-toggle' v-model='id3v24'></q-toggle>
                 </div>
             </div>
         </div>
 
-        <!-- Save -->
-        <div v-if='file' class='row justify-end items-center q-px-md q-py-sm te-dialog-footer'>
-            <span class='text-caption text-grey-6 q-mr-auto'>{{ t('tagEditor.saveHint', { key: isMac ? '⌘' : 'Ctrl' }) }}</span>
-            <q-btn flat color='grey-4' :label='t("common.close")' class='q-mr-sm' @click='close'></q-btn>
-            <q-btn unelevated color='primary' text-color='black' class='text-weight-medium q-mr-sm' :label='t("common.save")' @click='save()'></q-btn>
-            <q-btn unelevated color='primary' text-color='black' class='text-weight-medium' :label='t("tagEditor.saveClose")' @click='save(true)'></q-btn>
-        </div>
-    </q-card>
+    </div>
 
-    <!-- Album art dialog -->
-    <q-dialog v-model='showAlbumArt' @hide='albumArt = null'>
-        <q-img :src='albumArt' style='max-width: 50%;'></q-img>
-    </q-dialog>
+    <template v-if='file' #actions>
+        <span class='text-caption text-grey-6 q-mr-auto'>{{ t('tagEditor.saveHint', { key: isMac ? '⌘' : 'Ctrl' }) }}</span>
+        <q-btn flat color='grey-4' :label='t("common.close")' @click='close'></q-btn>
+        <q-btn unelevated color='primary' text-color='black' class='text-weight-medium' :label='t("common.save")' @click='save()'></q-btn>
+        <q-btn unelevated color='primary' text-color='black' class='text-weight-medium' :label='t("tagEditor.saveClose")' @click='save(true)'></q-btn>
+    </template>
 
-    <!-- Add album art dialog -->
-    <q-dialog v-model='addAlbumArtDialog'>
-        <AddAlbumArt :types='albumArtTypes' @close='addAlbumArtDialog = false' @save='addAlbumArt'></AddAlbumArt>
-    </q-dialog>
-</q-dialog>
+    <!-- Album art preview -->
+    <WlDialog v-model='showAlbumArt' size='2xl' :separator='false' @hide='albumArt = null'>
+        <q-img :src='albumArt' fit='contain' class='te-art-preview'></q-img>
+    </WlDialog>
+
+    <AddAlbumArt v-model='addAlbumArtDialog' :types='albumArtTypes' @save='addAlbumArt'></AddAlbumArt>
+</WlDialog>
 </template>
 
 <script lang='ts' setup>
 import TagField from './TagField.vue';
 import AddAlbumArt from './AddAlbumArt.vue';
+import { WlDialog } from './ui';
 import TagEditorAlbumArt from './TagEditorAlbumArt.vue';
 import { ABSTRACTIONS } from '../scripts/tags';
 import { computed, onBeforeUnmount, ref, watch } from 'vue';
@@ -417,7 +415,6 @@ function removeID3Comment(i: number) {
     id3CommentsChange();
 }
 
-
 /*
     ID3 Unsynchronized lyrics
 */
@@ -478,7 +475,6 @@ function removePOPM() {
     file.value.id3.popularimeter = null;
     id3POPMChange();
 }
-
 
 /*
     Saving and backend
@@ -576,19 +572,21 @@ const POPMLabel = computed(() => {
 </script>
 
 <style lang='scss'>
-.te-dialog {
-    width: 820px;
-    max-width: 90vw !important;
-    height: 85vh;
-    max-height: 85vh !important;
+/* One height while the file loads and after, so the dialog doesn't jump */
+.te-body {
+    min-height: 60vh;
 }
-
-.te-dialog-header {
-    border-bottom: 1px solid #ffffff14;
+/* The line between the editor's sections, as wide as the fields */
+.te-sep {
+    max-width: 513px;
+    margin: var(--space-7) auto;
 }
-
-.te-dialog-footer {
-    border-top: 1px solid #ffffff14;
+/* Label and switch of the ID3v2.4 option, centred as one block */
+.te-id3-toggle {
+    width: 160px;
+}
+.te-art-preview {
+    max-height: 70vh;
 }
 
 .albumart-container {

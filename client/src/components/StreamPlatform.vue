@@ -10,7 +10,7 @@
             <div class='col ellipsis text-subtitle2 text-grey-4'>{{p.status?.user ?? (p.status?.hasApiKey ? t('stream.apiKeyChip', { name: info.name }) : info.name)}}</div>
             <q-btn v-if='platform == "spotify" || platform == "tidal"' flat round dense size='sm' icon='mdi-cog-outline' color='grey-5'>
                 <q-menu>
-                    <q-list dense style='min-width: 160px;'>
+                    <q-list dense class='stream-menu'>
                         <q-item v-if='p.status?.connected' clickable v-close-popup @click='loadLibrary(platform)'>
                             <q-item-section side><q-icon name='mdi-refresh' size='xs'></q-icon></q-item-section><q-item-section>{{ t('stream.reloadLib') }}</q-item-section>
                         </q-item>
@@ -42,7 +42,7 @@
                     :class='{"stream-locked": c.locked}'
                     @click='openCollection(c)'
                 >
-                    <q-item-section avatar style='min-width: 36px;'>
+                    <q-item-section avatar class='stream-col-avatar'>
                         <img v-if='c.art' :src='c.art' class='stream-thumb'>
                         <q-icon v-else :name='c.kind == "liked" ? "mdi-heart" : "mdi-playlist-music"' :color='c.kind == "liked" ? "primary" : "grey-6"'></q-icon>
                     </q-item-section>
@@ -73,7 +73,7 @@
         <div v-if='p.view.type == "home"' class='col column flex-center text-grey-6'>
             <q-icon :name='info.icon' size='64px' :style='`color: ${info.color}`'></q-icon>
             <div class='text-subtitle1 q-mt-md'>{{p.status?.connected ? t('stream.pickPlaylist', { name: info.name }) : t('stream.searchLeft', { name: info.name })}}</div>
-            <div class='text-caption q-mt-xs' style='max-width: 460px; text-align: center;'>
+            <div class='text-caption q-mt-xs text-center stream-home-desc'>
                 {{ t('stream.homeDesc') }}
             </div>
         </div>
@@ -104,8 +104,8 @@
                 </div>
             </div>
             <!-- Batch matching -->
-            <div v-if='visibleTracks.length > 0' class='column items-end q-gutter-xs'>
-                <div class='row items-center q-gutter-xs'>
+            <div v-if='visibleTracks.length > 0' class='column items-end wl-gap-xs'>
+                <div class='row items-center wl-gap-xs'>
                     <span class='text-caption text-grey-6'>{{ t('stream.checkOn') }}</span>
                     <q-chip
                         v-for='tp in otherPlatforms' :key='tp.id' dense clickable
@@ -116,7 +116,7 @@
                         <q-icon :name='tp.icon' :style='`color: ${tp.color}`' class='q-mr-xs'></q-icon>{{tp.name}}
                     </q-chip>
                 </div>
-                <div class='row items-center q-gutter-sm'>
+                <div class='row items-center wl-gap-sm'>
                     <span v-if='queueLeft > 0' class='text-caption text-grey-5'>{{ t('stream.queueLeft', { count: queueLeft }) }}</span>
                     <q-btn v-if='queueLeft > 0' flat dense size='sm' color='grey-5' :label='t("common.cancel")' @click='cancelQueue()'></q-btn>
                     <q-btn unelevated dense size='sm' color='primary' class='text-black q-px-sm' icon='mdi-magnify-scan' :label='t("stream.checkAll")' :disable='activeTargets.length == 0 || queueLeft > 0' @click='matchTracks(visibleTracks, activeTargets)'>
@@ -133,7 +133,7 @@
                 <div v-for='section in searchSections' :key='section.title'>
                     <div v-if='section.items.length > 0'>
                         <div class='text-subtitle2 text-bold text-primary q-mt-sm q-mb-xs'>{{section.title}}</div>
-                        <div class='row q-gutter-sm q-mb-md no-wrap scroll-x'>
+                        <div class='row wl-gap-sm q-mb-md no-wrap scroll-x'>
                             <div v-for='c in section.items' :key='c.id' class='stream-card clickable' @click='openCollection(c)'>
                                 <img v-if='c.art' :src='c.art' class='stream-card-art' :class='{"stream-round": c.kind == "artist"}'>
                                 <div v-else class='stream-card-art column flex-center bg-darker'><q-icon name='mdi-music' size='md' color='grey-7'></q-icon></div>
@@ -147,7 +147,7 @@
             </template>
 
             <!-- Artist albums -->
-            <div v-if='p.view.type == "artist"' class='row q-gutter-sm'>
+            <div v-if='p.view.type == "artist"' class='row wl-gap-sm'>
                 <div v-for='c in p.albums' :key='c.id' class='stream-card clickable' @click='openCollection(c)'>
                     <img v-if='c.art' :src='c.art' class='stream-card-art'>
                     <div class='text-caption text-grey-4 ellipsis q-mt-xs'>{{c.name}}</div>
@@ -216,7 +216,7 @@
             <div v-if='p.view.type == "collection" && p.view.collection.locked' class='column flex-center text-center text-grey-5 q-pa-lg'>
                 <q-icon name='mdi-lock-outline' size='48px' color='grey-7'></q-icon>
                 <div class='text-subtitle1 q-mt-sm'>{{ t('stream.lockedTitle', { name: info.name }) }}</div>
-                <div class='text-caption text-grey-6 q-mt-xs' style='max-width: 520px;'>
+                <div class='text-caption text-grey-6 q-mt-xs stream-locked-desc'>
                     {{ t('stream.lockedDesc', { name: info.name }) }}
                 </div>
                 <q-btn v-if='p.view.collection.url' flat color='primary' icon='mdi-open-in-new' :label='t("stream.openIn", { name: info.name })' class='q-mt-sm' @click='$1t.url(p.view.collection.url!)'></q-btn>
@@ -228,24 +228,24 @@
 </div>
 
 <!-- Connection settings while connected -->
-<q-dialog v-model='showConnect'>
-    <q-card style='min-width: 760px;' class='q-pa-md'>
-        <StreamConnect :platform='platform'></StreamConnect>
-    </q-card>
-</q-dialog>
+<WlDialog v-model='showConnect' size='xl' :title='t("stream.connSettings")'>
+    <StreamConnect :platform='platform'></StreamConnect>
+</WlDialog>
 
 <!-- Matches of one track -->
-<q-dialog v-model='matchDialog'>
-    <q-card v-if='matchTrack' style='min-width: 640px; max-width: 800px;' class='q-pa-md'>
-        <div class='row items-center no-wrap q-mb-md'>
-            <img v-if='matchTrack.art' :src='matchTrack.art' class='stream-header-art q-mr-md' style='width: 56px; height: 56px;'>
+<WlDialog v-model='matchDialog' size='xl'>
+    <template v-if='matchTrack' #title>
+        <div class='row items-center no-wrap'>
+            <img v-if='matchTrack.art' :src='matchTrack.art' class='stream-header-art stream-match-art q-mr-md'>
             <div class='col'>
-                <div class='text-subtitle1 text-weight-bold'>{{matchTrack.title}}</div>
-                <div class='text-caption text-grey-5'>{{matchTrack.artists.join(', ')}} · {{formatDuration(matchTrack.duration)}}</div>
+                <div class='text-subtitle1 text-weight-bold ellipsis'>{{matchTrack.title}}</div>
+                <div class='text-caption text-grey-5 ellipsis'>{{matchTrack.artists.join(', ')}} · {{formatDuration(matchTrack.duration)}}</div>
                 <div class='text-caption monospace text-grey-6'>ISRC: {{matchTrack.isrc ?? matchOf(matchTrack)?.isrc ?? t('stream.unknown')}}</div>
             </div>
         </div>
-        <div v-for='tp in otherPlatforms' :key='tp.id' class='q-mb-md'>
+    </template>
+    <template v-if='matchTrack'>
+        <div v-for='tp in otherPlatforms' :key='tp.id'>
             <div class='row items-center text-subtitle2 text-bold q-mb-xs'>
                 <q-icon :name='tp.icon' :style='`color: ${tp.color}`' class='q-mr-sm'></q-icon>{{tp.name}}
             </div>
@@ -285,9 +285,11 @@
                 </div>
             </div>
         </div>
-        <div class='row justify-end'><q-btn flat color='primary' :label='t("common.close")' v-close-popup></q-btn></div>
-    </q-card>
-</q-dialog>
+    </template>
+    <template #actions>
+        <q-btn flat color='primary' :label='t("common.close")' v-close-popup></q-btn>
+    </template>
+</WlDialog>
 </template>
 
 <script lang='ts' setup>
@@ -296,6 +298,7 @@ import { useQuasar } from 'quasar';
 import { get1t } from '../scripts/onetagger';
 import { useI18n } from '../scripts/i18n';
 import StreamConnect from './StreamConnect.vue';
+import { WlDialog } from './ui';
 import { streamPlayer, playStream, pauseStream, resumeStream } from '../scripts/streamplayer';
 import {
     PLATFORMS, Platform, StreamTrack, streamState, isUsable, streamSend, loadLibrary, openCollection, openTrack, goBack, loadMore,
@@ -468,6 +471,26 @@ function onScroll(e: Event) {
     height: 72px;
     border-radius: var(--radius-sm);
     object-fit: cover;
+}
+/* The cover in the header of the matches dialog, smaller than the page header's */
+.stream-match-art {
+    width: 56px;
+    height: 56px;
+}
+/* The cog menu fits its longest item ("Connection settings") on one line */
+.stream-menu {
+    min-width: 160px;
+}
+/* The thumbnail column of the library list */
+.stream-col-avatar {
+    min-width: 36px;
+}
+/* Explanations under an empty or locked view wrap at a readable width */
+.stream-home-desc {
+    max-width: 460px;
+}
+.stream-locked-desc {
+    max-width: 520px;
 }
 
 .stream-card {

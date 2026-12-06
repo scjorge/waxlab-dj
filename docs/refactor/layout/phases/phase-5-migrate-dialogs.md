@@ -35,7 +35,7 @@ spec. At the end no dialog is exempt from any layout rule.
 - [x] **5.2 Playlists and Discovery**: `PlaylistNodeDialog`, `SmartRulesDialog`,
       `DiscoveryPlaylistTreeDialog`, `DiscoveryTrackPickerDialog`, `SimilarTracksDialog`
       (the last one is big: one commit of its own).
-- [ ] **5.3 Settings and editors**: `Settings`, `TagEditorDialog`, `ManualTag`, `PlatformsRepo`,
+- [x] **5.3 Settings and editors**: `Settings`, `TagEditorDialog`, `ManualTag`, `PlatformsRepo`,
       `StreamPlatform`. These are large forms: migrate section by section; `Settings` and
       `TagEditorDialog` are near the 600-line limit, so the migration should shrink them (run
       `node scripts/check-size.mjs --update` after).
@@ -126,3 +126,32 @@ e2e of the screens the batch touches (`e2e/screens.spec.ts`, `e2e/smoke.spec.ts`
   - Not shown in the shots: a list with results (the test library has no analyzed tracks). The
     row markup is unchanged apart from classes.
   - `layout-baseline.json`: 54 → 50 exemptions.
+- 2026-12-05 — **Batch 5.3 done** (`Settings`, `TagEditorDialog`, `PlatformsRepo`,
+  `StreamPlatform`, plus `AddAlbumArt`, which the tag editor opened in a raw `q-dialog`).
+  `ManualTag` stays: nothing opens it (Phase 0), so deleting or rewiring it is the user's call.
+  - **Sizes that differ from the inventory**: `Settings` → `lg`, not `md`: its card really rendered
+    at 600 px (its `min-width` beat Quasar's 560 px cap), so `md` (480) would have narrowed it;
+    `TagEditorDialog` → `xl`, not `md`: it was 820 px wide with a three-column tag row.
+  - `Settings`: the title moved to `WlDialog`'s header (was a centred, uppercase caption above the
+    tabs); the content keeps one height across tabs (`min-height: 70vh`, was a fixed 78vh card).
+    Its eleven inline pixel margins became `st-sep` (the section lines: 24 above, 32 below, all
+    four had slightly different values) and `st-mb-section` (32), or Quasar spacing classes
+    (20 → 16, 22 → 24); a `-4px` nudge and an empty spacer div are gone.
+  - `TagEditorDialog`: header (pencil, file name, "unsaved" badge, its own close that asks before
+    dropping changes) in the `title` / `header-extra` slots; footer in `actions`. Cmd/Ctrl+S
+    still works: `WlDialog` passes `@keydown` to `q-dialog`, which puts it on its root element
+    (checked by hand in a throwaway Playwright test: edit, Cmd+S, the "written" notice shows).
+    The cover preview is a `WlDialog 2xl` and `AddAlbumArt` is now a `WlDialog sm` with
+    `v-model` (it resets on hide, as the unmounted `q-dialog` content used to; Cancel / Add moved
+    to the footer, right-aligned, instead of a red and a blue button spread apart).
+  - `PlatformsRepo` (`lg`, a plugin dialog: `<WlDialog ref='dialogRef'>`): the 480 px scroll box is
+    gone, the body scrolls; "show incompatible" sits in the footer; the install dialog is a
+    `WlDialog sm`.
+  - `StreamPlatform`: the connection settings (`xl`, with a title now) and the matches of a track
+    (`xl`, track cover and names in the `title` slot). The file is a screen too, so its gutters
+    and inline pixels went: the new global `wl-gap-xs|sm|md` replace `q-gutter-xs|sm|md`
+    (01-target §3), and five widths moved to commented CSS.
+  - Before/after shots of the four (scratch folder). Other differences: `WlDialog`'s 16 px body
+    padding instead of 24 + 16 in `Settings`, and the default title style everywhere.
+  - Baselines `dialog-settings` and `dialog-tag-editor` updated on purpose.
+  - `layout-baseline.json`: 50 → 41 exemptions. `TagEditorDialog` stays under 600 lines (596).

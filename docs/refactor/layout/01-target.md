@@ -137,7 +137,9 @@ What the code follows. Phase 1 writes the short version into CLAUDE.md ("Layout"
 1. **Dialogs use `WlDialog`.** Its size comes from the five tokens. No width on the `q-card`.
 2. **Side-by-side fields use `WlFormGrid`** (or a grid/flex with `gap`). No `q-col-gutter-*` and no
    `q-gutter-*` inside a dialog body or any scrolling area. (Outside them, in toolbars and rows,
-   `q-gutter-*` is allowed until Phase 6.)
+   `q-gutter-*` is allowed until Phase 6.) On an element that is already flex (`row`, `column`),
+   `wl-gap-xs|sm|md` (global, `style/app.scss`) gives the same 4 / 8 / 16 px without negative
+   margins: the drop-in replacement for `q-gutter-xs|sm|md` (batch 5.3).
 3. **Choices of 2–4 options use `WlSegmented`.** No raw `q-btn-toggle`, never `spread`.
 4. **Long text** (paths, file names, URLs) uses `WlPathText` or `ellipsis` + `min-width: 0`.
 5. **Numbers come from the tokens.** No pixel values in inline `style` for width, height, margin,

@@ -273,3 +273,10 @@ code {
 .wl-span-all {
     grid-column: 1 / -1;
 }
+
+/* Space between the children of a row or column, in place of q-gutter-* (whose negative margins
+   scroll sideways inside a dialog body or any scrolling area). Put it on an element that is
+   already flex (`row`, `column`); the sizes match Quasar's gutters: xs 4, sm 8, md 16 */
+.wl-gap-xs { gap: var(--space-2); }
+.wl-gap-sm { gap: var(--space-3); }
+.wl-gap-md { gap: var(--space-5); }

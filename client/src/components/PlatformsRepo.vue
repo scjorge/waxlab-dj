@@ -1,16 +1,10 @@
 <template>
-<q-dialog ref="dialogRef" @hide="onDialogHide">
-<q-card class="q-pa-md" style='min-width: 570px;'>
-
-    <!-- Title -->
-    <q-card-section>
-        <div class='text-subtitle2 text-bold text-center text-primary'>{{ t('repo.title') }}</div>
-    </q-card-section>
+<WlDialog ref="dialogRef" size="lg" :title="t('repo.title')" @hide="onDialogHide">
 
     <!-- Platforms -->
-    <div style='overflow-y: scroll; height: 480px;'>
+    <div class='repo-list'>
         <div v-for="platform in platforms" :key="platform.id">
-            <q-card flat class='bg-darker q-ma-md'>
+            <q-card flat class='bg-darker'>
                 <q-card-section horizontal class='row justify-between'>
                     <q-card-section>
                         <div class='row'>
@@ -66,19 +60,13 @@
     </div>
 
     <!-- Show incompatible -->
-    <div>
+    <template #actions>
         <q-checkbox :label='t("repo.showIncompatible")' v-model='showIncompatible'></q-checkbox>
-    </div>
-</q-card>
+        <q-space />
+    </template>
 
 <!-- Download dialog -->
-<q-dialog v-model='downloadDialog' v-if='selectedPlatform'>
-<q-card style='min-width: 420px; min-height: 200px;'>
-
-    <!-- Title -->
-    <q-card-section>
-        <div class='text-subtitle1 text-bold text-center text-primary'>{{ t('repo.install') }} {{ selectedPlatform.name.toUpperCase() }}</div>
-    </q-card-section>
+<WlDialog v-if='selectedPlatform' v-model='downloadDialog' size='sm' :title='`${t("repo.install")} ${selectedPlatform.name.toUpperCase()}`'>
 
     <!-- Versions -->
     <div>
@@ -93,11 +81,9 @@
         </div>
     </div>
 
-</q-card>
-</q-dialog>
+</WlDialog>
 
-
-</q-dialog>
+</WlDialog>
 </template>
 
 
@@ -107,6 +93,7 @@ import { RepoPlatform } from '../scripts/autotagger';
 import { PropType, computed, ref } from 'vue';
 import { get1t } from '../scripts/onetagger';
 import { useI18n } from '../scripts/i18n';
+import { WlDialog } from './ui';
 
 const { t } = useI18n();
 
@@ -148,3 +135,6 @@ function installPlatform(platform: RepoPlatform, version: string) {
 const platforms = computed(() => manifest.filter((p) => showIncompatible.value || Object.values(p.versions).includes($1t.info.value.customPlatformCompat)));
 
 </script>
+<style scoped>
+.repo-list { display: flex; flex-direction: column; gap: var(--form-gap); }
+</style>

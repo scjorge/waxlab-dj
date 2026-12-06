@@ -73,11 +73,11 @@ inline styles. Status: ⬜ not migrated · 🔄 in progress · ✅ on `component
 | `components/DiscoveryPlaylistTreeDialog.vue` | 176 | min 420, max 90vw | sm | 1 | 0 | 5.2 | ✅ |
 | `components/DiscoveryTrackPickerDialog.vue` | 235 | 720, max 94vw | xl | 5 | 0 | 5.2 | ✅ |
 | `components/SimilarTracksDialog.vue` | 564 | — (inner flex) | xl | 6 | 1 | 5.2 | ✅ |
-| `components/Settings.vue` | 538 | max 513 (inner) | md | 0 | 0 | 5.3 | ⬜ |
-| `components/TagEditorDialog.vue` | 598 | max 513 (inner) | md | 0 | 0 | 5.3 | ⬜ |
+| `components/Settings.vue` | 538 | max 513 (inner) | lg (was md: see 5.3 notes) | 0 | 0 | 5.3 | ✅ |
+| `components/TagEditorDialog.vue` | 598 | max 513 (inner) | xl (was md: see 5.3 notes) | 0 | 0 | 5.3 | ✅ |
 | `components/ManualTag.vue` | 417 | min 650, min-height 50vh | lg | 0 | 0 | — unreachable (Phase 0) | ⬜ |
-| `components/PlatformsRepo.vue` | 149 | min 570 | lg | 0 | 0 | 5.3 | ⬜ |
-| `components/StreamPlatform.vue` | 555 | min 760; min 640, max 800 | xl (two cards: 760, 640–800) | 5 | 0 | 5.3 | ⬜ |
+| `components/PlatformsRepo.vue` | 149 | min 570 | lg | 0 | 0 | 5.3 | ✅ |
+| `components/StreamPlatform.vue` | 555 | min 760; min 640, max 800 | xl (two cards: 760, 640–800) | 5 | 0 | 5.3 | ✅ |
 | `components/ExitDialog.vue` | 104 | min 380 | sm | 1 | 0 | 5.4 | ⬜ |
 | `components/ImagePickerDialog.vue` | 132 | 980, max 94vw (CSS) | 2xl | 0 | 0 | 5.4 | ⬜ |
 | `components/SpectrogramDialog.vue` | 81 | min 780, max 92vw | xl | 0 | 1 | 5.4 | ⬜ |

@@ -1,8 +1,15 @@
-.parent-card {
-    max-height: 80vh;
-    height: 78vh;
-    width: 70vw;
-    min-width: 600px;
+/* Every tab gets the same height, so the dialog doesn't jump when switching tabs */
+.settings-content {
+    min-height: 70vh;
+}
+/* The line between the Tag tab's sections, as wide as their fields */
+.st-sep {
+    max-width: 513px;
+    margin: var(--space-6) auto var(--space-7);
+}
+/* Space under the last field of a block, before the next section */
+.st-mb-section {
+    margin-bottom: var(--space-7);
 }
 .energy-keybind {
     margin-top: -2px;
@@ -14,9 +21,4 @@
 
 .mt-6 {
     margin-top: 6px;
-}
-
-.custom-sep {
-    min-width: 601px;
-    margin-inline-start: -10%;
 }

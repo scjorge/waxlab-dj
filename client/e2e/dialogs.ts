@@ -229,7 +229,7 @@ export const DIALOGS: DialogRecipe[] = [
 
     // Batch 5.3: Settings and editors
     {
-        id: 'settings', file: 'components/Settings.vue',
+        id: 'settings', file: 'components/Settings.vue', migrated: true,
         open: async (page) => {
             await start(page);
             await page.locator('.q-btn', { has: page.locator('.mdi-cog') }).first().click();
@@ -237,7 +237,7 @@ export const DIALOGS: DialogRecipe[] = [
         },
     },
     {
-        id: 'tag-editor', file: 'components/TagEditorDialog.vue',
+        id: 'tag-editor', file: 'components/TagEditorDialog.vue', migrated: true,
         open: async (page) => {
             await tagView(page);
             return tagMenu(page, 'Edit Tags');
@@ -251,7 +251,7 @@ export const DIALOGS: DialogRecipe[] = [
             + 'menu\'s Auto Tag open QtAutoTagDialog instead, so no user can open this dialog',
     },
     {
-        id: 'platforms-repo', file: 'components/PlatformsRepo.vue',
+        id: 'platforms-repo', file: 'components/PlatformsRepo.vue', migrated: true,
         // Nothing in the UI sends `repoManifest` today: the dialog only opens on that backend event,
         // so the recipe plays the event with a one-platform manifest
         open: async (page) => {
@@ -274,7 +274,7 @@ export const DIALOGS: DialogRecipe[] = [
         },
     },
     {
-        id: 'stream-connect', file: 'components/StreamPlatform.vue',
+        id: 'stream-connect', file: 'components/StreamPlatform.vue', migrated: true,
         // Spotify's connection settings need a connected account: the recipe reports one
         open: async (page) => {
             await fakeServer(page, {
