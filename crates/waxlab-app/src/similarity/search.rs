@@ -279,9 +279,16 @@ mod score_tests {
             map.insert(format!("t{i:02}"), v);
         }
         sonic_baseline(&map);
-        assert!(BASELINE_CACHE.lock().unwrap().as_ref().is_some_and(|m| !m.is_empty()));
+        assert!(BASELINE_CACHE
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .as_ref()
+            .is_some_and(|m| !m.is_empty()));
         invalidate_vector_cache();
-        assert!(BASELINE_CACHE.lock().unwrap().is_none());
+        assert!(BASELINE_CACHE
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .is_none());
     }
 }
 

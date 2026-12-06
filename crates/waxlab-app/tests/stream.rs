@@ -184,7 +184,7 @@ async fn downloads_run_in_the_background_a_few_at_a_time() {
             move |_| {
                 let now = running.fetch_add(1, std::sync::atomic::Ordering::SeqCst) + 1;
                 most.fetch_max(now, std::sync::atomic::Ordering::SeqCst);
-                let _ = gate.lock().unwrap().recv();
+                let _ = gate.lock().unwrap_or_else(std::sync::PoisonError::into_inner).recv();
                 std::fs::write(&file, b"audio")?;
                 running.fetch_sub(1, std::sync::atomic::Ordering::SeqCst);
                 Ok(file)

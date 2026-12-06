@@ -563,7 +563,12 @@ mod tests {
         }
         let synced: Arc<Mutex<Vec<(String, String)>>> = Arc::default();
         let synced_cb = Arc::clone(&synced);
-        let cb: SyncCallback = Arc::new(move |b| synced_cb.lock().unwrap().extend(b.pairs.iter().cloned()));
+        let cb: SyncCallback = Arc::new(move |b| {
+            synced_cb
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner)
+                .extend(b.pairs.iter().cloned())
+        });
         let (engine, _rx) = TransferEngine::new(TransferDb::open_at(&root.join("app_data")).unwrap(), Some(cb));
         let sources = ["a.mp3", "b.mp3", "c.mp3"].map(|n| src.join(n)).to_vec();
         let job = engine
@@ -574,7 +579,12 @@ mod tests {
         assert_eq!((done.done_files, done.failed_files), (2, 1));
         assert!(dst.join("a.mp3").is_file() && dst.join("c.mp3").is_file());
         assert!(src.join("b.mp3").is_file(), "the failed item stays where it was");
-        let mut moved: Vec<String> = synced.lock().unwrap().iter().map(|(s, _)| s.clone()).collect();
+        let mut moved: Vec<String> = synced
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .iter()
+            .map(|(s, _)| s.clone())
+            .collect();
         moved.sort();
         let want: Vec<String> = ["a.mp3", "c.mp3"]
             .map(|n| src.join(n).to_string_lossy().to_string())
