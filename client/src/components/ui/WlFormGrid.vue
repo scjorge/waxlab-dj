@@ -1,5 +1,5 @@
 <!-- Fields side by side, spaced with `gap` instead of Quasar's gutters (whose negative margins
-     scroll sideways inside a dialog body). docs/refactor/layout/01-target.md §2.
+     scroll sideways inside a dialog body). ADR 001.
      <WlFormGrid :cols='2'>
          <q-select … /> <q-select … />
          <q-input class='wl-span-all' … />   (takes the whole row)

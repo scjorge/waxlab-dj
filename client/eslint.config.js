@@ -25,7 +25,7 @@ export default tseslint.config(
             'vue/multi-word-component-names': 'off',
         },
     },
-    // Layout rules (docs/refactor/layout): dialogs, toggles, gutters and inline pixels, with the
-    // files that predate them in layout-baseline.json
+    // Layout rules (ADR 001, CLAUDE.md "Layout"): dialogs, toggles, gutters and inline styles, in
+    // every component
     ...layoutConfigs(),
 );

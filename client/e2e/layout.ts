@@ -1,5 +1,5 @@
-// The layout probe (layout refactor, Phase 0): what docs/refactor/layout/01-target.md §4 says a
-// dialog must never do, measured in the browser on an open dialog card.
+// The layout probe (ADR 001): what CLAUDE.md "Layout" says a dialog must never do (scroll
+// sideways, oversized controls, leave the viewport), measured in the browser on an open dialog card.
 import type { Locator } from '@playwright/test';
 
 export type ViolationKind = 'overflow-x' | 'tall-control' | 'outside-viewport';

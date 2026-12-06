@@ -1,4 +1,4 @@
-<!-- The frame of every dialog (docs/refactor/layout/01-target.md §2): one of the five widths, a
+<!-- The frame of every dialog (ADR 001): one of the five widths, a
      header with the title and close button, a body that scrolls only vertically, and the actions.
      <WlDialog v-model='open' :title='title' size='md' :persistent='busy'>
          …body…

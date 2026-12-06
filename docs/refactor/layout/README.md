@@ -24,7 +24,7 @@ Legend: ⬜ not started · 🔄 in progress · ✅ done · ⏸️ paused
 | 4 | [Guards in the build](phases/phase-4-guards.md) | M | 🔄 | 6/6 · waiting for CI on the 3 systems | — |
 | 5 | [Migrate every dialog](phases/phase-5-migrate-dialogs.md) | L | 🔄 | 6/6 · every dialog on `components/ui/`, baseline empty · waiting for CI on the 3 systems | — |
 | 6 | [Screens, panels and inline styles](phases/phase-6-screens-and-inline-styles.md) | L | 🔄 | 6/6 · 0 static pixel styles, 0 gutters, rules on every file, baseline empty · waiting for CI on the 3 systems | — |
-| 7 | [Close: empty baselines, measure again](phases/phase-7-close.md) | S | ⬜ | 0/4 | — |
+| 7 | [Close: empty baselines, measure again](phases/phase-7-close.md) | S | 🔄 | 3/4 · measured, scaffolding gone · 7.4 (archive the plan) once CI is green | — |
 
 **Current phase:** 4 (Phases 0–3 are closed; Phase 1 was done first, on request). Sizes: S = up to a day of work, M = a few days, L = a week or more.
 

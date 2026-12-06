@@ -1,5 +1,5 @@
 <!-- The segmented toggle for a choice of 2–4 options: full width, equal segments, --control-h
-     tall, labels on one line with an ellipsis. docs/refactor/layout/01-target.md §2.
+     tall, labels on one line with an ellipsis (ADR 001).
      <WlSegmented v-model='mode' :options='[{ value: "off", label: "Off" }, …]' />
      Props: v-model, options ({ value, label, disable?, icon? }[]), dense (--control-h-sm),
      inline (as wide as its labels, for toolbars and centred tool forms; still --control-h tall),

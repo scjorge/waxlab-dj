@@ -188,30 +188,19 @@ jobs:
       run: cd client && pnpm run test
 
   architecture:
-    name: Architecture guards (file size, duplication, layout baseline)
+    name: Architecture guards (file size, duplication)
     runs-on: ubuntu-24.04
     steps:
     - uses: actions/checkout@v4
-      with:
-        # The layout baseline is compared with the base branch's
-        fetch-depth: 0
     - uses: actions/setup-node@v4
       with:
         node-version: 20
-    - uses: pnpm/action-setup@v4
-      with:
-        version: 12
     # A file over its size limit must be split; files already over it may only shrink
     - name: File size
       run: node scripts/check-size.mjs
     # Copied code fails above the threshold; the report lists the copies to merge
     - name: Duplication
       run: scripts/check-duplication.sh
-    # Files exempt from the layout lint rules may only leave the list (docs/refactor/layout)
-    - name: Layout baseline
-      run: |
-        cd client && pnpm install --no-frozen-lockfile && cd ..
-        node scripts/check-layout-baseline.mjs --base "${{ github.event_name == 'pull_request' && format('origin/{0}', github.base_ref) || github.event.before }}"
 
   rust-quality:
     name: Format & clippy (report)

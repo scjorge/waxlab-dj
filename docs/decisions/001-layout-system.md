@@ -49,3 +49,27 @@ review. The same applies to how screens are laid out.
 - Quasar's gutter classes stay allowed outside scrolling areas (toolbars, rows) until the screens
   phase; the lint rules start with dialogs and widen later.
 - One more set of components to keep: they are small, have specs, and replace per-dialog CSS.
+
+## Done (2026-12-06)
+
+Every phase of the plan is in (dialogs in Phase 5, `5e82e51`; screens and the rules on every file
+in Phase 6, `7bcfd4c`). The exemption list and its checker are gone: the lint rules apply to every
+component with no exemption, and the layout probe runs on every dialog. Measured with the commands
+of the diagnosis, before (`e03f76b`) and after:
+
+| Measure | Before | After |
+|---|---|---|
+| Files with a raw `<q-dialog>` | 29 | 1 (`WlDialog` itself) |
+| Dialogs built on `WlDialog` | 0 | 30, in 25 files |
+| Dialog widths | 9 distinct, 14 of 16 with `min-width` | the 5 tokens, `width: min(var(--dialog-*), 92vw)` |
+| `q-gutter-*` / `q-col-gutter-*` uses | 127 | 0 (`wl-gap-*`, `wl-stack-*`, `WlFormGrid`) |
+| Inline `style` with a pixel size or spacing | 179 (counted in Phase 6) | 0 |
+| Constant `:style` strings | 20 | 0 |
+| Inline `style` attributes in all | 714 | 453 (colours, flex, overflow, tokens) |
+| Files with a `q-card` | 49 | 21 |
+| Dialogs opened by the layout probe (`e2e/dialogs.ts`) | 0 | 29 recipes, every dialog |
+| Dialogs with a visual baseline | 0 | 8 (plus 11 screens) |
+
+The consequence above on gutters changed in Phase 6: they are not allowed anywhere now. The screens
+gained their own tokens (`--page-*`, `--field-*`, `--menu-*`, `--icon-slot`, `--empty-text-w`), with
+`wl-*` classes in `style/app.scss`.

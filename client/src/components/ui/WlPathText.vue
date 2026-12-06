@@ -1,5 +1,5 @@
 <!-- A path or other long unbreakable text on one line: monospace, ellipsis, the full value in a
-     tooltip, and `min-width: 0` so it never widens its container. 01-target.md §2.
+     tooltip, and `min-width: 0` so it never widens its container (ADR 001).
      <WlPathText :value='destination' />
      Props: value, keep ('end' keeps the file name visible: `…/edits/song.wav`, the default;
      'start' cuts the end), segments (parts kept with keep='end', default 3). -->

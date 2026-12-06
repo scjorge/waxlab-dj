@@ -1,4 +1,4 @@
-<!-- Label, slider and value on one row, as the export options' 0–N settings. 01-target.md §2.
+<!-- Label, slider and value on one row, as the export options' 0–N settings (ADR 001).
      <WlSlider v-model='level' label='Compression' :min='0' :max='9' />
      Props: v-model, label, min, max, step (default 1), markers (default true). -->
 <template>

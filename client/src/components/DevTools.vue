@@ -87,7 +87,7 @@ function reload() {
     location.reload();
 }
 
-/// The layout components in their states (components/ui, docs/refactor/layout), for screenshots
+/// The layout components in their states (components/ui, ADR 001), for screenshots
 function uiGallery() {
     onDialogCancel();
     router.push('/ui-gallery');

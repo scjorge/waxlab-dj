@@ -1,6 +1,5 @@
-// Every dialog of the app, reachable from a test (layout refactor, Phase 0). One recipe per row of
-// the inventory in docs/refactor/layout/00-diagnosis.md, plus the extra dialogs a file holds when
-// they are cheap to reach. A recipe starts from a fresh page, reaches the dialog the way a user
+// Every dialog of the app, reachable from a test (ADR 001). One recipe per dialog component, plus
+// the extra dialogs a file holds when they are cheap to reach. A recipe starts from a fresh page, reaches the dialog the way a user
 // would and returns its card; `close` puts the app back the way the visual baselines expect it
 // (empty Library, no playlists, no Edit projects).
 import { expect, type Locator, type Page } from '@playwright/test';

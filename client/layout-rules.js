@@ -1,20 +1,14 @@
-// Layout guards (docs/refactor/layout, Phase 4): the rules of 01-target.md §3 as ESLint rules, with
-// the files that broke them when the guard came in listed in layout-baseline.json. A file there is
-// exempt from that check only; the list may shrink, never grow (scripts/check-layout-baseline.mjs).
+// Layout guards (ADR 001, docs/decisions/001-layout-system.md): the layout rules of CLAUDE.md as
+// ESLint rules, for every component, with no exemption.
 //
 // Several checks share one ESLint rule (`spread` and inline pixels are both
 // vue/no-restricted-static-attribute), and ESLint replaces a rule's options instead of merging
-// them, so the exemptions can't be plain `ignores`: every file gets its own list of options.
-import { readdirSync, readFileSync, statSync } from 'node:fs';
+// them, so every file gets the options of all the checks that apply to it.
+import { readdirSync, statSync } from 'node:fs';
 import { dirname, join, relative, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const here = dirname(fileURLToPath(import.meta.url));
-
-/** `WL_LAYOUT_BASELINE=none` lints without exemptions (check-layout-baseline.mjs does) */
-const baseline = process.env.WL_LAYOUT_BASELINE === 'none'
-    ? {}
-    : JSON.parse(readFileSync(join(here, 'layout-baseline.json'), 'utf8'));
 
 function vueFiles(dir, out = []) {
     for (const name of readdirSync(dir)) {
@@ -30,8 +24,7 @@ const UI = (f) => f.startsWith('src/components/ui/');
 
 const PX_STYLE = '/(^|;)\\s*((min-|max-)?(width|height)|margin(-[a-z]+)?|padding(-[a-z]+)?|(row-|column-)?gap)\\s*:[^;]*\\d(\\.\\d+)?px/';
 
-/** Each check: its key in layout-baseline.json, the ESLint rule, the option it adds, the files it
- *  looks at */
+/** Each check: a name, the ESLint rule, the option it adds, the files it looks at */
 export const CHECKS = [
     {
         key: 'q-dialog', rule: 'vue/no-restricted-html-elements',
@@ -79,7 +72,7 @@ export function layoutConfigs() {
         files: [file],
         rules: Object.fromEntries(rules.map((rule) => {
             const options = CHECKS
-                .filter((c) => c.rule === rule && c.files.includes(file) && !(baseline[c.key] ?? []).includes(file))
+                .filter((c) => c.rule === rule && c.files.includes(file))
                 .map((c) => c.option);
             return [rule, options.length ? ['error', ...options] : 'off'];
         })),

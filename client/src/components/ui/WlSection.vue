@@ -1,5 +1,5 @@
 <!-- A labeled group inside a dialog body: a small caption title ("Normalize", "Render") and its
-     content, --form-gap apart. docs/refactor/layout/01-target.md §2.
+     content, --form-gap apart (ADR 001).
      <WlSection :title='title'> … </WlSection>
      Props: title, collapsible (a q-expansion-item, closed until opened), open (starts open when
      collapsible). -->

@@ -5,7 +5,7 @@
 <template>
 <div class='ui-gallery'>
     <div class='text-subtitle1 text-weight-bold text-primary'>UI gallery</div>
-    <div class='text-caption text-grey-5'>components/ui · docs/refactor/layout/01-target.md</div>
+    <div class='text-caption text-grey-5'>components/ui · ADR 001</div>
     <div class='ui-gallery__sizes'>
         <q-btn
             v-for='s in SIZES' :key='s'

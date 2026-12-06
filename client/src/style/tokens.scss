@@ -19,7 +19,7 @@
     - Scale: 2 / 4 / 8 / 12 / 16 / 24 / 32 px (--space-1 … --space-7).
       Quasar helpers match it: q-*-xs = 4, sm = 8, md = 16, lg = 24.
 
-    LAYOUT (docs/refactor/layout/01-target.md, ADR 001)
+    LAYOUT (ADR 001, CLAUDE.md "Layout")
     - Dialogs: one of five widths, always width: min(var(--dialog-*), 92vw), never min-width:
       sm 400 (confirmations), md 480 (forms), lg 640 (tables, many fields), xl 800 (pickers),
       2xl 960 (wide viewers: image picker, dev tools, help).

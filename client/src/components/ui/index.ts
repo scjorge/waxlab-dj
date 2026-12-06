@@ -1,4 +1,4 @@
-// Layout components (docs/refactor/layout/01-target.md §2): every dialog and form is built from
+// Layout components (ADR 001, docs/decisions/001-layout-system.md): every dialog and form is built from
 // these, so laying it out correctly is the easy path.
 export { default as WlDialog } from './WlDialog.vue';
 export { default as WlFormGrid } from './WlFormGrid.vue';

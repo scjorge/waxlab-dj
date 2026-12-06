@@ -170,9 +170,7 @@ before/after screenshots, and identical rendered HTML when possible.
   `scripts/check-duplication.sh`).
 - Layout (`client/layout-rules.js`, in ESLint): no raw `q-dialog` / `q-btn-toggle` outside
   `components/ui/`, no `spread`, no gutter classes, no inline `px` sizes or spacing and no constant
-  `:style`, in every component.
-  Files that predate the rules are in `client/layout-baseline.json`, which only shrinks
-  (`scripts/check-layout-baseline.mjs`, same CI job; `--update` after fixing a file).
+  `:style`, in every component, with no exemption list.
   `e2e/layout.spec.ts` fails on any layout finding in any dialog of `e2e/dialogs.ts`.
 - CI (`.github/workflows/ci.yml`): tests on `windows-2022`, `macos-latest` and `ubuntu-24.04`, with
   ffmpeg installed. Tests that need ffmpeg fail in CI instead of skipping.
@@ -196,7 +194,7 @@ the cache volumes of `scripts/build.sh`. For Windows without running tests, use 
 in the container: run it only if the user asks.
 
 Architecture guards: `node scripts/check-size.mjs`, `scripts/check-duplication.sh` (the latter
-runs `npx jscpd`, which downloads it on first use) and `node scripts/check-layout-baseline.mjs`.
+runs `npx jscpd`, which downloads it on first use).
 
 A change is done only when vue-tsc, ESLint, vitest, Playwright, the Rust tests, clippy, fmt and the
 architecture guards pass locally and CI is green on all 3 systems.
