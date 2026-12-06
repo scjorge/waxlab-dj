@@ -229,7 +229,8 @@ fn a_failure_midway_still_tells_the_library_what_already_changed() {
     assert!(d.join("dst/a.mp3").exists() && d.join("src/b.mp3").exists());
     assert_eq!(
         app.library.calls(),
-        [format!("moved {} -> {}", s(&srcs[0]), s(&d.join("dst/a.mp3")))]
+        // The destination is built as dst + name: on Windows that is `dst\\a.mp3`, not `dst/a.mp3`
+        [format!("moved {} -> {}", s(&srcs[0]), s(&d.join("dst").join("a.mp3")))]
     );
 
     let moved = [d.join("dst/a.mp3"), d.join("src/b.mp3")];
