@@ -1,6 +1,7 @@
 # 001 — One layout system for the frontend
 
-**Status:** accepted, being implemented (plan: `docs/refactor/layout/`) · 2026-12-05
+**Status:** accepted, implemented · 2026-12-05, done 2026-12-06 (plan: `docs/refactor/layout/` in
+git history, up to commit `418819e`)
 
 ## Context
 

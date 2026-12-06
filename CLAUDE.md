@@ -86,8 +86,8 @@ should not depend on it.
 
 ### Layout
 
-Values come from `client/src/style/tokens.scss` (ADR 001; the migration plan is in
-`docs/refactor/layout/`).
+Values come from `client/src/style/tokens.scss` (ADR 001; the migration plan is in git history,
+`docs/refactor/layout/` up to commit `418819e`).
 
 - A dialog has one of five widths, `width: min(var(--dialog-sm|md|lg|xl|2xl), 92vw)`, never `min-width`,
   and its body scrolls only vertically. Build dialogs and forms from `components/ui/` (`WlDialog`,
