@@ -21,8 +21,8 @@ review. The same applies to how screens are laid out.
 ## Decision
 
 1. **Tokens** in `tokens.scss` for what was missing: control heights (`--control-h` 32 px,
-   `--control-h-sm` 24 px), gaps (`--form-gap`, `--section-gap`), four dialog widths
-   (`--dialog-sm|md|lg|xl`: 400 / 480 / 640 / 800 px) and `--dialog-max-h`. A dialog width is
+   `--control-h-sm` 24 px), gaps (`--form-gap`, `--section-gap`), five dialog widths
+   (`--dialog-sm|md|lg|xl|2xl`: 400 / 480 / 640 / 800 / 960 px) and `--dialog-max-h`. A dialog width is
    always `min(var(--dialog-*), 92vw)`, never `min-width`.
 2. **Layout components** in `client/src/components/ui/` (`WlDialog`, `WlFormGrid`, `WlSegmented`,
    `WlSection`, `WlPathText`, `WlSlider`) that make the correct layout the easy path: a dialog body
@@ -41,10 +41,11 @@ review. The same applies to how screens are laid out.
 
 - New dialogs and panels must use the components (once they exist) and the tokens; a layout that
   overflows fails CI instead of reaching users.
-- Migrated dialogs may change a little on purpose (widths snapped to the four sizes, spacing to the
+- Migrated dialogs may change a little on purpose (widths snapped to the five sizes, spacing to the
   scale); each change is recorded with screenshots and approved by the user when it is more than
-  that. Dialogs wider than `xl` today (image picker, dev tools, help) and those between sizes
-  (settings, tag editor, platforms repo) need a decision before they move.
+  that. Decided with the user (2026-12-05): settings and tag editor (513 px today) snap to `md`,
+  platforms repo (570) to `lg`, and the wide viewers (image picker 980, dev tools 900, help) get
+  the fifth size, `2xl` (960).
 - Quasar's gutter classes stay allowed outside scrolling areas (toolbars, rows) until the screens
   phase; the lint rules start with dialogs and widen later.
 - One more set of components to keep: they are small, have specs, and replace per-dialog CSS.

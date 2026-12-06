@@ -89,7 +89,7 @@ should not depend on it.
 Values come from `client/src/style/tokens.scss` (ADR 001; the migration plan is in
 `docs/refactor/layout/`).
 
-- A dialog has one of four widths, `width: min(var(--dialog-sm|md|lg|xl), 92vw)`, never `min-width`,
+- A dialog has one of five widths, `width: min(var(--dialog-sm|md|lg|xl|2xl), 92vw)`, never `min-width`,
   and its body scrolls only vertically. Use `components/ui/WlDialog` once it exists.
 - Side-by-side fields: a grid or flex with `gap` (`--form-gap`). No `q-col-gutter-*` / `q-gutter-*`
   inside a dialog body or any scrolling area: their negative margins become sideways scroll.

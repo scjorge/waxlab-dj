@@ -1,6 +1,6 @@
 # Phase 1: Tokens and the written rule
 
-**Status:** 🔄 · **Size:** S · **Depends on:** Phase 0 (done before it, see the notes)
+**Status:** ✅ · **Size:** S · **Depends on:** Phase 0 (done before it, see the notes)
 
 ## Goal
 
@@ -23,7 +23,7 @@ changes in this phase.
       a new "Size" column in the inventory. A dialog that fits no size is a decision for the user:
       ask, don't add a fifth size silently.
 - [x] **1.2 Add the tokens** to `tokens.scss` (`--control-h`, `--control-h-sm`, `--form-gap`,
-      `--section-gap`, `--dialog-sm|md|lg|xl`, `--dialog-max-h`) and extend its comment block with
+      `--section-gap`, `--dialog-sm|md|lg|xl` (+ `2xl`, decided in 1.1), `--dialog-max-h`) and extend its comment block with
       a "LAYOUT" part (the rules of [01-target.md §3](../01-target.md#3-rules) in 6–8 lines).
       Nothing uses them yet, so screens don't change: the visual baselines must still pass.
 - [x] **1.3 ADR** `docs/decisions/001-layout-system.md`: context (the `0e953ca` bug, 9 widths,
@@ -38,7 +38,7 @@ changes in this phase.
 ## Done criteria
 
 - [x] Tokens in `tokens.scss`, documented in its comment block.
-- [ ] Every dialog of the inventory has a size (or a user decision recorded in the notes).
+- [x] Every dialog of the inventory has a size (or a user decision recorded in the notes).
 - [x] ADR 001 and the CLAUDE.md section committed.
 - [x] Visual baselines and all checks green, no visible change.
 
@@ -74,3 +74,8 @@ README, "Verifying a change". `git diff` shows only tokens, docs and CLAUDE.md.
   - **1.4** CLAUDE.md, "Frontend" → "Layout" subsection.
   - **1.5** `vite build`, vitest (153) and `visual.spec.ts` (11 screens) green against the release
     binary: no visible change. vue-tsc / ESLint unaffected (only SCSS and docs changed).
+- 2026-12-05 — **User decision, phase closed.** `Settings` and `TagEditorDialog` → `md`,
+  `PlatformsRepo` → `lg`; a fifth size `--dialog-2xl` (960 px) for `ImagePickerDialog`, `DevTools`
+  and the help card of `HelpButton`. Token added to `tokens.scss` (and its LAYOUT comment);
+  CLAUDE.md, ADR 001, [01-target.md](../01-target.md) and the inventory updated to five sizes.
+  `vite build` green; nothing uses the token yet, so no screen changes.

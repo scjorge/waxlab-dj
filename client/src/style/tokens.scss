@@ -20,8 +20,9 @@
       Quasar helpers match it: q-*-xs = 4, sm = 8, md = 16, lg = 24.
 
     LAYOUT (docs/refactor/layout/01-target.md, ADR 001)
-    - Dialogs: one of four widths, always width: min(var(--dialog-*), 92vw), never min-width:
-      sm 400 (confirmations), md 480 (forms), lg 640 (tables, many fields), xl 800 (pickers).
+    - Dialogs: one of five widths, always width: min(var(--dialog-*), 92vw), never min-width:
+      sm 400 (confirmations), md 480 (forms), lg 640 (tables, many fields), xl 800 (pickers),
+      2xl 960 (wide viewers: image picker, dev tools, help).
       The body scrolls only vertically (max-height --dialog-max-h).
     - Side-by-side fields: a grid or flex with gap (--form-gap); sections with --section-gap.
       No q-col-gutter-* / q-gutter-* inside a dialog body or any scrolling area (their negative
@@ -77,6 +78,7 @@
     --dialog-md: 480px;
     --dialog-lg: 640px;
     --dialog-xl: 800px;
+    --dialog-2xl: 960px;
     --dialog-max-h: 80vh;
 }
 

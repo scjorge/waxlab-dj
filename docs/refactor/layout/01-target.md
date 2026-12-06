@@ -19,10 +19,12 @@ adds what the bug showed was missing:
 | `--dialog-md` | 480 px | Forms (most dialogs: tool dialogs, export, playlist) |
 | `--dialog-lg` | 640 px | Forms with tables or many fields (smart rules, manual tag) |
 | `--dialog-xl` | 800 px | Pickers and viewers (track picker, spectrogram) |
+| `--dialog-2xl` | 960 px | Wide viewers (image picker, dev tools, help) |
 | `--dialog-max-h` | 80vh | Highest a dialog body grows before it scrolls |
 
 Values are proposals for Phase 1 to confirm against the inventory (today's widths cluster at
-380–460, 570–650 and 720–780). Every dialog width is one of the four tokens, always as
+380–460, 570–650 and 720–780; the 2xl size was added in Phase 1 for the viewers at 900–980). Every
+dialog width is one of the five tokens, always as
 `width: min(var(--dialog-*), 92vw)`, never `min-width`.
 
 ## 2. Components (`client/src/components/ui/`)
@@ -44,7 +46,7 @@ The frame of every dialog.
 </WlDialog>
 ```
 
-- Props: `modelValue`, `title`, `size: 'sm' | 'md' | 'lg' | 'xl'` (default `md`), `persistent`,
+- Props: `modelValue`, `title`, `size: 'sm' | 'md' | 'lg' | 'xl' | '2xl'` (default `md`), `persistent`,
   `closable` (default true; hidden while `persistent`), optional `icon`.
 - Slots: default (body), `actions` (footer, aligned right), `header-extra` (next to the title).
 - Body: `display: flex; flex-direction: column; gap: var(--section-gap)`,
@@ -103,7 +105,7 @@ repetition"), and records it here.
 
 What the code follows. Phase 1 writes the short version into CLAUDE.md ("Layout" section).
 
-1. **Dialogs use `WlDialog`.** Its size comes from the four tokens. No width on the `q-card`.
+1. **Dialogs use `WlDialog`.** Its size comes from the five tokens. No width on the `q-card`.
 2. **Side-by-side fields use `WlFormGrid`** (or a grid/flex with `gap`). No `q-col-gutter-*` and no
    `q-gutter-*` inside a dialog body or any scrolling area. (Outside them, in toolbars and rows,
    `q-gutter-*` is allowed until Phase 6.)

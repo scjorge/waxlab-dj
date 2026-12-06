@@ -18,7 +18,7 @@ Legend: ⬜ not started · 🔄 in progress · ✅ done · ⏸️ paused
 | Phase | Name | Size | Status | Progress | Done on (commit) |
 |---|---|---|---|---|---|
 | 0 | [Safety net: every dialog opens in a test](phases/phase-0-safety-net.md) | M | ⬜ | 0/6 | — |
-| 1 | [Tokens and the written rule](phases/phase-1-tokens-and-rules.md) | S | 🔄 | 5/5 · waiting for the user: sizes of 6 dialogs | — |
+| 1 | [Tokens and the written rule](phases/phase-1-tokens-and-rules.md) | S | ✅ | 5/5 · done before Phase 0, on request · 5 dialog sizes (2xl added) | 2026-12-05 (`fe17b8e`, closed in the next commit) |
 | 2 | [Layout components (`components/ui/`)](phases/phase-2-ui-components.md) | M | ⬜ | 0/7 | — |
 | 3 | [Reference migration: the Edit export dialog](phases/phase-3-reference-migration.md) | S | ⬜ | 0/4 | — |
 | 4 | [Guards in the build](phases/phase-4-guards.md) | M | ⬜ | 0/6 | — |
@@ -26,7 +26,7 @@ Legend: ⬜ not started · 🔄 in progress · ✅ done · ⏸️ paused
 | 6 | [Screens, panels and inline styles](phases/phase-6-screens-and-inline-styles.md) | L | ⬜ | 0/6 | — |
 | 7 | [Close: empty baselines, measure again](phases/phase-7-close.md) | S | ⬜ | 0/4 | — |
 
-**Current phase:** 0 (Phase 1 was done first, on request; it closes when the user decides the sizes of 6 dialogs). Sizes: S = up to a day of work, M = a few days, L = a week or more.
+**Current phase:** 0 (Phase 1 was done first, on request, and is closed). Sizes: S = up to a day of work, M = a few days, L = a week or more.
 
 ## How to use this guide
 

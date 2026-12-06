@@ -52,8 +52,8 @@ Fixed in `e03f76b` with a CSS grid, `gap`, compact toggles and `min-width: 0`.
 
 ## Inventory of dialogs
 
-Size: the `--dialog-*` token the dialog gets when migrated (Phase 1, task 1.1); `?` is waiting for
-a user decision (see the Phase 1 notes). Some widths come from the card's scoped CSS, not only from
+Size: the `--dialog-*` token the dialog gets when migrated (Phase 1, task 1.1); decided with the user in
+Phase 1 for the dialogs that fit no size at first (see its notes). Some widths come from the card's scoped CSS, not only from
 inline styles. Status: ⬜ not migrated · 🔄 in progress · ✅ on `components/ui/` and out of the baselines.
 "Batch" is the Phase 5 batch that moves it (`R` = reference, Phase 3). Width and gutters as of
 `e03f76b`. Update the status column when a dialog is migrated.
@@ -73,17 +73,17 @@ inline styles. Status: ⬜ not migrated · 🔄 in progress · ✅ on `component
 | `components/DiscoveryPlaylistTreeDialog.vue` | 176 | min 420, max 90vw | sm | 1 | 0 | 5.2 | ⬜ |
 | `components/DiscoveryTrackPickerDialog.vue` | 235 | 720, max 94vw | xl | 5 | 0 | 5.2 | ⬜ |
 | `components/SimilarTracksDialog.vue` | 564 | — (inner flex) | xl | 6 | 1 | 5.2 | ⬜ |
-| `components/Settings.vue` | 538 | max 513 (inner) | ? (513: md or lg) | 0 | 0 | 5.3 | ⬜ |
-| `components/TagEditorDialog.vue` | 598 | max 513 (inner) | ? (513: md or lg) | 0 | 0 | 5.3 | ⬜ |
+| `components/Settings.vue` | 538 | max 513 (inner) | md | 0 | 0 | 5.3 | ⬜ |
+| `components/TagEditorDialog.vue` | 598 | max 513 (inner) | md | 0 | 0 | 5.3 | ⬜ |
 | `components/ManualTag.vue` | 417 | min 650, min-height 50vh | lg | 0 | 0 | 5.3 | ⬜ |
-| `components/PlatformsRepo.vue` | 149 | min 570 | ? (570: md or lg) | 0 | 0 | 5.3 | ⬜ |
+| `components/PlatformsRepo.vue` | 149 | min 570 | lg | 0 | 0 | 5.3 | ⬜ |
 | `components/StreamPlatform.vue` | 555 | min 760; min 640, max 800 | xl (two cards: 760, 640–800) | 5 | 0 | 5.3 | ⬜ |
 | `components/ExitDialog.vue` | 104 | min 380 | sm | 1 | 0 | 5.4 | ⬜ |
-| `components/ImagePickerDialog.vue` | 132 | 980, max 94vw (CSS) | ? (980: wider than xl) | 0 | 0 | 5.4 | ⬜ |
+| `components/ImagePickerDialog.vue` | 132 | 980, max 94vw (CSS) | 2xl | 0 | 0 | 5.4 | ⬜ |
 | `components/SpectrogramDialog.vue` | 81 | min 780, max 92vw | xl | 0 | 1 | 5.4 | ⬜ |
 | `components/Keybind.vue` | 122 | — | sm | 0 | 0 | 5.4 | ⬜ |
-| `components/HelpButton.vue` | 136 | — | ? (help card: wider than xl) | 0 | 0 | 5.4 | ⬜ |
-| `components/DevTools.vue` | 173 | 900 (CSS) | ? (900: wider than xl) | 0 | 0 | 5.4 | ⬜ |
+| `components/HelpButton.vue` | 136 | — | 2xl | 0 | 0 | 5.4 | ⬜ |
+| `components/DevTools.vue` | 173 | 900 (CSS) | 2xl | 0 | 0 | 5.4 | ⬜ |
 | `App.vue` (startup / update dialogs) | 593 | min 170 (inner) | Phase 0 measures | 2 | 0 | 5.5 | ⬜ |
 | `views/Library.vue` (dialogs inside the view) | 542 | — | Phase 0 measures | 10 | 0 | 5.5 | ⬜ |
 | `views/Autotagger.vue` (dialogs inside the view) | 350 | max 760 (page) | Phase 0 measures | 2 | 0 | 5.5 | ⬜ |
