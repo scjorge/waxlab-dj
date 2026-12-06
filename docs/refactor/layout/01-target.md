@@ -53,6 +53,9 @@ The frame of every dialog.
   `max-height: var(--dialog-max-h)`, `overflow-y: auto; overflow-x: hidden`, and
   `> * { min-width: 0 }`. **The body never scrolls sideways**, whatever is put in it.
 - Look: `bg-dark`, `--radius-md`, the header and footer separated as today's dialogs do.
+- Other attributes and listeners (`@show`, `@hide`, `@escape-key`…) pass through to `q-dialog`;
+  `show()` and `hide()` are exposed, so a Dialog plugin component (`useDialogPluginComponent`)
+  can use `<WlDialog ref='dialogRef' @hide='onDialogHide'>` (ExitDialog, DevTools, PlatformsRepo).
 
 ### `WlFormGrid`
 
@@ -67,9 +70,14 @@ Fields side by side, with `gap` instead of gutters.
 ```
 
 - Props: `cols: 1 | 2 | 3` (default 2), `align: 'start' | 'center'` (default `start`).
-- CSS: `display: grid; grid-template-columns: repeat(cols, minmax(0, 1fr)); gap: var(--form-gap)`.
+- CSS: `display: grid; gap: var(--form-gap)` and `grid-template-columns: repeat(auto-fill,
+  minmax(max(--wl-col-min, (100% - gaps) / cols), 1fr))`: `cols` columns while each is at least
+  `--wl-col-min` (120 px) wide, fewer down to one when the grid is narrower. *Phase 2 decision:*
+  the plan's "below 520 px of dialog width" would have collapsed every `md` dialog (480) to one
+  column; this rule needs no media or container query and keeps three columns in an `md` body.
 - `.wl-span-all` (global helper) makes a child take the full row.
-- Below 520 px of dialog width it collapses to one column.
+- It doesn't change the height of the fields: dense Quasar fields stay 40 px (Phase 2 decision,
+  see "Control heights" below).
 
 ### `WlSegmented`
 
@@ -82,21 +90,39 @@ The compact segmented toggle (what the export dialog's `exportToggle.css` does t
 - Props: `modelValue`, `options: { value, label, disable?, icon? }[]`, `dense` (uses
   `--control-h-sm`).
 - Full width, equal segments, `--control-h` tall, labels on one line with an ellipsis, border and
-  radius from the tokens. Wraps `q-btn-toggle`.
+  radius from the tokens. Wraps `q-btn-toggle`; other attributes (`data-test`) go to it.
+- The ellipsis is on Quasar's label span: on the content box, a centred label is cut on both sides.
 
 ### `WlSection`
 
 A labeled group inside a dialog body: the small caption title ("Normalize", "Render", "Tags") and
-its content with `--form-gap` between them. Optional `collapsible` (wraps `q-expansion-item`).
+its content with `--form-gap` between them. Optional `collapsible` (wraps `q-expansion-item`,
+closed unless `open`).
 
 ### `WlPathText`
 
 A path or other long unbreakable text: monospace, one line, ellipsis, full value in a tooltip,
-`min-width: 0`. Prop `keep: 'end' | 'start'` (default `end`: the file name stays visible).
+`min-width: 0`. Prop `keep: 'end' | 'start'` (default `end`: the file name stays visible, as
+`…/edits/song.wav` from `logic/pathText.ts` `tailPath`, `segments` parts, default 3).
 
 ### `WlSlider`
 
-Label, slider and value on one row (grid `110px minmax(0,1fr) auto`), as in `EditExportOptions`.
+Label, slider and value on one row (grid `110px minmax(0,1fr) minmax(22px,auto)`: the value column
+keeps its width while the value changes), as in `EditExportOptions`. Props `label`, `min`, `max`,
+`step` (1), `markers` (true).
+
+### Control heights (Phase 2 decision)
+
+`--control-h` (32 px) is the height of toggle segments (`WlSegmented`) and dense buttons. Dense
+Quasar fields (`q-input`, `q-select`) keep Quasar's own 40 px: every form of the app uses them,
+and bringing them to 32 px would change every screen for little gain. The layout probe checks
+fields against 40 + 4 px (Phase 0).
+
+### Gallery
+
+`views/UiGallery.vue` (route `/ui-gallery`, linked from DevTools, F3) shows every component in a
+dialog of each size with long labels, long paths and many options. The layout spec probes it at
+`sm`, `md` and `2xl`, and `visual.spec.ts` keeps a baseline of the `md` one.
 
 Phase 2 may add a component when two migrated dialogs need the same piece (CLAUDE.md, "No
 repetition"), and records it here.

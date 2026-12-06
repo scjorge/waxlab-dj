@@ -90,7 +90,8 @@ Values come from `client/src/style/tokens.scss` (ADR 001; the migration plan is 
 `docs/refactor/layout/`).
 
 - A dialog has one of five widths, `width: min(var(--dialog-sm|md|lg|xl|2xl), 92vw)`, never `min-width`,
-  and its body scrolls only vertically. Use `components/ui/WlDialog` once it exists.
+  and its body scrolls only vertically. Build dialogs and forms from `components/ui/` (`WlDialog`,
+  `WlFormGrid`, `WlSegmented`, `WlSection`, `WlPathText`, `WlSlider`; gallery at `/ui-gallery`).
 - Side-by-side fields: a grid or flex with `gap` (`--form-gap`). No `q-col-gutter-*` / `q-gutter-*`
   inside a dialog body or any scrolling area: their negative margins become sideways scroll.
 - Toggles are full width with equal segments, `--control-h` tall, never `spread`. One density per

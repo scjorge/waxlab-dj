@@ -17,6 +17,8 @@ const Edit = () => import('../views/Edit.vue');
 const Explorer = () => import('../views/Explorer.vue');
 const Playlists = () => import('../views/Playlists.vue');
 const Discovery = () => import('../views/Discovery.vue');
+// Developer page (DevTools → UI gallery): the layout components in their states
+const UiGallery = () => import('../views/UiGallery.vue');
 
 const history = createWebHashHistory();
 
@@ -84,6 +86,10 @@ const routes = [
     {
         path: '/stream',
         component: Stream
+    },
+    {
+        path: '/ui-gallery',
+        component: UiGallery
     }
 ];
 

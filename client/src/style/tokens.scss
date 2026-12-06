@@ -27,8 +27,10 @@
     - Side-by-side fields: a grid or flex with gap (--form-gap); sections with --section-gap.
       No q-col-gutter-* / q-gutter-* inside a dialog body or any scrolling area (their negative
       margins become sideways scroll).
-    - Controls of one form share one density: --control-h (32px), --control-h-sm (24px) in dense
-      toolbars. Toggles are full width with equal segments, never `spread`.
+    - Controls of one form share one density: --control-h (32px) for toggle segments and dense
+      buttons, --control-h-sm (24px) in dense toolbars; dense fields keep Quasar's 40px.
+      Toggles are full width with equal segments, never `spread`.
+    - Components: client/src/components/ui (WlDialog, WlFormGrid, WlSegmented…).
     - Long text (paths, names) gets min-width: 0 and an ellipsis.
     - No pixel values in inline styles: use these tokens, or scoped CSS with a comment why.
 

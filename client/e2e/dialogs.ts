@@ -114,6 +114,22 @@ async function deleteEditProject(page: Page, name: string) {
     await expect(card).toHaveCount(0);
 }
 
+/** The components/ui gallery (DevTools → UI gallery) with its dialog open at `size` */
+function gallery(size: string): DialogRecipe {
+    return {
+        id: `ui-gallery-${size}`, file: 'views/UiGallery.vue', migrated: true,
+        open: async (page) => {
+            await start(page);
+            await page.locator('body').click({ position: { x: 5, y: 5 } });
+            await page.keyboard.press('F3');
+            await page.locator('[data-test=ui-gallery]').click();
+            await expect(page.locator('.q-dialog')).toHaveCount(0);
+            await page.locator(`[data-test=gallery-${size}]`).click();
+            return shown(page);
+        },
+    };
+}
+
 const LAYOUT_PROJECT = 'Layout Probe';
 const LAYOUT_SMART = 'Layout Smart';
 
@@ -128,6 +144,11 @@ export const DIALOGS: DialogRecipe[] = [
         },
         close: (page) => deleteEditProject(page, LAYOUT_PROJECT),
     },
+
+    // The layout components themselves (Phase 2): narrowest, reference and widest sizes
+    gallery('sm'),
+    gallery('md'),
+    gallery('2xl'),
 
     // Batch 5.1: Quick Tag tools
     qtTool('qt-analyzer', 'QtAnalyzerDialog', 'Analyzer'),

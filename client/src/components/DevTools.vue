@@ -26,6 +26,7 @@
         <q-btn class='q-mx-sm' outline color='primary' @click='devServer()'>Go to dev server</q-btn>
         <q-btn class='q-mx-sm' outline color='primary' @click='devtools()'>Open webview devtools</q-btn>
         <q-btn class='q-mx-sm' outline color='primary' @click='$1t.send("openSettingsFolder")'>Open data dir</q-btn>
+        <q-btn class='q-mx-sm' outline color='primary' data-test='ui-gallery' @click='uiGallery()'>UI gallery</q-btn>
         <div class='q-my-sm'></div>
 
         <!-- Log -->
@@ -67,8 +68,9 @@
 import { useDialogPluginComponent, type QVirtualScroll } from 'quasar';
 import { get1t } from '../scripts/onetagger';
 import { computed, onMounted, ref } from 'vue';
+import router from '../scripts/router';
 
-const { dialogRef, onDialogHide } = useDialogPluginComponent();
+const { dialogRef, onDialogHide, onDialogCancel } = useDialogPluginComponent();
 const $1t = get1t();
 const logRef = ref<QVirtualScroll | null>(null);
 const fullLog = ref(false);
@@ -92,6 +94,12 @@ function filterLevel(level: string) {
 
 function reload() {
     location.reload();
+}
+
+/// The layout components in their states (components/ui, docs/refactor/layout), for screenshots
+function uiGallery() {
+    onDialogCancel();
+    router.push('/ui-gallery');
 }
 
 function devServer() {

@@ -73,6 +73,7 @@ async function exportDefaults(page: Page, card: Locator) {
 // Main dialogs (layout refactor, Phase 0): the card only, opened with its recipe of e2e/dialogs.ts.
 // `mask` hides text that changes between runs (the temp folder in a path)
 for (const [id, mask] of [
+    ['ui-gallery-md', []],
     ['edit-export', []],
     ['qt-convert', ['.monospace']],
     ['smart-rules', []],
