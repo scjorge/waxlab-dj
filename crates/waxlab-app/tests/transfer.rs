@@ -101,11 +101,14 @@ async fn transfer_copy_through_the_worker_end_to_end() {
         Default::default(),
     );
     // The worker may still be starting: retry the submit for a moment (up to 10 s: with the
-    // whole workspace testing in parallel, 2.5 s was not always enough)
+    // whole workspace testing in parallel, 2.5 s was not always enough). An attempt succeeded
+    // when it added no error: the errors of earlier attempts stay recorded, so checking for none
+    // at all made the first failure final (seen on ubuntu-24.04 CI)
     let mut submitted = false;
     for _ in 0..200 {
+        let errors_before = app.events.of("error").len();
         transfer::submit(&app.ctx, req.clone()).await.unwrap();
-        if app.events.of("error").is_empty() {
+        if app.events.of("error").len() == errors_before {
             submitted = true;
             break;
         }

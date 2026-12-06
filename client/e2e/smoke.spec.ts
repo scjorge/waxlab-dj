@@ -40,7 +40,8 @@ test('Shift+Delete deletes nothing until the dialog is confirmed', async ({ page
     await explorerAt(page, inbox);
     await row(page, 'keep_me.mp3').click();
     await page.keyboard.press('Shift+Delete');
-    const dialog = page.getByRole('dialog');
+    // The modal one: Quasar may also have an empty seamless dialog in the page (seen on Windows CI)
+    const dialog = page.getByRole('dialog').filter({ hasText: 'Delete permanently' });
     await expect(dialog).toBeVisible();
     await page.waitForTimeout(1000);
     expect(existsSync(victim)).toBe(true);
@@ -50,7 +51,7 @@ test('Shift+Delete deletes nothing until the dialog is confirmed', async ({ page
     // Confirmed: now it goes
     await row(page, 'keep_me.mp3').click();
     await page.keyboard.press('Shift+Delete');
-    await page.getByRole('dialog').getByRole('button', { name: 'Delete' }).click();
+    await dialog.getByRole('button', { name: 'Delete' }).click();
     await expect.poll(() => existsSync(victim)).toBe(false);
 });
 
