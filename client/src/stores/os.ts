@@ -12,7 +12,6 @@ import { transfers } from './files';
 
 // A folder dropped on a tool's screen: as if picked there
 const TOOL_CONTEXTS: Record<string, string> = {
-    audiofeatures: 'af',
     renamer: 'rn',
     loudness: 'ln',
     converter: 'cv',

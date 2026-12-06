@@ -75,7 +75,7 @@ inline styles. Status: ⬜ not migrated · 🔄 in progress · ✅ on `component
 | `components/SimilarTracksDialog.vue` | 564 | — (inner flex) | xl | 6 | 1 | 5.2 | ✅ |
 | `components/Settings.vue` | 538 | max 513 (inner) | lg (was md: see 5.3 notes) | 0 | 0 | 5.3 | ✅ |
 | `components/TagEditorDialog.vue` | 598 | max 513 (inner) | xl (was md: see 5.3 notes) | 0 | 0 | 5.3 | ✅ |
-| `components/ManualTag.vue` | 417 | min 650, min-height 50vh | lg | 0 | 0 | — unreachable (Phase 0) | ⬜ |
+| `components/ManualTag.vue` | 417 | min 650, min-height 50vh | lg | 0 | 0 | — unreachable (Phase 0): deleted in 5.6 | ✅ |
 | `components/PlatformsRepo.vue` | 149 | min 570 | lg | 0 | 0 | 5.3 | ✅ |
 | `components/StreamPlatform.vue` | 555 | min 760; min 640, max 800 | xl (two cards: 760, 640–800) | 5 | 0 | 5.3 | ✅ |
 | `components/ExitDialog.vue` | 104 | min 380 | sm | 1 | 0 | 5.4 | ✅ |
@@ -87,7 +87,7 @@ inline styles. Status: ⬜ not migrated · 🔄 in progress · ✅ on `component
 | `App.vue` (min-size / update dialogs) | 593 | 438 (min size); 484 (update: min 400, max 520) | sm (min size), md (update) | 2 | 0 | 5.5 | ✅ |
 | `views/Library.vue` (dialogs inside the view) | 542 | 660 (folder picker) | lg | 10 | 0 | 5.5 | ✅ |
 | `views/Autotagger.vue` (dialogs inside the view) | 350 | 700 (CLI dialog) | lg | 2 | 0 | 5.5 | ✅ |
-| `views/AudioFeatures.vue` (dialogs inside the view) | 271 | max 725 (page) | — | 0 | 0 | — unreachable (Phase 0) | ⬜ |
+| `views/AudioFeatures.vue` (dialogs inside the view) | 271 | max 725 (page) | — | 0 | 0 | — unreachable (Phase 0): deleted in 5.6 | ✅ |
 | `views/QuickTag.vue` (dialogs inside the view) | 224 | 288 (note) | sm | 0 | 0 | 5.5 | ✅ |
 
 The views in batch 5.5 contain dialogs *and* page layout: Phase 5 moves only their dialogs, Phase 6

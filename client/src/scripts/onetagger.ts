@@ -8,7 +8,6 @@ import * as settingsStore from '../stores/settings';
 import * as autotagger from '../stores/autotagger';
 import * as playerStore from '../stores/player';
 import * as qt from '../stores/quicktag';
-import * as manualTagStore from '../stores/manualtag';
 import * as files from '../stores/files';
 import * as keyboard from '../stores/keyboard';
 import { onOSMessage } from '../stores/os';
@@ -31,7 +30,6 @@ class OneTagger {
     autoTaggerPlaylist = autotagger.autoTaggerPlaylist;
     player = playerStore.player;
     quickTag = qt.quickTag;
-    manualTag = manualTagStore.manualTag;
     explorerState = files.explorerState;
     explorer = files.explorer;
     transferState = files.transferState;
@@ -95,7 +93,6 @@ function start(): OneTagger {
     autotagger.registerAutotaggerEvents();
     playerStore.registerPlayerEvents();
     qt.registerQuickTagEvents();
-    manualTagStore.registerManualTagEvents();
     files.registerFilesEvents();
     connection.connect({
         onError: app.onError,

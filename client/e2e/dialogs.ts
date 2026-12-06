@@ -13,13 +13,10 @@ export interface DialogRecipe {
     id: string;
     /** Source file under client/src, as in the inventory */
     file: string;
-    /** Opens the dialog and returns its card; null when no test can reach it (see `reason`) */
-    open: ((page: Page) => Promise<Locator>) | null;
+    /** Opens the dialog and returns its card */
+    open: (page: Page) => Promise<Locator>;
     /** Undo what `open` left behind (state on disk, in the backend or in the page) */
     close?: (page: Page) => Promise<void>;
-    reason?: string;
-    /** On `components/ui/` and enforced by the layout spec (Phase 4) */
-    migrated?: boolean;
 }
 
 /** The outermost element of the topmost open dialog */
@@ -82,7 +79,7 @@ async function tagMenu(page: Page, item: string, tool = false) {
 /** A Quick Tag tool dialog, opened from the track context menu */
 function qtTool(id: string, file: string, item: string): DialogRecipe {
     return {
-        id, file: `components/quicktag/tools/${file}.vue`, migrated: true,
+        id, file: `components/quicktag/tools/${file}.vue`,
         open: async (page) => {
             await tagView(page);
             return tagMenu(page, item, true);
@@ -117,7 +114,7 @@ async function deleteEditProject(page: Page, name: string) {
 /** The components/ui gallery (DevTools → UI gallery) with its dialog open at `size` */
 function gallery(size: string): DialogRecipe {
     return {
-        id: `ui-gallery-${size}`, file: 'views/UiGallery.vue', migrated: true,
+        id: `ui-gallery-${size}`, file: 'views/UiGallery.vue',
         open: async (page) => {
             await start(page);
             await page.locator('body').click({ position: { x: 5, y: 5 } });
@@ -136,7 +133,7 @@ const LAYOUT_SMART = 'Layout Smart';
 export const DIALOGS: DialogRecipe[] = [
     // Reference (Phase 3)
     {
-        id: 'edit-export', file: 'components/edit/EditExportDialog.vue', migrated: true,
+        id: 'edit-export', file: 'components/edit/EditExportDialog.vue',
         open: async (page) => {
             await editProject(page, LAYOUT_PROJECT);
             await page.locator('.edit-toolbar .q-btn', { has: page.locator('.mdi-export') }).first().click();
@@ -154,7 +151,7 @@ export const DIALOGS: DialogRecipe[] = [
     qtTool('qt-analyzer', 'QtAnalyzerDialog', 'Analyzer'),
     qtTool('qt-autotag', 'QtAutoTagDialog', 'Auto Tag'),
     {
-        id: 'qt-batch-convert', file: 'components/quicktag/tools/QtBatchConvertDialog.vue', migrated: true,
+        id: 'qt-batch-convert', file: 'components/quicktag/tools/QtBatchConvertDialog.vue',
         open: async (page) => {
             await tagView(page);
             await tile(page, 'Tone A').click();
@@ -170,7 +167,7 @@ export const DIALOGS: DialogRecipe[] = [
 
     // Batch 5.2: Playlists and Discovery
     {
-        id: 'playlist-node', file: 'components/playlists/PlaylistNodeDialog.vue', migrated: true,
+        id: 'playlist-node', file: 'components/playlists/PlaylistNodeDialog.vue',
         open: async (page) => {
             await start(page, '/playlists');
             await page.locator('.pl-tree-header .q-btn', { has: page.locator('.mdi-playlist-plus') }).first().click();
@@ -178,7 +175,7 @@ export const DIALOGS: DialogRecipe[] = [
         },
     },
     {
-        id: 'smart-rules', file: 'components/playlists/SmartRulesDialog.vue', migrated: true,
+        id: 'smart-rules', file: 'components/playlists/SmartRulesDialog.vue',
         open: async (page) => {
             await start(page, '/playlists');
             await page.locator('.pl-tree-header .q-btn', { has: page.locator('.mdi-auto-fix') }).first().click();
@@ -201,7 +198,7 @@ export const DIALOGS: DialogRecipe[] = [
         },
     },
     {
-        id: 'discovery-playlist-tree', file: 'components/DiscoveryPlaylistTreeDialog.vue', migrated: true,
+        id: 'discovery-playlist-tree', file: 'components/DiscoveryPlaylistTreeDialog.vue',
         open: async (page) => {
             await start(page, '/discovery');
             await page.locator('.disc-mode-toggle').getByRole('button', { name: 'Seed & Grow' }).click();
@@ -210,7 +207,7 @@ export const DIALOGS: DialogRecipe[] = [
         },
     },
     {
-        id: 'discovery-track-picker', file: 'components/DiscoveryTrackPickerDialog.vue', migrated: true,
+        id: 'discovery-track-picker', file: 'components/DiscoveryTrackPickerDialog.vue',
         open: async (page) => {
             await start(page, '/discovery');
             await page.locator('.disc-mode-toggle').getByRole('button', { name: 'Seed & Grow' }).click();
@@ -219,7 +216,7 @@ export const DIALOGS: DialogRecipe[] = [
         },
     },
     {
-        id: 'similar-tracks', file: 'components/SimilarTracksDialog.vue', migrated: true,
+        id: 'similar-tracks', file: 'components/SimilarTracksDialog.vue',
         open: async (page) => {
             await tagView(page);
             return tagMenu(page, 'Show Similar');
@@ -229,7 +226,7 @@ export const DIALOGS: DialogRecipe[] = [
 
     // Batch 5.3: Settings and editors
     {
-        id: 'settings', file: 'components/Settings.vue', migrated: true,
+        id: 'settings', file: 'components/Settings.vue',
         open: async (page) => {
             await start(page);
             await page.locator('.q-btn', { has: page.locator('.mdi-cog') }).first().click();
@@ -237,7 +234,7 @@ export const DIALOGS: DialogRecipe[] = [
         },
     },
     {
-        id: 'tag-editor', file: 'components/TagEditorDialog.vue', migrated: true,
+        id: 'tag-editor', file: 'components/TagEditorDialog.vue',
         open: async (page) => {
             await tagView(page);
             return tagMenu(page, 'Edit Tags');
@@ -245,13 +242,7 @@ export const DIALOGS: DialogRecipe[] = [
         close: leaveTag,
     },
     {
-        id: 'manual-tag', file: 'components/ManualTag.vue',
-        open: null,
-        reason: 'Nothing sets `manualTagPath` (components/quicktag/context.ts): "Search tag" and the '
-            + 'menu\'s Auto Tag open QtAutoTagDialog instead, so no user can open this dialog',
-    },
-    {
-        id: 'platforms-repo', file: 'components/PlatformsRepo.vue', migrated: true,
+        id: 'platforms-repo', file: 'components/PlatformsRepo.vue',
         // Nothing in the UI sends `repoManifest` today: the dialog only opens on that backend event,
         // so the recipe plays the event with a one-platform manifest
         open: async (page) => {
@@ -274,7 +265,7 @@ export const DIALOGS: DialogRecipe[] = [
         },
     },
     {
-        id: 'stream-connect', file: 'components/StreamPlatform.vue', migrated: true,
+        id: 'stream-connect', file: 'components/StreamPlatform.vue',
         // Spotify's connection settings need a connected account: the recipe reports one
         open: async (page) => {
             await fakeServer(page, {
@@ -299,7 +290,7 @@ export const DIALOGS: DialogRecipe[] = [
 
     // Batch 5.4: small dialogs
     {
-        id: 'exit', file: 'components/ExitDialog.vue', migrated: true,
+        id: 'exit', file: 'components/ExitDialog.vue',
         // The OS asks to quit (window close) while the Tag view has unsaved changes. If the app
         // ever decided to quit anyway, the stub keeps the test backend alive
         open: async (page) => {
@@ -324,7 +315,7 @@ export const DIALOGS: DialogRecipe[] = [
         },
     },
     {
-        id: 'image-picker', file: 'components/ImagePickerDialog.vue', migrated: true,
+        id: 'image-picker', file: 'components/ImagePickerDialog.vue',
         open: async (page) => {
             await tagView(page);
             await tagMenu(page, 'Edit Tags');
@@ -340,7 +331,7 @@ export const DIALOGS: DialogRecipe[] = [
         },
     },
     {
-        id: 'spectrogram', file: 'components/SpectrogramDialog.vue', migrated: true,
+        id: 'spectrogram', file: 'components/SpectrogramDialog.vue',
         open: async (page) => {
             await tagView(page);
             return tagMenu(page, 'View Spectrogram');
@@ -348,7 +339,7 @@ export const DIALOGS: DialogRecipe[] = [
         close: leaveTag,
     },
     {
-        id: 'keybind', file: 'components/Keybind.vue', migrated: true,
+        id: 'keybind', file: 'components/Keybind.vue',
         open: async (page) => {
             await start(page);
             await page.locator('.q-btn', { has: page.locator('.mdi-cog') }).first().click();
@@ -358,7 +349,7 @@ export const DIALOGS: DialogRecipe[] = [
         },
     },
     {
-        id: 'help', file: 'components/HelpButton.vue', migrated: true,
+        id: 'help', file: 'components/HelpButton.vue',
         open: async (page) => {
             await start(page, '/explorer');
             await page.locator('.help-button-container .q-btn').click();
@@ -366,7 +357,7 @@ export const DIALOGS: DialogRecipe[] = [
         },
     },
     {
-        id: 'dev-tools', file: 'components/DevTools.vue', migrated: true,
+        id: 'dev-tools', file: 'components/DevTools.vue',
         open: async (page) => {
             await start(page);
             await page.locator('body').click({ position: { x: 5, y: 5 } });
@@ -377,7 +368,7 @@ export const DIALOGS: DialogRecipe[] = [
 
     // Batch 5.5: dialogs inside views and App
     {
-        id: 'app-min-size', file: 'App.vue', migrated: true,
+        id: 'app-min-size', file: 'App.vue',
         // Shown while the window is smaller than 1200×550
         open: async (page) => {
             await start(page);
@@ -390,7 +381,7 @@ export const DIALOGS: DialogRecipe[] = [
         },
     },
     {
-        id: 'app-update', file: 'App.vue', migrated: true,
+        id: 'app-update', file: 'App.vue',
         // The update notice comes from GitHub: the recipe answers with a newer release
         open: async (page) => {
             await page.route('https://api.github.com/**', (route) => route.fulfill({
@@ -405,7 +396,7 @@ export const DIALOGS: DialogRecipe[] = [
         },
     },
     {
-        id: 'library-folder', file: 'views/Library.vue', migrated: true,
+        id: 'library-folder', file: 'views/Library.vue',
         open: async (page) => {
             await start(page, '/library');
             await page.getByRole('button', { name: 'Add Folder' }).first().click();
@@ -413,7 +404,7 @@ export const DIALOGS: DialogRecipe[] = [
         },
     },
     {
-        id: 'autotagger-cli', file: 'views/Autotagger.vue', migrated: true,
+        id: 'autotagger-cli', file: 'views/Autotagger.vue',
         open: async (page) => {
             await start(page, '/autotagger');
             await page.getByRole('tab', { name: 'Run' }).click();
@@ -422,12 +413,7 @@ export const DIALOGS: DialogRecipe[] = [
         },
     },
     {
-        id: 'audiofeatures-cli', file: 'views/AudioFeatures.vue',
-        open: null,
-        reason: 'The view is not routed nor imported anywhere (dead code): no user can open it',
-    },
-    {
-        id: 'qt-note', file: 'views/QuickTag.vue', migrated: true,
+        id: 'qt-note', file: 'views/QuickTag.vue',
         open: async (page) => {
             await tagView(page);
             await tile(page, 'Tone A').click();
@@ -449,9 +435,7 @@ export function recipe(id: string): DialogRecipe {
 
 /** Run the recipe of dialog `id` and return its card */
 export async function openDialog(page: Page, id: string): Promise<Locator> {
-    const r = recipe(id);
-    if (!r.open) throw new Error(`Dialog "${id}" can't be opened from a test: ${r.reason}`);
-    return r.open(page);
+    return recipe(id).open(page);
 }
 
 /** Close dialog `id` and undo what its recipe left behind */

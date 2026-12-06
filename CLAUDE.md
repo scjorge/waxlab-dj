@@ -170,7 +170,7 @@ before/after screenshots, and identical rendered HTML when possible.
   `components/ui/`, no `spread`, no gutter classes or inline `px` styles in files with a dialog.
   Files that predate the rules are in `client/layout-baseline.json`, which only shrinks
   (`scripts/check-layout-baseline.mjs`, same CI job; `--update` after fixing a file).
-  `e2e/layout.spec.ts` fails for dialogs marked `migrated` in `e2e/dialogs.ts`.
+  `e2e/layout.spec.ts` fails on any layout finding in any dialog of `e2e/dialogs.ts`.
 - CI (`.github/workflows/ci.yml`): tests on `windows-2022`, `macos-latest` and `ubuntu-24.04`, with
   ffmpeg installed. Tests that need ffmpeg fail in CI instead of skipping.
 

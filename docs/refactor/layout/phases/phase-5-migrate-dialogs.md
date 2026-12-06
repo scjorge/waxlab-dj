@@ -1,6 +1,6 @@
 # Phase 5: Migrate every dialog
 
-**Status:** 🔄 · **Size:** L · **Depends on:** Phase 4
+**Status:** ✅ (locally; CI pending) · **Size:** L · **Depends on:** Phase 4
 
 ## Goal
 
@@ -45,15 +45,15 @@ spec. At the end no dialog is exempt from any layout rule.
       `views/Autotagger.vue`, `views/AudioFeatures.vue`, `views/QuickTag.vue`. Only the dialogs;
       the page layout of these views is Phase 6. Where a dialog is inline in a view, extract it to
       its own component first (also helps the size limits).
-- [ ] **5.6 Close the phase**: the `q-dialog` and `q-btn-toggle` entries of the baseline are empty;
+- [x] **5.6 Close the phase**: the `q-dialog` and `q-btn-toggle` entries of the baseline are empty;
       every registry entry is `migrated: true`; the layout spec fails on any dialog.
 
 ## Done criteria
 
-- [ ] Every row of the inventory is ✅.
-- [ ] The baseline has no file for the dialog rules (raw `q-dialog`, `q-btn-toggle`, gutters in
+- [x] Every row of the inventory is ✅.
+- [x] The baseline has no file for the dialog rules (raw `q-dialog`, `q-btn-toggle`, gutters in
       dialogs, `spread`).
-- [ ] The layout spec runs enforced over every dialog at both sizes.
+- [x] The layout spec runs enforced over every dialog at both sizes.
 - [ ] Before/after screenshots and differences recorded per batch; all checks green on CI on the
       3 systems.
 
@@ -227,3 +227,15 @@ e2e of the screens the batch touches (`e2e/screens.spec.ts`, `e2e/smoke.spec.ts`
     `views/AudioFeatures.vue` (neither routed nor imported) are unreachable since before this
     refactor. Delete them, or wire them back and migrate them? Until then their recipes stay
     `open: null` and the phase cannot close.
+- 2026-12-06 — **Phase 5 done locally** (CI on the 3 systems still to run: nothing is pushed).
+  The user decided to **delete** the two unreachable files: `components/ManualTag.vue` and
+  `views/AudioFeatures.vue`, with the frontend wiring only they used (`stores/manualtag.ts`,
+  `scripts/manualtag.ts`, the `$1t.manualTag` store, `manualTagPath` / `onManualTagDone` in the
+  Tag screen's context, the `audiofeatures` drop context in `stores/os.ts`, the 21 `mt.*` texts
+  in both languages, and their two recipes). "Search tag" and the tools menu keep opening the
+  Auto Tag tool (`onManualTag`), as they already did. The backend's `manualTag` actions and the
+  `audioFeatures` settings stay: the Spotify keys stored there are still used by `SpotifyLogin`.
+  - `layout-baseline.json`: 2 → **0 exemptions**.
+  - Every recipe of `e2e/dialogs.ts` can be opened, so the `migrated` flag, `open: null` and
+    `reason` are gone (that was task 7.2's) and `e2e/layout.spec.ts` fails on any finding in any
+    dialog at both sizes.

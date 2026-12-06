@@ -1,6 +1,7 @@
 // Layout check of every dialog (layout refactor, Phases 0 and 4): each dialog of e2e/dialogs.ts
 // opens at two window sizes and the probe of e2e/layout.ts measures it. Every finding goes to
-// test-results/layout-report.json; a dialog marked `migrated` (on components/ui) fails on any.
+// test-results/layout-report.json, and any finding fails the test: every dialog is on
+// components/ui (Phase 5).
 //
 // 1024×700 is below the app's 1200×550 minimum: the viewport is set before the page loads, so the
 // "window too small" notice (shown on resize) stays closed and the dialogs can be measured.
@@ -20,7 +21,6 @@ for (const size of SIZES) {
         test.use({ viewport: size });
         for (const d of DIALOGS) {
             test(d.id, async ({ page }) => {
-                test.skip(!d.open, d.reason);
                 // The min-size notice is itself a dialog of a window resized below the minimum
                 test.skip(d.id === 'app-min-size' && size.width < 1200, 'measured at the larger size');
                 const entry: Entry = { id: d.id, file: d.file, viewport: `${size.width}x${size.height}`, violations: [] };
@@ -31,7 +31,7 @@ for (const size of SIZES) {
                 } finally {
                     await closeDialog(page, d.id);
                 }
-                if (d.migrated) expect(entry.violations, `${d.id} breaks the layout rules`).toEqual([]);
+                expect(entry.violations, `${d.id} breaks the layout rules`).toEqual([]);
             });
         }
     });

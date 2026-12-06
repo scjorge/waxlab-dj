@@ -1,11 +1,7 @@
 {
-    "q-dialog": [
-        "src/components/ManualTag.vue"
-    ],
+    "q-dialog": [],
     "q-btn-toggle": [],
     "gutter-in-dialog": [],
     "toggle-spread": [],
-    "inline-px": [
-        "src/components/ManualTag.vue"
-    ]
+    "inline-px": []
 }

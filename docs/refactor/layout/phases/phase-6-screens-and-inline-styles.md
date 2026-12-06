@@ -22,8 +22,7 @@ to every component.
       [00-diagnosis.md](../00-diagnosis.md)), classify each as *static* (a fixed number: must go)
       or *dynamic* (bound to data, like `:style='{ width: sidebarWidth + "px" }'`: may stay).
       Record the counts per file in the notes; that list drives 6.2–6.4.
-- [ ] **6.2 Tool screens** (`Converter`, `Loudness`, `Analyzer`, `Renamer`, `Autotagger`,
-      `AudioFeatures`) and their shared `components/tools/`: page width and section spacing from
+- [ ] **6.2 Tool screens** (`Converter`, `Loudness`, `Analyzer`, `Renamer`, `Autotagger`) and their shared `components/tools/`: page width and section spacing from
       tokens; forms on `WlFormGrid`; toggles on `WlSegmented`.
 - [ ] **6.3 Library, Playlists, Discovery, Stream**: toolbars and side panels; `q-gutter-*` only
       where nothing scrolls; static inline styles out.
@@ -67,7 +66,7 @@ README, "Verifying a change"; the e2e of each screen touched.
     `cursor`, `white-space` or token values (`var(--…)`), which the rule allows.
   - **118 `:style` bindings**, almost all dynamic (drag widths, colours from data, computed
     offsets). But **20 are constant strings in disguise**, like
-    `:style='"max-width: 513px; margin-top: 21px"'` (AutotaggerAdvanced 6, AudioFeatures 4,
+    `:style='"max-width: 513px; margin-top: 21px"'` (AutotaggerAdvanced 6, AudioFeatures 4 (deleted since),
     Renamer 2, Loudness 2, AutotaggerTags 2, AutotaggerPlatformSpecific 2, SettingsGeneral 1,
     PlaylistDropZone 1): the Phase 4 rule only sees static `style`, so **6.5 must also flag a
     `:style` whose value is a string literal**.
@@ -80,7 +79,7 @@ README, "Verifying a change"; the e2e of each screen touched.
   | `views/Analyzer.vue` | 8 | 9 | 0 |
   | `components/player/PlayerTrackInfo.vue` | 7 | 21 | 2 |
   | `components/edit/EditProjectsHub.vue` | 7 | 19 | 0 |
-  | `views/AudioFeatures.vue` | 6 | 9 | 4 |
+  | `views/AudioFeatures.vue` (deleted since, 5.6) | 6 | 9 | 4 |
   | `views/Renamer.vue` | 6 | 9 | 2 |
   | `components/AutotaggerAdvanced.vue` | 6 | 8 | 6 |
   | `views/Loudness.vue` | 6 | 8 | 2 |

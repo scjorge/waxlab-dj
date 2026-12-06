@@ -95,7 +95,6 @@
     <QtViewDialogs />
 
     <!-- Manual Tagger -->
-    <ManualTag :path='manualTagPath' @exit='onManualTagDone'></ManualTag>
 
     <!-- Tag editor -->
     <TagEditorDialog :path='editTagsPath' @exit='onEditTagsDone'></TagEditorDialog>
@@ -132,7 +131,6 @@
 // The Tag screen (Quick Tag list). State and actions live in components/quicktag/context.ts; the
 // parts are in components/quicktag (bars, filter builder, tool dialogs).
 import { libraryState as libState } from '../scripts/library';
-import ManualTag from '../components/ManualTag.vue';
 import TagEditorDialog from '../components/TagEditorDialog.vue';
 import QuickTagTileThin from '../components/QuickTagTileThin.vue';
 import QuickTagListHeader from '../components/QuickTagListHeader.vue';
@@ -158,9 +156,9 @@ const {
     convertTool, spectrogramRef, onManualTag, openAutoRenameDialog, openLoudnessDialog,
     openAnalyzerDialog, openRepairDialog, onSpectrogram, analyzedPathSet, isPlaylistLoaded,
     canReorderPlaylist, similarDialog, similarTrackPath, openSimilarDialog, contextTargetPaths,
-    onConvertOrBatch, sortDescending, sortOption, manualTagPath,
+    onConvertOrBatch, sortDescending, sortOption,
     editTagsPath, noArtCacheList, sort,
-    showFilterBuilder, tracklistScrollLeft, onScroll, onEditTags, onEditTagsDone, onManualTagDone,
+    showFilterBuilder, tracklistScrollLeft, onScroll, onEditTags, onEditTagsDone,
     virtualScrollRef, tracklistWidth, columnWidthVars, fixTracklistWidth, tracks,
     qtRootHeight, plTrackDrag, onTrackRowClick, onPlaylistTrackMouseDown,
 } = provideQuickTagView();

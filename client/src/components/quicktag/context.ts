@@ -284,7 +284,6 @@ function createQuickTagView() {
     const sortDescending = ref(false);
     const sortOption = ref('title');
     const failedDialog = ref(false);
-    const manualTagPath = ref<string | undefined>(undefined);
     // Listeners of the tools run from this screen: a new run of a tool replaces the previous run's
     // listener, and leaving the screen stops them all
     const runListeners = new Map<string, () => void>();
@@ -545,14 +544,6 @@ function createQuickTagView() {
         reloadQuickTagKeepingSelection([path]);
     }
 
-    // Manual tagging done
-    function onManualTagDone() {
-        const path = manualTagPath.value!;
-        noArtCacheList.value.push(path);
-        manualTagPath.value = undefined;
-        reloadQuickTagKeepingSelection([path]);
-    }
-
     /// Export playlist from selected tracks or filtered
     function generatePlaylist() {
         let paths = $1t.quickTag.value.track.tracks.map(t => t.path);
@@ -646,11 +637,11 @@ function createQuickTagView() {
         runToolAutoTag, runToolConvert, openInEdit, openLocation, similarDialog, similarTrackPath,
         openSimilarDialog, toggleQuickTagLoadPause, cancelQuickTagLoad, deleteSelectedFiles,
         contextTargetPaths, onConvertOrBatch, toolLog, logToolError, stoppedSuffix, saveDialog, noteDialog,
-        filter, sortDescending, sortOption, failedDialog, manualTagPath, runListeners, listen, editTagsPath,
+        filter, sortDescending, sortOption, failedDialog, runListeners, listen, editTagsPath,
         noArtCacheList, trackClick, saveDialogCallback, selectFolder, noteDialogInput, onNoteDialogShow,
         sort, FILTER_OPERATORS, showFilterBuilder, groupCombinator, filterGroups, filterColumnOptions,
         activeRuleCount, filterTracks, scheduleStreamFilter, findIndex, tracklistScrollLeft, onScroll,
-        releaseTrack, onEditTags, onEditTagsDone, onManualTagDone, generatePlaylist, virtualScrollRef,
+        releaseTrack, onEditTags, onEditTagsDone, generatePlaylist, virtualScrollRef,
         tracklist, scrollToIndex, tracklistWidth, columnWidthVars, fixTracklistWidth, resizeListener,
         tracks, saveButton, qtRootHeight, updateQtRootHeight, onBeforeUnloadSave, plTrackDrag,
         onTrackRowClick, onPlaylistTrackMouseDown,
