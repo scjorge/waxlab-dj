@@ -1,10 +1,10 @@
-// Layout check of every dialog (layout refactor, Phase 0): each dialog of e2e/dialogs.ts opens at
-// two window sizes and the probe of e2e/layout.ts measures it. Report-only for now: the
-// violations go to test-results/layout-report.json; Phase 4 makes migrated dialogs fail.
+// Layout check of every dialog (layout refactor, Phases 0 and 4): each dialog of e2e/dialogs.ts
+// opens at two window sizes and the probe of e2e/layout.ts measures it. Every finding goes to
+// test-results/layout-report.json; a dialog marked `migrated` (on components/ui) fails on any.
 //
 // 1024×700 is below the app's 1200×550 minimum: the viewport is set before the page loads, so the
 // "window too small" notice (shown on resize) stays closed and the dialogs can be measured.
-import { test } from '@playwright/test';
+import { expect, test } from '@playwright/test';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { closeDialog, DIALOGS, openDialog } from './dialogs';
@@ -31,6 +31,7 @@ for (const size of SIZES) {
                 } finally {
                     await closeDialog(page, d.id);
                 }
+                if (d.migrated) expect(entry.violations, `${d.id} breaks the layout rules`).toEqual([]);
             });
         }
     });

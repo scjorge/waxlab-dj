@@ -3,6 +3,7 @@ import js from '@eslint/js';
 import tseslint from 'typescript-eslint';
 import pluginVue from 'eslint-plugin-vue';
 import globals from 'globals';
+import { layoutConfigs } from './layout-rules.js';
 
 export default tseslint.config(
     { ignores: ['dist/**', 'node_modules/**', 'src/generated/**'] },
@@ -24,4 +25,7 @@ export default tseslint.config(
             'vue/multi-word-component-names': 'off',
         },
     },
+    // Layout rules (docs/refactor/layout): dialogs, toggles, gutters and inline pixels, with the
+    // files that predate them in layout-baseline.json
+    ...layoutConfigs(),
 );

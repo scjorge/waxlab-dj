@@ -21,7 +21,7 @@ Legend: ⬜ not started · 🔄 in progress · ✅ done · ⏸️ paused
 | 1 | [Tokens and the written rule](phases/phase-1-tokens-and-rules.md) | S | ✅ | 5/5 · done before Phase 0, on request · 5 dialog sizes (2xl added) | 2026-12-05 (`fe17b8e`, closed in the next commit) |
 | 2 | [Layout components (`components/ui/`)](phases/phase-2-ui-components.md) | M | ✅ | 7/7 | 2026-12-05 |
 | 3 | [Reference migration: the Edit export dialog](phases/phase-3-reference-migration.md) | S | ✅ | 4/4 | 2026-12-05 |
-| 4 | [Guards in the build](phases/phase-4-guards.md) | M | ⬜ | 0/6 | — |
+| 4 | [Guards in the build](phases/phase-4-guards.md) | M | 🔄 | 6/6 · waiting for CI on the 3 systems | — |
 | 5 | [Migrate every dialog](phases/phase-5-migrate-dialogs.md) | L | ⬜ | 0/6 | — |
 | 6 | [Screens, panels and inline styles](phases/phase-6-screens-and-inline-styles.md) | L | ⬜ | 0/6 | — |
 | 7 | [Close: empty baselines, measure again](phases/phase-7-close.md) | S | ⬜ | 0/4 | — |
@@ -84,7 +84,7 @@ cd client && npx vue-tsc --noEmit -p . && npx eslint --max-warnings 0 src && npx
 touch crates/waxlab-ui/src/lib.rs   # the frontend is embedded in the binary
 SDKROOT=/Library/Developer/CommandLineTools/SDKs/MacOSX26.5.sdk cargo build --release -p waxlab-dj --offline
 cd client && npx playwright test     # e2e + visual baselines (macOS) + layout checks (from Phase 0)
-cd .. && node scripts/check-size.mjs && scripts/check-duplication.sh
+cd .. && node scripts/check-size.mjs && scripts/check-duplication.sh && node scripts/check-layout-baseline.mjs
 ```
 
 Screenshots for the execution notes: a throwaway spec in `client/e2e/` (deleted after use) that
