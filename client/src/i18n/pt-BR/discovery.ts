@@ -116,6 +116,7 @@ export default {
     'disc.new': 'Nova',
     'disc.match': 'Match',
     'disc.energy': 'Energia',
+    'disc.noEnergy': '{n} faixas analisadas ainda não têm energia (zerada por uma atualização da fórmula): a curva de energia não consegue usá-las. Rode a ferramenta Analisar na biblioteca de novo para preenchê-la.',
     'disc.cluster': 'Cluster',
     'disc.selectedCount': '{n} selecionada(s)',
     'disc.top': 'Top {n}',

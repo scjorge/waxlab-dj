@@ -16,6 +16,11 @@
                 {{ t('disc.lockWarn.' + w.reason, { n: w.index + 1, file: w.path.split(/[\\/]/).pop() ?? '' }) }}
             </div>
         </q-banner>
+        <!-- Tracks without energy: the energy arc cannot steer by them until they are analyzed again -->
+        <q-banner v-if="state.journeyTracksWithoutEnergy > 0" dense rounded class="bg-darker text-amber-4 q-mb-sm text-caption">
+            <template #avatar><q-icon name="mdi-lightning-bolt-outline" color="amber-4" /></template>
+            {{ t('disc.noEnergy', { n: state.journeyTracksWithoutEnergy }) }}
+        </q-banner>
         <!-- Energy & BPM Curve SVG -->
         <div class="journey-chart q-pa-sm q-mb-sm rounded-borders bg-darker">
             <div class="row items-center justify-between q-mb-xs">
@@ -180,13 +185,13 @@
 
 <script lang="ts" setup>
 import { computed } from 'vue';
-import { bpmRange, journeyChart } from '../../logic/discoveryView';
+import { bpmRange, energyPolyline, journeyChart } from '../../logic/discoveryView';
 import { useDiscovery } from './context';
 
 const { state, $1t, t, toggleJourneyLock, openJourneyAlternatives, applyJourneyAlternative, togglePlay, playTrackNow, testMix, focusedIndex } = useDiscovery();
 const journeyChartDots = computed(() => journeyChart(state.journeySteps));
 const journeySvgPoints = computed(() => journeyChartDots.value.map(d => `${d.x},${d.bpmY}`).join(' '));
-const journeyEnergySvgPoints = computed(() => journeyChartDots.value.map(d => `${d.x},${d.energyY}`).join(' '));
+const journeyEnergySvgPoints = computed(() => energyPolyline(journeyChartDots.value));
 const journeyBpmRange = computed(() => bpmRange(state.journeySteps));
 </script>
 

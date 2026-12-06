@@ -300,6 +300,9 @@ pub struct DiscoveryJourneyResponse {
     /// Locked slots that couldn't be honoured and steps below the minimum similarity (shown to the user)
     pub warnings: Vec<JourneyWarning>,
     pub needs_reanalysis: usize,
+    /// Analyzed tracks without an energy value (cleared by a formula upgrade until they are
+    /// analyzed again): the energy arc cannot steer by them
+    pub tracks_without_energy: usize,
     pub model_name: String,
     pub model_version: String,
 }

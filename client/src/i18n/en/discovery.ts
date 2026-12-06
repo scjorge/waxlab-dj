@@ -114,6 +114,7 @@ export default {
     'disc.new': 'New',
     'disc.match': 'Match',
     'disc.energy': 'Energy',
+    'disc.noEnergy': '{n} analyzed tracks have no energy yet (cleared by a formula update): the energy arc cannot steer by them. Run the Analyzer on your library again to fill it in.',
     'disc.cluster': 'Cluster',
     'disc.selectedCount': '{n} selected',
     'disc.top': 'Top {n}',

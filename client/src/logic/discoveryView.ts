@@ -120,7 +120,8 @@ export function withAlternative(steps: JourneyStep[], idx: number, alt: JourneyA
     return out;
 }
 
-export interface ChartDot { x: number; bpmY: number; energyY: number; label: string }
+/** A step on the chart; `energyY` is null when the track has no energy (not analyzed again yet) */
+export interface ChartDot { x: number; bpmY: number; energyY: number | null; label: string }
 
 /** Points of the BPM/energy curve, in a 600x84 SVG viewBox. */
 export function journeyChart(steps: JourneyStep[]): ChartDot[] {
@@ -133,11 +134,17 @@ export function journeyChart(steps: JourneyStep[]): ChartDot[] {
         const x = Number(((i / (steps.length - 1)) * 580 + 10).toFixed(1));
         const b = s.track.bpm || 120;
         const bpmY = Number((74 - ((b - minB) / span) * 60).toFixed(1));
-        const e = s.track.energy ?? 0.5;
-        const energyY = Number((74 - Math.min(1, Math.max(0, e)) * 60).toFixed(1));
-        const label = `${s.track.title || s.track.filename} (${Math.round(b)} BPM · E${Math.round(e * 100)})`;
+        const e = s.track.energy;
+        const energyY = e == null ? null : Number((74 - Math.min(1, Math.max(0, e)) * 60).toFixed(1));
+        const energyText = e == null ? '' : ` · E${Math.round(e * 100)}`;
+        const label = `${s.track.title || s.track.filename} (${Math.round(b)} BPM${energyText})`;
         return { x, bpmY, energyY, label };
     });
+}
+
+/** SVG points of the energy line, through the steps that have an energy ('' when none has) */
+export function energyPolyline(dots: ChartDot[]): string {
+    return dots.filter(d => d.energyY !== null).map(d => `${d.x},${d.energyY}`).join(' ');
 }
 
 export function bpmRange(steps: JourneyStep[]): string {

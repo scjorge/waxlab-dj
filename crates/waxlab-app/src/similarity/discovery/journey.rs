@@ -75,6 +75,63 @@ const START: Transition = Transition {
     total: 100.0,
 };
 
+/// The energy the journey aims for at `t` (0 = start, 1 = end) with the chosen arc. With an end
+/// track the arc rides on the line from the start to the end energy: build lifts the middle,
+/// cooldown lowers it, wave swings around it. Without one, build and cooldown move 60% of the way
+/// to the loudest / quietest energy, so they show from any start.
+fn planned_energy(arc: &str, start: f32, end: Option<f32>, t: f32) -> f32 {
+    use std::f32::consts::PI;
+    let bump = (t * PI).sin() * 0.25;
+    let wave = (t * 2.0 * PI).sin() * 0.12;
+    let planned = match end {
+        Some(end) => {
+            let line = start + (end - start) * t;
+            match arc {
+                "build" => line + bump,
+                "cooldown" => line - bump,
+                "wave" => line + wave,
+                _ => line,
+            }
+        }
+        None => match arc {
+            "build" => start + (1.0 - start) * 0.6 * t,
+            "cooldown" => start - start * 0.6 * t,
+            "wave" => start + wave,
+            _ => start,
+        },
+    };
+    planned.clamp(0.0, 1.0)
+}
+
+/// How well a candidate fits the next step (all inputs 0..1). Energy weighs enough for the arc to
+/// change which track comes next, in both modes.
+fn step_score(
+    sonic_mode: bool,
+    prefer_key: bool,
+    cos_prev: f32,
+    cos_goal: f32,
+    bpm: f32,
+    key: f32,
+    energy: f32,
+) -> f32 {
+    if sonic_mode {
+        cos_prev * 0.50 + cos_goal * 0.30 + bpm * 0.05 + key * 0.05 + energy * 0.10
+    } else {
+        let key_weight = if prefer_key { 0.24 } else { 0.10 };
+        cos_prev * 0.26 + cos_goal * 0.24 + bpm * 0.20 + key * key_weight + energy * 0.18
+    }
+}
+
+/// The median energy of `rows` that have one
+fn median_energy<'a>(rows: impl Iterator<Item = &'a Candidate>) -> Option<f32> {
+    let mut energies: Vec<f32> = rows.filter_map(|r| r.0.energy).filter(|e| e.is_finite()).collect();
+    if energies.is_empty() {
+        return None;
+    }
+    energies.sort_by(f32::total_cmp);
+    Some(energies[energies.len() / 2])
+}
+
 pub fn discover_journey(query: DiscoveryJourneyQuery) -> Result<DiscoveryJourneyResponse, Error> {
     let steps_target = query.steps.clamp(3, 50);
     let inputs = load_inputs(&query)?;
@@ -114,8 +171,10 @@ pub fn discover_journey(query: DiscoveryJourneyQuery) -> Result<DiscoveryJourney
         };
 
     // Planned arcs from the start (and end) track, not relative to whatever was picked last step
-    let start_energy = start_item.0.energy;
+    // A start without energy (cleared until re-analysis) starts from the library's typical one
+    let start_energy = start_item.0.energy.or_else(|| median_energy(candidates.iter()));
     let end_energy = end_item.and_then(|e| e.0.energy);
+    let tracks_without_energy = candidates.iter().filter(|c| c.0.energy.is_none()).count();
     let start_bpm = start_item.0.bpm.filter(|b| *b > 0.0);
     let end_bpm = end_item
         .and_then(|e| e.0.bpm)
@@ -206,25 +265,7 @@ pub fn discover_journey(query: DiscoveryJourneyQuery) -> Result<DiscoveryJourney
             false
         };
 
-        let wave = (t_global * std::f32::consts::PI * 2.0).sin() * 0.12;
-        let target_energy = match (start_energy, end_energy) {
-            // With an end track the arc goes from start to end energy (wave rides on top)
-            (Some(se), Some(ee)) => {
-                let base = se + (ee - se) * t_global;
-                Some(if query.energy_arc == "wave" {
-                    (base + wave).clamp(0.0, 1.0)
-                } else {
-                    base
-                })
-            }
-            (Some(se), None) => Some(match query.energy_arc.as_str() {
-                "build" => (se + 0.30 * t_global).min(1.0),
-                "cooldown" => (se - 0.30 * t_global).max(0.0),
-                "wave" => (se + wave).clamp(0.0, 1.0),
-                _ => se,
-            }),
-            _ => current.0.energy,
-        };
+        let target_energy = start_energy.map(|se| planned_energy(&query.energy_arc, se, end_energy, t_global));
         // BPM to aim for this step: glide towards the end track's tempo, else stay near the current one
         let remaining = (max_intermediate + 1 - step + 1).max(1) as f32;
         let ref_bpm = match (current.0.bpm.filter(|b| *b > 0.0), end_bpm) {
@@ -256,12 +297,15 @@ pub fn discover_journey(query: DiscoveryJourneyQuery) -> Result<DiscoveryJourney
                 camelot_compatibility(current.0.key.as_deref(), cand.0.key.as_deref()).unwrap_or(NEUTRAL_SCORE);
             let energy_score = energy_match(target_energy, cand.0.energy, 1.5).unwrap_or(NEUTRAL_SCORE);
 
-            let total = if is_sonic_mode {
-                cos_prev * 0.55 + cos_goal * 0.35 + bpm_score * 0.05 + key_score * 0.05
-            } else {
-                let key_weight = if query.prefer_compatible_key { 0.24 } else { 0.10 };
-                cos_prev * 0.30 + cos_goal * 0.28 + bpm_score * 0.22 + key_score * key_weight + energy_score * 0.08
-            };
+            let total = step_score(
+                is_sonic_mode,
+                query.prefer_compatible_key,
+                cos_prev,
+                cos_goal,
+                bpm_score,
+                key_score,
+                energy_score,
+            );
 
             if best_fallback.map_or(true, |(_, bs)| total > bs) {
                 best_fallback = Some((cand, total));
@@ -321,6 +365,7 @@ pub fn discover_journey(query: DiscoveryJourneyQuery) -> Result<DiscoveryJourney
         steps: steps_out,
         warnings,
         needs_reanalysis: inputs.needs_reanalysis,
+        tracks_without_energy,
         model_name: active_model,
         model_version: active_version,
     })
@@ -409,4 +454,84 @@ pub fn discover_journey_alternatives(
     scored.truncate(limit);
 
     Ok(DiscoveryJourneyAlternativesResponse { alternatives: scored })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const ARCS: [&str; 4] = ["build", "steady", "cooldown", "wave"];
+
+    /// With an end track every arc was the same straight line from start to end energy (only
+    /// "wave" differed), so changing the arc changed nothing
+    #[test]
+    fn every_arc_plans_a_different_curve_with_an_end_track() {
+        let mid = |arc| planned_energy(arc, 0.5, Some(0.6), 0.5);
+        assert!(mid("build") > mid("steady") + 0.1, "build lifts the middle");
+        assert!(mid("cooldown") < mid("steady") - 0.1, "cooldown lowers it");
+        let quarter = |arc| planned_energy(arc, 0.5, Some(0.6), 0.25);
+        assert!(
+            (quarter("wave") - quarter("steady")).abs() > 0.05,
+            "wave swings around the line"
+        );
+        for arc in ARCS {
+            assert!(
+                (planned_energy(arc, 0.5, Some(0.6), 0.0) - 0.5).abs() < 1e-6,
+                "{arc} starts at the start"
+            );
+            assert!(
+                (planned_energy(arc, 0.5, Some(0.6), 1.0) - 0.6).abs() < 1e-6,
+                "{arc} ends at the end"
+            );
+        }
+    }
+
+    /// Without an end track, build and cooldown move even from a loud start (+0.30 was clamped
+    /// away at 1.0)
+    #[test]
+    fn build_and_cooldown_move_from_any_start() {
+        for start in [0.2f32, 0.6, 0.9] {
+            let end = |arc| planned_energy(arc, start, None, 1.0);
+            assert!(end("build") > start, "{start}");
+            assert!(end("cooldown") < start, "{start}");
+            assert!((end("steady") - start).abs() < 1e-6);
+            for arc in ARCS {
+                assert!((0.0..=1.0).contains(&end(arc)));
+            }
+        }
+    }
+
+    /// The step score barely looked at energy (8%, nothing in sonic mode): the arc hardly changed
+    /// which track came next
+    #[test]
+    fn energy_decides_between_similar_candidates_in_both_modes() {
+        // Smart mode: 0.12 more sound similarity outweighed a far energy before (8% weight)
+        let near = step_score(false, false, 0.80, 0.78, 0.9, 0.7, 1.0);
+        let far = step_score(false, false, 0.92, 0.90, 0.9, 0.7, 0.2);
+        assert!(near > far, "smart: {near} vs {far}");
+        // Sonic mode puts sound first, but energy now counts (it had no weight at all)
+        let near = step_score(true, false, 0.80, 0.78, 0.9, 0.7, 1.0);
+        let far = step_score(true, false, 0.84, 0.82, 0.9, 0.7, 0.2);
+        assert!(near > far, "sonic: {near} vs {far}");
+    }
+
+    /// When the start track has no energy (cleared by a formula upgrade until re-analysis), the
+    /// arc starts from the library's typical energy instead of doing nothing
+    #[test]
+    fn the_median_energy_anchors_a_start_without_one() {
+        let row = |e: Option<f32>| -> Candidate {
+            (
+                TrackRecord {
+                    energy: e,
+                    ..Default::default()
+                },
+                String::new(),
+                String::new(),
+                String::new(),
+            )
+        };
+        let rows = [row(Some(0.2)), row(None), row(Some(0.8)), row(Some(0.6))];
+        assert_eq!(median_energy(rows.iter()), Some(0.6));
+        assert_eq!(median_energy([row(None)].iter()), None);
+    }
 }

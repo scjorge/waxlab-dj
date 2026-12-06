@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-    bpmRange, clusterLabel, journeyChart, lockedSlots, mapKey, mapLegend, mapReference, NO_VALUE_COLOR, pointColor, pointInPoly,
+    bpmRange, clusterLabel, energyPolyline, journeyChart, lockedSlots, mapKey, mapLegend, mapReference, NO_VALUE_COLOR, pointColor, pointInPoly,
     summaryOf, withAlternative,
 } from './discoveryView';
 import { discoveryState } from '../scripts/discovery';
@@ -50,6 +50,15 @@ describe('discoveryView', () => {
         expect(dots[0].energyY).toBe(74);
         expect(dots[1].energyY).toBe(14);
         expect(dots[1].label).toBe('/b (130 BPM · E100)');
+    });
+
+    it('leaves tracks without energy out of the energy line', () => {
+        // They were drawn at 0.5: with no energy anywhere the chart was one flat line
+        const dots = journeyChart([step(1, '/a', 120, 0.2), step(2, '/b', 124), step(3, '/c', 128, 0.8)]);
+        expect(dots.map(d => d.energyY)).toEqual([62, null, 26]);
+        expect(dots[1].label).toBe('/b (124 BPM)');
+        expect(energyPolyline(dots)).toBe('10,62 590,26');
+        expect(energyPolyline(journeyChart([step(1, '/a', 120), step(2, '/b', 124)]))).toBe('');
     });
 
     it('reports the BPM range, ignoring unknown BPMs', () => {

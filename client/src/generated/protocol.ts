@@ -89,7 +89,12 @@ export type DiscoveryJourneyResponse = { steps: Array<JourneyStep>,
 /**
  * Locked slots that couldn't be honoured and steps below the minimum similarity (shown to the user)
  */
-warnings: Array<JourneyWarning>, needsReanalysis: number, modelName: string, modelVersion: string, };
+warnings: Array<JourneyWarning>, needsReanalysis: number, 
+/**
+ * Analyzed tracks without an energy value (cleared by a formula upgrade until they are
+ * analyzed again): the energy arc cannot steer by them
+ */
+tracksWithoutEnergy: number, modelName: string, modelVersion: string, };
 
 export type DiscoveryMapQuery = { maxPoints?: number, genreFilter?: string, seedPaths?: Array<string>, 
 /**
@@ -687,4 +692,4 @@ export type UIPlaylist = { data: string, filename: string, format: PlaylistForma
 export type VibeCluster = { clusterId: number, label: string, trackCount: number, avgBpm: number | null, avgEnergy: number | null, topGenres: Array<string>, topKeys: Array<string>, tracks: Array<DiscoveryTrackResult>, };
 
 /** Fingerprint of this contract; `init` carries the server's (`protocolVersion`) */
-export const PROTOCOL_VERSION = "6530008062fc4fdb";
+export const PROTOCOL_VERSION = "2fb278d75b314677";

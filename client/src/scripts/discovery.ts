@@ -129,6 +129,8 @@ export const discoveryState = reactive({
     journeySteps: [] as JourneyStep[],
     /// Locked slots the backend couldn't honour
     journeyWarnings: [] as { index: number, path: string, reason: string }[],
+    /// Analyzed tracks without energy: the energy arc can't steer by them until analyzed again
+    journeyTracksWithoutEnergy: 0,
     journeyLocked: {} as Record<number, string>,
     journeyAlternatives: [] as JourneyAlternative[],
     journeyAlternativesLoading: false,
@@ -182,6 +184,7 @@ export function registerDiscoveryEvents(onSearchResults?: (tracks: DiscoveryTrac
                 discoveryState.error = null;
                 discoveryState.journeySteps = json.data.steps || [];
                 discoveryState.journeyWarnings = json.data.warnings || [];
+                discoveryState.journeyTracksWithoutEnergy = json.data.tracksWithoutEnergy || 0;
                 discoveryState.modelName = json.data.modelName || '';
                 discoveryState.needsReanalysis = json.data.needsReanalysis || 0;
             } else {

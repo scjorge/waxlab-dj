@@ -9,16 +9,16 @@
         </div>
     </template>
 
-    <template v-else-if="legend.kind === 'keys'">
-        <div v-for="row in KEY_ROWS" :key="row.letter" class="row no-wrap items-center galaxy-legend-keys">
-            <span class="galaxy-legend-small text-grey-5 galaxy-legend-key-label">{{ t(row.label) }}</span>
-            <span v-for="k in legend.items" :key="k.num" class="galaxy-legend-key" :style="{ background: row.letter === 'B' ? k.major : k.minor }"></span>
-        </div>
-        <div class="row no-wrap galaxy-legend-keys">
-            <span class="galaxy-legend-key-label"></span>
-            <span v-for="k in legend.items" :key="k.num" class="galaxy-legend-key galaxy-legend-small text-grey-5 text-center">{{ k.num }}</span>
-        </div>
-    </template>
+    <!-- One grid for the two key rows and the numbers: the label column takes its text's width
+         and the 12 columns stay inside the box (they overflowed it as flex rows) -->
+    <div v-else-if="legend.kind === 'keys'" class="galaxy-legend-keygrid">
+        <template v-for="row in KEY_ROWS" :key="row.letter">
+            <span class="galaxy-legend-small text-grey-5 ellipsis">{{ t(row.label) }}</span>
+            <span v-for="k in legend.items" :key="row.letter + k.num" class="galaxy-legend-key" :style="{ background: row.letter === 'B' ? k.major : k.minor }"></span>
+        </template>
+        <span></span>
+        <span v-for="k in legend.items" :key="'n' + k.num" class="galaxy-legend-small text-grey-5 text-center">{{ k.num }}</span>
+    </div>
 
     <template v-else>
         <div v-for="g in legend.items" :key="g.label" class="row no-wrap items-center galaxy-legend-small">
@@ -83,21 +83,15 @@ const noValueLabel = computed(() => (props.noReference ? 'discovery.legendNoRef'
     border-radius: 50%;
     flex-shrink: 0;
 }
-.galaxy-legend-keys {
+/* 12 Camelot columns of 12px after a label column: 2px gaps keep them under the 240px box */
+.galaxy-legend-keygrid {
+    display: grid;
+    grid-template-columns: minmax(0, auto) repeat(12, 12px);
     gap: 2px;
-    margin-bottom: 2px;
+    align-items: center;
 }
 .galaxy-legend-key {
-    width: 14px;
     height: 10px;
     border-radius: 2px;
-    flex-shrink: 0;
-}
-.galaxy-legend-key.galaxy-legend-small {
-    height: auto;
-}
-.galaxy-legend-key-label {
-    width: 52px;
-    flex-shrink: 0;
 }
 </style>
