@@ -130,6 +130,8 @@ What the code follows. Phase 1 writes the short version into CLAUDE.md ("Layout"
 | Baseline only shrinks | `scripts/check-layout-baseline.mjs` in the `Architecture guards` CI job | New files added to the exemptions | — |
 
 The layout check measures, for every element in the open dialog card:
-`scrollWidth <= clientWidth + 1` on the body and every scrolling container; every
-`.q-btn-toggle .q-btn` and dense `.q-field__control` at most `--control-h + 4` px tall; the card
-inside the viewport at 1400×900 and at 1024×700.
+`scrollWidth <= clientWidth + 1` on the card and every scrolling container; every
+`.q-btn-toggle .q-btn` at most `--control-h + 4` px tall and every dense `.q-field__control` at most
+44 px (Quasar's dense field is 40 px: see the Phase 0 notes; Phase 2 decides whether fields move to
+`--control-h`); the card inside the viewport at 1400×900 and at 1024×700. The probe is
+`client/e2e/layout.ts`; the dialogs it runs on are the recipes of `client/e2e/dialogs.ts`.

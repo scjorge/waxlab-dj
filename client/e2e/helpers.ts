@@ -1,5 +1,6 @@
 import { expect, type Page } from '@playwright/test';
 import { join } from 'node:path';
+import { closeDialog, openDialog } from './dialogs';
 
 /// The isolated tree the backend runs in (see playwright.config.ts)
 export const root = process.env.WL_E2E_DIR as string;
@@ -39,7 +40,31 @@ export async function toolRun(page: Page, route: string, dir: string) {
     await expect(input).toHaveValue(dir);
 }
 
+/// Earlier tests that open a folder in the Tag view leave it as a Library root; the baseline is the
+/// empty Library, whatever ran before
+export async function removeLibraryRoots(page: Page) {
+    const remove = page.locator('div.row', { has: page.locator('.mdi-folder-music') }).locator('.q-btn', { has: page.locator('.mdi-close') });
+    // The roots load after the page: wait for a root or the empty-Library hint
+    await expect(remove.or(page.getByText('Add one or more folders to define your Library')).first()).toBeVisible();
+    while (await remove.count() > 0) {
+        const n = await remove.count();
+        await remove.first().click();
+        await expect(remove).toHaveCount(n - 1);
+    }
+}
+
 /// The file contains `text`, in any encoding ID3/Vorbis use (Latin-1/UTF-8 or UTF-16)
 export function fileHasText(bytes: Buffer, text: string) {
     return bytes.includes(Buffer.from(text, 'utf8')) || bytes.includes(Buffer.from(text, 'utf16le'));
+}
+
+/// Screenshot of one dialog's card to `path` (for before/after shots in notes and reviews): opens it
+/// with its recipe of e2e/dialogs.ts, then undoes what the recipe left behind
+export async function shotDialog(page: Page, id: string, path: string) {
+    try {
+        const card = await openDialog(page, id);
+        await card.screenshot({ path, animations: 'disabled' });
+    } finally {
+        await closeDialog(page, id);
+    }
 }

@@ -75,7 +75,7 @@ inline styles. Status: ⬜ not migrated · 🔄 in progress · ✅ on `component
 | `components/SimilarTracksDialog.vue` | 564 | — (inner flex) | xl | 6 | 1 | 5.2 | ⬜ |
 | `components/Settings.vue` | 538 | max 513 (inner) | md | 0 | 0 | 5.3 | ⬜ |
 | `components/TagEditorDialog.vue` | 598 | max 513 (inner) | md | 0 | 0 | 5.3 | ⬜ |
-| `components/ManualTag.vue` | 417 | min 650, min-height 50vh | lg | 0 | 0 | 5.3 | ⬜ |
+| `components/ManualTag.vue` | 417 | min 650, min-height 50vh | lg | 0 | 0 | — unreachable (Phase 0) | ⬜ |
 | `components/PlatformsRepo.vue` | 149 | min 570 | lg | 0 | 0 | 5.3 | ⬜ |
 | `components/StreamPlatform.vue` | 555 | min 760; min 640, max 800 | xl (two cards: 760, 640–800) | 5 | 0 | 5.3 | ⬜ |
 | `components/ExitDialog.vue` | 104 | min 380 | sm | 1 | 0 | 5.4 | ⬜ |
@@ -84,14 +84,23 @@ inline styles. Status: ⬜ not migrated · 🔄 in progress · ✅ on `component
 | `components/Keybind.vue` | 122 | — | sm | 0 | 0 | 5.4 | ⬜ |
 | `components/HelpButton.vue` | 136 | — | 2xl | 0 | 0 | 5.4 | ⬜ |
 | `components/DevTools.vue` | 173 | 900 (CSS) | 2xl | 0 | 0 | 5.4 | ⬜ |
-| `App.vue` (startup / update dialogs) | 593 | min 170 (inner) | Phase 0 measures | 2 | 0 | 5.5 | ⬜ |
-| `views/Library.vue` (dialogs inside the view) | 542 | — | Phase 0 measures | 10 | 0 | 5.5 | ⬜ |
-| `views/Autotagger.vue` (dialogs inside the view) | 350 | max 760 (page) | Phase 0 measures | 2 | 0 | 5.5 | ⬜ |
-| `views/AudioFeatures.vue` (dialogs inside the view) | 271 | max 725 (page) | Phase 0 measures | 0 | 0 | 5.5 | ⬜ |
-| `views/QuickTag.vue` (dialogs inside the view) | 224 | — | Phase 0 measures | 0 | 0 | 5.5 | ⬜ |
+| `App.vue` (min-size / update dialogs) | 593 | 438 (min size); 484 (update: min 400, max 520) | sm (min size), md (update) | 2 | 0 | 5.5 | ⬜ |
+| `views/Library.vue` (dialogs inside the view) | 542 | 660 (folder picker) | lg | 10 | 0 | 5.5 | ⬜ |
+| `views/Autotagger.vue` (dialogs inside the view) | 350 | 700 (CLI dialog) | lg | 2 | 0 | 5.5 | ⬜ |
+| `views/AudioFeatures.vue` (dialogs inside the view) | 271 | max 725 (page) | — | 0 | 0 | — unreachable (Phase 0) | ⬜ |
+| `views/QuickTag.vue` (dialogs inside the view) | 224 | 288 (note) | sm | 0 | 0 | 5.5 | ⬜ |
 
 The views in batch 5.5 contain dialogs *and* page layout: Phase 5 moves only their dialogs, Phase 6
-their page layout.
+their page layout. Their widths were measured in Phase 0 (card width with the test data) and
+snapped to the nearest size: Autotagger's CLI dialog (700) and Library's folder picker (660) to
+`lg`. "Unreachable": no user can open the dialog in the app today (Phase 0 notes); Phase 5 deletes
+or rewires it, as the user decides.
+
+| Measure (Phase 0) | Value |
+|---|---|
+| Dialogs a test opens (`client/e2e/dialogs.ts`) | 28 of 30 recipes (2 unreachable in the app) |
+| Dialogs with a visual baseline | 7 |
+| Dialogs the layout probe flags (`layout-report.json`) | 2 (sideways scroll in the embedded explorer's breadcrumbs) |
 
 ## Problems, in order of risk
 

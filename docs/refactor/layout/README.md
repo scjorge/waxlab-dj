@@ -17,7 +17,7 @@ Legend: ⬜ not started · 🔄 in progress · ✅ done · ⏸️ paused
 
 | Phase | Name | Size | Status | Progress | Done on (commit) |
 |---|---|---|---|---|---|
-| 0 | [Safety net: every dialog opens in a test](phases/phase-0-safety-net.md) | M | ⬜ | 0/6 | — |
+| 0 | [Safety net: every dialog opens in a test](phases/phase-0-safety-net.md) | M | ✅ | 6/6 · 28 of 30 recipes open (2 dialogs unreachable in the app) | 2026-12-05 |
 | 1 | [Tokens and the written rule](phases/phase-1-tokens-and-rules.md) | S | ✅ | 5/5 · done before Phase 0, on request · 5 dialog sizes (2xl added) | 2026-12-05 (`fe17b8e`, closed in the next commit) |
 | 2 | [Layout components (`components/ui/`)](phases/phase-2-ui-components.md) | M | ⬜ | 0/7 | — |
 | 3 | [Reference migration: the Edit export dialog](phases/phase-3-reference-migration.md) | S | ⬜ | 0/4 | — |
@@ -26,7 +26,7 @@ Legend: ⬜ not started · 🔄 in progress · ✅ done · ⏸️ paused
 | 6 | [Screens, panels and inline styles](phases/phase-6-screens-and-inline-styles.md) | L | ⬜ | 0/6 | — |
 | 7 | [Close: empty baselines, measure again](phases/phase-7-close.md) | S | ⬜ | 0/4 | — |
 
-**Current phase:** 0 (Phase 1 was done first, on request, and is closed). Sizes: S = up to a day of work, M = a few days, L = a week or more.
+**Current phase:** 2 (Phases 0 and 1 are closed; Phase 1 was done first, on request). Sizes: S = up to a day of work, M = a few days, L = a week or more.
 
 ## How to use this guide
 
@@ -87,6 +87,18 @@ cd client && npx playwright test     # e2e + visual baselines (macOS) + layout c
 cd .. && node scripts/check-size.mjs && scripts/check-duplication.sh
 ```
 
-Screenshots for the execution notes: a throwaway spec in `client/e2e/` that opens the dialog and
-calls `page.screenshot({ path })` into a temporary folder, deleted after use (Phase 0 makes this a
-one-liner with `openDialog`).
+Screenshots for the execution notes: a throwaway spec in `client/e2e/` (deleted after use) that
+calls `shotDialog(page, id, path)` from `e2e/helpers.ts` with a path outside the repo. It opens the
+dialog with its recipe of `e2e/dialogs.ts`, screenshots the card and undoes what the recipe left:
+
+```ts
+import { test } from '@playwright/test';
+import { DIALOGS } from './dialogs';
+import { shotDialog } from './helpers';
+for (const d of DIALOGS.filter((d) => d.open)) {
+    test(d.id, ({ page }) => shotDialog(page, d.id, `/tmp/before/${d.id}.png`));
+}
+```
+
+`npx playwright test e2e/layout.spec.ts` writes the probe's findings for every dialog to
+`client/test-results/layout-report.json`.

@@ -2,8 +2,9 @@
 // components must not change how they look. Fonts and rendering differ per OS, so the baseline
 // lives with the machine doing the refactor (macOS) and the CI runs only the smoke flows.
 // Update on purpose with: npx playwright test visual --update-snapshots
-import { expect, test, type Page } from '@playwright/test';
-import { explorerAt, inbox, openApp } from './helpers';
+import { expect, test, type Locator, type Page } from '@playwright/test';
+import { closeDialog, openDialog } from './dialogs';
+import { explorerAt, inbox, openApp, removeLibraryRoots } from './helpers';
 
 test.skip(process.platform !== 'darwin' || !!process.env.CI, 'baseline is per OS; kept on macOS');
 
@@ -24,19 +25,6 @@ async function shot(page: Page, name: string) {
     await expect(page.locator('.q-dialog')).toHaveCount(0);
     await page.waitForTimeout(600);
     await expect(page).toHaveScreenshot(name, { mask: dynamic(page), maxDiffPixelRatio: 0.01, animations: 'disabled' });
-}
-
-/// Earlier tests that open a folder in the Tag view leave it as a Library root; the baseline is the
-/// empty Library, whatever ran before
-async function removeLibraryRoots(page: Page) {
-    const remove = page.locator('div.row', { has: page.locator('.mdi-folder-music') }).locator('.q-btn', { has: page.locator('.mdi-close') });
-    // The roots load after the page: wait for a root or the empty-Library hint
-    await expect(remove.or(page.getByText('Add one or more folders to define your Library')).first()).toBeVisible();
-    while (await remove.count() > 0) {
-        const n = await remove.count();
-        await remove.first().click();
-        await expect(remove).toHaveCount(n - 1);
-    }
 }
 
 test('explorer', async ({ page }) => {
@@ -67,5 +55,41 @@ for (const [name, route] of [
         await openApp(page, route);
         if (name === 'library') await removeLibraryRoots(page);
         await shot(page, `${name}.png`);
+    });
+}
+
+/// The export dialog opens with the options of the last export (e2e/edit-export.spec.ts leaves
+/// FLAC, loudness, master + tracks): back to the defaults. Nothing is saved until an export starts
+async function exportDefaults(page: Page, card: Locator) {
+    await card.locator('[data-test=export-format]').click();
+    await page.getByRole('option', { name: 'WAV', exact: true }).click();
+    await card.getByLabel('Bit depth').click();
+    await page.getByRole('option', { name: '16-bit' }).click();
+    await card.locator('[data-test=export-normalize]').getByRole('button', { name: 'Off' }).click();
+    await card.locator('[data-test=export-targets]').getByRole('button', { name: 'Master', exact: true }).click();
+    await expect(card).toContainText('WAV · 16-bit · Source rate · Stereo');
+}
+
+// Main dialogs (layout refactor, Phase 0): the card only, opened with its recipe of e2e/dialogs.ts.
+// `mask` hides text that changes between runs (the temp folder in a path)
+for (const [id, mask] of [
+    ['edit-export', []],
+    ['qt-convert', ['.monospace']],
+    ['smart-rules', []],
+    ['playlist-node', []],
+    ['settings', []],
+    ['tag-editor', []],
+    ['exit', []],
+] as const) {
+    test(`dialog ${id}`, async ({ page }) => {
+        try {
+            const card = await openDialog(page, id);
+            if (id === 'edit-export') await exportDefaults(page, card);
+            await expect(card).toHaveScreenshot(`dialog-${id}.png`, {
+                mask: mask.map((m) => card.locator(m)), maxDiffPixelRatio: 0.01, animations: 'disabled',
+            });
+        } finally {
+            await closeDialog(page, id);
+        }
     });
 }
