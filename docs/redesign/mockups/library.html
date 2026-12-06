@@ -1,0 +1,227 @@
+<!DOCTYPE html>
+<!-- Redesign simulation: the library browser (Tag view) with the player dock. Not app code. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<link rel="stylesheet" href="tokens.css">
+<style>
+    .app { height: 900px; display: flex; flex-direction: column; }
+    .body { flex: 1 1 auto; min-height: 0; display: flex; }
+    .main { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; background: var(--bg-0); }
+    .head { padding: 18px 24px 12px; gap: 16px; }
+    .head h1 { font-size: var(--fs-24); font-weight: 700; letter-spacing: -0.02em; }
+    .filters { padding: 0 24px 12px; gap: 8px; }
+    table { width: 100%; border-collapse: collapse; }
+    thead th { position: sticky; top: 0; background: var(--bg-0); text-align: left; font-size: var(--fs-11); font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--text-3); padding: 8px 10px; border-bottom: 1px solid var(--line); }
+    tbody td { padding: 0 10px; height: 44px; border-bottom: 1px solid rgba(255,255,255,0.03); white-space: nowrap; }
+    tbody tr:hover td { background: var(--bg-hover); }
+    tbody tr.sel td { background: var(--bg-active); }
+    tbody tr.sel td:first-child { box-shadow: inset 2px 0 0 var(--accent); }
+    tbody tr.playing .t-title { color: var(--accent); }
+    .t-title { font-weight: 600; font-size: var(--fs-13); }
+    .t-artist { color: var(--text-2); font-size: var(--fs-12); }
+    .energy { display: inline-flex; gap: 2px; }
+    .energy i { width: 4px; height: 12px; border-radius: 1px; background: var(--bg-3); }
+    .energy i.on { background: linear-gradient(180deg, #00d2bf, #2f7bff); }
+    .mini { display: block; }
+    .table-wrap { flex: 1 1 auto; min-height: 0; overflow: hidden; padding: 0 14px; }
+    .inspector { width: 320px; background: var(--bg-1); border-left: 1px solid var(--line); padding: 20px; gap: 16px; }
+    .big-art { width: 280px; height: 280px; border-radius: var(--r-lg); box-shadow: 0 24px 48px rgba(0,0,0,0.5); }
+    .stat-row { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+    .stat { background: var(--bg-2); border: 1px solid var(--line); border-radius: var(--r-md); padding: 10px; gap: 2px; }
+    .stat b { font-size: var(--fs-18); font-weight: 650; }
+    .tags { display: flex; flex-wrap: wrap; gap: 6px; }
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute">
+    <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></symbol>
+    <symbol id="i-lib" viewBox="0 0 24 24"><path d="M4 4v16M9 4v16M14 4l5 16"/></symbol>
+    <symbol id="i-tag" viewBox="0 0 24 24"><path d="M3 12V4h8l10 10-8 8z"/><circle cx="7.5" cy="7.5" r="1.5"/></symbol>
+    <symbol id="i-list" viewBox="0 0 24 24"><path d="M4 6h12M4 12h12M4 18h8M18 14v6l4-3z"/></symbol>
+    <symbol id="i-disc" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="3"/></symbol>
+    <symbol id="i-folder" viewBox="0 0 24 24"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></symbol>
+    <symbol id="i-cut" viewBox="0 0 24 24"><circle cx="6" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><path d="M8.5 8.5 20 20M8.5 15.5 20 4"/></symbol>
+    <symbol id="i-wave" viewBox="0 0 24 24"><path d="M2 12h2M6 8v8M10 4v16M14 7v10M18 10v4M22 12h0"/></symbol>
+    <symbol id="i-tools" viewBox="0 0 24 24"><path d="M14 7l3-3 3 3-3 3M4 20l9-9M15 13l5 5-2 2-5-5"/></symbol>
+    <symbol id="i-sync" viewBox="0 0 24 24"><path d="M20 12a8 8 0 0 1-14 5M4 12a8 8 0 0 1 14-5M18 3v4h-4M6 21v-4h4"/></symbol>
+    <symbol id="i-gear" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M5 19l2-2M17 7l2-2"/></symbol>
+    <symbol id="i-tasks" viewBox="0 0 24 24"><path d="M4 6h3M4 12h3M4 18h3M10 6h10M10 12h10M10 18h10"/></symbol>
+    <symbol id="i-play" viewBox="0 0 24 24"><path d="M7 4v16l13-8z" fill="currentColor" stroke="none"/></symbol>
+    <symbol id="i-prev" viewBox="0 0 24 24"><path d="M6 5v14M19 5 9 12l10 7z"/></symbol>
+    <symbol id="i-next" viewBox="0 0 24 24"><path d="M18 5v14M5 5l10 7-10 7z"/></symbol>
+    <symbol id="i-filter" viewBox="0 0 24 24"><path d="M4 5h16l-6 8v6l-4-2v-4z"/></symbol>
+    <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+    <symbol id="i-check" viewBox="0 0 24 24"><path d="m5 12 4 4 10-10"/></symbol>
+    <symbol id="i-stream" viewBox="0 0 24 24"><path d="M4 12a8 8 0 0 1 16 0M8 12a4 4 0 0 1 8 0"/><circle cx="12" cy="12" r="1"/></symbol>
+</svg>
+
+<div class="app">
+    <div class="topbar row">
+        <div class="logo row"><div class="logo-mark"></div>WaxLab DJ</div>
+        <div class="search row"><svg class="icon"><use href="#i-search"/></svg><span class="grow">Search tracks, artists, playlists…</span><span class="kbd">⌘K</span></div>
+        <div class="grow"></div>
+        <div class="pill-btn row"><span class="dot" style="background:var(--accent);box-shadow:0 0 8px var(--accent)"></span>Analyzing 148 / 1 210<svg width="60" height="4"><rect width="60" height="4" rx="2" fill="#20242a"/><rect width="7" height="4" rx="2" fill="#00d2bf"/></svg></div>
+        <div class="icon-btn"><svg class="icon"><use href="#i-tasks"/></svg></div>
+        <div class="icon-btn"><svg class="icon"><use href="#i-gear"/></svg></div>
+    </div>
+
+    <div class="body">
+        <div class="sidebar col">
+            <div class="side-title">Library</div>
+            <div class="side-item row"><svg class="icon"><use href="#i-lib"/></svg>Collection<span class="count num">8 432</span></div>
+            <div class="side-item row active"><svg class="icon"><use href="#i-tag"/></svg>Tag<span class="count num">1 210</span></div>
+            <div class="side-item row"><svg class="icon"><use href="#i-disc"/></svg>Discovery</div>
+            <div class="side-item row"><svg class="icon"><use href="#i-folder"/></svg>Explorer</div>
+            <div class="side-item row"><svg class="icon"><use href="#i-sync"/></svg>Export &amp; Sync<span class="count"><span class="dot" style="background:var(--warn)"></span></span></div>
+            <div class="side-title">Playlists</div>
+            <div class="side-item row"><span class="dot" style="background:#ff6b8b"></span>Friday Night<span class="count num">42</span></div>
+            <div class="side-item row"><span class="dot" style="background:#8b5cf6"></span>Warm-up Deep<span class="count num">28</span></div>
+            <div class="side-item row"><span class="dot" style="background:#f5c04a"></span>Peak Time ✦<span class="count num">64</span></div>
+            <div class="side-item row"><span class="dot" style="background:#2f7bff"></span>Sunset Sessions<span class="count num">19</span></div>
+            <div class="side-title">Create</div>
+            <div class="side-item row"><svg class="icon"><use href="#i-cut"/></svg>Edit</div>
+            <div class="side-item row"><svg class="icon"><use href="#i-stream"/></svg>Stream</div>
+            <div class="side-item row"><svg class="icon"><use href="#i-tools"/></svg>Tools</div>
+        </div>
+
+        <div class="main">
+            <div class="head row">
+                <div class="col grow" style="gap:4px">
+                    <h1>Tag</h1>
+                    <span class="muted num">1 210 tracks · 3 selected · ~/Music/Promos</span>
+                </div>
+                <div class="seg"><span class="on">Tracks</span><span>Folders</span></div>
+                <button class="btn btn-ghost"><svg class="icon"><use href="#i-wave"/></svg>Analyze</button>
+                <button class="btn btn-primary"><svg class="icon"><use href="#i-plus"/></svg>Add to playlist</button>
+            </div>
+            <div class="filters row">
+                <span class="chip"><svg class="icon" style="width:13px;height:13px"><use href="#i-filter"/></svg>Filters</span>
+                <span class="chip on">BPM 120–126</span>
+                <span class="chip on">Key 8A ± 1</span>
+                <span class="chip">Energy ≥ 6</span>
+                <span class="chip">Mood</span>
+                <span class="chip">Genre</span>
+                <span class="grow"></span>
+                <span class="faint num">Showing 214</span>
+            </div>
+            <div class="table-wrap">
+                <table>
+                    <thead><tr><th style="width:52px"></th><th>Title</th><th style="width:150px">Waveform</th><th style="width:70px">BPM</th><th style="width:64px">Key</th><th style="width:84px">Energy</th><th style="width:130px">Genre</th><th style="width:64px">Time</th></tr></thead>
+                    <tbody id="rows"></tbody>
+                </table>
+            </div>
+        </div>
+
+        <div class="inspector col">
+            <div class="art big-art" style="background:linear-gradient(135deg,#ff6b8b,#8b5cf6 55%,#2f7bff)"></div>
+            <div class="col" style="gap:4px">
+                <span style="font-size:var(--fs-18);font-weight:700;letter-spacing:-0.01em">Midnight Signal</span>
+                <span class="muted">Luma Varga · Nightline Records</span>
+            </div>
+            <div class="stat-row">
+                <div class="stat col"><span class="label">BPM</span><b class="num">124.0</b></div>
+                <div class="stat col"><span class="label">Key</span><b><span class="key" style="background:#7bd88f">8A</span></b></div>
+                <div class="stat col"><span class="label">Energy</span><b class="num">7</b></div>
+            </div>
+            <div class="col" style="gap:8px">
+                <span class="label">Mood</span>
+                <div class="tags"><span class="chip on">Dark</span><span class="chip on">Hypnotic</span><span class="chip">Driving</span><span class="chip">+ Add</span></div>
+            </div>
+            <div class="col" style="gap:8px">
+                <span class="label">Situation</span>
+                <div class="seg" style="width:100%;display:grid;grid-template-columns:repeat(4,1fr)"><span>Start</span><span class="on">Build</span><span>Peak</span><span>Close</span></div>
+            </div>
+            <div class="col" style="gap:8px">
+                <span class="label">Genre (Discogs model)</span>
+                <div class="tags"><span class="chip">Deep Techno <b class="num" style="color:var(--text-1)">82%</b></span><span class="chip">Dub Techno 61%</span></div>
+            </div>
+        </div>
+    </div>
+
+    <div class="dock row">
+        <div class="row" style="gap:12px;width:260px">
+            <div class="art" style="width:64px;height:64px;border-radius:10px;background:linear-gradient(135deg,#00d2bf,#2f7bff)"></div>
+            <div class="col grow" style="gap:3px"><span class="t-title ellipsis" style="font-weight:650">Copper Lines</span><span class="muted ellipsis" style="font-size:var(--fs-12)">Odile Marsh</span>
+                <div class="row" style="gap:4px;margin-top:4px"><span class="hot" style="background:#ff6b8b">A</span><span class="hot" style="background:#f5c04a">B</span><span class="hot" style="background:#00d2bf">C</span><span class="hot" style="background:#20242a;color:var(--text-3)">D</span></div>
+            </div>
+        </div>
+        <div class="row" style="gap:8px">
+            <div class="icon-btn"><svg class="icon"><use href="#i-prev"/></svg></div>
+            <div class="play"><svg class="icon" style="width:18px;height:18px"><use href="#i-play"/></svg></div>
+            <div class="icon-btn"><svg class="icon"><use href="#i-next"/></svg></div>
+        </div>
+        <div class="col grow" style="gap:6px">
+            <svg id="overview" width="100%" height="64" preserveAspectRatio="none"></svg>
+            <div class="row num" style="justify-content:space-between;font-size:var(--fs-12)"><span style="color:var(--text-1);font-weight:600">2:14.6</span><span class="faint">−4:03.2</span></div>
+        </div>
+        <div class="readout col"><span class="label">BPM</span><b class="num">122.8</b><span class="faint num" style="font-size:var(--fs-11)">+0.0%</span></div>
+        <div class="readout col"><span class="label">Key</span><b><span class="key" style="background:#58c4dd;height:26px;font-size:var(--fs-13)">9A</span></b><span class="faint" style="font-size:var(--fs-11)">0 st</span></div>
+    </div>
+</div>
+
+<div class="toast row">
+    <span style="width:28px;height:28px;border-radius:50%;background:rgba(61,220,132,0.15);display:grid;place-items:center;color:var(--ok)"><svg class="icon"><use href="#i-check"/></svg></span>
+    <div class="col grow" style="gap:2px"><b style="font-size:var(--fs-13)">Tags saved</b><span class="muted" style="font-size:var(--fs-12)">3 tracks updated</span></div>
+    <span style="color:var(--accent);font-weight:600;font-size:var(--fs-12)">Undo</span>
+</div>
+
+<script>
+// Seeded random, so every render is the same
+let seed = 7;
+const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+const KEY = { '8A': '#7bd88f', '9A': '#58c4dd', '7A': '#a6e22e', '8B': '#4fd1a5', '10A': '#6f8cff', '6A': '#d4e157', '9B': '#3fb6e8' };
+const tracks = [
+    ['Midnight Signal', 'Luma Varga', 124.0, '8A', 7, 'Deep Techno', '6:58', 'sel'],
+    ['Copper Lines', 'Odile Marsh', 122.8, '9A', 6, 'Deep House', '6:17', 'playing'],
+    ['Low Tide Protocol', 'Kensho Field', 123.0, '8A', 8, 'Techno', '7:21', 'sel'],
+    ['Paper Satellites', 'Mira Okon', 121.5, '7A', 5, 'Minimal', '5:44', ''],
+    ['Glass Harbour', 'Teodor Lune', 125.0, '8B', 7, 'Progressive House', '6:02', 'sel'],
+    ['Saltwater Radio', 'Ines Calder', 124.0, '9A', 6, 'Deep House', '7:09', ''],
+    ['Northern Static', 'Arvo Penn', 126.0, '10A', 9, 'Techno', '6:33', ''],
+    ['Velvet Frequency', 'Sade Ronin', 120.0, '8A', 4, 'Deep House', '5:58', ''],
+    ['Hollow Bloom', 'Juno Achebe', 123.5, '6A', 6, 'Dub Techno', '8:12', ''],
+    ['Quiet Engines', 'Lev Moreau', 124.5, '9B', 7, 'Tech House', '6:41', ''],
+    ['Amber Drift', 'Noor Halden', 122.0, '7A', 5, 'Downtempo', '5:20', ''],
+    ['Cathode Garden', 'Pim Takahara', 125.5, '8A', 8, 'Techno', '7:02', ''],
+];
+const colors = [['#ff6b8b','#8b5cf6'],['#00d2bf','#2f7bff'],['#f5c04a','#ff6b8b'],['#8b5cf6','#2f7bff'],['#3ddc84','#00d2bf'],['#ff9f43','#ff5d5d'],['#2f7bff','#00d2bf'],['#d4e157','#3ddc84'],['#6f8cff','#ff6b8b'],['#58c4dd','#8b5cf6'],['#ff9f43','#f5c04a'],['#00d2bf','#8b5cf6']];
+const mini = () => {
+    let bars = '';
+    for (let i = 0; i < 60; i++) {
+        const h = 3 + Math.abs(Math.sin(i / 6 + rnd())) * 16 * (0.5 + rnd() / 2);
+        bars += `<rect x="${i * 2.4}" y="${12 - h / 2}" width="1.4" height="${h}" rx="0.7" fill="${i < 18 ? '#2f7bff' : i < 42 ? '#ff9f43' : '#e8f1ff'}" opacity="0.85"/>`;
+    }
+    return `<svg class="mini" width="144" height="24">${bars}</svg>`;
+};
+document.getElementById('rows').innerHTML = tracks.map((t, i) => `
+    <tr class="${t[7]}">
+        <td><div class="art" style="width:32px;height:32px;background:linear-gradient(135deg,${colors[i][0]},${colors[i][1]})"></div></td>
+        <td><div class="col" style="gap:2px"><span class="t-title">${t[0]}</span><span class="t-artist">${t[1]}</span></div></td>
+        <td>${mini()}</td>
+        <td class="num" style="font-weight:600">${t[2].toFixed(1)}</td>
+        <td><span class="key" style="background:${KEY[t[3]]}">${t[3]}</span></td>
+        <td><span class="energy">${Array.from({ length: 10 }, (_, k) => `<i class="${k < t[4] ? 'on' : ''}"></i>`).join('')}</span></td>
+        <td class="muted">${t[5]}</td>
+        <td class="num muted">${t[6]}</td>
+    </tr>`).join('');
+// Overview waveform: three bands stacked, played part brighter
+const ov = document.getElementById('overview');
+const W = 820, H = 64, N = 300;
+let svg = '';
+for (let i = 0; i < N; i++) {
+    const x = (i / N) * W;
+    const env = 0.35 + 0.65 * Math.abs(Math.sin(i / 38)) * (i > 40 && i < 270 ? 1 : 0.4);
+    const low = env * (18 + rnd() * 10), mid = env * (10 + rnd() * 8), high = env * (2 + rnd() * 3);
+    const played = i < N * 0.355 ? 1 : 0.45;
+    svg += `<rect x="${x}" y="${H / 2 - low}" width="1.8" height="${low * 2}" fill="#2f7bff" opacity="${played}"/>`;
+    svg += `<rect x="${x}" y="${H / 2 - mid}" width="1.8" height="${mid * 2}" fill="#ff9f43" opacity="${played}"/>`;
+    svg += `<rect x="${x}" y="${H / 2 - high}" width="1.8" height="${high * 2}" fill="#e8f1ff" opacity="${played * 0.85}"/>`;
+}
+svg += `<rect x="${W * 0.355}" y="0" width="2" height="${H}" fill="#fff"/>`;
+[[0.12, '#ff6b8b'], [0.355, '#f5c04a'], [0.62, '#00d2bf']].forEach(([p, c]) => { svg += `<rect x="${W * p}" y="0" width="2" height="${H}" fill="${c}"/><rect x="${W * p}" y="0" width="10" height="8" rx="2" fill="${c}"/>`; });
+ov.setAttribute('viewBox', `0 0 ${W} ${H}`);
+ov.innerHTML = svg;
+</script>
+</body>
+</html>

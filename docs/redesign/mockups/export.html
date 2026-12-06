@@ -1,0 +1,163 @@
+<!DOCTYPE html>
+<!-- Redesign simulation: Library › Export & Sync while a sync runs. Not app code. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<link rel="stylesheet" href="tokens.css">
+<style>
+    .app { height: 900px; display: flex; flex-direction: column; }
+    .body { flex: 1 1 auto; min-height: 0; display: flex; }
+    .dests { width: 280px; border-right: 1px solid var(--line); padding: 18px 12px; gap: 8px; background: var(--bg-0); }
+    .dest { padding: 12px; gap: 12px; border-radius: var(--r-md); border: 1px solid transparent; }
+    .dest.active { background: var(--bg-2); border-color: var(--line-strong); box-shadow: var(--shadow-1); }
+    .dest-icon { width: 36px; height: 36px; border-radius: 10px; display: grid; place-items: center; }
+    .main { flex: 1 1 auto; min-width: 0; padding: 20px 28px; gap: 16px; overflow: hidden; }
+    .hero { padding: 20px; gap: 18px; position: relative; overflow: hidden; }
+    .hero::before { content: ''; position: absolute; inset: -40% -10% auto auto; width: 420px; height: 420px; background: radial-gradient(circle, rgba(0,210,191,0.16), transparent 60%); }
+    .hero-icon { width: 56px; height: 56px; border-radius: 16px; background: linear-gradient(135deg, #00d2bf, #2f7bff); display: grid; place-items: center; color: #031614; box-shadow: 0 10px 30px rgba(0,210,191,0.25); }
+    .progress { height: 6px; border-radius: 3px; background: var(--bg-3); overflow: hidden; }
+    .progress i { display: block; height: 100%; width: 62%; border-radius: 3px; background: linear-gradient(90deg, #00d2bf, #2f7bff); box-shadow: 0 0 12px rgba(0,210,191,0.6); }
+    .phases { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+    .phase { padding: 10px 12px; border-radius: var(--r-md); background: var(--bg-1); border: 1px solid var(--line); gap: 10px; }
+    .stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; }
+    .stat { padding: 14px 16px; gap: 6px; }
+    .stat b { font-size: var(--fs-32); font-weight: 650; letter-spacing: -0.03em; line-height: 1; }
+    .grid2 { display: grid; grid-template-columns: 1.35fr 1fr; gap: 12px; min-height: 0; }
+    .panel { padding: 16px; gap: 12px; }
+    .change { height: 36px; gap: 10px; border-bottom: 1px solid rgba(255,255,255,0.04); }
+    .badge { height: 20px; padding: 0 8px; border-radius: 5px; font-size: var(--fs-11); font-weight: 700; display: inline-grid; place-items: center; }
+    .tl { gap: 0; }
+    .tl-item { gap: 12px; padding-bottom: 14px; position: relative; }
+    .tl-item::before { content: ''; position: absolute; left: 5px; top: 14px; bottom: 0; width: 2px; background: var(--line-strong); }
+    .tl-item:last-child::before { display: none; }
+    .tl-dot { width: 12px; height: 12px; border-radius: 50%; margin-top: 3px; flex-shrink: 0; box-shadow: 0 0 0 3px var(--bg-2); }
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute">
+    <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></symbol>
+    <symbol id="i-lib" viewBox="0 0 24 24"><path d="M4 4v16M9 4v16M14 4l5 16"/></symbol>
+    <symbol id="i-tag" viewBox="0 0 24 24"><path d="M3 12V4h8l10 10-8 8z"/><circle cx="7.5" cy="7.5" r="1.5"/></symbol>
+    <symbol id="i-disc" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="3"/></symbol>
+    <symbol id="i-folder" viewBox="0 0 24 24"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></symbol>
+    <symbol id="i-cut" viewBox="0 0 24 24"><circle cx="6" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><path d="M8.5 8.5 20 20M8.5 15.5 20 4"/></symbol>
+    <symbol id="i-tools" viewBox="0 0 24 24"><path d="M14 7l3-3 3 3-3 3M4 20l9-9M15 13l5 5-2 2-5-5"/></symbol>
+    <symbol id="i-sync" viewBox="0 0 24 24"><path d="M20 12a8 8 0 0 1-14 5M4 12a8 8 0 0 1 14-5M18 3v4h-4M6 21v-4h4"/></symbol>
+    <symbol id="i-gear" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M5 19l2-2M17 7l2-2"/></symbol>
+    <symbol id="i-tasks" viewBox="0 0 24 24"><path d="M4 6h3M4 12h3M4 18h3M10 6h10M10 12h10M10 18h10"/></symbol>
+    <symbol id="i-stream" viewBox="0 0 24 24"><path d="M4 12a8 8 0 0 1 16 0M8 12a4 4 0 0 1 8 0"/><circle cx="12" cy="12" r="1"/></symbol>
+    <symbol id="i-usb" viewBox="0 0 24 24"><path d="M9 3h6v6H9zM7 9h10v8a4 4 0 0 1-4 4h-2a4 4 0 0 1-4-4z"/></symbol>
+    <symbol id="i-note" viewBox="0 0 24 24"><path d="M9 18V5l11-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="17" cy="16" r="3"/></symbol>
+    <symbol id="i-stop" viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="2"/></symbol>
+    <symbol id="i-check" viewBox="0 0 24 24"><path d="m5 12 4 4 10-10"/></symbol>
+    <symbol id="i-eye" viewBox="0 0 24 24"><path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></symbol>
+    <symbol id="i-log" viewBox="0 0 24 24"><path d="M6 3h9l4 4v14H6zM9 12h7M9 16h7"/></symbol>
+    <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+    <symbol id="i-edit" viewBox="0 0 24 24"><path d="M4 20h4L19 9l-4-4L4 16z"/></symbol>
+    <symbol id="i-alert" viewBox="0 0 24 24"><path d="M12 3 2 20h20zM12 10v4M12 17v0"/></symbol>
+</svg>
+
+<div class="app">
+    <div class="topbar row">
+        <div class="logo row"><div class="logo-mark"></div>WaxLab DJ</div>
+        <div class="search row"><svg class="icon"><use href="#i-search"/></svg><span class="grow">Search tracks, artists, playlists…</span><span class="kbd">⌘K</span></div>
+        <div class="grow"></div>
+        <div class="pill-btn row"><span class="dot" style="background:var(--accent);box-shadow:0 0 8px var(--accent)"></span>USB stick · Playlists 26 / 42<svg width="60" height="4"><rect width="60" height="4" rx="2" fill="#20242a"/><rect width="37" height="4" rx="2" fill="#00d2bf"/></svg></div>
+        <div class="icon-btn"><svg class="icon"><use href="#i-tasks"/></svg></div>
+        <div class="icon-btn"><svg class="icon"><use href="#i-gear"/></svg></div>
+    </div>
+
+    <div class="body">
+        <div class="sidebar col">
+            <div class="side-title">Library</div>
+            <div class="side-item row"><svg class="icon"><use href="#i-lib"/></svg>Collection<span class="count num">8 432</span></div>
+            <div class="side-item row"><svg class="icon"><use href="#i-tag"/></svg>Tag<span class="count num">1 210</span></div>
+            <div class="side-item row"><svg class="icon"><use href="#i-disc"/></svg>Discovery</div>
+            <div class="side-item row"><svg class="icon"><use href="#i-folder"/></svg>Explorer</div>
+            <div class="side-item row active"><svg class="icon"><use href="#i-sync"/></svg>Export &amp; Sync</div>
+            <div class="side-title">Playlists</div>
+            <div class="side-item row"><span class="dot" style="background:#ff6b8b"></span>Friday Night<span class="count num">42</span></div>
+            <div class="side-item row"><span class="dot" style="background:#8b5cf6"></span>Warm-up Deep<span class="count num">28</span></div>
+            <div class="side-item row"><span class="dot" style="background:#f5c04a"></span>Peak Time ✦<span class="count num">64</span></div>
+            <div class="side-item row"><span class="dot" style="background:#2f7bff"></span>Sunset Sessions<span class="count num">19</span></div>
+            <div class="side-title">Create</div>
+            <div class="side-item row"><svg class="icon"><use href="#i-cut"/></svg>Edit</div>
+            <div class="side-item row"><svg class="icon"><use href="#i-stream"/></svg>Stream</div>
+            <div class="side-item row"><svg class="icon"><use href="#i-tools"/></svg>Tools</div>
+        </div>
+
+        <div class="dests col">
+            <div class="row" style="justify-content:space-between;padding:0 4px 6px"><span class="label">Destinations</span><button class="btn btn-ghost" style="height:26px;padding:0 10px;font-size:var(--fs-12)"><svg class="icon" style="width:13px;height:13px"><use href="#i-plus"/></svg>Add</button></div>
+            <div class="dest row active">
+                <div class="dest-icon" style="background:var(--accent-soft);color:var(--accent)"><svg class="icon"><use href="#i-usb"/></svg></div>
+                <div class="col grow" style="gap:4px"><b>USB stick</b>
+                    <div class="progress" style="height:4px"><i></i></div>
+                    <span class="faint num" style="font-size:var(--fs-11)">Syncing · 62%</span></div>
+            </div>
+            <div class="dest row">
+                <div class="dest-icon" style="background:rgba(255,107,139,0.14);color:#ff6b8b"><svg class="icon"><use href="#i-note"/></svg></div>
+                <div class="col grow" style="gap:3px"><b>Apple Music</b><span class="row" style="gap:6px;font-size:var(--fs-12);color:var(--ok)"><span class="dot" style="background:var(--ok)"></span>Up to date · 2 h ago</span></div>
+            </div>
+            <div class="dest row">
+                <div class="dest-icon" style="background:rgba(245,192,74,0.14);color:var(--warn)"><svg class="icon"><use href="#i-folder"/></svg></div>
+                <div class="col grow" style="gap:3px"><b>Rekordbox lists</b><span class="row" style="gap:6px;font-size:var(--fs-12);color:var(--warn)"><span class="dot" style="background:var(--warn)"></span>5 changes to sync</span></div>
+            </div>
+            <div class="dest row" style="opacity:0.55">
+                <div class="dest-icon" style="background:var(--bg-3);color:var(--text-3)"><svg class="icon"><use href="#i-usb"/></svg></div>
+                <div class="col grow" style="gap:3px"><b>Club backup</b><span class="faint" style="font-size:var(--fs-12)">Drive not connected</span></div>
+            </div>
+        </div>
+
+        <div class="main col">
+            <div class="card hero col">
+                <div class="row" style="gap:16px;position:relative">
+                    <div class="hero-icon"><svg class="icon" style="width:26px;height:26px"><use href="#i-usb"/></svg></div>
+                    <div class="col grow" style="gap:6px">
+                        <span style="font-size:var(--fs-24);font-weight:700;letter-spacing:-0.02em">USB stick</span>
+                        <span class="row muted" style="gap:8px"><span class="chip" style="height:22px">KINGSTON</span>/lists · M3U8 · subfolders · absolute paths</span>
+                    </div>
+                    <button class="btn btn-ghost"><svg class="icon"><use href="#i-edit"/></svg>Edit</button>
+                    <button class="btn" style="background:rgba(255,93,93,0.12);color:var(--err)"><svg class="icon"><use href="#i-stop"/></svg>Stop</button>
+                </div>
+                <div class="col" style="gap:10px;position:relative">
+                    <div class="row" style="justify-content:space-between"><span style="font-weight:600">Writing playlists <span class="faint num">· Sets / Saturday Night</span></span><span class="num" style="font-weight:600">62% <span class="faint">· about 8 s left</span></span></div>
+                    <div class="progress"><i></i></div>
+                    <div class="phases">
+                        <div class="phase row"><span style="width:22px;height:22px;border-radius:50%;background:rgba(61,220,132,0.15);color:var(--ok);display:grid;place-items:center"><svg class="icon" style="width:13px;height:13px"><use href="#i-check"/></svg></span><div class="col grow"><b style="font-size:var(--fs-12)">1 · Tracks checked</b><span class="faint num" style="font-size:var(--fs-11)">1 284 files · 2 missing</span></div></div>
+                        <div class="phase row" style="border-color:rgba(0,210,191,0.35)"><span style="width:22px;height:22px;border-radius:50%;border:2px solid var(--accent);border-right-color:transparent"></span><div class="col grow"><b style="font-size:var(--fs-12)">2 · Playlists</b><span class="faint num" style="font-size:var(--fs-11)">26 of 42 · 3 created · 9 updated</span></div></div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="stats">
+                <div class="card stat col"><span class="label">Playlists</span><b class="num">42</b><span class="faint" style="font-size:var(--fs-12)">+ whole library</span></div>
+                <div class="card stat col"><span class="label">Tracks</span><b class="num">1 284</b><span class="faint" style="font-size:var(--fs-12)">across all lists</span></div>
+                <div class="card stat col"><span class="label">Last sync</span><b class="num" style="font-size:var(--fs-24);padding-top:6px">Today 14:25</b><span class="row" style="gap:6px;font-size:var(--fs-12);color:var(--ok)"><span class="dot" style="background:var(--ok)"></span>Completed in 12 s</span></div>
+                <div class="card stat col"><span class="label">Needs a look</span><b class="num" style="color:var(--warn)">2</b><span class="faint" style="font-size:var(--fs-12)">tracks not found</span></div>
+            </div>
+
+            <div class="grid2">
+                <div class="card panel col">
+                    <div class="row" style="justify-content:space-between"><span style="font-weight:650;font-size:var(--fs-15)">What this sync changes</span><span class="row muted" style="gap:6px;font-size:var(--fs-12)"><svg class="icon" style="width:14px;height:14px"><use href="#i-eye"/></svg>Preview</span></div>
+                    <div class="col">
+                        <div class="change row"><span class="badge" style="background:rgba(0,210,191,0.15);color:var(--accent)">Update</span><span class="grow ellipsis">Sets / Friday Night</span><span class="num muted">38 → 42</span></div>
+                        <div class="change row"><span class="badge" style="background:rgba(61,220,132,0.15);color:var(--ok)">New</span><span class="grow ellipsis">Sets / Saturday Night</span><span class="num muted">31</span></div>
+                        <div class="change row"><span class="badge" style="background:rgba(61,220,132,0.15);color:var(--ok)">New</span><span class="grow ellipsis">Peak Time ✦ <span class="faint">(smart, as a list)</span></span><span class="num muted">64</span></div>
+                        <div class="change row"><span class="badge" style="background:rgba(255,93,93,0.14);color:var(--err)">Trash</span><span class="grow ellipsis">Old / Summer 2024</span><span class="num muted">22</span></div>
+                        <div class="change row" style="border:0"><span class="badge" style="background:var(--bg-3);color:var(--text-3)">Same</span><span class="grow ellipsis faint">37 playlists unchanged</span><span></span></div>
+                    </div>
+                </div>
+                <div class="card panel col">
+                    <div class="row" style="justify-content:space-between"><span style="font-weight:650;font-size:var(--fs-15)">History</span><span class="row muted" style="gap:6px;font-size:var(--fs-12)"><svg class="icon" style="width:14px;height:14px"><use href="#i-log"/></svg>Open the log</span></div>
+                    <div class="col tl">
+                        <div class="tl-item row"><span class="tl-dot" style="background:var(--ok)"></span><div class="col grow" style="gap:2px"><b style="font-size:var(--fs-13)">Completed</b><span class="faint num" style="font-size:var(--fs-12)">Today 14:25 · 12 s · 3 created, 9 updated</span></div></div>
+                        <div class="tl-item row"><span class="tl-dot" style="background:var(--warn)"></span><div class="col grow" style="gap:2px"><b style="font-size:var(--fs-13)">With warnings</b><span class="faint num" style="font-size:var(--fs-12)">Yesterday 22:10 · 1 edited outside the app</span></div></div>
+                        <div class="tl-item row"><span class="tl-dot" style="background:var(--text-3)"></span><div class="col grow" style="gap:2px"><b style="font-size:var(--fs-13)">Stopped, then resumed</b><span class="faint num" style="font-size:var(--fs-12)">Fri 18:02 · 42 playlists</span></div></div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+</body>
+</html>
