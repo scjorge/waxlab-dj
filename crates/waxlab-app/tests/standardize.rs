@@ -5,7 +5,7 @@
 use serde_json::{json, Value};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Mutex, OnceLock};
+use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 use std::time::{Duration, Instant};
 use waxlab_app::analyzer::{AnalyzerConfig, AnalyzerFileResult};
 use waxlab_app::converter::ConverterConfig;
@@ -82,11 +82,13 @@ fn recording(fail: &'static str) -> (Hooks, Arc<Mutex<Vec<String>>>, Arc<Mutex<V
     let (a, r) = (analyzed_files.clone(), repaired_files.clone());
     let hooks = Hooks {
         repair: Arc::new(move |p: &Path, fix: bool| {
-            r.lock().unwrap().push((file_name(p), fix));
+            r.lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .push((file_name(p), fix));
             repaired(p, if file_name(p) == fail { "failed" } else { "ok" })
         }),
         analyze: Arc::new(move |p: &Path, _: &AnalyzerConfig, _: &StopToken| {
-            a.lock().unwrap().push(file_name(p));
+            a.lock().unwrap_or_else(PoisonError::into_inner).push(file_name(p));
             analyzed(p)
         }),
     };
@@ -170,7 +172,7 @@ async fn phases_run_in_order_on_the_files_handed_on_and_a_failed_file_leaves() {
         ]
     );
     // b failed in Repair: never analyzed, renamed or converted
-    let mut got = analyzed_files.lock().unwrap().clone();
+    let mut got = analyzed_files.lock().unwrap_or_else(PoisonError::into_inner).clone();
     got.sort();
     assert_eq!(got, ["a.flac", "c.flac"]);
     assert!(dir.join("b.flac").exists());
@@ -206,7 +208,7 @@ async fn stop_then_resume_finishes_without_redoing_phases_or_files() {
     // The first file analyzed stops the run
     let hooks = Hooks {
         analyze: Arc::new(move |p: &Path, _: &AnalyzerConfig, _: &StopToken| {
-            c.lock().unwrap().push(file_name(p));
+            c.lock().unwrap_or_else(PoisonError::into_inner).push(file_name(p));
             if !once.swap(true, Ordering::SeqCst) {
                 standardize::stop(&ctx);
             }
@@ -224,7 +226,7 @@ async fn stop_then_resume_finishes_without_redoing_phases_or_files() {
         "Repair done, Analyzer stopped, Renamer never started"
     );
     assert_eq!(children[1].status, ToolJobStatus::Stopped);
-    let analyzed_before = calls.lock().unwrap().len();
+    let analyzed_before = calls.lock().unwrap_or_else(PoisonError::into_inner).len();
     assert!(analyzed_before < 3);
 
     assert!(standardize::resume_with(&app.ctx, &parent.job_id, req, hooks).is_none());
@@ -233,8 +235,8 @@ async fn stop_then_resume_finishes_without_redoing_phases_or_files() {
     assert_eq!((parent.done, parent.total), (3, 3));
     assert_eq!(children.len(), 3, "the same phases, plus the Renamer");
     // Repair ran once per file, the Analyzer once per file over both runs
-    assert_eq!(repaired_files.lock().unwrap().len(), 3);
-    let mut all = calls.lock().unwrap().clone();
+    assert_eq!(repaired_files.lock().unwrap_or_else(PoisonError::into_inner).len(), 3);
+    let mut all = calls.lock().unwrap_or_else(PoisonError::into_inner).clone();
     all.sort();
     assert_eq!(all, ["a.flac", "b.flac", "c.flac"]);
     assert!(dir.join("Band - Two.flac").exists());
@@ -285,7 +287,11 @@ async fn a_simulation_writes_nothing_and_shows_each_phase() {
     let (parent, children) = finished(&app, 1).await;
     assert_eq!(parent.status, ToolJobStatus::Completed);
     // Repair only scanned; nothing renamed or converted
-    assert!(repaired_files.lock().unwrap().iter().all(|(_, fix)| !fix));
+    assert!(repaired_files
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .iter()
+        .all(|(_, fix)| !fix));
     let after: Vec<Vec<u8>> = ["a.flac", "b.flac", "c.flac"]
         .iter()
         .map(|f| std::fs::read(dir.join(f)).unwrap())

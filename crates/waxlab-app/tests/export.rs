@@ -9,7 +9,7 @@ use serde_json::{json, Value};
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
-use std::sync::{Arc, Mutex, MutexGuard, OnceLock};
+use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError};
 use std::time::{Duration, Instant};
 use waxlab_app::export::{self, Deps, DestinationKind, ExportDestination, M3uOptions, PlaylistChoice, Selection};
 use waxlab_app::playlists::{self, NewNode};
@@ -448,7 +448,7 @@ impl FakeMusic {
     }
 
     fn gate(&self) -> Result<std::sync::MutexGuard<'_, FakeState>, MusicError> {
-        let mut s = self.state.lock().unwrap();
+        let mut s = self.state.lock().unwrap_or_else(PoisonError::into_inner);
         if s.deny {
             return Err(MusicError::PermissionDenied);
         }
@@ -467,7 +467,7 @@ impl FakeMusic {
 
     /// Names under the playlist `parent` (None: top level)
     fn children(&self, parent: Option<&str>) -> Vec<String> {
-        let s = self.state.lock().unwrap();
+        let s = self.state.lock().unwrap_or_else(PoisonError::into_inner);
         let mut v: Vec<String> = s
             .playlists
             .values()
@@ -479,7 +479,7 @@ impl FakeMusic {
     }
 
     fn by_name(&self, name: &str) -> (String, Pl) {
-        let s = self.state.lock().unwrap();
+        let s = self.state.lock().unwrap_or_else(PoisonError::into_inner);
         s.playlists
             .iter()
             .find(|(_, p)| p.name == name)
@@ -489,7 +489,7 @@ impl FakeMusic {
 
     fn paths_of(&self, name: &str) -> Vec<String> {
         let (_, pl) = self.by_name(name);
-        let s = self.state.lock().unwrap();
+        let s = self.state.lock().unwrap_or_else(PoisonError::into_inner);
         pl.tracks
             .iter()
             .map(|t| {
@@ -633,7 +633,7 @@ async fn music_mirrors_the_tree_in_its_folder_and_touches_nothing_else() {
     let fake = Arc::new(FakeMusic::default());
     // The user's own playlist, and a track already in Music
     {
-        let mut s = fake.state.lock().unwrap();
+        let mut s = fake.state.lock().unwrap_or_else(PoisonError::into_inner);
         s.playlists.insert(
             "U1".into(),
             Pl {
@@ -651,7 +651,10 @@ async fn music_mirrors_the_tree_in_its_folder_and_touches_nothing_else() {
     let s = sync(&app, &id, false, &deps).await;
     assert_eq!(s["result"], "completed", "{s}");
     // a was already in Music: found, not added again
-    assert_eq!(fake.state.lock().unwrap().tracks.len(), 3);
+    assert_eq!(
+        fake.state.lock().unwrap_or_else(PoisonError::into_inner).tracks.len(),
+        3
+    );
     assert_eq!(fake.children(None), ["Mine", "WaxLab DJ"]);
     let (root, _) = fake.by_name("WaxLab DJ");
     assert_eq!(fake.children(Some(&root)), ["Sets", "Warmup"]);
@@ -664,7 +667,11 @@ async fn music_mirrors_the_tree_in_its_folder_and_touches_nothing_else() {
     // one no longer selected goes; the user's playlist and every track stay
     playlists::add_tracks(&t.friday, &t.files[2..]).unwrap();
     let (saturday, _) = fake.by_name("Saturday");
-    fake.state.lock().unwrap().playlists.remove(&saturday);
+    fake.state
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .playlists
+        .remove(&saturday);
     let mut changed = music_destination("Apple Music", &[&t.sets]);
     changed.id = id.clone();
     save(&app, changed, &deps);
@@ -678,7 +685,10 @@ async fn music_mirrors_the_tree_in_its_folder_and_touches_nothing_else() {
     assert_eq!(fake.paths_of("Saturday"), ["c.mp3"]);
     assert_eq!(fake.children(Some(&root)), ["Sets"]);
     assert_eq!(fake.children(None), ["Mine", "WaxLab DJ"]);
-    assert_eq!(fake.state.lock().unwrap().tracks.len(), 3);
+    assert_eq!(
+        fake.state.lock().unwrap_or_else(PoisonError::into_inner).tracks.len(),
+        3
+    );
 
     // A file changed since: Music reads its tags again
     std::thread::sleep(Duration::from_millis(1100));
@@ -691,7 +701,14 @@ async fn music_mirrors_the_tree_in_its_folder_and_touches_nothing_else() {
         .set_modified(mtime)
         .unwrap();
     sync(&app, &id, false, &deps).await;
-    assert_eq!(fake.state.lock().unwrap().refreshed.len(), 1);
+    assert_eq!(
+        fake.state
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .refreshed
+            .len(),
+        1
+    );
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
@@ -701,7 +718,7 @@ async fn music_permission_denied_or_hanging_ends_the_sync_with_its_cause() {
     let app = app(&d);
     let t = tree(&d);
     let fake = Arc::new(FakeMusic::default());
-    fake.state.lock().unwrap().deny = true;
+    fake.state.lock().unwrap_or_else(PoisonError::into_inner).deny = true;
     let deps = music_deps(&d, &fake);
     let id = save(&app, music_destination("Apple Music denied", &[&t.warmup]), &deps);
     let s = sync(&app, &id, false, &deps).await;
@@ -711,11 +728,16 @@ async fn music_permission_denied_or_hanging_ends_the_sync_with_its_cause() {
         "{s}"
     );
     assert_eq!(view(&app, &id, &deps)["state"], "failed");
-    assert!(fake.state.lock().unwrap().playlists.is_empty());
+    assert!(fake
+        .state
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .playlists
+        .is_empty());
 
     // Music doesn't answer the first check: nothing is tried
     {
-        let mut s = fake.state.lock().unwrap();
+        let mut s = fake.state.lock().unwrap_or_else(PoisonError::into_inner);
         s.deny = false;
         s.timeouts = 1;
     }
@@ -725,9 +747,14 @@ async fn music_permission_denied_or_hanging_ends_the_sync_with_its_cause() {
         (Some("failed"), Some("musicTimeout")),
         "{s}"
     );
-    assert!(fake.state.lock().unwrap().playlists.is_empty());
+    assert!(fake
+        .state
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .playlists
+        .is_empty());
     // It answers, then hangs midway three times in a row: the sync gives up
-    fake.state.lock().unwrap().hang_after = Some(2);
+    fake.state.lock().unwrap_or_else(PoisonError::into_inner).hang_after = Some(2);
     let s = sync(&app, &id, false, &deps).await;
     assert_eq!(
         (s["result"].as_str(), s["problems"][0]["cause"].as_str()),
@@ -735,7 +762,7 @@ async fn music_permission_denied_or_hanging_ends_the_sync_with_its_cause() {
         "{s}"
     );
     // Back to normal: the sync completes
-    fake.state.lock().unwrap().hang_after = None;
+    fake.state.lock().unwrap_or_else(PoisonError::into_inner).hang_after = None;
     let s = sync(&app, &id, false, &deps).await;
     assert_eq!(s["result"], "completed", "{s}");
     assert_eq!(fake.paths_of("Warmup"), ["a.mp3"]);
@@ -769,7 +796,7 @@ async fn a_stopped_music_sync_resumes_without_adding_twice() {
     let s = done(&app, before + 1).await;
     assert_eq!(s["result"], "stopped", "{s}");
     assert_eq!(view(&app, &id, &deps)["state"], "stopped");
-    let added = fake.state.lock().unwrap().tracks.len();
+    let added = fake.state.lock().unwrap_or_else(PoisonError::into_inner).tracks.len();
     assert!(added > 0 && added < 250, "{added}");
 
     // Resume: the same job goes on, every file added once, then the playlist
@@ -779,7 +806,10 @@ async fn a_stopped_music_sync_resumes_without_adding_twice() {
     assert!(export::resume_with(&app.ctx, &job, serde_json::from_value(req).unwrap(), deps.clone()).is_none());
     let s = done(&app, before + 1).await;
     assert_eq!(s["result"], "completed", "{s}");
-    assert_eq!(fake.state.lock().unwrap().tracks.len(), 250);
+    assert_eq!(
+        fake.state.lock().unwrap_or_else(PoisonError::into_inner).tracks.len(),
+        250
+    );
     assert_eq!(fake.paths_of("Big").len(), 250);
     let children = app.ctx.tool_jobs.with(|s| s.children(&job)).unwrap();
     assert_eq!(children.len(), 2, "the stopped phase resumed in place");
