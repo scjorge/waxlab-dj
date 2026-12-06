@@ -1,30 +1,25 @@
 <template>
 <div class='folder-browser'>
-    <q-card class='q-pa-md'>
+    <!-- Tree view -->
+    <div class='q-mb-md folder-list' ref='folderList'>
+        <q-tree dense :nodes='folders' @lazy-load='lazyLoad' node-key='path' v-if='baseLoaded' default-expand-all>
+            <template v-slot:default-header="prop">
+                <div @click='path = prop.node.path' class='row clickable'>
+                    <q-icon :class='{"text-primary": prop.node.path == path}' name='mdi-folder' size='xs' class='q-pr-sm'></q-icon>
+                    <div :class='{"text-bold text-primary": prop.node.path == path}'>{{prop.node.label}}</div>
+                </div>
+            </template>
+        </q-tree>
+    </div>
 
-        <div class='text-h6'>{{ t('folder.title') }}</div>
-
-        <!-- Tree view -->
-        <div class='q-my-md folder-list' ref='folderList'>
-            <q-tree dense :nodes='folders' @lazy-load='lazyLoad' node-key='path' v-if='baseLoaded' default-expand-all>
-                <template v-slot:default-header="prop">
-                    <div @click='path = prop.node.path' class='row clickable'>
-                        <q-icon :class='{"text-primary": prop.node.path == path}' name='mdi-folder' size='xs' class='q-pr-sm'></q-icon>
-                        <div :class='{"text-bold text-primary": prop.node.path == path}'>{{prop.node.label}}</div>
-                    </div>
-                </template>
-            </q-tree>
+    <!-- Actions -->
+    <div>
+        <q-input filled dense :label='fieldLabel("path")' v-model='path'></q-input>
+        <div class='row justify-end q-pt-md'>
+            <q-btn flat color='red' @click='cancel'>{{ t('common.cancel') }}</q-btn>
+            <q-btn class='q-ml-md' flat color='primary' @click='save'>{{ t('common.ok') }}</q-btn>
         </div>
-
-        <!-- Actions -->
-        <div>
-            <q-input filled dense :label='fieldLabel("path")' v-model='path'></q-input>
-            <div class='row justify-end q-pt-md'>
-                <q-btn flat color='red' @click='cancel'>{{ t('common.cancel') }}</q-btn>
-                <q-btn class='q-ml-md' flat color='primary' @click='save'>{{ t('common.ok') }}</q-btn>
-            </div>
-        </div>
-    </q-card>
+    </div>
 </div>
 </template>
 
@@ -157,10 +152,7 @@ onMounted(() => {
 </script>
 
 <style lang='scss'>
-.folder-browser {
-    width: 500px;
-    height: 590px;
-}
+/* The tree scrolls inside a fixed height, so the dialog keeps its size while folders expand */
 .folder-list {
     overflow-y: scroll;
     height: 400px;

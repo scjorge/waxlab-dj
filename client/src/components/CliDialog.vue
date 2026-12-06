@@ -1,26 +1,24 @@
 <template>
-<q-card class='cli-card q-pa-md'>
-
-    <div class='text-h3 text-center q-my-md'>{{ t('cli.title') }}</div>
-
+<!-- How to run the same job from the command line: the config to save and the command -->
+<WlDialog v-model='open' size='lg' :title='t("cli.title")'>
     <!-- Config -->
-    <div class='text-body1 text-center q-mb-lg'>{{ t('cli.step1') }}</div>
+    <div class='text-body1 text-center'>{{ t('cli.step1') }}</div>
     <div class='config code monospace'>
         {{JSON.stringify(config, null, 2)}}
     </div>
 
     <!-- Run -->
-    <div class='text-body1 text-center q-my-lg'>{{ t('cli.step2') }}</div>
+    <div class='text-body1 text-center'>{{ t('cli.step2') }}</div>
     <div class='monospace code text-center'>
         {{bin}} <span class='monospace'>{{command}}</span> --config config.json --path {{config.path}} <span class='monospace'>{{extra}}</span>
     </div>
-
-</q-card>
+</WlDialog>
 </template>
 
 <script lang='ts' setup>
 import { get1t } from '../scripts/onetagger';
 import { useI18n } from '../scripts/i18n';
+import { WlDialog } from './ui';
 
 const $1t = get1t();
 const { t } = useI18n();
@@ -30,6 +28,7 @@ const { config, command } = defineProps({
     command: { type: String, required: true },
     extra: { type: String, required: false }
 })
+const open = defineModel<boolean>({ default: false });
 
 // Binary name
 let bin = 'waxlab-dj-cli';
@@ -40,11 +39,6 @@ if ($1t.info.value.os == 'windows') {
 </script>
 
 <style lang='scss' scoped>
-
-.cli-card {
-    min-width: 700px;
-    height: 420px;
-}
 
 .code {
     width: 100%;

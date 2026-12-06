@@ -265,33 +265,8 @@
         <LibraryDashboard v-else class="col scroll q-pa-md" />
     </div>
 
-    <!-- Folder Picker Modal (uses our own Explorer) -->
-    <q-dialog v-model="folderPickerOpen">
-        <q-card class="bg-dark text-grey-2" style="width: 660px; max-width: 94vw; border: 1px solid rgba(255,255,255,0.1);">
-            <q-card-section class="row items-center justify-between q-py-sm" style="border-bottom: 1px solid rgba(255,255,255,0.08);">
-                <div class="text-subtitle2 text-weight-bold text-primary">
-                    {{ folderPickerMode === 'root' ? t('library.addFolder') : t('library.addExcluded') }}
-                </div>
-                <q-btn flat round dense icon="mdi-close" color="grey-5" v-close-popup />
-            </q-card-section>
-            <q-card-section>
-                <ToolInputExplorer
-                    v-model="pickedFolder"
-                    :folders-only="true"
-                    :label="folderPickerMode === 'root' ? t('library.addFolder') : t('library.addExcluded')"
-                />
-            </q-card-section>
-            <q-card-actions align="right" class="q-px-md q-pb-md">
-                <q-btn flat no-caps color="grey-4" :label="t('common.cancel')" v-close-popup />
-                <q-btn
-                    unelevated no-caps color="primary" text-color="black"
-                    :label="t('common.confirm')"
-                    :disable="!pickedFolder.trim()"
-                    @click="confirmFolderPick"
-                />
-            </q-card-actions>
-        </q-card>
-    </q-dialog>
+    <!-- Folder picker (uses our own Explorer) -->
+    <LibraryFolderDialog v-model="folderPickerOpen" :mode="folderPickerMode" @pick="onFolderPicked" />
 </div>
 </template>
 
@@ -306,7 +281,7 @@ import { get1t } from '../scripts/onetagger';
 import { useI18n } from '../scripts/i18n';
 import { explorerState } from '../scripts/explorer';
 import { addLibraryExclusion, addLibraryRoot, cancelLibraryScan, libraryState, LibraryTrackItem, loadLibraryTracks, registerLibraryEvents, removeLibraryExclusion, removeLibraryRoot, syncLibrarySettingsAndScan, loadLibraryDashboard } from '../scripts/library';
-import ToolInputExplorer from '../components/ToolInputExplorer.vue';
+import LibraryFolderDialog from '../components/library/LibraryFolderDialog.vue';
 import { playbackOpt } from '../scripts/playbackOptions';
 
 const $1t = get1t();
@@ -381,20 +356,15 @@ function folderLabel(p: string): string {
 
 const folderPickerOpen = ref(false);
 const folderPickerMode = ref<'root' | 'exclude'>('root');
-const pickedFolder = ref('');
 
 function openFolderPicker(mode: 'root' | 'exclude') {
     folderPickerMode.value = mode;
-    pickedFolder.value = '';
     folderPickerOpen.value = true;
 }
 
-function confirmFolderPick() {
-    const p = pickedFolder.value.trim();
-    if (!p) return;
+function onFolderPicked(p: string) {
     if (folderPickerMode.value === 'root') addLibraryRoot(p);
     else addLibraryExclusion(p);
-    folderPickerOpen.value = false;
 }
 
 function onRemoveRoot(r: string) {

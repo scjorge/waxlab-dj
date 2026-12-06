@@ -92,63 +92,7 @@
     </div>
             
     
-    <!-- Save dialog -->
-    <q-dialog v-model='saveDialog'>
-        <q-card>
-            <q-card-section>
-                <div class='text-h6 text-grey-3'>{{ t('qt.unsaved.title') }}</div>
-            </q-card-section>
-            <q-card-section>
-                <div class='text-grey-3'>{{ t('qt.unsaved.msg') }}</div>
-            </q-card-section>
-            <q-card-actions align='right'>
-                <q-btn color='red' flat text @click='saveDialogCallback(false)'>{{ t('qt.unsaved.discard') }}</q-btn>
-                <q-btn color='primary' flat text @click='saveDialogCallback(true)' ref='saveButton'>{{ t('common.save') }}</q-btn>
-            </q-card-actions>
-        </q-card>
-    </q-dialog>
-
-    <!-- Note tag dialog -->
-    <q-dialog v-model='noteDialog' @show='onNoteDialogShow'>
-        <q-card v-if='$1t.quickTag.value.track'>
-            <q-card-section>
-                <div class='text-h6'>{{ t('qt.note.title') }}</div>
-            </q-card-section>
-            <q-card-section>
-                <q-input
-                    filled
-                    dense
-                    :label="t('qt.note.label')"
-                    style='width: 256px;'
-                    :model-value='$1t.quickTag.value.track.getNote()'
-                    @update:model-value='(d: any) => $1t.quickTag.value.track!.setNote(d)'
-                    @keyup.enter="noteDialog = false"
-                    ref='noteDialogInput'
-                ></q-input>
-            </q-card-section>
-        </q-card>
-    </q-dialog>
-
-    <!-- Failed files dialog -->
-    <q-dialog v-model='failedDialog'>
-        <q-card class='q-pa-md'>
-            <q-card-section>
-                <div class='text-subtitle2 text-bold text-center text-red'>{{ t('qt.failed.title') }}</div>
-            </q-card-section>
-            <q-card-section>
-                <div>
-                    <div v-for='failed in $1t.quickTag.value.failed' :key='failed.path' class='q-my-sm'>
-                        <div class='text-subtitle3 text-grey-4 monospace'>{{failed.path}}</div>
-                        <div class='text-body2 text-red'>{{failed.error}}</div>
-                    </div>
-                </div>
-            </q-card-section>
-            <q-card-section horizontal>
-                <q-space></q-space>
-                <q-btn flat color='primary' @click='failedDialog = false'>{{ t('common.close') }}</q-btn>
-            </q-card-section>
-        </q-card>
-    </q-dialog>
+    <QtViewDialogs />
 
     <!-- Manual Tagger -->
     <ManualTag :path='manualTagPath' @exit='onManualTagDone'></ManualTag>
@@ -207,16 +151,17 @@ import QtRepairDialog from '../components/quicktag/tools/QtRepairDialog.vue';
 import QtBatchConvertDialog from '../components/quicktag/tools/QtBatchConvertDialog.vue';
 import QtConvertDialog from '../components/quicktag/tools/QtConvertDialog.vue';
 import { provideQuickTagView } from '../components/quicktag/context';
+import QtViewDialogs from '../components/quicktag/QtViewDialogs.vue';
 
 const {
     $1t, t, autoTagTool, renameTool, loudnessTool, analyzerTool, repairTool, batchConvertTool,
     convertTool, spectrogramRef, onManualTag, openAutoRenameDialog, openLoudnessDialog,
     openAnalyzerDialog, openRepairDialog, onSpectrogram, analyzedPathSet, isPlaylistLoaded,
     canReorderPlaylist, similarDialog, similarTrackPath, openSimilarDialog, contextTargetPaths,
-    onConvertOrBatch, saveDialog, noteDialog, sortDescending, sortOption, failedDialog, manualTagPath,
-    editTagsPath, noArtCacheList, saveDialogCallback, noteDialogInput, onNoteDialogShow, sort,
+    onConvertOrBatch, sortDescending, sortOption, manualTagPath,
+    editTagsPath, noArtCacheList, sort,
     showFilterBuilder, tracklistScrollLeft, onScroll, onEditTags, onEditTagsDone, onManualTagDone,
-    virtualScrollRef, tracklistWidth, columnWidthVars, fixTracklistWidth, tracks, saveButton,
+    virtualScrollRef, tracklistWidth, columnWidthVars, fixTracklistWidth, tracks,
     qtRootHeight, plTrackDrag, onTrackRowClick, onPlaylistTrackMouseDown,
 } = provideQuickTagView();
 </script>

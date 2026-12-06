@@ -165,9 +165,7 @@
 
 
     <!-- CLI Dialog -->
-    <q-dialog v-model='cliDialog'>
-        <CliDialog :config='config' command='audiofeatures' :extra='`--client-id ${$1t.spotify.value.clientId} --client-secret ${$1t.spotify.value.clientSecret}`'></CliDialog>
-    </q-dialog>
+    <CliDialog v-model='cliDialog' :config='config' command='audiofeatures' :extra='`--client-id ${$1t.spotify.value.clientId} --client-secret ${$1t.spotify.value.clientSecret}`' />
 
 </div>
 </template>

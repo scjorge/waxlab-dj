@@ -157,55 +157,13 @@
         <!-- Settings -->
         <Settings v-model="settings" @close="settingsClosed"></Settings>
 
-        <!-- Min size dialog -->
-        <q-dialog v-model="sizeDialog" persistent>
-            <q-card>
-                <q-card-section>
-                    <div class="text-h6">{{ t('app.warning') }}</div>
-                </q-card-section>
-                <q-card-section>
-                    {{ t('app.minSize') }}
-                </q-card-section>
-            </q-card>
-        </q-dialog>
-
-        <!-- Update dialog -->
-        <q-dialog v-model="updateDialog" :persistent="updatingApp">
-            <q-card v-if="update" class="bg-dark text-white" style="min-width: 400px; max-width: 520px;">
-                <q-card-section class="text-center q-pb-sm">
-                    <div class="text-h6 text-weight-bold">{{ t('app.newUpdate') }}</div>
-                </q-card-section>
-                <q-separator dark />
-                <q-card-section>
-                    <div class="text-center">
-                        <div class="text-h6 text-weight-bold text-primary monospace">
-                            {{ update.version }}
-                        </div>
-                        <div v-if="update.changelog" class="dj-pill-group text-body2 text-grey-4 q-mt-md q-pa-sm text-left" style="white-space: pre-wrap; max-height: 220px; overflow-y: auto;">{{ update.changelog }}</div>
-                    </div>
-                    <div v-if="updatingApp || updateStatusText" class="dj-pill-group q-mt-md q-pa-sm">
-                        <div class="text-caption text-grey-3 q-mb-xs">{{ updateStatusText }}</div>
-                        <q-linear-progress v-if="updatingApp" indeterminate color="primary" />
-                    </div>
-                </q-card-section>
-                <q-card-actions class="justify-center q-gutter-sm q-pb-md">
-                    <q-btn v-if="update.assetUrl" unelevated no-caps color="primary" text-color="black" class="text-weight-bold" :loading="updatingApp" :disable="updatingApp" @click="installUpdate">
-                        {{ t('app.updateNow') }}
-                    </q-btn>
-                    <q-btn flat no-caps color="grey-4" :disable="updatingApp" @click="$1t.url(update!.url)">
-                        {{ t('app.openGithub') }}
-                    </q-btn>
-                </q-card-actions>
-            </q-card>
-        </q-dialog>
+        <AppMinSizeDialog v-model="sizeDialog" />
+        <AppUpdateDialog v-model="updateDialog" :update="update" :updating="updatingApp" :status-text="updateStatusText" @install="installUpdate" />
 
         <!-- In-app image picker (cover art) -->
         <ImagePickerDialog />
 
-        <!-- Folder browser dialog -->
-        <q-dialog v-model='$1t.folderBrowser.value.open'>
-            <FolderBrowser v-if='$1t.folderBrowser.value.open' :base='$1t.folderBrowser.value.basePath'></FolderBrowser>
-        </q-dialog>
+        <FolderBrowserDialog />
     </div>
 </template>
 
@@ -227,7 +185,9 @@ import QuickTagGenreBar from './components/QuickTagGenreBar.vue';
 import QuickTagMoods from './components/QuickTagMoods.vue';
 import QuickTagFileBrowser from './components/QuickTagFileBrowser.vue';
 import PlayerBar from './components/PlayerBar.vue';
-import FolderBrowser from './components/FolderBrowser.vue';
+import FolderBrowserDialog from './components/FolderBrowserDialog.vue';
+import AppMinSizeDialog from './components/app/AppMinSizeDialog.vue';
+import AppUpdateDialog, { type AppUpdate } from './components/app/AppUpdateDialog.vue';
 import ImagePickerDialog from './components/ImagePickerDialog.vue';
 import LogoText from './components/LogoText.vue';
 import StreamPlayerDock from './components/StreamPlayerDock.vue';
@@ -246,7 +206,7 @@ const right = ref(false);
 const footer = ref(false);
 const settings = ref(false);
 const sizeDialog = ref(false);
-const update = ref<undefined | { url: string, version: string, changelog: string, assetUrl?: string }>(undefined);
+const update = ref<AppUpdate | undefined>(undefined);
 const updateDialog = ref(false);
 const updatingApp = ref(false);
 const updateStatusText = ref('');

@@ -1,11 +1,6 @@
 {
     "q-dialog": [
-        "src/App.vue",
-        "src/components/ManualTag.vue",
-        "src/views/AudioFeatures.vue",
-        "src/views/Autotagger.vue",
-        "src/views/Library.vue",
-        "src/views/QuickTag.vue"
+        "src/components/ManualTag.vue"
     ],
     "q-btn-toggle": [
         "src/components/QuickTagFileBrowser.vue",
@@ -19,11 +14,7 @@
         "src/views/Loudness.vue",
         "src/views/Repair.vue"
     ],
-    "gutter-in-dialog": [
-        "src/App.vue",
-        "src/views/Autotagger.vue",
-        "src/views/Library.vue"
-    ],
+    "gutter-in-dialog": [],
     "toggle-spread": [
         "src/components/QuickTagFileBrowser.vue",
         "src/components/discovery/DiscoveryJourneyPanel.vue",
@@ -31,11 +22,6 @@
         "src/views/Discovery.vue"
     ],
     "inline-px": [
-        "src/App.vue",
-        "src/components/ManualTag.vue",
-        "src/views/AudioFeatures.vue",
-        "src/views/Autotagger.vue",
-        "src/views/Library.vue",
-        "src/views/QuickTag.vue"
+        "src/components/ManualTag.vue"
     ]
 }

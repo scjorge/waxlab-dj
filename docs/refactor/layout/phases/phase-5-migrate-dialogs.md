@@ -41,7 +41,7 @@ spec. At the end no dialog is exempt from any layout rule.
       `node scripts/check-size.mjs --update` after).
 - [x] **5.4 Small dialogs**: `ExitDialog`, `ImagePickerDialog`, `SpectrogramDialog`, `Keybind`,
       `HelpButton`, `DevTools`.
-- [ ] **5.5 Dialogs inside views and App**: the dialogs of `App.vue`, `views/Library.vue`,
+- [x] **5.5 Dialogs inside views and App**: the dialogs of `App.vue`, `views/Library.vue`,
       `views/Autotagger.vue`, `views/AudioFeatures.vue`, `views/QuickTag.vue`. Only the dialogs;
       the page layout of these views is Phase 6. Where a dialog is inline in a view, extract it to
       its own component first (also helps the size limits).
@@ -180,3 +180,27 @@ e2e of the screens the batch touches (`e2e/screens.spec.ts`, `e2e/smoke.spec.ts`
     differences: titles in `WlDialog`'s style (Exit was `text-h6`, DevTools a centred caption).
     Baseline `dialog-exit` updated on purpose.
   - `layout-baseline.json`: 41 → 29 exemptions.
+- 2026-12-05 — **Batch 5.5 done**. Every dialog that lived inside a screen is now its own
+  component on `WlDialog`:
+  - `App.vue` → `components/app/AppMinSizeDialog.vue` (`sm`, persistent),
+    `components/app/AppUpdateDialog.vue` (`md`; changelog box keeps its 220 px scroll, in CSS;
+    "Update now" is the right-most button, as in every other footer, instead of two centred
+    buttons) and `components/FolderBrowserDialog.vue` (`md`, the non-native folder picker;
+    `FolderBrowser` lost its card, title and its 500 × 590 px box; the tree keeps its 400 px
+    scroll height).
+  - `views/Library.vue` → `components/library/LibraryFolderDialog.vue` (`lg`, was 660): it owns
+    the picked path, resets it on show and emits `pick`.
+  - `views/Autotagger.vue` and `views/AudioFeatures.vue` (unreachable) → `CliDialog` is now a
+    `WlDialog lg` with `v-model` (was a `q-card` of min 700 × 420 inside each view's
+    `q-dialog`); its `text-h3` title is the standard title.
+  - `views/QuickTag.vue` → `components/quicktag/QtViewDialogs.vue` (unsaved changes `sm`, note
+    `sm`, failed files `lg`), reading the screen's state with `useQuickTagView()`. The note
+    input still gets focus on show; the save button is still focused by `useQtLifecycle`.
+  - **The four screens leave the dialog checks**: they no longer contain a dialog, so the
+    gutter and inline-pixel rules (which look only at files with a dialog) stop applying to
+    them; their own gutters and pixel styles are screen layout, **Phase 6's** inventory.
+  - Before/after shots: min size, update, library folder, CLI, note (scratch folder). The failed
+    files dialog has no recipe (it needs a failed save): the markup moved unchanged except
+    `q-my-sm` → the body gap and the path wrapping anywhere (`word-break: break-all`).
+  - `layout-baseline.json`: 29 → 16 exemptions. Left: `ManualTag` (q-dialog, inline px;
+    unreachable, waits for the user) and the screens' `q-btn-toggle` / `spread` (batch 5.6).

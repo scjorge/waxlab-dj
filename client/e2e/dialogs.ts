@@ -377,7 +377,7 @@ export const DIALOGS: DialogRecipe[] = [
 
     // Batch 5.5: dialogs inside views and App
     {
-        id: 'app-min-size', file: 'App.vue',
+        id: 'app-min-size', file: 'App.vue', migrated: true,
         // Shown while the window is smaller than 1200×550
         open: async (page) => {
             await start(page);
@@ -390,7 +390,7 @@ export const DIALOGS: DialogRecipe[] = [
         },
     },
     {
-        id: 'app-update', file: 'App.vue',
+        id: 'app-update', file: 'App.vue', migrated: true,
         // The update notice comes from GitHub: the recipe answers with a newer release
         open: async (page) => {
             await page.route('https://api.github.com/**', (route) => route.fulfill({
@@ -405,7 +405,7 @@ export const DIALOGS: DialogRecipe[] = [
         },
     },
     {
-        id: 'library-folder', file: 'views/Library.vue',
+        id: 'library-folder', file: 'views/Library.vue', migrated: true,
         open: async (page) => {
             await start(page, '/library');
             await page.getByRole('button', { name: 'Add Folder' }).first().click();
@@ -413,7 +413,7 @@ export const DIALOGS: DialogRecipe[] = [
         },
     },
     {
-        id: 'autotagger-cli', file: 'views/Autotagger.vue',
+        id: 'autotagger-cli', file: 'views/Autotagger.vue', migrated: true,
         open: async (page) => {
             await start(page, '/autotagger');
             await page.getByRole('tab', { name: 'Run' }).click();
@@ -427,7 +427,7 @@ export const DIALOGS: DialogRecipe[] = [
         reason: 'The view is not routed nor imported anywhere (dead code): no user can open it',
     },
     {
-        id: 'qt-note', file: 'views/QuickTag.vue',
+        id: 'qt-note', file: 'views/QuickTag.vue', migrated: true,
         open: async (page) => {
             await tagView(page);
             await tile(page, 'Tone A').click();

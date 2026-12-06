@@ -203,9 +203,7 @@
     </div>
 
     <!-- CLI Dialog -->
-    <q-dialog v-model='cliDialog'>
-        <CliDialog :config='$1t.config.value' command='autotagger'></CliDialog>
-    </q-dialog>
+    <CliDialog v-model='cliDialog' :config='$1t.config.value' command='autotagger' />
 </div>
 </template>
 

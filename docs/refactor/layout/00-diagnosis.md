@@ -84,11 +84,11 @@ inline styles. Status: ⬜ not migrated · 🔄 in progress · ✅ on `component
 | `components/Keybind.vue` | 122 | — | sm | 0 | 0 | 5.4 | ✅ |
 | `components/HelpButton.vue` | 136 | — | 2xl | 0 | 0 | 5.4 | ✅ |
 | `components/DevTools.vue` | 173 | 900 (CSS) | 2xl | 0 | 0 | 5.4 | ✅ |
-| `App.vue` (min-size / update dialogs) | 593 | 438 (min size); 484 (update: min 400, max 520) | sm (min size), md (update) | 2 | 0 | 5.5 | ⬜ |
-| `views/Library.vue` (dialogs inside the view) | 542 | 660 (folder picker) | lg | 10 | 0 | 5.5 | ⬜ |
-| `views/Autotagger.vue` (dialogs inside the view) | 350 | 700 (CLI dialog) | lg | 2 | 0 | 5.5 | ⬜ |
+| `App.vue` (min-size / update dialogs) | 593 | 438 (min size); 484 (update: min 400, max 520) | sm (min size), md (update) | 2 | 0 | 5.5 | ✅ |
+| `views/Library.vue` (dialogs inside the view) | 542 | 660 (folder picker) | lg | 10 | 0 | 5.5 | ✅ |
+| `views/Autotagger.vue` (dialogs inside the view) | 350 | 700 (CLI dialog) | lg | 2 | 0 | 5.5 | ✅ |
 | `views/AudioFeatures.vue` (dialogs inside the view) | 271 | max 725 (page) | — | 0 | 0 | — unreachable (Phase 0) | ⬜ |
-| `views/QuickTag.vue` (dialogs inside the view) | 224 | 288 (note) | sm | 0 | 0 | 5.5 | ⬜ |
+| `views/QuickTag.vue` (dialogs inside the view) | 224 | 288 (note) | sm | 0 | 0 | 5.5 | ✅ |
 
 The views in batch 5.5 contain dialogs *and* page layout: Phase 5 moves only their dialogs, Phase 6
 their page layout. Their widths were measured in Phase 0 (card width with the test data) and
