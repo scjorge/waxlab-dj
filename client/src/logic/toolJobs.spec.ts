@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { ToolJobItem, ToolJobSummary } from '../generated/protocol';
-import { appendPage, canClear, etaSec, needsAttention, nextAfterSeq, processed, progressOf, splitPath, upsertJob } from './toolJobs';
+import { appendPage, canClear, canResume, etaSec, needsAttention, nextAfterSeq, processed, progressOf, splitPath, upsertJob } from './toolJobs';
 
 function job(over: Partial<ToolJobSummary> = {}): ToolJobSummary {
     return {
@@ -57,5 +57,15 @@ describe('tool jobs', () => {
         expect(splitPath('/Music/a.mp3')).toEqual({ name: 'a.mp3', folder: '/Music' });
         expect(splitPath('C:\\Music\\b.flac')).toEqual({ name: 'b.flac', folder: 'C:\\Music' });
         expect(splitPath('c.wav')).toEqual({ name: 'c.wav', folder: '' });
+    });
+});
+
+describe('canResume', () => {
+    it('resumes interrupted and stopped jobs only', () => {
+        expect(canResume('interrupted')).toBe(true);
+        expect(canResume('stopped')).toBe(true);
+        expect(canResume('running')).toBe(false);
+        expect(canResume('completed')).toBe(false);
+        expect(canResume('completedWithErrors')).toBe(false);
     });
 });

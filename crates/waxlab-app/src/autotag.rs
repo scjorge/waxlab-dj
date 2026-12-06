@@ -94,15 +94,25 @@ pub fn start(
     config: TaggerConfigs,
     playlist: Option<UIPlaylist>,
 ) -> Result<std::thread::JoinHandle<()>, Error> {
-    config.debug_print();
-    let mut files = match playlist {
+    let files = match playlist {
         Some(p) => p.get_files()?,
         None => vec![],
     };
+    start_files(ctx, config, files)
+}
+
+/// Start tagging `files`, or the configured folder when there are none (also how a job resumes)
+pub fn start_files(
+    ctx: &AppContext,
+    config: TaggerConfigs,
+    mut files: Vec<PathBuf>,
+) -> Result<std::thread::JoinHandle<()>, Error> {
+    config.debug_print();
     let mut folder = None;
     let finished = Arc::new(Mutex::new(None));
     let stop = ctx.state::<TaggingStop>().0.begin();
     let request = serde_json::json!({ "config": &config, "files": &files });
+    let log = JobLog::begin(&ctx.tool_jobs, ToolKind::Autotag, &request);
     let (kind, rx) = match config {
         TaggerConfigs::AutoTagger(c) => {
             if files.is_empty() {
@@ -110,6 +120,7 @@ pub fn start(
                 files = files_at(&path, c.include_subfolders);
                 folder = Some(path);
             }
+            let files = log.remaining(files);
             let count = files.len();
             (
                 ("autoTagger", count),
@@ -117,7 +128,6 @@ pub fn start(
             )
         }
     };
-    let log = JobLog::begin(&ctx.tool_jobs, ToolKind::Autotag, &request);
     log.set_total(kind.1);
     Ok(report(ctx, (kind.0, kind.1), folder, rx, finished, (log, stop)))
 }

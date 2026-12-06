@@ -180,8 +180,13 @@ fn rename_all(ctx: &AppContext, stop: &crate::jobs::JobToken, config: &RenamerCo
             config,
         ),
     };
+    let log = crate::tooljobs::JobLog::begin(&ctx.tool_jobs, crate::tooljobs::ToolKind::Renamer, &request);
     let pairs = match generated {
-        Ok(p) => p,
+        // A resumed job skips the files it already renamed (or tried)
+        Ok(p) => p
+            .into_iter()
+            .filter(|(from, _)| !log.is_logged(from))
+            .collect::<Vec<_>>(),
         Err(e) => {
             events.emit(
                 RenamerEvent::RenamerDone {
@@ -191,6 +196,7 @@ fn rename_all(ctx: &AppContext, stop: &crate::jobs::JobToken, config: &RenamerCo
                 }
                 .into(),
             );
+            log.abandon();
             return;
         }
     };
@@ -203,11 +209,11 @@ fn rename_all(ctx: &AppContext, stop: &crate::jobs::JobToken, config: &RenamerCo
             }
             .into(),
         );
+        log.abandon();
         return;
     }
     let total = pairs.len();
     events.emit(RenamerEvent::RenamerStart { files: total }.into());
-    let log = crate::tooljobs::JobLog::begin(&ctx.tool_jobs, crate::tooljobs::ToolKind::Renamer, &request);
     log.set_total(total);
 
     let mut processed = 0usize;

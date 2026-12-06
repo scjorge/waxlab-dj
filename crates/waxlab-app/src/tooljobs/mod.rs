@@ -5,6 +5,12 @@
 //! A tool records its run through a [`JobLog`]: `begin` when the run starts, `set_total` once the
 //! files are listed, `file` per result, `finish` at the end. Rows are buffered and written in
 //! batches, so a run of millions of files costs a few transactions per second.
+//!
+//! **Resume** (an interrupted or stopped job): [`resume`] starts the job's tool again with the
+//! request it was started with, after arming the job with [`ToolJobs::arm_resume`]. The run's
+//! `begin` then continues that job instead of creating one, and the tool keeps only the files the
+//! log does not list yet ([`JobLog::remaining`]). The file that was in progress has no row, so it
+//! is done again from its original (every tool writes atomically: the original is intact).
 
 mod feature;
 mod record;
@@ -12,10 +18,11 @@ mod store;
 #[cfg(test)]
 mod tests;
 
-pub use feature::{clear_finished, delete, items, list, stop, ToolJobsEvent, PAGE_ROWS};
+pub use feature::{clear_finished, delete, items, list, resume, stop, ResumeRefusal, ToolJobsEvent, PAGE_ROWS};
 pub use store::{NewItem, Retention, StoreError, ToolJobStore};
 
 use serde::{Deserialize, Serialize};
+use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, OnceLock};
 use std::time::{Duration, Instant};
@@ -139,6 +146,15 @@ pub struct ToolJobs {
     store: OnceLock<Option<Mutex<ToolJobStore>>>,
     /// Live updates for every window
     updates: tokio::sync::broadcast::Sender<ToolJobsEvent>,
+    /// The job the next run of its tool continues (see the module docs)
+    resume: Mutex<Option<Armed>>,
+}
+
+/// A job waiting for its tool's run to continue it: the run whose request is the job's
+struct Armed {
+    kind: ToolKind,
+    job_id: String,
+    request: serde_json::Value,
 }
 
 impl ToolJobs {
@@ -160,7 +176,26 @@ impl ToolJobs {
             dir,
             store: OnceLock::new(),
             updates: tokio::sync::broadcast::channel(256).0,
+            resume: Mutex::new(None),
         }
+    }
+
+    /// The next run of `kind` with this `request` continues `job_id` instead of starting a job
+    pub fn arm_resume(&self, kind: ToolKind, job_id: &str, request: serde_json::Value) {
+        *self.resume.lock().unwrap_or_else(|e| e.into_inner()) = Some(Armed {
+            kind,
+            job_id: job_id.to_string(),
+            request,
+        });
+    }
+
+    /// The armed job for a run of `kind` with `request`; any other run of that tool disarms it
+    fn take_resume(&self, kind: ToolKind, request: &serde_json::Value) -> Option<String> {
+        let mut armed = self.resume.lock().unwrap_or_else(|e| e.into_inner());
+        if armed.as_ref().is_some_and(|a| a.kind == kind) {
+            return armed.take().filter(|a| a.request == *request).map(|a| a.job_id);
+        }
+        None
     }
 
     /// Live updates of the jobs (one receiver per window)
@@ -229,27 +264,79 @@ struct LogBuf {
     finished: bool,
 }
 
+/// Identity of a logged path, to skip it on resume: 16 bytes per file instead of the path, so a
+/// job of millions of files stays small in memory
+fn path_key(path: &str) -> [u8; 16] {
+    use sha2::Digest;
+    let digest = sha2::Sha256::digest(path.as_bytes());
+    let mut key = [0u8; 16];
+    key.copy_from_slice(&digest[..16]);
+    key
+}
+
 /// One run's log (see the module docs). Dropped without [`JobLog::finish`] (the run panicked), the
 /// job is marked interrupted.
 pub struct JobLog {
     jobs: std::sync::Arc<ToolJobs>,
     job_id: Option<String>,
     buf: Mutex<LogBuf>,
+    /// Resumed: the files the job is already through (skipped by [`JobLog::remaining`])
+    logged: HashSet<[u8; 16]>,
+    /// Resumed: how many files the job was through, added to the run's total
+    base: u64,
+    /// It continues an earlier job
+    resumed: bool,
 }
 
 impl JobLog {
     pub fn begin(jobs: &std::sync::Arc<ToolJobs>, kind: ToolKind, request: &impl Serialize) -> JobLog {
         let request = serde_json::to_value(request).unwrap_or(serde_json::Value::Null);
-        JobLog {
+        let mut log = JobLog {
             jobs: jobs.clone(),
-            job_id: jobs.with(|s| s.create_job(kind, &request)),
+            job_id: None,
             buf: Mutex::new(LogBuf {
                 next_seq: 0,
                 pending: Vec::new(),
                 last_flush: Instant::now(),
                 finished: false,
             }),
+            logged: HashSet::new(),
+            base: 0,
+            resumed: false,
+        };
+        if let Some(id) = jobs.take_resume(kind, &request) {
+            let mut logged = HashSet::new();
+            let reopened = jobs.with(|s| {
+                let Some(at) = s.reopen_job(&id)? else { return Ok(None) };
+                s.for_each_path(&id, |p| {
+                    logged.insert(path_key(p));
+                })?;
+                Ok(Some(at))
+            });
+            if let Some(Some((next_seq, processed))) = reopened {
+                log.buf.get_mut().unwrap_or_else(|e| e.into_inner()).next_seq = next_seq;
+                log.logged = logged;
+                log.base = processed;
+                log.resumed = true;
+                log.job_id = Some(id);
+                return log;
+            }
         }
+        log.job_id = jobs.with(|s| s.create_job(kind, &request));
+        log
+    }
+
+    /// `files` without the ones a resumed job is already through (all of them for a new job)
+    pub fn remaining(&self, files: Vec<PathBuf>) -> Vec<PathBuf> {
+        if self.logged.is_empty() {
+            return files;
+        }
+        files.into_iter().filter(|f| !self.is_logged(f)).collect()
+    }
+
+    /// The resumed job already has a row for this file
+    pub fn is_logged(&self, path: &Path) -> bool {
+        !self.logged.is_empty() && self.logged.contains(&path_key(&path.to_string_lossy()))
     }
 
     /// `None` when nothing is recorded
@@ -257,9 +344,10 @@ impl JobLog {
         self.job_id.as_deref()
     }
 
+    /// The run's file count (after [`JobLog::remaining`]); a resumed job adds what it was through
     pub fn set_total(&self, total: usize) {
         if let Some(id) = &self.job_id {
-            self.jobs.with(|s| s.set_total(id, total as u64));
+            self.jobs.with(|s| s.set_total(id, self.base + total as u64));
             self.publish(None);
         }
     }
@@ -300,6 +388,23 @@ impl JobLog {
         let items = std::mem::take(&mut buf.pending);
         self.jobs.with(|s| s.append_items(id, &items));
         self.publish(items.last().map(|i| i.path.clone()));
+    }
+
+    /// The run ended before it processed anything (stopped while listing, a bad template): a new
+    /// job is removed, a resumed one goes back to interrupted (it can be resumed again)
+    pub fn abandon(&self) {
+        self.buf.lock().unwrap_or_else(|e| e.into_inner()).finished = true;
+        let Some(id) = &self.job_id else { return };
+        if self.resumed {
+            self.jobs.with(|s| s.interrupt_job(id));
+            self.publish(None);
+        } else if self
+            .jobs
+            .try_with(|s| s.interrupt_job(id).and_then(|()| s.delete_job(id)))
+            .is_ok()
+        {
+            self.jobs.publish(ToolJobsEvent::ToolJobRemoved { job_id: id.clone() });
+        }
     }
 
     /// Write what is buffered and close the job: stopped, or completed (with errors if any file

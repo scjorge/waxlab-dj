@@ -292,6 +292,7 @@ mod tests {
                 "toolJobStop",
                 "toolJobDelete",
                 "toolJobsClearFinished",
+                "toolJobResume",
             ],
         ),
         ("loudness", &["loudnessStart", "loudnessStop"]),

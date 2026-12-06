@@ -976,6 +976,8 @@ pub async fn run_with<W>(
         );
         return;
     }
+    let log = crate::tooljobs::JobLog::begin(&ctx.tool_jobs, crate::tooljobs::ToolKind::Analyzer, &request);
+    let list = log.remaining(list);
     let total = list.len();
     info!(
         "AnalyzerStart: files={}, analyze_sim={}, effnet={}, save_genre={}, overwrite_genre={}, dry_run={}",
@@ -987,7 +989,6 @@ pub async fn run_with<W>(
         config.dry_run
     );
     events.emit(AnalyzerEvent::AnalyzerStart { files: total }.into());
-    let log = crate::tooljobs::JobLog::begin(&ctx.tool_jobs, crate::tooljobs::ToolKind::Analyzer, &request);
     log.set_total(total);
     let keep_awake = crate::power::KeepAwake::start();
 

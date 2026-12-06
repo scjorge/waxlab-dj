@@ -1,5 +1,5 @@
 <!-- One job of the Background tasks list: tool, status, counts, progress; Stop while it runs,
-     Clear once it ended; a click opens its log. -->
+     Resume when interrupted or stopped, Clear once it ended; a click opens its log. -->
 <template>
 <div class='tj-card clickable q-px-sm q-py-xs' data-test='tool-job-card' @click='emit("open")'>
     <div class='row items-center no-wrap justify-between wl-gap-x-xs'>
@@ -18,7 +18,15 @@
                 <q-tooltip>{{ t('jobs.stop') }}</q-tooltip>
             </q-btn>
             <q-btn
-                v-else
+                v-if='canResume(job.status)'
+                flat dense round size='xs' icon='mdi-play' color='primary'
+                data-test='tool-job-resume'
+                @click.stop='resumeJob(job.jobId)'
+            >
+                <q-tooltip>{{ t('jobs.resumeHint') }}</q-tooltip>
+            </q-btn>
+            <q-btn
+                v-if='!isRunning(job)'
                 flat dense round size='xs' icon='mdi-close' color='grey-5'
                 @click.stop='clearJob(job.jobId)'
             >
@@ -44,8 +52,8 @@
 import { computed } from 'vue';
 import type { ToolJobSummary } from '../../generated/protocol';
 import { useI18n } from '../../scripts/i18n';
-import { isRunning, progressOf } from '../../logic/toolJobs';
-import { clearJob, stopJob } from '../../stores/toolJobs';
+import { canResume, isRunning, progressOf } from '../../logic/toolJobs';
+import { clearJob, resumeJob, stopJob } from '../../stores/toolJobs';
 import ToolJobCounts from './ToolJobCounts.vue';
 
 const props = defineProps<{ job: ToolJobSummary; nowSec: number }>();

@@ -27,6 +27,11 @@ pub(crate) enum Action {
         job_id: String,
     },
     ToolJobsClearFinished,
+    /// Start an interrupted or stopped job again from where it stopped
+    #[serde(rename_all = "camelCase")]
+    ToolJobResume {
+        job_id: String,
+    },
 }
 
 pub(crate) async fn handle(
@@ -46,5 +51,11 @@ pub(crate) async fn handle(
         }
         Action::ToolJobDelete { job_id } => super::reply(websocket, move || tooljobs::delete(&ctx, job_id)).await,
         Action::ToolJobsClearFinished => super::reply(websocket, move || tooljobs::clear_finished(&ctx)).await,
+        Action::ToolJobResume { job_id } => {
+            match tokio::task::spawn_blocking(move || tooljobs::resume(&ctx, &job_id)).await? {
+                Some(refused) => crate::socket::send_socket(websocket, refused).await,
+                None => Ok(()),
+            }
+        }
     }
 }

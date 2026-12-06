@@ -40,6 +40,7 @@ pub struct Retention {
     /// Finished jobs older than this are removed
     pub days: i64,
     /// The newest finished jobs that keep every row; older ones keep only failed / not found rows
+    /// (interrupted and stopped jobs keep theirs, to be resumed)
     pub keep_full: usize,
     /// At most this many finished jobs are kept
     pub max_jobs: usize,
@@ -230,6 +231,49 @@ impl ToolJobStore {
         Ok(())
     }
 
+    /// Put an interrupted or stopped job back to running, to resume it. Returns the next row
+    /// number and how many files it is already through; `None` when it can't be resumed (gone,
+    /// running, completed)
+    pub fn reopen_job(&mut self, job_id: &str) -> StoreResult<Option<(i64, u64)>> {
+        let changed = self.conn.execute(
+            "UPDATE tool_jobs SET status = ?2, finished_at = NULL, updated_at = ?3
+             WHERE job_id = ?1 AND status IN (?4, ?5)",
+            params![
+                job_id,
+                ToolJobStatus::Running.as_str(),
+                now(),
+                ToolJobStatus::Interrupted.as_str(),
+                ToolJobStatus::Stopped.as_str()
+            ],
+        )?;
+        if changed == 0 {
+            return Ok(None);
+        }
+        let next: i64 = self.conn.query_row(
+            "SELECT COALESCE(MAX(seq), -1) + 1 FROM tool_items WHERE job_id = ?1",
+            params![job_id],
+            |r| r.get(0),
+        )?;
+        let processed: i64 = self.conn.query_row(
+            "SELECT done + skipped + failed + missing FROM tool_jobs WHERE job_id = ?1",
+            params![job_id],
+            |r| r.get(0),
+        )?;
+        Ok(Some((next, processed.max(0) as u64)))
+    }
+
+    /// Call `f` with the path of every row of the job, in order (streamed: a job may have millions)
+    pub fn for_each_path(&self, job_id: &str, mut f: impl FnMut(&str)) -> StoreResult<()> {
+        let mut stmt = self
+            .conn
+            .prepare_cached("SELECT path FROM tool_items WHERE job_id = ?1 ORDER BY seq")?;
+        let mut rows = stmt.query(params![job_id])?;
+        while let Some(r) = rows.next()? {
+            f(r.get_ref(0)?.as_str().unwrap_or_default());
+        }
+        Ok(())
+    }
+
     /// Jobs left running by a process that died (crash, power loss) become interrupted
     pub fn mark_stale_running_as_interrupted(&mut self) -> StoreResult<usize> {
         let t = now();
@@ -377,9 +421,17 @@ impl ToolJobStore {
                 tx.execute("DELETE FROM tool_jobs WHERE job_id = ?1", params![id])?;
                 removed.push(id.clone());
             } else if i >= keep.keep_full {
+                // Interrupted and stopped jobs keep every row: Resume skips the files listed
                 tx.execute(
-                    "DELETE FROM tool_items WHERE job_id = ?1 AND state NOT IN (?2, ?3)",
-                    params![id, ItemState::Failed.as_str(), ItemState::Missing.as_str()],
+                    "DELETE FROM tool_items WHERE job_id = ?1 AND state NOT IN (?2, ?3)
+                     AND (SELECT status FROM tool_jobs WHERE job_id = ?1) NOT IN (?4, ?5)",
+                    params![
+                        id,
+                        ItemState::Failed.as_str(),
+                        ItemState::Missing.as_str(),
+                        ToolJobStatus::Interrupted.as_str(),
+                        ToolJobStatus::Stopped.as_str()
+                    ],
                 )?;
             }
         }

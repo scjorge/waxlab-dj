@@ -26,6 +26,11 @@ export function canClear(status: ToolJobStatus): boolean {
     return status !== 'running';
 }
 
+/** Whether it can start again from where it stopped (interrupted or stopped) */
+export function canResume(status: ToolJobStatus): boolean {
+    return status === 'interrupted' || status === 'stopped';
+}
+
 /** Seconds left from the pace so far; null until there is a pace to go by */
 export function etaSec(job: ToolJobSummary, nowSec: number): number | null {
     const done = processed(job);

@@ -473,6 +473,8 @@ export type RepairEvent = { "action": "repairStart", files: number, dryRun: bool
 
 export type RepairFileResult = { path: string, state: "ok" | "needs_fix" | "fixed" | "failed", issues: Array<string>, actions: Array<string>, error: string | null, };
 
+export type ResumeRefusal = "busy" | "notResumable" | "badRequest";
+
 export type SavedLoopPoint = { index: number, startMs: number, endMs: number, color: string, locked: boolean, name: string, };
 
 export type ScanDone = { ok: True, cancelled: boolean, added: number, updated: number, data: LibraryTracksResponse, } | { ok: False, error: string, };
@@ -661,9 +663,9 @@ export type ToolJobSummary = { jobId: string, kind: ToolKind, status: ToolJobSta
  */
 createdAt: number, finishedAt: number | null, };
 
-export type ToolJobsAction = { "action": "toolJobsList" } | { "action": "toolJobItems", jobId: string, query: ItemQuery, } | { "action": "toolJobStop", jobId: string, } | { "action": "toolJobDelete", jobId: string, } | { "action": "toolJobsClearFinished" };
+export type ToolJobsAction = { "action": "toolJobsList" } | { "action": "toolJobItems", jobId: string, query: ItemQuery, } | { "action": "toolJobStop", jobId: string, } | { "action": "toolJobDelete", jobId: string, } | { "action": "toolJobsClearFinished" } | { "action": "toolJobResume", jobId: string, };
 
-export type ToolJobsEvent = { "action": "toolJobsList", jobs: Array<ToolJobSummary>, } | { "action": "toolJobUpdated", job: ToolJobSummary, current: string | null, } | { "action": "toolJobRemoved", jobId: string, } | { "action": "toolJobItems", jobId: string, afterSeq: number | null, items: Array<ToolJobItem>, end: boolean, };
+export type ToolJobsEvent = { "action": "toolJobsList", jobs: Array<ToolJobSummary>, } | { "action": "toolJobUpdated", job: ToolJobSummary, current: string | null, } | { "action": "toolJobRemoved", jobId: string, } | { "action": "toolJobItems", jobId: string, afterSeq: number | null, items: Array<ToolJobItem>, end: boolean, } | { "action": "toolJobResumeRefused", jobId: string, reason: ResumeRefusal, };
 
 export type ToolKind = "converter" | "loudness" | "renamer" | "repair" | "analyzer" | "autotag";
 
@@ -724,4 +726,4 @@ export type UIPlaylist = { data: string, filename: string, format: PlaylistForma
 export type VibeCluster = { clusterId: number, label: string, trackCount: number, avgBpm: number | null, avgEnergy: number | null, topGenres: Array<string>, topKeys: Array<string>, tracks: Array<DiscoveryTrackResult>, };
 
 /** Fingerprint of this contract; `init` carries the server's (`protocolVersion`) */
-export const PROTOCOL_VERSION = "60e40d96896bd8a5";
+export const PROTOCOL_VERSION = "07c7083e2068629b";

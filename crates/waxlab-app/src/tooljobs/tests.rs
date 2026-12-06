@@ -274,6 +274,52 @@ fn pruning_trims_older_jobs_to_their_failures_then_removes_them() {
     assert_eq!(removed.len(), 3, "everything past the retention days");
 }
 
+/// Resume skips the files a job's log lists: an interrupted or stopped job keeps every row when
+/// older jobs are trimmed, and a reopened job goes on after its last row
+#[test]
+fn resumable_jobs_keep_their_rows_and_reopen_after_the_last_one() {
+    let dir = TestDir::new("tooljobs_resumable");
+    let mut s = store(&dir);
+    let rows3 = [
+        item(0, ItemState::Done, "/a"),
+        item(1, ItemState::Failed, "/b"),
+        item(2, ItemState::Skipped, "/c"),
+    ];
+    let interrupted = s.create_job(ToolKind::Converter, &serde_json::Value::Null).unwrap();
+    s.append_items(&interrupted, &rows3).unwrap();
+    s.interrupt_job(&interrupted).unwrap();
+    let completed = s.create_job(ToolKind::Converter, &serde_json::Value::Null).unwrap();
+    s.append_items(&completed, &rows3).unwrap();
+    s.finish_job(&completed, false).unwrap();
+    let newest = s.create_job(ToolKind::Converter, &serde_json::Value::Null).unwrap();
+    s.finish_job(&newest, false).unwrap();
+
+    let keep = Retention {
+        days: 30,
+        keep_full: 1,
+        max_jobs: 10,
+    };
+    s.prune(keep, now_sec()).unwrap();
+    let all = ItemQuery {
+        limit: 10,
+        ..Default::default()
+    };
+    assert_eq!(
+        page(&s, &interrupted, all.clone()).len(),
+        3,
+        "kept whole, to be resumed"
+    );
+    assert_eq!(page(&s, &completed, all).len(), 1, "a completed one keeps its failures");
+
+    assert_eq!(s.reopen_job(&completed).unwrap(), None, "completed jobs don't resume");
+    assert_eq!(s.reopen_job(&interrupted).unwrap(), Some((3, 3)));
+    assert_eq!(s.job(&interrupted).unwrap().unwrap().status, ToolJobStatus::Running);
+    assert_eq!(s.reopen_job(&interrupted).unwrap(), None, "already running");
+    let mut paths = vec![];
+    s.for_each_path(&interrupted, |p| paths.push(p.to_string())).unwrap();
+    assert_eq!(paths, ["/a", "/b", "/c"]);
+}
+
 #[test]
 fn job_log_writes_in_batches_and_finishes() {
     let dir = TestDir::new("tooljobs_log");

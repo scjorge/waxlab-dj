@@ -15,6 +15,15 @@
                 :label='t("jobs.stop")'
                 @click='stopJob(job.jobId)'
             />
+            <q-btn
+                v-else-if='canResume(job.status)'
+                flat dense no-caps size='sm' icon='mdi-play' color='primary'
+                :label='t("jobs.resume")'
+                data-test='tool-job-log-resume'
+                @click='resumeJob(job.jobId)'
+            >
+                <q-tooltip>{{ t('jobs.resumeHint') }}</q-tooltip>
+            </q-btn>
         </div>
         <q-linear-progress
             v-if='isRunning(job)'
@@ -74,8 +83,8 @@ import { computed } from 'vue';
 import type { ItemState, ToolJobSummary } from '../../generated/protocol';
 import { useI18n } from '../../scripts/i18n';
 import { formatEta } from '../../scripts/transfers';
-import { etaSec, isRunning, LOG_FILTERS, progressOf, splitPath, stateColor } from '../../logic/toolJobs';
-import { loadMore, setLogFilter, setLogSearch, stopJob, toolJobsState } from '../../stores/toolJobs';
+import { canResume, etaSec, isRunning, LOG_FILTERS, progressOf, splitPath, stateColor } from '../../logic/toolJobs';
+import { loadMore, resumeJob, setLogFilter, setLogSearch, stopJob, toolJobsState } from '../../stores/toolJobs';
 import WlSegmented from '../ui/WlSegmented.vue';
 import ToolJobCounts from './ToolJobCounts.vue';
 

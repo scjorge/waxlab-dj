@@ -281,9 +281,10 @@ pub async fn run(ctx: AppContext, ticket: Ticket, config: ConverterConfig, files
     })
     .await
     .unwrap_or_default();
+    let log = crate::tooljobs::JobLog::begin(&ctx.tool_jobs, crate::tooljobs::ToolKind::Converter, &request);
+    let list = log.remaining(list);
     ctx.events
         .emit(ConverterEvent::ConverterStart { files: list.len() }.into());
-    let log = crate::tooljobs::JobLog::begin(&ctx.tool_jobs, crate::tooljobs::ToolKind::Converter, &request);
     log.set_total(list.len());
 
     // A few files at a time: ffmpeg encoders are mostly single threaded

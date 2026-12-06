@@ -2,7 +2,7 @@
 // the top bar icon opens from any screen, with its log file by file.
 import { expect, test } from '@playwright/test';
 import { execFileSync } from 'node:child_process';
-import { mkdirSync } from 'node:fs';
+import { existsSync, mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { fakeServer } from './ws';
 import { music, openApp, toolRun } from './helpers';
@@ -50,6 +50,38 @@ test('a Converter run is listed in Background tasks with its log, from any scree
     const before = await cards.count();
     await card.locator('.q-btn', { has: page.locator('.mdi-close') }).click();
     await expect(cards).toHaveCount(before - 1);
+    expect(errors).toEqual([]);
+});
+
+test('a stopped Converter run resumes from where it stopped and completes', async ({ page }) => {
+    const errors: string[] = [];
+    page.on('pageerror', (e) => errors.push(e.message));
+    const dir = join(music, 'jobs-resume');
+    mkdirSync(dir, { recursive: true });
+    const n = 24;
+    for (let i = 0; i < n; i++) {
+        execFileSync(process.env.WL_FFMPEG ?? 'ffmpeg', [
+            '-v', 'error', '-y', '-f', 'lavfi', '-i', `sine=frequency=${200 + i * 20}:duration=40`, '-c:a', 'pcm_s16le', join(dir, `r_${i}.wav`),
+        ], { stdio: 'pipe' });
+    }
+    await toolRun(page, '/converter', dir);
+    await page.getByRole('button', { name: 'Start' }).click();
+
+    // Stop it from the panel while it runs
+    await page.locator('[data-test=tool-jobs-button]').click();
+    const panel = page.locator('[data-test=tool-jobs-panel]');
+    const card = panel.locator('[data-test=tool-job-card]').first();
+    await expect(card).toContainText('Running');
+    await card.locator('.q-btn', { has: page.locator('.mdi-stop') }).click();
+    await expect(card).toContainText('Stopped', { timeout: 30_000 });
+    expect(await card.textContent()).not.toContain(`${n} of ${n}`);
+
+    // Resume: the same job goes on and completes, every file once
+    await card.locator('[data-test=tool-job-resume]').click();
+    await expect(card).toContainText('Completed', { timeout: 60_000 });
+    await expect(card).toContainText(`${n} of ${n}`);
+    await expect(card).toContainText(`Done ${n}`);
+    for (let i = 0; i < n; i++) expect(existsSync(join(dir, `r_${i}.mp3`))).toBe(true);
     expect(errors).toEqual([]);
 });
 

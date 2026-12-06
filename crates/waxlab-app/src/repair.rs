@@ -108,6 +108,8 @@ where
         );
         return;
     }
+    let log = crate::tooljobs::JobLog::begin(&ctx.tool_jobs, crate::tooljobs::ToolKind::Repair, &request);
+    let list = log.remaining(list);
     events.emit(
         RepairEvent::RepairStart {
             files: list.len(),
@@ -115,8 +117,6 @@ where
         }
         .into(),
     );
-
-    let log = crate::tooljobs::JobLog::begin(&ctx.tool_jobs, crate::tooljobs::ToolKind::Repair, &request);
     log.set_total(list.len());
     let mut fixed: Vec<PathBuf> = Vec::new();
     let mut items: Vec<RepairFileResult> = Vec::new();

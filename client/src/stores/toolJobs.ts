@@ -88,6 +88,12 @@ export function clearJob(jobId: string) {
     send('toolJobDelete', { jobId });
 }
 
+/** Start an interrupted or stopped job again from where it stopped (one batch at a time) */
+export function resumeJob(jobId: string) {
+    if (busyWithJob()) return;
+    send('toolJobResume', { jobId });
+}
+
 export function clearFinishedJobs() {
     send('toolJobsClearFinished');
 }
@@ -132,6 +138,9 @@ export function registerToolJobsEvents() {
         const s = toolJobsState.value;
         s.jobs = s.jobs.filter(j => j.jobId !== e.jobId);
         if (s.openJobId === e.jobId) openJobLog(null);
+    });
+    storeEvents.on('toolJobResumeRefused', (e) => {
+        Notify.create({ message: t(`jobs.resumeRefused.${e.reason}`), color: 'warning', textColor: 'black', position: 'top-right', timeout: 4000 });
     });
     storeEvents.on('toolJobItems', (e) => {
         const s = toolJobsState.value;

@@ -64,27 +64,30 @@ pub async fn run(ctx: AppContext, ticket: Ticket, config: LoudnessConfig, files:
     let log_config = config.clone();
     let path = config.path.clone();
     let stop = run.token.stop_token().clone();
+    let log = std::sync::Arc::new(crate::tooljobs::JobLog::begin(
+        &ctx.tool_jobs,
+        crate::tooljobs::ToolKind::Loudness,
+        &request,
+    ));
+    let list_log = log.clone();
     let started = tokio::task::spawn_blocking(move || {
-        let list = files_of(&config, files);
+        let list = list_log.remaining(files_of(&config, files));
         Loudness::start_files_with_stop(config, list, stop)
     })
     .await;
     let Ok((rx, total)) = started else {
+        log.abandon();
         ctx.events.emit(LoudnessEvent::LoudnessDone { path }.into());
         return;
     };
     if run.token.is_stopped() {
         // Stopped during the scan: the worker sees the token and ends at once; wait for it
         let _ = tokio::task::spawn_blocking(move || while rx.recv().is_ok() {}).await;
+        log.abandon();
         ctx.events.emit(LoudnessEvent::LoudnessDone { path }.into());
         return;
     }
     ctx.events.emit(LoudnessEvent::LoudnessStart { files: total }.into());
-    let log = std::sync::Arc::new(crate::tooljobs::JobLog::begin(
-        &ctx.tool_jobs,
-        crate::tooljobs::ToolKind::Loudness,
-        &request,
-    ));
     log.set_total(total);
 
     // Forward until the worker ends (its sender drops)

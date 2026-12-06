@@ -5,8 +5,10 @@
 
 use super::{ItemQuery, ToolJobItem, ToolJobStatus, ToolJobSummary, ToolKind};
 use crate::context::AppContext;
-use serde::Serialize;
+use serde::de::DeserializeOwned;
+use serde::{Deserialize, Serialize};
 use serde_json::Value;
+use std::path::PathBuf;
 
 /// How many jobs the panel lists
 const LISTED_JOBS: usize = 50;
@@ -36,6 +38,28 @@ pub enum ToolJobsEvent {
         items: Vec<ToolJobItem>,
         end: bool,
     },
+    /// Resume did not start (the job resumes through its own `toolJobUpdated` otherwise)
+    #[serde(rename_all = "camelCase")]
+    ToolJobResumeRefused { job_id: String, reason: ResumeRefusal },
+}
+
+/// Why a job can't be resumed
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS)]
+#[serde(rename_all = "camelCase")]
+pub enum ResumeRefusal {
+    /// Another batch tool is running (one at a time, ADR 002)
+    Busy,
+    /// Gone, running or completed: only interrupted and stopped jobs resume
+    NotResumable,
+    /// Its request can't be read back (a job of an older version)
+    BadRequest,
+}
+
+/// What a batch tool was started with (the request each tool records)
+#[derive(Deserialize)]
+struct Request<C> {
+    config: C,
+    files: Option<Vec<PathBuf>>,
 }
 
 crate::event_value!(ToolJobsEvent);
@@ -99,4 +123,67 @@ pub fn clear_finished(ctx: &AppContext) -> Value {
     let event = ToolJobsEvent::ToolJobsList { jobs };
     ctx.tool_jobs.publish(event.clone());
     event.into()
+}
+
+/// Start an interrupted or stopped job again from where it stopped (see the module docs):
+/// `None` once it started, else why not
+pub fn resume(ctx: &AppContext, job_id: &str) -> Option<Value> {
+    let refused = |reason| {
+        Some(
+            ToolJobsEvent::ToolJobResumeRefused {
+                job_id: job_id.to_string(),
+                reason,
+            }
+            .into(),
+        )
+    };
+    let found = ctx.tool_jobs.with(|s| {
+        let job = s.job(job_id)?;
+        let busy = s
+            .list_jobs(LISTED_JOBS)?
+            .iter()
+            .any(|j| j.status == ToolJobStatus::Running);
+        Ok((job, busy, s.request(job_id)?))
+    });
+    let Some((Some(job), busy, Some(request))) = found else {
+        return refused(ResumeRefusal::NotResumable);
+    };
+    if !matches!(job.status, ToolJobStatus::Interrupted | ToolJobStatus::Stopped) {
+        return refused(ResumeRefusal::NotResumable);
+    }
+    if busy {
+        return refused(ResumeRefusal::Busy);
+    }
+    let started = match job.kind {
+        ToolKind::Converter => restart(ctx, &job, request, |c, f| drop(crate::converter::start(ctx, c, f))),
+        ToolKind::Loudness => restart(ctx, &job, request, |c, f| drop(crate::loudness::start(ctx, c, f))),
+        ToolKind::Renamer => restart(ctx, &job, request, |c, f| drop(crate::renamer::start(ctx, c, f))),
+        ToolKind::Repair => restart(ctx, &job, request, |c, f| drop(crate::repair::start(ctx, c, f))),
+        ToolKind::Analyzer => restart(ctx, &job, request, |c, f| drop(crate::analyzer::start(ctx, c, f))),
+        ToolKind::Autotag => restart(ctx, &job, request, |c, f| {
+            if let Err(e) = crate::autotag::start_files(ctx, c, f.unwrap_or_default()) {
+                ctx.events.emit(crate::events::CommonEvent::error(e));
+            }
+        }),
+    };
+    if started {
+        None
+    } else {
+        refused(ResumeRefusal::BadRequest)
+    }
+}
+
+/// Arm the job and start its tool with the request read back; false when it can't be read
+fn restart<C: DeserializeOwned>(
+    ctx: &AppContext,
+    job: &ToolJobSummary,
+    request: Value,
+    start: impl FnOnce(C, Option<Vec<PathBuf>>),
+) -> bool {
+    let Ok(Request { config, files }) = serde_json::from_value::<Request<C>>(request.clone()) else {
+        return false;
+    };
+    ctx.tool_jobs.arm_resume(job.kind, &job.job_id, request);
+    start(config, files);
+    true
 }
