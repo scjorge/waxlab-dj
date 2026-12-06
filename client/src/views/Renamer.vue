@@ -196,6 +196,7 @@
 
 <script lang='ts' setup>
 import type { RenameOutcome } from '../generated/protocol';
+import { busyWithJob } from '../stores/toolJobs';
 import RenamerTemplateEditor from '../components/renamer/RenamerTemplateEditor.vue';
 import ToolProfileFooter from '../components/tools/ToolProfileFooter.vue';
 import ToolRunSetup from '../components/tools/ToolRunSetup.vue';
@@ -346,6 +347,7 @@ function updatePreview() {
 
 // Start renaming
 function start(force = false) {
+    if (busyWithJob()) return;
     if (!config.value.path || !config.value.path.trim()) {
         $q.notify({
             message: t('err.selectPathFirst'),

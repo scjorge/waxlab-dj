@@ -8,7 +8,7 @@ import { playlistState } from '../scripts/playlists';
 import PlatformsRepoVue from '../components/PlatformsRepo.vue';
 import { t, translateError } from '../scripts/i18n';
 import { send, storeEvents } from './connection';
-import { info, lock, onError } from './app';
+import { info, onError } from './app';
 import { settings } from './settings';
 import { playlists } from './files';
 
@@ -75,8 +75,8 @@ export function registerAutotaggerEvents() {
         }
     });
     storeEvents.on('startTagging', (json) => {
-        lock.value.locked = true;
         taggerStatus.value.reset();
+        taggerStatus.value.running = true;
         taggerStatus.value.total = json.files;
         taggerStatus.value.type = json.type;
     });
@@ -91,7 +91,7 @@ export function registerAutotaggerEvents() {
         }
     });
     storeEvents.on('taggingDone', (json) => {
-        lock.value.locked = false;
+        taggerStatus.value.running = false;
         taggerStatus.value.done = true;
         taggerStatus.value.progress = 1.0;
         taggerStatus.value.data = json.data;

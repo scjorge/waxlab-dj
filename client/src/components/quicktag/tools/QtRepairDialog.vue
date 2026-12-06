@@ -27,6 +27,7 @@ import { computed, ref } from 'vue';
 import { useQuasar } from 'quasar';
 import { get1t } from '../../../scripts/onetagger';
 import { events } from '../../../scripts/events';
+import { busyWithJob, notifyStartedInBackground } from '../../../stores/toolJobs';
 import { useI18n } from '../../../scripts/i18n';
 import { repairState, resetRepairRun } from '../../../scripts/repair';
 import { useQtToolHost } from '../context';
@@ -41,6 +42,7 @@ const repairCustomPaths = ref<string[] | undefined>(undefined);
 const repairProcessed = computed(() => repairState.okCount + repairState.needsFixCount + repairState.fixedCount + repairState.failedCount);
 
 function open(target?: string | string[]) {
+    if (busyWithJob()) return;
     const custom = Array.isArray(target) ? [...target] : (target ? [target] : undefined);
     const targetCount = custom ? custom.length : tracks.value.length;
     if (targetCount == 0 || $1t.lock.value.locked) return;
@@ -81,6 +83,11 @@ function startRepairFiltered(dryRun: boolean) {
         },
         files: targetFiles,
     });
+    // A scan stays in the dialog (its counts lead to Fix); a fix goes to the background
+    if (!dryRun) {
+        repairDialog.value = false;
+        notifyStartedInBackground();
+    }
 }
 
 defineExpose({ open });

@@ -227,6 +227,7 @@
 
 <script lang='ts' setup>
 import { WlSegmented } from '../components/ui';
+import { busyWithJob } from '../stores/toolJobs';
 import { baseName } from '../logic/toolResults';
 import { useResultBuffer } from '../composables/useResultBuffer';
 import { computed, onMounted, onUnmounted, ref } from 'vue';
@@ -373,6 +374,7 @@ const progress = computed(() => total.value > 0 ? Math.min(1, processed.value / 
 const fileName = baseName;
 
 function start() {
+    if (busyWithJob()) return;
     if (!config.value.path || running.value) return;
     $1t.settings.value.converter = JSON.parse(JSON.stringify(config.value));
     $1t.saveSettings(false);

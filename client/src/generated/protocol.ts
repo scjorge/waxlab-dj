@@ -2,10 +2,10 @@
 // run `WL_UPDATE_BINDINGS=1 cargo test -p waxlab-ui bindings` after changing a message.
 
 /** Every message the client can send */
-export type ClientAction = ExplorerAction | AutotagAction | AnalyzerAction | LibraryAction | EditAction | ConverterAction | PlaylistsAction | PlayerAction | SystemAction | StreamAction | LoudnessAction | RenamerAction | StemsAction | TagsAction | TransferAction;
+export type ClientAction = ExplorerAction | AutotagAction | AnalyzerAction | LibraryAction | EditAction | ConverterAction | PlaylistsAction | PlayerAction | SystemAction | StreamAction | LoudnessAction | RenamerAction | StemsAction | TagsAction | TransferAction | ToolJobsAction;
 
 /** Every message the server can send */
-export type ServerEvent = CommonEvent | ExplorerEvent | TransferEvent | ConverterEvent | RenamerEvent | LoudnessEvent | RepairEvent | AnalyzerEvent | ScanEvent | StemsEvent | PlayerEvent | AutotagEvent | SystemEvent | PlaylistEvent | EditEvent | LibraryEvent | StreamEvent | TagsEvent;
+export type ServerEvent = CommonEvent | ExplorerEvent | TransferEvent | ConverterEvent | RenamerEvent | LoudnessEvent | RepairEvent | AnalyzerEvent | ScanEvent | StemsEvent | PlayerEvent | AutotagEvent | SystemEvent | PlaylistEvent | EditEvent | LibraryEvent | StreamEvent | TagsEvent | ToolJobsEvent;
 
 export type AnalyzerAction = { "action": "analyzerStart", config: AnalyzerConfig, files?: Array<string> | null, } | { "action": "analyzerStop" } | { "action": "repairStart", config: RepairConfig, files?: Array<string> | null, } | { "action": "repairStop" };
 
@@ -240,6 +240,10 @@ protocolVersion: string, os: string, arch: string, customPlatformCompat: number,
  * The interface's `StartContext` (how the app was started)
  */
 startContext: StartContext, renamerDocs: FullDocs, commit: string, workDir: string, dataDir: string, systemDirs: SystemDirs, };
+
+export type ItemQuery = { state?: ItemState | null, search?: string | null, afterSeq: number | null, limit: number, };
+
+export type ItemState = "done" | "skipped" | "failed" | "missing";
 
 export type JobStatus = "queued" | "scanning" | "running" | "deletingSource" | "paused" | "interrupted" | "completed" | "completedWithErrors" | "failed" | "cancelled";
 
@@ -639,6 +643,30 @@ export type TagsEvent = { "action": "quickTagCoveredByParent", parentPath: strin
 
 export type TimeRange = { startSec: number, endSec: number, };
 
+export type ToolJobItem = { seq: number, state: ItemState, path: string, 
+/**
+ * The error, or what changed (new name, detected values, gain…)
+ */
+message: string | null, 
+/**
+ * The file written, when it is not `path`
+ */
+output: string | null, };
+
+export type ToolJobStatus = "running" | "completed" | "completedWithErrors" | "stopped" | "interrupted";
+
+export type ToolJobSummary = { jobId: string, kind: ToolKind, status: ToolJobStatus, total: number, done: number, skipped: number, failed: number, missing: number, 
+/**
+ * Unix seconds
+ */
+createdAt: number, finishedAt: number | null, };
+
+export type ToolJobsAction = { "action": "toolJobsList" } | { "action": "toolJobItems", jobId: string, query: ItemQuery, } | { "action": "toolJobStop", jobId: string, } | { "action": "toolJobDelete", jobId: string, } | { "action": "toolJobsClearFinished" };
+
+export type ToolJobsEvent = { "action": "toolJobsList", jobs: Array<ToolJobSummary>, } | { "action": "toolJobUpdated", job: ToolJobSummary, current: string | null, } | { "action": "toolJobRemoved", jobId: string, } | { "action": "toolJobItems", jobId: string, afterSeq: number | null, items: Array<ToolJobItem>, end: boolean, };
+
+export type ToolKind = "converter" | "loudness" | "renamer" | "repair" | "analyzer" | "autotag";
+
 export type TrackCueData = { mainCueMs: number | null, hotCues: Array<HotCuePoint>, hasEmbedded: boolean, hasCueTags: boolean, savedLoops: Array<SavedLoopPoint> | null, trackColor: string | null, bpmLock: boolean | null, beatgrid: SeratoBeatGrid | null, autotags: SeratoAutotags | null, };
 
 export type TrackLoudness = { path: string, folder: string, state: TrackState, error: string | null, 
@@ -696,4 +724,4 @@ export type UIPlaylist = { data: string, filename: string, format: PlaylistForma
 export type VibeCluster = { clusterId: number, label: string, trackCount: number, avgBpm: number | null, avgEnergy: number | null, topGenres: Array<string>, topKeys: Array<string>, tracks: Array<DiscoveryTrackResult>, };
 
 /** Fingerprint of this contract; `init` carries the server's (`protocolVersion`) */
-export const PROTOCOL_VERSION = "0446da5c981ecbc4";
+export const PROTOCOL_VERSION = "60e40d96896bd8a5";

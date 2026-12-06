@@ -291,3 +291,57 @@ async fn a_loudness_dry_run_logs_one_row_per_file() {
         "{rows:?}"
     );
 }
+
+/// The panel's use cases: list, pages with an end marker, live updates to every window, Clear
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn the_panel_lists_pages_hears_updates_and_clears() {
+    use waxlab_app::tooljobs::{self, JobLog, ToolJobsEvent};
+    let d = TestDir::new("tj_panel");
+    let app = app_logging_to(&d);
+    let mut updates = app.ctx.tool_jobs.subscribe();
+
+    let log = JobLog::begin(&app.ctx.tool_jobs, ToolKind::Converter, &json!({}));
+    let id = log.job_id().unwrap().to_string();
+    log.set_total(250);
+    for i in 0..250 {
+        log.file(&PathBuf::from(format!("/m/{i:03}.wav")), ItemState::Done, None, None);
+    }
+    // Still running: Clear refuses it, with an error the window shows
+    let refused = tooljobs::delete(&app.ctx, id.clone());
+    assert_eq!(refused["action"], "error", "{refused}");
+    log.finish(false);
+
+    // Updates: the total, at least one batch with its latest file, and the end
+    let mut seen = vec![];
+    while let Ok(ev) = updates.try_recv() {
+        if let ToolJobsEvent::ToolJobUpdated { job, current } = ev {
+            seen.push((job.status, job.done, current));
+        }
+    }
+    assert!(seen.iter().any(|(_, done, cur)| *done > 0 && cur.is_some()), "{seen:?}");
+    assert_eq!(seen.last().map(|s| s.0), Some(ToolJobStatus::Completed));
+
+    let listed = tooljobs::list(&app.ctx);
+    assert_eq!(listed["jobs"][0]["jobId"], json!(id));
+    let first = tooljobs::items(&app.ctx, id.clone(), ItemQuery::default());
+    assert_eq!(first["items"].as_array().unwrap().len(), tooljobs::PAGE_ROWS);
+    assert_eq!(first["end"], false);
+    let last_seq = first["items"][tooljobs::PAGE_ROWS - 1]["seq"].as_i64();
+    let rest = tooljobs::items(
+        &app.ctx,
+        id.clone(),
+        ItemQuery {
+            after_seq: last_seq,
+            ..Default::default()
+        },
+    );
+    assert_eq!(rest["items"].as_array().unwrap().len(), 50);
+    assert_eq!(rest["end"], true);
+
+    // Stop on a finished job does nothing
+    tooljobs::stop(&app.ctx, &id);
+    let cleared = tooljobs::clear_finished(&app.ctx);
+    assert_eq!(cleared["jobs"], json!([]));
+    let removed = tooljobs::delete(&app.ctx, "no-such-job".into());
+    assert_eq!(removed["action"], "toolJobRemoved");
+}

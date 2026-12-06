@@ -38,6 +38,8 @@ pub(crate) async fn handle_ws_connection(mut websocket: WebSocket, context: Star
         error!("Transfer worker unavailable: {e}");
     }
     let mut transfer_rx = transfers.as_ref().ok().map(|b| b.subscribe());
+    // Background tasks: the running batch's progress reaches every window (ADR 002)
+    let mut tool_jobs_rx = Some(context.app.tool_jobs.subscribe());
 
     loop {
         tokio::select! {
@@ -96,6 +98,23 @@ pub(crate) async fn handle_ws_connection(mut websocket: WebSocket, context: Star
                         }
                     }
                     Err(tokio::sync::broadcast::error::RecvError::Closed) => transfer_rx = None,
+                }
+            }
+            ev_res = async {
+                match tool_jobs_rx.as_mut() {
+                    Some(rx) => rx.recv().await,
+                    None => std::future::pending().await,
+                }
+            } => {
+                match ev_res {
+                    Ok(ev) => {
+                        send_socket(&mut websocket, serde_json::Value::from(ev)).await.ok();
+                    }
+                    // Too far behind: the whole list instead of the missed updates
+                    Err(tokio::sync::broadcast::error::RecvError::Lagged(_)) => {
+                        send_socket(&mut websocket, waxlab_app::tooljobs::list(&context.app)).await.ok();
+                    }
+                    Err(tokio::sync::broadcast::error::RecvError::Closed) => tool_jobs_rx = None,
                 }
             }
         }

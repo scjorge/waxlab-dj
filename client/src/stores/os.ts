@@ -4,7 +4,7 @@ import router from '../scripts/router';
 import { events } from '../scripts/events';
 import ExitDialog from '../components/ExitDialog.vue';
 import { send } from './connection';
-import { lock } from './app';
+import { runningJob } from './toolJobs';
 import { settings, saveSettings } from './settings';
 import { config, taggerStatus } from './autotagger';
 import { quickTag, loadQuickTag } from './quicktag';
@@ -67,7 +67,7 @@ export function onOSMessage(json: any) {
                 exitDialog({ isQt: true });
             }
             // AT
-            else if (lock.value.locked && !taggerStatus.value.done) {
+            else if (taggerStatus.value.running || runningJob.value) {
                 exitDialog({ isQt: false });
             }
             // Active detached transfers

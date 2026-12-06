@@ -3,8 +3,8 @@
         <!-- Floating collapsed pill (shown after 400ms visual debounce or on pause/interrupted/error) -->
         <div
             v-if='showFloatingPill'
-            class='transfer-pill clickable q-pa-sm'
-            :class='{ "transfer-pill-alert": interruptedJobs.length > 0 || attentionJobs.length > 0 }'
+            class='wl-dock-pill clickable q-pa-sm'
+            :class='{ "wl-dock-pill-alert": interruptedJobs.length > 0 || attentionJobs.length > 0 }'
             @click='transferState.drawerOpen = true'
         >
             <div class='row items-center no-wrap wl-gap-x-sm'>
@@ -66,9 +66,9 @@
         </div>
 
         <!-- Expanded Transfer Manager Panel -->
-        <div v-if='transferState.drawerOpen' class='transfer-panel column no-wrap'>
+        <div v-if='transferState.drawerOpen' class='wl-dock-panel column no-wrap'>
             <!-- Header -->
-            <div class='transfer-panel-header row items-center justify-between q-px-sm q-py-xs'>
+            <div class='wl-dock-header row items-center justify-between q-px-sm q-py-xs'>
                 <div class='row items-center no-wrap wl-gap-x-xs'>
                     <q-icon name='mdi-swap-vertical' size='18px' color='primary' />
                     <span class='text-subtitle2 text-weight-bold text-grey-2'>{{ t('transfer.title') }}</span>
@@ -470,46 +470,6 @@ function openDestination(destDir: string) {
 .td-tip { width: 280px; }
 /* The list of failed files scrolls past a few lines */
 .td-errors { background: rgba(0, 0, 0, 0.28); max-height: 120px; overflow-y: auto; }
-.transfer-pill {
-    position: fixed;
-    right: 16px;
-    bottom: 84px;
-    z-index: 2500;
-    width: 310px;
-    max-width: calc(100vw - 32px);
-    background: #141518;
-    border: 1px solid rgba(255, 255, 255, 0.14);
-    border-radius: var(--radius-md);
-    box-shadow: 0 10px 28px rgba(0, 0, 0, 0.55);
-    transition: border-color 0.15s ease, transform 0.15s ease;
-}
-.transfer-pill:hover {
-    border-color: var(--q-primary);
-    transform: translateY(-1px);
-}
-.transfer-pill-alert {
-    border-color: rgba(255, 193, 7, 0.65);
-}
-
-.transfer-panel {
-    position: fixed;
-    right: 16px;
-    bottom: 84px;
-    z-index: 2600;
-    width: 450px;
-    max-width: calc(100vw - 24px);
-    max-height: 70vh;
-    background: #141518;
-    border: 1px solid rgba(255, 255, 255, 0.12);
-    border-radius: var(--radius-md);
-    box-shadow: 0 16px 40px rgba(0, 0, 0, 0.65);
-    overflow: hidden;
-}
-.transfer-panel-header {
-    background: #101114;
-    border-bottom: 1px solid rgba(255, 255, 255, 0.08);
-    flex-shrink: 0;
-}
 .transfer-bg-note {
     background: rgba(255, 255, 255, 0.025);
     border-bottom: 1px solid rgba(255, 255, 255, 0.05);

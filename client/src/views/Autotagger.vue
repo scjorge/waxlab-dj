@@ -209,6 +209,7 @@
 
 <script lang='ts' setup>
 import { computed, ref } from 'vue';
+import { busyWithJob } from '../stores/toolJobs';
 import { useRouter } from 'vue-router';
 import { get1t } from '../scripts/onetagger';
 import { useI18n } from '../scripts/i18n';
@@ -243,6 +244,7 @@ function onSelectProfile(name: string) {
 }
 
 async function startTagging() {
+    if (busyWithJob()) return;
     // Save settings
     $1t.saveSettings();
     $1t.config.value.type = 'autoTagger';

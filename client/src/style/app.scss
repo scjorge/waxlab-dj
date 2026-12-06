@@ -322,3 +322,50 @@ code {
 .wl-stack-xs > * + * { margin-top: var(--space-2); }
 .wl-stack-sm > * + * { margin-top: var(--space-3); }
 .wl-stack-md > * + * { margin-top: var(--space-5); }
+
+/* Floating docks of background work (transfers, batch tool jobs): a pill at the bottom right while
+   something runs, and a panel that opens over it. Fixed pixel sizes: the panel lists file names and
+   must not follow the page width. A second pill stacks above the first (wl-dock-pill-raised). */
+.wl-dock-pill {
+    position: fixed;
+    right: 16px;
+    bottom: 84px;
+    z-index: 2500;
+    width: 310px;
+    max-width: calc(100vw - 32px);
+    background: #141518;
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    border-radius: var(--radius-md);
+    box-shadow: 0 10px 28px rgba(0, 0, 0, 0.55);
+    transition: border-color 0.15s ease, transform 0.15s ease;
+}
+.wl-dock-pill:hover {
+    border-color: var(--q-primary);
+    transform: translateY(-1px);
+}
+.wl-dock-pill-alert {
+    border-color: rgba(255, 193, 7, 0.65);
+}
+
+.wl-dock-panel {
+    position: fixed;
+    right: 16px;
+    bottom: 84px;
+    z-index: 2600;
+    width: 450px;
+    max-width: calc(100vw - 24px);
+    max-height: 70vh;
+    background: #141518;
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    border-radius: var(--radius-md);
+    box-shadow: 0 16px 40px rgba(0, 0, 0, 0.65);
+    overflow: hidden;
+}
+.wl-dock-header {
+    background: #101114;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+    flex-shrink: 0;
+}
+.wl-dock-pill-raised {
+    bottom: 168px;
+}

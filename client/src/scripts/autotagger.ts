@@ -111,6 +111,8 @@ class TaggerStatus {
     started: number = 0;
     progress: number = 0.0;
     done: boolean = false;
+    /** A run is going (it no longer locks the screen: it runs in the background, ADR 002) */
+    running: boolean = false;
     total: number = 0;
     ok: number = 0;
     type?: 'autoTagger';

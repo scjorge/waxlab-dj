@@ -6,11 +6,13 @@
 //! files are listed, `file` per result, `finish` at the end. Rows are buffered and written in
 //! batches, so a run of millions of files costs a few transactions per second.
 
+mod feature;
 mod record;
 mod store;
 #[cfg(test)]
 mod tests;
 
+pub use feature::{clear_finished, delete, items, list, stop, ToolJobsEvent, PAGE_ROWS};
 pub use store::{NewItem, Retention, StoreError, ToolJobStore};
 
 use serde::{Deserialize, Serialize};
@@ -93,7 +95,7 @@ pub struct ToolJobItem {
 }
 
 /// A page of a job's log: rows after `after_seq`, optionally of one state and matching a name
-#[derive(Debug, Clone, Default, Deserialize, ts_rs::TS)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize, ts_rs::TS)]
 #[serde(rename_all = "camelCase")]
 #[ts(optional_fields = nullable)]
 pub struct ItemQuery {
@@ -135,29 +137,50 @@ impl ItemState {
 pub struct ToolJobs {
     dir: Option<PathBuf>,
     store: OnceLock<Option<Mutex<ToolJobStore>>>,
+    /// Live updates for every window
+    updates: tokio::sync::broadcast::Sender<ToolJobsEvent>,
 }
 
 impl ToolJobs {
     /// In the app data folder, next to `transfers.db`
     pub fn default_location() -> ToolJobs {
-        ToolJobs {
-            dir: waxlab_shared::Settings::get_folder().ok(),
-            store: OnceLock::new(),
-        }
+        ToolJobs::new(waxlab_shared::Settings::get_folder().ok())
     }
 
     pub fn at(dir: impl Into<PathBuf>) -> ToolJobs {
-        ToolJobs {
-            dir: Some(dir.into()),
-            store: OnceLock::new(),
-        }
+        ToolJobs::new(Some(dir.into()))
     }
 
     pub fn disabled() -> ToolJobs {
+        ToolJobs::new(None)
+    }
+
+    fn new(dir: Option<PathBuf>) -> ToolJobs {
         ToolJobs {
-            dir: None,
+            dir,
             store: OnceLock::new(),
+            updates: tokio::sync::broadcast::channel(256).0,
         }
+    }
+
+    /// Live updates of the jobs (one receiver per window)
+    pub fn subscribe(&self) -> tokio::sync::broadcast::Receiver<ToolJobsEvent> {
+        self.updates.subscribe()
+    }
+
+    /// Send an update to every window (none listening is fine)
+    pub fn publish(&self, event: ToolJobsEvent) {
+        let _ = self.updates.send(event);
+    }
+
+    /// Like [`ToolJobs::with`], keeping the error (to show it)
+    pub fn try_with<T>(&self, f: impl FnOnce(&mut ToolJobStore) -> Result<T, StoreError>) -> Result<T, StoreError> {
+        let mut out = Err(StoreError::Unavailable);
+        self.with(|s| {
+            out = f(s);
+            Ok(())
+        });
+        out
     }
 
     /// Run `f` on the store; `None` when it is disabled or could not open
@@ -237,6 +260,15 @@ impl JobLog {
     pub fn set_total(&self, total: usize) {
         if let Some(id) = &self.job_id {
             self.jobs.with(|s| s.set_total(id, total as u64));
+            self.publish(None);
+        }
+    }
+
+    /// Tell every window where the job is
+    fn publish(&self, current: Option<String>) {
+        let Some(id) = &self.job_id else { return };
+        if let Some(job) = self.jobs.with(|s| s.job(id)).flatten() {
+            self.jobs.publish(ToolJobsEvent::ToolJobUpdated { job, current });
         }
     }
 
@@ -267,6 +299,7 @@ impl JobLog {
         }
         let items = std::mem::take(&mut buf.pending);
         self.jobs.with(|s| s.append_items(id, &items));
+        self.publish(items.last().map(|i| i.path.clone()));
     }
 
     /// Write what is buffered and close the job: stopped, or completed (with errors if any file
@@ -280,6 +313,7 @@ impl JobLog {
         self.flush(&mut buf);
         if let Some(id) = &self.job_id {
             self.jobs.with(|s| s.finish_job(id, stopped));
+            self.publish(None);
         }
     }
 }
@@ -294,6 +328,7 @@ impl Drop for JobLog {
         self.flush(&mut buf);
         if let Some(id) = &self.job_id {
             self.jobs.with(|s| s.interrupt_job(id));
+            self.publish(None);
         }
     }
 }

@@ -92,6 +92,7 @@ import { computed, ref } from 'vue';
 import { useQuasar } from 'quasar';
 import { get1t } from '../../../scripts/onetagger';
 import { events } from '../../../scripts/events';
+import { busyWithJob, notifyStartedInBackground } from '../../../stores/toolJobs';
 import { useI18n } from '../../../scripts/i18n';
 import { useRouter } from 'vue-router';
 import type { UIPlaylist } from '../../../generated/protocol';
@@ -114,6 +115,7 @@ const autoTagProfiles = computed(() =>
 );
 
 function open(customPaths?: string[]) {
+    if (busyWithJob()) return;
     const targetCount = customPaths ? customPaths.length : tracks.value.length;
     if (targetCount == 0 || $1t.lock.value.locked) return;
     autoTagCustomPaths.value = customPaths ? [...customPaths] : undefined;
@@ -191,10 +193,13 @@ async function startAutoTagFiltered() {
             config,
             playlist,
         });
+        autoTagDialog.value = false;
+        notifyStartedInBackground();
     }, 100);
 }
 /// Open for these exact tracks (also a single one), without the empty-list check
 function openFor(target: string | string[]) {
+    if (busyWithJob()) return;
     if ($1t.lock.value.locked) return;
     autoTagCustomPaths.value = Array.isArray(target) ? [...target] : [target];
     autoTagRunning.value = false;

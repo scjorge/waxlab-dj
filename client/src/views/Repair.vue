@@ -151,6 +151,7 @@
 
 <script lang='ts' setup>
 import { WlSegmented } from '../components/ui';
+import { busyWithJob } from '../stores/toolJobs';
 import { baseName, filterRepairResults } from '../logic/toolResults';
 import { computed, onMounted, onUnmounted } from 'vue';
 import { useQuasar } from 'quasar';
@@ -199,6 +200,7 @@ function stateLabel(state: RepairResult['state']) {
 }
 
 function startScan() {
+    if (busyWithJob()) return;
     if (!repairState.path || repairState.running) return;
     resetRepairRun(true);
     $1t.send('repairStart', {
@@ -211,6 +213,7 @@ function startScan() {
 }
 
 function startFix() {
+    if (busyWithJob()) return;
     if (!repairState.path || repairState.running) return;
     const targets = needsFixPaths.value.length > 0 ? [...needsFixPaths.value] : undefined;
     resetRepairRun(false);
@@ -225,6 +228,7 @@ function startFix() {
 }
 
 function fixSingle(filePath: string) {
+    if (busyWithJob()) return;
     if (repairState.running) return;
     resetRepairRun(false);
     $1t.send('repairStart', {

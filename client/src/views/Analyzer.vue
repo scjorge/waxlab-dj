@@ -199,6 +199,7 @@
 
 <script lang='ts' setup>
 import { WlSegmented } from '../components/ui';
+import { busyWithJob } from '../stores/toolJobs';
 import { baseName, isAnalyzerFailure, pushRecent } from '../logic/toolResults';
 import type { AnalyzerFileResult } from '../generated/protocol';
 import { computed, onMounted, onUnmounted, ref } from 'vue';
@@ -365,6 +366,7 @@ const displayedResults = computed(() =>
 const fileName = baseName;
 
 function start() {
+    if (busyWithJob()) return;
     if (!config.value.path || running.value) return;
     $1t.settings.value.analyzer = JSON.parse(JSON.stringify(config.value));
     $1t.saveSettings(false);

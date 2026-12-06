@@ -225,6 +225,7 @@
 
 <script lang='ts' setup>
 import { WlSegmented } from '../components/ui';
+import { busyWithJob } from '../stores/toolJobs';
 import { LoudnessResults, estimateEta, fmtTime, type LoudnessCounts, type LoudnessRow } from '../logic/loudnessResults';
 import type { TrackLoudness as GeneratedTrackLoudness, TrackState as GeneratedTrackState } from '../generated/protocol';
 import { computed, nextTick, onMounted, onUnmounted, reactive, ref, shallowRef } from 'vue';
@@ -365,6 +366,7 @@ function confirmStart() {
 
 /// Start analysis
 function start() {
+    if (busyWithJob()) return;
     $1t.settings.value.loudness = JSON.parse(JSON.stringify(config.value));
     $1t.saveSettings(true);
     resetTracks();

@@ -18,6 +18,8 @@ pub enum StoreError {
     Json(#[from] serde_json::Error),
     #[error("the job is still running")]
     Running,
+    #[error("the background tasks log is unavailable")]
+    Unavailable,
 }
 
 pub type StoreResult<T> = Result<T, StoreError>;

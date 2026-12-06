@@ -29,6 +29,7 @@ mod stems;
 mod stream;
 mod system;
 mod tags;
+mod tooljobs;
 mod transfer;
 
 /// Run a blocking use case off the async runtime and send its reply
@@ -104,7 +105,7 @@ fn owner(action: &str) -> Vec<&'static str> {
     macro_rules! check { ($($m:ident),*) => { $( if owns::<$m::Action>(&probe, action) { out.push(stringify!($m)); } )* }; }
     check!(
         system, tags, explorer, library, playlists, stream, player, edit, transfer, converter, loudness, renamer,
-        analyzer, stems, autotag
+        analyzer, stems, autotag, tooljobs
     );
     out
 }
@@ -112,7 +113,7 @@ fn owner(action: &str) -> Vec<&'static str> {
 /// Parse a websocket message and run its feature's handler
 pub(crate) async fn dispatch(text: &str, websocket: &mut WebSocket, context: &mut SocketContext) -> Result<(), Error> {
     let Name { action } = serde_json::from_str(text)?;
-    route!(text, action.as_str(), websocket, context; system, tags, explorer, library, playlists, stream, player, edit, transfer, converter, loudness, renamer, analyzer, stems, autotag)
+    route!(text, action.as_str(), websocket, context; system, tags, explorer, library, playlists, stream, player, edit, transfer, converter, loudness, renamer, analyzer, stems, autotag, tooljobs)
 }
 
 #[cfg(test)]
@@ -283,6 +284,16 @@ mod tests {
             ],
         ),
         ("converter", &["convertAudio", "converterStart", "converterStop"]),
+        (
+            "tooljobs",
+            &[
+                "toolJobsList",
+                "toolJobItems",
+                "toolJobStop",
+                "toolJobDelete",
+                "toolJobsClearFinished",
+            ],
+        ),
         ("loudness", &["loudnessStart", "loudnessStop"]),
         (
             "renamer",

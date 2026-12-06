@@ -9,6 +9,7 @@ import * as autotagger from '../stores/autotagger';
 import * as playerStore from '../stores/player';
 import * as qt from '../stores/quicktag';
 import * as files from '../stores/files';
+import * as toolJobs from '../stores/toolJobs';
 import * as keyboard from '../stores/keyboard';
 import { onOSMessage } from '../stores/os';
 
@@ -94,6 +95,7 @@ function start(): OneTagger {
     playerStore.registerPlayerEvents();
     qt.registerQuickTagEvents();
     files.registerFilesEvents();
+    toolJobs.registerToolJobsEvents();
     connection.connect({
         onError: app.onError,
         onOpen: () => {

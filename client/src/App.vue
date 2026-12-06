@@ -82,6 +82,7 @@
                             </q-badge>
                             <q-tooltip>{{ t('transfer.title') }}</q-tooltip>
                         </q-btn>
+                        <ToolJobsButton v-if="$1t.info.value.ready" />
                         <q-btn flat round dense icon="mdi-cog" @click="settings = true" ></q-btn>
                     </div>
                 </q-toolbar>
@@ -153,6 +154,7 @@
 
         <!-- Background File Transfers Dock -->
         <TransferDock v-if='$1t.info.value.ready'></TransferDock>
+        <ToolJobsDock v-if='$1t.info.value.ready'></ToolJobsDock>
 
         <!-- Settings -->
         <Settings v-model="settings" @close="settingsClosed"></Settings>
@@ -192,6 +194,8 @@ import ImagePickerDialog from './components/ImagePickerDialog.vue';
 import LogoText from './components/LogoText.vue';
 import StreamPlayerDock from './components/StreamPlayerDock.vue';
 import TransferDock from './components/TransferDock.vue';
+import ToolJobsButton from './components/jobs/ToolJobsButton.vue';
+import ToolJobsDock from './components/jobs/ToolJobsDock.vue';
 import PanelResizer from './components/PanelResizer.vue';
 import { activeJobs, aggregateProgress, attentionJobs, transferState } from './scripts/transfers';
 

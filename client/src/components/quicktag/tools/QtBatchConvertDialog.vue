@@ -54,6 +54,7 @@ import { computed, ref } from 'vue';
 import { useQuasar } from 'quasar';
 import { get1t } from '../../../scripts/onetagger';
 import { events } from '../../../scripts/events';
+import { busyWithJob, notifyStartedInBackground } from '../../../stores/toolJobs';
 import { useI18n } from '../../../scripts/i18n';
 import { useQtToolHost } from '../context';
 
@@ -108,6 +109,7 @@ function onSelectConverterProfile(name: string) {
 }
 
 function open(customPaths?: string[]) {
+    if (busyWithJob()) return;
     const targetCount = customPaths ? customPaths.length : tracks.value.length;
     if (targetCount == 0 || $1t.lock.value.locked) return;
     batchConvertCustomPaths.value = customPaths ? [...customPaths] : undefined;
@@ -178,6 +180,8 @@ function startBatchConvert() {
         },
         files: targetFiles,
     });
+    batchConvertDialog.value = false;
+    notifyStartedInBackground();
 }
 
 defineExpose({ open });
