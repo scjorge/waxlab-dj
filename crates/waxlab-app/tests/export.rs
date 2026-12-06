@@ -308,6 +308,36 @@ async fn a_file_not_ours_follows_the_conflict_policy() {
     sync(&app, &id, false, &deps).await;
     assert_eq!(read(&out.join("Warmup.m3u8")), "theirs");
     assert!(read(&out.join("Warmup (copy).m3u8")).starts_with("#EXTM3U"));
+    // Bug: each sync wrote another copy and trashed the one before. Ours is found again
+    let s = sync(&app, &id, false, &deps).await;
+    assert_eq!(
+        (s["unchanged"].as_u64(), s["created"].as_u64(), s["removed"].as_u64()),
+        (Some(1), Some(0), Some(0)),
+        "{s}"
+    );
+    playlists::add_tracks(&t.warmup, &t.files[1..2]).unwrap();
+    let s = sync(&app, &id, false, &deps).await;
+    assert_eq!(
+        (s["updated"].as_u64(), s["created"].as_u64()),
+        (Some(1), Some(0)),
+        "{s}"
+    );
+    assert_eq!(
+        waxlab_test_support::list_names(&out),
+        [".waxlab-export.json", "Warmup (copy).m3u8", "Warmup.m3u8"]
+    );
+    assert_eq!(read(&out.join("Warmup.m3u8")), "theirs");
+    assert_eq!(
+        read(&out.join("Warmup (copy).m3u8"))
+            .lines()
+            .filter(|l| l.ends_with(".mp3"))
+            .count(),
+        2
+    );
+    assert!(
+        waxlab_test_support::list_names(&d.join("trash")).is_empty(),
+        "nothing went to the trash"
+    );
 
     // Replace: written over, atomically
     let other = d.join("lists2");
@@ -430,6 +460,10 @@ struct FakeState {
     timeouts: usize,
     /// After this many more calls, every call times out
     hang_after: Option<usize>,
+    /// The next this many `clear` calls fail (a non-fatal error on one playlist)
+    fail_clear: usize,
+    /// `refresh` fails (Music refused)
+    fail_refresh: bool,
     refreshed: Vec<String>,
 }
 
@@ -439,6 +473,9 @@ struct FakeMusic {
     /// Each add call waits this long (to stop a sync midway)
     delay_ms: u64,
     adds: AtomicUsize,
+    /// Each playlist call waits this long (to stop a sync in its playlists phase)
+    playlist_delay_ms: u64,
+    playlists_set: AtomicUsize,
 }
 
 impl FakeMusic {
@@ -550,6 +587,8 @@ impl MusicDriver for FakeMusic {
         Ok(new)
     }
     fn ensure_playlist(&self, id: Option<&str>, name: &str, parent: &str) -> Result<MusicId, MusicError> {
+        std::thread::sleep(Duration::from_millis(self.playlist_delay_ms));
+        self.playlists_set.fetch_add(1, Ordering::SeqCst);
         let mut s = self.gate()?;
         if let Some(pl) = id.and_then(|i| s.playlists.get_mut(i)) {
             pl.name = name.into();
@@ -570,6 +609,10 @@ impl MusicDriver for FakeMusic {
     }
     fn clear(&self, playlist: &str) -> Result<(), MusicError> {
         let mut s = self.gate()?;
+        if s.fail_clear > 0 {
+            s.fail_clear -= 1;
+            return Err(MusicError::Failed("Music refused".into()));
+        }
         s.playlists
             .get_mut(playlist)
             .ok_or(MusicError::NotFound)?
@@ -598,6 +641,9 @@ impl MusicDriver for FakeMusic {
     }
     fn refresh(&self, ids: &[MusicId]) -> Result<(), MusicError> {
         let mut s = self.gate()?;
+        if s.fail_refresh {
+            return Err(MusicError::Failed("Music refused".into()));
+        }
         s.refreshed.extend(ids.iter().cloned());
         Ok(())
     }
@@ -815,6 +861,152 @@ async fn a_stopped_music_sync_resumes_without_adding_twice() {
     assert_eq!(children.len(), 2, "the stopped phase resumed in place");
 }
 
+/// Every folder playlist of this name in the fake (a duplicate folder shows as two)
+fn folders_named(fake: &FakeMusic, name: &str) -> usize {
+    let s = fake.state.lock().unwrap_or_else(PoisonError::into_inner);
+    s.playlists.values().filter(|p| p.folder && p.name == name).count()
+}
+
+// Bug: a resumed sync skipped the playlists set before the stop, took them for unselected and
+// deleted them from Music (and forgot their folders, made again as duplicates next time)
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_music_sync_stopped_in_its_playlists_resumes_without_deleting_any() {
+    let _g = isolated();
+    let d = TestDir::new("exp_music_stop_pl");
+    let app = app(&d);
+    let t = tree(&d);
+    let fake = Arc::new(FakeMusic {
+        playlist_delay_ms: 300,
+        ..Default::default()
+    });
+    let deps = music_deps(&d, &fake);
+    let id = save(
+        &app,
+        music_destination("Apple Music stop", &[&t.sets, &t.warmup]),
+        &deps,
+    );
+
+    let before = app.events.of("exportDone").len();
+    assert!(export::sync_with(&app.ctx, &id, false, deps.clone()).is_none());
+    // Stop once the first playlist (Friday, in Sets) is set
+    let deadline = Instant::now() + Duration::from_secs(10);
+    while fake.playlists_set.load(Ordering::SeqCst) == 0 && Instant::now() < deadline {
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+    export::stop(&app.ctx);
+    let s = done(&app, before + 1).await;
+    assert_eq!(s["result"], "stopped", "{s}");
+    let friday = fake.by_name("Friday").0;
+
+    let job = s["jobId"].as_str().unwrap().to_string();
+    let req = app.ctx.tool_jobs.with(|s| s.request(&job)).unwrap().unwrap();
+    let before = app.events.of("exportDone").len();
+    assert!(export::resume_with(&app.ctx, &job, serde_json::from_value(req).unwrap(), deps.clone()).is_none());
+    let s = done(&app, before + 1).await;
+    assert_eq!(
+        (s["result"].as_str(), s["removed"].as_u64()),
+        (Some("completed"), Some(0)),
+        "{s}"
+    );
+    assert_eq!(
+        fake.by_name("Friday").0,
+        friday,
+        "the playlist set before the stop is still there"
+    );
+    assert_eq!(fake.paths_of("Friday"), ["a.mp3", "b.mp3"]);
+    let (root, _) = fake.by_name("WaxLab DJ");
+    assert_eq!(fake.children(Some(&root)), ["Sets", "Warmup"]);
+
+    // The next sync finds every playlist and folder: nothing made twice, nothing removed
+    let s = sync(&app, &id, false, &deps).await;
+    assert_eq!(
+        (s["result"].as_str(), s["unchanged"].as_u64(), s["removed"].as_u64()),
+        (Some("completed"), Some(3), Some(0)),
+        "{s}"
+    );
+    assert_eq!(folders_named(&fake, "Sets"), 1);
+    assert_eq!(folders_named(&fake, "WaxLab DJ"), 1);
+}
+
+// Bug: a playlist Music refused to update was left out of the kept items and deleted
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_music_playlist_that_fails_to_update_is_kept() {
+    let _g = isolated();
+    let d = TestDir::new("exp_music_fail_pl");
+    let app = app(&d);
+    let t = tree(&d);
+    let fake = Arc::new(FakeMusic::default());
+    let deps = music_deps(&d, &fake);
+    let id = save(&app, music_destination("Apple Music refused", &[&t.sets]), &deps);
+    assert_eq!(sync(&app, &id, false, &deps).await["result"], "completed");
+    let friday = fake.by_name("Friday").0;
+
+    playlists::add_tracks(&t.friday, &t.files[2..]).unwrap();
+    fake.state.lock().unwrap_or_else(PoisonError::into_inner).fail_clear = 1;
+    let s = sync(&app, &id, false, &deps).await;
+    assert_eq!(
+        (
+            s["failed"].as_u64(),
+            s["removed"].as_u64(),
+            s["failedKeys"].as_array().map(Vec::len)
+        ),
+        (Some(1), Some(0), Some(1)),
+        "{s}"
+    );
+    assert_eq!(fake.by_name("Friday").0, friday, "still in Music, as it was");
+    assert_eq!(fake.paths_of("Friday"), ["a.mp3", "b.mp3"]);
+
+    // Its retry updates the same playlist
+    let s = sync(&app, &id, true, &deps).await;
+    assert_eq!(
+        (s["result"].as_str(), s["updated"].as_u64()),
+        (Some("completed"), Some(1)),
+        "{s}"
+    );
+    assert_eq!(fake.by_name("Friday").0, friday);
+    assert_eq!(fake.paths_of("Friday"), ["a.mp3", "b.mp3", "c.mp3"]);
+    assert_eq!(folders_named(&fake, "Sets"), 1);
+}
+
+// Bug: a refresh Music refused still recorded the file as read, so it was never asked again
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_refresh_music_refused_is_asked_again_next_time() {
+    let _g = isolated();
+    let d = TestDir::new("exp_music_refresh");
+    let app = app(&d);
+    let t = tree(&d);
+    let fake = Arc::new(FakeMusic::default());
+    let deps = music_deps(&d, &fake);
+    let id = save(&app, music_destination("Apple Music refresh", &[&t.warmup]), &deps);
+    assert_eq!(sync(&app, &id, false, &deps).await["result"], "completed");
+
+    let later = std::time::SystemTime::now() + Duration::from_secs(5);
+    std::fs::File::options()
+        .write(true)
+        .open(&t.files[0])
+        .unwrap()
+        .set_modified(later)
+        .unwrap();
+    fake.state.lock().unwrap_or_else(PoisonError::into_inner).fail_refresh = true;
+    let s = sync(&app, &id, false, &deps).await;
+    assert_eq!(
+        (s["result"].as_str(), s["problems"][0]["cause"].as_str()),
+        (Some("warnings"), Some("musicFailed")),
+        "{s}"
+    );
+    fake.state.lock().unwrap_or_else(PoisonError::into_inner).fail_refresh = false;
+    sync(&app, &id, false, &deps).await;
+    assert_eq!(
+        fake.state
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .refreshed
+            .len(),
+        1,
+        "asked again once Music answers"
+    );
+}
+
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_smart_playlist_is_exported_as_a_plain_list_of_its_tracks_now() {
     let _g = isolated();
@@ -920,4 +1112,30 @@ async fn the_whole_library_goes_along_with_playlists_or_alone_but_not_nothing() 
     );
     let none = m3u_destination("M3U none", &d.join("lists3"), &[]);
     assert_eq!(export::save_with(&app.ctx, none, &deps)["reason"], "nothingChosen");
+
+    // Bug: Music with the library chosen but no library playlist showed a change it never makes
+    let fake = Arc::new(FakeMusic::default());
+    let mdeps = music_deps(&d, &fake);
+    let mut music = music_destination("Apple Music library", &[&t.warmup]);
+    music.selection.library = true;
+    music.music.as_mut().unwrap().library_playlist = false;
+    let id = save(&app, music, &mdeps);
+    let s = sync(&app, &id, false, &mdeps).await;
+    assert_eq!(
+        (s["result"].as_str(), s["created"].as_u64()),
+        (Some("completed"), Some(1)),
+        "{s}"
+    );
+    assert_eq!(
+        fake.state.lock().unwrap_or_else(PoisonError::into_inner).tracks.len(),
+        3
+    );
+    let v = view(&app, &id, &mdeps);
+    assert_eq!(
+        (v["state"].as_str(), v["changes"].as_array().map(Vec::len)),
+        (Some("upToDate"), Some(0)),
+        "{v}"
+    );
+    let rows = export::preview(&id)["rows"].clone();
+    assert!(rows.as_array().unwrap().iter().all(|r| r["action"] == "keep"), "{rows}");
 }

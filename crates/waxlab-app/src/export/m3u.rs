@@ -68,11 +68,13 @@ impl Run<'_, '_> {
 
     /// Write one playlist file (see the module docs); its state once written or found right
     fn item(&mut self, item: &Item, rel: &Path) -> Option<ItemState> {
-        let target = self.opts.folder.join(rel);
-        let dir = target.parent().unwrap_or(&self.opts.folder).to_path_buf();
+        let dir = self.opts.folder.join(rel);
+        let dir = dir.parent().unwrap_or(&self.opts.folder).to_path_buf();
         let (text, kept_absolute) = m3u::render(&item.tracks, self.opts.paths, &dir);
         let hash = digest([text.as_str()]);
-        let key = rel_key(rel);
+        let (target, key) = self
+            .our_copy(rel, &hash)
+            .unwrap_or_else(|| (self.opts.folder.join(rel), rel_key(rel)));
         let tally = &mut *self.ph.tally;
         tally.problem(ProblemCause::KeptAbsolute, &item.label, kept_absolute as u64);
         let missing = item.missing() as u64;
@@ -161,6 +163,22 @@ impl Run<'_, '_> {
         // A crash between the file and the manifest is caught by the content check above
         self.save_manifest();
         Some(state(dest_key))
+    }
+
+    /// Keep both: the copy an earlier sync wrote beside a file that is not ours, while that file
+    /// still holds the name (else every sync would write one more copy and trash the last)
+    fn our_copy(&self, rel: &Path, hash: &str) -> Option<(PathBuf, String)> {
+        if self.opts.conflict != ExportConflict::KeepBoth || self.manifest.files.contains_key(&rel_key(rel)) {
+            return None;
+        }
+        if hash_of(&self.opts.folder.join(rel))? == hash {
+            return None;
+        }
+        let name = rel.file_name()?.to_str()?;
+        (1..100)
+            .map(|i| rel.with_file_name(waxlab_fs::copy_name(name, false, i)))
+            .find(|copy| self.manifest.files.contains_key(&rel_key(copy)))
+            .map(|copy| (self.opts.folder.join(&copy), rel_key(&copy)))
     }
 
     /// An old file of this destination (a playlist no longer selected, or the old name of one

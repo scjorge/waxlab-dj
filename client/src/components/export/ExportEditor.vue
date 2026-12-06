@@ -73,7 +73,7 @@ import type { ExportConflict, ExportLayout, ExportPlaylistChoice, M3uFormat, M3u
 import { chosenPlaylists, draftIssues, KIND_ICON, MUSIC_FOLDER } from '../../logic/export';
 import { playlistState } from '../../scripts/playlists';
 import { useI18n } from '../../scripts/i18n';
-import { exportState, saveDraft } from '../../stores/export';
+import { exportState, saveDraft, setPlaylistChoice } from '../../stores/export';
 import ToolInputExplorer from '../ToolInputExplorer.vue';
 import { WlDialog, WlFormGrid, WlSection, WlSegmented } from '../ui';
 import ExportPlaylistTree from './ExportPlaylistTree.vue';
@@ -87,16 +87,9 @@ type ChoiceKind = ExportPlaylistChoice['kind'];
 const choiceOptions = computed(() => (['none', 'all', 'chosen'] as ChoiceKind[])
     .map(value => ({ value, label: t(`export.choice.${value}`) })));
 
-/** The playlists chosen so far are kept while the user looks at the other kinds */
-let lastChosen: string[] = [];
 const choiceKind = computed<ChoiceKind>({
     get: () => draft.value?.selection.playlists.kind ?? 'all',
-    set: (kind) => {
-        const s = draft.value?.selection;
-        if (!s) return;
-        if (s.playlists.kind === 'chosen') lastChosen = s.playlists.nodes;
-        s.playlists = kind === 'chosen' ? { kind, nodes: lastChosen } : { kind };
-    },
+    set: setPlaylistChoice,
 });
 const chosen = computed<string[]>({
     get: () => {

@@ -153,25 +153,28 @@ pub fn unique_dest_path_where(
     if free(&candidate) {
         return candidate;
     }
-    let p = Path::new(name);
-    let stem = p.file_stem().and_then(|s| s.to_str()).unwrap_or(name);
-    let ext = p.extension().and_then(|s| s.to_str());
     for idx in 1..10_000 {
-        let suffix = if idx == 1 {
-            " (copy)".to_string()
-        } else {
-            format!(" (copy {idx})")
-        };
-        let new_name = match ext {
-            Some(e) if !is_dir => format!("{stem}{suffix}.{e}"),
-            _ => format!("{name}{suffix}"),
-        };
-        let next = dst_dir.join(new_name);
+        let next = dst_dir.join(copy_name(name, is_dir, idx));
         if free(&next) {
             return next;
         }
     }
     dst_dir.join(format!("{name}_{}", std::process::id()))
+}
+
+/// The `idx`th name [`unique_dest_path`] tries for `name`: `name (copy)`, `name (copy 2)`…
+pub fn copy_name(name: &str, is_dir: bool, idx: usize) -> String {
+    let p = Path::new(name);
+    let stem = p.file_stem().and_then(|s| s.to_str()).unwrap_or(name);
+    let suffix = if idx <= 1 {
+        " (copy)".to_string()
+    } else {
+        format!(" (copy {idx})")
+    };
+    match p.extension().and_then(|s| s.to_str()) {
+        Some(e) if !is_dir => format!("{stem}{suffix}.{e}"),
+        _ => format!("{name}{suffix}"),
+    }
 }
 
 /// `inner` is `outer` or lies inside it (resolving case-insensitive spellings and symlinks)

@@ -4,7 +4,8 @@
 import { Notify } from 'quasar';
 import { computed, ref } from 'vue';
 import type {
-    DestinationKind, DestinationView, ExportDestination, ExportSyncSummary, PreviewRow, ExportRefusal,
+    DestinationKind, DestinationView, ExportDestination, ExportPlaylistChoice, ExportSyncSummary, PreviewRow,
+    ExportRefusal,
 } from '../generated/protocol';
 import { newDestination, uniqueName } from '../logic/export';
 import { t } from '../scripts/i18n';
@@ -24,8 +25,14 @@ export const exportState = ref({
         draft: null as ExportDestination | null,
         saving: false,
         refused: null as ExportRefusal | null,
+        /** The playlists chosen in this draft, kept while the user looks at the other kinds */
+        lastChosen: [] as string[],
     },
 });
+
+function closedEditor() {
+    return { open: false, draft: null, saving: false, refused: null, lastChosen: [] };
+}
 
 export const selectedView = computed(() =>
     exportState.value.destinations.find(d => d.destination.id === exportState.value.selectedId) ?? null,
@@ -43,7 +50,16 @@ export function selectDestination(id: string | null) {
 }
 
 function openEditor(draft: ExportDestination) {
-    exportState.value.editor = { open: true, draft, saving: false, refused: null };
+    exportState.value.editor = { ...closedEditor(), open: true, draft };
+}
+
+/** Export no playlists, all of them, or a choice (the last one of this draft comes back) */
+export function setPlaylistChoice(kind: ExportPlaylistChoice['kind']) {
+    const e = exportState.value.editor;
+    const s = e.draft?.selection;
+    if (!s) return;
+    if (s.playlists.kind === 'chosen') e.lastChosen = s.playlists.nodes;
+    s.playlists = kind === 'chosen' ? { kind, nodes: e.lastChosen } : { kind };
 }
 
 export function addDestination(kind: DestinationKind) {
@@ -104,15 +120,18 @@ function notify(message: string, kind: 'info' | 'warn' | 'error' = 'info', jobId
 export function registerExportEvents() {
     storeEvents.on('exportDestinations', (e) => {
         const s = exportState.value;
+        const known = s.destinations.map(d => d.destination.id);
         s.destinations = e.destinations;
         s.kinds = e.kinds;
         s.loaded = true;
         const ids = e.destinations.map(d => d.destination.id);
         if (s.editor.saving && s.editor.draft) {
-            // Saved: the editor closes on the destination it saved
+            // Saved: the editor closes on the destination it saved (a new one: the id not seen
+            // before, as names may repeat)
             const name = s.editor.draft.name.trim();
-            const saved = s.editor.draft.id || e.destinations.find(d => d.destination.name === name)?.destination.id;
-            s.editor = { open: false, draft: null, saving: false, refused: null };
+            const saved = s.editor.draft.id
+                || e.destinations.find(d => !known.includes(d.destination.id) && d.destination.name === name)?.destination.id;
+            s.editor = closedEditor();
             if (saved) selectDestination(saved);
         } else if (!s.selectedId || !ids.includes(s.selectedId)) {
             selectDestination(ids[0] ?? null);

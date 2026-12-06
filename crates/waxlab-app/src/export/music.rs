@@ -124,14 +124,7 @@ pub(crate) fn tracks(
                 let now = if *available { mtime(path) } else { *seen_mtime };
                 ph.tally.tracks_linked += 1;
                 if opts.refresh && *available && now > *seen_mtime {
-                    refresh.push(id.clone());
-                    changed.push((path.to_string(), Some((id.clone(), now))));
-                    ph.log.file(
-                        Path::new(path),
-                        Row::Done,
-                        Some("in Music; tags refreshed".into()),
-                        None,
-                    );
+                    refresh.push((path.to_string(), id.clone(), now));
                 } else {
                     ph.log
                         .file(Path::new(path), Row::Skipped, Some("already in Music".into()), None);
@@ -145,14 +138,35 @@ pub(crate) fn tracks(
             None => to_add.push(path.to_string()),
         }
     }
+    // A file is recorded as read only once Music read it: a refused refresh is asked again
     for batch in refresh.chunks(BATCH) {
-        if let Err(e) = music.refresh(batch) {
-            if give_up(ph, &e, &mut timeouts) {
-                break;
+        let ids: Vec<MusicId> = batch.iter().map(|(_, id, _)| id.clone()).collect();
+        let result = music.refresh(&ids);
+        for (path, id, now) in batch {
+            let message = match &result {
+                Ok(()) => {
+                    changed.push((path.clone(), Some((id.clone(), *now))));
+                    "in Music; tags refreshed".to_string()
+                }
+                Err(e) => format!("in Music; tags not refreshed: {e}"),
+            };
+            let row = if result.is_ok() { Row::Done } else { Row::Skipped };
+            ph.log.file(Path::new(path), row, Some(message), None);
+        }
+        match result {
+            Ok(()) => timeouts = 0,
+            Err(e) => {
+                ph.tally.problem(cause(&e), &batch[0].0, batch.len() as u64);
+                if give_up(ph, &e, &mut timeouts) {
+                    break;
+                }
             }
         }
     }
     for batch in to_add.chunks(BATCH) {
+        if ph.tally.fatal.is_some() {
+            break;
+        }
         if (ph.stop)() {
             stopped = true;
             break;
@@ -208,10 +222,20 @@ pub(crate) fn playlists(
 ) -> bool {
     let old: HashMap<&str, &ItemState> = before.iter().map(|b| (b.key.as_str(), b)).collect();
     let old_id = |key: &str| old.get(key).map(|b| b.external_id.as_str()).filter(|i| !i.is_empty());
-    let items: Vec<_> = source
+    let selected: Vec<_> = source
         .items
         .iter()
-        .filter(|i| i.key != waxlab_export::plan::LIBRARY_KEY || opts.library_playlist)
+        .filter(|i| super::listed(&i.key, Some(opts)))
+        .collect();
+    // What the destination keeps: every selected playlist and the folders above them, set in
+    // this run or not (one set before a stop, or one that failed, is still selected)
+    let mut kept: HashSet<String> = HashSet::from([ROOT_KEY.to_string()]);
+    for i in &selected {
+        kept.insert(i.key.clone());
+        kept.extend((1..=i.folders.len()).map(|depth| folder_key(&i.folders[..depth])));
+    }
+    let items: Vec<_> = selected
+        .into_iter()
         .filter(|i| ph.retry.is_empty() || ph.retry.iter().any(|k| *k == i.key))
         .collect();
     ph.log.set_total(items.len());
@@ -326,7 +350,6 @@ pub(crate) fn playlists(
         }
     }
     if ph.retry.is_empty() {
-        let kept: HashSet<String> = ph.tally.set.iter().map(|s| s.key.clone()).collect();
         for b in before.iter().filter(|b| !kept.contains(&b.key)) {
             // Folders stay (a folder holds what the user may have put in it); playlists go
             if b.key.starts_with("folder:") || b.key == ROOT_KEY {

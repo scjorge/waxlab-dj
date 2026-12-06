@@ -289,8 +289,21 @@ fn unavailable(dest: &ExportDestination, deps: &Deps) -> Option<Unavailable> {
     }
 }
 
+/// Whether the destination keeps this item as a list of its own: Apple Music adds the library's
+/// tracks without a library playlist when that option is off
+pub(super) fn listed(item_key: &str, music: Option<&AppleMusicOptions>) -> bool {
+    item_key != plan::LIBRARY_KEY || music.is_none_or(|m| m.library_playlist)
+}
+
+/// The selection as the destination lists it (see [`listed`])
+fn listed_source(dest: &ExportDestination) -> source::Source {
+    let mut source = source::load(&dest.selection).unwrap_or_default();
+    source.items.retain(|i| listed(&i.key, dest.music.as_ref()));
+    source
+}
+
 fn view(dest: ExportDestination, deps: &Deps, running: &[(String, String)]) -> DestinationView {
-    let source = source::load(&dest.selection).unwrap_or_default();
+    let source = listed_source(&dest);
     let synced: Vec<_> = store::items(&dest.id)
         .unwrap_or_default()
         .iter()
@@ -437,7 +450,7 @@ pub fn preview(id: &str) -> Value {
     let Ok(Some(dest)) = store::destination(id) else {
         return refused(Some(id), ExportRefusal::NotFound);
     };
-    let source = source::load(&dest.selection).unwrap_or_default();
+    let source = listed_source(&dest);
     let before = store::items(id).unwrap_or_default();
     let mut rows: Vec<PreviewRow> = source
         .items

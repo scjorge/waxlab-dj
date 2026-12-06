@@ -23,9 +23,9 @@ pub use fault::{FaultFs, Op};
 pub use fs::{FileSystem, RealFs};
 pub use names::sanitize_component;
 pub use ops::{
-    copy, copy_with, create_dir, create_dir_all, delete_permanently, is_leftover_temp, is_temp_name, move_, move_with,
-    remove_temp_file, rename, rewrite_in_place, trash, unique_dest_path, unique_dest_path_where, validate_name,
-    write_atomic, write_via_temp, Conflict, Control, Transfer,
+    copy, copy_name, copy_with, create_dir, create_dir_all, delete_permanently, is_leftover_temp, is_temp_name, move_,
+    move_with, remove_temp_file, rename, rewrite_in_place, trash, unique_dest_path, unique_dest_path_where,
+    validate_name, write_atomic, write_via_temp, Conflict, Control, Transfer,
 };
 
 /// The real disk, for callers that don't inject a `FileSystem`
