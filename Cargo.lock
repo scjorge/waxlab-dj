@@ -6569,6 +6569,7 @@ dependencies = [
  "waxlab-fs",
  "waxlab-media",
  "waxlab-shared",
+ "waxlab-worker",
  "windows-sys 0.59.0",
 ]
 
@@ -6614,6 +6615,22 @@ dependencies = [
  "waxlab-test-support",
  "waxlab-transfer",
  "webbrowser",
+]
+
+[[package]]
+name = "waxlab-worker"
+version = "0.0.0"
+dependencies = [
+ "libc",
+ "log",
+ "serde",
+ "serde_json",
+ "sha2",
+ "tempfile",
+ "thiserror 2.0.12",
+ "tokio",
+ "waxlab-fs",
+ "waxlab-media",
 ]
 
 [[package]]

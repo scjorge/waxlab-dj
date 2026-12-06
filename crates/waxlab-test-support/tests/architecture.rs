@@ -22,6 +22,8 @@ const LAYERS: &[(&str, u8)] = &[
     ("waxlab-platforms", 2),
     ("waxlab-stream", 2),
     ("waxlab-transfer", 2),
+    // background worker processes: lock, local IPC, detached spawn (ADR 002)
+    ("waxlab-worker", 2),
     ("waxlab-autotag", 2),
     // 3: application: the use cases
     ("waxlab-app", 3),
@@ -41,7 +43,13 @@ const RESTRICTED: &[(&str, &[&str])] = &[
     // the async runtime stays out of the base and the pure domain
     (
         "tokio",
-        &["waxlab-app", "waxlab-transfer", "waxlab-ui", "waxlab-dj-cli"],
+        &[
+            "waxlab-app",
+            "waxlab-transfer",
+            "waxlab-worker",
+            "waxlab-ui",
+            "waxlab-dj-cli",
+        ],
     ),
 ];
 

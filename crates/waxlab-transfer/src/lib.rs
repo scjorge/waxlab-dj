@@ -80,7 +80,7 @@ pub fn verify_files_equal(a: &Path, b: &Path) -> Result<bool, Error> {
 mod tests {
     use super::*;
     use crate::db::NewTransferItem;
-    use crate::fs_utils::{acquire_worker_lock, part_path_for, sanitize_fat_component, unique_dest_path_typed};
+    use crate::fs_utils::{part_path_for, sanitize_fat_component, unique_dest_path_typed};
     use std::fs;
     use std::sync::atomic::{AtomicUsize, Ordering};
     use std::sync::{Arc, Mutex};
@@ -769,29 +769,6 @@ mod tests {
     }
 
     #[test]
-    fn test_worker_single_instance_lock() {
-        let dir = temp_dir("lock");
-        let g1 = acquire_worker_lock(&dir).unwrap();
-        assert!(g1.is_some());
-        let g2 = acquire_worker_lock(&dir).unwrap();
-        assert!(g2.is_none());
-        drop(g1);
-        // Released, but not always at once: a test running in parallel that spawns a process
-        // forks while g1 is open, and the child holds a copy of its descriptor (and so the
-        // `flock`) until its exec closes it. Seen once on the macOS CI
-        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
-        let g3 = loop {
-            let g = acquire_worker_lock(&dir).unwrap();
-            if g.is_some() || std::time::Instant::now() > deadline {
-                break g;
-            }
-            std::thread::sleep(std::time::Duration::from_millis(20));
-        };
-        assert!(g3.is_some());
-        let _ = fs::remove_dir_all(&dir);
-    }
-
-    #[test]
     fn test_ipc_worker_end_to_end() {
         let root = temp_dir("ipc_e2e");
         let app_data = root.join("app_data");
@@ -817,7 +794,7 @@ mod tests {
 
         // Wait until lock is held
         for _ in 0..50 {
-            if crate::fs_utils::is_worker_lock_held(&app_data) {
+            if crate::ipc::transfer_endpoint(&app_data).is_running() {
                 break;
             }
             std::thread::sleep(Duration::from_millis(20));

@@ -1,60 +1,26 @@
 use anyhow::{anyhow, Error};
 use log::{info, warn};
-use sha2::{Digest, Sha256};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
 use std::time::Duration;
-use tokio::io::{AsyncBufReadExt, AsyncRead, AsyncWrite, AsyncWriteExt, BufReader};
+use tokio::io::{AsyncBufReadExt, AsyncRead, AsyncWrite, BufReader};
 use tokio::sync::{broadcast, mpsc, Notify};
+use waxlab_worker::{write_line, Endpoint};
 
 use crate::db::TransferDb;
 use crate::engine::{SyncCallback, TransferEngine};
-use crate::fs_utils::{acquire_worker_lock, is_worker_lock_held, spawn_detached_worker};
 use crate::types::{CreateJobRequest, IpcRequest, TransferJobSummary, WorkerEvent};
 
-#[cfg(unix)]
-fn socket_path(app_data_dir: &Path) -> PathBuf {
-    let candidate = app_data_dir.join("transfer.sock");
-    if candidate.as_os_str().len() <= 95 {
-        return candidate;
-    }
-    let mut hasher = Sha256::new();
-    hasher.update(app_data_dir.to_string_lossy().as_bytes());
-    let hex = format!("{:x}", hasher.finalize());
-    PathBuf::from(format!("/tmp/waxlab-dj-transfer-{}.sock", &hex[..16]))
+/// The transfer worker's lock, socket and pipe in `app_data_dir`. The name is what older builds
+/// use, so the window still finds a worker they started.
+pub fn transfer_endpoint(app_data_dir: &Path) -> Endpoint {
+    Endpoint::new(app_data_dir, "transfer")
 }
 
-#[cfg(windows)]
-fn pipe_name(app_data_dir: &Path) -> String {
-    let mut hasher = Sha256::new();
-    hasher.update(app_data_dir.to_string_lossy().as_bytes());
-    let hex = format!("{:x}", hasher.finalize());
-    format!(r"\\.\pipe\waxlab-dj-transfer-{}", &hex[..16])
-}
-
-#[cfg(unix)]
-async fn connect_ipc(app_data_dir: &Path) -> Result<tokio::net::UnixStream, Error> {
-    let sock = socket_path(app_data_dir);
-    let stream = tokio::net::UnixStream::connect(&sock).await?;
-    Ok(stream)
-}
-
-#[cfg(windows)]
-async fn connect_ipc(app_data_dir: &Path) -> Result<tokio::net::windows::named_pipe::NamedPipeClient, Error> {
-    use tokio::net::windows::named_pipe::ClientOptions;
-    let name = pipe_name(app_data_dir);
-    for attempt in 0..20 {
-        match ClientOptions::new().open(&name) {
-            Ok(client) => return Ok(client),
-            Err(e) if e.raw_os_error() == Some(231) && attempt < 19 => {
-                // ERROR_PIPE_BUSY: wait briefly for next server instance
-                tokio::time::sleep(Duration::from_millis(20)).await;
-            }
-            Err(e) => return Err(e.into()),
-        }
-    }
-    unreachable!()
+/// Start the detached transfer worker (this executable with `--transfer-worker`)
+fn spawn_detached_worker() -> Result<(), Error> {
+    Ok(waxlab_worker::spawn_detached("--transfer-worker", "transfer")?)
 }
 
 async fn handle_ipc_connection<S>(
@@ -80,9 +46,7 @@ async fn handle_ipc_connection<S>(
             let err = WorkerEvent::Error {
                 message: format!("Invalid IPC request: {e}"),
             };
-            if let Ok(s) = serde_json::to_string(&err) {
-                let _ = write_half.write_all(format!("{s}\n").as_bytes()).await;
-            }
+            let _ = write_line(&mut write_half, &err).await;
             return;
         }
     };
@@ -93,31 +57,25 @@ async fn handle_ipc_connection<S>(
         let snapshot = WorkerEvent::Snapshot {
             jobs: engine.list_jobs().unwrap_or_default(),
         };
-        if let Ok(s) = serde_json::to_string(&snapshot) {
-            if write_half.write_all(format!("{s}\n").as_bytes()).await.is_err() {
-                subscribers.fetch_sub(1, Ordering::SeqCst);
-                return;
-            }
+        if write_line(&mut write_half, &snapshot).await.is_err() {
+            subscribers.fetch_sub(1, Ordering::SeqCst);
+            return;
         }
         loop {
             tokio::select! {
                 ev_res = rx.recv() => {
                     match ev_res {
                         Ok(ev) => {
-                            if let Ok(s) = serde_json::to_string(&ev) {
-                                if write_half.write_all(format!("{s}\n").as_bytes()).await.is_err() {
-                                    break;
-                                }
+                            if write_line(&mut write_half, &ev).await.is_err() {
+                                break;
                             }
                         }
                         Err(broadcast::error::RecvError::Lagged(_)) => {
                             let snap = WorkerEvent::Snapshot {
                                 jobs: engine.list_jobs().unwrap_or_default(),
                             };
-                            if let Ok(s) = serde_json::to_string(&snap) {
-                                if write_half.write_all(format!("{s}\n").as_bytes()).await.is_err() {
-                                    break;
-                                }
+                            if write_line(&mut write_half, &snap).await.is_err() {
+                                break;
                             }
                         }
                         Err(broadcast::error::RecvError::Closed) => break,
@@ -129,10 +87,8 @@ async fn handle_ipc_connection<S>(
                         ok: true,
                         message: Some("keepalive".to_string()),
                     };
-                    if let Ok(s) = serde_json::to_string(&ping) {
-                        if write_half.write_all(format!("{s}\n").as_bytes()).await.is_err() {
-                            break;
-                        }
+                    if write_line(&mut write_half, &ping).await.is_err() {
+                        break;
                     }
                 }
             }
@@ -142,10 +98,7 @@ async fn handle_ipc_connection<S>(
     }
 
     let resp = process_request(req, &engine, &shutdown_notify);
-    if let Ok(s) = serde_json::to_string(&resp) {
-        let _ = write_half.write_all(format!("{s}\n").as_bytes()).await;
-        let _ = write_half.flush().await;
-    }
+    let _ = write_line(&mut write_half, &resp).await;
 }
 
 fn process_request(req: IpcRequest, engine: &Arc<TransferEngine>, shutdown_notify: &Arc<Notify>) -> WorkerEvent {
@@ -261,7 +214,8 @@ pub fn run_worker(app_data_dir: Option<PathBuf>, sync_cb: Option<SyncCallback>) 
         None => TransferDb::default_base_dir()?,
     };
 
-    let Some(_lock_guard) = acquire_worker_lock(&base_dir)? else {
+    let endpoint = transfer_endpoint(&base_dir);
+    let Some(_lock_guard) = endpoint.acquire_lock()? else {
         info!("Transfer worker already running; exiting duplicate instance.");
         return Ok(());
     };
@@ -286,90 +240,32 @@ pub fn run_worker(app_data_dir: Option<PathBuf>, sync_cb: Option<SyncCallback>) 
         let subscribers = Arc::new(AtomicUsize::new(0));
         let shutdown_notify = Arc::new(Notify::new());
 
-        // Spawn idle watchdog: exits after 60s when no jobs are active and no UI bridge is connected
+        // Exits after 60s when no jobs are active and no UI bridge is connected
         {
             let engine = Arc::clone(&engine);
             let subscribers = Arc::clone(&subscribers);
-            let shutdown_notify = Arc::clone(&shutdown_notify);
-            tokio::spawn(async move {
-                loop {
-                    tokio::time::sleep(Duration::from_secs(5)).await;
-                    if engine.active_count() == 0
+            waxlab_worker::spawn_idle_watchdog(
+                "transfer",
+                Duration::from_secs(5),
+                move || {
+                    engine.active_count() == 0
                         && subscribers.load(Ordering::SeqCst) == 0
                         && engine.idle_duration() >= Duration::from_secs(60)
-                    {
-                        info!("Transfer worker idle for 60s; exiting.");
-                        shutdown_notify.notify_waiters();
-                        break;
-                    }
-                }
-            });
+                },
+                Arc::clone(&shutdown_notify),
+            );
         }
+        waxlab_worker::spawn_signal_handler(Arc::clone(&shutdown_notify));
 
-        // Spawn OS termination signal handler
         {
-            let shutdown_notify = Arc::clone(&shutdown_notify);
-            tokio::spawn(async move {
-                wait_for_shutdown_signal().await;
-                shutdown_notify.notify_waiters();
-            });
-        }
-
-        #[cfg(unix)]
-        {
-            let sock = socket_path(&base_dir);
-            if sock.exists() {
-                let _ = waxlab_fs::FileSystem::remove_file(waxlab_fs::real(), &sock);
-            }
-            let listener = tokio::net::UnixListener::bind(&sock)?;
-            info!("Transfer worker listening on {}", sock.display());
-
-            loop {
-                tokio::select! {
-                    accept_res = listener.accept() => {
-                        if let Ok((stream, _)) = accept_res {
-                            tokio::spawn(handle_ipc_connection(
-                                stream,
-                                Arc::clone(&engine),
-                                Arc::clone(&subscribers),
-                                Arc::clone(&shutdown_notify),
-                            ));
-                        }
-                    }
-                    _ = shutdown_notify.notified() => {
-                        break;
-                    }
-                }
-            }
-            let _ = waxlab_fs::FileSystem::remove_file(waxlab_fs::real(), &sock);
-        }
-
-        #[cfg(windows)]
-        {
-            use tokio::net::windows::named_pipe::ServerOptions;
-            let name = pipe_name(&base_dir);
-            info!("Transfer worker listening on {}", name);
-            let mut server = ServerOptions::new().first_pipe_instance(true).create(&name)?;
-
-            loop {
-                tokio::select! {
-                    conn_res = server.connect() => {
-                        if conn_res.is_ok() {
-                            let connected = server;
-                            server = ServerOptions::new().create(&name)?;
-                            tokio::spawn(handle_ipc_connection(
-                                connected,
-                                Arc::clone(&engine),
-                                Arc::clone(&subscribers),
-                                Arc::clone(&shutdown_notify),
-                            ));
-                        }
-                    }
-                    _ = shutdown_notify.notified() => {
-                        break;
-                    }
-                }
-            }
+            let engine = Arc::clone(&engine);
+            let subscribers = Arc::clone(&subscribers);
+            let notify = Arc::clone(&shutdown_notify);
+            endpoint
+                .serve(Arc::clone(&shutdown_notify), move |conn| {
+                    handle_ipc_connection(conn, Arc::clone(&engine), Arc::clone(&subscribers), Arc::clone(&notify))
+                })
+                .await?;
         }
 
         // Gracefully pause any active jobs before exiting
@@ -385,28 +281,6 @@ pub fn run_worker(app_data_dir: Option<PathBuf>, sync_cb: Option<SyncCallback>) 
 
         Ok::<(), Error>(())
     })
-}
-
-async fn wait_for_shutdown_signal() {
-    #[cfg(unix)]
-    {
-        use tokio::signal::unix::{signal, SignalKind};
-        let mut sigterm = signal(SignalKind::terminate()).ok();
-        tokio::select! {
-            _ = tokio::signal::ctrl_c() => {}
-            _ = async {
-                if let Some(ref mut s) = sigterm {
-                    let _ = s.recv().await;
-                } else {
-                    std::future::pending::<()>().await;
-                }
-            } => {}
-        }
-    }
-    #[cfg(not(unix))]
-    {
-        let _ = tokio::signal::ctrl_c().await;
-    }
 }
 
 /// Bridge used inside `waxlab-ui` to communicate with the detached transfer worker
@@ -431,7 +305,7 @@ impl TransferBridge {
 
     pub fn new_at(app_data_dir: PathBuf, allow_spawn: bool) -> Arc<Self> {
         // Detect interrupted jobs from power loss / crash right on startup if no worker is alive
-        if !is_worker_lock_held(&app_data_dir) {
+        if !transfer_endpoint(&app_data_dir).is_running() {
             if let Ok(mut db) = TransferDb::open_at(&app_data_dir) {
                 let _ = db.mark_stale_running_as_interrupted();
             }
@@ -453,7 +327,7 @@ impl TransferBridge {
             let pre_wake = wake_sub_tx;
             tokio::spawn(async move {
                 let pre_dir_check = pre_dir.clone();
-                let already = tokio::task::spawn_blocking(move || is_worker_lock_held(&pre_dir_check))
+                let already = tokio::task::spawn_blocking(move || transfer_endpoint(&pre_dir_check).is_running())
                     .await
                     .unwrap_or(false);
                 if !already {
@@ -484,29 +358,27 @@ impl TransferBridge {
         tokio::spawn(async move {
             let mut fast_retries: u8 = if allow_spawn { 40 } else { 0 };
             loop {
-                let connected_res = connect_ipc(&b_dir).await;
+                let connected_res = transfer_endpoint(&b_dir).connect().await;
                 if let Ok(stream) = connected_res {
                     fast_retries = 0;
                     let (read_half, mut write_half) = tokio::io::split(stream);
-                    if let Ok(sub_json) = serde_json::to_string(&IpcRequest::Subscribe) {
-                        if write_half.write_all(format!("{sub_json}\n").as_bytes()).await.is_ok() {
-                            let mut reader = BufReader::new(read_half);
-                            let mut line = String::new();
-                            loop {
-                                line.clear();
-                                match reader.read_line(&mut line).await {
-                                    Ok(0) | Err(_) => break,
-                                    Ok(_) => {
-                                        if let Ok(ev) = serde_json::from_str::<WorkerEvent>(line.trim()) {
-                                            if !matches!(
-                                                ev,
-                                                WorkerEvent::Ack {
-                                                    message: Some(ref m),
-                                                    ..
-                                                } if m == "keepalive"
-                                            ) {
-                                                let _ = b_tx.send(ev);
-                                            }
+                    if write_line(&mut write_half, &IpcRequest::Subscribe).await.is_ok() {
+                        let mut reader = BufReader::new(read_half);
+                        let mut line = String::new();
+                        loop {
+                            line.clear();
+                            match reader.read_line(&mut line).await {
+                                Ok(0) | Err(_) => break,
+                                Ok(_) => {
+                                    if let Ok(ev) = serde_json::from_str::<WorkerEvent>(line.trim()) {
+                                        if !matches!(
+                                            ev,
+                                            WorkerEvent::Ack {
+                                                message: Some(ref m),
+                                                ..
+                                            } if m == "keepalive"
+                                        ) {
+                                            let _ = b_tx.send(ev);
                                         }
                                     }
                                 }
@@ -541,7 +413,7 @@ impl TransferBridge {
     }
 
     pub fn list_jobs(&self) -> Result<Vec<TransferJobSummary>, Error> {
-        if !is_worker_lock_held(&self.app_data_dir) {
+        if !self.worker_running() {
             if let Ok(mut db) = TransferDb::open_at(&self.app_data_dir) {
                 let _ = db.mark_stale_running_as_interrupted();
                 return db.list_jobs();
@@ -563,7 +435,7 @@ impl TransferBridge {
     }
 
     pub async fn pause_job(&self, job_id: &str) -> Result<(), Error> {
-        if !is_worker_lock_held(&self.app_data_dir) {
+        if !self.worker_running() {
             return Ok(());
         }
         match self
@@ -627,7 +499,7 @@ impl TransferBridge {
     }
 
     pub async fn dismiss_job(&self, job_id: &str) -> Result<(), Error> {
-        if is_worker_lock_held(&self.app_data_dir) {
+        if self.worker_running() {
             match self
                 .send_to_worker_no_spawn(IpcRequest::DismissJob {
                     job_id: job_id.to_string(),
@@ -647,7 +519,7 @@ impl TransferBridge {
     }
 
     pub async fn clear_finished(&self) -> Result<(), Error> {
-        if is_worker_lock_held(&self.app_data_dir) {
+        if self.worker_running() {
             match self.send_to_worker_no_spawn(IpcRequest::ClearFinished).await? {
                 WorkerEvent::Error { message } => return Err(anyhow!(message)),
                 _ => return Ok(()),
@@ -662,7 +534,7 @@ impl TransferBridge {
     }
 
     pub async fn mark_ui_synced(&self, job_id: &str) -> Result<(), Error> {
-        if is_worker_lock_held(&self.app_data_dir) {
+        if self.worker_running() {
             let _ = self
                 .send_to_worker_no_spawn(IpcRequest::MarkUiSynced {
                     job_id: job_id.to_string(),
@@ -677,7 +549,7 @@ impl TransferBridge {
 
     /// Best-effort synchronous shutdown of an idle worker when the main app closes.
     pub fn shutdown_worker_if_idle(&self) {
-        if !is_worker_lock_held(&self.app_data_dir) {
+        if !self.worker_running() {
             return;
         }
         let dir = self.app_data_dir.clone();
@@ -703,7 +575,7 @@ impl TransferBridge {
             return Ok(resp);
         }
 
-        if !is_worker_lock_held(&self.app_data_dir) {
+        if !self.worker_running() {
             if !self.allow_spawn {
                 return Err(anyhow!("Transfer worker not running"));
             }
@@ -733,20 +605,11 @@ impl TransferBridge {
         Self::send_ipc_once(&self.app_data_dir, req).await
     }
 
-    async fn send_ipc_once(app_data_dir: &Path, req: IpcRequest) -> Result<WorkerEvent, Error> {
-        let stream = connect_ipc(app_data_dir).await?;
-        let (read_half, mut write_half) = tokio::io::split(stream);
-        let payload = serde_json::to_string(&req)?;
-        write_half.write_all(format!("{payload}\n").as_bytes()).await?;
-        write_half.flush().await?;
+    fn worker_running(&self) -> bool {
+        transfer_endpoint(&self.app_data_dir).is_running()
+    }
 
-        let mut reader = BufReader::new(read_half);
-        let mut line = String::new();
-        reader.read_line(&mut line).await?;
-        if line.trim().is_empty() {
-            return Err(anyhow!("Empty response from transfer worker"));
-        }
-        let ev: WorkerEvent = serde_json::from_str(line.trim())?;
-        Ok(ev)
+    async fn send_ipc_once(app_data_dir: &Path, req: IpcRequest) -> Result<WorkerEvent, Error> {
+        Ok(transfer_endpoint(app_data_dir).request(&req).await?)
     }
 }

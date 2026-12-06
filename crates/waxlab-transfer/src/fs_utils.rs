@@ -1,9 +1,9 @@
-use anyhow::{anyhow, Error};
 use std::collections::HashSet;
-use std::fs::{self, File, OpenOptions};
+use std::fs::{self, File};
 use std::path::{Path, PathBuf};
 #[cfg(any(target_os = "macos", target_os = "linux"))]
 use std::process::Child;
+#[cfg(any(target_os = "macos", target_os = "linux"))]
 use std::process::Stdio;
 use std::time::{SystemTime, UNIX_EPOCH};
 use walkdir::WalkDir;
@@ -638,106 +638,6 @@ pub fn send_os_notification(title: &str, body: &str) {
     {
         let _ = (title, body);
     }
-}
-
-pub struct WorkerLockGuard {
-    _file: File,
-}
-
-/// Kernel-enforced non-blocking single-instance lock for the detached transfer worker.
-pub fn acquire_worker_lock(app_data_dir: &Path) -> Result<Option<WorkerLockGuard>, Error> {
-    waxlab_fs::create_dir_all(waxlab_fs::real(), app_data_dir)?;
-    let lock_path = app_data_dir.join("transfer.lock");
-
-    #[cfg(unix)]
-    {
-        use std::os::unix::io::AsRawFd;
-        let file = OpenOptions::new()
-            .create(true)
-            .read(true)
-            .write(true)
-            .open(&lock_path)?;
-        let rc = unsafe { libc::flock(file.as_raw_fd(), libc::LOCK_EX | libc::LOCK_NB) };
-        if rc != 0 {
-            return Ok(None);
-        }
-        Ok(Some(WorkerLockGuard { _file: file }))
-    }
-
-    #[cfg(windows)]
-    {
-        use std::os::windows::fs::OpenOptionsExt;
-        match OpenOptions::new()
-            .create(true)
-            .read(true)
-            .write(true)
-            .share_mode(0)
-            .open(&lock_path)
-        {
-            Ok(file) => Ok(Some(WorkerLockGuard { _file: file })),
-            Err(e) if e.raw_os_error() == Some(32) => Ok(None), // ERROR_SHARING_VIOLATION
-            Err(e) => Err(e.into()),
-        }
-    }
-
-    #[cfg(not(any(unix, windows)))]
-    {
-        let file = OpenOptions::new()
-            .create(true)
-            .read(true)
-            .write(true)
-            .open(&lock_path)?;
-        Ok(Some(WorkerLockGuard { _file: file }))
-    }
-}
-
-/// Check without blocking if another worker instance currently holds the lock.
-pub fn is_worker_lock_held(app_data_dir: &Path) -> bool {
-    let lock_path = app_data_dir.join("transfer.lock");
-    if !lock_path.exists() {
-        return false;
-    }
-    match acquire_worker_lock(app_data_dir) {
-        Ok(Some(guard)) => {
-            drop(guard);
-            false
-        }
-        Ok(None) => true,
-        Err(_) => false,
-    }
-}
-
-pub fn spawn_detached_worker() -> Result<(), Error> {
-    let exe = std::env::current_exe().map_err(|e| anyhow!("Failed resolving current_exe: {e}"))?;
-    let mut cmd = waxlab_media::command(&exe);
-    cmd.arg("--transfer-worker")
-        .stdin(Stdio::null())
-        .stdout(Stdio::null())
-        .stderr(Stdio::null());
-
-    #[cfg(unix)]
-    {
-        use std::os::unix::process::CommandExt;
-        unsafe {
-            cmd.pre_exec(|| {
-                libc::setsid();
-                Ok(())
-            });
-        }
-    }
-
-    #[cfg(windows)]
-    {
-        use std::os::windows::process::CommandExt;
-        const DETACHED_PROCESS: u32 = 0x00000008;
-        const CREATE_NEW_PROCESS_GROUP: u32 = 0x00000200;
-        const CREATE_NO_WINDOW: u32 = 0x08000000;
-        cmd.creation_flags(DETACHED_PROCESS | CREATE_NEW_PROCESS_GROUP | CREATE_NO_WINDOW);
-    }
-
-    cmd.spawn()
-        .map_err(|e| anyhow!("Failed spawning detached transfer worker: {e}"))?;
-    Ok(())
 }
 
 pub fn human_bytes(bytes: u64) -> String {
