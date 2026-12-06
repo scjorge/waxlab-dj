@@ -1,0 +1,133 @@
+# Target: the layout system
+
+Where the refactor ends. Phases 1–2 build it, Phase 4 enforces it, Phases 3, 5 and 6 move the code
+onto it. When a phase changes a decision here, update this file in the same commit and say why in
+the execution notes (or in an ADR, for a rule change).
+
+## 1. Tokens (`client/src/style/tokens.scss`)
+
+The existing scales stay (type, spacing 2 / 4 / 8 / 12 / 16 / 24 / 32, radii, buttons). Phase 1
+adds what the bug showed was missing:
+
+| Token | Value | Use |
+|---|---|---|
+| `--control-h` | 32 px | Height of a dense control: input, select, toggle segment, `md dense` button |
+| `--control-h-sm` | 24 px | Controls in dense toolbars and readouts |
+| `--form-gap` | `var(--space-3)` (8 px) | Gap between fields of a form grid |
+| `--section-gap` | `var(--space-4)` (12 px) | Gap between sections of a dialog body |
+| `--dialog-sm` | 400 px | Confirmations, one or two fields |
+| `--dialog-md` | 480 px | Forms (most dialogs: tool dialogs, export, playlist) |
+| `--dialog-lg` | 640 px | Forms with tables or many fields (smart rules, manual tag) |
+| `--dialog-xl` | 800 px | Pickers and viewers (track picker, spectrogram) |
+| `--dialog-max-h` | 80vh | Highest a dialog body grows before it scrolls |
+
+Values are proposals for Phase 1 to confirm against the inventory (today's widths cluster at
+380–460, 570–650 and 720–780). Every dialog width is one of the four tokens, always as
+`width: min(var(--dialog-*), 92vw)`, never `min-width`.
+
+## 2. Components (`client/src/components/ui/`)
+
+Small, documented, with a spec each. Names start with `Wl` so they are easy to find and to allow in
+the lint rules. They wrap Quasar; they don't replace it.
+
+### `WlDialog`
+
+The frame of every dialog.
+
+```vue
+<WlDialog v-model='open' :title='t("edit.exportMixdown")' size='md' :persistent='busy'>
+    …body…
+    <template #actions>
+        <q-btn flat no-caps :label='t("common.cancel")' v-close-popup />
+        <q-btn unelevated no-caps color='primary' text-color='black' :label='…' @click='…' />
+    </template>
+</WlDialog>
+```
+
+- Props: `modelValue`, `title`, `size: 'sm' | 'md' | 'lg' | 'xl'` (default `md`), `persistent`,
+  `closable` (default true; hidden while `persistent`), optional `icon`.
+- Slots: default (body), `actions` (footer, aligned right), `header-extra` (next to the title).
+- Body: `display: flex; flex-direction: column; gap: var(--section-gap)`,
+  `max-height: var(--dialog-max-h)`, `overflow-y: auto; overflow-x: hidden`, and
+  `> * { min-width: 0 }`. **The body never scrolls sideways**, whatever is put in it.
+- Look: `bg-dark`, `--radius-md`, the header and footer separated as today's dialogs do.
+
+### `WlFormGrid`
+
+Fields side by side, with `gap` instead of gutters.
+
+```vue
+<WlFormGrid :cols='2'>
+    <q-select … />
+    <q-select … />
+    <q-input class='wl-span-all' … />
+</WlFormGrid>
+```
+
+- Props: `cols: 1 | 2 | 3` (default 2), `align: 'start' | 'center'` (default `start`).
+- CSS: `display: grid; grid-template-columns: repeat(cols, minmax(0, 1fr)); gap: var(--form-gap)`.
+- `.wl-span-all` (global helper) makes a child take the full row.
+- Below 520 px of dialog width it collapses to one column.
+
+### `WlSegmented`
+
+The compact segmented toggle (what the export dialog's `exportToggle.css` does today).
+
+```vue
+<WlSegmented v-model='mode' :options='[{ value: "off", label: t("…") }, …]' />
+```
+
+- Props: `modelValue`, `options: { value, label, disable?, icon? }[]`, `dense` (uses
+  `--control-h-sm`).
+- Full width, equal segments, `--control-h` tall, labels on one line with an ellipsis, border and
+  radius from the tokens. Wraps `q-btn-toggle`.
+
+### `WlSection`
+
+A labeled group inside a dialog body: the small caption title ("Normalize", "Render", "Tags") and
+its content with `--form-gap` between them. Optional `collapsible` (wraps `q-expansion-item`).
+
+### `WlPathText`
+
+A path or other long unbreakable text: monospace, one line, ellipsis, full value in a tooltip,
+`min-width: 0`. Prop `keep: 'end' | 'start'` (default `end`: the file name stays visible).
+
+### `WlSlider`
+
+Label, slider and value on one row (grid `110px minmax(0,1fr) auto`), as in `EditExportOptions`.
+
+Phase 2 may add a component when two migrated dialogs need the same piece (CLAUDE.md, "No
+repetition"), and records it here.
+
+## 3. Rules
+
+What the code follows. Phase 1 writes the short version into CLAUDE.md ("Layout" section).
+
+1. **Dialogs use `WlDialog`.** Its size comes from the four tokens. No width on the `q-card`.
+2. **Side-by-side fields use `WlFormGrid`** (or a grid/flex with `gap`). No `q-col-gutter-*` and no
+   `q-gutter-*` inside a dialog body or any scrolling area. (Outside them, in toolbars and rows,
+   `q-gutter-*` is allowed until Phase 6.)
+3. **Choices of 2–4 options use `WlSegmented`.** No raw `q-btn-toggle`, never `spread`.
+4. **Long text** (paths, file names, URLs) uses `WlPathText` or `ellipsis` + `min-width: 0`.
+5. **Numbers come from the tokens.** No pixel values in inline `style` for width, height, margin,
+   padding or gap; a one-off value goes into the component's scoped CSS with a comment saying why.
+6. **Controls in one form have one density**: all `dense` (the default for dialogs) and
+   `--control-h` tall.
+7. **Every dialog opens in a test** (`client/e2e/dialogs.ts`, Phase 0) and passes the layout check;
+   the main ones have a visual baseline.
+
+## 4. What the build checks (Phase 4)
+
+| Check | Tool | Catches | Exemptions |
+|---|---|---|---|
+| Raw `q-dialog` and `q-btn-toggle` outside `components/ui/` | ESLint `vue/no-restricted-html-elements` | Dialogs and toggles not on the components | `client/layout-baseline.json` |
+| `q-col-gutter-*`, `q-gutter-*` in dialog components (`*Dialog.vue` and files in the baseline list of dialogs) | ESLint `vue/no-restricted-class` | Negative-margin spacing in scrolling bodies | baseline |
+| `spread` on `q-btn-toggle`; `style` with `px` for size or spacing | ESLint `vue/no-restricted-static-attribute`, `vue/no-restricted-syntax` | Stretched toggles, one-off numbers | baseline |
+| No sideways overflow, controls not taller than expected, dialog within the viewport | Playwright `e2e/layout.spec.ts` over every dialog of `e2e/dialogs.ts` | The bug of `0e953ca`, in any dialog | none once a dialog is migrated (report-only before) |
+| Screenshots of the main dialogs | Playwright `e2e/visual.spec.ts` (macOS) | Any visual change, shown in review | — |
+| Baseline only shrinks | `scripts/check-layout-baseline.mjs` in the `Architecture guards` CI job | New files added to the exemptions | — |
+
+The layout check measures, for every element in the open dialog card:
+`scrollWidth <= clientWidth + 1` on the body and every scrolling container; every
+`.q-btn-toggle .q-btn` and dense `.q-field__control` at most `--control-h + 4` px tall; the card
+inside the viewport at 1400×900 and at 1024×700.
