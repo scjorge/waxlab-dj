@@ -161,6 +161,7 @@ fn r026_cancel_stops_ffmpeg_started_through_a_shim() {
         // No `exec`: ffmpeg runs as a child of the shell, like a shim
         std::fs::write(&p, format!("#!/bin/sh\n\"{ff}\" \"$@\"\n")).unwrap();
         std::fs::set_permissions(&p, std::fs::Permissions::from_mode(0o755)).unwrap();
+        wait_until_executable(&p);
         p
     };
     let out = d.path().join("endless.wav");
@@ -183,4 +184,21 @@ fn r026_cancel_stops_ffmpeg_started_through_a_shim() {
     // The temporary goes away only if nothing holds it (Windows) or writes it any more
     std::thread::sleep(Duration::from_millis(500));
     assert_eq!(names(d.path()), ["endless.wav"], "no temporary left");
+}
+
+/// Run a script just written until Linux stops refusing it with ETXTBSY ("Text file busy"):
+/// another test thread may fork while the script is open for writing, and its child keeps that
+/// descriptor until it execs. Once one run succeeds no process holds it, so the test is not flaky.
+#[cfg(unix)]
+fn wait_until_executable(script: &std::path::Path) {
+    for _ in 0..50 {
+        match std::process::Command::new(script).arg("-version").output() {
+            Err(e) if e.kind() == std::io::ErrorKind::ExecutableFileBusy => {
+                std::thread::sleep(Duration::from_millis(20))
+            }
+            Err(e) => panic!("shim does not run: {e}"),
+            Ok(_) => return,
+        }
+    }
+    panic!("shim still busy after 1 s");
 }
