@@ -474,17 +474,21 @@ onMounted(() => {
     border-bottom: 1px solid rgba(255, 255, 255, 0.08);
     min-height: 32px;
 }
+/* A long path is cut on the left, so the current folder (the end) stays in view; a short one stays
+   left-aligned: the last crumb's auto margin takes the free space, and only when there is none
+   does flex-end push the start out of view. Never a sideways scroll (layout refactor, Phase 5) */
 .tool-exp-breadcrumbs {
     min-width: 0;
-    overflow-x: auto;
+    overflow: hidden;
     white-space: nowrap;
-}
-.tool-exp-breadcrumbs::-webkit-scrollbar {
-    display: none;
+    justify-content: flex-end;
 }
 .tool-exp-crumb {
     white-space: nowrap;
     flex-shrink: 0;
+}
+.tool-exp-crumb:last-child {
+    margin-right: auto;
 }
 .tool-exp-crumb:hover {
     background: rgba(255, 255, 255, 0.06);

@@ -1,57 +1,52 @@
 <template>
-<q-dialog :model-value='imagePicker.open' @update:model-value='(v) => { if (!v) finish(null) }'>
-    <q-card class='image-picker-card bg-darker'>
-        <q-card-section class='row items-center no-wrap q-pb-sm'>
-            <q-icon name='mdi-image-search-outline' color='primary' size='22px' class='q-mr-sm' />
-            <div class='text-subtitle1 text-weight-bold text-white'>{{ t('tagEditor.pickImageTitle') }}</div>
-            <q-space />
-            <q-btn flat dense round icon='mdi-close' color='grey-5' @click='finish(null)' />
-        </q-card-section>
+<WlDialog
+    :model-value='imagePicker.open' size='2xl' icon='mdi-image-search-outline' :title='t("tagEditor.pickImageTitle")'
+    @update:model-value='(v: boolean) => { if (!v) finish(null) }'
+>
+    <div class='row no-wrap image-picker-body'>
+        <div class='col image-picker-explorer'>
+            <ToolInputExplorer v-model='selected' images @confirm='confirmPath' />
+        </div>
 
-        <q-card-section class='row no-wrap q-pt-none' style='gap: var(--space-5);'>
-            <div class='col' style='min-width: 0;'>
-                <ToolInputExplorer v-model='selected' images @confirm='confirmPath' />
-            </div>
-
-            <!-- Preview -->
-            <div class='image-picker-preview column items-center justify-center'>
-                <q-spinner v-if='loading' color='primary' size='28px' />
-                <template v-else-if='preview'>
-                    <img :src='preview' class='image-picker-img' @load='onPreviewLoad' />
-                    <div class='text-caption text-grey-5 q-mt-sm text-center'>
-                        <span v-if='dims'>{{ dims }} · </span>{{ fileName }}
-                    </div>
-                </template>
-                <div v-else-if='error' class='text-caption text-red-4 text-center q-px-sm'>{{ error }}</div>
-                <div v-else class='column items-center text-grey-7'>
-                    <q-icon name='mdi-image-outline' size='48px' />
-                    <div class='text-caption q-mt-xs'>{{ t('tagEditor.noImageSelected') }}</div>
+        <!-- Preview -->
+        <div class='image-picker-preview column items-center justify-center'>
+            <q-spinner v-if='loading' color='primary' size='28px' />
+            <template v-else-if='preview'>
+                <img :src='preview' class='image-picker-img' @load='onPreviewLoad' />
+                <div class='text-caption text-grey-5 q-mt-sm text-center'>
+                    <span v-if='dims'>{{ dims }} · </span>{{ fileName }}
                 </div>
+            </template>
+            <div v-else-if='error' class='text-caption text-red-4 text-center q-px-sm'>{{ error }}</div>
+            <div v-else class='column items-center text-grey-7'>
+                <q-icon name='mdi-image-outline' size='48px' />
+                <div class='text-caption q-mt-xs'>{{ t('tagEditor.noImageSelected') }}</div>
             </div>
-        </q-card-section>
+        </div>
+    </div>
 
-        <q-card-section class='row items-center no-wrap q-pt-none'>
-            <div class='col text-caption text-grey-6'>{{ t('tagEditor.pickImageHint') }}</div>
-            <q-btn flat no-caps color='grey-4' :label='t("common.cancel")' @click='finish(null)' />
-            <q-btn
-                unelevated
-                no-caps
-                color='primary'
-                text-color='black'
-                icon='mdi-check'
-                class='q-ml-sm text-weight-bold'
-                :label='t("tagEditor.useImage")'
-                :disable='!preview || loading'
-                @click='finish(preview)'
-            />
-        </q-card-section>
-    </q-card>
-</q-dialog>
+    <template #actions>
+        <div class='col text-caption text-grey-6'>{{ t('tagEditor.pickImageHint') }}</div>
+        <q-btn flat no-caps color='grey-4' :label='t("common.cancel")' @click='finish(null)' />
+        <q-btn
+            unelevated
+            no-caps
+            color='primary'
+            text-color='black'
+            icon='mdi-check'
+            class='q-ml-sm text-weight-bold'
+            :label='t("tagEditor.useImage")'
+            :disable='!preview || loading'
+            @click='finish(preview)'
+        />
+    </template>
+</WlDialog>
 </template>
 
 <script lang='ts' setup>
 import { computed, ref, watch } from 'vue';
 import ToolInputExplorer from './ToolInputExplorer.vue';
+import { WlDialog } from './ui';
 import { imagePicker } from '../scripts/albumart';
 import { get1t } from '../scripts/onetagger';
 import { useI18n } from '../scripts/i18n';
@@ -110,10 +105,8 @@ function finish(dataUrl: string | null) {
 </script>
 
 <style scoped>
-.image-picker-card {
-    width: 980px;
-    max-width: 94vw;
-}
+.image-picker-body { gap: var(--space-5); }
+.image-picker-explorer { min-width: 0; }
 .image-picker-preview {
     width: 280px;
     flex-shrink: 0;

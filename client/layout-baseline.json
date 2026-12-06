@@ -1,13 +1,7 @@
 {
     "q-dialog": [
         "src/App.vue",
-        "src/components/DevTools.vue",
-        "src/components/ExitDialog.vue",
-        "src/components/HelpButton.vue",
-        "src/components/ImagePickerDialog.vue",
-        "src/components/Keybind.vue",
         "src/components/ManualTag.vue",
-        "src/components/SpectrogramDialog.vue",
         "src/views/AudioFeatures.vue",
         "src/views/Autotagger.vue",
         "src/views/Library.vue",
@@ -15,7 +9,6 @@
     ],
     "q-btn-toggle": [
         "src/components/QuickTagFileBrowser.vue",
-        "src/components/SpectrogramDialog.vue",
         "src/components/discovery/DiscoveryJourneyPanel.vue",
         "src/components/discovery/DiscoverySeedsPanel.vue",
         "src/components/playlists/PlaylistToolbar.vue",
@@ -28,7 +21,6 @@
     ],
     "gutter-in-dialog": [
         "src/App.vue",
-        "src/components/ExitDialog.vue",
         "src/views/Autotagger.vue",
         "src/views/Library.vue"
     ],
@@ -40,11 +32,7 @@
     ],
     "inline-px": [
         "src/App.vue",
-        "src/components/DevTools.vue",
-        "src/components/ExitDialog.vue",
-        "src/components/HelpButton.vue",
         "src/components/ManualTag.vue",
-        "src/components/SpectrogramDialog.vue",
         "src/views/AudioFeatures.vue",
         "src/views/Autotagger.vue",
         "src/views/Library.vue",

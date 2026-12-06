@@ -39,7 +39,7 @@ spec. At the end no dialog is exempt from any layout rule.
       `StreamPlatform`. These are large forms: migrate section by section; `Settings` and
       `TagEditorDialog` are near the 600-line limit, so the migration should shrink them (run
       `node scripts/check-size.mjs --update` after).
-- [ ] **5.4 Small dialogs**: `ExitDialog`, `ImagePickerDialog`, `SpectrogramDialog`, `Keybind`,
+- [x] **5.4 Small dialogs**: `ExitDialog`, `ImagePickerDialog`, `SpectrogramDialog`, `Keybind`,
       `HelpButton`, `DevTools`.
 - [ ] **5.5 Dialogs inside views and App**: the dialogs of `App.vue`, `views/Library.vue`,
       `views/Autotagger.vue`, `views/AudioFeatures.vue`, `views/QuickTag.vue`. Only the dialogs;
@@ -155,3 +155,28 @@ e2e of the screens the batch touches (`e2e/screens.spec.ts`, `e2e/smoke.spec.ts`
     padding instead of 24 + 16 in `Settings`, and the default title style everywhere.
   - Baselines `dialog-settings` and `dialog-tag-editor` updated on purpose.
   - `layout-baseline.json`: 50 → 41 exemptions. `TagEditorDialog` stays under 600 lines (596).
+- 2026-12-05 — **Batch 5.4 done** (`ExitDialog`, `ImagePickerDialog`, `SpectrogramDialog`,
+  `Keybind`, `HelpButton`, `DevTools`; plus `ToolInputExplorer`, shared with the library folder
+  picker).
+  - Exit (`sm`, plugin) and DevTools (`2xl`, plugin) use `<WlDialog ref='dialogRef'>`. Exit's
+    title is a computed (unsaved / transfers / tagging); its buttons moved to the footer.
+    DevTools' action buttons are a wrapping row with `wl-gap-sm`; the log's
+    `max-height: calc(100vh - 480px)` moved to commented CSS.
+  - Image picker → `2xl` (was 980 px). **The overflow Phase 0 found** (in this dialog and the
+    library folder picker) was the explorer's breadcrumb, a sideways scroller with a hidden
+    scrollbar that started at the left, so a long path hid the current folder. It is now cut on
+    the left: the end of the path stays in view, a short path stays left-aligned (auto margin on
+    the last crumb + `justify-content: flex-end`). The probe now reports nothing for either
+    dialog.
+  - Spectrogram → `xl` (was min 780); its Linear / Logarithmic `q-btn-toggle` is a dense
+    `WlSegmented` in `header-extra`; the file path is a `WlPathText` (keeps the file name).
+  - Keybind → `sm` (was the content width, about 200 px). Key presses still reach it: `@keydown`
+    goes to `q-dialog`'s root (checked with a throwaway Playwright test: a key enables Save). Its
+    global `.preview` rule became a scoped `.keybind-preview`.
+  - Help → `2xl` with no header (the help pages draw their own title and page badge): was
+    `min-width: 1000px` above 1200 px windows and 80% below. The help tab's `-10px` inline margin
+    moved to `HelpButton.css`.
+  - Before/after shots of the six plus the library folder picker (scratch folder). Other
+    differences: titles in `WlDialog`'s style (Exit was `text-h6`, DevTools a centred caption).
+    Baseline `dialog-exit` updated on purpose.
+  - `layout-baseline.json`: 41 → 29 exemptions.

@@ -9,23 +9,17 @@
 
 .help-button {
     opacity: 0.5;
+    /* Tucks the rotated tab against the window edge */
+    margin-right: -10px;
 }
 .help-button:hover {
     opacity: 0.9;
 }
 
-@media screen and (max-width: 1200px) {
-    .help-card {
-        min-height: 550px;
-        width: 80%;
-        min-width: 80%;
-    }
-}
-@media screen and (min-width: 1200px) {
-    .help-card {
-        min-height: 550px;
-        min-width: 1000px;
-    }
+/* The page arrows sit on its edges; one height for every help page, so paging doesn't jump */
+.help-card {
+    position: relative;
+    min-height: 550px;
 }
 
 .help-page-icon {

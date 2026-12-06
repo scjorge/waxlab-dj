@@ -1,13 +1,6 @@
 <template>
-<q-dialog ref="dialogRef" @hide="onDialogHide">
-<q-card class='dev-tools-card'>
-    <!-- Title -->
-    <q-card-section>
-        <div class='text-subtitle1 text-bold text-center text-primary'>DEV TOOLS</div>
-    </q-card-section>
-
-    <!-- Body -->
-    <q-card-section class='text-body2'>
+<WlDialog ref="dialogRef" size="2xl" title="DEV TOOLS" @hide="onDialogHide">
+    <div class='text-body2'>
         <div>Version: <span class='monospace'>{{ $1t.info.value.version }}</span></div>
         <div>Commit: <span class='monospace'>{{ $1t.info.value.commit }}</span></div>
         <div>OS: <span class='monospace'>{{ $1t.info.value.os }}</span></div>
@@ -21,19 +14,19 @@
         </div>
 
         <!-- Actions -->
-        <div class='q-my-sm'></div>
-        <q-btn class='q-mr-sm' outline color='primary' @click='reload()'>Reload</q-btn>
-        <q-btn class='q-mx-sm' outline color='primary' @click='devServer()'>Go to dev server</q-btn>
-        <q-btn class='q-mx-sm' outline color='primary' @click='devtools()'>Open webview devtools</q-btn>
-        <q-btn class='q-mx-sm' outline color='primary' @click='$1t.send("openSettingsFolder")'>Open data dir</q-btn>
-        <q-btn class='q-mx-sm' outline color='primary' data-test='ui-gallery' @click='uiGallery()'>UI gallery</q-btn>
-        <div class='q-my-sm'></div>
+        <div class='row wrap wl-gap-sm q-my-md'>
+            <q-btn outline color='primary' @click='reload()'>Reload</q-btn>
+            <q-btn outline color='primary' @click='devServer()'>Go to dev server</q-btn>
+            <q-btn outline color='primary' @click='devtools()'>Open webview devtools</q-btn>
+            <q-btn outline color='primary' @click='$1t.send("openSettingsFolder")'>Open data dir</q-btn>
+            <q-btn outline color='primary' data-test='ui-gallery' @click='uiGallery()'>UI gallery</q-btn>
+        </div>
 
         <!-- Log -->
         <div class='q-py-sm text-bold monospace'>
             Log:
         </div>
-        <q-virtual-scroll ref='logRef' :items='log' v-slot='{ item, index }' style='max-height: calc(100vh - 480px);'>
+        <q-virtual-scroll ref='logRef' :items='log' v-slot='{ item, index }' class='dev-tools-log'>
             <div :key='index'>
                 <span class='monospace text-bold'>{{ item.time }} &nbsp;</span>
                 <span class='monospace text-bold' :class='`text-${levelColor(item.level)}`'> {{ item.level }} &nbsp;</span>
@@ -57,14 +50,12 @@
                 :key='level'
             ></q-checkbox>
         </div>
-    </q-card-section>
-
-
-</q-card>
-</q-dialog>
+    </div>
+</WlDialog>
 </template>
 
 <script lang='ts' setup>
+import { WlDialog } from './ui';
 import { useDialogPluginComponent, type QVirtualScroll } from 'quasar';
 import { get1t } from '../scripts/onetagger';
 import { computed, onMounted, ref } from 'vue';
@@ -175,8 +166,9 @@ onMounted(() => {
 </script>
 
 <style lang='scss' scoped>
-.dev-tools-card {
-    min-width: 900px;
+/* The log fills what the info and buttons above it leave of the window */
+.dev-tools-log {
+    max-height: calc(100vh - 480px);
 }
 
 </style>

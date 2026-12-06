@@ -299,7 +299,7 @@ export const DIALOGS: DialogRecipe[] = [
 
     // Batch 5.4: small dialogs
     {
-        id: 'exit', file: 'components/ExitDialog.vue',
+        id: 'exit', file: 'components/ExitDialog.vue', migrated: true,
         // The OS asks to quit (window close) while the Tag view has unsaved changes. If the app
         // ever decided to quit anyway, the stub keeps the test backend alive
         open: async (page) => {
@@ -324,7 +324,7 @@ export const DIALOGS: DialogRecipe[] = [
         },
     },
     {
-        id: 'image-picker', file: 'components/ImagePickerDialog.vue',
+        id: 'image-picker', file: 'components/ImagePickerDialog.vue', migrated: true,
         open: async (page) => {
             await tagView(page);
             await tagMenu(page, 'Edit Tags');
@@ -340,7 +340,7 @@ export const DIALOGS: DialogRecipe[] = [
         },
     },
     {
-        id: 'spectrogram', file: 'components/SpectrogramDialog.vue',
+        id: 'spectrogram', file: 'components/SpectrogramDialog.vue', migrated: true,
         open: async (page) => {
             await tagView(page);
             return tagMenu(page, 'View Spectrogram');
@@ -348,7 +348,7 @@ export const DIALOGS: DialogRecipe[] = [
         close: leaveTag,
     },
     {
-        id: 'keybind', file: 'components/Keybind.vue',
+        id: 'keybind', file: 'components/Keybind.vue', migrated: true,
         open: async (page) => {
             await start(page);
             await page.locator('.q-btn', { has: page.locator('.mdi-cog') }).first().click();
@@ -358,7 +358,7 @@ export const DIALOGS: DialogRecipe[] = [
         },
     },
     {
-        id: 'help', file: 'components/HelpButton.vue',
+        id: 'help', file: 'components/HelpButton.vue', migrated: true,
         open: async (page) => {
             await start(page, '/explorer');
             await page.locator('.help-button-container .q-btn').click();
@@ -366,7 +366,7 @@ export const DIALOGS: DialogRecipe[] = [
         },
     },
     {
-        id: 'dev-tools', file: 'components/DevTools.vue',
+        id: 'dev-tools', file: 'components/DevTools.vue', migrated: true,
         open: async (page) => {
             await start(page);
             await page.locator('body').click({ position: { x: 5, y: 5 } });

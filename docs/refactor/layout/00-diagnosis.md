@@ -78,12 +78,12 @@ inline styles. Status: ⬜ not migrated · 🔄 in progress · ✅ on `component
 | `components/ManualTag.vue` | 417 | min 650, min-height 50vh | lg | 0 | 0 | — unreachable (Phase 0) | ⬜ |
 | `components/PlatformsRepo.vue` | 149 | min 570 | lg | 0 | 0 | 5.3 | ✅ |
 | `components/StreamPlatform.vue` | 555 | min 760; min 640, max 800 | xl (two cards: 760, 640–800) | 5 | 0 | 5.3 | ✅ |
-| `components/ExitDialog.vue` | 104 | min 380 | sm | 1 | 0 | 5.4 | ⬜ |
-| `components/ImagePickerDialog.vue` | 132 | 980, max 94vw (CSS) | 2xl | 0 | 0 | 5.4 | ⬜ |
-| `components/SpectrogramDialog.vue` | 81 | min 780, max 92vw | xl | 0 | 1 | 5.4 | ⬜ |
-| `components/Keybind.vue` | 122 | — | sm | 0 | 0 | 5.4 | ⬜ |
-| `components/HelpButton.vue` | 136 | — | 2xl | 0 | 0 | 5.4 | ⬜ |
-| `components/DevTools.vue` | 173 | 900 (CSS) | 2xl | 0 | 0 | 5.4 | ⬜ |
+| `components/ExitDialog.vue` | 104 | min 380 | sm | 1 | 0 | 5.4 | ✅ |
+| `components/ImagePickerDialog.vue` | 132 | 980, max 94vw (CSS) | 2xl | 0 | 0 | 5.4 | ✅ |
+| `components/SpectrogramDialog.vue` | 81 | min 780, max 92vw | xl | 0 | 1 | 5.4 | ✅ |
+| `components/Keybind.vue` | 122 | — | sm | 0 | 0 | 5.4 | ✅ |
+| `components/HelpButton.vue` | 136 | — | 2xl | 0 | 0 | 5.4 | ✅ |
+| `components/DevTools.vue` | 173 | 900 (CSS) | 2xl | 0 | 0 | 5.4 | ✅ |
 | `App.vue` (min-size / update dialogs) | 593 | 438 (min size); 484 (update: min 400, max 520) | sm (min size), md (update) | 2 | 0 | 5.5 | ⬜ |
 | `views/Library.vue` (dialogs inside the view) | 542 | 660 (folder picker) | lg | 10 | 0 | 5.5 | ⬜ |
 | `views/Autotagger.vue` (dialogs inside the view) | 350 | 700 (CLI dialog) | lg | 2 | 0 | 5.5 | ⬜ |

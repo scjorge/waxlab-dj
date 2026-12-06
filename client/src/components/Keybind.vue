@@ -11,29 +11,25 @@
     </div>
 
     <!-- Dialog picker -->
-    <q-dialog @keydown='keydown' v-model='overlay'>
-        <q-card>
-            <q-card-section>
-                <div class='text-h6'>{{ t('keybind.title') }}</div>
-            </q-card-section>
-            <q-card-section class='preview'>
-                <q-icon v-if='key.shift' name='mdi-apple-keyboard-shift' size='md' class='q-px-sm'></q-icon>
-                <q-icon v-if='key.ctrl' name='mdi-apple-keyboard-control' size='md' class='q-px-sm'></q-icon>
-                <q-icon v-if='key.alt' name='mdi-apple-keyboard-option' size='md' class='q-px-sm'></q-icon>
-                <q-icon :name='keyIcon(key)' size='md' class='q-px-sm'></q-icon>
-            </q-card-section>
-            <q-card-section class='text-right'>
-                <q-btn flat color='red' @click='reset' v-if='isSet'>{{ t('common.reset') }}</q-btn>
-                <q-btn flat @click='close'>{{ t('common.cancel') }}</q-btn>
-                <q-btn flat color='primary' v-if='key.key' @click='set'>{{ t('common.save') }}</q-btn>
-            </q-card-section>
-        </q-card>
-    </q-dialog>
+    <WlDialog v-model='overlay' size='sm' :title='t("keybind.title")' :closable='false' @keydown='keydown'>
+        <div class='keybind-preview'>
+            <q-icon v-if='key.shift' name='mdi-apple-keyboard-shift' size='md' class='q-px-sm'></q-icon>
+            <q-icon v-if='key.ctrl' name='mdi-apple-keyboard-control' size='md' class='q-px-sm'></q-icon>
+            <q-icon v-if='key.alt' name='mdi-apple-keyboard-option' size='md' class='q-px-sm'></q-icon>
+            <q-icon :name='keyIcon(key)' size='md' class='q-px-sm'></q-icon>
+        </div>
+        <template #actions>
+            <q-btn flat color='red' @click='reset' v-if='isSet'>{{ t('common.reset') }}</q-btn>
+            <q-btn flat @click='close'>{{ t('common.cancel') }}</q-btn>
+            <q-btn flat color='primary' v-if='key.key' @click='set'>{{ t('common.save') }}</q-btn>
+        </template>
+    </WlDialog>
 
 </div>
 </template>
 
 <script lang='ts' setup>
+import { WlDialog } from './ui';
 import { computed, onMounted, ref, watch } from 'vue';
 import { Keybind } from '../scripts/utils.js';
 import { useI18n } from '../scripts/i18n';
@@ -115,9 +111,8 @@ onMounted(() => {
 
 </script>
 
-<style>
-.preview {
+<style scoped>
+.keybind-preview {
     text-align: center;
-    min-width: 200px;
 }
 </style>

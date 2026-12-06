@@ -3,15 +3,15 @@
 
     <!-- Button -->
     <div class='help-button-container' @click='show = true' v-if='showButton'>
-        <q-btn color='primary' class='q-px-md help-button text-bold' style='margin-right: -10px'>
+        <q-btn color='primary' class='q-px-md help-button text-bold'>
             <q-icon name='mdi-help-circle-outline' class='q-pr-xs' size='xs'></q-icon>
             {{ locale === 'pt-BR' ? 'Ajuda' : 'Help' }}
         </q-btn>
     </div>
 
     <!-- Dialog -->
-    <q-dialog v-model='show' @hide='hide'>
-        <q-card class='help-card text-left' @wheel='onHelpWheel'>
+    <WlDialog v-model='show' size='2xl' :closable='false' :separator='false' @hide='hide'>
+        <div class='help-card text-left' @wheel='onHelpWheel'>
 
             <!-- Page controls -->
             <q-btn 
@@ -33,13 +33,14 @@
 
             <component :is='helpPages[route]' v-if='helpPages[route]' :page='page' :pages='pages' />
 
-        </q-card>
-    </q-dialog>
+        </div>
+    </WlDialog>
 
 </div>
 </template>
 
 <script lang='ts' setup>
+import { WlDialog } from './ui';
 import HelpAutotagger from './help/HelpAutotagger.vue';
 import HelpLibrary from './help/HelpLibrary.vue';
 import HelpTag from './help/HelpTag.vue';
