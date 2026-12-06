@@ -78,11 +78,17 @@ impl Drop for ProcessTree {
 mod job {
     use std::os::windows::io::AsRawHandle;
     use std::process::Child;
+    use std::time::{Duration, Instant};
     use windows_sys::Win32::Foundation::{CloseHandle, HANDLE};
     use windows_sys::Win32::System::JobObjects::{
-        AssignProcessToJobObject, CreateJobObjectW, JobObjectExtendedLimitInformation, SetInformationJobObject,
-        TerminateJobObject, JOBOBJECT_EXTENDED_LIMIT_INFORMATION, JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE,
+        AssignProcessToJobObject, CreateJobObjectW, JobObjectBasicAccountingInformation,
+        JobObjectExtendedLimitInformation, QueryInformationJobObject, SetInformationJobObject, TerminateJobObject,
+        JOBOBJECT_BASIC_ACCOUNTING_INFORMATION, JOBOBJECT_EXTENDED_LIMIT_INFORMATION,
+        JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE,
     };
+
+    /// How long `terminate` waits for the killed processes to be gone
+    const EXIT_DEADLINE: Duration = Duration::from_secs(5);
 
     pub(super) struct Job(HANDLE);
 
@@ -119,10 +125,33 @@ mod job {
             }
         }
 
+        /// Kill every process of the job and wait (up to `EXIT_DEADLINE`) until none is left.
+        /// `TerminateJobObject` returns before they are gone: a shim's real ffmpeg could still hold
+        /// its output open, so the caller failed to remove the temporary (R-026 test on Windows).
         pub(super) fn terminate(&self) {
             // SAFETY: valid handle owned by self
             unsafe {
                 TerminateJobObject(self.0, 1);
+            }
+            let start = Instant::now();
+            while self.active_processes().is_some_and(|n| n > 0) && start.elapsed() < EXIT_DEADLINE {
+                std::thread::sleep(Duration::from_millis(10));
+            }
+        }
+
+        /// Processes still running in the job; None if the OS does not say
+        fn active_processes(&self) -> Option<u32> {
+            // SAFETY: valid handle owned by self; `info` lives across the call that writes it
+            unsafe {
+                let mut info: JOBOBJECT_BASIC_ACCOUNTING_INFORMATION = std::mem::zeroed();
+                let ok = QueryInformationJobObject(
+                    self.0,
+                    JobObjectBasicAccountingInformation,
+                    &mut info as *mut _ as *mut core::ffi::c_void,
+                    std::mem::size_of::<JOBOBJECT_BASIC_ACCOUNTING_INFORMATION>() as u32,
+                    std::ptr::null_mut(),
+                ) != 0;
+                ok.then_some(info.ActiveProcesses)
             }
         }
     }
