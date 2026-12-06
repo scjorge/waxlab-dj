@@ -153,6 +153,7 @@ pub async fn run(ctx: AppContext, ticket: Ticket, config: RenamerConfig, files: 
 
 fn rename_all(ctx: &AppContext, stop: &crate::jobs::JobToken, config: &RenamerConfig, files: Option<Vec<PathBuf>>) {
     let events = &ctx.events;
+    let request = serde_json::json!({ "config": config, "files": &files });
     let mut renamer = Renamer::new(TemplateParser::parse(&config.template));
     let mut last_emit = Instant::now();
     let mut loaded = 0usize;
@@ -206,6 +207,8 @@ fn rename_all(ctx: &AppContext, stop: &crate::jobs::JobToken, config: &RenamerCo
     }
     let total = pairs.len();
     events.emit(RenamerEvent::RenamerStart { files: total }.into());
+    let log = crate::tooljobs::JobLog::begin(&ctx.tool_jobs, crate::tooljobs::ToolKind::Renamer, &request);
+    log.set_total(total);
 
     let mut processed = 0usize;
     let mut last_emit = Instant::now();
@@ -214,6 +217,7 @@ fn rename_all(ctx: &AppContext, stop: &crate::jobs::JobToken, config: &RenamerCo
         config,
         || stop.is_stopped(),
         |o| {
+            log.renamer(ctx.fs.as_ref(), o);
             processed += 1;
             if o.state == RenameState::Failed || last_emit.elapsed() >= Duration::from_millis(150) {
                 last_emit = Instant::now();
@@ -228,6 +232,7 @@ fn rename_all(ctx: &AppContext, stop: &crate::jobs::JobToken, config: &RenamerCo
             }
         },
     );
+    log.finish(stop.is_stopped());
     // The library follows only files that were really renamed / copied
     for o in results.iter().filter(|o| o.state == RenameState::Done) {
         ctx.library.file_moved(&o.from, &o.to, config.copy);

@@ -107,7 +107,8 @@ impl GainMode {
         *self != GainMode::Album
     }
 
-    fn album(&self) -> bool {
+    /// Album gain is measured (album or both)
+    pub fn album(&self) -> bool {
         *self != GainMode::Track
     }
 }

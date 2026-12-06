@@ -84,6 +84,7 @@ where
     let run = ticket.run().await;
     let token = run.token.clone();
     let events = ctx.events.clone();
+    let request = serde_json::json!({ "config": &config, "files": &files });
     let list = match files {
         Some(f) => f,
         None => {
@@ -115,6 +116,8 @@ where
         .into(),
     );
 
+    let log = crate::tooljobs::JobLog::begin(&ctx.tool_jobs, crate::tooljobs::ToolKind::Repair, &request);
+    log.set_total(list.len());
     let mut fixed: Vec<PathBuf> = Vec::new();
     let mut items: Vec<RepairFileResult> = Vec::new();
     let mut ok_delta = 0usize;
@@ -127,6 +130,7 @@ where
         &token,
         move |file: PathBuf, _| probe(&file),
         |status| {
+            log.repair(ctx.fs.as_ref(), &status);
             let stopped = token.is_stopped();
             if status.state == "fixed" {
                 fixed.push(status.path.clone());
@@ -156,6 +160,7 @@ where
     )
     .await;
     crate::jobs::report_panicked(&pool_events, "Repair", &out);
+    log.finish(token.is_stopped());
     if ok_delta > 0 || !items.is_empty() {
         events.emit(RepairEvent::RepairProgressBatch { ok_delta, items }.into());
     }

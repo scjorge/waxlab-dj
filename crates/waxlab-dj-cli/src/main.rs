@@ -25,7 +25,11 @@ mod output;
 
 /// The use cases' context for one CLI run: real disk, ffmpeg and library; events to the terminal
 fn context(dry_run: bool) -> AppContext {
-    AppContext::real(Arc::new(SqliteLibrary), Arc::new(output::CliEvents { dry_run }))
+    AppContext {
+        // CLI runs print their own results; the app's Background tasks log is for the app
+        tool_jobs: Arc::new(waxlab_app::tooljobs::ToolJobs::disabled()),
+        ..AppContext::real(Arc::new(SqliteLibrary), Arc::new(output::CliEvents { dry_run }))
+    }
 }
 
 fn runtime() -> anyhow::Result<tokio::runtime::Runtime> {

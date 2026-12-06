@@ -60,6 +60,8 @@ fn files_of(config: &LoudnessConfig, files: Option<Vec<PathBuf>>) -> Vec<PathBuf
 pub async fn run(ctx: AppContext, ticket: Ticket, config: LoudnessConfig, files: Option<Vec<PathBuf>>) {
     // The previous run (stopped by begin) finishes its in-flight files first
     let run = ticket.run().await;
+    let request = serde_json::json!({ "config": &config, "files": &files });
+    let log_config = config.clone();
     let path = config.path.clone();
     let stop = run.token.stop_token().clone();
     let started = tokio::task::spawn_blocking(move || {
@@ -78,14 +80,23 @@ pub async fn run(ctx: AppContext, ticket: Ticket, config: LoudnessConfig, files:
         return;
     }
     ctx.events.emit(LoudnessEvent::LoudnessStart { files: total }.into());
+    let log = std::sync::Arc::new(crate::tooljobs::JobLog::begin(
+        &ctx.tool_jobs,
+        crate::tooljobs::ToolKind::Loudness,
+        &request,
+    ));
+    log.set_total(total);
 
     // Forward until the worker ends (its sender drops)
     let events = ctx.events.clone();
+    let (fs, worker_log) = (ctx.fs.clone(), log.clone());
     let _ = tokio::task::spawn_blocking(move || {
         while let Ok(status) = rx.recv() {
+            worker_log.loudness(fs.as_ref(), &log_config, &status);
             events.emit(LoudnessEvent::LoudnessProgress { status }.into());
         }
     })
     .await;
+    log.finish(run.token.is_stopped());
     ctx.events.emit(LoudnessEvent::LoudnessDone { path }.into());
 }

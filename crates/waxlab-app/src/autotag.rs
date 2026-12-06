@@ -13,6 +13,7 @@
 use crate::context::AppContext;
 use crate::events::Status;
 use crate::scan::{is_m3u_file, m3u_audio_files};
+use crate::tooljobs::{JobLog, ToolKind};
 use anyhow::Error;
 use crossbeam_channel::Receiver;
 use serde::{Deserialize, Serialize};
@@ -100,6 +101,8 @@ pub fn start(
     };
     let mut folder = None;
     let finished = Arc::new(Mutex::new(None));
+    let stop = ctx.state::<TaggingStop>().0.begin();
+    let request = serde_json::json!({ "config": &config, "files": &files });
     let (kind, rx) = match config {
         TaggerConfigs::AutoTagger(c) => {
             if files.is_empty() {
@@ -110,22 +113,24 @@ pub fn start(
             let count = files.len();
             (
                 ("autoTagger", count),
-                Tagger::tag_files(&c, files, finished.clone(), ctx.state::<TaggingStop>().0.begin()),
+                Tagger::tag_files(&c, files, finished.clone(), stop.clone()),
             )
         }
     };
-    Ok(report(ctx, kind.0, kind.1, folder, rx, finished))
+    let log = JobLog::begin(&ctx.tool_jobs, ToolKind::Autotag, &request);
+    log.set_total(kind.1);
+    Ok(report(ctx, (kind.0, kind.1), folder, rx, finished, (log, stop)))
 }
 
-/// Forward a tagging run's statuses as events (`startTagging`, `taggingProgress`, `taggingDone`)
-/// and tell the library about every file tagged with success
+/// Forward a tagging run's statuses as events (`startTagging`, `taggingProgress`, `taggingDone`),
+/// record them in the run's job log, and tell the library about every file tagged with success
 pub fn report(
     ctx: &AppContext,
-    kind: &str,
-    file_count: usize,
+    (kind, file_count): (&str, usize),
     folder: Option<PathBuf>,
     rx: Receiver<TaggingStatusWrap>,
     finished: Arc<Mutex<Option<TaggerFinishedData>>>,
+    (log, stop): (JobLog, waxlab_tag::StopToken),
 ) -> std::thread::JoinHandle<()> {
     ctx.events.emit(
         AutotagEvent::StartTagging {
@@ -138,11 +143,13 @@ pub fn report(
     std::thread::spawn(move || {
         let start = std::time::Instant::now();
         for status in rx {
+            log.autotag(ctx.fs.as_ref(), &status);
             if matches!(status.status.status, TaggingState::Ok) {
                 ctx.library.tags_updated(&status.status.path);
             }
             ctx.events.emit(AutotagEvent::TaggingProgress { status }.into());
         }
+        log.finish(stop.is_stopped());
         info!("Tagging finished, took: {} seconds.", start.elapsed().as_secs());
         let data = finished.lock().unwrap_or_else(|e| e.into_inner()).clone();
         ctx.events.emit(AutotagEvent::TaggingDone { path: folder, data }.into());

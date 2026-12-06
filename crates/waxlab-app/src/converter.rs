@@ -266,6 +266,7 @@ pub fn stop(ctx: &AppContext) {
 /// by Stop), `converterDone {stopped}` once nothing is writing any more
 pub async fn run(ctx: AppContext, ticket: Ticket, config: ConverterConfig, files: Option<Vec<PathBuf>>) {
     let run = ticket.run().await;
+    let request = serde_json::json!({ "config": &config, "files": &files });
     // Folder walk can take long on big/external drives
     let cfg = config.clone();
     let (list, base_dir) = tokio::task::spawn_blocking(move || {
@@ -282,6 +283,8 @@ pub async fn run(ctx: AppContext, ticket: Ticket, config: ConverterConfig, files
     .unwrap_or_default();
     ctx.events
         .emit(ConverterEvent::ConverterStart { files: list.len() }.into());
+    let log = crate::tooljobs::JobLog::begin(&ctx.tool_jobs, crate::tooljobs::ToolKind::Converter, &request);
+    log.set_total(list.len());
 
     // A few files at a time: ffmpeg encoders are mostly single threaded
     let workers = std::thread::available_parallelism()
@@ -321,11 +324,13 @@ pub async fn run(ctx: AppContext, ticket: Ticket, config: ConverterConfig, files
                     error: Some(e.to_string()),
                 },
             };
+            log.converter(ctx.fs.as_ref(), &status);
             ctx.events.emit(ConverterEvent::ConverterProgress { status }.into());
         },
     )
     .await;
     crate::jobs::report_panicked(&ctx.events, "The converter", &out);
+    log.finish(out.stopped);
     ctx.events
         .emit(ConverterEvent::ConverterDone { stopped: out.stopped }.into());
 }

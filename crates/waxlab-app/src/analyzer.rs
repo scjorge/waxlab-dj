@@ -952,6 +952,7 @@ pub async fn run_with<W>(
     let run = ticket.run().await;
     let token = run.token.clone();
     let events = ctx.events.clone();
+    let request = serde_json::json!({ "config": &config, "files": &files });
     let list = match files {
         Some(f) => f,
         None => {
@@ -986,6 +987,8 @@ pub async fn run_with<W>(
         config.dry_run
     );
     events.emit(AnalyzerEvent::AnalyzerStart { files: total }.into());
+    let log = crate::tooljobs::JobLog::begin(&ctx.tool_jobs, crate::tooljobs::ToolKind::Analyzer, &request);
+    log.set_total(total);
     let keep_awake = crate::power::KeepAwake::start();
 
     let mut disconnected = false;
@@ -998,6 +1001,7 @@ pub async fn run_with<W>(
         &token,
         move |file: PathBuf, t| analyze(&file, &cfg, t.stop_token()),
         |status| {
+            log.analyzer(ctx.fs.as_ref(), &status);
             // Files cut short by the Stop are not results
             if !(token.is_stopped() && status.state == "cancelled") {
                 events.emit(AnalyzerEvent::AnalyzerProgress { status }.into());
@@ -1012,6 +1016,7 @@ pub async fn run_with<W>(
     crate::jobs::report_panicked(&pool_events, "The analyzer", &out);
 
     let was_stopped = token.is_stopped();
+    log.finish(was_stopped);
     if config.analyze_similarity && !was_stopped {
         let _ = tokio::task::spawn_blocking(crate::similarity::search::rebuild_index).await;
     }

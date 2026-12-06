@@ -49,6 +49,8 @@ impl TestApp {
                 claims: Arc::new(crate::claims::Claims::new()),
                 transfers: Arc::new(crate::transfer::Transfers::new()),
                 states: Arc::new(crate::context::States::default()),
+                // Tests that look at the log give it a folder of their own
+                tool_jobs: Arc::new(crate::tooljobs::ToolJobs::disabled()),
             },
             events,
             library,

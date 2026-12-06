@@ -9,7 +9,9 @@ use std::path::PathBuf;
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock};
 use waxlab_app::autotag::{self, TaggerConfigs};
 use waxlab_app::testing::TestApp;
+use waxlab_app::tooljobs::{ItemQuery, JobLog, ToolJobStatus, ToolJobs, ToolKind};
 use waxlab_autotag::{TaggerFinishedData, TaggingState, TaggingStatus, TaggingStatusWrap};
+use waxlab_tag::StopToken;
 use waxlab_tagger::TaggerConfig;
 use waxlab_test_support::TestDir;
 
@@ -42,13 +44,24 @@ fn status(path: &str, state: TaggingState) -> TaggingStatusWrap {
 
 #[test]
 fn report_forwards_progress_and_tells_the_library_only_about_tagged_files() {
-    let app = TestApp::new();
+    let d = TestDir::new("autotag_report");
+    let mut app = TestApp::new();
+    app.ctx.tool_jobs = Arc::new(ToolJobs::at(d.path()));
     let (tx, rx) = unbounded();
     let finished = Arc::new(Mutex::new(Some(TaggerFinishedData {
         failed_file: "f.m3u".into(),
         success_file: "s.m3u".into(),
     })));
-    let run = autotag::report(&app.ctx, "autoTagger", 3, Some("/music".into()), rx, finished);
+    let log = JobLog::begin(&app.ctx.tool_jobs, ToolKind::Autotag, &());
+    let job_id = log.job_id().unwrap().to_string();
+    let run = autotag::report(
+        &app.ctx,
+        ("autoTagger", 3),
+        Some("/music".into()),
+        rx,
+        finished,
+        (log, StopToken::default()),
+    );
     tx.send(status("/music/a.mp3", TaggingState::Ok)).unwrap();
     tx.send(status("/music/b.mp3", TaggingState::Error)).unwrap();
     tx.send(status("/music/c.mp3", TaggingState::Skipped)).unwrap();
@@ -75,6 +88,25 @@ fn report_forwards_progress_and_tells_the_library_only_about_tagged_files() {
     assert_eq!(ev[4]["data"]["successFile"], "s.m3u");
     let a = PathBuf::from("/music/a.mp3");
     assert_eq!(app.library.calls(), [format!("tags {}", a.display())]);
+
+    // The job log: one row per status; b.mp3 does not exist, so it is "not found"
+    let job = app.ctx.tool_jobs.with(|s| s.job(&job_id)).flatten().unwrap();
+    assert_eq!(job.status, ToolJobStatus::CompletedWithErrors);
+    assert_eq!((job.done, job.missing, job.skipped), (1, 1, 1));
+    let rows = app
+        .ctx
+        .tool_jobs
+        .with(|s| {
+            s.items_page(
+                &job_id,
+                &ItemQuery {
+                    limit: 10,
+                    ..Default::default()
+                },
+            )
+        })
+        .unwrap();
+    assert_eq!(rows[0].message.as_deref(), Some("Test"), "the platform tried");
 }
 
 #[test]

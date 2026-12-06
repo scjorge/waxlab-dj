@@ -173,6 +173,8 @@ pub struct AppContext {
     pub transfers: Arc<crate::transfer::Transfers>,
     /// See [`States`]
     pub states: Arc<States>,
+    /// The log of batch tool jobs (`tools.db`, opened on first use)
+    pub tool_jobs: Arc<crate::tooljobs::ToolJobs>,
 }
 
 impl AppContext {
@@ -188,6 +190,7 @@ impl AppContext {
             claims: Arc::new(Claims::new()),
             transfers: Arc::new(crate::transfer::Transfers::new()),
             states: Arc::new(States::default()),
+            tool_jobs: Arc::new(crate::tooljobs::ToolJobs::default_location()),
         }
     }
 

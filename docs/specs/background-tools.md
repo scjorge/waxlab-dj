@@ -17,8 +17,19 @@ offers to resume it if it was interrupted.
 - **One batch tool at a time, no queue.** While one runs, Start is disabled in every other tool,
   in both tabs, with a notice such as "Renamer running (40%)" that links to the running batch.
   Stop works as today.
-- A **Background tasks** panel, like the transfers one, lists the running batch and the recent ones
-  (finished, stopped, interrupted), each with its counts (done, skipped, failed, not found).
+- **The screen is freed at once, as with transfers.** Start closes the tool's dialog (Tag tab) or
+  leaves the tool screen usable (Tools tab); the user can go to any screen. Reopening the tool
+  while its batch runs shows that batch's progress and Stop, not a new form.
+- **A jobs icon in the top bar**, next to the transfers icon (`App.vue`) and behaving like it:
+  a circular progress with the percentage while a batch runs, a badge, amber when a job needs
+  attention (failures, interrupted), and a click that opens the panel. It is visible on every
+  screen.
+- **A floating pill and a panel**, like `TransferDock`: while a batch runs, a pill shows the tool,
+  the current file, the percentage and the ETA; clicking it, or the icon, opens the **Background
+  tasks** panel. The panel lists the running batch and the recent ones (finished, stopped,
+  interrupted), each with its counts (done, skipped, failed, not found), with Stop, Resume and
+  Clear. The pill and panel parts that transfers already have become shared components, not a
+  copy (CLAUDE.md, "No repetition").
 - **Job log:** opening a job shows its tracks, one row per file, with the file name, the folder,
   the status and the message (the error, or what changed: new name, detected BPM/key, gain
   applied…). It can be filtered by status (only failures, for example) and searched by name, and
@@ -89,6 +100,8 @@ Each one becomes a test (`FaultFs`, a fake `Transcoder`, a worker killed on purp
 
 ## Acceptance criteria
 
+- [ ] Starting a batch frees the screen at once (the dialog closes), and the jobs icon in the top
+      bar shows its progress on every screen; clicking it opens the Background tasks panel.
 - [ ] A batch started in either tab keeps running after the window closes, and its progress shows
       when the app reopens.
 - [ ] Only one batch tool runs at a time: the other tools' Start is disabled with a notice, and
