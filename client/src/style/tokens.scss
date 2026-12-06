@@ -19,6 +19,18 @@
     - Scale: 2 / 4 / 8 / 12 / 16 / 24 / 32 px (--space-1 … --space-7).
       Quasar helpers match it: q-*-xs = 4, sm = 8, md = 16, lg = 24.
 
+    LAYOUT (docs/refactor/layout/01-target.md, ADR 001)
+    - Dialogs: one of four widths, always width: min(var(--dialog-*), 92vw), never min-width:
+      sm 400 (confirmations), md 480 (forms), lg 640 (tables, many fields), xl 800 (pickers).
+      The body scrolls only vertically (max-height --dialog-max-h).
+    - Side-by-side fields: a grid or flex with gap (--form-gap); sections with --section-gap.
+      No q-col-gutter-* / q-gutter-* inside a dialog body or any scrolling area (their negative
+      margins become sideways scroll).
+    - Controls of one form share one density: --control-h (32px), --control-h-sm (24px) in dense
+      toolbars. Toggles are full width with equal segments, never `spread`.
+    - Long text (paths, names) gets min-width: 0 and an ellipsis.
+    - No pixel values in inline styles: use these tokens, or scoped CSS with a comment why.
+
     RADIUS
     - --radius-sm (4px) for controls, chips and small surfaces,
       --radius-md (8px) for cards, panels and dialogs, --radius-pill for pills.
@@ -56,6 +68,16 @@
     --radius-sm: 4px;
     --radius-md: 8px;
     --radius-pill: 999px;
+
+    --control-h: 32px;
+    --control-h-sm: 24px;
+    --form-gap: var(--space-3);
+    --section-gap: var(--space-4);
+    --dialog-sm: 400px;
+    --dialog-md: 480px;
+    --dialog-lg: 640px;
+    --dialog-xl: 800px;
+    --dialog-max-h: 80vh;
 }
 
 .q-btn {

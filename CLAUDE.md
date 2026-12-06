@@ -84,6 +84,21 @@ does not know that a disk, ffmpeg, SQLite or a websocket exist.
 `$1t` (`scripts/onetagger.ts`) is only a facade over the stores, kept for compatibility. New code
 should not depend on it.
 
+### Layout
+
+Values come from `client/src/style/tokens.scss` (ADR 001; the migration plan is in
+`docs/refactor/layout/`).
+
+- A dialog has one of four widths, `width: min(var(--dialog-sm|md|lg|xl), 92vw)`, never `min-width`,
+  and its body scrolls only vertically. Use `components/ui/WlDialog` once it exists.
+- Side-by-side fields: a grid or flex with `gap` (`--form-gap`). No `q-col-gutter-*` / `q-gutter-*`
+  inside a dialog body or any scrolling area: their negative margins become sideways scroll.
+- Toggles are full width with equal segments, `--control-h` tall, never `spread`. One density per
+  form. Long text (paths, names) gets `min-width: 0` and an ellipsis.
+- No pixel values in inline styles: tokens, or scoped CSS with a comment saying why.
+- Every visual change comes with before/after screenshots taken with Playwright against the
+  release binary, never by asking the user to look.
+
 ## Changing the app while keeping this quality
 
 **Spec first, for a feature that touches user files or adds a flow.** Before any code, write a

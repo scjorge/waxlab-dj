@@ -52,41 +52,43 @@ Fixed in `e03f76b` with a CSS grid, `gap`, compact toggles and `min-width: 0`.
 
 ## Inventory of dialogs
 
-Status: ⬜ not migrated · 🔄 in progress · ✅ on `components/ui/` and out of the baselines.
+Size: the `--dialog-*` token the dialog gets when migrated (Phase 1, task 1.1); `?` is waiting for
+a user decision (see the Phase 1 notes). Some widths come from the card's scoped CSS, not only from
+inline styles. Status: ⬜ not migrated · 🔄 in progress · ✅ on `components/ui/` and out of the baselines.
 "Batch" is the Phase 5 batch that moves it (`R` = reference, Phase 3). Width and gutters as of
 `e03f76b`. Update the status column when a dialog is migrated.
 
-| File | Lines | Width today | Gutters | `q-btn-toggle` | Batch | Status |
-|---|---|---|---|---|---|---|
-| `components/edit/EditExportDialog.vue` (+ `EditExportOptions.vue`) | 129 (+205) | 460 (fixed) | 0 | 2 (+2) | R | ⬜ |
-| `components/quicktag/tools/QtAnalyzerDialog.vue` | 197 | min 440, max 90vw | 1 | 0 | 5.1 | ⬜ |
-| `components/quicktag/tools/QtAutoTagDialog.vue` | 217 | min 440 | 2 | 0 | 5.1 | ⬜ |
-| `components/quicktag/tools/QtBatchConvertDialog.vue` | 193 | min 440, max 90vw | 1 | 0 | 5.1 | ⬜ |
-| `components/quicktag/tools/QtConvertDialog.vue` | 110 | min 440 | 1 | 0 | 5.1 | ⬜ |
-| `components/quicktag/tools/QtLoudnessDialog.vue` | 201 | min 440, max 90vw | 1 | 0 | 5.1 | ⬜ |
-| `components/quicktag/tools/QtRenameDialog.vue` | 230 | min 440, max 90vw | 1 | 0 | 5.1 | ⬜ |
-| `components/quicktag/tools/QtRepairDialog.vue` | 96 | min 460, max 90vw | 2 | 0 | 5.1 | ⬜ |
-| `components/playlists/PlaylistNodeDialog.vue` | 131 | min 380 | 2 | 0 | 5.2 | ⬜ |
-| `components/playlists/SmartRulesDialog.vue` | 141 | min 640, max 92vw | 3 | 0 | 5.2 | ⬜ |
-| `components/DiscoveryPlaylistTreeDialog.vue` | 176 | min 420, max 90vw | 1 | 0 | 5.2 | ⬜ |
-| `components/DiscoveryTrackPickerDialog.vue` | 235 | 720, max 94vw | 5 | 0 | 5.2 | ⬜ |
-| `components/SimilarTracksDialog.vue` | 564 | — (inner flex) | 6 | 1 | 5.2 | ⬜ |
-| `components/Settings.vue` | 538 | max 513 (inner) | 0 | 0 | 5.3 | ⬜ |
-| `components/TagEditorDialog.vue` | 598 | max 513 (inner) | 0 | 0 | 5.3 | ⬜ |
-| `components/ManualTag.vue` | 417 | min 650, min-height 50vh | 0 | 0 | 5.3 | ⬜ |
-| `components/PlatformsRepo.vue` | 149 | min 570 | 0 | 0 | 5.3 | ⬜ |
-| `components/StreamPlatform.vue` | 555 | — (inner min 160) | 5 | 0 | 5.3 | ⬜ |
-| `components/ExitDialog.vue` | 104 | min 380 | 1 | 0 | 5.4 | ⬜ |
-| `components/ImagePickerDialog.vue` | 132 | — | 0 | 0 | 5.4 | ⬜ |
-| `components/SpectrogramDialog.vue` | 81 | min 780, max 92vw | 0 | 1 | 5.4 | ⬜ |
-| `components/Keybind.vue` | 122 | — | 0 | 0 | 5.4 | ⬜ |
-| `components/HelpButton.vue` | 136 | — | 0 | 0 | 5.4 | ⬜ |
-| `components/DevTools.vue` | 173 | — | 0 | 0 | 5.4 | ⬜ |
-| `App.vue` (startup / update dialogs) | 593 | min 170 (inner) | 2 | 0 | 5.5 | ⬜ |
-| `views/Library.vue` (dialogs inside the view) | 542 | — | 10 | 0 | 5.5 | ⬜ |
-| `views/Autotagger.vue` (dialogs inside the view) | 350 | max 760 (page) | 2 | 0 | 5.5 | ⬜ |
-| `views/AudioFeatures.vue` (dialogs inside the view) | 271 | max 725 (page) | 0 | 0 | 5.5 | ⬜ |
-| `views/QuickTag.vue` (dialogs inside the view) | 224 | — | 0 | 0 | 5.5 | ⬜ |
+| File | Lines | Width today | Size | Gutters | `q-btn-toggle` | Batch | Status |
+|---|---|---|---|---|---|---|---|
+| `components/edit/EditExportDialog.vue` (+ `EditExportOptions.vue`) | 129 (+205) | 460 (fixed) | md | 0 | 2 (+2) | R | ⬜ |
+| `components/quicktag/tools/QtAnalyzerDialog.vue` | 197 | min 440, max 90vw | md | 1 | 0 | 5.1 | ⬜ |
+| `components/quicktag/tools/QtAutoTagDialog.vue` | 217 | min 440 | md | 2 | 0 | 5.1 | ⬜ |
+| `components/quicktag/tools/QtBatchConvertDialog.vue` | 193 | min 440, max 90vw | md | 1 | 0 | 5.1 | ⬜ |
+| `components/quicktag/tools/QtConvertDialog.vue` | 110 | min 440 | md | 1 | 0 | 5.1 | ⬜ |
+| `components/quicktag/tools/QtLoudnessDialog.vue` | 201 | min 440, max 90vw | md | 1 | 0 | 5.1 | ⬜ |
+| `components/quicktag/tools/QtRenameDialog.vue` | 230 | min 440, max 90vw | md | 1 | 0 | 5.1 | ⬜ |
+| `components/quicktag/tools/QtRepairDialog.vue` | 96 | min 460, max 90vw | md | 2 | 0 | 5.1 | ⬜ |
+| `components/playlists/PlaylistNodeDialog.vue` | 131 | min 380 | sm | 2 | 0 | 5.2 | ⬜ |
+| `components/playlists/SmartRulesDialog.vue` | 141 | min 640, max 92vw | lg | 3 | 0 | 5.2 | ⬜ |
+| `components/DiscoveryPlaylistTreeDialog.vue` | 176 | min 420, max 90vw | sm | 1 | 0 | 5.2 | ⬜ |
+| `components/DiscoveryTrackPickerDialog.vue` | 235 | 720, max 94vw | xl | 5 | 0 | 5.2 | ⬜ |
+| `components/SimilarTracksDialog.vue` | 564 | — (inner flex) | xl | 6 | 1 | 5.2 | ⬜ |
+| `components/Settings.vue` | 538 | max 513 (inner) | ? (513: md or lg) | 0 | 0 | 5.3 | ⬜ |
+| `components/TagEditorDialog.vue` | 598 | max 513 (inner) | ? (513: md or lg) | 0 | 0 | 5.3 | ⬜ |
+| `components/ManualTag.vue` | 417 | min 650, min-height 50vh | lg | 0 | 0 | 5.3 | ⬜ |
+| `components/PlatformsRepo.vue` | 149 | min 570 | ? (570: md or lg) | 0 | 0 | 5.3 | ⬜ |
+| `components/StreamPlatform.vue` | 555 | min 760; min 640, max 800 | xl (two cards: 760, 640–800) | 5 | 0 | 5.3 | ⬜ |
+| `components/ExitDialog.vue` | 104 | min 380 | sm | 1 | 0 | 5.4 | ⬜ |
+| `components/ImagePickerDialog.vue` | 132 | 980, max 94vw (CSS) | ? (980: wider than xl) | 0 | 0 | 5.4 | ⬜ |
+| `components/SpectrogramDialog.vue` | 81 | min 780, max 92vw | xl | 0 | 1 | 5.4 | ⬜ |
+| `components/Keybind.vue` | 122 | — | sm | 0 | 0 | 5.4 | ⬜ |
+| `components/HelpButton.vue` | 136 | — | ? (help card: wider than xl) | 0 | 0 | 5.4 | ⬜ |
+| `components/DevTools.vue` | 173 | 900 (CSS) | ? (900: wider than xl) | 0 | 0 | 5.4 | ⬜ |
+| `App.vue` (startup / update dialogs) | 593 | min 170 (inner) | Phase 0 measures | 2 | 0 | 5.5 | ⬜ |
+| `views/Library.vue` (dialogs inside the view) | 542 | — | Phase 0 measures | 10 | 0 | 5.5 | ⬜ |
+| `views/Autotagger.vue` (dialogs inside the view) | 350 | max 760 (page) | Phase 0 measures | 2 | 0 | 5.5 | ⬜ |
+| `views/AudioFeatures.vue` (dialogs inside the view) | 271 | max 725 (page) | Phase 0 measures | 0 | 0 | 5.5 | ⬜ |
+| `views/QuickTag.vue` (dialogs inside the view) | 224 | — | Phase 0 measures | 0 | 0 | 5.5 | ⬜ |
 
 The views in batch 5.5 contain dialogs *and* page layout: Phase 5 moves only their dialogs, Phase 6
 their page layout.

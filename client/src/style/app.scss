@@ -268,3 +268,8 @@ code {
 .q-btn {
     text-transform: none;
 }
+
+/* A child of a form grid (WlFormGrid, or any grid of the layout system) that takes the whole row */
+.wl-span-all {
+    grid-column: 1 / -1;
+}
