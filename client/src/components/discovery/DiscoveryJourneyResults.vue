@@ -20,12 +20,12 @@
         <div class="journey-chart q-pa-sm q-mb-sm rounded-borders bg-darker">
             <div class="row items-center justify-between q-mb-xs">
                 <span class="text-caption text-weight-bold text-grey-3">{{ t('discovery.curveTitle') }}</span>
-                <div class="row items-center q-gutter-sm text-caption">
+                <div class="row items-center wl-gap-sm text-caption">
                     <span class="text-amber-4">● BPM ({{ journeyBpmRange }})</span>
                     <span class="text-primary">● {{ t('disc.energy') }}</span>
                 </div>
             </div>
-            <svg viewBox="0 0 600 84" class="full-width" style="height: 84px;">
+            <svg viewBox="0 0 600 84" class="full-width djr-chart">
                 <polyline
                     fill="none"
                     stroke="#00d2bf"
@@ -52,11 +52,11 @@
             </svg>
         </div>
 
-        <div class="q-gutter-y-xs">
+        <div class="wl-stack-xs">
             <template v-for="(step, idx) in state.journeySteps" :key="step.track.trackId + '-' + idx">
                 <!-- Transition Pair Badge (A -> B) -->
                 <div v-if="idx > 0" class="row items-center justify-center q-py-xs">
-                    <div class="transition-connector row items-center q-gutter-xs q-px-sm py-0 rounded-borders monospace text-caption">
+                    <div class="transition-connector row items-center wl-gap-xs q-px-sm py-0 rounded-borders monospace text-caption">
                         <q-icon name="mdi-arrow-down" size="13px" color="grey-5" />
                         <span v-if="step.bpmDelta !== null" class="text-amber-4">
                             {{ step.bpmDelta >= 0 ? '+' : '' }}{{ Number(step.bpmDelta.toFixed(1)) }} BPM
@@ -106,7 +106,7 @@
                     </q-chip>
 
                     <!-- Lock & Alternatives & Test Mix -->
-                    <div class="row no-wrap items-center q-gutter-xs" @click.stop>
+                    <div class="row no-wrap items-center wl-gap-xs" @click.stop>
                         <q-btn
                             v-if="idx > 0 && !(state.endTrack && idx === state.journeySteps.length - 1)"
                             flat dense round size="sm"
@@ -147,7 +147,7 @@
                     <div v-else-if="state.journeyAlternatives.length === 0" class="text-caption text-grey-5">
                         {{ t('discovery.noAlternatives') }}
                     </div>
-                    <div v-else class="q-gutter-y-xs">
+                    <div v-else class="wl-stack-xs">
                         <div
                             v-for="alt in state.journeyAlternatives"
                             :key="'alt-' + alt.track.trackId"
@@ -189,3 +189,8 @@ const journeySvgPoints = computed(() => journeyChartDots.value.map(d => `${d.x},
 const journeyEnergySvgPoints = computed(() => journeyChartDots.value.map(d => `${d.x},${d.energyY}`).join(' '));
 const journeyBpmRange = computed(() => bpmRange(state.journeySteps));
 </script>
+
+<style scoped>
+/* The energy curve: the height of its viewBox */
+.djr-chart { height: 84px; }
+</style>

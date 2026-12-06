@@ -3,7 +3,7 @@
     <!-- LEFT PANEL: Library Roots & Exclusions -->
     <div class="lib-sidebar column bg-darker relative-position" :style="{ width: sidebarWidth + 'px' }">
         <div class="q-pa-sm" style="border-bottom: 1px solid rgba(255,255,255,0.06);">
-            <div class="text-subtitle2 text-weight-bold text-primary row items-center q-gutter-xs">
+            <div class="text-subtitle2 text-weight-bold text-primary row items-center wl-gap-xs">
                 <q-icon name="mdi-bookshelf" size="18px" />
                 <span>{{ t('library.title') }}</span>
             </div>
@@ -11,7 +11,7 @@
         </div>
 
         <q-scroll-area class="col">
-            <div class="q-pa-sm q-pr-md column q-gutter-y-md">
+            <div class="q-pa-sm q-pr-md column wl-gap-y-md">
                 <!-- All Folders Filter Pill -->
                 <div
                     class="lib-folder-item row items-center no-wrap justify-between q-px-sm q-py-xs rounded-borders cursor-pointer"
@@ -40,7 +40,7 @@
                     <div v-if="libraryRoots.length === 0" class="text-caption text-grey-5 q-pa-xs rounded-borders" style="background: rgba(255,255,255,0.02);">
                         {{ t('library.emptyRoots') }}
                     </div>
-                    <div v-else class="q-gutter-y-xs">
+                    <div v-else class="wl-stack-xs">
                         <div
                             v-for="r in libraryRoots"
                             :key="r"
@@ -68,7 +68,7 @@
                                         ({{ rootStatsMap[r]?.analyzed ?? 0 }})
                                     </span>
                                 </span>
-                                <div class="row no-wrap items-center q-gutter-xs">
+                                <div class="row no-wrap items-center wl-gap-xs">
                                     <q-btn flat round dense size="xs" icon="mdi-tag-multiple" color="primary" @click="openFolderInTag(r)">
                                         <q-tooltip>{{ t('library.openInTag') }}</q-tooltip>
                                     </q-btn>
@@ -97,7 +97,7 @@
                     <div v-if="libraryExcluded.length === 0" class="text-caption text-grey-6 q-px-xs">
                         {{ t('library.noExcluded') }}
                     </div>
-                    <div v-else class="q-gutter-y-xs">
+                    <div v-else class="wl-stack-xs">
                         <div
                             v-for="ex in libraryExcluded"
                             :key="ex"
@@ -141,12 +141,12 @@
     <!-- MAIN CONTENT: Consolidated Library Tracks (Playlists Table Layout) -->
     <div class="col column lib-main">
         <!-- Row 1: Title & Stats; Row 2 (Left): Search, Grouped Filter Icon, Columns Icon, Unanalyzed Toggle, Refresh -->
-        <div class="column q-pa-sm lib-toolbar q-gutter-y-xs">
+        <div class="column q-pa-sm lib-toolbar wl-gap-y-xs">
             <div class="row items-center justify-between">
-                <div class="row items-center q-gutter-sm">
+                <div class="row items-center wl-gap-sm">
                     <q-icon name="mdi-music-box-multiple-outline" size="22px" color="primary" />
                     <div>
-                        <div class="row items-center q-gutter-xs">
+                        <div class="row items-center wl-gap-xs">
                             <span class="text-subtitle1 text-weight-bold text-grey-1">{{ t('library.title') }}</span>
                             <q-chip
                                 v-if="selectedRootFilter"
@@ -167,7 +167,7 @@
                     </div>
                 </div>
 
-                <div class="row items-center q-gutter-xs">
+                <div class="row items-center wl-gap-xs">
                     <q-btn
                         v-if="selectedRootFilter"
                         outline dense no-caps size="sm" color="primary" icon="mdi-tag-multiple"
@@ -204,7 +204,7 @@
                     </span>
                     <q-tooltip>{{ state.scanProgress.currentSubdir || state.scanProgress.folder }}</q-tooltip>
                 </div>
-                <div class="row items-center no-wrap q-gutter-xs" style="flex-shrink: 0;">
+                <div class="row items-center no-wrap wl-gap-xs" style="flex-shrink: 0;">
                     <span class="monospace text-primary">
                         <template v-if="state.scanProgress.stage === 'scanning'">
                             {{ t('scan.foldersTracksFull', { dirs: state.scanProgress.dirsScanned, total: state.scanProgress.total }) }}
@@ -253,7 +253,7 @@
         </div>
         <div v-else-if="libraryRoots.length === 0" class="col column flex-center text-grey-5 q-pa-xl">
             <q-icon name="mdi-folder-music-outline" size="56px" class="q-mb-sm text-grey-7" />
-            <div class="text-body1 text-center q-mb-md" style="max-width: 440px;">{{ t('library.emptyRoots') }}</div>
+            <div class="text-body1 text-center q-mb-md wl-empty-text">{{ t('library.emptyRoots') }}</div>
             <q-btn
                 color="primary" text-color="black" no-caps icon="mdi-folder-plus-outline"
                 :label="t('library.addFolder')"

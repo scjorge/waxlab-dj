@@ -23,8 +23,7 @@
             outlined
             v-model='$1t.settings.value.autoTaggerProfile'
             :label='t("qt.atModal.profile")'
-            class='col-auto q-ml-sm'
-            style='min-width: 150px; max-width: 340px;'
+            class='col-auto q-ml-sm atp-select'
             @update:model-value="loadProfile"
             popup-content-class='no-shadow'
         ></q-select>
@@ -104,3 +103,8 @@ const profiles = computed(() => {
 });
 
 </script>
+
+<style scoped>
+/* The profile select between its buttons: wide enough for a name, never past the row */
+.atp-select { min-width: 150px; max-width: var(--field-lg); }
+</style>

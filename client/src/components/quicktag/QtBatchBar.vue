@@ -38,9 +38,9 @@
         >
             <q-tooltip>{{ t('qt.batchActions') }} ({{ toolsTargetPaths.length }})</q-tooltip>
             <q-menu anchor='bottom left' self='top left' class='bg-darker'>
-                <q-list dense style='min-width: 210px;'>
+                <q-list class='wl-menu-md' dense>
                     <q-item v-for='tool in batchTools' :key='tool.label' clickable v-close-popup @click='tool.run'>
-                        <q-item-section avatar style='min-width: 28px;'>
+                        <q-item-section class='wl-icon-slot' avatar>
                             <q-icon :name='tool.icon' size='xs' />
                         </q-item-section>
                         <q-item-section>

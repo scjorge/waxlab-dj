@@ -1,6 +1,6 @@
 <template>
     <div class='col overflow-auto q-pa-sm' style='min-height: 0;'>
-        <div class='q-gutter-y-md'>
+        <div class='wl-stack-md'>
         <!-- WaxLab DJ -->
         <div>
             <div class='text-caption text-grey-6 text-uppercase q-mb-xs'>{{ t('explorer.oneTagger') }}</div>
@@ -45,7 +45,7 @@
 
         <!-- External Storage -->
         <div>
-            <div class='row items-center q-gutter-x-xs q-mb-xs'>
+            <div class='row items-center wl-gap-x-xs q-mb-xs'>
                 <span class='text-caption text-grey-6 text-uppercase'>{{ t('explorer.externalStorage') }}</span>
                 <q-btn flat dense round size='xs' icon='mdi-refresh' color='grey-5' @click='$1t.send("externalStorages")' />
             </div>

@@ -1,5 +1,5 @@
 <template>
-<div class='text-left q-pt-xs' style='max-width: 450px; margin:auto;'>
+<div class='text-left q-pt-xs at-adv'>
     <q-list>
         <!-- Overwrite tags -->
         <AdvancedSettingsToggle 
@@ -199,8 +199,8 @@
     </q-list>
 
     <!-- Styles / genres action -->
-    <q-separator class='q-mx-auto q-mt-md custom-sep-advanced' :style='"margin-top: 21px;"' inset color="dark"/>
-    <div class='text-subtitle2 text-center text-bold text-primary q-mt-lg' :style='"margin-top: 35px;"'>
+    <q-separator class='q-mx-auto q-mt-md custom-sep-advanced q-mt-lg' inset color="dark"/>
+    <div class='text-subtitle2 text-center text-bold text-primary q-mt-lg wl-section-title'>
         {{ t('at.adv.genresStyles') }}
         <div class='text-subtitle2 q-mb-md text-grey-6'>
             {{ t('at.adv.genresStylesDesc') }}
@@ -216,7 +216,7 @@
             map-options
             class='select'
             :label='t("at.adv.genresStylesTag")'
-            style='margin-bottom: 40px;'
+            style='margin-bottom: var(--space-7);'
             popup-content-class='no-shadow'
         ></q-select>
         <!-- Styles custom tag -->
@@ -227,12 +227,12 @@
 
 
     <!-- Multiple matches ordering -->
-    <q-separator class='q-mx-auto q-mb-xl custom-sep-advanced' :style='"margin-top: 21px;"' inset color="dark"/>
+    <q-separator class='q-mx-auto q-mb-xl custom-sep-advanced q-mt-lg' inset color="dark"/>
     
     <q-select 
         dark
         standout='text-grey-4 bg-dark'
-        class='row select q-ma-auto' :style='"margin-top: -8px;"'
+        class='row select q-ma-auto' style='margin-top: calc(-1 * var(--space-3));'
         v-model='$1t.config.value.multipleMatches' 
         :options='multipleMatches'
         emit-value
@@ -243,7 +243,7 @@
 
     
     <!-- Strictness -->
-    <div class='row justify-center q-mt-lg' style='max-width: 550px;'>
+    <div class='row justify-center q-mt-lg'>
         <q-slider 
             v-model='$1t.config.value.strictness' 
             :min='0.0' 
@@ -264,7 +264,7 @@
     </div>
 
     <!-- Threads -->
-    <div class='row justify-center' style='max-width: 550px;'>
+    <div class='row justify-center'>
         <q-slider 
             v-model='$1t.config.value.threads' 
             :min='1' 
@@ -316,8 +316,8 @@
     
 
     <!-- Separators -->
-    <q-separator class='q-mx-auto q-mt-md custom-sep-advanced' :style='"margin-top: 8px;"' inset color="dark"/>
-    <div class='text-subtitle2 text-center text-bold text-primary q-mt-lg q-mb-sm' :style='"margin-top: 35px;"'>{{ t('at.adv.separators') }}</div>
+    <q-separator class='q-mx-auto q-mt-md custom-sep-advanced q-mt-sm' inset color="dark"/>
+    <div class='text-subtitle2 text-center text-bold text-primary q-mt-lg q-mb-sm wl-section-title'>{{ t('at.adv.separators') }}</div>
     <div class='row q-pb-md q-mt-sm justify-center half-width'>
         <Separators v-model='$1t.config.value.separators'></Separators>
     </div>
@@ -349,7 +349,7 @@
     <q-separator class='q-mx-auto q-mb-lg custom-sep-advanced' style='margin-top: var(--space-5);' inset color="dark"/>
 
     <!-- Command -->
-    <div class='text-subtitle2 text-center text-bold text-primary q-mt-lg' style='margin-top: 35px;'>
+    <div class='text-subtitle2 text-center text-bold text-primary q-mt-lg wl-section-title'>
         {{ t('at.adv.executeCommand') }}
         <q-icon name='mdi-help-circle-outline text-grey-6' class='q-mx-sm q-mb-xs'>
             <q-tooltip>
@@ -357,7 +357,7 @@
             </q-tooltip>
         </q-icon>
     </div>
-    <q-input :label='t("at.adv.executeCommandLabel")' filled class='row input q-py-sm justify-center' style='max-width: 526px; margin: auto;' v-model='$1t.config.value.postCommand'></q-input>
+    <q-input :label='t("at.adv.executeCommandLabel")' filled class='row input q-py-sm justify-center wl-page-narrow' v-model='$1t.config.value.postCommand'></q-input>
     <br>
 
     <br>
@@ -411,6 +411,9 @@ onMounted(() => {
 </style>
 
 <style scoped>
+/* The advanced options: one column, narrower than the page so labels stay near their controls */
+.at-adv { max-width: 450px; margin: 0 auto; }
+
 .list {
     width: 36%; 
     margin-left: 32%; 

@@ -1,9 +1,9 @@
 <!-- Library scan and folder load progress, with pause and cancel (Tag screen) -->
 <template>
-<div v-if='$1t.quickTag.value.loadJobs.length > 0 || libState.scanning' class='q-mx-md q-mb-xs qt-fixed-section q-gutter-y-xs'>
+<div v-if='$1t.quickTag.value.loadJobs.length > 0 || libState.scanning' class='q-mx-md q-mb-xs qt-fixed-section wl-stack-xs'>
     <div
         v-if='libState.scanning'
-        class='row items-center justify-between q-gutter-x-sm q-px-sm q-py-xs rounded-borders'
+        class='row items-center justify-between wl-gap-x-sm q-px-sm q-py-xs rounded-borders'
         style='background: rgba(0, 210, 191, 0.08); border: 1px solid rgba(0, 210, 191, 0.3);'
     >
         <div class='col' style='min-width: 0;'>
@@ -34,7 +34,7 @@
     <div
         v-for='job in $1t.quickTag.value.loadJobs'
         :key='job.jobId'
-        class='row items-center justify-between q-gutter-x-sm q-px-sm q-py-xs rounded-borders'
+        class='row items-center justify-between wl-gap-x-sm q-px-sm q-py-xs rounded-borders'
         style='background: rgba(255, 255, 255, 0.03); border: 1px solid rgba(255, 255, 255, 0.06);'
     >
         <div class='col' style='min-width: 0;'>
@@ -67,7 +67,7 @@
                 rounded
             />
         </div>
-        <div class='row items-center no-wrap q-gutter-x-xs' v-if='!job.scanning'>
+        <div class='row items-center no-wrap wl-gap-x-xs q-pl-xs' v-if='!job.scanning'>
             <q-btn
                 dense
                 flat

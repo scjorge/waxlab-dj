@@ -6,13 +6,13 @@
         class="row items-center justify-start wrap q-px-sm q-py-xs pl-reorder-bar"
         style="gap: var(--space-4);"
     >
-        <div class="row items-center q-gutter-xs">
+        <div class="row items-center wl-gap-xs">
             <q-icon name="mdi-swap-vertical" size="xs" color="amber-5" />
             <span class="text-caption text-weight-medium text-amber-2">
                 {{ t('playlists.reorderBanner') }}
             </span>
         </div>
-        <div class="row items-center q-gutter-xs">
+        <div class="row items-center wl-gap-xs">
             <q-btn
                 dense unelevated no-caps size="xs"
                 color="amber-5" text-color="black"
@@ -36,7 +36,7 @@
         class="row items-center justify-start wrap q-px-sm q-py-xs pl-batch-bar"
         style="gap: var(--space-4);"
     >
-        <div class="row items-center q-gutter-xs">
+        <div class="row items-center wl-gap-xs">
             <q-icon name="mdi-checkbox-multiple-marked-outline" size="xs" color="primary" />
             <span class="text-caption text-weight-medium text-white">
                 {{ t('playlists.selectedCount', { count: selectedItemIds.length }) }}

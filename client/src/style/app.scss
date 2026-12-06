@@ -280,3 +280,45 @@ code {
 .wl-gap-xs { gap: var(--space-2); }
 .wl-gap-sm { gap: var(--space-3); }
 .wl-gap-md { gap: var(--space-5); }
+
+/* Screens (Phase 6). A page's centred column: wl-page for the whole page, wl-page-col and
+   wl-page-narrow for a narrower block inside it */
+.wl-page { max-width: var(--page-w); margin-left: auto; margin-right: auto; }
+.wl-page-col { max-width: var(--page-col); margin-left: auto; margin-right: auto; }
+.wl-page-narrow { max-width: var(--page-narrow); margin-left: auto; margin-right: auto; }
+
+/* The tool screens' sections: the line above a section and its title. The line is dark on dark,
+   so it mostly sets the rhythm between sections */
+.wl-line { max-width: var(--section-line-w); }
+.wl-section-line { max-width: var(--section-line-w); margin-top: var(--space-7); }
+.wl-section-title { margin-top: var(--space-7) !important; }
+
+/* A lone field or toggle row in a centred page, by size */
+.wl-field-lg { width: var(--field-lg); }
+.wl-field-md { width: var(--field-md); }
+.wl-field-sm { width: var(--field-sm); }
+.wl-field-xs { width: var(--field-xs); }
+
+/* Menus (q-list in a q-menu): their least width by size, and the icon column of an item
+   (q-item-section avatar, which Quasar makes 56 px wide) */
+.wl-menu-sm { min-width: var(--menu-sm); }
+.wl-menu-md { min-width: var(--menu-md); }
+.wl-menu-lg { min-width: var(--menu-lg); }
+.wl-icon-slot { min-width: var(--icon-slot); }
+
+/* The text of an empty state ("no folders yet"): short lines, centred */
+.wl-empty-text { max-width: var(--empty-text-w); }
+
+/* One axis of the wl-gap-* sizes, in place of q-gutter-x-* / q-gutter-y-* on a flex row */
+.wl-gap-x-xs { column-gap: var(--space-2); }
+.wl-gap-x-sm { column-gap: var(--space-3); }
+.wl-gap-x-md { column-gap: var(--space-5); }
+.wl-gap-y-xs { row-gap: var(--space-2); }
+.wl-gap-y-sm { row-gap: var(--space-3); }
+.wl-gap-y-md { row-gap: var(--space-5); }
+
+/* Space between stacked children of a block (not flex) element, in place of q-gutter-y-*: the
+   same 4 / 8 / 16 px, without the negative margin on the container */
+.wl-stack-xs > * + * { margin-top: var(--space-2); }
+.wl-stack-sm > * + * { margin-top: var(--space-3); }
+.wl-stack-md > * + * { margin-top: var(--space-5); }

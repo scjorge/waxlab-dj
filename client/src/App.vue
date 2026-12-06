@@ -4,7 +4,7 @@
             <!-- Header -->
             <q-header class="bg-darker text-white" height-hint="98">
                 <q-toolbar class="row no-wrap items-center app-toolbar">
-                    <div class="row no-wrap items-center app-logo" style="height: 58px">
+                    <div class="row no-wrap items-center app-logo app-logo-row">
                         <img src="./assets/icon.png" height="42" @click="home" class="logo q-mt-sm" :class="{ spin: $1t.lock.value.locked }" />
                         <LogoText v-if="!compactLogo" class='q-mt-sm q-ml-xs'></LogoText>
                     </div>
@@ -28,7 +28,7 @@
                                     <q-icon name="mdi-chevron-down" size="18px" class="q-ml-xs" />
                                 </div>
                                 <q-menu anchor="bottom middle" self="top middle" class="bg-darker">
-                                    <q-list dense style="min-width: 170px">
+                                    <q-list class='wl-menu-sm' dense>
                                         <q-item
                                             v-for="item in overflowNav"
                                             :key="item.name"
@@ -38,7 +38,7 @@
                                             active-class="text-primary"
                                             @click="goTab(item.path)"
                                         >
-                                            <q-item-section avatar style="min-width: 32px"><q-icon :name="item.icon" size="20px" /></q-item-section>
+                                            <q-item-section avatar style='min-width: var(--space-7);'><q-icon :name="item.icon" size="20px" /></q-item-section>
                                             <q-item-section class="text-weight-bold text-uppercase">{{ item.label }}</q-item-section>
                                         </q-item>
                                     </q-list>
@@ -48,12 +48,12 @@
                         <!-- Off-screen copy of the tab labels, used to measure how many tabs fit -->
                         <div ref="navMeasure" class="nav-measure" aria-hidden="true">
                             <span v-for="item in navItems" :key="item.name" :data-name="item.name" class="q-tab__label text-weight-bold">{{ item.label }}</span>
-                            <span data-name="more" class="q-tab__label text-weight-bold">{{ t('nav.more') }}<span style="display:inline-block;width:22px"></span></span>
+                            <span data-name="more" class="q-tab__label text-weight-bold">{{ t('nav.more') }}<span class='app-more-gap'></span></span>
                         </div>
                     </div>
 
                     <!-- Transfers & Settings -->
-                    <div class="row no-wrap justify-end items-center q-gutter-x-xs app-actions">
+                    <div class="row no-wrap justify-end items-center wl-gap-x-xs app-actions">
                         <q-btn
                             v-if="$1t.info.value.ready"
                             flat
@@ -128,7 +128,7 @@
                     </transition>
                 </router-view>
                 <!-- Loading -->
-                <div v-if='!$1t.info.value.ready' class='row justify-center items-center' style='height: calc(100vh - 64px)'>
+                <div v-if='!$1t.info.value.ready' class='row justify-center items-center app-loading'>
                     <q-circular-progress indeterminate color='primary' size='64px'></q-circular-progress>
                 </div>
             </q-page-container>
@@ -522,7 +522,8 @@ onUpdated(() => {
     min-width: 120px;
 }
 .app-toolbar .app-actions {
-    min-width: 88px;
+    /* 84 = the 88 it had, less the -4 px margin of the q-gutter it used to carry: the nav stays centred where it was */
+    min-width: 84px;
 }
 .app-nav {
     min-width: 0;
@@ -551,4 +552,13 @@ onUpdated(() => {
     background-color: var(--q-primary) !important;
     color: var(--q-primary) !important;
 }
+</style>
+
+<style scoped>
+/* The logo row: the height of the top bar */
+.app-logo-row { height: 58px; }
+/* Room for the arrow Quasar draws after the "More" label */
+.app-more-gap { display: inline-block; width: 22px; }
+/* The loading screen fills the window under the top bar */
+.app-loading { height: calc(100vh - 64px); }
 </style>

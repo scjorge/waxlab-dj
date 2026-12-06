@@ -22,7 +22,7 @@
         @update:model-value="onMapColorChange"
     />
 
-    <div class="row q-gutter-xs q-mb-xs">
+    <div class="row wl-gap-xs q-mb-xs">
         <q-btn
             outline dense no-caps size="sm" color="primary" icon="mdi-music-box-multiple-outline"
             :label="t('discovery.selectTracksBtn')"

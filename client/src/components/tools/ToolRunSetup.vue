@@ -4,17 +4,17 @@
 <div class='text-subtitle2 text-bold text-primary'>{{ inputTitle ?? t('at.selectInput') }}</div>
 <div class='text-subtitle2 q-mb-md text-grey-6'>{{ t('tools.inputExplorerHint') }}</div>
 
-<div style='max-width: 760px; margin: auto;'>
+<div class='wl-page'>
     <ToolInputExplorer :model-value='path' :disable='disable' @update:model-value='(v) => emit("update:path", v)' />
 </div>
 
-<q-separator class='q-mx-auto q-my-lg' style='max-width: 513px;' color='dark' />
+<q-separator class='q-mx-auto q-my-lg wl-line' color='dark' />
 
-<div style='max-width: 526px; margin: 0 auto;' class='text-left'>
+<div class='text-left wl-page-narrow'>
     <div class='text-subtitle2 text-bold text-primary text-center q-mb-xs'>{{ t('at.profiles') }}</div>
     <div class='text-subtitle2 text-grey-6 text-center q-mb-md'>{{ t('qt.atModal.profile') }}</div>
 
-    <div class='row items-center q-gutter-sm'>
+    <div class='row items-center wl-gap-sm'>
         <q-select
             filled
             dense

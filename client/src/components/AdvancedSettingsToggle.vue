@@ -1,5 +1,5 @@
 <template>
-    <q-item style='padding-top: 0px; padding-bottom: 0px;'>
+    <q-item class='q-py-none'>
         <q-item-section>
             <q-item-label>
                 {{label}}

@@ -3,7 +3,7 @@
 
     <!-- Platforms -->
     <div v-for='(platform, i) in platforms' :key='"p"+i' class='q-mb-md'>
-        <div class='text-subtitle2 text-bold text-uppercase text-grey-4' style='margin-top: var(--space-1); margin-bottom: -16px'>{{platform.name}}</div>
+        <div class='text-subtitle2 text-bold text-uppercase text-grey-4' style='margin-top: var(--space-1); margin-bottom: calc(-1 * var(--space-5))'>{{platform.name}}</div>
 
         <!-- Custom options -->
         <div v-for='(option, j) in platform.customOptions.options' :key='i+"o"+j' class='q-mt-lg'>
@@ -16,7 +16,7 @@
                         {{optionTooltip(platform.id, option)}}
                     </q-tooltip>
                 </q-chip>
-                <div class='row justify-center' :style='"margin-bottom: -12px"'>
+                <div class='row justify-center' style='margin-bottom: calc(-1 * var(--space-4))'>
                     <q-slider
                         label-text-color='black'
                         v-model='$1t.config.value.custom[platform.id][option.id]'
@@ -68,7 +68,7 @@
             <div v-if='option.value.type == "boolean"'>
                 <div>
                     <q-toggle 
-                        style='margin-bottom: -14px;' 
+                        style='margin-bottom: calc(-1 * var(--space-4));' 
                         v-model='$1t.config.value.custom[platform.id][option.id]' 
                         :label='optionLabel(platform.id, option)'
                     ><q-tooltip v-if='optionTooltip(platform.id, option)'>{{optionTooltip(platform.id, option)}}</q-tooltip><br></q-toggle>
@@ -86,7 +86,7 @@
         </div>
 
         <!-- Separator -->
-        <q-separator class='q-mx-auto' :style='"max-width: 513px; margin-top: 40px; margin-bottom: 35px"' inset color="dark"/>
+        <q-separator class='q-mx-auto wl-section-line' style='margin-bottom: var(--space-7)' inset color="dark"/>
     </div>
 
     <!-- No settings available -->

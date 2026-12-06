@@ -11,7 +11,7 @@
         <div class='text-caption'>{{image.kind}}</div>
         <div class='text-caption'>{{image.description}}</div>
         <div class='text-subtitle3 text-grey-6 monospace'>{{image.mime}} {{image.width}}x{{image.height}}</div>
-        <div class='row q-gutter-sm q-mt-xs'>
+        <div class='row wl-gap-sm q-mt-xs q-pt-sm'>
             <q-btn dense unelevated color='primary' text-color='black' icon='mdi-image-edit-outline' class='rounded-borders q-px-md text-weight-medium' :loading='picking' @click='replaceFromPicker'>
                 {{ t('tagEditor.replaceImage') }}
             </q-btn>

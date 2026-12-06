@@ -30,7 +30,7 @@
     @update:model-value='$1t.saveSettings(false)'
 ></q-input>
 
-<div class='row items-center q-gutter-xs q-mt-sm'>
+<div class='row items-center wl-gap-xs q-mt-sm q-pt-xs'>
     <q-chip
         v-for='tok in DOWNLOAD_TOKENS'
         :key='tok.token'
@@ -46,7 +46,7 @@
     </q-chip>
 </div>
 
-<div class='row items-center q-gutter-xs q-mt-xs'>
+<div class='row items-center wl-gap-xs q-mt-xs q-pt-xs'>
     <q-btn flat dense no-caps size='sm' color='grey-4' label='${artists} - ${title}' @click='setDownloadTemplate("${artists} - ${title}")'></q-btn>
     <q-btn flat dense no-caps size='sm' color='grey-4' label='${title} - ${album}' @click='setDownloadTemplate("${title} - ${album}")'></q-btn>
     <q-btn flat dense no-caps size='sm' color='grey-4' label='${artist} - ${title} [${platform}]' @click='setDownloadTemplate("${artist} - ${title} [${platform}]")'></q-btn>

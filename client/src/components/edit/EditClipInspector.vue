@@ -16,7 +16,7 @@
             >
                 <div class='edit-clip-color-dot' :style='{ background: selectedClip ? (selectedClip.color || tracks.find(t => t.id === selectedClip!.trackId)?.color || "#ff9d00") : "#666" }'></div>
                 <q-menu class='bg-darker q-pa-xs' style='border: 1px solid rgba(255,255,255,0.12);'>
-                    <div class='row q-gutter-xs items-center' style='max-width: 170px;'>
+                    <div class='row wl-gap-xs items-center eci-name'>
                         <div
                             v-for='col in CLIP_COLORS'
                             :key='col'
@@ -41,8 +41,7 @@
                 </q-menu>
             </q-btn>
             <span
-                class='text-caption text-weight-medium text-white ellipsis cursor-pointer'
-                style='width: 120px;'
+                class='text-caption text-weight-medium text-white ellipsis cursor-pointer wl-field-xs'
                 @dblclick.stop='selectedClip && renameClip(selectedClip)'
             >
                 {{ clipModel.name }}
@@ -64,16 +63,16 @@
 
         <!-- Timing & Trim Pill -->
         <div class='row items-center no-wrap dj-pill-group' style='gap: var(--space-2); padding: var(--space-1) var(--space-3);'>
-            <q-input v-model.number='clipModel.timelineStart' type='number' step='0.1' min='0' dense filled :label='t("edit.pos")' :disable='!selectedClip' style='width: 78px;' @update:model-value='draw' />
-            <q-input v-model.number='clipModel.trimStart' type='number' step='0.05' min='0' dense filled :label='t("edit.in")' :disable='!selectedClip' style='width: 78px;' @update:model-value='clampSelectedClip(); draw()' />
-            <q-input v-model.number='clipModel.trimEnd' type='number' step='0.05' min='0.05' dense filled :label='t("edit.out")' :disable='!selectedClip' style='width: 78px;' @update:model-value='clampSelectedClip(); draw()' />
-            <q-input v-model.number='clipModel.fadeIn' type='number' step='0.1' min='0' dense filled :label='t("edit.fadeIn")' :disable='!selectedClip' style='width: 78px;' @update:model-value='clampSelectedClip(); draw()' />
-            <q-input v-model.number='clipModel.fadeOut' type='number' step='0.1' min='0' dense filled :label='t("edit.fadeOut")' :disable='!selectedClip' style='width: 78px;' @update:model-value='clampSelectedClip(); draw()' />
+            <q-input class='eci-num' v-model.number='clipModel.timelineStart' type='number' step='0.1' min='0' dense filled :label='t("edit.pos")' :disable='!selectedClip' @update:model-value='draw' />
+            <q-input class='eci-num' v-model.number='clipModel.trimStart' type='number' step='0.05' min='0' dense filled :label='t("edit.in")' :disable='!selectedClip' @update:model-value='clampSelectedClip(); draw()' />
+            <q-input class='eci-num' v-model.number='clipModel.trimEnd' type='number' step='0.05' min='0.05' dense filled :label='t("edit.out")' :disable='!selectedClip' @update:model-value='clampSelectedClip(); draw()' />
+            <q-input class='eci-num' v-model.number='clipModel.fadeIn' type='number' step='0.1' min='0' dense filled :label='t("edit.fadeIn")' :disable='!selectedClip' @update:model-value='clampSelectedClip(); draw()' />
+            <q-input class='eci-num' v-model.number='clipModel.fadeOut' type='number' step='0.1' min='0' dense filled :label='t("edit.fadeOut")' :disable='!selectedClip' @update:model-value='clampSelectedClip(); draw()' />
         </div>
 
         <!-- Gain Pill -->
         <div class='row items-center no-wrap dj-pill-group' style='padding: var(--space-1) var(--space-3);'>
-            <div class='column no-wrap' style='width: 96px;'>
+            <div class='column no-wrap eci-bpm'>
                 <div class='row justify-between text-grey-5' style='font-size: var(--fs-2xs); line-height: 11px;'>
                     <span>{{ t('edit.gain') }}</span>
                     <span class='monospace text-grey-2'>{{ clipModel.gainDb >= 0 ? '+' : '' }}{{ clipModel.gainDb.toFixed(1) }}dB</span>
@@ -84,7 +83,7 @@
 
         <!-- Tempo / BPM & Keep Pitch Pill -->
         <div class='row items-center no-wrap dj-pill-group' style='gap: var(--space-2); padding: var(--space-1) var(--space-3);'>
-            <q-input
+            <q-input class='eci-num'
                 v-model.number='clipModel.clipBpm'
                 type='number'
                 step='0.5'
@@ -94,7 +93,6 @@
                 filled
                 :label='t("edit.clipBpm")'
                 :disable='!selectedClip'
-                style='width: 78px;'
                 @update:model-value='onClipBpmChange'
             />
             <q-btn
@@ -125,9 +123,9 @@
 
         <!-- Key Transpose & Camelot Wheel Pill -->
         <div class='row items-center no-wrap dj-pill-group' style='gap: var(--space-1); padding: var(--space-1) var(--space-3);'>
-            <div class='column items-center cursor-pointer' style='width: 72px;' :title='t("edit.clickToChangeKey")'>
+            <div class='column items-center cursor-pointer eci-key' :title='t("edit.clickToChangeKey")'>
                 <div class='text-grey-6 text-uppercase' style='font-size: var(--fs-2xs); line-height: 10px;'>{{ fieldLabel('key') }}</div>
-                <div class='text-caption text-bold monospace ellipsis' style='line-height: 16px; max-width: 72px; white-space: nowrap;' :style='clipCurrentCamelot(clipModel) ? keyColor(clipCurrentCamelot(clipModel)) : { color: "#ffffff" }'>
+                <div class='text-caption text-bold monospace ellipsis eci-key-text' :style='clipCurrentCamelot(clipModel) ? keyColor(clipCurrentCamelot(clipModel)) : { color: "#ffffff" }'>
                     {{ transposedKeyLabel(clipModel) }}
                 </div>
                 <CamelotWheelMenu
@@ -148,7 +146,7 @@
                 :disable='!selectedClip || (clipModel.pitchSemitones || 0) <= -12'
                 @click='selectedClip && shiftClipPitch(selectedClip, -1)'
             />
-            <span class='text-caption monospace text-grey-4' style='width: 34px; text-align: center; font-variant-numeric: tabular-nums;'>
+            <span class='text-caption monospace text-grey-4 eci-semi'>
                 {{ (clipModel.pitchSemitones || 0) > 0 ? `+${clipModel.pitchSemitones}` : (clipModel.pitchSemitones || 0) }}st
             </span>
             <q-btn
@@ -183,7 +181,7 @@
                 <q-icon :name='clipModel.normalize ? "mdi-checkbox-marked" : "mdi-checkbox-blank-outline"' size='16px' :color='clipModel.normalize ? "primary" : "grey-5"' />
                 <span class='text-caption text-grey-3' style='font-size: var(--fs-xs);'>Loudness</span>
             </div>
-            <q-input
+            <q-input class='eci-gain'
                 :model-value='clipModel.loudnessLufs ?? -14'
                 type='number'
                 step='0.5'
@@ -193,7 +191,6 @@
                 filled
                 suffix='LUFS'
                 :disable='!selectedClip'
-                style='width: 112px;'
                 @update:model-value='v => { clipModel.loudnessLufs = Number(v); onFxUpdate("loudnessLufs"); }'
             />
             <div class='row items-center no-wrap cursor-pointer' style='gap: var(--space-2);' @click='if (selectedClip) { clipModel.comp = !clipModel.comp; onFxUpdate("comp"); }'>
@@ -315,3 +312,19 @@ const {
 </script>
 
 <style scoped src='../../views/Edit.css'></style>
+
+<style scoped>
+/* The clip name row: cut so the inspector keeps its width */
+.eci-name { max-width: 170px; }
+/* The BPM column: value and its nudge buttons */
+.eci-bpm { width: 96px; }
+/* The clip's number fields (position, in, out, fades): room for "000.00" */
+.eci-num { width: 78px; }
+/* The key readout: wide enough for "12A" and its arrows */
+.eci-key { width: 72px; }
+.eci-key-text { line-height: 16px; max-width: 72px; white-space: nowrap; }
+/* The semitone count between its buttons: "+12" in tabular digits */
+.eci-semi { width: 34px; text-align: center; font-variant-numeric: tabular-nums; }
+/* The gain field: "-24.0 dB" */
+.eci-gain { width: 112px; }
+</style>

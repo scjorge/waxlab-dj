@@ -55,7 +55,7 @@
             <div v-if="selectedNode.kind === 'folder'" class="col column flex-center text-grey-5">
                 <q-icon name="mdi-folder-music-outline" size="56px" class="q-mb-sm text-grey-6" />
                 <div class="text-subtitle1">{{ selectedNode.name }}</div>
-                <div class="row q-gutter-sm q-mt-md">
+                <div class="row wl-gap-sm q-mt-md q-pt-sm">
                     <q-btn outline no-caps color="primary" icon="mdi-playlist-plus" :label="t('playlists.newPlaylist')" @click="treePanelRef?.openCreateDialog('playlist', selectedNode.nodeId)" />
                     <q-btn outline no-caps color="amber-5" icon="mdi-auto-fix" :label="t('playlists.newSmart')" @click="treePanelRef?.openCreateDialog('smart', selectedNode.nodeId)" />
                 </div>

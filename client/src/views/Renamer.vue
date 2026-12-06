@@ -18,14 +18,14 @@
     <!-- TAB: PERFIS -->
     <div v-if='activeTab === "profiles" && !$1t.lock.value.locked' class='rn-tab-panel'>
         <div class='rn-profiles-scroll'>
-            <div style='max-width: 800px; margin: auto;'>
+            <div class='wl-page'>
                 <!-- Output folder -->
                 <div class='text-subtitle2 text-bold text-primary'>{{ t('renamer.outputFolder') }}</div>
-                <div class='column items-center q-mt-sm' style='max-width: 725px; margin: auto;'>
+                <div class='column items-center q-mt-sm wl-page-col'>
                     <q-toggle
                         left-label
-                        class='justify-between'
-                        style='width: 340px;'
+                        class='justify-between wl-field-lg'
+                       
                         :label='t("renamer.customOutputToggle")'
                         v-model='customOutDir'
                         @update:model-value='onToggleCustomOutDir'
@@ -42,16 +42,16 @@
                         />
                     </div>
                 </div>
-                <q-separator class='q-mx-auto' :style='"max-width: 513px; margin-top: 34px;"' inset color="dark"/>
+                <q-separator class='q-mx-auto wl-section-line' inset color="dark"/>
 
                 <!-- Template -->
-                <div class='text-subtitle2 text-bold text-primary custom-margin'>{{ t('renamer.templateTitle') }}</div>
+                <div class='text-subtitle2 text-bold text-primary wl-section-title'>{{ t('renamer.templateTitle') }}</div>
                 <div class='text-subtitle2 text-grey-6'>{{ t('renamer.templateHintPrefix') }} <span class='keybind-icon q-px-sm text-caption text-bold'>{{ t('renamer.click') }}</span> <span class="text-weight-bold text-caption"><q-icon style='padding-bottom: var(--space-2);' name='mdi-help-circle-outline'></q-icon> {{ t('renamer.help') }}</span> {{ t('renamer.onRight') }}</div>
 
                 <RenamerTemplateEditor ref='templateEditor' v-model='config.template' />
 
                 <!-- Saved templates -->
-                <div class='row items-center justify-center q-gutter-xs q-mt-md'>
+                <div class='row items-center justify-center wl-gap-xs q-mt-md q-pt-xs'>
                     <span class='text-caption text-grey-6 q-mr-xs'>{{ t('renamer.savedTemplates') }}</span>
                     <q-chip
                         v-for='(tpl, i) in savedTemplates'
@@ -86,26 +86,26 @@
 
             <!-- Preview -->
             <div class='full-width' v-if='preview.length > 0'>
-                <div class='q-mt-md q-mb-sm text-subtitle2 text-bold text-primary custom-margin'>{{ t('renamer.preview') }}</div>
+                <div class='q-mt-md q-mb-sm text-subtitle2 text-bold text-primary wl-section-title'>{{ t('renamer.preview') }}</div>
                 <div v-for='(file, i) in preview' :key='"prev"+i'>
                     <div class='text-caption monospace text-grey-5 q-my-md'>{{file[1]}}</div>
                 </div>
             </div>
 
             <!-- Options -->
-            <q-separator class='q-mx-auto' :style='"max-width: 513px; margin-top: 34px;"' inset color="dark"/>
-            <div class='text-subtitle2 text-bold text-primary custom-margin' style='margin-bottom: var(--space-3);'>{{ t('renamer.options') }}</div>
+            <q-separator class='q-mx-auto wl-section-line' inset color="dark"/>
+            <div class='text-subtitle2 text-bold text-primary wl-section-title' style='margin-bottom: var(--space-3);'>{{ t('renamer.options') }}</div>
 
             <div class='column flex-center'>
-                <q-toggle v-for='o in OPTIONS' :key='o.key' left-label class='justify-between' style='width: 240px;' :label='o.label' v-model='config[o.key]'></q-toggle>
+                <q-toggle v-for='o in OPTIONS' :key='o.key' left-label class='justify-between wl-field-md' :label='o.label' v-model='config[o.key]'></q-toggle>
             </div>
 
             <div class='row justify-center q-my-md q-pb-lg'>
-                <q-input
+                <q-input class='wl-field-sm'
                     v-model='config.separator'
                     :label='t("renamer.separator")'
                     filled
-                    style='max-width: 200px;'
+                   
                 ></q-input>
             </div>
         </div>
@@ -125,7 +125,7 @@
 
     <!-- TAB: EXECUTAR -->
     <div v-if='activeTab === "run" && !$1t.lock.value.locked' class='rn-run-container'>
-        <div style='max-width: 780px; margin: 0 auto;'>
+        <div class='wl-page'>
             <ToolRunSetup
                 v-model:path='config.path'
                 @update:path='updatePreview()'

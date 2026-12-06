@@ -6,7 +6,7 @@
     <div v-if='!tagsOnly'>
         <div class='text-subtitle2 text-bold text-primary'>{{ t('at.selectInput') }}</div>
         <div class='text-subtitle2 q-mb-md text-grey-6'>{{ t('renamer.ioHint') }}</div>
-        <div class='row justify-center input' style='max-width: 725px; margin: auto;'>
+        <div class='row justify-center input wl-page-col'>
             <div class='col-1'></div>
             <q-input filled class='col-10' :label='t("at.path")' v-model='$1t.config.value.path'>
                 <template v-slot:append>
@@ -22,7 +22,7 @@
         </div>
     
         <!-- Drag and drop -->
-        <div class='row justify-center input' style='max-width: 725px; margin: auto;'>
+        <div class='row justify-center input wl-page-col'>
             <div class='col-1'></div>
             <PlaylistDropZone 
                 :value='$1t.autoTaggerPlaylist'
@@ -37,7 +37,7 @@
             </div>
         </div>
 
-        <q-separator class='q-mx-auto' :style='"max-width: 513px; margin-top: 16px;"' inset color="dark"/>
+        <q-separator class='q-mx-auto wl-section-line' inset color="dark"/>
     </div>
     
     <!-- Tags -->
@@ -45,7 +45,7 @@
     <div class='text-subtitle2 q-mt-lg text-primary text-bold' :style='tagsOnly ? "margin-top: 8px;" : "margin-top: 35px;"'>{{ t('at.selectTags') }}</div>
     <div class='text-subtitle2 q-mb-sm text-grey-6'>{{ t('at.selectTagsHint') }}</div>
     
-    <div class='q-pt-xs q-mb-md' :style='"max-width: 550px; margin: auto;"'>
+    <div class='q-pt-xs q-mb-md wl-page-narrow'>
         <div class='row justify-between tags wrap' :class='{"q-ml-md": tagsOnly, "q-ml-xl": !tagsOnly}'>
 
             <!-- All tags -->

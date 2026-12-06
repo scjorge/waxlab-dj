@@ -1,6 +1,6 @@
 <template>
 <div>
-    <div v-if="state.dashboardLoading && !state.dashboard" class="row items-center q-gutter-sm q-pa-md text-caption text-grey-5">
+    <div v-if="state.dashboardLoading && !state.dashboard" class="row items-center wl-gap-sm q-pa-md text-caption text-grey-5">
         <q-spinner-dots color="primary" size="20px" />
         <span>{{ t('library.dash.computing') }}</span>
     </div>
@@ -75,7 +75,7 @@
             </div>
             <div v-if="state.dashboard.formats.length === 0" class="text-caption text-grey-6">{{ t('library.dash.noFormats') }}</div>
             <div v-else class="column" style="gap: var(--space-3);">
-                <div v-for="f in state.dashboard.formats" :key="f.label" class="row items-center no-wrap q-gutter-x-sm lib-dash-bar-row">
+                <div v-for="f in state.dashboard.formats" :key="f.label" class="row items-center no-wrap wl-gap-x-sm lib-dash-bar-row">
                     <span class="text-caption text-grey-3 monospace ellipsis lib-dash-row-name">{{ f.label }}</span>
                     <div class="col lib-dash-track">
                         <div class="lib-dash-fill-blue" :style="{ width: Math.min(100, f.percent) + '%' }"></div>
@@ -90,7 +90,7 @@
             <div class="lib-dash-label q-mb-sm">{{ t('library.dash.topGenres') }}</div>
             <div v-if="state.dashboard.genres.length === 0" class="text-caption text-grey-6">{{ t('library.dash.noGenres') }}</div>
             <div v-else class="column" style="gap: var(--space-3);">
-                <div v-for="g in state.dashboard.genres" :key="g.label" class="row items-center no-wrap q-gutter-x-sm lib-dash-bar-row">
+                <div v-for="g in state.dashboard.genres" :key="g.label" class="row items-center no-wrap wl-gap-x-sm lib-dash-bar-row">
                     <span class="text-caption text-grey-3 ellipsis lib-dash-row-name">{{ g.label }}</span>
                     <div class="col lib-dash-track">
                         <div class="lib-dash-fill-teal" :style="{ width: Math.min(100, g.percent) + '%' }"></div>
@@ -104,7 +104,7 @@
         <div class="lib-dash-card">
             <div class="lib-dash-label q-mb-sm">{{ t('library.dash.bpmKeys') }}</div>
             <div class="column q-mb-sm" style="gap: var(--space-3);">
-                <div v-for="b in state.dashboard.bpmBuckets" :key="b.label" class="row items-center no-wrap q-gutter-x-sm lib-dash-bar-row">
+                <div v-for="b in state.dashboard.bpmBuckets" :key="b.label" class="row items-center no-wrap wl-gap-x-sm lib-dash-bar-row">
                     <span class="text-caption text-grey-3 monospace ellipsis lib-dash-row-name">{{ b.label }}</span>
                     <div class="col lib-dash-track">
                         <div class="lib-dash-fill-amber" :style="{ width: Math.min(100, b.percent) + '%' }"></div>

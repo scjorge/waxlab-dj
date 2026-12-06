@@ -25,11 +25,11 @@
         <template v-slot:before>
             <thead class="text-left">
                 <tr class="text-grey-5">
-                    <th class="text-left" style="width: 36px;"></th>
-                    <th class="text-left pl-th-sortable" style="width: 48px;" @click="sortBy = 'manual'">
+                    <th class="text-left ptt-col-drag"></th>
+                    <th class="text-left pl-th-sortable ptt-col-pos" @click="sortBy = 'manual'">
                         <span>#</span>
                     </th>
-                    <th class="text-center pl-th-sortable" style="width: 30px;" @click="toggleSort('status')">
+                    <th class="text-center pl-th-sortable ptt-col-status" @click="toggleSort('status')">
                         <q-icon name="mdi-check-circle-outline" size="14px" :color="sortBy === 'status' ? 'primary' : 'grey-5'" />
                         <q-tooltip>{{ fieldLabel('status') }}</q-tooltip>
                     </th>
@@ -78,7 +78,7 @@
                         <span>{{ t('playlists.colDuration') }}</span>
                         <div class="pl-col-resizer" @click.stop @mousedown.stop.prevent="startColResize('duration', $event)"></div>
                     </th>
-                    <th class="text-right" style="width: 120px;"></th>
+                    <th class="text-right wl-field-xs"></th>
                 </tr>
             </thead>
         </template>
@@ -206,7 +206,7 @@
                 </td>
                 <td class="text-right text-grey-5 monospace">{{ formatDuration(track.durationSec) }}</td>
                 <td class="text-right">
-                    <div class="row no-wrap justify-end q-gutter-xs">
+                    <div class="row no-wrap justify-end wl-gap-xs">
                         <template v-if="canManualReorder">
                             <q-btn flat round dense size="xs" icon="mdi-arrow-up" color="grey-5" :disable="idx === 0" @click.stop="moveItem(idx, -1)" />
                             <q-btn flat round dense size="xs" icon="mdi-arrow-down" color="grey-5" :disable="idx === displayedTracks.length - 1" @click.stop="moveItem(idx, 1)" />
@@ -256,3 +256,9 @@ function getMoodStyle(name: string) {
 </script>
 
 <style scoped src='./PlaylistTrackTable.css'></style>
+<style scoped>
+/* Fixed columns of the track table: drag handle, position, status */
+.ptt-col-drag { width: 36px; }
+.ptt-col-pos { width: 48px; }
+.ptt-col-status { width: 30px; }
+</style>

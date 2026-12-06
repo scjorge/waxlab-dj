@@ -25,8 +25,10 @@
       2xl 960 (wide viewers: image picker, dev tools, help).
       The body scrolls only vertically (max-height --dialog-max-h).
     - Side-by-side fields: a grid or flex with gap (--form-gap); sections with --section-gap.
-      No q-col-gutter-* / q-gutter-* inside a dialog body or any scrolling area (their negative
-      margins become sideways scroll).
+      No q-col-gutter-* / q-gutter-* anywhere (their negative margins become sideways scroll):
+      wl-gap-* on a flex row, wl-stack-* on a block (app.scss).
+    - Screens: the page column (--page-w, --page-col, --page-narrow), lone fields (--field-lg|md|
+      sm|xs), menus (--menu-sm|md|lg, --icon-slot), as wl-* classes in app.scss.
     - Controls of one form share one density: --control-h (32px) for toggle segments and dense
       buttons, --control-h-sm (24px) in dense toolbars; dense fields keep Quasar's 40px.
       Toggles are full width with equal segments, never `spread`.
@@ -82,6 +84,22 @@
     --dialog-xl: 800px;
     --dialog-2xl: 960px;
     --dialog-max-h: 80vh;
+
+    /* Screens (Phase 6): the centred column of a page and the width of a lone field in it */
+    --page-w: 800px;
+    --page-col: 720px;
+    --page-narrow: 560px;
+    --section-line-w: 512px;
+    --field-lg: 320px;
+    --field-md: 240px;
+    --field-sm: 192px;
+    --field-xs: 120px;
+    /* Menus and lists: their least width, the icon column of a menu item, an empty state's text */
+    --menu-sm: 180px;
+    --menu-md: 220px;
+    --menu-lg: 260px;
+    --icon-slot: 24px;
+    --empty-text-w: 440px;
 }
 
 .q-btn {

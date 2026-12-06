@@ -22,7 +22,7 @@
                 <div class='text-subtitle2 text-bold text-primary'>{{ t('at.selectInput') }}</div>
                 <div class='text-subtitle2 q-mb-md text-grey-6'>{{ t('tools.inputExplorerHint') }}</div>
 
-                <div style='max-width: 760px; margin: auto;'>
+                <div class='wl-page'>
                     <ToolInputExplorer
                         v-model='$1t.config.value.path'
                         :label='t("tools.inputPathOrM3u")'
@@ -31,14 +31,14 @@
                 </div>
             </div>
 
-            <q-separator class='q-mx-auto q-my-lg' style='max-width: 560px;' color='dark' />
+            <q-separator class='q-mx-auto q-my-lg wl-page-narrow' color='dark' />
 
             <!-- Profile picker -->
             <div class='at-run-profile-box'>
                 <div class='text-subtitle2 text-bold text-primary text-center q-mb-xs'>{{ t('at.profiles') }}</div>
                 <div class='text-subtitle2 text-grey-6 text-center q-mb-md'>{{ t('qt.atModal.profile') }}</div>
 
-                <div class='row items-center q-gutter-sm'>
+                <div class='row items-center wl-gap-sm'>
                     <q-select
                         filled
                         dense
@@ -76,7 +76,7 @@
                 </div>
 
                 <!-- Start button -->
-                <div class='row justify-center items-center q-gutter-sm q-mt-lg'>
+                <div class='row justify-center items-center wl-gap-sm q-mt-lg q-pt-sm'>
                     <q-btn
                         unelevated
                         color='primary'
@@ -190,7 +190,7 @@
                     <div class='q-mt-md text-subtitle2 text-bold text-primary'>{{ t('at.profilesTitle') }}</div>
                     <div class='text-subtitle2 text-grey-6'>{{ t('at.profilesDesc') }}</div>
                     <div class='row justify-center'>
-                        <AutotaggerProfile style='width: 400px;' class='q-mt-md' v-if='$1t.settings.value.showAutoTaggerProfiles'></AutotaggerProfile>
+                        <AutotaggerProfile class='q-mt-md at-profile' v-if='$1t.settings.value.showAutoTaggerProfiles'></AutotaggerProfile>
                     </div>
                     <div class='q-my-lg'></div>
                     <div class='q-mt-md text-subtitle2 text-bold text-primary'>{{ t('at.selectPlatformsTitle') }}</div>
@@ -284,6 +284,9 @@ const canStart = computed(() => (($1t.config.value.path || ($1t.autoTaggerPlayli
 
 
 <style lang='scss'>
+/* The profile picker on the platforms tab: a select and its buttons on one row */
+.at-profile { width: 400px; }
+
 .at-root {
     height: calc(100vh - 96px);
     display: flex;

@@ -4,7 +4,7 @@
     <q-btn dense flat round size='xs' icon='mdi-folder-move-outline' color='grey-4'>
         <q-tooltip>{{ t('edit.moveToFolder') }}</q-tooltip>
         <q-menu dark>
-            <q-list dense style='min-width: 150px; background: #181a1f;'>
+            <q-list class='epa-menu' dense>
                 <q-item clickable v-close-popup @click='moveProjectToFolder(proj.id, "none")'>
                     <q-item-section class='text-caption'>{{ t('edit.noFolder') }}</q-item-section>
                 </q-item>
@@ -31,3 +31,8 @@ defineProps<{
 
 const { t, projectFolders, moveProjectToFolder, renameProject, deleteProject } = useEditor();
 </script>
+
+<style scoped>
+/* The project actions menu: the dark of the Edit screen */
+.epa-menu { min-width: 150px; background: #181a1f; }
+</style>

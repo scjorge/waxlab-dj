@@ -1,7 +1,7 @@
 <!-- Discovery sidebar, "journey" mode: endpoints A/B and journey options -->
 <template>
 <div>
-    <div class="row q-gutter-xs q-mb-xs">
+    <div class="row wl-gap-xs q-mb-xs">
         <q-btn
             outline dense no-caps size="sm" color="primary" icon="mdi-music-box-multiple-outline"
             :label="t('discovery.selectTracksBtn')"
@@ -17,7 +17,7 @@
     </div>
     <DiscoveryTrackSearch mode="journey" :placeholder="t('discovery.searchTrack')" @pick="(tr) => setJourneyEndpoint(tr, state.startTrack ? 'end' : 'start')">
         <template #actions="{ track: tr }">
-            <div class="row no-wrap q-gutter-sm q-ml-xs">
+            <div class="row no-wrap wl-gap-sm q-ml-xs q-pl-sm">
                 <q-btn flat dense size="xs" color="primary" label="A" class="q-px-xs" @mousedown.prevent.stop="setJourneyEndpoint(tr, 'start')" />
                 <q-btn flat dense size="xs" color="amber-5" label="B" class="q-px-xs" @mousedown.prevent.stop="setJourneyEndpoint(tr, 'end')" />
             </div>

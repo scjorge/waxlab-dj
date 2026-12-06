@@ -32,7 +32,7 @@
     <div class="col column discovery-main">
         <!-- Top Action Toolbar -->
         <div class="row items-center justify-between q-pa-sm discovery-toolbar">
-            <div class="row items-center q-gutter-sm">
+            <div class="row items-center wl-gap-sm">
                 <q-icon name="mdi-compass-outline" size="22px" color="primary" />
                 <div>
                     <div class="text-subtitle1 text-weight-bold text-grey-1">{{ t('discovery.title') }}</div>
@@ -50,7 +50,7 @@
                 </div>
             </div>
 
-            <div class="row items-center q-gutter-xs">
+            <div class="row items-center wl-gap-xs">
                 <template v-if="state.mode === 'seeds' && state.results.length > 0">
                     <q-btn flat dense no-caps size="sm" color="grey-4" :label="t('discovery.selectTop20')" @click="selectTop20" />
                     <q-btn v-if="selectedPaths.length > 0" flat dense no-caps size="sm" color="grey-4" :label="t('discovery.clearSel')" @click="selectedPaths = []" />

@@ -1,6 +1,6 @@
 <template>
     <q-menu ref='menuRef' touch-position no-parent-event>
-        <q-list v-if='item' dense style='min-width: 210px;'>
+        <q-list class='wl-menu-md' v-if='item' dense>
             <q-item v-if='item.dir' clickable v-close-popup @click='$1t.explorer.openInActiveTab(paneId, item.path)'>
                 <q-item-section avatar><q-icon name='mdi-folder-open' color='primary' size='xs' /></q-item-section>
                 <q-item-section>{{ t('exp.open') }}</q-item-section>

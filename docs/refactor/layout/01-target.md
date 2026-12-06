@@ -133,19 +133,36 @@ dialog of each size with long labels, long paths and many options. The layout sp
 Phase 2 may add a component when two migrated dialogs need the same piece (CLAUDE.md, "No
 repetition"), and records it here.
 
+### Screen tokens (Phase 6)
+
+The screens' recurring numbers, each with a `wl-*` class in `style/app.scss`:
+
+| Token | Value | Class | Use |
+|---|---|---|---|
+| `--page-w` | 800 px | `wl-page` | The centred column of a tool screen (was 760–860) |
+| `--page-col` | 720 px | `wl-page-col` | A narrower block inside it (was 725) |
+| `--page-narrow` | 560 px | `wl-page-narrow` | Profile summary, hints (was 526–560) |
+| `--section-line-w` | 512 px | `wl-line`, `wl-section-line` | The line above a tool section (was 513); `wl-section-line` adds `--space-7` on top |
+| — | — | `wl-section-title` | A tool section's title, `--space-7` on top (was `.custom-margin`: 28 or 35 px, defined three times) |
+| `--field-lg` / `md` / `sm` / `xs` | 320 / 240 / 192 / 120 px | `wl-field-*` | A lone field or toggle row (was 300–340, 240, 190–200, 110–120) |
+| `--menu-sm` / `md` / `lg` | 180 / 220 / 260 px | `wl-menu-*` | Least width of a menu's list (was 170–180, 210–220, 240–280) |
+| `--icon-slot` | 24 px | `wl-icon-slot` | The icon column of a menu item (was 22–28) |
+| `--empty-text-w` | 440 px | `wl-empty-text` | The text of an empty state |
+
 ## 3. Rules
 
 What the code follows. Phase 1 writes the short version into CLAUDE.md ("Layout" section).
 
 1. **Dialogs use `WlDialog`.** Its size comes from the five tokens. No width on the `q-card`.
 2. **Side-by-side fields use `WlFormGrid`** (or a grid/flex with `gap`). No `q-col-gutter-*` and no
-   `q-gutter-*` inside a dialog body or any scrolling area. (Outside them, in toolbars and rows,
-   `q-gutter-*` is allowed until Phase 6.) On an element that is already flex (`row`, `column`),
+   `q-gutter-*` anywhere (Phase 6.5). On an element that is already flex (`row`, `column`),
    `wl-gap-xs|sm|md` (global, `style/app.scss`) gives the same 4 / 8 / 16 px without negative
-   margins: the drop-in replacement for `q-gutter-xs|sm|md` (batch 5.3).
+   margins: the drop-in replacement for `q-gutter-xs|sm|md` (batch 5.3); `wl-gap-x-*` /
+   `wl-gap-y-*` for one axis, and `wl-stack-*` (`> * + * { margin-top }`) for `q-gutter-y-*` on
+   a block element (Phase 6.5).
 3. **Choices of 2–4 options use `WlSegmented`.** No raw `q-btn-toggle`, never `spread`.
 4. **Long text** (paths, file names, URLs) uses `WlPathText` or `ellipsis` + `min-width: 0`.
-5. **Numbers come from the tokens.** No pixel values in inline `style` for width, height, margin,
+5. **Numbers come from the tokens.** No constant `:style` string (Phase 6.5), and no pixel values in inline `style` for width, height, margin,
    padding or gap; a one-off value goes into the component's scoped CSS with a comment saying why.
 6. **Controls in one form have one density**: all `dense` (the default for dialogs) and
    `--control-h` tall.
@@ -157,8 +174,8 @@ What the code follows. Phase 1 writes the short version into CLAUDE.md ("Layout"
 | Check | Tool | Catches | Exemptions |
 |---|---|---|---|
 | Raw `q-dialog` and `q-btn-toggle` outside `components/ui/` | ESLint `vue/no-restricted-html-elements` | Dialogs and toggles not on the components | `client/layout-baseline.json` |
-| `q-col-gutter-*`, `q-gutter-*` in dialog components (`*Dialog.vue` and files in the baseline list of dialogs) | ESLint `vue/no-restricted-class` | Negative-margin spacing in scrolling bodies | baseline |
-| `spread` on `q-btn-toggle`; `style` with `px` for size or spacing | ESLint `vue/no-restricted-static-attribute`, `vue/no-restricted-syntax` | Stretched toggles, one-off numbers | baseline |
+| `q-col-gutter-*`, `q-gutter-*` in any component outside `components/ui/` (dialog files only until Phase 6.5) | ESLint `vue/no-restricted-syntax` | Negative-margin spacing in scrolling areas | baseline |
+| `spread` on `q-btn-toggle`; `style` with `px` for size or spacing; a constant `:style` string (every component since Phase 6.5) | ESLint `vue/no-restricted-static-attribute`, `vue/no-restricted-syntax` | Stretched toggles, one-off numbers | baseline |
 | No sideways overflow, controls not taller than expected, dialog within the viewport | Playwright `e2e/layout.spec.ts` over every dialog of `e2e/dialogs.ts` | The bug of `0e953ca`, in any dialog | none once a dialog is migrated (report-only before) |
 | Screenshots of the main dialogs | Playwright `e2e/visual.spec.ts` (macOS) | Any visual change, shown in review | — |
 | Baseline only shrinks | `scripts/check-layout-baseline.mjs` in the `Architecture guards` CI job | New files added to the exemptions | — |

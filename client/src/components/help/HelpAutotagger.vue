@@ -85,7 +85,7 @@
             </div>
             
             <div class='bg-darker text-subtitle2 text-grey-5 q-my-md q-py-md text-center' style='line-height: 24px'>
-                <span class='q-pl-md'>{{ tr('Not all platforms have the same tags available. Hover over the help', 'Nem todas as plataformas possuem as mesmas tags disponíveis. Passe o mouse sobre os ícones') }} <q-icon name='mdi-help-circle-outline' style='margin-bottom: -2px;' class='q-pb-xs text-grey-6'></q-icon> {{ tr('icons for more info', 'para mais informações') }}</span> <br>
+                <span class='q-pl-md'>{{ tr('Not all platforms have the same tags available. Hover over the help', 'Nem todas as plataformas possuem as mesmas tags disponíveis. Passe o mouse sobre os ícones') }} <q-icon name='mdi-help-circle-outline' style='margin-bottom: calc(-1 * var(--space-1));' class='q-pb-xs text-grey-6'></q-icon> {{ tr('icons for more info', 'para mais informações') }}</span> <br>
             </div>
             
         </div>

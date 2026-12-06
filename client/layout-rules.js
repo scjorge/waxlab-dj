@@ -27,8 +27,6 @@ function vueFiles(dir, out = []) {
 
 const ALL = vueFiles(join(here, 'src'));
 const UI = (f) => f.startsWith('src/components/ui/');
-/** Files with a dialog: their body scrolls, so gutters' negative margins scroll sideways */
-const DIALOG_FILES = ALL.filter((f) => f.endsWith('Dialog.vue') || /<(q-dialog|WlDialog)\b/.test(readFileSync(join(here, f), 'utf8')));
 
 const PX_STYLE = '/(^|;)\\s*((min-|max-)?(width|height)|margin(-[a-z]+)?|padding(-[a-z]+)?|(row-|column-)?gap)\\s*:[^;]*\\d(\\.\\d+)?px/';
 
@@ -46,12 +44,12 @@ export const CHECKS = [
         files: ALL.filter((f) => !UI(f)),
     },
     {
-        key: 'gutter-in-dialog', rule: 'vue/no-restricted-syntax',
+        key: 'gutter', rule: 'vue/no-restricted-syntax',
         option: {
             selector: "VAttribute[directive=false][key.name='class'][value.value=/(^|\\s)q-(col-)?gutter/]",
-            message: 'No q-gutter-* / q-col-gutter-* in a file with a dialog (negative margins scroll sideways in its body): use WlFormGrid or flex with gap.',
+            message: 'No q-gutter-* / q-col-gutter-* (their negative margins scroll sideways in any scrolling area): use WlFormGrid, or wl-gap-* / wl-stack-* (style/app.scss).',
         },
-        files: DIALOG_FILES,
+        files: ALL.filter((f) => !UI(f)),
     },
     {
         key: 'toggle-spread', rule: 'vue/no-restricted-static-attribute',
@@ -61,7 +59,16 @@ export const CHECKS = [
     {
         key: 'inline-px', rule: 'vue/no-restricted-static-attribute',
         option: { key: 'style', value: PX_STYLE, message: 'No pixel sizes or spacing in inline styles: use the tokens (style/tokens.scss), or scoped CSS with a comment saying why.' },
-        files: DIALOG_FILES,
+        files: ALL,
+    },
+    {
+        // A constant string bound to :style is a static style in disguise (the check above can't see it)
+        key: 'style-literal', rule: 'vue/no-restricted-syntax',
+        option: {
+            selector: "VAttribute[directive=true][key.name.name='bind'][key.argument.name='style'] > VExpressionContainer > :matches(Literal, TemplateLiteral[expressions.length=0])",
+            message: 'A constant :style is a static style: write it as style=\'…\' (tokens only) or a class.',
+        },
+        files: ALL,
     },
 ];
 

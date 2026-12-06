@@ -7,7 +7,7 @@
             :class='{ "transfer-pill-alert": interruptedJobs.length > 0 || attentionJobs.length > 0 }'
             @click='transferState.drawerOpen = true'
         >
-            <div class='row items-center no-wrap q-gutter-x-sm'>
+            <div class='row items-center no-wrap wl-gap-x-sm'>
                 <q-circular-progress
                     v-if='activeJobs.length > 0'
                     :indeterminate='primaryActive?.status === "scanning" || primaryActive?.status === "queued"'
@@ -69,7 +69,7 @@
         <div v-if='transferState.drawerOpen' class='transfer-panel column no-wrap'>
             <!-- Header -->
             <div class='transfer-panel-header row items-center justify-between q-px-sm q-py-xs'>
-                <div class='row items-center no-wrap q-gutter-x-xs'>
+                <div class='row items-center no-wrap wl-gap-x-xs'>
                     <q-icon name='mdi-swap-vertical' size='18px' color='primary' />
                     <span class='text-subtitle2 text-weight-bold text-grey-2'>{{ t('transfer.title') }}</span>
                     <q-badge v-if='activeJobs.length > 0' color='primary' text-color='black' class='text-weight-bold'>
@@ -80,7 +80,7 @@
                     </q-badge>
                 </div>
 
-                <div class='row items-center no-wrap q-gutter-x-xs'>
+                <div class='row items-center no-wrap wl-gap-x-xs'>
                     <q-btn
                         v-if='finishedJobs.length > 0'
                         flat
@@ -95,7 +95,7 @@
                     <q-btn flat dense round size='xs' icon='mdi-tune' color='grey-4'>
                         <q-tooltip>{{ t('transfer.settings') }}</q-tooltip>
                         <q-menu anchor='top right' self='bottom right'>
-                            <div class='q-pa-sm bg-dark text-white' style='width: 280px;'>
+                            <div class='q-pa-sm bg-dark text-white td-tip'>
                                 <div class='text-caption text-weight-bold text-primary text-uppercase q-mb-xs'>
                                     {{ t('transfer.settings') }}
                                 </div>
@@ -161,7 +161,7 @@
             </div>
 
             <!-- Job list -->
-            <div class='col overflow-auto q-pa-sm q-gutter-y-sm' style='min-height: 0;'>
+            <div class='col overflow-auto q-pa-sm wl-stack-sm' style='min-height: 0;'>
                 <div v-if='orderedJobs.length === 0' class='text-center text-caption text-grey-6 q-pa-lg'>
                     {{ t('transfer.empty') }}
                 </div>
@@ -264,7 +264,7 @@
                         :label='`${job.failedFiles} ${t("transfer.errors")}${job.warnings.length ? " · " + job.warnings.length + " " + t("transfer.warnings") : ""}`'
                         class='q-mt-xs'
                     >
-                        <div class='q-pa-xs rounded-borders' style='background: rgba(0,0,0,0.28); max-height: 120px; overflow-y: auto;'>
+                        <div class='q-pa-xs rounded-borders td-errors'>
                             <div v-for='(w, wi) in job.warnings' :key='"w" + wi' class='text-amber-3 q-mb-xs' style='font-size: var(--fs-xs);'>
                                 {{ w }}
                             </div>
@@ -275,7 +275,7 @@
                     </q-expansion-item>
 
                     <!-- Card Actions -->
-                    <div class='row items-center justify-end q-gutter-x-xs q-mt-xs'>
+                    <div class='row items-center justify-end wl-gap-x-xs q-mt-xs'>
                         <q-btn
                             v-if='job.status === "queued"'
                             unelevated dense no-caps size='xs' color='primary' text-color='black' class='text-weight-bold' icon='mdi-flash' :label='t("transfer.startNow")'
@@ -301,7 +301,7 @@
                             flat dense no-caps size='xs' color='red-4' icon='mdi-close' :label='t("transfer.cancel")'
                         >
                             <q-menu anchor='top right' self='bottom right'>
-                                <q-list dense style='min-width: 210px;'>
+                                <q-list class='wl-menu-md' dense>
                                     <q-item clickable v-close-popup @click='$1t.transfers.cancel(job.jobId, false)'>
                                         <q-item-section avatar><q-icon name='mdi-stop-circle-outline' size='xs' color='grey-3' /></q-item-section>
                                         <q-item-section class='text-caption'>{{ t('transfer.cancelKeepCopied') }}</q-item-section>
@@ -466,6 +466,10 @@ function openDestination(destDir: string) {
 </script>
 
 <style lang='scss' scoped>
+/* The detail tooltip of a transfer: room for a path and its progress */
+.td-tip { width: 280px; }
+/* The list of failed files scrolls past a few lines */
+.td-errors { background: rgba(0, 0, 0, 0.28); max-height: 120px; overflow-y: auto; }
 .transfer-pill {
     position: fixed;
     right: 16px;

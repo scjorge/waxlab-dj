@@ -16,7 +16,7 @@
         <div class='col row justify-end items-center no-wrap'>
             <q-icon name='mdi-volume-medium' color='grey-6' size='xs'></q-icon>
             <q-slider
-                v-if='volume != null' :model-value='volume' :min='0' :max='100' dense style='width: 56px;' class='q-ml-xs' color='grey-5'
+                v-if='volume != null' :model-value='volume' :min='0' :max='100' dense class='q-ml-xs st-volume' color='grey-5'
                 @update:model-value='(v) => !volumeOnRelease && emit("volume", v ?? 0)' @change='(v) => volumeOnRelease && emit("volume", v)'
             ></q-slider>
         </div>
@@ -50,3 +50,8 @@ const emit = defineEmits<{
     (e: 'volume', v: number): void;
 }>();
 </script>
+
+<style scoped>
+/* The volume slider of the transport: small, next to its icon */
+.st-volume { width: 56px; }
+</style>

@@ -12,7 +12,7 @@
         <q-expansion-item 
             :label='tag.name' 
             class='text-subtitle2 text-bold q-pb-sm'
-            style='margin-bottom: -24px;'
+            style='margin-bottom: calc(-1 * var(--space-6));'
             default-opened
             :model-value="true"
             :switch-toggle-side='false'
@@ -46,7 +46,7 @@
     </div> -->
 
     <!-- Manual tag, tag editor -->
-    <div class='full-width row justify-center q-gutter-sm' v-if='$1t.quickTag.value.track.tracks.length == 1'>
+    <div class='full-width row justify-center wl-gap-sm' v-if='$1t.quickTag.value.track.tracks.length == 1'>
         <q-btn outline color='primary' class='text-caption' @click='$1t.onQuickTagEvent("onManualTag", {path: $1t.quickTag.value.track.tracks[0].path})'>{{ t('qt.searchTag') }}</q-btn>
         <q-btn outline color='primary' class='text-caption' @click='$1t.onQuickTagEvent("onEditTags", {path: $1t.quickTag.value.track.tracks[0].path})'>{{ t('qt.editTags') }}</q-btn>
     </div>

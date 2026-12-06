@@ -110,7 +110,7 @@
         :style='{ left: `${externalDrag.clientX + 12}px`, top: `${externalDrag.clientY + 12}px` }'
     >
         <q-icon name='mdi-music-note' size='14px' color='primary' class='q-mr-xs' />
-        <span class='ellipsis' style='max-width: 220px;'>{{ externalDrag.name }}</span>
+        <span class='ellipsis ev-drag-name'>{{ externalDrag.name }}</span>
         <span v-if='externalDrag.overCanvas' class='q-ml-xs text-primary monospace' style='font-size: var(--fs-xs);'>
             → {{ tracks[externalDrag.targetTrackIdx]?.name || t('edit.newTrackDrop') }} · {{ fmtTime(externalDrag.targetSec) }}
         </span>
@@ -139,3 +139,8 @@ const {
 </script>
 
 <style scoped src='./Edit.css'></style>
+
+<style scoped>
+/* The name of a file dragged over the timeline */
+.ev-drag-name { max-width: 220px; }
+</style>

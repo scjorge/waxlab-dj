@@ -3,11 +3,10 @@
 <div class='q-mt-xs q-mb-xs text-grey-5 row items-center no-wrap qt-fixed-section'>
     <!-- Search -->
     <div class="col-auto q-pl-md">
-        <q-input
+        <q-input class='qsb-search'
             dense outlined clearable
             :model-value='filter'
             :placeholder='t("playlists.filterPlaceholder")'
-            style='width: 270px;'
             @update:model-value='(v: string | number | null) => { filter = v == null ? "" : String(v); filterTracks(); }'
         >
             <template v-slot:prepend><q-icon name="mdi-magnify" size="xs" /></template>
@@ -38,7 +37,7 @@
         content-class='bg-darker'
     >
         <q-tooltip v-if='!pendingFilter'>{{ t('library.dash.pending') }}</q-tooltip>
-        <q-list dense style='min-width: 220px;'>
+        <q-list class='wl-menu-md' dense>
             <q-item-label header class='text-uppercase text-grey-5 q-py-sm'>{{ t('library.dash.pending') }}</q-item-label>
             <q-item clickable v-close-popup :active='!pendingFilter' active-class='text-primary' @click='setPendingFilter(null)'>
                 <q-item-section>{{ t('qt.pending.all') }}</q-item-section>
@@ -53,14 +52,14 @@
                 active-class='text-primary'
                 @click='setPendingFilter(o.value)'
             >
-                <q-item-section avatar style='min-width: 28px;'><q-icon :name='o.icon' size='18px' /></q-item-section>
+                <q-item-section class='wl-icon-slot' avatar><q-icon :name='o.icon' size='18px' /></q-item-section>
                 <q-item-section>{{ t(o.label) }}</q-item-section>
                 <q-item-section side class='monospace'>{{ pendingCounts[o.value] }}</q-item-section>
             </q-item>
         </q-list>
     </q-btn-dropdown>
 
-    <q-separator vertical dark class='q-mx-sm' style='height: 22px; align-self: center;' />
+    <q-separator vertical dark class='q-mx-sm qsb-sep' />
 
     <!-- Loaded / Filtered / Status info -->
     <div class='col-auto row items-center no-wrap q-mr-md text-caption text-grey-6' style='gap: var(--space-4);'>
@@ -103,7 +102,7 @@
         </q-icon>
     </div>
 
-    <q-separator vertical dark class='q-mr-sm' style='height: 22px; align-self: center;' />
+    <q-separator vertical dark class='q-mr-sm qsb-sep' />
     <q-btn
         flat dense round size='sm'
         icon='mdi-content-save-check-outline'
@@ -125,3 +124,10 @@ const {
     activeRuleCount, filterTracks, tracks,
 } = useQuickTagView();
 </script>
+
+<style scoped>
+/* The search field of the bar */
+.qsb-search { width: 270px; }
+/* The short lines between the groups of the bar */
+.qsb-sep { height: 22px; align-self: center; }
+</style>

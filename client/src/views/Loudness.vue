@@ -17,31 +17,31 @@
     <!-- TAB: PERFIS -->
     <div v-if='activeTab === "profiles"' class='ln-tab-panel'>
         <div class='ln-profiles-scroll'>
-            <div style='max-width: 800px; margin: auto;'>
+            <div class='wl-page'>
                 <!-- Target -->
                 <div class='text-subtitle2 text-bold text-primary'>{{ t('loudness.targetTitle') }}</div>
                 <div class='text-subtitle2 q-mb-md text-grey-6'>{{ t('loudness.targetDesc') }}</div>
-                <div class='row justify-center items-center q-gutter-sm'>
+                <div class='row justify-center items-center wl-gap-sm'>
                     <WlSegmented
                         inline
                         v-model='config.target'
                         :options='TARGETS'
                         :disable='running'
                     />
-                    <q-input
+                    <q-input class='wl-field-xs'
                         v-model.number='config.target'
                         type='number'
                         step='0.5'
                         filled
                         dense
                         suffix='LUFS'
-                        style='width: 120px;'
+                       
                         :disable='running'
                     ></q-input>
                 </div>
 
                 <!-- Mode -->
-                <div class='text-subtitle2 text-bold text-primary custom-margin'>{{ t('loudness.gainTitle') }}</div>
+                <div class='text-subtitle2 text-bold text-primary wl-section-title'>{{ t('loudness.gainTitle') }}</div>
                 <div class='text-subtitle2 q-mb-md text-grey-6'>{{ t('loudness.gainDesc') }}</div>
                 <WlSegmented
                     inline
@@ -51,18 +51,18 @@
                 />
 
                 <!-- Options -->
-                <q-separator class='q-mx-auto' :style='"max-width: 513px; margin-top: 34px;"' inset color="dark"/>
-                <div class='text-subtitle2 text-bold text-primary custom-margin' style='margin-bottom: var(--space-3);'>{{ t('renamer.options') }}</div>
+                <q-separator class='q-mx-auto wl-section-line' inset color="dark"/>
+                <div class='text-subtitle2 text-bold text-primary wl-section-title' style='margin-bottom: var(--space-3);'>{{ t('renamer.options') }}</div>
                 <div class='column flex-center'>
-                    <q-toggle v-for='o in OPTIONS' :key='o.key' left-label class='justify-between' style='width: 300px;' :label='o.label' v-model='config[o.key]' :disable='o.disable'></q-toggle>
+                    <q-toggle v-for='o in OPTIONS' :key='o.key' left-label class='justify-between wl-field-lg' :label='o.label' v-model='config[o.key]' :disable='o.disable'></q-toggle>
                 </div>
                 <div class='text-caption text-grey-6 q-mt-sm'>
                     {{ t('loudness.tagsHint') }}
                 </div>
 
                 <!-- Change the audio itself -->
-                <q-separator class='q-mx-auto' :style='"max-width: 513px; margin-top: 34px;"' inset color="dark"/>
-                <div class='text-subtitle2 text-bold text-primary custom-margin'>{{ t('loudness.changeVolTitle') }}</div>
+                <q-separator class='q-mx-auto wl-section-line' inset color="dark"/>
+                <div class='text-subtitle2 text-bold text-primary wl-section-title'>{{ t('loudness.changeVolTitle') }}</div>
                 <div class='text-subtitle2 q-mb-md text-grey-6'>{{ t('loudness.changeVolDesc') }}</div>
                 <WlSegmented
                     inline
@@ -72,8 +72,8 @@
                     :disable='running || config.dryRun'
                 />
                 <div v-if='config.apply != "none" && !config.dryRun' class='q-mt-md'>
-                    <q-toggle left-label class='justify-between' style='width: 300px;' :label='t("loudness.backup")' v-model='config.backup' :disable='running'></q-toggle>
-                    <div class='text-caption text-amber-5 q-mt-xs' style='max-width: 560px; margin: auto;'>
+                    <q-toggle left-label class='justify-between wl-field-lg' :label='t("loudness.backup")' v-model='config.backup' :disable='running'></q-toggle>
+                    <div class='text-caption text-amber-5 q-mt-xs wl-page-narrow'>
                         <q-icon name='mdi-alert' class='q-mr-xs'></q-icon>
                         <span v-if='config.apply == "track"'>{{ t('loudness.applyTrackHint') }}</span>
                         <span v-else>{{ t('loudness.applyAlbumHint') }}</span>
@@ -100,7 +100,7 @@
 
     <!-- TAB: EXECUTAR -->
     <div v-if='activeTab === "run"' class='ln-run-container'>
-        <div style='max-width: 800px; margin: auto;'>
+        <div class='wl-page'>
             <!-- Input folder -->
             <ToolRunSetup
                 v-model:path='config.path'

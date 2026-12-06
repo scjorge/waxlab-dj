@@ -2,7 +2,7 @@
     <div ref="treeRootRef" class="pl-tree-root column no-wrap full-height" :class="{ 'pl-kbd-nav': kbdNav }" style="overflow: hidden;">
         <div class="row items-center justify-between q-pa-sm pl-tree-header" style="flex-shrink: 0;">
             <slot name="title"><div class="text-subtitle2 text-weight-bold text-grey-3 ellipsis">{{ t('playlists.title') }}</div></slot>
-            <div class="row no-wrap q-gutter-xs">
+            <div class="row no-wrap wl-gap-xs">
                 <q-btn flat round dense size="sm" icon="mdi-folder-plus-outline" color="grey-4" @click="openCreateDialog('folder', null)">
                     <q-tooltip>{{ t('playlists.newFolder') }}</q-tooltip>
                 </q-btn>
@@ -73,7 +73,7 @@
                     class="q-mr-xs text-grey-5"
                     @click.stop="toggleFolder(item.node.nodeId)"
                 />
-                <span v-else style="width: 22px; display: inline-block; flex-shrink: 0;"></span>
+                <span class='ptp-indent' v-else></span>
 
                 <q-icon
                     :name="nodeIcon(item.node)"
@@ -96,7 +96,7 @@
                 </q-badge>
 
                 <q-menu context-menu>
-                    <q-list dense style="min-width: 180px;">
+                    <q-list class='wl-menu-sm' dense>
                         <template v-if="item.node.kind === 'folder'">
                             <q-item clickable v-close-popup @click="openCreateDialog('playlist', item.node.nodeId)">
                                 <q-item-section avatar><q-icon name="mdi-playlist-plus" size="xs" /></q-item-section>
@@ -501,3 +501,7 @@ onMounted(() => {
 </script>
 
 <style scoped src='./PlaylistTreePanel.css'></style>
+<style scoped>
+/* Stands in for the expand arrow, so leaves line up with folders */
+.ptp-indent { width: 22px; display: inline-block; flex-shrink: 0; }
+</style>

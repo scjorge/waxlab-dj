@@ -17,7 +17,7 @@
                 class='rounded-borders q-mb-xs'
                 @click='selectedFolderId = "all"'
             >
-                <q-item-section avatar style='min-width: 26px; padding-right: var(--space-3);'>
+                <q-item-section class='wl-icon-slot' avatar style='padding-right: var(--space-3);'>
                     <q-icon name='mdi-folder-multiple-outline' size='18px' color='grey-4' />
                 </q-item-section>
                 <q-item-section class='text-caption text-white'>{{ t('edit.allProjects') }}</q-item-section>
@@ -31,7 +31,7 @@
                 class='rounded-borders q-mb-xs'
                 @click='selectedFolderId = "none"'
             >
-                <q-item-section avatar style='min-width: 26px; padding-right: var(--space-3);'>
+                <q-item-section class='wl-icon-slot' avatar style='padding-right: var(--space-3);'>
                     <q-icon name='mdi-folder-outline' size='18px' color='grey-5' />
                 </q-item-section>
                 <q-item-section class='text-caption text-grey-3'>{{ t('edit.noFolder') }}</q-item-section>
@@ -48,7 +48,7 @@
                 class='rounded-borders q-mb-xs'
                 @click='selectedFolderId = folder.id'
             >
-                <q-item-section avatar style='min-width: 26px; padding-right: var(--space-3);'>
+                <q-item-section class='wl-icon-slot' avatar style='padding-right: var(--space-3);'>
                     <q-icon name='mdi-folder' size='18px' color='primary' />
                 </q-item-section>
                 <q-item-section class='text-caption text-white ellipsis'>{{ folder.name }}</q-item-section>
@@ -70,12 +70,11 @@
                 <span class='text-h6 text-white text-weight-bold'>{{ t('edit.projectsTitle') }}</span>
             </div>
             <div class='row items-center no-wrap dj-pill-group' style='gap: var(--space-3); padding: var(--space-2) var(--space-3);'>
-                <q-input
+                <q-input class='wl-menu-md'
                     v-model='newProjectName'
                     dense
                     filled
                     :label='t("edit.projectName")'
-                    style='width: 220px;'
                     @keyup.enter='createProject'
                 />
                 <q-btn
@@ -164,13 +163,13 @@
                 >
                     <div class='row items-center no-wrap ellipsis' style='gap: var(--space-4); min-width: 0; flex: 1;'>
                         <q-icon name='mdi-waveform' color='primary' size='18px' />
-                        <span class='text-body2 text-white text-weight-medium ellipsis' style='min-width: 160px; max-width: 280px;'>
+                        <span class='text-body2 text-white text-weight-medium ellipsis eph-name'>
                             {{ proj.name }}
                         </span>
-                        <span class='text-caption text-grey-5' style='min-width: 110px;'>
+                        <span class='text-caption text-grey-5 eph-date'>
                             {{ getProjectFolderName(proj.id) || t('edit.noFolder') }}
                         </span>
-                        <span class='text-caption text-grey-5' style='min-width: 120px;'>
+                        <span class='text-caption text-grey-5 eph-len'>
                             {{ proj.trackCount }} {{ t('edit.tracksLabel').toLowerCase() }} · {{ proj.clipCount }} {{ t('edit.clipsLabel').toLowerCase() }}
                         </span>
                         <span class='text-caption text-grey-5 monospace'>
@@ -197,3 +196,10 @@ const {
 </script>
 
 <style scoped src='../../views/Edit.css'></style>
+
+<style scoped>
+/* The columns of a project row: name, date, length */
+.eph-name { min-width: 160px; max-width: 280px; }
+.eph-date { min-width: 110px; }
+.eph-len { min-width: 120px; }
+</style>

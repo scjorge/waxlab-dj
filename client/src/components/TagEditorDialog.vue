@@ -211,7 +211,7 @@
 
                 <!-- ID3v2.4 -->
                 <div class='q-mt-lg text-center'>
-                    <div class='text-subtitle2 text-bold text-primary custom-margin'>
+                    <div class='text-subtitle2 text-bold text-primary wl-section-title'>
                         {{ t('tagEditor.options') }}
                     </div>
                 </div>

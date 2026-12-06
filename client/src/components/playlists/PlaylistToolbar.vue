@@ -21,12 +21,11 @@
     </div>
 
     <div v-if="selectedNode.kind !== 'folder'" class="row items-center justify-start wrap" style="gap: var(--space-3);">
-        <q-input
+        <q-input class='pt-search'
             :model-value="searchFilter"
             @update:model-value="(v: string | number | null) => searchFilter = v == null ? '' : String(v)"
             dense outlined clearable
             :placeholder="t('playlists.filterPlaceholder')"
-            style="width: 270px;"
         >
             <template v-slot:prepend><q-icon name="mdi-magnify" size="xs" /></template>
         </q-input>
@@ -72,7 +71,7 @@
                         {{ t('playlists.similarityNotAnalyzed') }}
                     </q-tooltip>
                     <q-menu dark class="bg-dark text-grey-2 pl-sim-menu">
-                        <div class="q-pa-md" style="min-width: 260px;">
+                        <div class="q-pa-md wl-menu-lg">
                             <div class="row items-center justify-between q-mb-xs">
                                 <span class="text-caption text-grey-4">{{ t('playlists.similarityMin') }}</span>
                                 <span class="text-subtitle2 text-bold text-purple-3 monospace">{{ similarityMinPct }}%</span>
@@ -85,7 +84,7 @@
                                 color="purple-4"
                                 @update:model-value="saveSimilarityPrefs"
                             />
-                            <div class="row items-center justify-between q-gutter-x-xs q-mt-xs q-mb-sm">
+                            <div class="row items-center justify-between wl-gap-x-xs q-mt-xs q-mb-sm">
                                 <q-btn
                                     v-for="preset in [70, 75, 80, 85, 90]"
                                     :key="preset"
@@ -223,3 +222,7 @@ function nodeIcon(node: PlaylistNode) {
 </script>
 
 <style scoped src='./PlaylistToolbar.css'></style>
+<style scoped>
+/* The search field of the toolbar */
+.pt-search { width: 270px; }
+</style>

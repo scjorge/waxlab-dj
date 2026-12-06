@@ -1,7 +1,7 @@
 <template>
 <div class='text-center'>
 
-    <div class='row items-center justify-center q-mt-md q-gutter-sm'>
+    <div class='row items-center justify-center q-mt-md wl-gap-sm q-pt-sm'>
         <div class='text-subtitle1 text-bold text-primary'>{{ t('at.status.title') }}</div>
         <q-badge v-if='$1t.config.value.enableShazam && $1t.taggerStatus.value.type == "autoTagger"' color='blue-8' text-color='white' class='q-px-sm q-py-xs'>
             <img width='14' height='14' class='q-mr-xs' svg-inline src='../assets/shazam_icon.svg' />

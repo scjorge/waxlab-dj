@@ -48,14 +48,14 @@
 
     <!-- Tempo / BPM & Beatgrid Cluster -->
     <div class='row items-center no-wrap dj-pill-group' style='gap: var(--space-3); padding: var(--space-1) var(--space-3);'>
-        <div class='column items-end no-wrap monospace' style='min-width: 50px; line-height: 1.1;'>
+        <div class='column items-end no-wrap monospace pdc-time'>
             <span class='text-weight-bold text-grey-2' style='font-size: var(--fs-sm);'>
                 {{ effectiveBpm > 0 ? effectiveBpm.toFixed(1) : '--.-' }}
             </span>
             <span class='text-grey-5' style='font-size: var(--fs-2xs);'>BPM</span>
         </div>
 
-        <div class='column no-wrap' style='width: 88px;'>
+        <div class='column no-wrap pdc-bpm'>
             <div class='row items-center justify-between' style='font-size: var(--fs-2xs); line-height: 11px;'>
                 <span class='text-grey-5 cursor-pointer' @click='pitchRange = pitchRange === 8 ? 16 : 8'>±{{ pitchRange }}%</span>
                 <span class='monospace text-grey-3 cursor-pointer' @click='setPitch(0)' :title='t("player.resetPitch")'>
@@ -116,9 +116,9 @@
 
     <!-- Key Transpose & Camelot Wheel Selector (Fixed Width) -->
     <div class='row items-center no-wrap dj-pill-group' style='gap: var(--space-1); padding: var(--space-1) var(--space-3);'>
-        <div class='column items-center cursor-pointer' style='width: 92px;' :title='t("player.changeKey")'>
+        <div class='column items-center cursor-pointer pdc-key' :title='t("player.changeKey")'>
             <div class='text-grey-6 text-uppercase' style='font-size: var(--fs-2xs); line-height: 10px;'>{{ fieldLabel('key') }}</div>
-            <div class='text-caption text-bold monospace ellipsis' style='line-height: 15px; max-width: 92px; white-space: nowrap;' :style='displayedKey ? keyColor(displayedKey) : { color: "#e5e7eb" }'>
+            <div class='text-caption text-bold monospace ellipsis pdc-key-text' :style='displayedKey ? keyColor(displayedKey) : { color: "#e5e7eb" }'>
                 {{ displayedKeyLabel || '--' }}
             </div>
             <CamelotWheelMenu
@@ -139,7 +139,7 @@
             :disable='!hasTrack || streamMode || pitchSemitones <= -12'
             @click='shiftKeySemitones(-1)'
         />
-        <span class='text-caption monospace text-grey-4' style='width: 30px; text-align: center; font-size: var(--fs-xs); font-variant-numeric: tabular-nums;'>
+        <span class='text-caption monospace text-grey-4 pdc-semi'>
             {{ pitchSemitones > 0 ? `+${pitchSemitones}` : pitchSemitones }}st
         </span>
         <q-btn
@@ -187,3 +187,15 @@ const {
 </script>
 
 <style scoped src='./PlayerDeckControls.css'></style>
+
+<style scoped>
+/* The time readout: "00:00" over its total */
+.pdc-time { min-width: 50px; line-height: 1.1; }
+/* The BPM column: value and its nudge buttons */
+.pdc-bpm { width: 88px; }
+/* The key readout: wide enough for "12A" and its arrows */
+.pdc-key { width: 92px; }
+.pdc-key-text { line-height: 15px; max-width: 92px; white-space: nowrap; }
+/* The semitone count between its buttons: "+12" in tabular digits */
+.pdc-semi { width: 30px; text-align: center; font-size: var(--fs-xs); font-variant-numeric: tabular-nums; }
+</style>

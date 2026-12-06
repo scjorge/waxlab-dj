@@ -4,8 +4,8 @@
 
     <!-- Thin tracks, columns resizable by dragging the right edge (double click = reset), right click = choose columns -->
     <div v-if='thin' class='row items-center no-wrap qt-list-header-thin'>
-        <div class='qt-thin-col qt-header-cell text-center' style='width: 44px; flex-shrink: 0;'>#</div>
-        <div class='qt-thin-col qt-header-cell text-center' style='width: 28px; flex-shrink: 0;' :title='fieldLabel("status")'>
+        <div class='qt-thin-col qt-header-cell text-center qtt-col-num'>#</div>
+        <div class='qt-thin-col qt-header-cell text-center qtt-col-status' :title='fieldLabel("status")'>
             <q-icon name='mdi-sine-wave' size='14px' color='grey-6' />
         </div>
         <template v-for='column in thinColumns' :key='column.id'>
@@ -36,7 +36,7 @@
 
         <!-- Column chooser -->
         <q-menu touch-position context-menu class='qt-columns-menu'>
-            <q-list dense style='min-width: 240px;'>
+            <q-list class='wl-menu-lg' dense>
                 <q-item-label header class='text-primary text-bold text-uppercase'>{{ t('qt.cols.title') }}</q-item-label>
                 <q-item v-for='column in BUILTIN_COLUMNS' :key='column.id' tag='label' dense :disable='column.id == "title"'>
                     <q-item-section side><q-checkbox dense :model-value='!qt.hiddenColumns.includes(column.id)' @update:model-value='toggleBuiltin(column.id)' :disable='column.id == "title"'></q-checkbox></q-item-section>
@@ -351,4 +351,10 @@ function icon(option: string) {
 .qt-list-header-thin {
     min-width: max-content;
 }
+</style>
+
+<style scoped>
+/* Fixed columns of the thin list: position and status (the header uses the same widths) */
+.qtt-col-num { width: 44px; flex-shrink: 0; }
+.qtt-col-status { width: 28px; flex-shrink: 0; }
 </style>

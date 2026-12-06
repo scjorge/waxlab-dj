@@ -7,7 +7,7 @@
             
             <!-- List of all things -->
             <div class='col-3' style='overflow-y: scroll;'>
-                <div style='height: 500px;'>
+                <div class='hr-demo'>
                     <div class='text-h6 q-py-sm clickable' @click='renamerDoc = null' :class='{"text-primary": !renamerDoc, "text-grey-4": renamerDoc}'>Auto Rename</div>
 
                     <div class='text-h6 text-grey-4 q-py-sm'>{{ tr('Variables', 'Variáveis') }}</div>
@@ -49,8 +49,8 @@
                         <div class='text-grey-4'>{{ tr(' The template string describes the filename scheme for the rename operation based on the tag information.', ' O modelo descreve o esquema do nome de arquivo a partir das informações das tags.') }}<br>
                             {{ tr('For example, you can use the following variables: ', 'Por exemplo, você pode usar as seguintes variáveis: ') }}</div>
 
-                        <div class='q-mt-sm' style="padding-left: 100px;">
-                            <div style='width: 240px; margin: auto;' class='row'>
+                        <div class='q-mt-sm hr-indent'>
+                            <div class='row wl-field-md q-mx-auto'>
                                 <div class='col-4 text-left text-grey-4'>
                                     <span class="__renamer_syntax_operator">%</span><span class="__renamer_syntax_variable">artist</span><span class="__renamer_syntax_operator">%</span><br>
                                     <span class="__renamer_syntax_operator">%</span><span class="__renamer_syntax_variable">album</span><span class="__renamer_syntax_operator">%</span><br>                                                
@@ -115,3 +115,10 @@ const $1t = get1t();
 const tr = useHelpText();
 const renamerDoc = ref<any | undefined>(undefined);
 </script>
+
+<style scoped>
+/* The template example: tall enough for its whole output */
+.hr-demo { height: 500px; }
+/* Lines the examples up under the first column */
+.hr-indent { padding-left: 100px; }
+</style>

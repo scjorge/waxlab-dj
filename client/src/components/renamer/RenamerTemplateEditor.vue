@@ -1,6 +1,6 @@
 <template>
 <div>
-    <div style='margin-top: -25px;'>
+    <div style='margin-top: calc(-1 * var(--space-6));'>
         <div class='fake-cursor' :style='cursorStyle'>|</div>
         <div class='template-text'>
             <span v-if='modelValue' v-html='highlighted'></span>

@@ -47,7 +47,7 @@
                 :color='cuePointSec !== null ? "amber-8" : "grey-9"'
                 :text-color='cuePointSec !== null ? "black" : "grey-4"'
                 class='text-weight-bold q-px-xs'
-                style='height: 24px; font-size: var(--fs-xs); letter-spacing: 0.5px;'
+                style='height: var(--control-h-sm); font-size: var(--fs-xs); letter-spacing: 0.5px;'
                 label='CUE'
                 :disable='!hasTrack'
                 @mousedown.left='onCueMouseDown($event)'
@@ -143,7 +143,7 @@
             >
                 <q-tooltip>{{ t('player.historyTitle') }}</q-tooltip>
                 <q-menu dark anchor='top left' self='bottom left'>
-                    <div class='bg-darker text-grey-2' style='width: 320px; max-height: 360px; border: 1px solid rgba(255,255,255,0.1);'>
+                    <div class='bg-darker text-grey-2 pti-pop'>
                         <div class='row items-center justify-between q-px-sm q-py-xs' style='border-bottom: 1px solid rgba(255,255,255,0.08);'>
                             <span class='text-caption text-weight-bold text-primary'>{{ t('player.historyTitle') }} ({{ $1t.player.value.history.length }})</span>
                             <q-btn
@@ -153,7 +153,7 @@
                                 @click='$1t.player.value.clearHistory()'
                             />
                         </div>
-                        <q-list dense style='max-height: 310px; overflow-y: auto;'>
+                        <q-list class='pti-list' dense style='overflow-y: auto;'>
                             <q-item
                                 v-for='(item, idx) in [...$1t.player.value.history].reverse()'
                                 :key='item.path + "-" + idx'
@@ -163,7 +163,7 @@
                                 active-class='text-primary bg-dark'
                                 @click='$1t.player.value.jumpToHistory($1t.player.value.history.length - 1 - idx)'
                             >
-                                <q-item-section avatar style='min-width: 22px; padding-right: var(--space-3);'>
+                                <q-item-section class='wl-icon-slot' avatar style='padding-right: var(--space-3);'>
                                     <q-icon
                                         :name='($1t.player.value.history.length - 1 - idx) === $1t.player.value.historyIndex ? "mdi-volume-high" : "mdi-music-note"'
                                         size='15px'
@@ -188,7 +188,7 @@
             <q-btn dense flat round size='xs' icon='mdi-palette' color='grey-4'>
                 <q-tooltip>{{ t('player.waveColor') }}</q-tooltip>
                 <q-menu dark anchor='top middle' self='bottom middle'>
-                    <q-list dense style='min-width: 140px; background: #181a1f;'>
+                    <q-list class='pti-menu' dense>
                         <q-item
                             v-for='t in WAVE_THEMES'
                             :key='t.id'
@@ -198,7 +198,7 @@
                             active-class='text-primary'
                             @click='setWaveTheme(t.id)'
                         >
-                            <q-item-section avatar style='min-width: 22px; padding-right: var(--space-3);'>
+                            <q-item-section class='wl-icon-slot' avatar style='padding-right: var(--space-3);'>
                                 <span class='dj-color-dot' :style='{ background: t.swatch }'></span>
                             </q-item-section>
                             <q-item-section class='text-caption'>{{ t.label }}</q-item-section>
@@ -218,7 +218,7 @@
                 <q-tooltip>{{ t('player.volumeTip', { v: Math.round(($1t.player.value.volume || 0) * 100) }) }}</q-tooltip>
                 <q-menu dark anchor='top middle' self='bottom middle' style='background: #181a1f; border: 1px solid rgba(255,255,255,0.12); min-width: 0; overflow: hidden;'>
                     <div class='column items-center' style='padding: var(--space-4) var(--space-3); overflow: hidden;'>
-                        <q-slider
+                        <q-slider class='pti-art'
                             v-model='$1t.player.value.volume'
                             vertical
                             reverse
@@ -227,7 +227,6 @@
                             :step='0.01'
                             dense
                             color='grey-4'
-                            style='height: 64px; min-height: 0;'
                             @update:model-value='(v: any) => $1t.player.value.setVolume(v)'
                             @change='$1t.saveSettings(false)'
                         />
@@ -281,3 +280,13 @@ function startInfoResize(e: MouseEvent) {
 </script>
 
 <style scoped src='./PlayerTrackInfo.css'></style>
+
+<style scoped>
+/* The track details popup and its scrolling list */
+.pti-pop { width: 320px; max-height: 360px; border: 1px solid rgba(255, 255, 255, 0.1); }
+.pti-list { max-height: 310px; }
+/* The deck menu: the dark of the player */
+.pti-menu { min-width: 140px; background: #181a1f; }
+/* The cover in the deck: the height of the deck row */
+.pti-art { height: 64px; min-height: 0; }
+</style>

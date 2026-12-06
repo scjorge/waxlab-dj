@@ -1,7 +1,8 @@
 {
     "q-dialog": [],
     "q-btn-toggle": [],
-    "gutter-in-dialog": [],
+    "gutter": [],
     "toggle-spread": [],
-    "inline-px": []
+    "inline-px": [],
+    "style-literal": []
 }

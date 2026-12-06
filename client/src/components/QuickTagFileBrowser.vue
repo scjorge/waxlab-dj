@@ -1,5 +1,5 @@
 <template>
-    <div class='full-height column no-wrap q-pa-xs' style='overflow: hidden; padding-right: 18px;'>
+    <div class='full-height column no-wrap q-pa-xs qfb-root'>
         <!-- Mode switch: Explorer vs Playlists -->
         <div class='q-mb-xs' style='flex-shrink: 0;'>
             <WlSegmented
@@ -48,3 +48,8 @@ onMounted(() => {
     $1t.send('externalStorages');
 });
 </script>
+
+<style scoped>
+/* Room for the scrollbar of the list */
+.qfb-root { overflow: hidden; padding-right: 18px; }
+</style>

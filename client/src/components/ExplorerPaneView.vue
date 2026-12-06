@@ -13,7 +13,7 @@
     >
         <!-- Tabs bar (new tab button sits right after the last tab on the left) -->
         <div class='exp-tabs-bar row items-center no-wrap q-px-xs'>
-            <div ref='tabsScrollRef' class='row items-center no-wrap overflow-auto exp-tabs-scroll' style='max-width: calc(100% - 28px);' @wheel.prevent='onTabsWheel'>
+            <div ref='tabsScrollRef' class='row items-center no-wrap overflow-auto exp-tabs-scroll epv-tabs' @wheel.prevent='onTabsWheel'>
                 <div
                     v-for='(tab, idx) in pane.tabs'
                     :key='tab.id'
@@ -53,7 +53,7 @@
         </div>
 
         <!-- Navigation & Path bar -->
-        <div class='exp-nav-bar row items-center no-wrap q-px-xs q-py-xs q-gutter-x-xs'>
+        <div class='exp-nav-bar row items-center no-wrap q-px-xs q-py-xs wl-gap-x-xs'>
             <q-btn flat dense round size='sm' icon='mdi-arrow-left' color='grey-4' :disable='activeTab.historyIndex <= 0' @click='$1t.explorer.goBack(paneId)'>
                 <q-tooltip>{{ t('exp.back') }}</q-tooltip>
             </q-btn>
@@ -140,11 +140,11 @@
 
         <!-- Action toolbar -->
         <div class='exp-toolbar row items-center no-wrap justify-between q-px-sm q-py-xs'>
-            <div class='row items-center no-wrap q-gutter-x-xs'>
+            <div class='row items-center no-wrap wl-gap-x-xs'>
                 <q-btn flat dense no-caps size='sm' icon='mdi-folder-plus-outline' color='primary' :label='compact ? "" : t("exp.newFolder")' @click='promptNewFolder'>
                     <q-tooltip>{{ t('exp.newFolder') }}</q-tooltip>
                 </q-btn>
-                <q-separator vertical dark class='q-mx-xs' />
+                <q-separator vertical dark class='q-mr-xs' />
                 <q-btn flat dense no-caps size='sm' icon='mdi-content-copy' color='grey-3' :disable='activeTab.selected.length === 0' @click='$1t.explorer.copySelected(paneId)'>
                     <q-tooltip>{{ t('exp.copy') }} (Ctrl/Cmd+C)</q-tooltip>
                 </q-btn>
@@ -161,7 +161,7 @@
                     <q-tooltip>{{ t('exp.moveToTrash') }} (Del)</q-tooltip>
                 </q-btn>
             </div>
-            <div class='row items-center no-wrap q-gutter-x-xs'>
+            <div class='row items-center no-wrap wl-gap-x-xs'>
                 <q-btn
                     v-if='activeTab.path'
                     flat
@@ -230,7 +230,7 @@
 
         <!-- Column Headers (hidden on New Tab / Places page) -->
         <div v-if='activeTab.path' class='exp-cols-header row items-center no-wrap q-px-sm text-caption text-grey-5'>
-            <div class='col row items-center clickable' style='min-width: 80px;' @click='toggleSort("name")'>
+            <div class='col row items-center clickable epv-col-name' @click='toggleSort("name")'>
                 <span class='ellipsis'>{{ t('exp.colName') }}</span>
                 <q-icon v-if='activeTab.sortBy === "name"' :name='activeTab.sortDesc ? "mdi-chevron-down" : "mdi-chevron-up"' size='14px' />
             </div>
@@ -536,3 +536,10 @@ function onRowClick(item: ExplorerEntry, e: MouseEvent) {
 </script>
 
 <style lang='scss' scoped src='./ExplorerPaneView.scss'></style>
+
+<style scoped>
+/* Leaves room for the "new tab" button after the tabs */
+.epv-tabs { max-width: calc(100% - 28px); }
+/* The name column never collapses below a few letters */
+.epv-col-name { min-width: 80px; }
+</style>

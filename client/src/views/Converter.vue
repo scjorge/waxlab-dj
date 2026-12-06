@@ -17,30 +17,30 @@
     <!-- TAB: PERFIS -->
     <div v-if='activeTab === "profiles"' class='cv-tab-panel'>
         <div class='cv-profiles-scroll'>
-            <div style='max-width: 800px; margin: auto;'>
+            <div class='wl-page'>
                 <!-- Target Format -->
                 <div class='text-subtitle2 text-bold text-primary'>{{ t('converter.formatTitle') }}</div>
                 <div class='text-subtitle2 q-mb-md text-grey-6'>{{ t('converter.formatDesc') }}</div>
                 <div class='row justify-center'>
-                    <q-select
+                    <q-select class='wl-field-lg'
                         v-model='config.format'
                         :options='FORMAT_OPTIONS'
                         emit-value
                         map-options
                         filled
                         dense
-                        style='width: 340px;'
+                       
                         :disable='running'
                         popup-content-class='no-shadow'
                     />
                 </div>
 
                 <!-- Audio Parameters -->
-                <q-separator class='q-mx-auto' style='max-width: 513px; margin-top: 30px;' inset color='dark' />
-                <div class='text-subtitle2 text-bold text-primary custom-margin'>{{ t('converter.audioParamsTitle') }}</div>
+                <q-separator class='q-mx-auto wl-section-line' inset color='dark' />
+                <div class='text-subtitle2 text-bold text-primary wl-section-title'>{{ t('converter.audioParamsTitle') }}</div>
                 <div class='text-subtitle2 q-mb-md text-grey-6'>{{ t('converter.audioParamsDesc') }}</div>
-                <div class='row justify-center q-gutter-md'>
-                    <q-select
+                <div class='row justify-center wl-gap-md'>
+                    <q-select class='wl-field-sm'
                         v-model='config.sampleRate'
                         :options='SAMPLE_RATE_OPTIONS'
                         emit-value
@@ -48,11 +48,11 @@
                         filled
                         dense
                         :label='t("converter.sampleRate")'
-                        style='width: 190px;'
+                       
                         :disable='running'
                         popup-content-class='no-shadow'
                     />
-                    <q-select
+                    <q-select class='wl-field-sm'
                         v-model='config.channels'
                         :options='CHANNEL_OPTIONS'
                         emit-value
@@ -60,20 +60,20 @@
                         filled
                         dense
                         :label='t("converter.channels")'
-                        style='width: 190px;'
+                       
                         :disable='running'
                         popup-content-class='no-shadow'
                     />
                 </div>
 
                 <!-- Output Folder -->
-                <q-separator class='q-mx-auto' style='max-width: 513px; margin-top: 30px;' inset color='dark' />
-                <div class='text-subtitle2 text-bold text-primary custom-margin'>{{ t('renamer.outputFolder') }}</div>
-                <div class='column items-center q-mt-sm' style='max-width: 725px; margin: auto;'>
+                <q-separator class='q-mx-auto wl-section-line' inset color='dark' />
+                <div class='text-subtitle2 text-bold text-primary wl-section-title'>{{ t('renamer.outputFolder') }}</div>
+                <div class='column items-center q-mt-sm wl-page-col'>
                     <q-toggle
                         left-label
-                        class='justify-between'
-                        style='width: 340px;'
+                        class='justify-between wl-field-lg'
+                       
                         :label='t("renamer.customOutputToggle")'
                         v-model='customOutDir'
                         :disable='running'
@@ -93,15 +93,15 @@
                 </div>
 
                 <!-- Options -->
-                <q-separator class='q-mx-auto' style='max-width: 513px; margin-top: 30px;' inset color='dark' />
-                <div class='text-subtitle2 text-bold text-primary custom-margin' style='margin-bottom: var(--space-3);'>{{ t('renamer.options') }}</div>
+                <q-separator class='q-mx-auto wl-section-line' inset color='dark' />
+                <div class='text-subtitle2 text-bold text-primary wl-section-title' style='margin-bottom: var(--space-3);'>{{ t('renamer.options') }}</div>
                 <div class='column flex-center'>
-                    <q-toggle v-for='o in OPTIONS' :key='o.key' left-label class='justify-between' style='width: 340px;' :label='o.label' v-model='config[o.key]' :disable='o.disable' />
+                    <q-toggle v-for='o in OPTIONS' :key='o.key' left-label class='justify-between wl-field-lg' :label='o.label' v-model='config[o.key]' :disable='o.disable' />
                 </div>
 
                 <!-- Original Files -->
-                <q-separator class='q-mx-auto' style='max-width: 513px; margin-top: 30px;' inset color='dark' />
-                <div class='text-subtitle2 text-bold text-primary custom-margin'>{{ t('converter.originalActionTitle') }}</div>
+                <q-separator class='q-mx-auto wl-section-line' inset color='dark' />
+                <div class='text-subtitle2 text-bold text-primary wl-section-title'>{{ t('converter.originalActionTitle') }}</div>
                 <div class='text-subtitle2 q-mb-md text-grey-6'>{{ t('converter.originalActionDesc') }}</div>
                 <WlSegmented
                     inline
@@ -132,7 +132,7 @@
 
     <!-- TAB: EXECUTAR -->
     <div v-if='activeTab === "run"' class='cv-run-container'>
-        <div style='max-width: 800px; margin: auto;'>
+        <div class='wl-page'>
             <!-- Input folder -->
             <ToolRunSetup
                 v-model:path='config.path'
@@ -454,8 +454,5 @@ onUnmounted(() => {
 }
 .cv-row {
     border-bottom: 1px solid rgba(255, 255, 255, 0.05);
-}
-.custom-margin {
-    margin-top: 28px !important;
 }
 </style>

@@ -93,11 +93,13 @@ Values come from `client/src/style/tokens.scss` (ADR 001; the migration plan is 
   and its body scrolls only vertically. Build dialogs and forms from `components/ui/` (`WlDialog`,
   `WlFormGrid`, `WlSegmented`, `WlSection`, `WlPathText`, `WlSlider`; gallery at `/ui-gallery`).
 - Side-by-side fields: a grid or flex with `gap` (`--form-gap`). No `q-col-gutter-*` / `q-gutter-*`
-  inside a dialog body or any scrolling area: their negative margins become sideways scroll.
+  anywhere (their negative margins become sideways scroll): `wl-gap-*` on a flex row, `wl-stack-*`
+  on a block (`style/app.scss`).
 - Toggles are `WlSegmented`: full width with equal segments, `--control-h` tall, never `spread`
   (`inline` only in toolbars and centred tool forms, where full width would stretch them). One
   density per form. Long text (paths, names) gets `min-width: 0` and an ellipsis.
-- No pixel values in inline styles: tokens, or scoped CSS with a comment saying why.
+- No pixel values in inline styles, and no constant `:style` string: tokens (`--page-*`,
+  `--field-*`, `--menu-*`… and their `wl-*` classes), or scoped CSS with a comment saying why.
 - Every visual change comes with before/after screenshots taken with Playwright against the
   release binary, never by asking the user to look.
 
@@ -167,7 +169,8 @@ before/after screenshots, and identical rendered HTML when possible.
 - File size and duplication: the `Architecture guards` CI job (`scripts/check-size.mjs`,
   `scripts/check-duplication.sh`).
 - Layout (`client/layout-rules.js`, in ESLint): no raw `q-dialog` / `q-btn-toggle` outside
-  `components/ui/`, no `spread`, no gutter classes or inline `px` styles in files with a dialog.
+  `components/ui/`, no `spread`, no gutter classes, no inline `px` sizes or spacing and no constant
+  `:style`, in every component.
   Files that predate the rules are in `client/layout-baseline.json`, which only shrinks
   (`scripts/check-layout-baseline.mjs`, same CI job; `--update` after fixing a file).
   `e2e/layout.spec.ts` fails on any layout finding in any dialog of `e2e/dialogs.ts`.

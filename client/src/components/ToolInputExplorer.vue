@@ -48,7 +48,7 @@
         >
             <!-- Left Quick Access Sidebar -->
             <div class='tool-exp-side column no-wrap q-pa-xs'>
-                <div class='col scroll q-gutter-y-sm'>
+                <div class='col scroll wl-stack-sm'>
                     <!-- WaxLab DJ -->
                     <div v-if='streamDownloadDir || editsExportDir'>
                         <div class='tool-exp-sec text-grey-6'>{{ t('explorer.oneTagger') }}</div>

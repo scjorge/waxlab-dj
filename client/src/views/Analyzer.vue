@@ -17,16 +17,16 @@
     <!-- TAB: PERFIS -->
     <div v-if='activeTab === "profiles"' class='an-tab-panel'>
         <div class='an-profiles-scroll'>
-            <div style='max-width: 800px; margin: auto;'>
+            <div class='wl-page'>
                 <!-- What to analyze -->
                 <div class='text-subtitle2 text-bold text-primary'>{{ t('analyzer.targetTitle') }}</div>
                 <div class='text-subtitle2 q-mb-md text-grey-6'>{{ t('analyzer.targetDesc') }}</div>
                 <div class='column flex-center'>
-                    <q-toggle v-for='o in TARGETS' :key='o.key' left-label class='justify-between' style='width: 320px;' :label='o.label' v-model='config[o.key]' :disable='o.disable' />
+                    <q-toggle v-for='o in TARGETS' :key='o.key' left-label class='justify-between wl-field-lg' :label='o.label' v-model='config[o.key]' :disable='o.disable' />
                 </div>
 
                 <!-- Similarity index card -->
-                <div v-if='similarityStats' class='q-mx-auto q-mt-md q-pa-sm rounded-borders bg-darker row items-center justify-between' style='max-width: 460px; border: 1px solid rgba(255,255,255,0.08);'>
+                <div v-if='similarityStats' class='q-mx-auto q-mt-md q-pa-sm rounded-borders bg-darker row items-center justify-between az-index-card'>
                     <div class='text-left'>
                         <div class='text-caption text-primary text-weight-bold'>{{ t('analyzer.similarityIndexTitle') }}</div>
                         <div class='text-caption text-grey-5'>
@@ -36,7 +36,7 @@
                             </span>
                         </div>
                     </div>
-                    <div class='row items-center q-gutter-x-xs'>
+                    <div class='row items-center wl-gap-xs'>
                         <q-btn flat dense no-caps size='sm' :color='similarityStats.missingFiles > 0 ? "amber-5" : "grey-5"' icon='mdi-broom' :label='t("analyzer.purgeMissing")' :loading='purgingMissing' @click='confirmPurgeMissing' :disable='running || rebuildingIndex || purgingMissing'>
                             <q-tooltip>{{ t('analyzer.purgeMissingHint') }}</q-tooltip>
                         </q-btn>
@@ -47,8 +47,8 @@
                 </div>
 
                 <!-- Key format -->
-                <q-separator class='q-mx-auto' style='max-width: 513px; margin-top: 30px;' inset color='dark' />
-                <div class='text-subtitle2 text-bold text-primary custom-margin'>{{ t('analyzer.keyFormatTitle') }}</div>
+                <q-separator class='q-mx-auto wl-section-line' inset color='dark' />
+                <div class='text-subtitle2 text-bold text-primary wl-section-title'>{{ t('analyzer.keyFormatTitle') }}</div>
                 <div class='text-subtitle2 q-mb-md text-grey-6'>{{ t('analyzer.keyFormatDesc') }}</div>
                 <WlSegmented
                     inline
@@ -58,10 +58,10 @@
                 />
 
                 <!-- Options -->
-                <q-separator class='q-mx-auto' style='max-width: 513px; margin-top: 30px;' inset color='dark' />
-                <div class='text-subtitle2 text-bold text-primary custom-margin' style='margin-bottom: var(--space-3);'>{{ t('renamer.options') }}</div>
+                <q-separator class='q-mx-auto wl-section-line' inset color='dark' />
+                <div class='text-subtitle2 text-bold text-primary wl-section-title' style='margin-bottom: var(--space-3);'>{{ t('renamer.options') }}</div>
                 <div class='column flex-center'>
-                    <q-toggle v-for='o in OPTIONS' :key='o.key' left-label class='justify-between' style='width: 340px;' :label='o.label' v-model='config[o.key]' :disable='o.disable' />
+                    <q-toggle v-for='o in OPTIONS' :key='o.key' left-label class='justify-between wl-field-lg' :label='o.label' v-model='config[o.key]' :disable='o.disable' />
                 </div>
             </div>
         </div>
@@ -81,7 +81,7 @@
 
     <!-- TAB: EXECUTAR -->
     <div v-if='activeTab === "run"' class='an-run-container'>
-        <div style='max-width: 860px; margin: auto;'>
+        <div class='wl-page'>
             <ToolRunSetup
                 v-model:path='config.path'
                 v-model:profile='$1t.settings.value.analyzerProfile'
@@ -177,7 +177,7 @@
                     <div class='an-cell monospace text-amber-4'>{{ item.bpm != null ? formatBpm(item.bpm) : '-' }}</div>
                     <div class='an-cell monospace text-primary text-bold'>{{ item.key || '-' }}</div>
                     <div class='an-cell monospace text-grey-5'>{{ item.confidence != null ? `${item.confidence}%` : '-' }}</div>
-                    <div class='an-cell ellipsis text-cyan-4' style='width: 110px;'>{{ item.detectedGenre || '-' }}</div>
+                    <div class='an-cell ellipsis text-cyan-4 wl-field-xs'>{{ item.detectedGenre || '-' }}</div>
                     <div class='an-cell monospace text-caption' :class='item.similarityStatus === "computed" ? "text-primary" : item.similarityStatus === "reused" ? "text-cyan-4" : item.similarityStatus?.startsWith("failed") ? "text-red" : "text-grey-6"'>
                         {{ item.similarityStatus === 'computed' ? 'NEW' : item.similarityStatus === 'reused' ? 'REUSED' : item.similarityStatus?.startsWith('failed') ? 'ERR' : '-' }}
                         <q-tooltip v-if='item.similarityStatus?.startsWith("failed")'>{{ item.similarityStatus }}</q-tooltip>
@@ -495,6 +495,9 @@ onUnmounted(() => {
 </script>
 
 <style lang='scss' scoped>
+/* The similarity index card: a short summary, narrower than the page column */
+.az-index-card { max-width: 460px; border: 1px solid rgba(255, 255, 255, 0.08); }
+
 .an-root {
     height: calc(100vh - 96px);
     display: flex;
@@ -535,8 +538,5 @@ onUnmounted(() => {
 .an-state {
     width: 30px;
     text-align: right;
-}
-.custom-margin {
-    margin-top: 28px !important;
 }
 </style>

@@ -29,8 +29,8 @@
             <div class='text-subtitle2 text-primary text-bold text-center q-mt-md q-mb-sm'>
                 {{ tr('Keyboard & Mouse Shortcuts', 'Atalhos de Teclado e Mouse') }}
             </div>
-            <div class='row q-col-gutter-md q-mt-xs' style='width: 94%; margin-left: 3%'>
-                <div class='col-6 text-subtitle2 text-grey-4' style='line-height: 28px'>
+            <div class='he-keys q-mt-xs' style='width: 94%; margin-left: 3%'>
+                <div class='text-subtitle2 text-grey-4' style='line-height: 28px'>
                     <div><q-badge outline color='primary'>Ctrl / Cmd + A</q-badge> — {{ tr('Select all items', 'Selecionar todos os itens') }}</div>
                     <div><q-badge outline color='primary'>Ctrl / Cmd + C</q-badge> — {{ tr('Copy selected', 'Copiar selecionados') }}</div>
                     <div><q-badge outline color='primary'>Ctrl / Cmd + X</q-badge> — {{ tr('Cut selected', 'Recortar selecionados') }}</div>
@@ -40,7 +40,7 @@
                     <div><q-badge outline color='primary'>Delete</q-badge> / <q-badge outline color='primary'>Cmd + Backspace</q-badge> — {{ tr('Move to Trash', 'Mover para a Lixeira') }}</div>
                     <div><q-badge outline color='primary'>Shift + Delete</q-badge> — {{ tr('Delete permanently', 'Apagar permanentemente') }}</div>
                 </div>
-                <div class='col-6 text-subtitle2 text-grey-4' style='line-height: 28px'>
+                <div class='text-subtitle2 text-grey-4' style='line-height: 28px'>
                     <div><q-badge outline color='primary'>Enter</q-badge> — {{ tr('Open folder / play track', 'Abrir pasta / reproduzir música') }}</div>
                     <div><q-badge outline color='primary'>Backspace</q-badge> — {{ tr('Go back in history', 'Voltar no histórico') }}</div>
                     <div><q-badge outline color='primary'>Ctrl / Cmd + T</q-badge> — {{ tr('Open new tab', 'Abrir nova guia') }}</div>
@@ -65,3 +65,8 @@ defineProps<{ page: number; pages: number }>();
 
 const tr = useHelpText();
 </script>
+
+<style scoped>
+/* The shortcuts in two columns (was a Quasar row with column gutters) */
+.he-keys { display: grid; grid-template-columns: 1fr 1fr; column-gap: var(--space-5); }
+</style>

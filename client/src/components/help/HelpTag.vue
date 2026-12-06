@@ -19,7 +19,7 @@
                 {{ tr('Hit the', 'Pressione as') }} <HelpKey>{{ tr('keys', 'teclas') }}</HelpKey> {{ tr('on your keyboard. Or', 'no teclado ou') }} <q-icon name='mdi-cursor-default-outline'></q-icon> &<span class='text-grey-6 keybind-icon text-caption text-bold'>{{ tr('CLICK', 'CLIQUE') }}</span><br>   
             </div>                        
             </div>
-            <div class='row' style='width: 93%; margin-left:7%; margin-top: -1px;'>
+            <div class='row ht-row'>
             <div class='col-2 text-subtitle2 text-primary text-bold q-mt-lg'>{{ tr('Step-by-step guide', 'Passo a passo') }}</div>
             <div class='col-10 q-mt-lg q-mb-xs text-subtitle2 text-grey-4' style='line-height: 24px'>  
                 <span class='text-number text-bold text-grey-6'>1. <span class='text-number text-bold text-grey-10'>.</span></span><span><span class='text-grey-6 keybind-icon text-caption text-bold'>{{ tr('CLICK', 'CLIQUE') }}</span> {{ tr('the settings', 'no ícone de configurações') }} <q-icon name='mdi-cog'></q-icon>{{ tr(' icon', ' ') }}</span> <br>
@@ -69,8 +69,8 @@
             </div>
             </div>
             <div class='row' style='width: 93%; margin-left:7%'>
-            <div class='col-2 text-subtitle2 text-primary text-bold q-mt-lg' style='line-height: 24px; margin-top: 21px;'>{{ tr('Custom', 'Personalizado') }}</div>
-            <div class='col-10 q-mb-md q-mt-lg text-subtitle2 text-grey-4' style='line-height: 24px; margin-top: 21px;'>{{ tr(' Whatever you want! Focus on different elements like vibe, instruments, vocals, time to play or situation, etc. ', ' O que você quiser! Foque em clima, instrumentos, vocais, momento do set, situação, etc. ') }}</div>
+            <div class='col-2 text-subtitle2 text-primary text-bold q-mt-lg' style='line-height: 24px;'>{{ tr('Custom', 'Personalizado') }}</div>
+            <div class='col-10 q-mb-md q-mt-lg text-subtitle2 text-grey-4' style='line-height: 24px;'>{{ tr(' Whatever you want! Focus on different elements like vibe, instruments, vocals, time to play or situation, etc. ', ' O que você quiser! Foque em clima, instrumentos, vocais, momento do set, situação, etc. ') }}</div>
             </div>
             <div class='bg-darker text-subtitle2 text-grey-6 q-px-md q-py-md q-my-md text-center'>
                 <DJAppIcons></DJAppIcons>                                                                           
@@ -102,3 +102,8 @@ const tr = useHelpText();
 const { locale } = useI18n();
 const moodOverview = 'https://docs.google.com/spreadsheets/d/1wYokScjoS5Xb1IvqFMXbSbknrXJ7bySLLihTucOS4qY/edit?usp=sharing';
 </script>
+
+<style scoped>
+/* The rows of the table start under the second column */
+.ht-row { width: 93%; margin-left: 7%; margin-top: -1px; }
+</style>

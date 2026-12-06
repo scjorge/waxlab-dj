@@ -1,15 +1,15 @@
 <template>
 <div class='text-center rp-root'>
     <div class='rp-scroll'>
-        <div style='max-width: 860px; margin: auto;'>
+        <div class='wl-page'>
             <div class='text-subtitle2 text-bold text-primary'>{{ t('repair.title') }}</div>
             <div class='text-caption text-grey-5 q-mb-md'>{{ t('repair.desc') }}</div>
 
-            <div style='max-width: 760px; margin: auto;'>
+            <div class='wl-page'>
                 <ToolInputExplorer v-model='repairState.path' :disable='repairState.running' />
             </div>
 
-            <div class='row items-center justify-center q-gutter-md q-mt-md'>
+            <div class='row items-center justify-center wl-gap-md q-mt-md q-pt-md'>
                 <q-toggle
                     v-model='repairState.subfolders'
                     :label='t("renamer.subfolders")'
@@ -19,7 +19,7 @@
             </div>
 
             <!-- Actions -->
-            <div class='row justify-center q-gutter-sm q-mt-md q-pb-md'>
+            <div class='row justify-center wl-gap-sm q-mt-md q-pb-md q-pt-sm'>
                 <template v-if='!repairState.running'>
                     <q-btn
                         unelevated
@@ -80,8 +80,8 @@
                         :stripe='repairState.running'
                         class='q-my-sm'
                     />
-                    <div class='row items-center justify-between wrap q-gutter-y-xs text-caption text-grey-5'>
-                        <div class='row items-center q-gutter-x-md'>
+                    <div class='row items-center justify-between wrap wl-gap-y-xs text-caption text-grey-5'>
+                        <div class='row items-center wl-gap-x-md'>
                             <span>OK: <b class='monospace text-grey-3'>{{ repairState.okCount }}</b></span>
                             <span>{{ t('repair.issuesLabel') }}: <b class='monospace text-amber-4'>{{ repairState.needsFixCount }}</b></span>
                             <span>{{ t('repair.fixedLabel') }}: <b class='monospace text-positive'>{{ repairState.fixedCount }}</b></span>
@@ -100,9 +100,8 @@
                     <div class='col-5'>{{ t('repair.colDetails') }}</div>
                     <div class='rp-state text-right'>{{ t('repair.colStatus') }}</div>
                 </div>
-                <q-virtual-scroll
+                <q-virtual-scroll class='rp-list'
                     v-if='displayedResults.length > 0'
-                    style='max-height: 420px;'
                     :items='displayedResults'
                     :virtual-scroll-item-size='34'
                     v-slot='{ item }'
@@ -118,7 +117,7 @@
                             <div v-else-if='item.issues.length > 0' class='text-amber-4 ellipsis'>{{ item.issues.join(' · ') }}<q-tooltip>{{ item.issues.join('\n') }}</q-tooltip></div>
                             <div v-else class='text-grey-6'>-</div>
                         </div>
-                        <div class='rp-state row items-center justify-end no-wrap q-gutter-x-xs'>
+                        <div class='rp-state row items-center justify-end no-wrap wl-gap-x-xs'>
                             <q-btn
                                 v-if='item.state === "needs_fix" && !repairState.running'
                                 flat
@@ -264,6 +263,8 @@ onUnmounted(() => {
 </script>
 
 <style scoped>
+/* The list of problems scrolls past this height */
+.rp-list { max-height: 420px; }
 .rp-root {
     height: calc(100vh - 90px);
     display: flex;

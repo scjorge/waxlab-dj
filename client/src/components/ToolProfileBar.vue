@@ -19,8 +19,7 @@
             outlined
             :model-value='modelValue'
             :label='t("qt.atModal.profile")'
-            class='col-auto q-ml-sm'
-            style='min-width: 150px; max-width: 340px;'
+            class='col-auto q-ml-sm tpb-select'
             @update:model-value='(v: string) => emit("select", v)'
             popup-content-class='no-shadow'
         />
@@ -68,3 +67,8 @@ function newProfile() {
     });
 }
 </script>
+
+<style scoped>
+/* The profile select between its buttons: wide enough for a name, never past the row */
+.tpb-select { min-width: 150px; max-width: var(--field-lg); }
+</style>

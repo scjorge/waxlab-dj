@@ -40,7 +40,7 @@
         <div
             :key='item.path'
             :data-qt-pl-idx='i'
-            style='height: 32px; min-width: max-content;'
+            style='height: var(--control-h); min-width: max-content;'
             :class='{
                 "qt-pl-dragging": plTrackDrag.active && plTrackDrag.fromIdx === i,
                 "qt-pl-drop-before": plTrackDrag.active && plTrackDrag.overIdx === i && plTrackDrag.position === "before",

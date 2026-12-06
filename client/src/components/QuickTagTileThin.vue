@@ -3,14 +3,13 @@
 
     <q-card class='qt-tile-thin row no-wrap items-center' :class='{"qt-tile-thin-selected": selected, "qt-tile-thin-odd": odd}'>
         <div
-            class='qt-thin-col row items-center no-wrap q-px-xs text-caption text-grey-5'
-            style='width: 44px; flex-shrink: 0;'
+            class='qt-thin-col row items-center no-wrap q-px-xs text-caption text-grey-5 qtt-col-num'
             :class='{ "cursor-grab": canReorder }'
         >
             <q-icon v-if='canReorder' name='mdi-drag-vertical' size='13px' class='text-grey-6' />
             <span class='col text-center monospace' style='font-size: var(--fs-xs);'>{{ (orderIndex ?? rowIndex ?? 0) + 1 }}</span>
         </div>
-        <div class='qt-thin-col row items-center justify-center' style='width: 28px; flex-shrink: 0;'>
+        <div class='qt-thin-col row items-center justify-center qtt-col-status'>
             <q-icon
                 :name='analyzed ? "mdi-check-circle" : "mdi-circle-outline"'
                 size='15px'
@@ -156,6 +155,9 @@ function toggleTrackPlay() {
 </script>
 
 <style lang='scss' scoped>
+/* Fixed columns of the thin list: position and status (the header uses the same widths) */
+.qtt-col-num { width: 44px; flex-shrink: 0; }
+.qtt-col-status { width: 28px; flex-shrink: 0; }
 
 .qt-tile-thin {
     height: 29px;

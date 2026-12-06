@@ -6,7 +6,7 @@
             <div class='row items-center no-wrap'>
                 <q-icon :name='platform.icon' size='sm' :style='`color: ${platform.color}`' class='q-mr-sm'></q-icon>
                 <span class='text-weight-bold'>{{platform.name}}</span>
-                <q-badge v-if='isUsable(streamState.platforms[platform.id].status)' rounded color='primary' class='q-ml-sm' style='width: 8px; height: 8px; padding: 0;'></q-badge>
+                <q-badge v-if='isUsable(streamState.platforms[platform.id].status)' rounded color='primary' class='q-ml-sm sv-dot'></q-badge>
             </div>
         </q-tab>
     </q-tabs>
@@ -35,4 +35,9 @@ onMounted(() => {
 .stream-page {
     padding: 8px 16px 0 16px;
 }
+</style>
+
+<style scoped>
+/* The "connected" dot next to a platform name */
+.sv-dot { width: 8px; height: 8px; padding: 0; }
 </style>

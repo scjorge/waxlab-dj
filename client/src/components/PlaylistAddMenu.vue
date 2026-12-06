@@ -1,6 +1,6 @@
 <template>
     <q-menu :anchor="anchor" :self="self" :class="menuClass" @before-show="$1t.playlists.loadTree()">
-        <q-list dense style="min-width: 220px; max-height: 360px; overflow-y: auto;">
+        <q-list class='wl-menu-md' dense style='overflow-y: auto;'>
             <q-item v-if="flatItems.length === 0" dense>
                 <q-item-section class="text-grey-6 text-caption">{{ t('playlists.noManualPlaylists') }}</q-item-section>
             </q-item>
@@ -13,7 +13,7 @@
                     class="text-grey-4"
                     @click="toggleFolder(entry.node.nodeId)"
                 >
-                    <q-item-section avatar style="min-width: 26px;">
+                    <q-item-section class='wl-icon-slot' avatar>
                         <q-icon :name="expanded[entry.node.nodeId] !== false ? 'mdi-folder-open-outline' : 'mdi-folder-outline'" size="xs" color="grey-4" />
                     </q-item-section>
                     <q-item-section class="text-caption text-weight-bold ellipsis">
@@ -31,7 +31,7 @@
                     :style="{ paddingLeft: `${10 + entry.depth * 14}px` }"
                     @click="emit('select', entry.node.nodeId)"
                 >
-                    <q-item-section avatar style="min-width: 26px;">
+                    <q-item-section class='wl-icon-slot' avatar>
                         <q-icon
                             name="mdi-playlist-music"
                             size="xs"
@@ -98,3 +98,8 @@ const flatItems = computed(() => {
     return out;
 });
 </script>
+
+<style scoped>
+/* The list of playlists scrolls past this height */
+.pam-list { max-height: 360px; }
+</style>

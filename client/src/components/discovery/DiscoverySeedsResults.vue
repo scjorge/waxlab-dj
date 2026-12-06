@@ -6,9 +6,9 @@
     </div>
     <div v-else-if="state.results.length === 0" class="column flex-center text-grey-6 q-pa-xl">
         <q-icon name="mdi-compass-rose" size="56px" class="q-mb-sm text-grey-7" />
-        <div class="text-body1 text-center" style="max-width: 440px;">{{ t('discovery.noResults') }}</div>
+        <div class="text-body1 text-center wl-empty-text">{{ t('discovery.noResults') }}</div>
     </div>
-    <div v-else class="disc-results-list q-gutter-y-xs">
+    <div v-else class="disc-results-list wl-stack-xs">
         <div
             v-for="(item, idx) in state.results"
             :key="item.trackId"
@@ -29,7 +29,7 @@
                 :disable="!item.available"
                 @click="togglePlay(item.path)"
             />
-            <span class="text-caption text-grey-6 monospace q-mx-xs" style="width: 24px;">{{ idx + 1 }}</span>
+            <span class="text-caption text-grey-6 monospace q-mx-xs" style='width: var(--space-6);'>{{ idx + 1 }}</span>
 
             <div class="col q-mr-sm" style="min-width: 0;">
                 <div class="row items-center no-wrap">
@@ -48,12 +48,12 @@
             </div>
 
             <!-- BPM, Key & Energy -->
-            <div class="text-right q-mr-md monospace" style="width: 76px;">
+            <div class="text-right q-mr-md monospace dsr-score">
                 <div class="text-caption text-amber-4">
                     {{ item.bpm ? Math.round(item.bpm) : '—' }} BPM
                     <q-tooltip>{{ t('disc.tip.bpm') }}</q-tooltip>
                 </div>
-                <div class="row items-center justify-end q-gutter-x-xs text-caption">
+                <div class="row items-center justify-end wl-gap-x-xs text-caption">
                     <span class="text-pink-4">
                         {{ item.key || '—' }}
                         <q-tooltip>{{ t('disc.tip.key') }}</q-tooltip>
@@ -72,7 +72,7 @@
                     <span class="text-primary text-weight-bold monospace">{{ Math.round(item.score) }}%</span>
                     <q-tooltip>{{ t('disc.tip.score') }}</q-tooltip>
                 </div>
-                <div class="row q-gutter-x-xs q-mt-xs">
+                <div class="row wl-gap-x-xs q-mt-xs">
                     <div class="mini-bar-wrap">
                         <div class="mini-bar bg-primary" :style="{ width: item.sonicSimilarity + '%' }"></div>
                         <q-tooltip>{{ t('disc.tip.sonicVal', { v: Math.round(item.sonicSimilarity) }) }}</q-tooltip>
@@ -97,7 +97,7 @@
             </div>
 
             <!-- Actions -->
-            <div class="row no-wrap items-center q-gutter-xs" @click.stop>
+            <div class="row no-wrap items-center wl-gap-xs" @click.stop>
                 <q-btn
                     v-if="state.positiveSeeds.length > 0 && item.available"
                     flat dense round size="sm" icon="mdi-swap-horizontal" color="amber-4"
@@ -127,3 +127,8 @@ import { useDiscovery } from './context';
 
 const { state, $1t, t, refineResultSeed, togglePlay, testMix, focusedIndex, selectedPaths } = useDiscovery();
 </script>
+
+<style scoped>
+/* The score column: fits "100.0%" in monospace */
+.dsr-score { width: 76px; }
+</style>

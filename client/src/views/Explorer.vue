@@ -1,5 +1,5 @@
 <template>
-    <div class='exp-root row no-wrap q-pa-sm q-gutter-x-sm' :style='{ height: expRootHeight }'>
+    <div class='exp-root row no-wrap q-pa-sm wl-gap-x-md' :style='{ height: expRootHeight }'>
         <!-- Left Sidebar: Quick Access, External Drives (with capacity/FS badges), WaxLab DJ -->
         <div
             class='exp-sidebar column no-wrap'
@@ -23,7 +23,7 @@
 
                 <div class='col full-width overflow-auto column items-center no-wrap exp-collapsed-scroll'>
                     <!-- WaxLab DJ -->
-                    <q-separator dark class='q-my-xs' style='width: 22px;' />
+                    <q-separator dark class='q-my-xs ev-rail-sep' />
                     <q-btn flat dense round size='sm' icon='mdi-bookshelf' color='grey-4' @click='openLibraryInQuickTag()'>
                         <q-tooltip>{{ t('nav.library') }}</q-tooltip>
                     </q-btn>
@@ -38,7 +38,7 @@
                     </q-btn>
 
                     <!-- Quick Access -->
-                    <q-separator dark class='q-my-xs' style='width: 22px;' />
+                    <q-separator dark class='q-my-xs ev-rail-sep' />
                     <q-btn flat dense round size='sm' icon='mdi-folder-music' color='grey-4' @click='openInFocusedPane(systemDirs.music || undefined)'>
                         <q-tooltip>{{ t('explorer.music') }}</q-tooltip>
                     </q-btn>
@@ -53,7 +53,7 @@
                     </q-btn>
 
                     <!-- External Storage -->
-                    <q-separator dark class='q-my-xs' style='width: 22px;' />
+                    <q-separator dark class='q-my-xs ev-rail-sep' />
                     <q-btn
                         v-for='drv in explorerState.externalStorages'
                         :key='drv.path'
@@ -72,7 +72,7 @@
                     </q-btn>
 
                     <!-- Favorites -->
-                    <q-separator dark class='q-my-xs' style='width: 22px;' />
+                    <q-separator dark class='q-my-xs ev-rail-sep' />
                     <q-btn
                         v-if='focusedPath'
                         flat
@@ -104,7 +104,7 @@
             <template v-else>
             <div class='row items-center justify-between q-mb-sm' style='flex-shrink: 0;'>
                 <span class='text-caption text-weight-bold text-primary text-uppercase'>{{ t('nav.explorer') }}</span>
-                <div class='row items-center no-wrap q-gutter-x-xs'>
+                <div class='row items-center no-wrap wl-gap-x-xs'>
                     <q-btn
                         flat
                         dense
@@ -204,7 +204,7 @@
 
                 <!-- External Storage -->
                 <div>
-                    <div class='row items-center q-gutter-x-xs q-mb-xs'>
+                    <div class='row items-center wl-gap-x-xs q-mb-xs'>
                         <span class='text-caption text-grey-6 text-uppercase'>{{ t('explorer.externalStorage') }}</span>
                         <q-btn flat dense round size='xs' icon='mdi-refresh' color='grey-5' @click='$1t.send("externalStorages")' />
                     </div>
@@ -288,7 +288,7 @@
         </div>
 
         <!-- Panes -->
-        <div class='col row no-wrap q-gutter-x-sm full-height' style='min-width: 0;'>
+        <div class='col row no-wrap wl-gap-x-sm full-height' style='min-width: 0;'>
             <div class='col full-height' style='min-width: 0;'>
                 <ExplorerPaneView pane-id='left' :dual-pane='explorerState.dualPane' />
             </div>
@@ -438,6 +438,8 @@ onUnmounted(() => {
 </script>
 
 <style lang='scss' scoped>
+/* The short lines between the groups of the side rail */
+.ev-rail-sep { width: 22px; }
 .exp-root {
     overflow: hidden;
     min-height: 0;

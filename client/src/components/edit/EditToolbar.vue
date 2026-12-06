@@ -115,7 +115,7 @@
         >
             <q-spinner v-if='editStemsJob?.running' size='14px' color='primary' />
             <q-tooltip>{{ t('stems.title') }} · {{ selectedClipIds.length === 1 && selectedClip ? t('stems.separate') : t('stems.editSelectClip') }}</q-tooltip>
-            <q-menu dark style='background: #181a1f; border: 1px solid rgba(255,255,255,0.12); min-width: 280px;'>
+            <q-menu class='etb-menu' dark>
                 <q-list dense>
                     <q-item
                         v-for='m in stemsState.models'
@@ -124,7 +124,7 @@
                         v-close-popup
                         @click='startEditStems(m.id)'
                     >
-                        <q-item-section avatar style='min-width: 24px; padding-right: var(--space-3);'>
+                        <q-item-section class='wl-icon-slot' avatar style='padding-right: var(--space-3);'>
                             <q-icon :name='m.downloaded ? "mdi-check-circle-outline" : "mdi-download-outline"' size='xs' :color='m.downloaded ? "positive" : "amber-5"' />
                         </q-item-section>
                         <q-item-section>
@@ -144,7 +144,7 @@
 
     <!-- Tempo / Grid Pill -->
     <div class='row items-center no-wrap dj-pill-group' style='gap: var(--space-2); padding: var(--space-1) var(--space-3);'>
-        <q-input
+        <q-input class='etb-zoom'
             v-model.number='bpm'
             type='number'
             :min='20'
@@ -152,7 +152,6 @@
             dense
             filled
             suffix='BPM'
-            style='width: 118px;'
             @update:model-value='draw'
             @change='draw'
         />
@@ -189,14 +188,13 @@
             :label='t("edit.snap")'
             @click='snapToGrid = !snapToGrid'
         />
-        <q-select
+        <q-select class='etb-snap'
             v-model='gridDiv'
             dense
             filled
             emit-value
             map-options
             :options='GRID_OPTIONS'
-            style='width: 80px;'
             @update:model-value='draw'
         />
     </div>
@@ -257,3 +255,15 @@ const {
 </script>
 
 <style scoped src='../../views/Edit.css'></style>
+
+<style scoped>
+/* The zoom and snap controls of the toolbar */
+.etb-zoom { width: 118px; }
+.etb-snap { width: 80px; }
+</style>
+
+<style>
+/* The toolbar menus: the dark of the Edit screen, wide enough for shortcuts. Global because
+   q-menu teleports its element out of this component, where scoped rules don't reach */
+.etb-menu { background: #181a1f; border: 1px solid rgba(255, 255, 255, 0.12); min-width: 280px; }
+</style>

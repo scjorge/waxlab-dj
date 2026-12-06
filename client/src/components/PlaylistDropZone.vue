@@ -7,8 +7,7 @@
     <q-card flat class='elevation-4' :class='{"bg-highlight": drag, "playlist-drop-zone": !drag}' v-if='!tiny'>
         <q-card-section>
             <div 
-                style='width: 100%; height: 50px;'
-                class='justify-center text-center row items-center'
+                class='justify-center text-center row items-center pdz-zone'
             >
                 <span class='text-subtitle1 text-grey-4' v-if='!filename'>
                     <q-icon name='mdi-playlist-music' size='sm' class='q-pr-sm q-pb-xs text-grey-6'></q-icon>
@@ -27,7 +26,7 @@
     <div v-if='tiny'>
         <q-btn
             dense
-            class='q-mr-sm text-body2 text-capitalize' :style='"margin-top: 4px;"'            
+            class='q-mr-sm text-body2 text-capitalize' style='margin-top: var(--space-2);'            
             icon='mdi-playlist-music'
             :color='(drag || filename) ? "primary" : undefined'
             @click='filename ? remove() : true'
@@ -103,4 +102,9 @@ function remove() {
 .playlist-drop-zone {
     background-color: #99999910 !important;
 }
+</style>
+
+<style scoped>
+/* The drop target: one row tall, the full width of the panel */
+.pdz-zone { width: 100%; height: 50px; }
 </style>

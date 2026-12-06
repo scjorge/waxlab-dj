@@ -1,7 +1,7 @@
 <!-- Playlists: right-click menu of a track row -->
 <template>
 <q-menu context-menu>
-    <q-list v-if="selectedNode" dense style="min-width: 220px;">
+    <q-list class='wl-menu-md' v-if="selectedNode" dense>
         <!-- 1. Play -->
         <PlaylistMenuItem
             v-if="selectedItemIds.length <= 1"
@@ -15,7 +15,7 @@
         <PlaylistMenuItem :close="0" :disable="!track.available" icon="mdi-layers-triple-outline" :label="t('qt.batchActions')">
             <q-item-section side><q-icon name="mdi-chevron-right" size="xs" /></q-item-section>
             <q-menu anchor="top end" self="top start">
-                <q-list dense style="min-width: 170px;">
+                <q-list class='wl-menu-sm' dense>
                     <PlaylistMenuItem v-for="tool in TOOLS" :key="tool.tool" :close="2" :icon="tool.icon" :label="tool.label()" @click="runToolFromPlaylist(tool.tool, track)" />
                 </q-list>
             </q-menu>

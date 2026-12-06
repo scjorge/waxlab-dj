@@ -23,7 +23,7 @@
     </div>
 
     <!-- Quick Track Picker & Use Playing Track -->
-    <div class="row q-gutter-xs q-mb-xs">
+    <div class="row wl-gap-xs q-mb-xs">
         <q-btn
             outline dense no-caps size="sm" color="primary" icon="mdi-music-box-multiple-outline"
             :label="t('discovery.selectTracksBtn')"
@@ -44,7 +44,7 @@
             <span v-if="tr.key" class="text-primary q-ml-xs">{{ tr.key }}</span>
         </template>
         <template #actions="{ track: tr }">
-            <div class="row no-wrap q-gutter-xs q-ml-xs">
+            <div class="row no-wrap wl-gap-xs q-ml-xs q-pl-xs">
                 <q-btn flat dense size="xs" color="positive" icon="mdi-plus-circle-outline" @mousedown.prevent.stop="addSeed(tr, 'pos')">
                     <q-tooltip>{{ t('discovery.addPos') }}</q-tooltip>
                 </q-btn>
@@ -68,7 +68,7 @@
             class="q-ma-xs"
             @remove="removeSeed(s.trackId, 'pos')"
         >
-            <span class="ellipsis" style="max-width: 190px;">{{ s.artist ? `${s.artist} - ` : '' }}{{ s.title || s.filename }}</span>
+            <span class="ellipsis dsp-seed">{{ s.artist ? `${s.artist} - ` : '' }}{{ s.title || s.filename }}</span>
         </q-chip>
     </div>
     <div v-if="state.negativeSeeds.length > 0" class="q-mb-sm">
@@ -83,7 +83,7 @@
             class="q-ma-xs"
             @remove="removeSeed(s.trackId, 'neg')"
         >
-            <span class="ellipsis" style="max-width: 190px;">{{ s.artist ? `${s.artist} - ` : '' }}{{ s.title || s.filename }}</span>
+            <span class="ellipsis dsp-seed">{{ s.artist ? `${s.artist} - ` : '' }}{{ s.title || s.filename }}</span>
         </q-chip>
     </div>
 
@@ -134,7 +134,7 @@
         </div>
         <q-slider v-model="state.minSimilarity" :min="0" :max="95" :step="5" dense color="teal-4" />
     </div>
-    <div class="row q-gutter-xs q-mb-xs">
+    <div class="row wl-gap-xs q-mb-xs">
         <q-input v-model.number="state.bpmMin" type="number" dense outlined dark clearable :label="t('discovery.bpmMin')" class="col" />
         <q-input v-model.number="state.bpmMax" type="number" dense outlined dark clearable :label="t('discovery.bpmMax')" class="col" />
     </div>
@@ -215,3 +215,8 @@ const presetOptions = computed<{ value: 'sonic' | 'dj' | 'custom'; label: string
 ]);
 const seedPlaylistLabel = computed(() => getPlaylistBreadcrumb(state.seedPlaylistId, playlistState.value.nodes));
 </script>
+
+<style scoped>
+/* A seed chip's label: cut so several chips fit on a row */
+.dsp-seed { max-width: 190px; }
+</style>

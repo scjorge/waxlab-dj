@@ -60,7 +60,7 @@
             </div>
         </div>
 
-        <div class='row items-center q-gutter-xs q-px-xs'>
+        <div class='row items-center wl-gap-xs q-px-xs'>
             <span class='text-caption text-grey-5' style='font-size: var(--fs-2xs);'>Vol</span>
             <q-slider
                 v-model='tr.volumeDb'
@@ -73,12 +73,12 @@
                 @update:model-value='updateLiveTrackMix(); draw()'
                 @dblclick.stop='tr.volumeDb = 0; updateLiveTrackMix(); draw()'
             />
-            <span class='monospace text-grey-4' style='font-size: var(--fs-2xs); width: 38px; text-align: right;'>
+            <span class='monospace text-grey-4 est-dur'>
                 {{ tr.volumeDb >= 0 ? '+' : '' }}{{ tr.volumeDb.toFixed(0) }}dB
             </span>
         </div>
 
-        <div class='row items-center q-gutter-xs q-px-xs'>
+        <div class='row items-center wl-gap-xs q-px-xs'>
             <span class='text-caption text-grey-5' style='font-size: var(--fs-2xs);'>Pan</span>
             <q-slider
                 v-model='tr.pan'
@@ -91,7 +91,7 @@
                 @update:model-value='updateLiveTrackMix()'
                 @dblclick.stop='tr.pan = 0; updateLiveTrackMix()'
             />
-            <span class='monospace text-grey-4' style='font-size: var(--fs-2xs); width: 38px; text-align: right;'>
+            <span class='monospace text-grey-4 est-dur'>
                 {{ Math.abs(tr.pan) < 0.05 ? 'C' : (tr.pan < 0 ? `${Math.round(-tr.pan * 100)}L` : `${Math.round(tr.pan * 100)}R`) }}
             </span>
         </div>
@@ -109,3 +109,8 @@ const {
 </script>
 
 <style scoped src='../../views/Edit.css'></style>
+
+<style scoped>
+/* A track's length in the side list: "00:00", right aligned */
+.est-dur { font-size: var(--fs-2xs); width: 38px; text-align: right; }
+</style>

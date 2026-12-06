@@ -38,11 +38,11 @@
                     :name='gi'
                     class='q-pa-sm'
                 >
-                    <div class="row q-col-gutter-lg justify-center">
-                        <div v-for='card in group' :key='card.route' class='col-12 col-sm-6 col-md-4 flex'>
+                    <div class="home-grid">
+                        <div v-for='card in group' :key='card.route' class='home-cell flex'>
                             <q-card class='home-card rounded-borders full-width column justify-between'>
                                 <q-card-section>
-                                    <div class='row items-center q-gutter-xs text-primary text-bold text-subtitle2'>
+                                    <div class='row items-center wl-gap-xs text-primary text-bold text-subtitle2'>
                                         <q-icon :name='card.icon' size='18px' />
                                         <span>{{ card.title }}</span>
                                     </div>
@@ -117,6 +117,13 @@ function help(route: string) {
 </script>
 
 <style>
+/* The home cards: one, two or three per row at Quasar's sm / md breakpoints, centred, with the
+   24 px gap the column gutters gave (gap instead of their negative margins) */
+.home-grid { display: flex; flex-wrap: wrap; justify-content: center; gap: var(--space-6); }
+.home-cell { flex: 0 0 100%; }
+@media (min-width: 600px) { .home-cell { flex-basis: calc((100% - var(--space-6)) / 2); } }
+@media (min-width: 1024px) { .home-cell { flex-basis: calc((100% - 2 * var(--space-6)) / 3); } }
+
 .index-container {
     overflow-x: hidden;
     overflow-y: auto;

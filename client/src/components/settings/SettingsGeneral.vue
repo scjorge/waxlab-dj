@@ -10,7 +10,7 @@
 >{{ t('settings.gen.openDataFolder') }}</q-btn>
 </div>
 
-<q-separator class='q-mx-auto' :style='"max-width: 513px; margin-top: -8px; margin-bottom: 35px"' inset color="darker"/>
+<q-separator class='q-mx-auto wl-line' style='margin-top: calc(-1 * var(--space-3)); margin-bottom: var(--space-7);' inset color="darker"/>
 
 <div class='text-uppercase text-primary text-subtitle2 text-bold q-mt-lg q-mb-xs text-left'>{{ t('settings.gen.display') }}</div>
 <q-checkbox
@@ -44,20 +44,19 @@
     class='checkbox'
     @update:model-value='$1t.saveSettings(false)'
 ></q-checkbox>
-<div class='text-caption text-grey-6 text-left q-ml-xl' style='max-width: 520px; margin-top: -4px;'>
+<div class='text-caption text-grey-6 text-left q-ml-xl sg-hint'>
     {{ t('settings.gen.alwaysStreamHint') }}
 </div>
         
 <!-- Color picker -->
 <div class='text-uppercase text-primary text-subtitle2 text-bold q-mt-lg q-mb-sm text-left'>{{ t('settings.language') }}</div>
-<q-select
+<q-select class='sg-select'
     v-model='$1t.settings.value.language'
     filled
     dense
     emit-value
     map-options
     :options='LOCALE_OPTIONS'
-    style='max-width: 260px;'
     @update:model-value='$1t.saveSettings(false)'
 ></q-select>
 
@@ -88,7 +87,7 @@
     </div>
     <div v-for='root in explorerState.libraryRoots' :key='root.rootId' class='q-pa-xs q-mb-xs rounded-borders row items-center justify-between no-wrap' style='background: rgba(255,255,255,0.03); border: 1px solid rgba(255,255,255,0.06);'>
         <div class='col ellipsis q-pr-sm'>
-            <div class='row items-center no-wrap q-gutter-x-xs'>
+            <div class='row items-center no-wrap wl-gap-x-xs'>
                 <span class='text-caption text-weight-bold text-grey-2 ellipsis'>{{ root.label || root.rootId }}</span>
                 <q-badge dense :color='root.mounted ? "primary" : "amber-9"' :text-color='root.mounted ? "black" : "white"' style='font-size: var(--fs-2xs);'>
                     {{ root.mounted ? 'ONLINE' : 'OFFLINE' }}
@@ -125,7 +124,7 @@
                 {{ appUpdateStatus }}
             </div>
         </div>
-        <div class='row items-center q-gutter-xs'>
+        <div class='row items-center wl-gap-xs'>
             <q-btn
                 dense
                 flat
@@ -165,7 +164,7 @@
                 {{ ytdlpStatus }}
             </div>
         </div>
-        <div class='row items-center q-gutter-xs'>
+        <div class='row items-center wl-gap-xs'>
             <q-btn
                 dense
                 flat
@@ -373,3 +372,10 @@ function applyYtdlpUpdateNow() {
 // The installed yt-dlp, asked when the dialog opens
 onMounted(() => $1t.send('ytdlpVersion'));
 </script>
+
+<style scoped>
+/* A setting's hint, tucked under its toggle */
+.sg-hint { max-width: 520px; margin-top: -4px; }
+/* The language and theme selects */
+.sg-select { max-width: 260px; }
+</style>

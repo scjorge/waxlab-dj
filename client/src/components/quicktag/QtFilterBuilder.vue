@@ -2,7 +2,7 @@
 <template>
 <div v-if='showFilterBuilder' class='q-mx-md q-mb-sm q-pa-sm bg-dark rounded-borders qt-filter-builder' style='border: 1px solid rgba(255,255,255,0.12);'>
     <div class='row items-center justify-between q-mb-xs'>
-        <div class='row items-center q-gutter-xs'>
+        <div class='row items-center wl-gap-xs'>
             <span class='text-caption text-bold text-primary text-uppercase'>{{ t('qt.filter.title') }}</span>
             <WlSegmented
                 inline dense
@@ -12,7 +12,7 @@
                 @update:model-value='filterTracks()'
             />
         </div>
-        <div class='row items-center q-gutter-xs'>
+        <div class='row items-center wl-gap-xs'>
             <q-btn dense flat size='xs' color='primary' icon='mdi-plus' :label='t("qt.filter.addGroup")' @click='addFilterGroup()' />
             <q-btn v-if='filterGroups.length > 0' dense flat size='xs' color='grey-5' icon='mdi-close' :label='t("qt.filter.clear")' @click='clearFilterGroups()' />
         </div>
@@ -20,7 +20,7 @@
 
     <div v-for='(group, gi) in filterGroups' :key='gi' class='q-pa-xs q-mb-xs bg-darker rounded-borders' style='border: 1px solid rgba(255,255,255,0.08);'>
         <div class='row items-center justify-between q-mb-xs q-px-xs'>
-            <div class='row items-center q-gutter-xs'>
+            <div class='row items-center wl-gap-xs'>
                 <span class='text-caption text-grey-5'>{{ t('qt.filter.group', { n: gi + 1 }) }}</span>
                 <WlSegmented
                     inline dense
@@ -30,31 +30,29 @@
                     @update:model-value='filterTracks()'
                 />
             </div>
-            <div class='row items-center q-gutter-xs'>
+            <div class='row items-center wl-gap-xs'>
                 <q-btn dense flat size='xs' color='primary' icon='mdi-plus' :label='t("qt.filter.rule")' @click='addFilterRule(gi)' />
                 <q-btn dense flat round size='xs' color='red-4' icon='mdi-delete-outline' @click='removeFilterGroup(gi)' />
             </div>
         </div>
 
-        <div v-for='(rule, ri) in group.rules' :key='ri' class='row items-center q-gutter-xs q-mb-xs q-px-xs no-wrap'>
-            <q-select
+        <div v-for='(rule, ri) in group.rules' :key='ri' class='row items-center wl-gap-xs q-mb-xs q-px-xs no-wrap'>
+            <q-select class='qfb-field'
                 dense
                 filled
                 emit-value
                 map-options
                 v-model='rule.column'
                 :options='filterColumnOptions'
-                style='min-width: 150px;'
                 @update:model-value='filterTracks()'
             />
-            <q-select
+            <q-select class='qfb-op'
                 dense
                 filled
                 emit-value
                 map-options
                 v-model='rule.op'
                 :options='FILTER_OPERATORS'
-                style='min-width: 135px;'
                 @update:model-value='filterTracks()'
             />
             <q-input
@@ -108,3 +106,9 @@ function clearFilterGroups() {
     filterTracks();
 }
 </script>
+
+<style scoped>
+/* A rule's field and operator: never narrower than their longest name */
+.qfb-field { min-width: 150px; }
+.qfb-op { min-width: 135px; }
+</style>
