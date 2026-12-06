@@ -5,6 +5,7 @@ use crate::similarity::db::{with_db, SimilarityDb};
 use anyhow::Error;
 use rusqlite::{params, OptionalExtension};
 use std::collections::HashMap;
+use std::path::{Path, PathBuf};
 use waxlab_export::plan::Synced;
 
 /// How many past syncs a destination keeps
@@ -88,6 +89,7 @@ pub(crate) fn delete(id: &str) -> Result<(), Error> {
             "export_items",
             "export_history",
             "export_music_tracks",
+            "export_retired_folders",
             "export_destinations",
         ] {
             tx.execute(&format!("DELETE FROM {table} WHERE dest_id = ?1"), params![id])?;
@@ -137,6 +139,39 @@ pub(crate) fn update_items(id: &str, set: &[ItemState], removed: &[String]) -> R
         }
         tx.commit()?;
         Ok(())
+    })
+}
+
+/// Forget what the destination's syncs left (its folder changed: the next sync starts afresh)
+pub(crate) fn forget_items(id: &str) -> Result<(), Error> {
+    with_db(|db| {
+        db.conn
+            .execute("DELETE FROM export_items WHERE dest_id = ?1", params![id])?;
+        Ok(())
+    })
+}
+
+/// A folder the destination moved away from (`true`), or one it uses again (`false`)
+pub(crate) fn set_retired(id: &str, folder: &Path, retired: bool) -> Result<(), Error> {
+    let folder = folder.to_string_lossy();
+    with_db(|db| {
+        let sql = if retired {
+            "INSERT OR IGNORE INTO export_retired_folders (dest_id, folder) VALUES (?1, ?2)"
+        } else {
+            "DELETE FROM export_retired_folders WHERE dest_id = ?1 AND folder = ?2"
+        };
+        db.conn.execute(sql, params![id, folder])?;
+        Ok(())
+    })
+}
+
+pub(crate) fn retired(id: &str) -> Result<Vec<PathBuf>, Error> {
+    with_db(|db| {
+        let mut stmt = db
+            .conn
+            .prepare("SELECT folder FROM export_retired_folders WHERE dest_id = ?1 ORDER BY folder")?;
+        let rows = stmt.query_map(params![id], |r| r.get::<_, String>(0))?;
+        Ok(rows.flatten().map(PathBuf::from).collect())
     })
 }
 

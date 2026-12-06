@@ -230,6 +230,13 @@ impl SimilarityDb {
                 summary_json TEXT NOT NULL,
                 PRIMARY KEY (dest_id, job_id)
             );
+            -- The folders an M3U destination moved away from: its lists there are trashed at
+            -- its next sync
+            CREATE TABLE IF NOT EXISTS export_retired_folders (
+                dest_id TEXT NOT NULL REFERENCES export_destinations(dest_id) ON DELETE CASCADE,
+                folder TEXT NOT NULL,
+                PRIMARY KEY (dest_id, folder)
+            );
             CREATE TABLE IF NOT EXISTS export_music_tracks (
                 dest_id TEXT NOT NULL REFERENCES export_destinations(dest_id) ON DELETE CASCADE,
                 path TEXT NOT NULL,

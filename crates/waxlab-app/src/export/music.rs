@@ -104,7 +104,8 @@ pub(crate) fn tracks(
                     .map(|((p, _), _)| p.to_string()),
             ),
             Err(e) if give_up(ph, &e, &mut timeouts) => return (HashMap::new(), false),
-            Err(_) => {}
+            // Not known to be there: found again (adding a file Music has gives its id back)
+            Err(_) => gone.extend(batch.iter().map(|(p, _)| p.to_string())),
         }
     }
     for p in &gone {
@@ -234,9 +235,25 @@ pub(crate) fn playlists(
         kept.insert(i.key.clone());
         kept.extend((1..=i.folders.len()).map(|depth| folder_key(&i.folders[..depth])));
     }
+    // Each playlist's row in the log: its label, numbered when another one has the same (a
+    // resumed run skips the rows already there)
+    let mut seen: HashMap<&str, usize> = HashMap::new();
+    let rows: Vec<String> = selected
+        .iter()
+        .map(|i| {
+            let n = seen.entry(i.label.as_str()).or_insert(0);
+            *n += 1;
+            if *n == 1 {
+                i.label.clone()
+            } else {
+                format!("{} ({n})", i.label)
+            }
+        })
+        .collect();
     let items: Vec<_> = selected
         .into_iter()
-        .filter(|i| ph.retry.is_empty() || ph.retry.iter().any(|k| *k == i.key))
+        .zip(rows)
+        .filter(|(i, _)| ph.retry.is_empty() || ph.retry.iter().any(|k| *k == i.key))
         .collect();
     ph.log.set_total(items.len());
     let mut timeouts = 0;
@@ -259,8 +276,9 @@ pub(crate) fn playlists(
         .set
         .push(folder_state(ROOT_KEY.into(), opts.folder_name.clone(), &root));
     let mut folders: HashMap<String, MusicId> = HashMap::new();
-    for item in items {
-        if ph.log.is_logged(Path::new(&item.label)) {
+    for (item, entry) in items {
+        let entry = Path::new(&entry);
+        if ph.log.is_logged(entry) {
             continue;
         }
         if (ph.stop)() {
@@ -330,7 +348,7 @@ pub(crate) fn playlists(
                     message.push_str(&format!("; {} tracks not in Music", item.tracks.len() - tracks.len()));
                 }
                 let row = if wrote { Row::Done } else { Row::Skipped };
-                ph.log.file(Path::new(&item.label), row, Some(message), None);
+                ph.log.file(entry, row, Some(message), None);
                 ph.tally.set.push(ItemState {
                     key: item.key.clone(),
                     label: item.label.clone(),
@@ -341,8 +359,7 @@ pub(crate) fn playlists(
             }
             Err(e) => {
                 ph.tally.fail(&item.key, cause(&e), &item.label);
-                ph.log
-                    .file(Path::new(&item.label), Row::Failed, Some(e.to_string()), None);
+                ph.log.file(entry, Row::Failed, Some(e.to_string()), None);
                 if give_up(ph, &e, &mut timeouts) {
                     return false;
                 }

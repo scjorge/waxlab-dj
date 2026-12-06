@@ -4,7 +4,7 @@
 //! atomic; nothing else in the folder is touched.
 
 use super::source::{Item, Source};
-use super::store::ItemState;
+use super::store::{self, ItemState};
 use super::tally::{ProblemCause, Tally};
 use super::{ExportConflict, M3uOptions};
 use crate::tooljobs::{ItemState as Row, JobLog};
@@ -303,5 +303,63 @@ pub(crate) fn sync(
         }
     }
     run.save_manifest();
+    if !stopped && run.ph.retry.is_empty() {
+        clean_retired(fs, dest_id, run.ph);
+    }
     stopped
+}
+
+/// The folders this destination moved away from: its lists there that still hold what it wrote
+/// go to the trash; edited ones and other files stay. A folder not there now (an unplugged
+/// drive) is tried again at the next sync
+fn clean_retired(fs: &dyn FileSystem, dest_id: &str, ph: &mut Phase) {
+    for folder in store::retired(dest_id).unwrap_or_default() {
+        if !folder.is_dir() {
+            continue;
+        }
+        let mut manifest = read_manifest(&folder);
+        // Another destination's folder now, or nothing of ours: only forgotten
+        let ours = manifest.destination == dest_id;
+        let mut left = BTreeMap::new();
+        for (rel, wrote) in std::mem::take(&mut manifest.files).into_iter().filter(|_| ours) {
+            let target = folder.join(&rel);
+            match hash_of(&target) {
+                None => {}
+                Some(now) if now == wrote => match waxlab_fs::trash(fs, &[target.clone()]) {
+                    Ok(()) => {
+                        ph.tally.removed += 1;
+                        let why = "the destination moved to another folder: moved to the trash";
+                        ph.log.file(&target, Row::Done, Some(why.into()), None);
+                    }
+                    Err(e) => {
+                        ph.tally
+                            .problem(ProblemCause::WriteFailed, &target.to_string_lossy(), 1);
+                        ph.log.file(&target, Row::Failed, Some(e.to_string()), None);
+                        left.insert(rel, wrote);
+                    }
+                },
+                Some(_) => {
+                    ph.tally
+                        .problem(ProblemCause::EditedByUser, &target.to_string_lossy(), 1);
+                    let why = "the destination moved, but this changed outside the app: left as it is";
+                    ph.log.file(&target, Row::Skipped, Some(why.into()), None);
+                }
+            }
+        }
+        let path = folder.join(MANIFEST);
+        let done = if !ours || !path.exists() {
+            true
+        } else if left.is_empty() {
+            waxlab_fs::trash(fs, &[path]).is_ok()
+        } else {
+            manifest.files = left;
+            if let Ok(json) = serde_json::to_vec_pretty(&manifest) {
+                let _ = waxlab_fs::write_atomic(fs, &path, &json);
+            }
+            false
+        };
+        if done {
+            let _ = store::set_retired(dest_id, &folder, false);
+        }
+    }
 }

@@ -65,6 +65,18 @@ test('an M3U destination syncs the playlists to a folder in the background', asy
     await expect(panel.locator('[data-test=std-phases]')).toContainText('Playlists');
     await page.keyboard.press('Escape');
 
+    // Another folder: the editor says what happens to the old one
+    await detail.locator('[data-test=export-edit]').click();
+    await expect(editor).toBeVisible();
+    await page.waitForTimeout(400);
+    await expect(editor.locator('[data-test=export-m3u-moved]')).toHaveCount(0);
+    await editor.locator('.tool-exp-wrap input').first().fill(join(music, 'export-m3u-2'));
+    await expect(editor.locator('[data-test=export-m3u-moved]')).toBeVisible();
+    await editor.locator('[data-test=export-m3u-moved]').scrollIntoViewIfNeeded();
+    if (process.env.WL_SCREENSHOTS) await editor.screenshot({ path: join(process.env.WL_SCREENSHOTS, 'export-moved.png') });
+    await editor.getByRole('button', { name: 'Cancel' }).click();
+    await expect(editor).toBeHidden();
+
     // Delete: the files stay
     await detail.locator('[data-test=export-delete]').click();
     await page.locator('[data-test=export-delete-confirm]').click();

@@ -138,17 +138,13 @@ fn m3u_destination(name: &str, folder: &Path, nodes: &[&str]) -> ExportDestinati
 }
 
 /// Save it and return its id (from the list the save answers)
+/// Saved: the window that asked gets the id, every window the new list
 fn save(app: &TestApp, dest: ExportDestination, deps: &Deps) -> String {
-    let name = dest.name.clone();
+    let lists = app.events.of("exportDestinations").len();
     let v = export::save_with(&app.ctx, dest, deps);
-    assert_eq!(v["action"], "exportDestinations", "{v}");
-    let found = v["destinations"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .find(|d| d["destination"]["name"] == name)
-        .unwrap();
-    found["destination"]["id"].as_str().unwrap().to_string()
+    assert_eq!(v["action"], "exportSaved", "{v}");
+    assert!(app.events.of("exportDestinations").len() > lists);
+    v["destId"].as_str().unwrap().to_string()
 }
 
 fn view(app: &TestApp, id: &str, deps: &Deps) -> Value {
@@ -464,6 +460,8 @@ struct FakeState {
     fail_clear: usize,
     /// `refresh` fails (Music refused)
     fail_refresh: bool,
+    /// The next this many `tracks_exist` calls fail (not fatal)
+    fail_exist: usize,
     refreshed: Vec<String>,
 }
 
@@ -564,7 +562,11 @@ impl MusicDriver for FakeMusic {
             .collect())
     }
     fn tracks_exist(&self, ids: &[MusicId]) -> Result<Vec<bool>, MusicError> {
-        let s = self.gate()?;
+        let mut s = self.gate()?;
+        if s.fail_exist > 0 {
+            s.fail_exist -= 1;
+            return Err(MusicError::Failed("Music refused".into()));
+        }
         Ok(ids.iter().map(|i| s.tracks.contains_key(i)).collect())
     }
     fn ensure_folder(&self, id: Option<&str>, name: &str, parent: Option<&str>) -> Result<MusicId, MusicError> {
@@ -587,8 +589,8 @@ impl MusicDriver for FakeMusic {
         Ok(new)
     }
     fn ensure_playlist(&self, id: Option<&str>, name: &str, parent: &str) -> Result<MusicId, MusicError> {
-        std::thread::sleep(Duration::from_millis(self.playlist_delay_ms));
         self.playlists_set.fetch_add(1, Ordering::SeqCst);
+        std::thread::sleep(Duration::from_millis(self.playlist_delay_ms));
         let mut s = self.gate()?;
         if let Some(pl) = id.and_then(|i| s.playlists.get_mut(i)) {
             pl.name = name.into();
@@ -622,11 +624,13 @@ impl MusicDriver for FakeMusic {
     }
     fn append(&self, playlist: &str, tracks: &[MusicId]) -> Result<(), MusicError> {
         let mut s = self.gate()?;
+        // Like the AppleScript adapter, a track no longer in Music is skipped
+        let known: Vec<String> = tracks.iter().filter(|t| s.tracks.contains_key(*t)).cloned().collect();
         s.playlists
             .get_mut(playlist)
             .ok_or(MusicError::NotFound)?
             .tracks
-            .extend(tracks.iter().cloned());
+            .extend(known);
         Ok(())
     }
     fn count(&self, playlist: &str) -> Result<usize, MusicError> {
@@ -1005,6 +1009,206 @@ async fn a_refresh_music_refused_is_asked_again_next_time() {
         1,
         "asked again once Music answers"
     );
+}
+
+// Bug: two playlists of the same name in one folder shared their log row, so a resumed sync
+// skipped the second as already done
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn playlists_of_the_same_name_both_sync_after_a_resume() {
+    let _g = isolated();
+    let d = TestDir::new("exp_music_same");
+    let app = app(&d);
+    let files = tracks(&d, &["x.mp3", "y.mp3"]);
+    let first = node("playlist", "Same", None);
+    let second = node("playlist", "Same", None);
+    playlists::add_tracks(&first, &files[..1]).unwrap();
+    playlists::add_tracks(&second, &files[1..]).unwrap();
+    let fake = Arc::new(FakeMusic {
+        playlist_delay_ms: 300,
+        ..Default::default()
+    });
+    let deps = music_deps(&d, &fake);
+    let id = save(&app, music_destination("Apple Music same", &[&first, &second]), &deps);
+    let before = app.events.of("exportDone").len();
+    assert!(export::sync_with(&app.ctx, &id, false, deps.clone()).is_none());
+    let deadline = Instant::now() + Duration::from_secs(10);
+    while fake.playlists_set.load(Ordering::SeqCst) == 0 && Instant::now() < deadline {
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+    export::stop(&app.ctx);
+    let s = done(&app, before + 1).await;
+    assert_eq!(s["result"], "stopped", "{s}");
+    let job = s["jobId"].as_str().unwrap().to_string();
+    let req = app.ctx.tool_jobs.with(|s| s.request(&job)).unwrap().unwrap();
+    let before = app.events.of("exportDone").len();
+    assert!(export::resume_with(&app.ctx, &job, serde_json::from_value(req).unwrap(), deps.clone()).is_none());
+    assert_eq!(done(&app, before + 1).await["result"], "completed");
+    let lists: Vec<usize> = {
+        let s = fake.state.lock().unwrap_or_else(PoisonError::into_inner);
+        let mut v: Vec<usize> = s
+            .playlists
+            .values()
+            .filter(|p| p.name == "Same")
+            .map(|p| p.tracks.len())
+            .collect();
+        v.sort();
+        v
+    };
+    assert_eq!(lists, [1, 1], "both playlists, each with its track");
+}
+
+// Bug: when Music could not say which tracks it still has, they were taken as there: one deleted
+// in Music since was left out of its playlist
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn tracks_music_could_not_check_are_found_again() {
+    let _g = isolated();
+    let d = TestDir::new("exp_music_exist");
+    let app = app(&d);
+    let t = tree(&d);
+    let fake = Arc::new(FakeMusic::default());
+    let deps = music_deps(&d, &fake);
+    let id = save(&app, music_destination("Apple Music exist", &[&t.warmup]), &deps);
+    assert_eq!(sync(&app, &id, false, &deps).await["result"], "completed");
+    // The user deletes the track in Music (it leaves its playlists too)
+    {
+        let mut s = fake.state.lock().unwrap_or_else(PoisonError::into_inner);
+        s.tracks.clear();
+        for p in s.playlists.values_mut() {
+            p.tracks.clear();
+        }
+        s.fail_exist = 1;
+    }
+    let s = sync(&app, &id, false, &deps).await;
+    assert_eq!(
+        (s["result"].as_str(), s["problems"].as_array().map(Vec::len)),
+        (Some("completed"), Some(0)),
+        "{s}"
+    );
+    assert_eq!(fake.paths_of("Warmup"), ["a.mp3"]);
+}
+
+// A destination keeps its type: M3U files and Music playlists are not the same items
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_destination_keeps_its_type() {
+    let _g = isolated();
+    let d = TestDir::new("exp_kind");
+    let app = app(&d);
+    let t = tree(&d);
+    let fake = Arc::new(FakeMusic::default());
+    let deps = music_deps(&d, &fake);
+    let id = save(&app, m3u_destination("M3U kind", &d.join("lists"), &[&t.warmup]), &deps);
+    let mut music = music_destination("M3U kind", &[&t.warmup]);
+    music.id = id.clone();
+    let v = export::save_with(&app.ctx, music, &deps);
+    assert_eq!(
+        (v["action"].as_str(), v["reason"].as_str()),
+        (Some("exportRefused"), Some("kindChanged")),
+        "{v}"
+    );
+    assert_eq!(view(&app, &id, &deps)["destination"]["kind"], "m3u");
+}
+
+// Bug: moving an M3U destination to another folder left its lists behind in the old one, and the
+// new folder looked already synced
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_destination_moved_to_another_folder_cleans_the_old_one() {
+    let _g = isolated();
+    let d = TestDir::new("exp_moved");
+    let app = app(&d);
+    let t = tree(&d);
+    let (old, new) = (d.join("old"), d.join("new"));
+    let (deps, _) = local_deps(&d);
+    let mut dest = m3u_destination("M3U moved", &old, &[&t.sets, &t.warmup]);
+    let id = save(&app, dest.clone(), &deps);
+    assert_eq!(sync(&app, &id, false, &deps).await["created"], 3);
+    // The user's own file there, and one of ours they edited
+    std::fs::write(old.join("Mine.m3u8"), "mine").unwrap();
+    std::fs::write(old.join("Warmup.m3u8"), "edited").unwrap();
+
+    dest.id = id.clone();
+    dest.m3u.as_mut().unwrap().folder = new.clone();
+    save(&app, dest.clone(), &deps);
+    let v = view(&app, &id, &deps);
+    assert_eq!(
+        v["changes"].as_array().map(Vec::len),
+        Some(3),
+        "the new folder has nothing yet: {v}"
+    );
+    let s = sync(&app, &id, false, &deps).await;
+    assert_eq!(
+        (s["created"].as_u64(), s["removed"].as_u64()),
+        (Some(3), Some(2)),
+        "{s}"
+    );
+    assert_eq!(s["problems"][0]["cause"], "editedByUser", "{s}");
+    assert_eq!(
+        waxlab_test_support::list_names(&new.join("Sets")),
+        ["Friday.m3u8", "Saturday.m3u8"]
+    );
+    // Ours went to the trash; theirs and the edited one stay, the empty Sets folder too
+    assert_eq!(
+        waxlab_test_support::list_names(&old),
+        ["Mine.m3u8", "Sets", "Warmup.m3u8"]
+    );
+    assert!(waxlab_test_support::list_names(&old.join("Sets")).is_empty());
+    assert_eq!(read(&old.join("Warmup.m3u8")), "edited");
+    let v = view(&app, &id, &deps);
+    assert_eq!(
+        (v["state"].as_str(), v["changes"].as_array().map(Vec::len)),
+        (Some("warnings"), Some(0)),
+        "{v}"
+    );
+    // Done once: the old folder is not looked at again
+    let s = sync(&app, &id, false, &deps).await;
+    assert_eq!(
+        (s["removed"].as_u64(), s["problems"].as_array().map(Vec::len)),
+        (Some(0), Some(0)),
+        "{s}"
+    );
+
+    // Moved back before a sync: the old folder is its own again, nothing is trashed
+    dest.m3u.as_mut().unwrap().folder = old.clone();
+    save(&app, dest.clone(), &deps);
+    dest.m3u.as_mut().unwrap().folder = new.clone();
+    save(&app, dest, &deps);
+    let s = sync(&app, &id, false, &deps).await;
+    assert_eq!(
+        (s["unchanged"].as_u64(), s["removed"].as_u64()),
+        (Some(3), Some(0)),
+        "{s}"
+    );
+    assert_eq!(
+        waxlab_test_support::list_names(&new.join("Sets")),
+        ["Friday.m3u8", "Saturday.m3u8"]
+    );
+}
+
+// A stopped sync resumes only when no other batch is running
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_resume_waits_for_another_batch() {
+    let _g = isolated();
+    let d = TestDir::new("exp_resume_busy");
+    let app = app(&d);
+    let t = tree(&d);
+    let (deps, _) = local_deps(&d);
+    let id = save(&app, m3u_destination("M3U busy", &d.join("lists"), &[&t.warmup]), &deps);
+    let job = sync(&app, &id, false, &deps).await["jobId"]
+        .as_str()
+        .unwrap()
+        .to_string();
+    let other = app
+        .ctx
+        .jobs
+        .begin(
+            waxlab_app::jobs::JobKind::Standardize,
+            waxlab_app::jobs::Policy::Exclusive,
+        )
+        .unwrap();
+    let running = other.run().await;
+    let request = serde_json::from_value(json!({ "destination": id })).unwrap();
+    let refused = export::resume_with(&app.ctx, &job, request, deps.clone());
+    assert_eq!(refused.map(|v| v["reason"].clone()), Some(json!("busy")));
+    drop(running);
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]

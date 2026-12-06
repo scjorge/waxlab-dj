@@ -210,7 +210,7 @@ export type ExportDestination = {
  */
 id: string, name: string, kind: DestinationKind, selection: ExportSelection, m3u?: M3uOptions | null, music?: AppleMusicOptions | null, };
 
-export type ExportEvent = { "action": "exportDestinations", destinations: Array<DestinationView>, kinds: Array<DestinationKind>, } | { "action": "exportHistory", destId: string, history: Array<ExportSyncSummary>, } | { "action": "exportPreview", destId: string, rows: Array<PreviewRow>, } | { "action": "exportRefused", destId: string | null, reason: ExportRefusal, } | { "action": "exportDone", destId: string, name: string, summary: ExportSyncSummary, };
+export type ExportEvent = { "action": "exportDestinations", destinations: Array<DestinationView>, kinds: Array<DestinationKind>, } | { "action": "exportHistory", destId: string, history: Array<ExportSyncSummary>, } | { "action": "exportPreview", destId: string, rows: Array<PreviewRow>, } | { "action": "exportRefused", destId: string | null, reason: ExportRefusal, } | { "action": "exportSaved", destId: string, } | { "action": "exportDone", destId: string, name: string, summary: ExportSyncSummary, };
 
 export type ExportLayout = "subfolders" | "flat";
 
@@ -258,7 +258,7 @@ example: string | null, };
 
 export type ExportProblemCause = "missingFile" | "writeFailed" | "notOurs" | "editedByUser" | "keptAbsolute" | "musicPermission" | "musicNotInstalled" | "musicTimeout" | "musicFailed" | "countMismatch" | "folderGone" | "choiceGone";
 
-export type ExportRefusal = "busy" | "notFound" | "unavailable" | "noName" | "noFolder" | "sameFolder" | "notSupported" | "nothingToRetry" | "nothingChosen" | "storeUnavailable";
+export type ExportRefusal = "busy" | "notFound" | "unavailable" | "noName" | "noFolder" | "sameFolder" | "notSupported" | "nothingToRetry" | "nothingChosen" | "storeUnavailable" | "kindChanged";
 
 export type ExportRequest = { path: string, startSec: number, endSec: number, fadeInSec: number, fadeOutSec: number, gainDb: number, 
 /**
@@ -862,4 +862,4 @@ export type Unavailable = "folderGone" | "notSupported" | "musicNotInstalled";
 export type VibeCluster = { clusterId: number, label: string, trackCount: number, avgBpm: number | null, avgEnergy: number | null, topGenres: Array<string>, topKeys: Array<string>, tracks: Array<DiscoveryTrackResult>, };
 
 /** Fingerprint of this contract; `init` carries the server's (`protocolVersion`) */
-export const PROTOCOL_VERSION = "9e199537d843eca7";
+export const PROTOCOL_VERSION = "b0fa6e69e5852730";

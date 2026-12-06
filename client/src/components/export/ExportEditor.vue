@@ -33,6 +33,7 @@
                     <WlSegmented v-model='draft.m3u[opt.key]' :options='opt.options' :data-test='`export-m3u-${opt.key}`' />
                 </div>
             </WlFormGrid>
+            <div v-if='folderMoved' class='text-caption text-warning' data-test='export-m3u-moved'>{{ t('export.m3u.moved') }}</div>
             <div class='text-caption text-grey-5'>{{ t('export.m3u.ownership') }}</div>
         </WlSection>
 
@@ -114,6 +115,14 @@ const m3uChoices = computed(() => [
     { key: 'layout' as const, options: (['subfolders', 'flat'] as ExportLayout[]).map(v => ({ value: v, label: t(`export.m3u.layout_${v}`) })) },
     { key: 'conflict' as const, options: (['skip', 'keepBoth', 'replace'] as ExportConflict[]).map(v => ({ value: v, label: t(`export.m3u.conflict_${v}`) })) },
 ]);
+
+/** A saved M3U destination given another folder */
+const folderMoved = computed(() => {
+    const d = draft.value;
+    if (!d?.id || !d.m3u) return false;
+    const saved = exportState.value.destinations.find(v => v.destination.id === d.id)?.destination.m3u?.folder;
+    return !!saved && !!d.m3u.folder.trim() && saved !== d.m3u.folder;
+});
 
 const issues = computed(() => (draft.value ? draftIssues(draft.value) : []));
 const problems = computed(() => {

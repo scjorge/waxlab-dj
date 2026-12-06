@@ -39,13 +39,17 @@ describe('the destination editor', () => {
         expect(exportState.value.editor.draft?.selection.playlists).toEqual({ kind: 'chosen', nodes: [] });
     });
 
-    it('a new destination saved under a name already used opens the new one', () => {
+    it('the editor closes on the destination its window saved, not on another list', () => {
         list([view('old', 'USB')]);
         addDestination('m3u');
         exportState.value.editor.draft!.name = 'USB';
         saveDraft();
         expect(sent.at(-1)?.[0]).toBe('exportSave');
+        // Bug: a list from elsewhere (another window, a sync ending) closed it before the answer
+        list([view('old', 'USB')]);
+        expect(exportState.value.editor.open).toBe(true);
         list([view('old', 'USB'), view('new', 'USB')]);
+        storeEvents.emit({ action: 'exportSaved', destId: 'new' } as never);
         expect(exportState.value.editor.open).toBe(false);
         expect(exportState.value.selectedId).toBe('new');
     });

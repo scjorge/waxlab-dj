@@ -155,6 +155,8 @@ pub enum ExportRefusal {
     NothingChosen,
     /// The background tasks log or the library database can't be opened
     StoreUnavailable,
+    /// A saved destination keeps its type (its files or Music playlists are not the other's)
+    KindChanged,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, ts_rs::TS)]
@@ -192,6 +194,9 @@ pub enum ExportEvent {
         dest_id: Option<String>,
         reason: ExportRefusal,
     },
+    /// To the window that saved: the destination it saved (every window gets the new list)
+    #[serde(rename_all = "camelCase")]
+    ExportSaved { dest_id: String },
     #[serde(rename_all = "camelCase")]
     ExportDone {
         dest_id: String,
@@ -364,15 +369,17 @@ pub fn list_with(ctx: &AppContext, deps: &Deps) -> Value {
 }
 
 /// Folders of two destinations that would write over each other's files
+/// A folder as compared: `/` separators, no trailing one, any case where the disks usually ignore it
+fn norm(p: &Path) -> String {
+    let s = p.to_string_lossy().replace('\\', "/").trim_end_matches('/').to_string();
+    if cfg!(any(windows, target_os = "macos")) {
+        s.to_lowercase()
+    } else {
+        s
+    }
+}
+
 fn overlaps(a: &Path, b: &Path) -> bool {
-    let norm = |p: &Path| {
-        let s = p.to_string_lossy().replace('\\', "/").trim_end_matches('/').to_string();
-        if cfg!(any(windows, target_os = "macos")) {
-            s.to_lowercase()
-        } else {
-            s
-        }
-    };
     let (a, b) = (norm(a), norm(b));
     a == b || a.starts_with(&format!("{b}/")) || b.starts_with(&format!("{a}/"))
 }
@@ -394,6 +401,10 @@ pub fn save_with(ctx: &AppContext, mut dest: ExportDestination, deps: &Deps) -> 
     }
     if dest.selection.is_empty() {
         return refused(id, ExportRefusal::NothingChosen);
+    }
+    let existing = id.and_then(|i| store::destination(i).ok().flatten());
+    if existing.as_ref().is_some_and(|e| e.kind != dest.kind) {
+        return refused(id, ExportRefusal::KindChanged);
     }
     match dest.kind {
         DestinationKind::M3u => {
@@ -420,10 +431,31 @@ pub fn save_with(ctx: &AppContext, mut dest: ExportDestination, deps: &Deps) -> 
             dest.m3u = None;
         }
     }
-    if store::save(dest).is_err() {
+    let Ok(saved) = store::save(dest) else {
+        return refused(id, ExportRefusal::StoreUnavailable);
+    };
+    if moved_folder(existing.as_ref(), &saved).is_err() {
         return refused(id, ExportRefusal::StoreUnavailable);
     }
-    list_with(ctx, deps)
+    ctx.events.emit(list_with(ctx, deps));
+    ExportEvent::ExportSaved { dest_id: saved.id }.into()
+}
+
+/// An M3U destination saved in another folder: the old one is cleaned at the next sync, which
+/// starts afresh in the new one (a folder it moves back to is its own again)
+fn moved_folder(before: Option<&ExportDestination>, now: &ExportDestination) -> anyhow::Result<()> {
+    let folder = |d: &ExportDestination| d.m3u.as_ref().map(|o| o.folder.clone());
+    let (Some(old), Some(new)) = (before.and_then(folder), folder(now)) else {
+        return Ok(());
+    };
+    if norm(&old) == norm(&new) {
+        return Ok(());
+    }
+    store::set_retired(&now.id, &old, true)?;
+    for gone in store::retired(&now.id)?.iter().filter(|f| norm(f) == norm(&new)) {
+        store::set_retired(&now.id, gone, false)?;
+    }
+    store::forget_items(&now.id)
 }
 
 /// Delete a destination and its sync state (nothing in the destination itself is touched)
@@ -548,6 +580,9 @@ pub fn resume_with(ctx: &AppContext, job_id: &str, request: ExportRequest, deps:
     };
     if unavailable(&dest, &deps).is_some() {
         return Some(refused(Some(&id), ExportRefusal::Unavailable));
+    }
+    if busy(ctx) {
+        return Some(refused(Some(&id), ExportRefusal::Busy));
     }
     let Ok(ticket) = ctx.jobs.begin(JobKind::Export, Policy::Exclusive) else {
         return Some(refused(Some(&id), ExportRefusal::Busy));

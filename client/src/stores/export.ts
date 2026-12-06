@@ -120,22 +120,17 @@ function notify(message: string, kind: 'info' | 'warn' | 'error' = 'info', jobId
 export function registerExportEvents() {
     storeEvents.on('exportDestinations', (e) => {
         const s = exportState.value;
-        const known = s.destinations.map(d => d.destination.id);
         s.destinations = e.destinations;
         s.kinds = e.kinds;
         s.loaded = true;
         const ids = e.destinations.map(d => d.destination.id);
-        if (s.editor.saving && s.editor.draft) {
-            // Saved: the editor closes on the destination it saved (a new one: the id not seen
-            // before, as names may repeat)
-            const name = s.editor.draft.name.trim();
-            const saved = s.editor.draft.id
-                || e.destinations.find(d => !known.includes(d.destination.id) && d.destination.name === name)?.destination.id;
-            s.editor = closedEditor();
-            if (saved) selectDestination(saved);
-        } else if (!s.selectedId || !ids.includes(s.selectedId)) {
-            selectDestination(ids[0] ?? null);
-        }
+        if (!s.selectedId || !ids.includes(s.selectedId)) selectDestination(ids[0] ?? null);
+    });
+    // Only the window that saved gets this: its editor closes on the destination it saved
+    storeEvents.on('exportSaved', (e) => {
+        if (!exportState.value.editor.saving) return;
+        exportState.value.editor = closedEditor();
+        selectDestination(e.destId);
     });
     storeEvents.on('exportHistory', (e) => {
         exportState.value.history[e.destId] = e.history;
