@@ -89,6 +89,8 @@ test('a running batch shows its pill, and another tool waits for it', async ({ p
     const job = {
         jobId: 'e2e-running', kind: 'loudness', status: 'running', total: 1200, done: 480, skipped: 12,
         failed: 3, missing: 1, createdAt: Math.floor(Date.now() / 1000) - 90, finishedAt: null,
+        // As the contract has them (a tool job: no parent, no phases)
+        parentId: null, phase: null, plan: [],
     };
     // The backend knows nothing of this job: the list it sends is replaced by one with it
     const server = await fakeServer(page, {

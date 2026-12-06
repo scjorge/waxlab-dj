@@ -427,6 +427,22 @@ export const DIALOGS: DialogRecipe[] = [
         },
     },
     {
+        id: 'export-editor', file: 'components/export/ExportEditor.vue',
+        open: async (page) => {
+            await start(page, '/library/export');
+            await page.locator('[data-test=export-add]').click();
+            await page.locator('[data-test=export-add-m3u]').click();
+            const card = await shown(page);
+            // The playlist tree too (the tallest state)
+            await card.locator('[data-test=export-selection]').getByRole('button', { name: 'Choose' }).click();
+            return card;
+        },
+        close: async (page) => {
+            await page.keyboard.press('Escape');
+            await expect(page.locator('.q-dialog')).toHaveCount(0);
+        },
+    },
+    {
         id: 'autotagger-cli', file: 'views/Autotagger.vue',
         open: async (page) => {
             await start(page, '/autotagger');

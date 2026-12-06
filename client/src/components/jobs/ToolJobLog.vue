@@ -35,50 +35,54 @@
             rounded
         />
         <ToolJobCounts :job='job' />
-        <template v-if='job.kind === "standardize"'>
+        <template v-if='hasPhases(job)'>
             <StandardizePhases :phases='phasesOfJob(job)' />
-            <div class='text-caption text-grey-4'>{{ t('jobs.listing') }}</div>
+            <div class='text-caption text-grey-4'>{{ t(listsFiles(job) ? 'jobs.listing' : 'jobs.openPhase') }}</div>
         </template>
-        <WlSegmented v-model='filter' dense :options='filterOptions' data-test='tool-job-filter' />
-        <q-input
-            v-model='search'
-            dense
-            outlined
-            clearable
-            :debounce='300'
-            :placeholder='t("jobs.search")'
-            data-test='tool-job-search'
+        <template v-if='listsFiles(job)'>
+            <WlSegmented v-model='filter' dense :options='filterOptions' data-test='tool-job-filter' />
+            <q-input
+                v-model='search'
+                dense
+                outlined
+                clearable
+                :debounce='300'
+                :placeholder='t("jobs.search")'
+                data-test='tool-job-search'
+            >
+                <template #prepend><q-icon name='mdi-magnify' size='18px' /></template>
+            </q-input>
+        </template>
+    </div>
+    <template v-if='listsFiles(job)'>
+        <div
+            v-if='toolJobsState.items.length === 0 && !toolJobsState.loading'
+            class='text-grey-6 text-caption text-center q-pa-lg'
         >
-            <template #prepend><q-icon name='mdi-magnify' size='18px' /></template>
-        </q-input>
-    </div>
-    <div
-        v-if='toolJobsState.items.length === 0 && !toolJobsState.loading'
-        class='text-grey-6 text-caption text-center q-pa-lg'
-    >
-        {{ t('jobs.noRows') }}
-    </div>
-    <q-virtual-scroll
-        v-else
-        v-slot='{ item }'
-        class='col tj-rows q-mt-xs'
-        :items='toolJobsState.items'
-        :virtual-scroll-item-size='40'
-        @virtual-scroll='onScroll'
-    >
-        <div :key='item.seq' class='tj-row row items-center no-wrap wl-gap-x-xs q-px-sm' data-test='tool-job-row'>
-            <q-icon :name='STATE_ICON[item.state as ItemState]' :color='stateColor(item.state)' size='16px' />
-            <div class='col tj-shrink-x'>
-                <div class='text-caption text-grey-2 ellipsis'>{{ splitPath(item.path).name }}</div>
-                <div class='text-grey-6 ellipsis tj-small'>{{ item.message || splitPath(item.path).folder }}</div>
-            </div>
-            <q-tooltip anchor='top middle' self='bottom middle' class='tj-tip'>
-                <div>{{ item.path }}</div>
-                <div v-if='item.output'>→ {{ item.output }}</div>
-                <div v-if='item.message'>{{ item.message }}</div>
-            </q-tooltip>
+            {{ t('jobs.noRows') }}
         </div>
-    </q-virtual-scroll>
+        <q-virtual-scroll
+            v-else
+            v-slot='{ item }'
+            class='col tj-rows q-mt-xs'
+            :items='toolJobsState.items'
+            :virtual-scroll-item-size='40'
+            @virtual-scroll='onScroll'
+        >
+            <div :key='item.seq' class='tj-row row items-center no-wrap wl-gap-x-xs q-px-sm' data-test='tool-job-row'>
+                <q-icon :name='STATE_ICON[item.state as ItemState]' :color='stateColor(item.state)' size='16px' />
+                <div class='col tj-shrink-x'>
+                    <div class='text-caption text-grey-2 ellipsis'>{{ splitPath(item.path).name }}</div>
+                    <div class='text-grey-6 ellipsis tj-small'>{{ item.message || splitPath(item.path).folder }}</div>
+                </div>
+                <q-tooltip anchor='top middle' self='bottom middle' class='tj-tip'>
+                    <div>{{ item.path }}</div>
+                    <div v-if='item.output'>→ {{ item.output }}</div>
+                    <div v-if='item.message'>{{ item.message }}</div>
+                </q-tooltip>
+            </div>
+        </q-virtual-scroll>
+    </template>
 </div>
 </template>
 
@@ -87,7 +91,7 @@ import { computed } from 'vue';
 import type { ItemState, ToolJobSummary } from '../../generated/protocol';
 import { useI18n } from '../../scripts/i18n';
 import { formatEta } from '../../scripts/transfers';
-import { canResume, etaSec, isRunning, LOG_FILTERS, splitPath, stateColor } from '../../logic/toolJobs';
+import { canResume, etaSec, hasPhases, isRunning, listsFiles, LOG_FILTERS, splitPath, stateColor } from '../../logic/toolJobs';
 import {
     jobProgress, loadMore, phasesOfJob, resumeJob, setLogFilter, setLogSearch, stopJob, toolJobsState,
 } from '../../stores/toolJobs';

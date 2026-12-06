@@ -20,6 +20,7 @@ mod bindings;
 mod converter;
 mod edit;
 mod explorer;
+mod export;
 mod library;
 mod loudness;
 mod player;
@@ -121,7 +122,8 @@ fn owner(action: &str) -> Vec<&'static str> {
         stems,
         autotag,
         tooljobs,
-        standardize
+        standardize,
+        export
     );
     out
 }
@@ -129,7 +131,7 @@ fn owner(action: &str) -> Vec<&'static str> {
 /// Parse a websocket message and run its feature's handler
 pub(crate) async fn dispatch(text: &str, websocket: &mut WebSocket, context: &mut SocketContext) -> Result<(), Error> {
     let Name { action } = serde_json::from_str(text)?;
-    route!(text, action.as_str(), websocket, context; system, tags, explorer, library, playlists, stream, player, edit, transfer, converter, loudness, renamer, analyzer, stems, autotag, tooljobs, standardize)
+    route!(text, action.as_str(), websocket, context; system, tags, explorer, library, playlists, stream, player, edit, transfer, converter, loudness, renamer, analyzer, stems, autotag, tooljobs, standardize, export)
 }
 
 #[cfg(test)]
@@ -312,6 +314,18 @@ mod tests {
             ],
         ),
         ("standardize", &["standardizeStart", "standardizeStop"]),
+        (
+            "export",
+            &[
+                "exportList",
+                "exportSave",
+                "exportDelete",
+                "exportHistory",
+                "exportPreview",
+                "exportSync",
+                "exportStop",
+            ],
+        ),
         ("loudness", &["loudnessStart", "loudnessStop"]),
         (
             "renamer",

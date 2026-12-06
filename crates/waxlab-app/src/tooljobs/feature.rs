@@ -94,9 +94,13 @@ pub fn stop(ctx: &AppContext, job_id: &str) {
     if job.status != ToolJobStatus::Running {
         return;
     }
-    // A phase of a standardize run stops the whole run (no later phase starts)
-    if job.parent_id.is_some() {
-        return crate::standardize::stop(ctx);
+    // A phase stops its whole run (no later phase starts)
+    if let Some(parent) = &job.parent_id {
+        let kind = ctx.tool_jobs.with(|s| s.job(parent)).flatten().map(|p| p.kind);
+        return match kind {
+            Some(ToolKind::Export) => crate::export::stop(ctx),
+            _ => crate::standardize::stop(ctx),
+        };
     }
     match job.kind {
         ToolKind::Converter => crate::converter::stop(ctx),
@@ -106,6 +110,7 @@ pub fn stop(ctx: &AppContext, job_id: &str) {
         ToolKind::Analyzer => crate::analyzer::stop(ctx),
         ToolKind::Autotag => crate::autotag::stop(ctx),
         ToolKind::Standardize => crate::standardize::stop(ctx),
+        ToolKind::Export | ToolKind::ExportTracks | ToolKind::ExportPlaylists => crate::export::stop(ctx),
     }
 }
 
@@ -179,6 +184,15 @@ pub fn resume(ctx: &AppContext, job_id: &str) -> Option<Value> {
             }
             Err(_) => false,
         },
+        ToolKind::Export => match serde_json::from_value(request) {
+            Ok(request) => {
+                drop(crate::export::resume(ctx, &job.job_id, request));
+                true
+            }
+            Err(_) => false,
+        },
+        // Phases resume with their run (refused above)
+        ToolKind::ExportTracks | ToolKind::ExportPlaylists => false,
     };
     if started {
         None

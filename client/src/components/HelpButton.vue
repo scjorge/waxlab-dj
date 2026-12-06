@@ -2,7 +2,7 @@
 <div>
 
     <!-- Button -->
-    <div class='help-button-container' @click='show = true' v-if='showButton'>
+    <div class='help-button-container' @click='open' v-if='showButton'>
         <q-btn color='primary' class='q-px-md help-button text-bold'>
             <q-icon name='mdi-help-circle-outline' class='q-pr-xs' size='xs'></q-icon>
             {{ locale === 'pt-BR' ? 'Ajuda' : 'Help' }}
@@ -80,6 +80,12 @@ const helpPages: Record<string, Component> = {
     explorer: HelpExplorer,
 };
 
+// The Library's Export & Sync tab opens on its own page
+function open() {
+    page.value = $route.path.startsWith('/library/export') ? 1 : 0;
+    show.value = true;
+}
+
 // Hide help
 function hide() {
     page.value = 0;
@@ -95,7 +101,7 @@ const route = computed(() => {
 
 // Get page count
 const pages = computed(() => {
-    if (['renamer', 'converter', 'analyzer', 'repair', 'library'].includes(route.value)) return 1;
+    if (['renamer', 'converter', 'analyzer', 'repair'].includes(route.value)) return 1;
     if (route.value == 'edit') return 3;
     return 2;
 });

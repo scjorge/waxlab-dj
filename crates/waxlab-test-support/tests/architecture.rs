@@ -22,6 +22,8 @@ const LAYERS: &[(&str, u8)] = &[
     ("waxlab-platforms", 2),
     ("waxlab-stream", 2),
     ("waxlab-transfer", 2),
+    // exporting and syncing to other apps (ADR 003)
+    ("waxlab-export", 2),
     // background worker processes: lock, local IPC, detached spawn (ADR 002)
     ("waxlab-worker", 2),
     ("waxlab-autotag", 2),

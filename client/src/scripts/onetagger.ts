@@ -11,6 +11,7 @@ import * as qt from '../stores/quicktag';
 import * as files from '../stores/files';
 import * as toolJobs from '../stores/toolJobs';
 import * as standardize from '../stores/standardize';
+import * as exportStore from '../stores/export';
 import * as keyboard from '../stores/keyboard';
 import { onOSMessage } from '../stores/os';
 
@@ -98,6 +99,7 @@ function start(): OneTagger {
     files.registerFilesEvents();
     toolJobs.registerToolJobsEvents();
     standardize.registerStandardizeEvents();
+    exportStore.registerExportEvents();
     connection.connect({
         onError: app.onError,
         onOpen: () => {

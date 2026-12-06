@@ -4,7 +4,7 @@ import { Notify } from 'quasar';
 import { computed, ref } from 'vue';
 import type { ItemState, ToolJobItem, ToolJobSummary } from '../generated/protocol';
 import { currentPhase, phasesOf, runProgress, type PhaseView } from '../logic/standardize';
-import { appendPage, isRunning, needsAttention, nextAfterSeq, progressOf, upsertJob } from '../logic/toolJobs';
+import { appendPage, hasPhases, isRunning, needsAttention, nextAfterSeq, progressOf, upsertJob } from '../logic/toolJobs';
 import { t } from '../scripts/i18n';
 import { send, storeEvents } from './connection';
 
@@ -26,30 +26,30 @@ export const toolJobsState = ref({
     stale: false,
 });
 
-/** The jobs the list shows: a standardize run's phases are inside it, not beside it */
+/** The jobs the list shows: the phases of a run (standardize, a sync) are inside it, not beside it */
 export const topJobs = computed(() => toolJobsState.value.jobs.filter(j => j.parentId === null));
-/** The batch running now (one at a time, ADR 002): a standardize run rather than its phase */
+/** The batch running now (one at a time, ADR 002): a run rather than its phase */
 export const runningJob = computed(() =>
     topJobs.value.find(isRunning) ?? toolJobsState.value.jobs.find(isRunning) ?? null,
 );
 export const attentionJobs = computed(() => topJobs.value.filter(needsAttention));
 
-/** The phases of a standardize job */
+/** The phases of a run (standardize, a sync) */
 export function phasesOfJob(parent: ToolJobSummary): PhaseView[] {
     return phasesOf(parent, toolJobsState.value.jobs);
 }
 
-/** The phase a standardize job is on (running now, or the last one that ran); null for a tool job */
+/** The phase a run is on (running now, or the last one that ran); null for a tool job */
 export function phaseOfJob(job: ToolJobSummary | null): PhaseView | null {
-    return job?.kind === 'standardize' ? currentPhase(phasesOfJob(job)) : null;
+    return job && hasPhases(job) ? currentPhase(phasesOfJob(job)) : null;
 }
 
-/** 0–1: a standardize run over all its phases, a tool job over its files */
+/** 0–1: a run over all its phases, a tool job over its files */
 export function jobProgress(job: ToolJobSummary): number {
-    return job.kind === 'standardize' ? runProgress(phasesOfJob(job)) : progressOf(job);
+    return hasPhases(job) ? runProgress(phasesOfJob(job)) : progressOf(job);
 }
 
-/** The job whose progress and file show for `job`: the phase running for a standardize run */
+/** The job whose progress and file show for `job`: the phase running for a run of phases */
 export function progressJob(job: ToolJobSummary): ToolJobSummary {
     return phaseOfJob(job)?.job ?? job;
 }
@@ -105,7 +105,7 @@ export function setLogSearch(search: string) {
     restartLog();
 }
 
-/** Stop a job; a phase stops its whole standardize run */
+/** Stop a job; a phase stops its whole run */
 export function stopJob(jobId: string) {
     const job = toolJobsState.value.jobs.find(j => j.jobId === jobId);
     send('toolJobStop', { jobId: job?.parentId ?? jobId });
@@ -136,8 +136,8 @@ export function busyWithJob(): boolean {
     const job = runningJob.value;
     if (!job) return false;
     const phase = phaseOfJob(job);
-    const message = job.kind === 'standardize'
-        ? t('jobs.busyStandardize', { n: phase?.phase ?? 1, total: job.plan.length })
+    const message = hasPhases(job)
+        ? t('jobs.busyPhases', { tool: t(`jobs.kind.${job.kind}`), n: phase?.phase ?? 1, total: job.plan.length })
         : t('jobs.busy', { tool: t(`jobs.kind.${job.kind}`), pct: Math.round(progressOf(job) * 100) });
     Notify.create({
         message,

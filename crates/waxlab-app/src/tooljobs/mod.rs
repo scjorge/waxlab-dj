@@ -13,6 +13,7 @@
 //! is done again from its original (every tool writes atomically: the original is intact).
 
 mod feature;
+pub(crate) mod parent;
 pub(crate) mod record;
 mod store;
 #[cfg(test)]
@@ -39,6 +40,12 @@ pub enum ToolKind {
     Autotag,
     /// Library standardize: a parent job whose phases are tool jobs
     Standardize,
+    /// Export & Sync of one destination: a parent job whose phases follow
+    Export,
+    /// Export phase: the tracks added to (or found in) an app's library
+    ExportTracks,
+    /// Export phase: the playlists written (files) or set (apps)
+    ExportPlaylists,
 }
 
 /// Where a job is
@@ -136,7 +143,7 @@ macro_rules! str_enum {
     };
 }
 
-str_enum!(ToolKind { Converter = "converter", Loudness = "loudness", Renamer = "renamer", Repair = "repair", Analyzer = "analyzer", Autotag = "autotag", Standardize = "standardize" });
+str_enum!(ToolKind { Converter = "converter", Loudness = "loudness", Renamer = "renamer", Repair = "repair", Analyzer = "analyzer", Autotag = "autotag", Standardize = "standardize", Export = "export", ExportTracks = "exportTracks", ExportPlaylists = "exportPlaylists" });
 str_enum!(ToolJobStatus { Running = "running", Completed = "completed", CompletedWithErrors = "completedWithErrors", Stopped = "stopped", Interrupted = "interrupted" });
 str_enum!(ItemState { Done = "done", Skipped = "skipped", Failed = "failed", Missing = "missing" });
 

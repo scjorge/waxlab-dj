@@ -1,6 +1,8 @@
 /// Library screen and dashboard (English: the reference set of keys)
 export default {
     'library.title': 'Library',
+    'library.tabCollection': 'Collection',
+    'library.tabExport': 'Export & Sync',
     'library.subtitle': 'Manage official library folders',
     'library.rootsTitle': 'Library Folders',
     'library.excludedTitle': 'Ignored Folders',

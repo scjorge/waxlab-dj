@@ -4,7 +4,8 @@
 use super::{Hooks, StandardizeEvent, StandardizeRequest, StandardizeScope, StandardizeSteps};
 use crate::context::AppContext;
 use crate::jobs::{JobKind, Policy, Ticket};
-use crate::tooljobs::{ItemState, JobLog, NewItem, ToolJobStatus, ToolJobSummary, ToolJobsEvent, ToolKind};
+use crate::tooljobs::parent::ParentJob;
+use crate::tooljobs::{ItemState, JobLog, NewItem, ToolJobStatus, ToolKind};
 use serde::de::DeserializeOwned;
 use serde::Serialize;
 use serde_json::{json, Value};
@@ -32,58 +33,14 @@ pub(super) fn spawn(
     };
     crate::jobs::spawn_guarded(ctx.events.clone(), "Standardize", Some(done.into()), async move {
         let run = ticket.run().await;
-        let mut parent = Parent {
-            ctx: ctx.clone(),
-            id: job_id,
-            finished: false,
-        };
+        let mut parent = ParentJob::new(ctx.clone(), job_id);
         run_phases(&mut parent, &run.token, &request, &folders, &hooks).await;
         drop(run);
     });
 }
 
-/// The parent job; dropped before it finished (a panic), it is marked interrupted
-struct Parent {
-    ctx: AppContext,
-    id: String,
-    finished: bool,
-}
-
-impl Parent {
-    fn publish(&self) {
-        if let Some(job) = self.ctx.tool_jobs.with(|s| s.job(&self.id)).flatten() {
-            self.ctx
-                .tool_jobs
-                .publish(ToolJobsEvent::ToolJobUpdated { job, current: None });
-        }
-    }
-
-    fn phase(&self, phase: u32) -> Option<ToolJobSummary> {
-        let children = self.ctx.tool_jobs.with(|s| s.children(&self.id)).unwrap_or_default();
-        children.into_iter().filter(|c| c.phase == Some(phase)).last()
-    }
-
-    fn finish(&mut self, stopped: bool, counts: [u64; 4]) {
-        self.finished = true;
-        self.ctx.tool_jobs.with(|s| {
-            s.set_counts(&self.id, counts)?;
-            s.finish_job(&self.id, stopped)
-        });
-        self.publish();
-    }
-}
-
-impl Drop for Parent {
-    fn drop(&mut self) {
-        if !self.finished {
-            self.ctx.tool_jobs.with(|s| s.interrupt_job(&self.id));
-            self.publish();
-        }
-    }
-}
-
 async fn run_phases(
-    parent: &mut Parent,
+    parent: &mut ParentJob,
     token: &crate::jobs::JobToken,
     request: &StandardizeRequest,
     folders: &[PathBuf],
@@ -159,7 +116,7 @@ async fn run_phases(
 
 /// Phase 0: the files of the scope, written once as the parent's rows (a resumed run reads them
 /// back, so every phase works on the same snapshot)
-async fn listing(parent: &Parent, scope: &StandardizeScope, folders: &[PathBuf]) -> Vec<PathBuf> {
+async fn listing(parent: &ParentJob, scope: &StandardizeScope, folders: &[PathBuf]) -> Vec<PathBuf> {
     let id = parent.id.clone();
     let jobs = parent.ctx.tool_jobs.clone();
     let mut saved = vec![];
@@ -268,7 +225,8 @@ fn config_for(steps: &StandardizeSteps, kind: ToolKind, root: &Path, simulate: b
                 to_json(&c)
             })
             .unwrap_or(Value::Null),
-        ToolKind::Standardize => Value::Null,
+        // Not standardize steps
+        ToolKind::Standardize | ToolKind::Export | ToolKind::ExportTracks | ToolKind::ExportPlaylists => Value::Null,
     }
 }
 
@@ -335,7 +293,7 @@ async fn run_tool(ctx: &AppContext, kind: ToolKind, config: Value, files: Vec<Pa
             })
             .await;
         }
-        ToolKind::Standardize => {}
+        ToolKind::Standardize | ToolKind::Export | ToolKind::ExportTracks | ToolKind::ExportPlaylists => {}
     }
 }
 

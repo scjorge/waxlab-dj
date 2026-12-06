@@ -34,6 +34,7 @@ waxlab-renamer = { path = "../waxlab-renamer" }
 waxlab-tagger = { path = "../waxlab-tagger" }
 waxlab-autotag = { path = "../waxlab-autotag" }
 waxlab-transfer = { path = "../waxlab-transfer" }
+waxlab-export = { path = "../waxlab-export" }
 waxlab-platforms = { path = "../waxlab-platforms" }
 waxlab-player = { path = "../waxlab-player" }
 waxlab-stream = { path = "../waxlab-stream" }

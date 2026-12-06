@@ -6237,6 +6237,7 @@ dependencies = [
  "uuid",
  "walkdir",
  "waxlab-autotag",
+ "waxlab-export",
  "waxlab-fs",
  "waxlab-loudness",
  "waxlab-media",
@@ -6334,6 +6335,19 @@ dependencies = [
  "waxlab-test-support",
  "waxlab-ui",
  "winres",
+]
+
+[[package]]
+name = "waxlab-export"
+version = "0.1.0"
+dependencies = [
+ "log",
+ "serde",
+ "sha2",
+ "thiserror 2.0.12",
+ "ts-rs",
+ "waxlab-fs",
+ "waxlab-media",
 ]
 
 [[package]]

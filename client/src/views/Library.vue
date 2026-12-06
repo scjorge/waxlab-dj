@@ -1,5 +1,5 @@
 <template>
-<div class="lib-page row no-wrap full-width" :style="{ height: libRootHeight }">
+<div class="lib-page row no-wrap full-width">
     <!-- LEFT PANEL: Library Roots & Exclusions -->
     <div class="lib-sidebar column bg-darker relative-position" :style="{ width: sidebarWidth + 'px' }">
         <div class="q-pa-sm" style="border-bottom: 1px solid rgba(255,255,255,0.06);">
@@ -304,7 +304,6 @@ const { t } = useI18n();
 
 const state = libraryState;
 const focusedIndex = ref(-1);
-const libRootHeight = ref('calc(100vh - 150px)');
 const libScrollRef = ref<InstanceType<typeof QVirtualScroll> | null>(null);
 const selectedRootFilter = ref<string | null>(null);
 
@@ -479,18 +478,8 @@ function onLibraryKeyDown(ev: KeyboardEvent) {
     }
 }
 
-function updateLibHeight() {
-    const header = document.querySelector('.q-header') as HTMLElement | null;
-    const footer = document.querySelector('.q-footer') as HTMLElement | null;
-    const top = header ? header.getBoundingClientRect().height : 50;
-    const bot = footer ? footer.getBoundingClientRect().height : 90;
-    libRootHeight.value = `${Math.max(240, Math.round(window.innerHeight - top - bot))}px`;
-}
-
 onMounted(() => {
     registerLibraryEvents();
-    updateLibHeight();
-    window.addEventListener('resize', updateLibHeight);
     window.addEventListener('keydown', onLibraryKeyDown, true);
     loadLibraryDashboard();
     // Folder counters and the header count come from the track list: load it if not loaded yet
@@ -518,7 +507,6 @@ onMounted(() => {
 
 onUnmounted(() => {
     $1t.onPlayerTrackEnded = null;
-    window.removeEventListener('resize', updateLibHeight);
     window.removeEventListener('keydown', onLibraryKeyDown, true);
 });
 </script>

@@ -34,6 +34,8 @@ pub enum JobKind {
     Stems,
     /// A library standardize run (all its phases)
     Standardize,
+    /// An Export & Sync run of one destination (all its phases)
+    Export,
     /// An export of the Edit screen (clip or mixdown)
     EditRender,
     /// Tests and one-off jobs

@@ -2,10 +2,10 @@
 // run `WL_UPDATE_BINDINGS=1 cargo test -p waxlab-ui bindings` after changing a message.
 
 /** Every message the client can send */
-export type ClientAction = ExplorerAction | AutotagAction | AnalyzerAction | LibraryAction | EditAction | ConverterAction | PlaylistsAction | PlayerAction | SystemAction | StreamAction | LoudnessAction | RenamerAction | StemsAction | TagsAction | TransferAction | ToolJobsAction | StandardizeAction;
+export type ClientAction = ExplorerAction | AutotagAction | AnalyzerAction | LibraryAction | EditAction | ConverterAction | PlaylistsAction | PlayerAction | SystemAction | StreamAction | LoudnessAction | RenamerAction | StemsAction | TagsAction | TransferAction | ToolJobsAction | StandardizeAction | ExportAction;
 
 /** Every message the server can send */
-export type ServerEvent = CommonEvent | ExplorerEvent | TransferEvent | ConverterEvent | RenamerEvent | LoudnessEvent | RepairEvent | AnalyzerEvent | ScanEvent | StemsEvent | PlayerEvent | AutotagEvent | SystemEvent | PlaylistEvent | EditEvent | LibraryEvent | StreamEvent | TagsEvent | ToolJobsEvent | StandardizeEvent;
+export type ServerEvent = CommonEvent | ExplorerEvent | TransferEvent | ConverterEvent | RenamerEvent | LoudnessEvent | RepairEvent | AnalyzerEvent | ScanEvent | StemsEvent | PlayerEvent | AutotagEvent | SystemEvent | PlaylistEvent | EditEvent | LibraryEvent | StreamEvent | TagsEvent | ToolJobsEvent | StandardizeEvent | ExportEvent;
 
 export type AnalyzerAction = { "action": "analyzerStart", config: AnalyzerConfig, files?: Array<string> | null, } | { "action": "analyzerStop" } | { "action": "repairStart", config: RepairConfig, files?: Array<string> | null, } | { "action": "repairStop" };
 
@@ -14,6 +14,20 @@ export type AnalyzerConfig = { path?: string | null, subfolders?: boolean, analy
 export type AnalyzerEvent = { "action": "analyzerStart", files: number, } | { "action": "analyzerProgress", status: AnalyzerFileResult, } | { "action": "analyzerDone", stopped: boolean, disconnected: boolean, };
 
 export type AnalyzerFileResult = { path: string, state: string, bpm: number | null, key: string | null, camelot: string | null, openKey: string | null, standardKey: string | null, confidence: number | null, detectedGenre: string | null, similarityStatus: string | null, trackId: string | null, error: string | null, };
+
+export type AppleMusicOptions = { 
+/**
+ * The folder playlist in Music that holds everything this destination syncs
+ */
+folderName: string, 
+/**
+ * With the whole library: also a "Library" playlist in that folder
+ */
+libraryPlaylist: boolean, 
+/**
+ * Make Music read the tags of files changed since the last sync
+ */
+refresh: boolean, };
 
 export type ApplyMode = "none" | "track" | "album";
 
@@ -66,6 +80,24 @@ originalAction?: string, };
 export type ConverterEvent = { "action": "convertAudioDone" } & FileOutcome | { "action": "converterStart", files: number, } | { "action": "converterProgress", status: ConvertStatus, } | { "action": "converterDone", stopped: boolean, };
 
 export type CoverType = "CoverFront" | "CoverBack" | "Other" | "Artist" | "Icon" | "OtherIcon" | "Leaflet" | "Media" | "LeadArtist" | "Conductor" | "Band" | "Composer" | "Lyricist" | "RecordingLocation" | "DuringRecording" | "DuringPerformance" | "ScreenCapture" | "BrightFish" | "Illustration" | "BandLogo" | "PublisherLogo" | "Undefined";
+
+export type DestinationKind = "m3u" | "appleMusic";
+
+export type DestinationState = "never" | "upToDate" | "pending" | "warnings" | "failed" | "stopped" | "running" | "unavailable";
+
+export type DestinationView = { destination: ExportDestination, state: DestinationState, unavailable: Unavailable | null, 
+/**
+ * What changed since the last sync
+ */
+changes: Array<ExportChange>, 
+/**
+ * Chosen folders and playlists that were deleted
+ */
+missingChoices: Array<string>, last: ExportSyncSummary | null, 
+/**
+ * The sync running now
+ */
+runningJob: string | null, };
 
 export type Device = { id: string, name: string, 
 /**
@@ -156,6 +188,32 @@ export type ExplorerEvent = { "action": "explorerList", paneId: string | null, p
 
 export type ExplorerOp = "rename" | "mkdir";
 
+export type ExportAction = { "action": "exportList" } | { "action": "exportSave", destination: ExportDestination, } | { "action": "exportDelete", id: string, } | { "action": "exportHistory", id: string, } | { "action": "exportPreview", id: string, } | { "action": "exportSync", id: string, retryFailed: boolean, } | { "action": "exportStop" };
+
+export type ExportChange = { key: string, label: string, kind: ExportChangeKind, 
+/**
+ * Tracks at the last sync (none for an added item)
+ */
+tracksBefore: number | null, 
+/**
+ * Tracks now (none for a removed item)
+ */
+tracksNow: number | null, };
+
+export type ExportChangeKind = "added" | "changed" | "removed";
+
+export type ExportConflict = "skip" | "replace" | "keepBoth";
+
+export type ExportDestination = { 
+/**
+ * Empty for a new one (the backend gives it an id)
+ */
+id: string, name: string, kind: DestinationKind, selection: ExportSelection, m3u?: M3uOptions | null, music?: AppleMusicOptions | null, };
+
+export type ExportEvent = { "action": "exportDestinations", destinations: Array<DestinationView>, kinds: Array<DestinationKind>, } | { "action": "exportHistory", destId: string, history: Array<ExportSyncSummary>, } | { "action": "exportPreview", destId: string, rows: Array<PreviewRow>, } | { "action": "exportRefused", destId: string | null, reason: ExportRefusal, } | { "action": "exportDone", destId: string, name: string, summary: ExportSyncSummary, };
+
+export type ExportLayout = "subfolders" | "flat";
+
 export type ExportOptions = { 
 /**
  * `wav`, `aiff`, `flac`, `mp3`, `m4a`, `ogg` or `opus` (an encoding preset id also works)
@@ -190,6 +248,16 @@ sampleRate?: number | null, mono: boolean,
  */
 dither: boolean, normalize: Normalize, tags: ExportTags, };
 
+export type ExportProblem = { cause: ExportProblemCause, count: number, 
+/**
+ * One of the items, to show
+ */
+example: string | null, };
+
+export type ExportProblemCause = "missingFile" | "writeFailed" | "notOurs" | "editedByUser" | "keptAbsolute" | "musicPermission" | "musicNotInstalled" | "musicTimeout" | "musicFailed" | "countMismatch" | "folderGone" | "choiceGone";
+
+export type ExportRefusal = "busy" | "notFound" | "unavailable" | "noName" | "noFolder" | "sameFolder" | "notSupported" | "nothingToRetry" | "storeUnavailable";
+
 export type ExportRequest = { path: string, startSec: number, endSec: number, fadeInSec: number, fadeOutSec: number, gainDb: number, 
 /**
  * Format `"same"` keeps the source format
@@ -199,6 +267,20 @@ options: ExportOptions,
  * Replace the source when the format is the same; otherwise `<stem> (edit).<ext>`
  */
 overwrite: boolean, };
+
+export type ExportSelection = { "kind": "library" } | { "kind": "allPlaylists" } | { "kind": "playlists", nodes: Array<string>, };
+
+export type ExportSyncResult = "completed" | "warnings" | "failed" | "stopped";
+
+export type ExportSyncSummary = { jobId: string, startedAt: number, finishedAt: number, result: ExportSyncResult, 
+/**
+ * A retry of the failed items of the sync before
+ */
+retry: boolean, created: number, updated: number, removed: number, unchanged: number, tracksAdded: number, tracksLinked: number, missing: number, failed: number, problems: Array<ExportProblem>, 
+/**
+ * The items a retry takes again (`playlist:<id>`, `library`, `track:<path>`)
+ */
+failedKeys: Array<string>, };
 
 export type ExportTags = { title?: string | null, artist?: string | null, album?: string | null, genre?: string | null, bpm?: string | null, key?: string | null, };
 
@@ -329,6 +411,12 @@ export type LoudnessStatus = { track: TrackLoudness,
  */
 progress: number, };
 
+export type M3uFormat = "m3u8" | "m3u";
+
+export type M3uOptions = { folder: string, format: M3uFormat, paths: M3uPaths, layout: ExportLayout, conflict: ExportConflict, };
+
+export type M3uPaths = "absolute" | "relative";
+
 export type MatchOutcome = { matches: Array<StreamTrackMatch>, } | { error: string, };
 
 export type MatchReason = "fuzzy" | "isrc" | "id" | "album";
@@ -442,6 +530,10 @@ export type PlaylistNode = { nodeId: string, parentId: string | null, kind: "fol
 export type PlaylistTrackItem = { itemId: string, playlistId: string, position: number, trackId: string, path: string, filename: string, artist: string, title: string, album: string, genre: string, bpm: number | null, key: string | null, energy: number | null, rating: number | null, mood: string, comments: string, durationSec: number, available: boolean, analyzed: boolean, addedAt: number, };
 
 export type PlaylistsAction = { "action": "generatePlaylist", paths: Array<string>, } | { "action": "playlistListTree" } | { "action": "playlistCreateNode" } & NewNode | { "action": "playlistUpdateNode" } & NodeUpdate | { "action": "playlistReorderNodes", parentId?: string | null, orderedNodeIds: Array<string>, } | { "action": "playlistDeleteNode", nodeId: string, } | { "action": "playlistGetTracks", nodeId: string, } | { "action": "playlistAddTracks", playlistId: string, paths: Array<string>, } | { "action": "playlistRemoveItems", playlistId: string, itemIds: Array<string>, } | { "action": "playlistDuplicateItems", playlistId: string, itemIds: Array<string>, } | { "action": "playlistReorderItems", playlistId: string, orderedItemIds: Array<string>, } | { "action": "playlistExportM3u", nodeId: string, destPath: string, } | { "action": "playlistImportM3u", m3uPath: string, parentId?: string | null, name?: string | null, };
+
+export type PreviewAction = "create" | "update" | "remove" | "keep";
+
+export type PreviewRow = { action: PreviewAction, label: string, tracks: number, };
 
 export type QuickTagData = { files: Array<QuickTagFile>, failed: Array<QuickTagFailed>, };
 
@@ -703,7 +795,7 @@ export type ToolJobsAction = { "action": "toolJobsList" } | { "action": "toolJob
 
 export type ToolJobsEvent = { "action": "toolJobsList", jobs: Array<ToolJobSummary>, } | { "action": "toolJobUpdated", job: ToolJobSummary, current: string | null, } | { "action": "toolJobRemoved", jobId: string, } | { "action": "toolJobItems", jobId: string, afterSeq: number | null, items: Array<ToolJobItem>, end: boolean, } | { "action": "toolJobResumeRefused", jobId: string, reason: ResumeRefusal, };
 
-export type ToolKind = "converter" | "loudness" | "renamer" | "repair" | "analyzer" | "autotag" | "standardize";
+export type ToolKind = "converter" | "loudness" | "renamer" | "repair" | "analyzer" | "autotag" | "standardize" | "export" | "exportTracks" | "exportPlaylists";
 
 export type TrackCueData = { mainCueMs: number | null, hotCues: Array<HotCuePoint>, hasEmbedded: boolean, hasCueTags: boolean, savedLoops: Array<SavedLoopPoint> | null, trackColor: string | null, bpmLock: boolean | null, beatgrid: SeratoBeatGrid | null, autotags: SeratoAutotags | null, };
 
@@ -759,7 +851,9 @@ export type True = true;
 
 export type UIPlaylist = { data: string, filename: string, format: PlaylistFormat, };
 
+export type Unavailable = "folderGone" | "notSupported" | "musicNotInstalled";
+
 export type VibeCluster = { clusterId: number, label: string, trackCount: number, avgBpm: number | null, avgEnergy: number | null, topGenres: Array<string>, topKeys: Array<string>, tracks: Array<DiscoveryTrackResult>, };
 
 /** Fingerprint of this contract; `init` carries the server's (`protocolVersion`) */
-export const PROTOCOL_VERSION = "dbfe0ad4f392e87f";
+export const PROTOCOL_VERSION = "356eff4b341d4f20";

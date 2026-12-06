@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { ToolJobItem, ToolJobSummary } from '../generated/protocol';
-import { appendPage, canClear, canResume, etaSec, needsAttention, nextAfterSeq, processed, progressOf, splitPath, upsertJob } from './toolJobs';
+import { appendPage, canClear, canResume, etaSec, hasPhases, listsFiles, needsAttention, nextAfterSeq, processed, progressOf, splitPath, upsertJob } from './toolJobs';
 
 function job(over: Partial<ToolJobSummary> = {}): ToolJobSummary {
     return {
@@ -15,6 +15,16 @@ function rows(...seqs: number[]): ToolJobItem[] {
 }
 
 describe('tool jobs', () => {
+    it('a run with a plan (standardize, an export sync) is made of phases', () => {
+        expect(hasPhases(job({ kind: 'export', plan: ['exportTracks', 'exportPlaylists'] }))).toBe(true);
+        expect(hasPhases(job({ kind: 'standardize', plan: ['repair'] }))).toBe(true);
+        expect(hasPhases(job())).toBe(false);
+        expect(hasPhases(null)).toBe(false);
+        // A sync's rows are in its phases; standardize lists its files itself
+        expect(listsFiles(job({ kind: 'export', plan: ['exportPlaylists'] }))).toBe(false);
+        expect(listsFiles(job({ kind: 'standardize', plan: ['repair'] }))).toBe(true);
+    });
+
     it('progress counts every file the job is through', () => {
         const j = job({ done: 2, skipped: 1, failed: 1, missing: 1 });
         expect(processed(j)).toBe(5);

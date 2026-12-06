@@ -3,6 +3,8 @@ import type en from '../en/library';
 /// Library screen and dashboard (Português do Brasil: the compiler requires exactly the English keys)
 export default {
     'library.title': 'Biblioteca',
+    'library.tabCollection': 'Coleção',
+    'library.tabExport': 'Exportar e sincronizar',
     'library.subtitle': 'Gerencie as pastas oficiais da sua biblioteca',
     'library.rootsTitle': 'Pastas da Biblioteca',
     'library.excludedTitle': 'Pastas Ignoradas',

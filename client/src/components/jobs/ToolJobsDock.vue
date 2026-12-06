@@ -114,14 +114,15 @@ import ToolJobLog from './ToolJobLog.vue';
 const { t } = useI18n();
 
 const finished = computed(() => topJobs.value.filter(j => canClear(j.status)));
-/** A standardize run shows the phase it is on; its line of progress is that phase's */
+/** A run of phases shows the phase it is on; its line of progress is that phase's */
 const runningPhase = computed(() => phaseOfJob(runningJob.value));
 const pillJob = computed(() => (runningJob.value ? progressJob(runningJob.value) : null)!);
 const title = computed(() => {
     const job = openJob.value;
     if (!job) return t('jobs.title');
     const kind = t(`jobs.kind.${job.kind}`);
-    return job.parentId ? `${t('jobs.kind.standardize')} · ${kind}` : kind;
+    const parent = job.parentId ? toolJobsState.value.jobs.find(j => j.jobId === job.parentId) : null;
+    return parent ? `${t(`jobs.kind.${parent.kind}`)} · ${kind}` : kind;
 });
 const currentName = computed(() => {
     const job = runningJob.value ? progressJob(runningJob.value) : null;

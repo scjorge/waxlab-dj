@@ -39,6 +39,84 @@ impl TestDir {
     }
 }
 
+/// The real disk, except that the trash is a folder of the test: a real trash call would move
+/// files into the user's own trash. Wrap it in `FaultFs` to inject failures.
+pub struct LocalTrash {
+    pub dir: PathBuf,
+}
+
+impl LocalTrash {
+    pub fn new(dir: impl Into<PathBuf>) -> LocalTrash {
+        let dir = dir.into();
+        let _ = waxlab_fs::create_dir_all(waxlab_fs::real(), &dir);
+        LocalTrash { dir }
+    }
+
+    /// The names of what was trashed, sorted
+    pub fn trashed(&self) -> Vec<String> {
+        list_names(&self.dir)
+    }
+}
+
+impl waxlab_fs::FileSystem for LocalTrash {
+    fn symlink_metadata(&self, p: &Path) -> waxlab_fs::FsResult<std::fs::Metadata> {
+        waxlab_fs::real().symlink_metadata(p)
+    }
+    fn metadata(&self, p: &Path) -> waxlab_fs::FsResult<std::fs::Metadata> {
+        waxlab_fs::real().metadata(p)
+    }
+    fn read_dir(&self, p: &Path) -> waxlab_fs::FsResult<Vec<PathBuf>> {
+        waxlab_fs::real().read_dir(p)
+    }
+    fn read_link(&self, p: &Path) -> waxlab_fs::FsResult<PathBuf> {
+        waxlab_fs::real().read_link(p)
+    }
+    fn canonicalize(&self, p: &Path) -> waxlab_fs::FsResult<PathBuf> {
+        waxlab_fs::real().canonicalize(p)
+    }
+    fn same_file(&self, a: &Path, b: &Path) -> bool {
+        waxlab_fs::real().same_file(a, b)
+    }
+    fn create_dir(&self, p: &Path) -> waxlab_fs::FsResult<()> {
+        waxlab_fs::real().create_dir(p)
+    }
+    fn copy_file_new(&self, from: &Path, to: &Path) -> waxlab_fs::FsResult<u64> {
+        waxlab_fs::real().copy_file_new(from, to)
+    }
+    fn write_new(&self, p: &Path, data: &[u8]) -> waxlab_fs::FsResult<()> {
+        waxlab_fs::real().write_new(p, data)
+    }
+    fn sync_file(&self, p: &Path) -> waxlab_fs::FsResult<()> {
+        waxlab_fs::real().sync_file(p)
+    }
+    fn sync_dir(&self, p: &Path) -> waxlab_fs::FsResult<()> {
+        waxlab_fs::real().sync_dir(p)
+    }
+    fn rename(&self, from: &Path, to: &Path) -> waxlab_fs::FsResult<()> {
+        waxlab_fs::real().rename(from, to)
+    }
+    fn remove_file(&self, p: &Path) -> waxlab_fs::FsResult<()> {
+        waxlab_fs::real().remove_file(p)
+    }
+    fn remove_dir(&self, p: &Path) -> waxlab_fs::FsResult<()> {
+        waxlab_fs::real().remove_dir(p)
+    }
+    fn symlink(&self, target: &Path, link: &Path, target_is_dir: bool) -> waxlab_fs::FsResult<()> {
+        waxlab_fs::real().symlink(target, link, target_is_dir)
+    }
+    fn trash(&self, paths: &[PathBuf]) -> waxlab_fs::FsResult<()> {
+        for p in paths {
+            let name = p
+                .file_name()
+                .map(|n| n.to_string_lossy().into_owned())
+                .unwrap_or_default();
+            let to = waxlab_fs::unique_dest_path(self, &self.dir, &name, false);
+            waxlab_fs::real().rename(p, &to)?;
+        }
+        Ok(())
+    }
+}
+
 /// Sorted entry names of `dir`
 pub fn list_names(dir: &Path) -> Vec<String> {
     let mut v: Vec<String> = std::fs::read_dir(dir)

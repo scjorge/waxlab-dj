@@ -17,7 +17,25 @@
                     <b>{{ tr('Simulate', 'Simular') }}</b> {{ tr('changes nothing and shows what each step would do. It runs in the background and is followed phase by phase in', 'não altera nada e mostra o que cada etapa faria. Roda em segundo plano e é acompanhada fase a fase em') }} <b>{{ tr('Background tasks', 'Tarefas em segundo plano') }}</b>{{ tr(', where it can be stopped and resumed. While it runs, no other batch tool starts.', ', onde pode ser parada e retomada. Enquanto roda, nenhuma outra ferramenta em lote começa.') }}
                 </HelpRow>
             <HelpRow :title="tr('Search & Filters', 'Busca e Filtros')">{{ tr(' Search by title, artist, genre and more, combine conditions in the', ' Busque por título, artista, gênero e mais, combine condições no') }} <b>{{ tr('Advanced Filter', 'Filtro Avançado') }}</b>{{ tr(', choose visible columns and check the library overview dashboard (genres, analysis progress, totals). ', ', escolha as colunas visíveis e acompanhe o painel geral da biblioteca (gêneros, progresso da análise, totais). ') }}</HelpRow>
-            
+        </div>
+        <!-- Page 2 -->
+        <div v-if='page == 1' data-test='help-export'>
+            <div class='text-subtitle2 text-grey-4 q-mt-md text-center'>{{ tr('Export & Sync keeps other places in step with your playlists or the whole library.', 'Exportar e sincronizar mantém outros lugares em dia com suas playlists ou a biblioteca inteira.') }}</div>
+            <HelpRow :title="tr('Destinations', 'Destinos')">
+                <b>{{ tr('M3U playlists', 'Playlists M3U') }}</b> {{ tr('writes one playlist file per playlist in a folder of your choice (a USB drive, another DJ app), in subfolders like your playlist folders.', 'escreve um arquivo por playlist numa pasta à sua escolha (um pendrive, outro app de DJ), em subpastas como as suas pastas de playlists.') }}
+                <b>Apple Music</b> {{ tr('(macOS only) builds the same playlists inside one folder playlist in Music, adding tracks that are not there yet.', '(só no macOS) monta as mesmas playlists dentro de uma pasta de playlists no Música, adicionando as faixas que ainda não estão lá.') }}
+            </HelpRow>
+            <HelpRow :title="tr('What goes', 'O que vai')">
+                <b>{{ tr('All playlists', 'Todas as playlists') }}</b>, <b>{{ tr('Whole library', 'Biblioteca inteira') }}</b> {{ tr('or', 'ou') }} <b>{{ tr('Choose', 'Escolher') }}</b>{{ tr(': a checked folder takes everything in it, playlists added to it later too. Smart playlists go as plain lists of the tracks they match at sync time.', ': uma pasta marcada leva tudo o que tem dentro, inclusive playlists adicionadas depois. Playlists inteligentes vão como listas normais das faixas que batem no momento da sincronização.') }}
+            </HelpRow>
+            <HelpRow :title="tr('Sync', 'Sincronizar')">
+                <q-badge outline color='primary'><span class='text-grey-3'>{{ tr('Sync now', 'Sincronizar agora') }}</span></q-badge> {{ tr('writes only what changed since the last sync and runs in', 'escreve só o que mudou desde a última sincronização e roda em') }} <b>{{ tr('Background tasks', 'Tarefas em segundo plano') }}</b>{{ tr(', where it can be stopped and resumed.', ', onde pode ser parada e retomada.') }}
+                {{ tr('The destination shows the changes waiting, a preview of the next sync, the last sync with each problem, and the earlier ones.', 'O destino mostra as alterações pendentes, uma prévia da próxima sincronização, a última sincronização com cada problema, e as anteriores.') }}
+                <b>{{ tr('Retry the failed', 'Tentar de novo as que falharam') }}</b> {{ tr('takes again only what failed.', 'refaz só o que falhou.') }}
+            </HelpRow>
+            <HelpRow :title="tr('Your files are safe', 'Seus arquivos estão seguros')">
+                {{ tr('Only playlist files a destination wrote are ever updated, and a playlist no longer chosen goes to the trash, never once you changed its file yourself. In Music, no track is ever deleted and your other playlists are left alone. Your audio files are never changed.', 'Só os arquivos de playlist que um destino escreveu são atualizados, e uma playlist que deixou de ser escolhida vai para a lixeira, nunca depois que você mesmo alterou o arquivo. No Música, nenhuma faixa é apagada e suas outras playlists ficam como estão. Seus arquivos de áudio nunca são alterados.') }}
+            </HelpRow>
         </div>
     </q-card-section>
 </div>

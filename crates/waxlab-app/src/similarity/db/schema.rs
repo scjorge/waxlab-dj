@@ -204,6 +204,40 @@ impl SimilarityDb {
                 downloaded_at INTEGER NOT NULL
             );
 
+            -- Export & Sync (spec library-export.md): the destinations, what each one's last sync
+            -- left (fingerprints, the files / Music ids it owns), its history and the Music ids
+            -- of the files it added
+            CREATE TABLE IF NOT EXISTS export_destinations (
+                dest_id TEXT PRIMARY KEY,
+                config_json TEXT NOT NULL,
+                created_at INTEGER NOT NULL,
+                updated_at INTEGER NOT NULL
+            );
+            CREATE TABLE IF NOT EXISTS export_items (
+                dest_id TEXT NOT NULL REFERENCES export_destinations(dest_id) ON DELETE CASCADE,
+                item_key TEXT NOT NULL,
+                label TEXT NOT NULL DEFAULT '',
+                fingerprint TEXT NOT NULL DEFAULT '',
+                tracks INTEGER NOT NULL DEFAULT 0,
+                external_id TEXT NOT NULL DEFAULT '',
+                synced_at INTEGER NOT NULL,
+                PRIMARY KEY (dest_id, item_key)
+            );
+            CREATE TABLE IF NOT EXISTS export_history (
+                dest_id TEXT NOT NULL REFERENCES export_destinations(dest_id) ON DELETE CASCADE,
+                job_id TEXT NOT NULL,
+                finished_at INTEGER NOT NULL,
+                summary_json TEXT NOT NULL,
+                PRIMARY KEY (dest_id, job_id)
+            );
+            CREATE TABLE IF NOT EXISTS export_music_tracks (
+                dest_id TEXT NOT NULL REFERENCES export_destinations(dest_id) ON DELETE CASCADE,
+                path TEXT NOT NULL,
+                music_id TEXT NOT NULL,
+                mtime INTEGER NOT NULL DEFAULT 0,
+                PRIMARY KEY (dest_id, path)
+            );
+
             CREATE INDEX IF NOT EXISTS idx_playlist_nodes_parent ON playlist_nodes(parent_id, sort_order);
             CREATE INDEX IF NOT EXISTS idx_playlist_items_pl ON playlist_items(playlist_id, position);
             CREATE INDEX IF NOT EXISTS idx_playlist_items_path ON playlist_items(root_id, rel_path);

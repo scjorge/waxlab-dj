@@ -12,6 +12,17 @@ export function progressOf(job: ToolJobSummary): number {
     return job.total > 0 ? Math.min(1, processed(job) / job.total) : 0;
 }
 
+/** A job made of phases (standardize, an export sync): its children are its phases */
+export function hasPhases(job: ToolJobSummary | null): boolean {
+    return (job?.plan.length ?? 0) > 0;
+}
+
+/** The job has rows of its own: every tool job, and a standardize run (its listing); an export
+ *  sync has its rows in its phases only */
+export function listsFiles(job: ToolJobSummary): boolean {
+    return job.kind !== 'export';
+}
+
 export function isRunning(job: ToolJobSummary): boolean {
     return job.status === 'running';
 }
