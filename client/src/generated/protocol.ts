@@ -2,10 +2,10 @@
 // run `WL_UPDATE_BINDINGS=1 cargo test -p waxlab-ui bindings` after changing a message.
 
 /** Every message the client can send */
-export type ClientAction = ExplorerAction | AutotagAction | AnalyzerAction | LibraryAction | EditAction | ConverterAction | PlaylistsAction | PlayerAction | SystemAction | StreamAction | LoudnessAction | RenamerAction | StemsAction | TagsAction | TransferAction | ToolJobsAction;
+export type ClientAction = ExplorerAction | AutotagAction | AnalyzerAction | LibraryAction | EditAction | ConverterAction | PlaylistsAction | PlayerAction | SystemAction | StreamAction | LoudnessAction | RenamerAction | StemsAction | TagsAction | TransferAction | ToolJobsAction | StandardizeAction;
 
 /** Every message the server can send */
-export type ServerEvent = CommonEvent | ExplorerEvent | TransferEvent | ConverterEvent | RenamerEvent | LoudnessEvent | RepairEvent | AnalyzerEvent | ScanEvent | StemsEvent | PlayerEvent | AutotagEvent | SystemEvent | PlaylistEvent | EditEvent | LibraryEvent | StreamEvent | TagsEvent | ToolJobsEvent;
+export type ServerEvent = CommonEvent | ExplorerEvent | TransferEvent | ConverterEvent | RenamerEvent | LoudnessEvent | RepairEvent | AnalyzerEvent | ScanEvent | StemsEvent | PlayerEvent | AutotagEvent | SystemEvent | PlaylistEvent | EditEvent | LibraryEvent | StreamEvent | TagsEvent | ToolJobsEvent | StandardizeEvent;
 
 export type AnalyzerAction = { "action": "analyzerStart", config: AnalyzerConfig, files?: Array<string> | null, } | { "action": "analyzerStop" } | { "action": "repairStart", config: RepairConfig, files?: Array<string> | null, } | { "action": "repairStop" };
 
@@ -515,6 +515,30 @@ export type SimilarityStats = { totalTracks: number, totalFiles: number, analyze
 
 export type SpotifyConfig = { clientId: string, clientSecret: string, };
 
+export type StandardizeAction = { "action": "standardizeStart", request: StandardizeRequest, } | { "action": "standardizeStop" };
+
+export type StandardizeEvent = { "action": "standardizeRefused", reason: StandardizeRefusal, } | { "action": "standardizeDone", jobId: string, stopped: boolean, simulate: boolean, through: number, left: number, };
+
+export type StandardizeRefusal = "busy" | "noSteps" | "noPlatforms" | "noLibrary" | "outsideLibrary" | "folderGone" | "unavailable";
+
+export type StandardizeRequest = { 
+/**
+ * The standardize profile's name (shown in the panel)
+ */
+profile: string, scope: StandardizeScope, steps: StandardizeSteps, 
+/**
+ * Write nothing: the steps with a dry run run it, the others only list their files
+ */
+simulate: boolean, };
+
+export type StandardizeScope = { "kind": "library" } | { "kind": "folder", path: string, };
+
+export type StandardizeSteps = { 
+/**
+ * Repair has no profiles: on means probe and fix
+ */
+repair: boolean, autotag?: TaggerConfigs | null, analyzer?: AnalyzerConfig | null, renamer?: RenamerConfig | null, converter?: ConverterConfig | null, loudness?: LoudnessConfig | null, };
+
 export type StartContext = { serverMode: boolean, startPath: string | null, expose: boolean, browser: boolean, };
 
 export type Status = "ok" | "error";
@@ -661,13 +685,25 @@ export type ToolJobSummary = { jobId: string, kind: ToolKind, status: ToolJobSta
 /**
  * Unix seconds
  */
-createdAt: number, finishedAt: number | null, };
+createdAt: number, finishedAt: number | null, 
+/**
+ * The parent job, when this one is a phase of it
+ */
+parentId: string | null, 
+/**
+ * Its place among the parent's phases (1 = the first tool; 0 = the parent's listing)
+ */
+phase: number | null, 
+/**
+ * A parent's tools, in order (empty for other jobs)
+ */
+plan: Array<ToolKind>, };
 
 export type ToolJobsAction = { "action": "toolJobsList" } | { "action": "toolJobItems", jobId: string, query: ItemQuery, } | { "action": "toolJobStop", jobId: string, } | { "action": "toolJobDelete", jobId: string, } | { "action": "toolJobsClearFinished" } | { "action": "toolJobResume", jobId: string, };
 
 export type ToolJobsEvent = { "action": "toolJobsList", jobs: Array<ToolJobSummary>, } | { "action": "toolJobUpdated", job: ToolJobSummary, current: string | null, } | { "action": "toolJobRemoved", jobId: string, } | { "action": "toolJobItems", jobId: string, afterSeq: number | null, items: Array<ToolJobItem>, end: boolean, } | { "action": "toolJobResumeRefused", jobId: string, reason: ResumeRefusal, };
 
-export type ToolKind = "converter" | "loudness" | "renamer" | "repair" | "analyzer" | "autotag";
+export type ToolKind = "converter" | "loudness" | "renamer" | "repair" | "analyzer" | "autotag" | "standardize";
 
 export type TrackCueData = { mainCueMs: number | null, hotCues: Array<HotCuePoint>, hasEmbedded: boolean, hasCueTags: boolean, savedLoops: Array<SavedLoopPoint> | null, trackColor: string | null, bpmLock: boolean | null, beatgrid: SeratoBeatGrid | null, autotags: SeratoAutotags | null, };
 
@@ -726,4 +762,4 @@ export type UIPlaylist = { data: string, filename: string, format: PlaylistForma
 export type VibeCluster = { clusterId: number, label: string, trackCount: number, avgBpm: number | null, avgEnergy: number | null, topGenres: Array<string>, topKeys: Array<string>, tracks: Array<DiscoveryTrackResult>, };
 
 /** Fingerprint of this contract; `init` carries the server's (`protocolVersion`) */
-export const PROTOCOL_VERSION = "07c7083e2068629b";
+export const PROTOCOL_VERSION = "dbfe0ad4f392e87f";

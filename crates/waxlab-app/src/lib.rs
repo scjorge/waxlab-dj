@@ -38,6 +38,7 @@ pub mod renamer;
 pub mod repair;
 pub mod scan;
 pub mod similarity;
+pub mod standardize;
 pub mod stems;
 pub mod stream;
 pub mod system;

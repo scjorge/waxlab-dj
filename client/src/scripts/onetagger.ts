@@ -10,6 +10,7 @@ import * as playerStore from '../stores/player';
 import * as qt from '../stores/quicktag';
 import * as files from '../stores/files';
 import * as toolJobs from '../stores/toolJobs';
+import * as standardize from '../stores/standardize';
 import * as keyboard from '../stores/keyboard';
 import { onOSMessage } from '../stores/os';
 
@@ -96,6 +97,7 @@ function start(): OneTagger {
     qt.registerQuickTagEvents();
     files.registerFilesEvents();
     toolJobs.registerToolJobsEvents();
+    standardize.registerStandardizeEvents();
     connection.connect({
         onError: app.onError,
         onOpen: () => {

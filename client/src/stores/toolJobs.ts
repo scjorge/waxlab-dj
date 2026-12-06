@@ -3,6 +3,7 @@
 import { Notify } from 'quasar';
 import { computed, ref } from 'vue';
 import type { ItemState, ToolJobItem, ToolJobSummary } from '../generated/protocol';
+import { currentPhase, phasesOf, runProgress, type PhaseView } from '../logic/standardize';
 import { appendPage, isRunning, needsAttention, nextAfterSeq, progressOf, upsertJob } from '../logic/toolJobs';
 import { t } from '../scripts/i18n';
 import { send, storeEvents } from './connection';
@@ -25,9 +26,33 @@ export const toolJobsState = ref({
     stale: false,
 });
 
-/** The batch running now (one at a time, ADR 002) */
-export const runningJob = computed(() => toolJobsState.value.jobs.find(isRunning) ?? null);
-export const attentionJobs = computed(() => toolJobsState.value.jobs.filter(needsAttention));
+/** The jobs the list shows: a standardize run's phases are inside it, not beside it */
+export const topJobs = computed(() => toolJobsState.value.jobs.filter(j => j.parentId === null));
+/** The batch running now (one at a time, ADR 002): a standardize run rather than its phase */
+export const runningJob = computed(() =>
+    topJobs.value.find(isRunning) ?? toolJobsState.value.jobs.find(isRunning) ?? null,
+);
+export const attentionJobs = computed(() => topJobs.value.filter(needsAttention));
+
+/** The phases of a standardize job */
+export function phasesOfJob(parent: ToolJobSummary): PhaseView[] {
+    return phasesOf(parent, toolJobsState.value.jobs);
+}
+
+/** The phase a standardize job is on (running now, or the last one that ran); null for a tool job */
+export function phaseOfJob(job: ToolJobSummary | null): PhaseView | null {
+    return job?.kind === 'standardize' ? currentPhase(phasesOfJob(job)) : null;
+}
+
+/** 0–1: a standardize run over all its phases, a tool job over its files */
+export function jobProgress(job: ToolJobSummary): number {
+    return job.kind === 'standardize' ? runProgress(phasesOfJob(job)) : progressOf(job);
+}
+
+/** The job whose progress and file show for `job`: the phase running for a standardize run */
+export function progressJob(job: ToolJobSummary): ToolJobSummary {
+    return phaseOfJob(job)?.job ?? job;
+}
 export const openJob = computed(() =>
     toolJobsState.value.jobs.find(j => j.jobId === toolJobsState.value.openJobId) ?? null,
 );
@@ -80,8 +105,10 @@ export function setLogSearch(search: string) {
     restartLog();
 }
 
+/** Stop a job; a phase stops its whole standardize run */
 export function stopJob(jobId: string) {
-    send('toolJobStop', { jobId });
+    const job = toolJobsState.value.jobs.find(j => j.jobId === jobId);
+    send('toolJobStop', { jobId: job?.parentId ?? jobId });
 }
 
 export function clearJob(jobId: string) {
@@ -108,8 +135,12 @@ export function notifyStartedInBackground() {
 export function busyWithJob(): boolean {
     const job = runningJob.value;
     if (!job) return false;
+    const phase = phaseOfJob(job);
+    const message = job.kind === 'standardize'
+        ? t('jobs.busyStandardize', { n: phase?.phase ?? 1, total: job.plan.length })
+        : t('jobs.busy', { tool: t(`jobs.kind.${job.kind}`), pct: Math.round(progressOf(job) * 100) });
     Notify.create({
-        message: t('jobs.busy', { tool: t(`jobs.kind.${job.kind}`), pct: Math.round(progressOf(job) * 100) }),
+        message,
         color: 'warning',
         textColor: 'black',
         position: 'top-right',
@@ -136,8 +167,10 @@ export function registerToolJobsEvents() {
     });
     storeEvents.on('toolJobRemoved', (e) => {
         const s = toolJobsState.value;
-        s.jobs = s.jobs.filter(j => j.jobId !== e.jobId);
-        if (s.openJobId === e.jobId) openJobLog(null);
+        // A standardize run's phases go with it
+        const gone = new Set(s.jobs.filter(j => j.jobId === e.jobId || j.parentId === e.jobId).map(j => j.jobId));
+        s.jobs = s.jobs.filter(j => !gone.has(j.jobId));
+        if (s.openJobId && gone.has(s.openJobId)) openJobLog(null);
     });
     storeEvents.on('toolJobResumeRefused', (e) => {
         Notify.create({ message: t(`jobs.resumeRefused.${e.reason}`), color: 'warning', textColor: 'black', position: 'top-right', timeout: 4000 });

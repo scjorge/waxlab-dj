@@ -5,7 +5,8 @@ import { appendPage, canClear, canResume, etaSec, needsAttention, nextAfterSeq, 
 function job(over: Partial<ToolJobSummary> = {}): ToolJobSummary {
     return {
         jobId: 'j1', kind: 'converter', status: 'running', total: 10,
-        done: 0, skipped: 0, failed: 0, missing: 0, createdAt: 1000, finishedAt: null, ...over,
+        done: 0, skipped: 0, failed: 0, missing: 0, createdAt: 1000, finishedAt: null,
+        parentId: null, phase: null, plan: [], ...over,
     };
 }
 

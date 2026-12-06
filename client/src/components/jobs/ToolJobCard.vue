@@ -37,13 +37,17 @@
     <q-linear-progress
         v-if='isRunning(job)'
         :indeterminate='job.total === 0'
-        :value='progressOf(job)'
+        :value='jobProgress(job)'
         color='primary'
         track-color='grey-9'
         size='3px'
         rounded
         class='q-my-xs'
     />
+    <div v-if='phase' class='text-grey-4 tj-small ellipsis' data-test='tool-job-phase'>
+        {{ t('jobs.phase', { n: phase.phase, total: job.plan.length }) }} · {{ t(`jobs.kind.${phase.kind}`) }}
+        <template v-if='phase.job'>· {{ t(`jobs.status.${phase.job.status}`) }}</template>
+    </div>
     <ToolJobCounts :job='job' />
 </div>
 </template>
@@ -52,8 +56,8 @@
 import { computed } from 'vue';
 import type { ToolJobSummary } from '../../generated/protocol';
 import { useI18n } from '../../scripts/i18n';
-import { canResume, isRunning, progressOf } from '../../logic/toolJobs';
-import { clearJob, resumeJob, stopJob } from '../../stores/toolJobs';
+import { canResume, isRunning } from '../../logic/toolJobs';
+import { clearJob, jobProgress, phaseOfJob, resumeJob, stopJob } from '../../stores/toolJobs';
 import ToolJobCounts from './ToolJobCounts.vue';
 
 const props = defineProps<{ job: ToolJobSummary; nowSec: number }>();
@@ -67,6 +71,7 @@ const STATUS: Record<ToolJobSummary['status'], [string, string]> = {
     stopped: ['mdi-stop-circle-outline', 'grey-5'],
     interrupted: ['mdi-alert-octagon', 'amber-6'],
 };
+const phase = computed(() => phaseOfJob(props.job));
 const statusIcon = computed(() => STATUS[props.job.status][0]);
 const statusColor = computed(() => STATUS[props.job.status][1]);
 const when = computed(() => new Date(props.job.createdAt * 1000).toLocaleString(undefined, {

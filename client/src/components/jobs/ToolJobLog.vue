@@ -16,7 +16,7 @@
                 @click='stopJob(job.jobId)'
             />
             <q-btn
-                v-else-if='canResume(job.status)'
+                v-else-if='canResume(job.status) && !job.parentId'
                 flat dense no-caps size='sm' icon='mdi-play' color='primary'
                 :label='t("jobs.resume")'
                 data-test='tool-job-log-resume'
@@ -28,13 +28,17 @@
         <q-linear-progress
             v-if='isRunning(job)'
             :indeterminate='job.total === 0'
-            :value='progressOf(job)'
+            :value='jobProgress(job)'
             color='primary'
             track-color='grey-9'
             size='3px'
             rounded
         />
         <ToolJobCounts :job='job' />
+        <template v-if='job.kind === "standardize"'>
+            <StandardizePhases :phases='phasesOfJob(job)' />
+            <div class='text-caption text-grey-4'>{{ t('jobs.listing') }}</div>
+        </template>
         <WlSegmented v-model='filter' dense :options='filterOptions' data-test='tool-job-filter' />
         <q-input
             v-model='search'
@@ -83,9 +87,12 @@ import { computed } from 'vue';
 import type { ItemState, ToolJobSummary } from '../../generated/protocol';
 import { useI18n } from '../../scripts/i18n';
 import { formatEta } from '../../scripts/transfers';
-import { canResume, etaSec, isRunning, LOG_FILTERS, progressOf, splitPath, stateColor } from '../../logic/toolJobs';
-import { loadMore, resumeJob, setLogFilter, setLogSearch, stopJob, toolJobsState } from '../../stores/toolJobs';
+import { canResume, etaSec, isRunning, LOG_FILTERS, splitPath, stateColor } from '../../logic/toolJobs';
+import {
+    jobProgress, loadMore, phasesOfJob, resumeJob, setLogFilter, setLogSearch, stopJob, toolJobsState,
+} from '../../stores/toolJobs';
 import WlSegmented from '../ui/WlSegmented.vue';
+import StandardizePhases from './StandardizePhases.vue';
 import ToolJobCounts from './ToolJobCounts.vue';
 
 defineProps<{ job: ToolJobSummary; nowSec: number }>();

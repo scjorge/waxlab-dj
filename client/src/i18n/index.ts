@@ -16,6 +16,7 @@ import en_stream from './en/stream';
 import en_player from './en/player';
 import en_settings from './en/settings';
 import en_jobs from './en/jobs';
+import en_standardize from './en/standardize';
 import pt_app from './pt-BR/app';
 import pt_errors from './pt-BR/errors';
 import pt_library from './pt-BR/library';
@@ -30,16 +31,17 @@ import pt_stream from './pt-BR/stream';
 import pt_player from './pt-BR/player';
 import pt_settings from './pt-BR/settings';
 import pt_jobs from './pt-BR/jobs';
+import pt_standardize from './pt-BR/standardize';
 
 export type AppLocale = 'en' | 'pt-BR';
 
-export const FEATURES = ['app', 'errors', 'library', 'explorer', 'playlists', 'discovery', 'tag', 'autotagger', 'tools', 'edit', 'stream', 'player', 'settings', 'jobs'] as const;
+export const FEATURES = ['app', 'errors', 'library', 'explorer', 'playlists', 'discovery', 'tag', 'autotagger', 'tools', 'edit', 'stream', 'player', 'settings', 'jobs', 'standardize'] as const;
 export type Feature = typeof FEATURES[number];
 
 /// Texts of each feature, by language
 export const byFeature: Record<AppLocale, Record<Feature, Record<string, string>>> = {
-    'en': { app: en_app, errors: en_errors, library: en_library, explorer: en_explorer, playlists: en_playlists, discovery: en_discovery, tag: en_tag, autotagger: en_autotagger, tools: en_tools, edit: en_edit, stream: en_stream, player: en_player, settings: en_settings, jobs: en_jobs },
-    'pt-BR': { app: pt_app, errors: pt_errors, library: pt_library, explorer: pt_explorer, playlists: pt_playlists, discovery: pt_discovery, tag: pt_tag, autotagger: pt_autotagger, tools: pt_tools, edit: pt_edit, stream: pt_stream, player: pt_player, settings: pt_settings, jobs: pt_jobs },
+    'en': { app: en_app, errors: en_errors, library: en_library, explorer: en_explorer, playlists: en_playlists, discovery: en_discovery, tag: en_tag, autotagger: en_autotagger, tools: en_tools, edit: en_edit, stream: en_stream, player: en_player, settings: en_settings, jobs: en_jobs, standardize: en_standardize },
+    'pt-BR': { app: pt_app, errors: pt_errors, library: pt_library, explorer: pt_explorer, playlists: pt_playlists, discovery: pt_discovery, tag: pt_tag, autotagger: pt_autotagger, tools: pt_tools, edit: pt_edit, stream: pt_stream, player: pt_player, settings: pt_settings, jobs: pt_jobs, standardize: pt_standardize },
 };
 
 /// All texts of each language in one flat dictionary

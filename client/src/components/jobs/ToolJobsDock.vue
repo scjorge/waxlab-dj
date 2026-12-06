@@ -13,7 +13,7 @@
         <div class='row items-center no-wrap wl-gap-x-sm'>
             <q-circular-progress
                 :indeterminate='runningJob.total === 0'
-                :value='Math.round(progressOf(runningJob) * 100)'
+                :value='Math.round(jobProgress(runningJob) * 100)'
                 size='26px'
                 :thickness='0.22'
                 color='primary'
@@ -23,21 +23,25 @@
                 <div class='row items-center no-wrap justify-between'>
                     <span class='text-caption text-weight-bold text-grey-2 ellipsis'>
                         {{ t('jobs.running', { tool: t(`jobs.kind.${runningJob.kind}`) }) }}
+                        <template v-if='runningPhase'>
+                            · {{ t('jobs.phase', { n: runningPhase.phase, total: runningJob.plan.length }) }}
+                            · {{ t(`jobs.kind.${runningPhase.kind}`) }} {{ Math.round(progressOf(pillJob) * 100) }}%
+                        </template>
                     </span>
                     <span class='text-caption monospace text-primary q-ml-sm'>
-                        {{ Math.round(progressOf(runningJob) * 100) }}%
+                        {{ Math.round(jobProgress(runningJob) * 100) }}%
                     </span>
                 </div>
                 <div class='row items-center no-wrap justify-between text-grey-5 monospace tj-small'>
                     <span class='ellipsis'>{{ currentName }}</span>
                     <span class='q-ml-sm tj-fixed'>
-                        {{ t('jobs.progress', { n: processed(runningJob), total: runningJob.total }) }}
-                        · {{ formatEta(etaSec(runningJob, nowSec)) }}
+                        {{ t('jobs.progress', { n: processed(pillJob), total: pillJob.total }) }}
+                        · {{ formatEta(etaSec(pillJob, nowSec)) }}
                     </span>
                 </div>
                 <q-linear-progress
                     :indeterminate='runningJob.total === 0'
-                    :value='progressOf(runningJob)'
+                    :value='progressOf(pillJob)'
                     color='primary'
                     track-color='grey-9'
                     size='3px'
@@ -56,13 +60,13 @@
                     v-if='openJob'
                     flat dense round size='xs' icon='mdi-arrow-left' color='grey-4'
                     data-test='tool-jobs-back'
-                    @click='openJobLog(null)'
+                    @click='openJobLog(openJob.parentId)'
                 >
                     <q-tooltip>{{ t('jobs.back') }}</q-tooltip>
                 </q-btn>
                 <q-icon v-else name='mdi-format-list-checks' size='18px' color='primary' />
                 <span class='text-subtitle2 text-weight-bold text-grey-2 ellipsis'>
-                    {{ openJob ? t(`jobs.kind.${openJob.kind}`) : t('jobs.title') }}
+                    {{ title }}
                 </span>
             </div>
             <div class='row items-center no-wrap wl-gap-x-xs'>
@@ -80,11 +84,11 @@
 
         <ToolJobLog v-if='openJob' :job='openJob' :now-sec='nowSec' />
         <div v-else class='col tj-scroll'>
-            <div v-if='toolJobsState.jobs.length === 0' class='text-grey-6 text-caption text-center q-pa-lg'>
+            <div v-if='topJobs.length === 0' class='text-grey-6 text-caption text-center q-pa-lg'>
                 {{ t('jobs.empty') }}
             </div>
             <ToolJobCard
-                v-for='job in toolJobsState.jobs'
+                v-for='job in topJobs'
                 :key='job.jobId'
                 :job='job'
                 :now-sec='nowSec'
@@ -101,16 +105,26 @@ import { useI18n } from '../../scripts/i18n';
 import { formatEta, showFloatingPill, transferState } from '../../scripts/transfers';
 import { canClear, etaSec, processed, progressOf, splitPath } from '../../logic/toolJobs';
 import {
-    clearFinishedJobs, openJob, openJobLog, runningJob, togglePanel, toolJobsState,
+    clearFinishedJobs, jobProgress, openJob, openJobLog, phaseOfJob, progressJob, runningJob, togglePanel, toolJobsState,
+    topJobs,
 } from '../../stores/toolJobs';
 import ToolJobCard from './ToolJobCard.vue';
 import ToolJobLog from './ToolJobLog.vue';
 
 const { t } = useI18n();
 
-const finished = computed(() => toolJobsState.value.jobs.filter(j => canClear(j.status)));
+const finished = computed(() => topJobs.value.filter(j => canClear(j.status)));
+/** A standardize run shows the phase it is on; its line of progress is that phase's */
+const runningPhase = computed(() => phaseOfJob(runningJob.value));
+const pillJob = computed(() => (runningJob.value ? progressJob(runningJob.value) : null)!);
+const title = computed(() => {
+    const job = openJob.value;
+    if (!job) return t('jobs.title');
+    const kind = t(`jobs.kind.${job.kind}`);
+    return job.parentId ? `${t('jobs.kind.standardize')} · ${kind}` : kind;
+});
 const currentName = computed(() => {
-    const job = runningJob.value;
+    const job = runningJob.value ? progressJob(runningJob.value) : null;
     const path = job ? toolJobsState.value.current[job.jobId] : null;
     return path ? splitPath(path).name : '';
 });

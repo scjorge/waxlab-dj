@@ -5,7 +5,7 @@
 import { expect, type Locator, type Page } from '@playwright/test';
 import { rmSync } from 'node:fs';
 import { join } from 'node:path';
-import { explorerAt, inbox, music, openApp, removeLibraryRoots } from './helpers';
+import { addLibraryRoot, explorerAt, inbox, music, openApp, removeLibraryRoots } from './helpers';
 import { fakeServer } from './ws';
 
 export interface DialogRecipe {
@@ -400,6 +400,30 @@ export const DIALOGS: DialogRecipe[] = [
             await start(page, '/library');
             await page.getByRole('button', { name: 'Add Folder' }).first().click();
             return shown(page);
+        },
+    },
+    {
+        id: 'standardize', file: 'components/standardize/StandardizeDialog.vue',
+        open: async (page) => {
+            await addLibraryRoot(page, inbox);
+            await settled(page);
+            await page.locator('[data-test=std-open]').click();
+            const card = await shown(page);
+            // A profile with every step on shows every row of the editor
+            if (await card.locator('[data-test=std-profile-select]').count() === 0) {
+                await card.locator('[data-test=std-new]').click();
+            }
+            for (const tool of ['analyzer', 'renamer', 'converter', 'loudness']) {
+                const toggle = card.locator(`[data-test=std-toggle-${tool}]`);
+                if (await toggle.getAttribute('aria-checked') !== 'true') await toggle.click();
+            }
+            await card.locator('[data-test=std-scope]').getByRole('button', { name: 'One folder' }).click();
+            return card;
+        },
+        close: async (page) => {
+            await page.keyboard.press('Escape');
+            await openApp(page, '/library');
+            await removeLibraryRoots(page);
         },
     },
     {

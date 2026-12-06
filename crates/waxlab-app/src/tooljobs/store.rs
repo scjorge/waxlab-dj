@@ -89,7 +89,20 @@ CREATE TABLE IF NOT EXISTS tool_items (
 CREATE INDEX IF NOT EXISTS tool_items_state ON tool_items(job_id, state, seq);
 ";
 
-const JOB_COLUMNS: &str = "job_id, kind, status, total, done, skipped, failed, missing, created_at, finished_at";
+/// Columns added after the first version, for a job made of phases (library standardize): the
+/// parent job, the phase number of a child, the parent's planned tools. Added to an existing
+/// database when it opens.
+const PHASE_COLUMNS: [(&str, &str); 3] = [
+    ("parent_id", "TEXT REFERENCES tool_jobs(job_id) ON DELETE CASCADE"),
+    ("phase", "INTEGER"),
+    ("plan", "TEXT"),
+];
+
+const JOB_COLUMNS: &str =
+    "job_id, kind, status, total, done, skipped, failed, missing, created_at, finished_at, parent_id, phase, plan";
+
+/// Top-level jobs (a standalone tool run, or the parent of phases), newest first
+const TOP_LEVEL: &str = "SELECT job_id FROM tool_jobs WHERE parent_id IS NULL ORDER BY created_at DESC, rowid DESC";
 
 fn now() -> i64 {
     std::time::SystemTime::now()
@@ -119,6 +132,21 @@ fn like_pattern(text: &str) -> String {
     out
 }
 
+fn add_phase_columns(conn: &Connection) -> StoreResult<()> {
+    let existing: Vec<String> = {
+        let mut stmt = conn.prepare("SELECT name FROM pragma_table_info('tool_jobs')")?;
+        let rows = stmt.query_map([], |r| r.get::<_, String>(0))?;
+        rows.collect::<Result<_, _>>()?
+    };
+    for (name, def) in PHASE_COLUMNS {
+        if !existing.iter().any(|c| c == name) {
+            conn.execute_batch(&format!("ALTER TABLE tool_jobs ADD COLUMN {name} {def};"))?;
+        }
+    }
+    conn.execute_batch("CREATE INDEX IF NOT EXISTS tool_jobs_parent ON tool_jobs(parent_id, phase);")?;
+    Ok(())
+}
+
 impl ToolJobStore {
     /// `<app_data_dir>/database/tools.db`, next to `transfers.db`
     pub fn open_at(app_data_dir: &Path) -> StoreResult<ToolJobStore> {
@@ -134,24 +162,90 @@ impl ToolJobStore {
         )?;
         conn.busy_timeout(std::time::Duration::from_secs(5))?;
         conn.execute_batch(SCHEMA)?;
+        add_phase_columns(&conn)?;
         Ok(ToolJobStore { conn })
     }
 
     pub fn create_job(&mut self, kind: ToolKind, request: &serde_json::Value) -> StoreResult<String> {
+        self.create_phase_job(kind, request, None)
+    }
+
+    /// A job that is phase `phase` of `parent` (or top-level with `None`)
+    pub fn create_phase_job(
+        &mut self,
+        kind: ToolKind,
+        request: &serde_json::Value,
+        parent: Option<(&str, u32)>,
+    ) -> StoreResult<String> {
         let id = uuid::Uuid::new_v4().to_string();
         let t = now();
         self.conn.execute(
-            "INSERT INTO tool_jobs (job_id, kind, status, request, created_at, updated_at)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?5)",
+            "INSERT INTO tool_jobs (job_id, kind, status, request, created_at, updated_at, parent_id, phase)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?5, ?6, ?7)",
             params![
                 id,
                 kind.as_str(),
                 ToolJobStatus::Running.as_str(),
                 request.to_string(),
-                t
+                t,
+                parent.map(|p| p.0),
+                parent.map(|p| p.1)
             ],
         )?;
         Ok(id)
+    }
+
+    /// The tools a parent job runs, in order (what its phases will be)
+    pub fn set_plan(&mut self, job_id: &str, plan: &[ToolKind]) -> StoreResult<()> {
+        let plan: Vec<&str> = plan.iter().map(|k| k.as_str()).collect();
+        self.conn.execute(
+            "UPDATE tool_jobs SET plan = ?2 WHERE job_id = ?1",
+            params![job_id, plan.join(",")],
+        )?;
+        Ok(())
+    }
+
+    /// Set a job's counts (a parent's: files through every phase, and those that left)
+    pub fn set_counts(&mut self, job_id: &str, [done, skipped, failed, missing]: [u64; 4]) -> StoreResult<()> {
+        self.conn.execute(
+            "UPDATE tool_jobs SET done = ?2, skipped = ?3, failed = ?4, missing = ?5, updated_at = ?6
+             WHERE job_id = ?1",
+            params![
+                job_id,
+                done as i64,
+                skipped as i64,
+                failed as i64,
+                missing as i64,
+                now()
+            ],
+        )?;
+        Ok(())
+    }
+
+    /// The phases of a parent job, in order
+    pub fn children(&self, parent: &str) -> StoreResult<Vec<ToolJobSummary>> {
+        let mut stmt = self.conn.prepare_cached(&format!(
+            "SELECT {JOB_COLUMNS} FROM tool_jobs WHERE parent_id = ?1 ORDER BY phase, rowid"
+        ))?;
+        let rows = stmt.query_map(params![parent], Self::map_job)?;
+        Ok(rows.collect::<Result<_, _>>()?)
+    }
+
+    /// Call `f` with each row's state, path and output, in order (streamed)
+    pub fn for_each_row(&self, job_id: &str, mut f: impl FnMut(ItemState, &str, Option<&str>)) -> StoreResult<()> {
+        let mut stmt = self
+            .conn
+            .prepare_cached("SELECT state, path, output FROM tool_items WHERE job_id = ?1 ORDER BY seq")?;
+        let mut rows = stmt.query(params![job_id])?;
+        while let Some(r) = rows.next()? {
+            let state = ItemState::parse(r.get_ref(0)?.as_str().unwrap_or_default()).unwrap_or(ItemState::Failed);
+            f(
+                state,
+                r.get_ref(1)?.as_str().unwrap_or_default(),
+                r.get_ref(2)?.as_str_or_null().ok().flatten(),
+            );
+        }
+        Ok(())
     }
 
     pub fn set_total(&mut self, job_id: &str, total: u64) -> StoreResult<()> {
@@ -298,6 +392,12 @@ impl ToolJobStore {
             missing: n(7)?,
             created_at: r.get(8)?,
             finished_at: r.get(9)?,
+            parent_id: r.get(10)?,
+            phase: r.get(11)?,
+            plan: r
+                .get::<_, Option<String>>(12)?
+                .map(|p| p.split(',').filter_map(ToolKind::parse).collect())
+                .unwrap_or_default(),
         })
     }
 
@@ -325,13 +425,24 @@ impl ToolJobStore {
         Ok(raw.map(|s| serde_json::from_str(&s)).transpose()?)
     }
 
-    /// Newest first
+    /// The newest `limit` top-level jobs, newest first, then the phases of those that have them
     pub fn list_jobs(&self, limit: usize) -> StoreResult<Vec<ToolJobSummary>> {
         let mut stmt = self.conn.prepare_cached(&format!(
-            "SELECT {JOB_COLUMNS} FROM tool_jobs ORDER BY created_at DESC, rowid DESC LIMIT ?1"
+            "SELECT {JOB_COLUMNS} FROM tool_jobs WHERE parent_id IS NULL
+             ORDER BY created_at DESC, rowid DESC LIMIT ?1"
         ))?;
-        let rows = stmt.query_map(params![limit as i64], Self::map_job)?;
-        Ok(rows.collect::<Result<_, _>>()?)
+        let mut jobs: Vec<ToolJobSummary> = stmt
+            .query_map(params![limit as i64], Self::map_job)?
+            .collect::<Result<_, _>>()?;
+        let mut stmt = self.conn.prepare_cached(&format!(
+            "SELECT {JOB_COLUMNS} FROM tool_jobs WHERE parent_id IN ({TOP_LEVEL} LIMIT ?1)
+             ORDER BY parent_id, phase, rowid"
+        ))?;
+        let phases: Vec<ToolJobSummary> = stmt
+            .query_map(params![limit as i64], Self::map_job)?
+            .collect::<Result<_, _>>()?;
+        jobs.extend(phases);
+        Ok(jobs)
     }
 
     /// One page of a job's rows after `after_seq`, filtered by state and file name
@@ -395,7 +506,7 @@ impl ToolJobStore {
     fn finished_ids(&self) -> StoreResult<Vec<String>> {
         let mut stmt = self
             .conn
-            .prepare_cached("SELECT job_id FROM tool_jobs WHERE status != ?1 ORDER BY created_at DESC, rowid DESC")?;
+            .prepare_cached("SELECT job_id FROM tool_jobs WHERE status != ?1 AND parent_id IS NULL ORDER BY created_at DESC, rowid DESC")?;
         let rows = stmt.query_map(params![ToolJobStatus::Running.as_str()], |r| r.get::<_, String>(0))?;
         Ok(rows.collect::<Result<_, _>>()?)
     }
@@ -405,7 +516,7 @@ impl ToolJobStore {
     pub fn prune(&mut self, keep: Retention, now_sec: i64) -> StoreResult<Vec<String>> {
         let finished: Vec<(String, i64)> = {
             let mut stmt = self.conn.prepare_cached(
-                "SELECT job_id, created_at FROM tool_jobs WHERE status != ?1
+                "SELECT job_id, created_at FROM tool_jobs WHERE status != ?1 AND parent_id IS NULL
                  ORDER BY created_at DESC, rowid DESC",
             )?;
             let rows = stmt.query_map(params![ToolJobStatus::Running.as_str()], |r| {
@@ -423,7 +534,9 @@ impl ToolJobStore {
             } else if i >= keep.keep_full {
                 // Interrupted and stopped jobs keep every row: Resume skips the files listed
                 tx.execute(
-                    "DELETE FROM tool_items WHERE job_id = ?1 AND state NOT IN (?2, ?3)
+                    "DELETE FROM tool_items
+                     WHERE job_id IN (SELECT job_id FROM tool_jobs WHERE job_id = ?1 OR parent_id = ?1)
+                     AND state NOT IN (?2, ?3)
                      AND (SELECT status FROM tool_jobs WHERE job_id = ?1) NOT IN (?4, ?5)",
                     params![
                         id,

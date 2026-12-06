@@ -88,6 +88,7 @@ pub(crate) fn generate() -> (String, Vec<String>) {
         super::tags::Action,
         super::transfer::Action,
         super::tooljobs::Action,
+        super::standardize::Action,
     );
     root!(
         events,
@@ -110,6 +111,7 @@ pub(crate) fn generate() -> (String, Vec<String>) {
         waxlab_app::stream::StreamEvent,
         waxlab_app::tags::TagsEvent,
         waxlab_app::tooljobs::ToolJobsEvent,
+        waxlab_app::standardize::StandardizeEvent,
     );
     // Answers of the HTTP routes (not websocket messages)
     c.visit::<crate::streaming::AudioInfo>();

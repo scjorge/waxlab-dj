@@ -25,6 +25,7 @@ mod loudness;
 mod player;
 mod playlists;
 mod renamer;
+mod standardize;
 mod stems;
 mod stream;
 mod system;
@@ -104,8 +105,23 @@ fn owner(action: &str) -> Vec<&'static str> {
     let mut out = vec![];
     macro_rules! check { ($($m:ident),*) => { $( if owns::<$m::Action>(&probe, action) { out.push(stringify!($m)); } )* }; }
     check!(
-        system, tags, explorer, library, playlists, stream, player, edit, transfer, converter, loudness, renamer,
-        analyzer, stems, autotag, tooljobs
+        system,
+        tags,
+        explorer,
+        library,
+        playlists,
+        stream,
+        player,
+        edit,
+        transfer,
+        converter,
+        loudness,
+        renamer,
+        analyzer,
+        stems,
+        autotag,
+        tooljobs,
+        standardize
     );
     out
 }
@@ -113,7 +129,7 @@ fn owner(action: &str) -> Vec<&'static str> {
 /// Parse a websocket message and run its feature's handler
 pub(crate) async fn dispatch(text: &str, websocket: &mut WebSocket, context: &mut SocketContext) -> Result<(), Error> {
     let Name { action } = serde_json::from_str(text)?;
-    route!(text, action.as_str(), websocket, context; system, tags, explorer, library, playlists, stream, player, edit, transfer, converter, loudness, renamer, analyzer, stems, autotag, tooljobs)
+    route!(text, action.as_str(), websocket, context; system, tags, explorer, library, playlists, stream, player, edit, transfer, converter, loudness, renamer, analyzer, stems, autotag, tooljobs, standardize)
 }
 
 #[cfg(test)]
@@ -295,6 +311,7 @@ mod tests {
                 "toolJobResume",
             ],
         ),
+        ("standardize", &["standardizeStart", "standardizeStop"]),
         ("loudness", &["loudnessStart", "loudnessStop"]),
         (
             "renamer",

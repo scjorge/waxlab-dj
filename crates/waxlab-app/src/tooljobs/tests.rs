@@ -320,6 +320,45 @@ fn resumable_jobs_keep_their_rows_and_reopen_after_the_last_one() {
     assert_eq!(paths, ["/a", "/b", "/c"]);
 }
 
+/// A `tools.db` of the first version (no phase columns) opens, gains them and keeps its jobs
+#[test]
+fn an_older_database_gains_the_phase_columns() {
+    let dir = TestDir::new("tooljobs_migrate");
+    let db = dir.join("database");
+    std::fs::create_dir_all(&db).unwrap();
+    {
+        let conn = rusqlite::Connection::open(db.join("tools.db")).unwrap();
+        conn.execute_batch(
+            "CREATE TABLE tool_jobs (job_id TEXT PRIMARY KEY, kind TEXT NOT NULL, status TEXT NOT NULL,
+                request TEXT NOT NULL, total INTEGER NOT NULL DEFAULT 0, done INTEGER NOT NULL DEFAULT 0,
+                skipped INTEGER NOT NULL DEFAULT 0, failed INTEGER NOT NULL DEFAULT 0,
+                missing INTEGER NOT NULL DEFAULT 0, created_at INTEGER NOT NULL,
+                updated_at INTEGER NOT NULL, finished_at INTEGER);
+             INSERT INTO tool_jobs (job_id, kind, status, request, created_at, updated_at)
+                VALUES ('old', 'converter', 'completed', 'null', 1, 1);",
+        )
+        .unwrap();
+    }
+    let mut s = store(&dir);
+    let old = s.job("old").unwrap().unwrap();
+    assert_eq!((old.parent_id, old.phase, old.plan), (None, None, vec![]));
+    let parent = s.create_job(ToolKind::Standardize, &serde_json::Value::Null).unwrap();
+    s.set_plan(&parent, &[ToolKind::Repair, ToolKind::Loudness]).unwrap();
+    let child = s
+        .create_phase_job(ToolKind::Repair, &serde_json::Value::Null, Some((&parent, 1)))
+        .unwrap();
+    let listed = s.list_jobs(10).unwrap();
+    assert_eq!(listed.len(), 3, "two top-level jobs and the phase");
+    let p = listed.iter().find(|j| j.job_id == parent).unwrap();
+    assert_eq!(p.plan, [ToolKind::Repair, ToolKind::Loudness]);
+    assert_eq!(s.children(&parent).unwrap()[0].job_id, child);
+    // Clearing the parent takes its phases
+    s.finish_job(&child, false).unwrap();
+    s.finish_job(&parent, false).unwrap();
+    s.delete_job(&parent).unwrap();
+    assert!(s.job(&child).unwrap().is_none());
+}
+
 #[test]
 fn job_log_writes_in_batches_and_finishes() {
     let dir = TestDir::new("tooljobs_log");

@@ -32,6 +32,8 @@ pub enum JobKind {
     LibraryScan,
     Tagging,
     Stems,
+    /// A library standardize run (all its phases)
+    Standardize,
     /// An export of the Edit screen (clip or mixdown)
     EditRender,
     /// Tests and one-off jobs

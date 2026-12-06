@@ -94,6 +94,10 @@ pub fn stop(ctx: &AppContext, job_id: &str) {
     if job.status != ToolJobStatus::Running {
         return;
     }
+    // A phase of a standardize run stops the whole run (no later phase starts)
+    if job.parent_id.is_some() {
+        return crate::standardize::stop(ctx);
+    }
     match job.kind {
         ToolKind::Converter => crate::converter::stop(ctx),
         ToolKind::Loudness => crate::loudness::stop(ctx),
@@ -101,6 +105,7 @@ pub fn stop(ctx: &AppContext, job_id: &str) {
         ToolKind::Repair => crate::repair::stop(ctx),
         ToolKind::Analyzer => crate::analyzer::stop(ctx),
         ToolKind::Autotag => crate::autotag::stop(ctx),
+        ToolKind::Standardize => crate::standardize::stop(ctx),
     }
 }
 
@@ -148,7 +153,8 @@ pub fn resume(ctx: &AppContext, job_id: &str) -> Option<Value> {
     let Some((Some(job), busy, Some(request))) = found else {
         return refused(ResumeRefusal::NotResumable);
     };
-    if !matches!(job.status, ToolJobStatus::Interrupted | ToolJobStatus::Stopped) {
+    // A phase resumes with its standardize run, not alone
+    if job.parent_id.is_some() || !matches!(job.status, ToolJobStatus::Interrupted | ToolJobStatus::Stopped) {
         return refused(ResumeRefusal::NotResumable);
     }
     if busy {
@@ -165,6 +171,14 @@ pub fn resume(ctx: &AppContext, job_id: &str) -> Option<Value> {
                 ctx.events.emit(crate::events::CommonEvent::error(e));
             }
         }),
+        // Its phases resume one by one, from the one that stopped
+        ToolKind::Standardize => match serde_json::from_value(request) {
+            Ok(request) => {
+                drop(crate::standardize::resume(ctx, &job.job_id, request));
+                true
+            }
+            Err(_) => false,
+        },
     };
     if started {
         None

@@ -95,8 +95,13 @@ fn playlist_files(config: &RenamerConfig, files: Option<Vec<PathBuf>>) -> Option
 
 /// Every file's new name, without renaming (CLI `--preview`)
 pub fn plan(config: &RenamerConfig) -> Result<Vec<(PathBuf, PathBuf)>, Error> {
+    plan_files(config, None)
+}
+
+/// [`plan`] for these files (a standardize simulation); a file whose tags can't be read is left out
+pub fn plan_files(config: &RenamerConfig, files: Option<Vec<PathBuf>>) -> Result<Vec<(PathBuf, PathBuf)>, Error> {
     let mut renamer = Renamer::new(TemplateParser::parse(&config.template));
-    match playlist_files(config, None) {
+    match playlist_files(config, files) {
         Some(list) => renamer.generate(list.iter().map(|p| AudioFileInfo::load_file(p, None, None)), config),
         None => renamer.generate(
             AudioFileInfo::load_files_iter(&config.path, config.subfolders, None, None),
@@ -165,7 +170,10 @@ fn rename_all(ctx: &AppContext, stop: &crate::jobs::JobToken, config: &RenamerCo
         }
         r
     };
-    let generated = match playlist_files(config, files) {
+    let log = crate::tooljobs::JobLog::begin(&ctx.tool_jobs, crate::tooljobs::ToolKind::Renamer, &request);
+    // A resumed job skips the files it already renamed (or tried): they are not at their old path
+    let listed = playlist_files(config, files).map(|l| log.remaining(l));
+    let generated = match listed.clone() {
         Some(list) => renamer.generate(
             list.into_iter()
                 .take_while(|_| !stop.is_stopped())
@@ -180,9 +188,7 @@ fn rename_all(ctx: &AppContext, stop: &crate::jobs::JobToken, config: &RenamerCo
             config,
         ),
     };
-    let log = crate::tooljobs::JobLog::begin(&ctx.tool_jobs, crate::tooljobs::ToolKind::Renamer, &request);
     let pairs = match generated {
-        // A resumed job skips the files it already renamed (or tried)
         Ok(p) => p
             .into_iter()
             .filter(|(from, _)| !log.is_logged(from))
@@ -212,9 +218,21 @@ fn rename_all(ctx: &AppContext, stop: &crate::jobs::JobToken, config: &RenamerCo
         log.abandon();
         return;
     }
-    let total = pairs.len();
+    // Listed files whose tags could not be read (gone, unreadable) are results too, not skipped
+    // in silence
+    let named: std::collections::HashSet<&PathBuf> = pairs.iter().map(|(from, _)| from).collect();
+    let unreadable: Vec<PathBuf> = listed
+        .unwrap_or_default()
+        .into_iter()
+        .filter(|f| !named.contains(f))
+        .collect();
+    let total = pairs.len() + unreadable.len();
     events.emit(RenamerEvent::RenamerStart { files: total }.into());
     log.set_total(total);
+    for f in &unreadable {
+        let state = crate::tooljobs::record::failure(ctx.fs.as_ref(), f);
+        log.file(f, state, Some("tags could not be read".to_string()), None);
+    }
 
     let mut processed = 0usize;
     let mut last_emit = Instant::now();

@@ -132,6 +132,17 @@
                     :disable="libraryRoots.length === 0"
                     @click="syncLibrarySettingsAndScan(true)"
                 />
+                <q-btn
+                    outline
+                    color="primary"
+                    icon="mdi-auto-fix"
+                    :label="t('std.open')"
+                    class="full-width"
+                    no-caps
+                    :disable="libraryRoots.length === 0"
+                    data-test="std-open"
+                    @click="openStandardize"
+                />
             </div>
         </q-scroll-area>
 
@@ -267,6 +278,7 @@
 
     <!-- Folder picker (uses our own Explorer) -->
     <LibraryFolderDialog v-model="folderPickerOpen" :mode="folderPickerMode" @pick="onFolderPicked" />
+    <StandardizeDialog />
 </div>
 </template>
 
@@ -282,6 +294,8 @@ import { useI18n } from '../scripts/i18n';
 import { explorerState } from '../scripts/explorer';
 import { addLibraryExclusion, addLibraryRoot, cancelLibraryScan, libraryState, LibraryTrackItem, loadLibraryTracks, registerLibraryEvents, removeLibraryExclusion, removeLibraryRoot, syncLibrarySettingsAndScan, loadLibraryDashboard } from '../scripts/library';
 import LibraryFolderDialog from '../components/library/LibraryFolderDialog.vue';
+import StandardizeDialog from '../components/standardize/StandardizeDialog.vue';
+import { openStandardize } from '../stores/standardize';
 import { playbackOpt } from '../scripts/playbackOptions';
 
 const $1t = get1t();

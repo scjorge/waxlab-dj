@@ -1,6 +1,13 @@
 import { AutotaggerConfig, AutotaggerProfile } from "./autotagger";
 import { EnergyTag, QuickTagCustom, QuickTagGenre, QuickTagMood } from "./quicktag";
 import { FrameName, Keybind, Separators } from "./utils";
+import type { StandardizeProfile } from "../logic/standardize";
+
+/** The "Default" profile of a tool: a copy of its settings. A first run has no settings file, and
+ *  the tool lists (Standardize picks from them) are never empty */
+function defaultProfile<T>(config: T): { name: string; config: T } {
+    return { name: 'Default', config: JSON.parse(JSON.stringify(config)) as T };
+}
 
 class Settings {
     path?: string;
@@ -49,20 +56,23 @@ class Settings {
     sidePanels: SidePanels = new SidePanels();
 
     renamer: RenamerSettings = new RenamerSettings();
-    renamerProfiles: RenamerProfile[] = [];
+    renamerProfiles: RenamerProfile[] = [defaultProfile(this.renamer)];
     renamerProfile: string = 'Default';
     quickTag: QuickTagSettings = new QuickTagSettings();
     audioFeatures: AudioFeaturesSettings = new AudioFeaturesSettings();
     loudness: LoudnessSettings = new LoudnessSettings();
-    loudnessProfiles: LoudnessProfile[] = [];
+    loudnessProfiles: LoudnessProfile[] = [defaultProfile(this.loudness)];
     loudnessProfile: string = 'Default';
     converter: ConverterSettings = new ConverterSettings();
-    converterProfiles: ConverterProfile[] = [];
+    converterProfiles: ConverterProfile[] = [defaultProfile(this.converter)];
     converterProfile: string = 'Default';
     analyzer: AnalyzerSettings = new AnalyzerSettings();
-    analyzerProfiles: AnalyzerProfile[] = [];
+    analyzerProfiles: AnalyzerProfile[] = [defaultProfile(this.analyzer)];
     analyzerProfile: string = 'Default';
     savedTracks: string[] = [];
+    /// Library standardize: the profiles and the one chosen last
+    standardizeProfiles: StandardizeProfile[] = [];
+    standardizeProfile: string = '';
 
 
     // Read from json
@@ -99,6 +109,7 @@ class Settings {
         }
         settings.analyzerProfile = data.analyzerProfile || settings.analyzerProfiles[0].name;
         settings.savedTracks = Array.isArray(data.savedTracks) ? data.savedTracks : [];
+        settings.standardizeProfiles = Array.isArray(data.standardizeProfiles) ? data.standardizeProfiles : [];
         return settings;
     }
 

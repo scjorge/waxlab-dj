@@ -68,3 +68,19 @@ export async function shotDialog(page: Page, id: string, path: string) {
         await closeDialog(page, id);
     }
 }
+
+/** Add `dir` as a Library root with the Library's folder dialog */
+export async function addLibraryRoot(page: Page, dir: string) {
+    await openApp(page, '/library');
+    await removeLibraryRoots(page);
+    await page.getByRole('button', { name: 'Add Folder' }).first().click();
+    const dialog = page.locator('.q-dialog', { has: page.locator('.wl-dialog__title', { hasText: 'Add Folder' }) });
+    const input = dialog.locator('.tool-exp-wrap input').first();
+    // The dialog clears its field once its open transition ends
+    await expect(input).toBeVisible();
+    await page.waitForTimeout(400);
+    await input.fill(dir);
+    await expect(input).toHaveValue(dir);
+    await dialog.getByRole('button', { name: 'Confirm' }).click();
+    await expect(page.locator('div.row', { has: page.locator('.mdi-folder-music') }).first()).toBeVisible();
+}

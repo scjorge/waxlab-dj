@@ -13,7 +13,7 @@
 //! is done again from its original (every tool writes atomically: the original is intact).
 
 mod feature;
-mod record;
+pub(crate) mod record;
 mod store;
 #[cfg(test)]
 mod tests;
@@ -37,6 +37,8 @@ pub enum ToolKind {
     Repair,
     Analyzer,
     Autotag,
+    /// Library standardize: a parent job whose phases are tool jobs
+    Standardize,
 }
 
 /// Where a job is
@@ -85,6 +87,12 @@ pub struct ToolJobSummary {
     pub created_at: i64,
     #[ts(type = "number | null")]
     pub finished_at: Option<i64>,
+    /// The parent job, when this one is a phase of it
+    pub parent_id: Option<String>,
+    /// Its place among the parent's phases (1 = the first tool; 0 = the parent's listing)
+    pub phase: Option<u32>,
+    /// A parent's tools, in order (empty for other jobs)
+    pub plan: Vec<ToolKind>,
 }
 
 /// One row of a job's log
@@ -128,7 +136,7 @@ macro_rules! str_enum {
     };
 }
 
-str_enum!(ToolKind { Converter = "converter", Loudness = "loudness", Renamer = "renamer", Repair = "repair", Analyzer = "analyzer", Autotag = "autotag" });
+str_enum!(ToolKind { Converter = "converter", Loudness = "loudness", Renamer = "renamer", Repair = "repair", Analyzer = "analyzer", Autotag = "autotag", Standardize = "standardize" });
 str_enum!(ToolJobStatus { Running = "running", Completed = "completed", CompletedWithErrors = "completedWithErrors", Stopped = "stopped", Interrupted = "interrupted" });
 str_enum!(ItemState { Done = "done", Skipped = "skipped", Failed = "failed", Missing = "missing" });
 
@@ -148,6 +156,8 @@ pub struct ToolJobs {
     updates: tokio::sync::broadcast::Sender<ToolJobsEvent>,
     /// The job the next run of its tool continues (see the module docs)
     resume: Mutex<Option<Armed>>,
+    /// The parent job and phase the next run of a tool belongs to (library standardize)
+    phase: Mutex<Option<(ToolKind, String, u32)>>,
 }
 
 /// A job waiting for its tool's run to continue it: the run whose request is the job's
@@ -177,7 +187,22 @@ impl ToolJobs {
             store: OnceLock::new(),
             updates: tokio::sync::broadcast::channel(256).0,
             resume: Mutex::new(None),
+            phase: Mutex::new(None),
         }
+    }
+
+    /// The next run of `kind` is phase `phase` of `parent` (a new job is created as its child)
+    pub fn arm_phase(&self, kind: ToolKind, parent: &str, phase: u32) {
+        *self.phase.lock().unwrap_or_else(|e| e.into_inner()) = Some((kind, parent.to_string(), phase));
+    }
+
+    /// The armed phase for a run of `kind`; a run of another tool leaves it armed
+    fn take_phase(&self, kind: ToolKind) -> Option<(String, u32)> {
+        let mut armed = self.phase.lock().unwrap_or_else(|e| e.into_inner());
+        if armed.as_ref().is_some_and(|a| a.0 == kind) {
+            return armed.take().map(|(_, parent, phase)| (parent, phase));
+        }
+        None
     }
 
     /// The next run of `kind` with this `request` continues `job_id` instead of starting a job
@@ -304,6 +329,7 @@ impl JobLog {
             base: 0,
             resumed: false,
         };
+        let phase = jobs.take_phase(kind);
         if let Some(id) = jobs.take_resume(kind, &request) {
             let mut logged = HashSet::new();
             let reopened = jobs.with(|s| {
@@ -322,7 +348,7 @@ impl JobLog {
                 return log;
             }
         }
-        log.job_id = jobs.with(|s| s.create_job(kind, &request));
+        log.job_id = jobs.with(|s| s.create_phase_job(kind, &request, phase.as_ref().map(|(p, n)| (p.as_str(), *n))));
         log
     }
 
