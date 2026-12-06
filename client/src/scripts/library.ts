@@ -3,6 +3,7 @@ import { Notify } from 'quasar';
 import { t } from './i18n';
 import { get1t } from './onetagger';
 import { events } from './events';
+import type { AudioFileFormat } from '../generated/protocol';
 
 export interface LibraryTrackItem {
     trackId: string;
@@ -23,6 +24,8 @@ export interface LibraryTrackItem {
     durationSec: number;
     analyzed: boolean;
     available: boolean;
+    /** How the file is tagged, from the backend's format table; null when it cannot be tagged */
+    format: AudioFileFormat | null;
 }
 
 export interface LibraryStatBucket {

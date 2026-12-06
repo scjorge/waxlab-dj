@@ -1,44 +1,5 @@
-// What the Library list shows: dashboard filter, search and sorting (6.2)
+// What the Library list shows: search and sorting (6.2)
 import type { LibraryTrackItem } from '../scripts/library';
-
-/** A dashboard tile clicked as a filter */
-export type DashFilter = {
-    kind: 'genre' | 'bpm' | 'key' | 'missingGenre' | 'missingBpm' | 'missingKey' | 'missingFile';
-    value?: string;
-    label: string;
-};
-
-/** BPM bucket labels, as the backend names them (`similarity/db.rs`) */
-const BPM_BUCKETS: Record<string, (bpm: number) => boolean> = {
-    '< 100': (b) => b < 100,
-    '100–117': (b) => b >= 100 && b < 118,
-    '118–125': (b) => b >= 118 && b < 126,
-    '126–135': (b) => b >= 126 && b <= 135,
-    '> 135': (b) => b > 135,
-};
-export const NO_BPM_BUCKET = 'Sem BPM';
-
-export function matchesDashFilter(item: LibraryTrackItem, df: DashFilter): boolean {
-    const genreStr = item.genre || '';
-    const hasBpm = item.bpm != null && item.bpm > 0;
-    switch (df.kind) {
-        case 'missingGenre': return genreStr.trim() === '';
-        case 'missingBpm': return !hasBpm;
-        case 'missingKey': return !(item.key && item.key.trim() !== '');
-        case 'missingFile': return !item.available;
-        case 'genre': {
-            const target = (df.value || '').toLowerCase();
-            return genreStr.split(',').map(s => s.trim().toLowerCase()).includes(target);
-        }
-        case 'key': return (item.key || '').trim() === df.value;
-        case 'bpm': {
-            if (df.value === NO_BPM_BUCKET) return !hasBpm;
-            if (!hasBpm) return false;
-            const inBucket = BPM_BUCKETS[df.value ?? ''];
-            return inBucket ? inBucket(item.bpm!) : true;
-        }
-    }
-}
 
 /** Free-text search over the main fields */
 export function matchesSearch(item: LibraryTrackItem, query: string): boolean {

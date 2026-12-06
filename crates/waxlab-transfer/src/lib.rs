@@ -579,6 +579,13 @@ mod tests {
         assert_eq!((done.done_files, done.failed_files), (2, 1));
         assert!(dst.join("a.mp3").is_file() && dst.join("c.mp3").is_file());
         assert!(src.join("b.mp3").is_file(), "the failed item stays where it was");
+        // The status is saved just before the sync callback runs: wait for it, with a deadline
+        for _ in 0..200 {
+            if synced.lock().unwrap_or_else(std::sync::PoisonError::into_inner).len() >= 2 {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
         let mut moved: Vec<String> = synced
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)

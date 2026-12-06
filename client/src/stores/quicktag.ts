@@ -4,6 +4,7 @@ import { markRaw, ref, type Ref } from 'vue';
 import { QTTrack, QuickTag, type QuickTagFile } from '../scripts/quicktag';
 import { libraryState, loadLibraryDashboard, loadLibraryTracks, patchLibraryTracks, pathsOverlap, registerLibraryEvents, type LibraryQuickFilter, type LibraryTrackItem } from '../scripts/library';
 import { playlistState } from '../scripts/playlists';
+import type { AudioFileFormat, DuplicatePath } from '../generated/protocol';
 import { toUIPlaylist, type Playlist } from '../scripts/utils';
 import router from '../scripts/router';
 import { t } from '../scripts/i18n';
@@ -278,10 +279,10 @@ export function loadLibraryTracksInQuickTag(filter: LibraryQuickFilter | null = 
         return;
     }
     withLibraryTracks(() => {
-        const entries: [LibraryTrackItem, string][] = [];
+        const entries: StubEntry[] = [];
         for (const item of libraryState.tracks) {
             if (!item.available) continue;
-            entries.push([item, item.path]);
+            entries.push([item, item.path, item.format]);
         }
         showLibraryStubs(entries);
     });
@@ -303,21 +304,16 @@ function withLibraryTracks(fn: () => void) {
     }, 80);
 }
 
-/** Fills Tag with library metadata (no tag reads), one row per `[track, file path]`. */
-function showLibraryStubs(entries: [LibraryTrackItem, string][]) {
+/** A library row for Tag: the track, one of its files, and how that file is tagged */
+type StubEntry = [LibraryTrackItem, string, AudioFileFormat | null];
+
+/** Fills Tag with library metadata (no tag reads), one row per file. The backend says how each
+ *  file is tagged; a format that cannot be tagged (it was guessed as "mp3") is left out. */
+function showLibraryStubs(entries: StubEntry[]) {
     libraryStubPaths.clear();
     const mapped: QTTrack[] = [];
-    for (const [item, path] of entries) {
-        const ext = (path.split('.').pop() || 'mp3').toLowerCase();
-        const format = (
-            ['flac', 'aiff', 'mp3', 'mp4', 'wav', 'ogg'].includes(ext)
-                ? ext
-                : ext === 'aif'
-                    ? 'aiff'
-                    : ext === 'm4a'
-                        ? 'mp4'
-                        : 'mp3'
-        ) as QuickTagFile['format'];
+    for (const [item, path, format] of entries) {
+        if (!format) continue;
         const genres = item.genre
             ? item.genre.split(',').map(g => g.trim()).filter(Boolean)
             : [];
@@ -559,13 +555,13 @@ export function registerQuickTagEvents() {
     storeEvents.on('libraryDuplicatePaths', (json) => {
         // A newer load replaced the duplicates request
         if (quickTag.value.pendingFilter !== 'duplicates') return;
-        const items: { path: string; trackId: string }[] = json.items || [];
+        const items: DuplicatePath[] = json.items || [];
         withLibraryTracks(() => {
             const byId = new Map(libraryState.tracks.map(tr => [tr.trackId, tr]));
-            const entries: [LibraryTrackItem, string][] = [];
+            const entries: StubEntry[] = [];
             for (const it of items) {
                 const tr = byId.get(it.trackId);
-                if (tr) entries.push([tr, it.path]);
+                if (tr) entries.push([tr, it.path, it.format]);
             }
             showLibraryStubs(entries);
         });

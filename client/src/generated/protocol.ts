@@ -126,7 +126,7 @@ export type DocSymbolType = "variable" | "property" | "function";
 
 export type DownloadRequest = { track: StreamTrack, outputDir: string, template: string, tidalQuality?: string | null, convertFormat?: string | null, };
 
-export type DuplicatePath = { path: string, trackId: string, };
+export type DuplicatePath = { path: string, trackId: string, format: AudioFileFormat | null, };
 
 export type DurationUpdate = { path: string, durationSec: number, };
 
@@ -275,7 +275,11 @@ export type LibraryRootInfo = { rootId: string, volumeUuid: string, label: strin
 
 export type LibraryStatBucket = { label: string, count: number, percent: number, };
 
-export type LibraryTrackItem = { trackId: string, path: string, filename: string, artist: string, title: string, album: string, genre: string, year: number | null, bpm: number | null, key: string | null, energy: number | null, mood: string, comments: string, rating: number | null, fileSize: number, durationSec: number, analyzed: boolean, available: boolean, };
+export type LibraryTrackItem = { trackId: string, path: string, filename: string, artist: string, title: string, album: string, genre: string, year: number | null, bpm: number | null, key: string | null, energy: number | null, mood: string, comments: string, rating: number | null, fileSize: number, durationSec: number, analyzed: boolean, available: boolean, 
+/**
+ * How the file is tagged (FORMATS); None for a format that cannot be tagged
+ */
+format: AudioFileFormat | null, };
 
 export type LibraryTracksResponse = { tracks: Array<LibraryTrackItem>, totalCount: number, analyzedCount: number, };
 
@@ -692,4 +696,4 @@ export type UIPlaylist = { data: string, filename: string, format: PlaylistForma
 export type VibeCluster = { clusterId: number, label: string, trackCount: number, avgBpm: number | null, avgEnergy: number | null, topGenres: Array<string>, topKeys: Array<string>, tracks: Array<DiscoveryTrackResult>, };
 
 /** Fingerprint of this contract; `init` carries the server's (`protocolVersion`) */
-export const PROTOCOL_VERSION = "2fb278d75b314677";
+export const PROTOCOL_VERSION = "0446da5c981ecbc4";

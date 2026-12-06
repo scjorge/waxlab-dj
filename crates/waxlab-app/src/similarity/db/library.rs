@@ -23,6 +23,32 @@ pub struct LibraryTrackItem {
     pub duration_sec: f32,
     pub analyzed: bool,
     pub available: bool,
+    /// How the file is tagged (FORMATS); None for a format that cannot be tagged
+    pub format: Option<waxlab_tag::AudioFileFormat>,
+}
+
+/// How a file is tagged, from its extension (the FORMATS table); None when it cannot be tagged
+pub fn tag_format(path: &str) -> Option<waxlab_tag::AudioFileFormat> {
+    waxlab_tag::AudioFileFormat::from_extension(Path::new(path).extension()?.to_str()?)
+}
+
+/// The dashboard's format groups
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum FormatGroup {
+    Lossless,
+    Mp3,
+    Aac,
+    Other,
+}
+
+/// The group of an extension, from the FORMATS table
+fn format_group(ext: &str) -> FormatGroup {
+    match waxlab_media::formats::by_extension(ext) {
+        Some(f) if f.lossless => FormatGroup::Lossless,
+        Some(f) if f.id == "mp3" => FormatGroup::Mp3,
+        Some(f) if f.id == "m4a" || f.id == "aac" => FormatGroup::Aac,
+        _ => FormatGroup::Other,
+    }
 }
 
 #[derive(Debug, Clone, Serialize, ts_rs::TS)]
@@ -302,11 +328,11 @@ impl SimilarityDb {
                     if !ext_lc.is_empty() {
                         *ext_counts.entry(ext_lc.to_uppercase()).or_insert(0) += 1;
                     }
-                    match ext_lc.as_str() {
-                        "flac" | "wav" | "aiff" | "aif" | "alac" => lossless_count += 1,
-                        "mp3" => mp3_count += 1,
-                        "m4a" | "aac" | "mp4" => aac_count += 1,
-                        _ => other_format_count += 1,
+                    match format_group(&ext_lc) {
+                        FormatGroup::Lossless => lossless_count += 1,
+                        FormatGroup::Mp3 => mp3_count += 1,
+                        FormatGroup::Aac => aac_count += 1,
+                        FormatGroup::Other => other_format_count += 1,
                     }
 
                     let g_trimmed = genre.trim();
@@ -528,6 +554,7 @@ impl SimilarityDb {
                 .map(|p| p.to_string_lossy().to_string())
                 .unwrap_or_else(|| self.resolve_file_path_str(&root_id, &rel_path, &filename));
             let rating_raw: i64 = r.get(14).unwrap_or(0);
+            let format = tag_format(&path);
             Ok(LibraryTrackItem {
                 track_id: tid,
                 path,
@@ -547,6 +574,7 @@ impl SimilarityDb {
                 duration_sec: r.get(16)?,
                 analyzed: r.get::<_, i64>(17).unwrap_or(0) > 0,
                 available,
+                format,
             })
         }) else {
             return LibraryTracksResponse {
@@ -657,6 +685,42 @@ mod tests {
             path,
             ..Default::default()
         }
+    }
+
+    /// The dashboard's format groups come from the FORMATS table (they were an extension list of
+    /// their own, with "alac", which is no extension, and without "oga")
+    #[test]
+    fn format_groups_follow_the_formats_table() {
+        use FormatGroup::*;
+        for (ext, want) in [
+            ("FLAC", Lossless),
+            ("wav", Lossless),
+            ("aif", Lossless),
+            ("aiff", Lossless),
+            ("mp3", Mp3),
+            ("m4a", Aac),
+            ("mp4", Aac),
+            ("aac", Aac),
+            ("ogg", Other),
+            ("oga", Other),
+            ("opus", Other),
+            ("alac", Other),
+            ("", Other),
+        ] {
+            assert_eq!(format_group(ext), want, "{ext:?}");
+        }
+    }
+
+    /// The Tag view's library rows guessed the tag format from a list of its own (".opus" became
+    /// "mp3"): the backend says it, from the FORMATS table
+    #[test]
+    fn tag_formats_come_from_the_formats_table() {
+        use waxlab_tag::AudioFileFormat as F;
+        assert_eq!(tag_format("/m/a.AIF"), Some(F::AIFF));
+        assert_eq!(tag_format("/m/a.m4a"), Some(F::MP4));
+        assert_eq!(tag_format("/m/a.opus"), Some(F::OGG));
+        assert_eq!(tag_format("/m/a.wma"), None, "not taggable");
+        assert_eq!(tag_format("/m/noext"), None);
     }
 
     /// The pending pills open the Tag view, which lists only files that are there: "No genre 2"

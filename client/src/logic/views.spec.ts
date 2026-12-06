@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { LibraryTrackItem } from '../scripts/library';
 import type { PlaylistTrackItem } from '../scripts/playlists';
 import type { TrackLoudness } from '../generated/protocol';
-import { compareLibraryTracks, isUnderDir, matchesDashFilter, matchesSearch } from './libraryView';
+import { compareLibraryTracks, isUnderDir, matchesSearch } from './libraryView';
 import { camelotRank, comparePlaylistTracks, matchesPlaylistSearch } from './playlistView';
 import { listEntries } from './explorerSort';
 import { LoudnessResults, estimateEta, fmtTime } from './loudnessResults';
@@ -11,28 +11,6 @@ import { baseName, filterRepairResults, isAnalyzerFailure, pushRecent } from './
 const lib = (p: Partial<LibraryTrackItem>) => ({ path: '/m/x.mp3', filename: 'x.mp3', title: '', artist: '', genre: '', available: true, analyzed: false, ...p }) as LibraryTrackItem;
 
 describe('library list', () => {
-    it('dashboard_filters', () => {
-        expect(matchesDashFilter(lib({ genre: '' }), { kind: 'missingGenre', label: '' })).toBe(true);
-        expect(matchesDashFilter(lib({ genre: 'House, Deep House' }), { kind: 'genre', value: 'deep house', label: '' })).toBe(true);
-        expect(matchesDashFilter(lib({ genre: 'Deep House' }), { kind: 'genre', value: 'house', label: '' })).toBe(false);
-        expect(matchesDashFilter(lib({ available: false }), { kind: 'missingFile', label: '' })).toBe(true);
-        expect(matchesDashFilter(lib({ key: ' 8A ' }), { kind: 'key', value: '8A', label: '' })).toBe(true);
-    });
-
-    it('bpm_buckets_match_the_backend_labels', () => {
-        const bucket = (bpm: number | null, value: string) => matchesDashFilter(lib({ bpm }), { kind: 'bpm', value, label: '' });
-        expect(bucket(99.9, '< 100')).toBe(true);
-        expect(bucket(117.9, '100–117')).toBe(true);
-        expect(bucket(118, '100–117')).toBe(false);
-        expect(bucket(125.5, '118–125')).toBe(true);
-        expect(bucket(135, '126–135')).toBe(true);
-        expect(bucket(135.1, '> 135')).toBe(true);
-        expect(bucket(null, 'Sem BPM')).toBe(true);
-        expect(bucket(0, 'Sem BPM')).toBe(true);
-        expect(bucket(120, 'Sem BPM')).toBe(false);
-        expect(bucket(null, '< 100')).toBe(false);
-    });
-
     it('search_and_sort', () => {
         expect(matchesSearch(lib({ artist: 'Daft Punk' }), ' daft ')).toBe(true);
         expect(matchesSearch(lib({ artist: 'Daft Punk' }), 'justice')).toBe(false);

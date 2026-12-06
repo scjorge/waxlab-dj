@@ -230,7 +230,11 @@ pub fn duplicate_paths() -> Value {
     let items: Vec<DuplicatePath> = with_db(|db| Ok(db.library_duplicate_paths()))
         .unwrap_or_default()
         .into_iter()
-        .map(|(path, track_id)| DuplicatePath { path, track_id })
+        .map(|(path, track_id)| DuplicatePath {
+            format: similarity::db::tag_format(&path),
+            path,
+            track_id,
+        })
         .collect();
     LibraryEvent::LibraryDuplicatePaths { items }.into()
 }
@@ -563,12 +567,13 @@ pub struct RootsState {
     pub missing_samples: Vec<String>,
 }
 
-/// A file indexed twice (same track)
+/// A file indexed twice (same track); `format` is how it is tagged (None: it cannot be tagged)
 #[derive(Debug, Clone, Serialize, ts_rs::TS)]
 #[serde(rename_all = "camelCase")]
 pub struct DuplicatePath {
     pub path: String,
     pub track_id: String,
+    pub format: Option<waxlab_tag::AudioFileFormat>,
 }
 
 /// A duration read in the background
