@@ -2,17 +2,9 @@
     <div class='full-height column no-wrap q-pa-xs' style='overflow: hidden; padding-right: 18px;'>
         <!-- Mode switch: Explorer vs Playlists -->
         <div class='q-mb-xs' style='flex-shrink: 0;'>
-            <q-btn-toggle
-                v-model='mode'
-                spread
-                no-caps
+            <WlSegmented
                 dense
-                unelevated
-                size='sm'
-                toggle-color='primary'
-                toggle-text-color='black'
-                color='grey-10'
-                text-color='grey-4'
+                v-model='mode'
                 :options='[
                     { label: t("nav.explorer"), value: "explorer", icon: "mdi-folder-outline" },
                     { label: t("nav.playlists"), value: "playlists", icon: "mdi-playlist-music" }
@@ -28,6 +20,7 @@
 </template>
 
 <script lang='ts' setup>
+import { WlSegmented } from './ui';
 import { onMounted, ref, watch } from 'vue';
 import { get1t } from '../scripts/onetagger.js';
 import { useI18n } from '../scripts/i18n';

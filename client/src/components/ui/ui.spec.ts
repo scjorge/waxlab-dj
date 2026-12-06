@@ -115,6 +115,13 @@ describe('WlSegmented', () => {
         expect(w.classes()).toContain('wl-segmented--dense');
     });
 
+    it('is as wide as its labels when inline, and colours the chosen segment as asked', () => {
+        const w = mountUi(WlSegmented, { props: { modelValue: 'off', options, inline: true, toggleColor: 'red' } });
+        expect(w.classes()).toContain('wl-segmented--inline');
+        expect(w.find('.q-btn.bg-red').exists()).toBe(true);
+        expect(styleOf(segmentedSource)).toContain('display: inline-flex');
+    });
+
     it('has equal segments the height of the token, labels on one line', () => {
         const css = styleOf(segmentedSource);
         expect(css).toContain('flex: 1 1 0');

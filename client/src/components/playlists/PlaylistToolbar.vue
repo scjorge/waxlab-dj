@@ -102,13 +102,10 @@
                             <q-separator color="grey-8" class="q-my-sm" />
                             <div class="row items-center justify-between q-mb-xs">
                                 <span class="text-caption text-grey-4">{{ t('playlists.similarityMode') }}</span>
-                                <q-btn-toggle
+                                <WlSegmented
+                                    inline dense
                                     v-model="similarityMode"
-                                    dense no-caps unelevated size="xs"
                                     toggle-color="purple-4"
-                                    toggle-text-color="black"
-                                    color="grey-9"
-                                    text-color="grey-4"
                                     :options="[
                                         { label: t('playlists.similarityModeSonic'), value: 'sonic' },
                                         { label: t('playlists.similarityModeDj'), value: 'dj' },
@@ -211,6 +208,7 @@
 </template>
 
 <script lang="ts" setup>
+import { WlSegmented } from '../ui';
 import type { PlaylistNode } from '../../scripts/playlists';
 import { formatDuration } from '../../logic/playlistView';
 import { usePlaylistsView } from './context';

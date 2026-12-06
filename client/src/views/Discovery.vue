@@ -4,16 +4,8 @@
     <div class="discovery-sidebar column bg-darker relative-position" :style="{ width: sidebarWidth + 'px' }">
         <!-- Mode Switcher -->
         <div class="q-pa-sm sidebar-header">
-            <q-btn-toggle
+            <WlSegmented
                 v-model="state.mode"
-                spread
-                no-caps
-                dense
-                unelevated
-                toggle-color="primary"
-                toggle-text-color="black"
-                color="dark"
-                text-color="grey-4"
                 class="disc-mode-toggle full-width"
                 :options="[
                     { label: t('discovery.modeSeeds'), value: 'seeds' },
@@ -115,6 +107,7 @@
 </div>
 </template>
 <script lang="ts" setup>
+import { WlSegmented } from '../components/ui';
 import { onMounted, onUnmounted, ref } from 'vue';
 import { dragWidth } from '../scripts/dragWidth';
 import { addTracksToDiscoverySeeds, registerDiscoveryEvents } from '../scripts/discovery';

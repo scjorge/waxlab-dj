@@ -2,25 +2,9 @@
     "q-dialog": [
         "src/components/ManualTag.vue"
     ],
-    "q-btn-toggle": [
-        "src/components/QuickTagFileBrowser.vue",
-        "src/components/discovery/DiscoveryJourneyPanel.vue",
-        "src/components/discovery/DiscoverySeedsPanel.vue",
-        "src/components/playlists/PlaylistToolbar.vue",
-        "src/components/quicktag/QtFilterBuilder.vue",
-        "src/views/Analyzer.vue",
-        "src/views/Converter.vue",
-        "src/views/Discovery.vue",
-        "src/views/Loudness.vue",
-        "src/views/Repair.vue"
-    ],
+    "q-btn-toggle": [],
     "gutter-in-dialog": [],
-    "toggle-spread": [
-        "src/components/QuickTagFileBrowser.vue",
-        "src/components/discovery/DiscoveryJourneyPanel.vue",
-        "src/components/discovery/DiscoverySeedsPanel.vue",
-        "src/views/Discovery.vue"
-    ],
+    "toggle-spread": [],
     "inline-px": [
         "src/components/ManualTag.vue"
     ]

@@ -22,14 +22,12 @@
                 <div class='text-subtitle2 text-bold text-primary'>{{ t('loudness.targetTitle') }}</div>
                 <div class='text-subtitle2 q-mb-md text-grey-6'>{{ t('loudness.targetDesc') }}</div>
                 <div class='row justify-center items-center q-gutter-sm'>
-                    <q-btn-toggle
+                    <WlSegmented
+                        inline
                         v-model='config.target'
                         :options='TARGETS'
-                        toggle-color='primary'
-                        no-caps
-                        unelevated
                         :disable='running'
-                    ></q-btn-toggle>
+                    />
                     <q-input
                         v-model.number='config.target'
                         type='number'
@@ -45,14 +43,12 @@
                 <!-- Mode -->
                 <div class='text-subtitle2 text-bold text-primary custom-margin'>{{ t('loudness.gainTitle') }}</div>
                 <div class='text-subtitle2 q-mb-md text-grey-6'>{{ t('loudness.gainDesc') }}</div>
-                <q-btn-toggle
+                <WlSegmented
+                    inline
                     v-model='config.mode'
                     :options='MODES'
-                    toggle-color='primary'
-                    no-caps
-                    unelevated
                     :disable='running'
-                ></q-btn-toggle>
+                />
 
                 <!-- Options -->
                 <q-separator class='q-mx-auto' :style='"max-width: 513px; margin-top: 34px;"' inset color="dark"/>
@@ -68,14 +64,13 @@
                 <q-separator class='q-mx-auto' :style='"max-width: 513px; margin-top: 34px;"' inset color="dark"/>
                 <div class='text-subtitle2 text-bold text-primary custom-margin'>{{ t('loudness.changeVolTitle') }}</div>
                 <div class='text-subtitle2 q-mb-md text-grey-6'>{{ t('loudness.changeVolDesc') }}</div>
-                <q-btn-toggle
+                <WlSegmented
+                    inline
                     v-model='config.apply'
                     :options='APPLY'
                     :toggle-color='config.apply == "none" ? "primary" : "amber-8"'
-                    no-caps
-                    unelevated
                     :disable='running || config.dryRun'
-                ></q-btn-toggle>
+                />
                 <div v-if='config.apply != "none" && !config.dryRun' class='q-mt-md'>
                     <q-toggle left-label class='justify-between' style='width: 300px;' :label='t("loudness.backup")' v-model='config.backup' :disable='running'></q-toggle>
                     <div class='text-caption text-amber-5 q-mt-xs' style='max-width: 560px; margin: auto;'>
@@ -229,6 +224,7 @@
 </template>
 
 <script lang='ts' setup>
+import { WlSegmented } from '../components/ui';
 import { LoudnessResults, estimateEta, fmtTime, type LoudnessCounts, type LoudnessRow } from '../logic/loudnessResults';
 import type { TrackLoudness as GeneratedTrackLoudness, TrackState as GeneratedTrackState } from '../generated/protocol';
 import { computed, nextTick, onMounted, onUnmounted, reactive, ref, shallowRef } from 'vue';

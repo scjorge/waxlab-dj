@@ -204,3 +204,26 @@ e2e of the screens the batch touches (`e2e/screens.spec.ts`, `e2e/smoke.spec.ts`
     `q-my-sm` → the body gap and the path wrapping anywhere (`word-break: break-all`).
   - `layout-baseline.json`: 29 → 16 exemptions. Left: `ManualTag` (q-dialog, inline px;
     unreachable, waits for the user) and the screens' `q-btn-toggle` / `spread` (batch 5.6).
+- 2026-12-06 — **Batch 5.6, all but the unreachable files.** The 14 raw `q-btn-toggle` of the
+  screens (Tag file browser, Discovery mode and match presets, Playlists similarity mode, Quick Tag
+  filter builder, Analyzer, Converter, Loudness, Repair) are `WlSegmented`; `spread` is gone.
+  - `WlSegmented` gained `inline` (as wide as its labels, each segment its own width) for toolbars
+    and the centred tool forms, where full width would stretch the control across an 800 px
+    column, and `toggleColor` (Converter's red / amber "delete / trash originals", Loudness'
+    amber "change the audio", the purple similarity mode). CLAUDE.md's toggle rule and 01-target
+    say when `inline` is allowed. Tested in `ui.spec.ts`.
+  - Discovery's four modes in a 270 px sidebar: equal segments cut "Seed & Grow" and "Set
+    Journey", so that toggle's segments grow from their label widths (`Discovery.css`, comment).
+  - Before/after toggle shots (scratch folder, taken from the old and the new build with the same
+    throwaway test): Loudness ×3, Analyzer, Discovery ×2, Tag. Differences: 32 px tall with the
+    system's border and `--fs-sm` labels instead of Quasar's 36 px flat buttons with 14 px labels;
+    unselected segments on `grey-9`. Not shot: the Playlists similarity toggle (inside a menu),
+    the filter builder's two (shown with two or more groups / rules), the Analyzer / Repair
+    results filters (shown after a run with errors) and Converter's originals toggle (hidden by
+    default): their markup changed the same way. Baseline `discovery` updated on purpose; the
+    other screen baselines still pass (the toggles are below the fold, or under the 1% tolerance).
+  - `layout-baseline.json`: 16 → 2 exemptions, both `ManualTag` (`q-dialog`, inline px).
+  - **Left for the user**: `ManualTag.vue` (nothing sets `manualTagPath`) and
+    `views/AudioFeatures.vue` (neither routed nor imported) are unreachable since before this
+    refactor. Delete them, or wire them back and migrate them? Until then their recipes stay
+    `open: null` and the phase cannot close.

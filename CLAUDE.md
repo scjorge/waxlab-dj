@@ -94,8 +94,9 @@ Values come from `client/src/style/tokens.scss` (ADR 001; the migration plan is 
   `WlFormGrid`, `WlSegmented`, `WlSection`, `WlPathText`, `WlSlider`; gallery at `/ui-gallery`).
 - Side-by-side fields: a grid or flex with `gap` (`--form-gap`). No `q-col-gutter-*` / `q-gutter-*`
   inside a dialog body or any scrolling area: their negative margins become sideways scroll.
-- Toggles are full width with equal segments, `--control-h` tall, never `spread`. One density per
-  form. Long text (paths, names) gets `min-width: 0` and an ellipsis.
+- Toggles are `WlSegmented`: full width with equal segments, `--control-h` tall, never `spread`
+  (`inline` only in toolbars and centred tool forms, where full width would stretch them). One
+  density per form. Long text (paths, names) gets `min-width: 0` and an ellipsis.
 - No pixel values in inline styles: tokens, or scoped CSS with a comment saying why.
 - Every visual change comes with before/after screenshots taken with Playwright against the
   release binary, never by asking the user to look.

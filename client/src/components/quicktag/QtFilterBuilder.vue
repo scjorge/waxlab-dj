@@ -4,17 +4,10 @@
     <div class='row items-center justify-between q-mb-xs'>
         <div class='row items-center q-gutter-xs'>
             <span class='text-caption text-bold text-primary text-uppercase'>{{ t('qt.filter.title') }}</span>
-            <q-btn-toggle
+            <WlSegmented
+                inline dense
                 v-if='filterGroups.length > 1'
                 v-model='groupCombinator'
-                dense
-                no-caps
-                unelevated
-                size='xs'
-                toggle-color='primary'
-                toggle-text-color='black'
-                color='grey-9'
-                text-color='grey-4'
                 :options='[{ label: t("qt.filter.matchAny"), value: "or" }, { label: t("qt.filter.matchAll"), value: "and" }]'
                 @update:model-value='filterTracks()'
             />
@@ -29,17 +22,10 @@
         <div class='row items-center justify-between q-mb-xs q-px-xs'>
             <div class='row items-center q-gutter-xs'>
                 <span class='text-caption text-grey-5'>{{ t('qt.filter.group', { n: gi + 1 }) }}</span>
-                <q-btn-toggle
+                <WlSegmented
+                    inline dense
                     v-if='group.rules.length > 1'
                     v-model='group.match'
-                    dense
-                    no-caps
-                    unelevated
-                    size='xs'
-                    toggle-color='primary'
-                    toggle-text-color='black'
-                    color='grey-9'
-                    text-color='grey-4'
                     :options='[{ label: t("qt.filter.all"), value: "and" }, { label: t("qt.filter.any"), value: "or" }]'
                     @update:model-value='filterTracks()'
                 />
@@ -87,6 +73,7 @@
 </template>
 
 <script lang='ts' setup>
+import { WlSegmented } from '../ui';
 import { defaultFilterGroups } from '../../logic/columnFilter';
 import { useQuickTagView } from './context';
 

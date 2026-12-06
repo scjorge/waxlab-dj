@@ -91,22 +91,10 @@
 
     <!-- Weights -->
     <div class="text-caption text-weight-bold text-primary q-mb-xs">{{ t('discovery.weights') }}</div>
-    <q-btn-toggle
+    <WlSegmented
         v-model="state.matchPreset"
-        spread
-        no-caps
-        dense
-        unelevated
-        toggle-color="primary"
-        toggle-text-color="black"
-        color="dark"
-        text-color="grey-4"
         class="q-mb-xs"
-        :options="[
-            { label: t('discovery.presetSonic'), value: 'sonic' },
-            { label: t('discovery.presetDj'), value: 'dj' },
-            { label: t('discovery.presetCustom'), value: 'custom' },
-        ]"
+        :options="presetOptions"
         @update:model-value="applyPreset"
     />
     <div class="q-px-xs">
@@ -211,6 +199,7 @@
 </template>
 
 <script lang="ts" setup>
+import { WlSegmented } from '../ui';
 import { computed } from 'vue';
 import { playlistState } from '../../scripts/playlists';
 import { getPlaylistBreadcrumb } from '../../scripts/discovery';
@@ -219,5 +208,10 @@ import DiscoveryTrackSearch from './DiscoveryTrackSearch.vue';
 import { useDiscovery } from './context';
 
 const { state, $1t, t, openTrackPicker, useCurrentPlayerTrack, addSeed, removeSeed, applyPreset, toggleCamelotKey, runDiscoverySeeds, playlistTreeDialog } = useDiscovery();
+const presetOptions = computed<{ value: 'sonic' | 'dj' | 'custom'; label: string }[]>(() => [
+    { label: t('discovery.presetSonic'), value: 'sonic' },
+    { label: t('discovery.presetDj'), value: 'dj' },
+    { label: t('discovery.presetCustom'), value: 'custom' },
+]);
 const seedPlaylistLabel = computed(() => getPlaylistBreadcrumb(state.seedPlaylistId, playlistState.value.nodes));
 </script>

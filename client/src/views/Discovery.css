@@ -186,3 +186,9 @@
     background: rgba(0, 210, 191, 0.11);
     border-color: rgba(0, 210, 191, 0.55);
 }
+
+/* Four modes in a narrow sidebar: each segment grows from its label's width instead of an equal
+   share, so no label is cut ("Seed & Grow", "Set Journey") */
+.q-btn-toggle.disc-mode-toggle.wl-segmented .q-btn {
+    flex: 1 1 auto;
+}

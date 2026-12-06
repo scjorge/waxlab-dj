@@ -103,12 +103,11 @@
                 <q-separator class='q-mx-auto' style='max-width: 513px; margin-top: 30px;' inset color='dark' />
                 <div class='text-subtitle2 text-bold text-primary custom-margin'>{{ t('converter.originalActionTitle') }}</div>
                 <div class='text-subtitle2 q-mb-md text-grey-6'>{{ t('converter.originalActionDesc') }}</div>
-                <q-btn-toggle
+                <WlSegmented
+                    inline
                     v-model='config.originalAction'
                     :options='ORIGINAL_ACTIONS'
                     :toggle-color='config.originalAction === "delete" ? "red" : (config.originalAction === "trash" ? "amber-8" : "primary")'
-                    no-caps
-                    unelevated
                     :disable='running'
                 />
                 <div v-if='config.originalAction === "delete"' class='text-caption text-red q-mt-sm'>
@@ -227,6 +226,7 @@
 </template>
 
 <script lang='ts' setup>
+import { WlSegmented } from '../components/ui';
 import { baseName } from '../logic/toolResults';
 import { useResultBuffer } from '../composables/useResultBuffer';
 import { computed, onMounted, onUnmounted, ref } from 'vue';

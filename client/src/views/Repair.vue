@@ -87,16 +87,9 @@
                             <span>{{ t('repair.fixedLabel') }}: <b class='monospace text-positive'>{{ repairState.fixedCount }}</b></span>
                             <span>{{ t('loudness.failed') }}: <b class='monospace text-red'>{{ repairState.failedCount }}</b></span>
                         </div>
-                        <q-btn-toggle
+                        <WlSegmented
+                            inline dense
                             v-model='repairState.resultsFilter'
-                            dense
-                            no-caps
-                            unelevated
-                            size='sm'
-                            toggle-color='primary'
-                            toggle-text-color='black'
-                            color='dark'
-                            text-color='grey-4'
                             :options='filterOptions'
                         />
                     </div>
@@ -158,6 +151,7 @@
 </template>
 
 <script lang='ts' setup>
+import { WlSegmented } from '../components/ui';
 import { baseName, filterRepairResults } from '../logic/toolResults';
 import { computed, onMounted, onUnmounted } from 'vue';
 import { useQuasar } from 'quasar';

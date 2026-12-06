@@ -50,12 +50,10 @@
                 <q-separator class='q-mx-auto' style='max-width: 513px; margin-top: 30px;' inset color='dark' />
                 <div class='text-subtitle2 text-bold text-primary custom-margin'>{{ t('analyzer.keyFormatTitle') }}</div>
                 <div class='text-subtitle2 q-mb-md text-grey-6'>{{ t('analyzer.keyFormatDesc') }}</div>
-                <q-btn-toggle
+                <WlSegmented
+                    inline
                     v-model='config.keyFormat'
                     :options='KEY_FORMATS'
-                    toggle-color='primary'
-                    no-caps
-                    unelevated
                     :disable='running || !config.analyzeKey'
                 />
 
@@ -150,17 +148,10 @@
                             {{ t('loudness.analyzed') }}: <span class='monospace text-bold text-primary'>{{ counts.ok }}</span>
                             · {{ t('loudness.failed') }}: <span class='monospace text-bold text-red'>{{ counts.failed }}</span>
                         </div>
-                        <q-btn-toggle
+                        <WlSegmented
+                            inline dense
                             v-if='failedResults.length > 0'
                             v-model='resultsFilter'
-                            dense
-                            no-caps
-                            unelevated
-                            size='sm'
-                            toggle-color='primary'
-                            toggle-text-color='black'
-                            color='dark'
-                            text-color='grey-4'
                             :options='[
                                 { label: t("analyzer.recentCount", { count: results.length }), value: "recent" },
                                 { label: t("analyzer.errorsCount", { count: counts.failed }), value: "failed" },
@@ -207,6 +198,7 @@
 </template>
 
 <script lang='ts' setup>
+import { WlSegmented } from '../components/ui';
 import { baseName, isAnalyzerFailure, pushRecent } from '../logic/toolResults';
 import type { AnalyzerFileResult } from '../generated/protocol';
 import { computed, onMounted, onUnmounted, ref } from 'vue';

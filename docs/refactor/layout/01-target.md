@@ -91,7 +91,10 @@ The compact segmented toggle (what the export dialog's `exportToggle.css` does t
 ```
 
 - Props: `modelValue`, `options: { value, label, disable?, icon? }[]`, `dense` (uses
-  `--control-h-sm`).
+  `--control-h-sm`), `inline` (as wide as its labels, each segment its own width: for toolbars
+  and the centred tool forms, where full width would stretch the control across the screen;
+  batch 5.6), `toggleColor` (the chosen segment's colour, default `primary`; red / amber mark a
+  destructive choice, as the converter's "delete originals"). `disable` and `class` pass through.
 - Full width, equal segments, `--control-h` tall, labels on one line with an ellipsis, border and
   radius from the tokens. Wraps `q-btn-toggle`; other attributes (`data-test`) go to it.
 - The ellipsis is on Quasar's label span: on the content box, a centred label is cut on both sides.
