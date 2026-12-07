@@ -16,6 +16,7 @@ pub mod fs;
 pub mod names;
 pub mod ops;
 pub mod sys;
+pub mod walk;
 
 pub use content::same_content;
 pub use error::{FsError, FsResult};
@@ -27,6 +28,7 @@ pub use ops::{
     move_with, remove_temp_file, rename, rewrite_in_place, trash, unique_dest_path, unique_dest_path_where,
     validate_name, write_atomic, write_via_temp, Conflict, Control, Transfer,
 };
+pub use walk::{walk, Visit};
 
 /// The real disk, for callers that don't inject a `FileSystem`
 pub fn real() -> &'static RealFs {

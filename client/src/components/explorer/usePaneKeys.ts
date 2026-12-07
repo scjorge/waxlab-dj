@@ -3,6 +3,7 @@ import type { ComputedRef } from 'vue';
 import { get1t } from '../../scripts/onetagger';
 import { ExplorerEntry, explorerState } from '../../scripts/explorer';
 import type { PaneId, usePaneActions } from './usePaneActions';
+import { openExplorerInfo } from './openExplorerInfo';
 
 export function usePaneKeys(
     paneId: () => PaneId,
@@ -37,6 +38,12 @@ export function usePaneKeys(
         if (e.key === 'F2' && selected.length === 1) {
             e.preventDefault();
             actions.promptRename(selected[0]);
+            return;
+        }
+        // Info: ⌘I (macOS) or Alt+Enter (Windows, Linux), as in their file managers
+        if (selected.length > 0 && ((e.metaKey && e.code === 'KeyI') || (e.altKey && e.key === 'Enter'))) {
+            e.preventDefault();
+            openExplorerInfo([...selected]);
             return;
         }
         if (e.key === 'Enter' && selected.length === 1) {

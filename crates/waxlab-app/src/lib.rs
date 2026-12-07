@@ -27,6 +27,7 @@ pub mod edit;
 pub mod errors;
 pub mod events;
 pub mod explorer;
+pub mod explorer_info;
 pub mod export;
 pub mod jobs;
 pub mod library;

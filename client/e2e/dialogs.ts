@@ -348,6 +348,18 @@ export const DIALOGS: DialogRecipe[] = [
         },
     },
     {
+        id: 'explorer-info', file: 'components/explorer/ExplorerInfoDialog.vue',
+        open: async (page) => {
+            await explorerAt(page, music);
+            await settled(page);
+            await page.locator('.exp-row', { hasText: /^\s*in\b/ }).first().click({ button: 'right' });
+            await page.locator('[data-test=exp-info]').click();
+            const card = await shown(page);
+            await expect(card.locator('[data-test=info-size]')).not.toContainText('Calculating');
+            return card;
+        },
+    },
+    {
         id: 'help', file: 'components/HelpButton.vue',
         open: async (page) => {
             await start(page, '/explorer');

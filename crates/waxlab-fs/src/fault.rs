@@ -6,7 +6,8 @@
 //! - `crash_after(n)`: after n changing operations every further change fails without effect,
 //!   including cleanup — what a power loss or an unplugged drive looks like to the code.
 //!
-//! Reads always go through. `log()` lists the changing operations that were executed.
+//! Reads go through, except the folders given to `deny_read_dir` (a subfolder without permission).
+//! `log()` lists the changing operations that were executed.
 
 use crate::error::{FsError, FsResult};
 use crate::fs::FileSystem;
@@ -36,6 +37,7 @@ struct State {
     fail_steps: Vec<(usize, io::ErrorKind)>,
     fail_ops: Vec<(Op, usize, io::ErrorKind)>,
     crash_after: Option<usize>,
+    denied_dirs: Vec<PathBuf>,
     log: Vec<(Op, PathBuf)>,
 }
 
@@ -69,6 +71,16 @@ impl<F: FileSystem> FaultFs<F> {
             .unwrap_or_else(std::sync::PoisonError::into_inner)
             .fail_ops
             .push((op, nth, kind));
+        self
+    }
+
+    /// Listing the folder `p` fails with a permission error
+    pub fn deny_read_dir(self, p: &Path) -> Self {
+        self.state
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .denied_dirs
+            .push(p.to_path_buf());
         self
     }
 
@@ -161,6 +173,16 @@ impl<F: FileSystem> FileSystem for FaultFs<F> {
         self.inner.metadata(p)
     }
     fn read_dir(&self, p: &Path) -> FsResult<Vec<PathBuf>> {
+        let denied = self
+            .state
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .denied_dirs
+            .iter()
+            .any(|d| d == p);
+        if denied {
+            return Err(FsError::PermissionDenied(p.to_path_buf()));
+        }
         self.inner.read_dir(p)
     }
     fn read_link(&self, p: &Path) -> FsResult<PathBuf> {
@@ -171,6 +193,9 @@ impl<F: FileSystem> FileSystem for FaultFs<F> {
     }
     fn same_file(&self, a: &Path, b: &Path) -> bool {
         self.inner.same_file(a, b)
+    }
+    fn hard_link_id(&self, p: &Path, meta: &Metadata) -> Option<(u64, u64)> {
+        self.inner.hard_link_id(p, meta)
     }
 
     fn create_dir(&self, p: &Path) -> FsResult<()> {

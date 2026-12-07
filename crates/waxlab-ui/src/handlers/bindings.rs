@@ -95,6 +95,7 @@ pub(crate) fn generate() -> (String, Vec<String>) {
         events,
         waxlab_app::events::CommonEvent,
         waxlab_app::explorer::ExplorerEvent,
+        waxlab_app::explorer_info::ExplorerInfoEvent,
         waxlab_app::transfer::TransferEvent,
         waxlab_app::converter::ConverterEvent,
         waxlab_app::renamer::RenamerEvent,

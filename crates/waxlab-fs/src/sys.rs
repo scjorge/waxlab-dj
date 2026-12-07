@@ -81,8 +81,35 @@ pub fn same_file(a: impl AsRef<Path>, b: impl AsRef<Path>) -> bool {
     }
 }
 
+/// The identity of a file with more than one hard link (see `FileSystem::hard_link_id`)
+pub fn hard_link_id(p: &Path, meta: &std::fs::Metadata) -> Option<(u64, u64)> {
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::MetadataExt;
+        let _ = p;
+        (meta.nlink() > 1).then(|| (meta.dev(), meta.ino()))
+    }
+    #[cfg(windows)]
+    {
+        let _ = meta;
+        let (volume, index, links) = win_file_info(p)?;
+        (links > 1).then_some((u64::from(volume), index))
+    }
+    #[cfg(not(any(unix, windows)))]
+    {
+        let _ = (p, meta);
+        None
+    }
+}
+
 #[cfg(windows)]
 fn win_file_id(p: &Path) -> Option<(u32, u64)> {
+    win_file_info(p).map(|(volume, index, _)| (volume, index))
+}
+
+/// Volume serial, file index and hard-link count
+#[cfg(windows)]
+fn win_file_info(p: &Path) -> Option<(u32, u64, u32)> {
     use std::os::windows::fs::OpenOptionsExt;
     use std::os::windows::io::AsRawHandle;
     use windows_sys::Win32::Storage::FileSystem::{
@@ -101,6 +128,7 @@ fn win_file_id(p: &Path) -> Option<(u32, u64)> {
     Some((
         info.dwVolumeSerialNumber,
         ((info.nFileIndexHigh as u64) << 32) | info.nFileIndexLow as u64,
+        info.nNumberOfLinks,
     ))
 }
 

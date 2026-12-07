@@ -85,6 +85,11 @@
                 <q-item-section avatar><q-icon name='mdi-open-in-new' size='xs' /></q-item-section>
                 <q-item-section>{{ t('exp.revealOS') }}</q-item-section>
             </q-item>
+            <q-item clickable v-close-popup data-test='exp-info' @click='ensureSelected(item.path); openExplorerInfo([...activeTab.selected])'>
+                <q-item-section avatar><q-icon name='mdi-information-outline' size='xs' /></q-item-section>
+                <q-item-section>{{ t('exp.info') }}</q-item-section>
+                <q-item-section side class='wl-text-3'>{{ infoShortcut }}</q-item-section>
+            </q-item>
             <q-separator />
             <q-item clickable v-close-popup @click='ensureSelected(item.path); confirmDelete(false)'>
                 <q-item-section avatar><q-icon name='mdi-delete-outline' color='red-4' size='xs' /></q-item-section>
@@ -116,6 +121,7 @@ import {
 import PlaylistAddMenu from '../PlaylistAddMenu.vue';
 import { usePaneActions } from './usePaneActions';
 import { useFavorites } from './useFavorites';
+import { openExplorerInfo } from './openExplorerInfo';
 
 const props = defineProps<{ paneId: 'left' | 'right'; compact?: boolean }>();
 
@@ -124,6 +130,7 @@ const { t } = useI18n();
 const { activeTab, ensureSelected, playTrack, openInQuickTag, promptRename, confirmDelete } = usePaneActions(props);
 const { isFavorite, toggleFavorite } = useFavorites();
 
+const infoShortcut = $1t.info.value.os === 'macos' ? '⌘I' : 'Alt+Enter';
 const menuRef = ref<any>(null);
 const item = ref<ExplorerEntry | null>(null);
 

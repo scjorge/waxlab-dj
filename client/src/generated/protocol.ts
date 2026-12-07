@@ -5,7 +5,7 @@
 export type ClientAction = ExplorerAction | AutotagAction | AnalyzerAction | LibraryAction | EditAction | ConverterAction | PlaylistsAction | PlayerAction | SystemAction | StreamAction | LoudnessAction | RenamerAction | StemsAction | TagsAction | TransferAction | ToolJobsAction | StandardizeAction | ExportAction;
 
 /** Every message the server can send */
-export type ServerEvent = CommonEvent | ExplorerEvent | TransferEvent | ConverterEvent | RenamerEvent | LoudnessEvent | RepairEvent | AnalyzerEvent | ScanEvent | StemsEvent | PlayerEvent | AutotagEvent | SystemEvent | PlaylistEvent | EditEvent | LibraryEvent | TrackWavesEvent | StreamEvent | TagsEvent | ToolJobsEvent | StandardizeEvent | ExportEvent;
+export type ServerEvent = CommonEvent | ExplorerEvent | ExplorerInfoEvent | TransferEvent | ConverterEvent | RenamerEvent | LoudnessEvent | RepairEvent | AnalyzerEvent | ScanEvent | StemsEvent | PlayerEvent | AutotagEvent | SystemEvent | PlaylistEvent | EditEvent | LibraryEvent | TrackWavesEvent | StreamEvent | TagsEvent | ToolJobsEvent | StandardizeEvent | ExportEvent;
 
 export type AnalyzerAction = { "action": "analyzerStart", config: AnalyzerConfig, files?: Array<string> | null, } | { "action": "analyzerStop" } | { "action": "repairStart", config: RepairConfig, files?: Array<string> | null, } | { "action": "repairStop" };
 
@@ -180,11 +180,53 @@ overwrite?: boolean | null, conflictPolicy?: ConflictPolicy | null, verifyChecks
 /**
  * Old clients: true = overwrite, false = keep both
  */
-overwrite?: boolean | null, conflictPolicy?: ConflictPolicy | null, verifyChecksum?: boolean | null, sanitizeFatNames?: boolean | null, } | { "action": "explorerReveal", path: string, };
+overwrite?: boolean | null, conflictPolicy?: ConflictPolicy | null, verifyChecksum?: boolean | null, sanitizeFatNames?: boolean | null, } | { "action": "explorerReveal", path: string, } | { "action": "explorerInfo", id: number, paths: Array<string>, } | { "action": "explorerInfoCancel", id: number, };
 
 export type ExplorerEntry = { path: string, filename: string, dir: boolean, playlist: boolean, isAudio: boolean, ext: string, size: number, mtimeSec: number, readonly: boolean, };
 
 export type ExplorerEvent = { "action": "explorerList", paneId: string | null, path: string, entries: Array<ExplorerEntry>, } | { "action": "explorerList", paneId: string | null, path: string | null, error: string, } | { "action": "explorerOpDone", op: ExplorerOp, paneId: string | null, pairs?: Array<[string, string]>, createdPath?: string, };
+
+export type ExplorerInfoAudio = { durationMs: number | null, sampleRate: number | null, channels: number | null, 
+/**
+ * Integer bits per sample; None for floating point or unknown
+ */
+bitDepth: number | null, float: boolean, 
+/**
+ * Average bitrate: size over duration
+ */
+bitrateKbps: number | null, title: string | null, artist: string | null, bpm: string | null, key: string | null, };
+
+export type ExplorerInfoEvent = { "action": "explorerInfo", id: number, items: Array<ExplorerInfoItem>, totals: ExplorerInfoTotals, 
+/**
+ * Only for a single audio file
+ */
+audio: ExplorerInfoAudio | null, done: boolean, 
+/**
+ * Stopped before the end: the totals are partial
+ */
+stopped: boolean, } | { "action": "explorerInfoFailed", id: number, message: string, code: string | null, params: { [key in string]: string }, };
+
+export type ExplorerInfoFormat = { format: string, files: number, bytes: number, };
+
+export type ExplorerInfoItem = { path: string, name: string, dir: boolean, 
+/**
+ * Lowercase extension, empty for a folder
+ */
+ext: string, 
+/**
+ * The audio format (`FORMATS` id), when it is an audio file
+ */
+format: string | null, modifiedSec: number | null, readonly: boolean, };
+
+export type ExplorerInfoTotals = { bytes: number, files: number, dirs: number, audioFiles: number, 
+/**
+ * Folders or items that could not be read (no permission, gone)
+ */
+unreadable: number, 
+/**
+ * Space per audio format, largest first
+ */
+formats: Array<ExplorerInfoFormat>, };
 
 export type ExplorerOp = "rename" | "mkdir";
 
@@ -886,4 +928,4 @@ export type Unavailable = "folderGone" | "notSupported" | "musicNotInstalled";
 export type VibeCluster = { clusterId: number, label: string, trackCount: number, avgBpm: number | null, avgEnergy: number | null, topGenres: Array<string>, topKeys: Array<string>, tracks: Array<DiscoveryTrackResult>, };
 
 /** Fingerprint of this contract; `init` carries the server's (`protocolVersion`) */
-export const PROTOCOL_VERSION = "0cb085408107e2cb";
+export const PROTOCOL_VERSION = "315c91274ff0844c";

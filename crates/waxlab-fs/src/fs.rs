@@ -21,6 +21,11 @@ pub trait FileSystem: Send + Sync {
     fn canonicalize(&self, p: &Path) -> FsResult<PathBuf>;
     /// Both paths name the same existing file (inode / Windows file index)
     fn same_file(&self, a: &Path, b: &Path) -> bool;
+    /// The identity (device and inode, or volume and file index) of a file with more than one
+    /// hard link, so a walk counts it once; None for the usual single-link file
+    fn hard_link_id(&self, p: &Path, meta: &Metadata) -> Option<(u64, u64)> {
+        crate::sys::hard_link_id(p, meta)
+    }
 
     // ---- primitive changes: only `ops` calls these ----
     /// Create one directory (the parent must exist)

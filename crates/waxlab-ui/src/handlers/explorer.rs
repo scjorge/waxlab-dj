@@ -8,6 +8,7 @@ use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
 use ts_rs::TS;
 use waxlab_app::explorer::{self, TransferOptions};
+use waxlab_app::explorer_info;
 use waxlab_app::transfer;
 use waxlab_transfer::TransferOp;
 
@@ -70,6 +71,15 @@ pub(crate) enum Action {
     ExplorerReveal {
         path: PathBuf,
     },
+    /// What files, folders or a selection hold; answered by `explorerInfo` events
+    ExplorerInfo {
+        id: u32,
+        paths: Vec<PathBuf>,
+    },
+    /// Stop the walk of request `id` (Stop, or the dialog closed)
+    ExplorerInfoCancel {
+        id: u32,
+    },
 }
 
 pub(crate) async fn handle(
@@ -79,6 +89,8 @@ pub(crate) async fn handle(
 ) -> Result<(), Error> {
     match action {
         Action::ExplorerReveal { path } => explorer::reveal(&context.app, &path),
+        Action::ExplorerInfo { id, paths } => info(context, id, paths),
+        Action::ExplorerInfoCancel { id } => explorer_info::cancel(&context.app, id),
         Action::DeleteFiles { paths } => {
             let app = context.app.clone();
             tokio::task::spawn_blocking(move || explorer::trash_files(&app, &paths)).await??;
@@ -152,6 +164,19 @@ fn list(context: &SocketContext, path: Option<PathBuf>, show_hidden: bool, pane_
             .await
             .unwrap_or_else(|e| explorer::list_error_reply(pane_id, path, &e.to_string()));
         events.emit(msg);
+    });
+}
+
+/// Gather the info off the socket loop: a big folder or a sleeping drive takes a while. A panic
+/// still answers the dialog.
+fn info(context: &SocketContext, id: u32, paths: Vec<PathBuf>) {
+    let app = context.app.clone();
+    explorer_info::begin(&app, id);
+    tokio::spawn(async move {
+        let events = app.events.clone();
+        if let Err(e) = tokio::task::spawn_blocking(move || explorer_info::run(&app, id, &paths)).await {
+            events.emit(explorer_info::crashed_reply(id, &e.to_string()));
+        }
     });
 }
 
