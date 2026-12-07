@@ -19,3 +19,4 @@ perf.data.old
 flamegraph.svg
 .DS_Store
 /build
+/docs/screenshots/
