@@ -46,8 +46,10 @@ test('a folder macOS refuses in the Explorer points to System Settings', async (
     await openApp(page, '/explorer');
     await page.waitForTimeout(300);
     server.push({ action: 'explorerList', paneId: 'left:none', path: '/Volumes/DJ', error: 'permission denied: /Volumes/DJ' });
+    // Elsewhere the Explorer keeps its notification (others, such as "New update available", may
+    // show beside it)
     if (process.platform !== 'darwin') {
-        await expect(page.locator('.q-notification')).toContainText('/Volumes/DJ');
+        await expect(page.locator('.q-notification', { hasText: 'Permission denied' })).toBeVisible();
         await expect(page.locator('.q-dialog')).toHaveCount(0);
         return;
     }
