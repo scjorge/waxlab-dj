@@ -120,12 +120,15 @@ async fn a_resumed_folder_job_does_not_take_its_own_outputs_as_inputs() {
     let app = app_logging_to(&d);
     let dir = d.join("in");
     std::fs::create_dir_all(&dir).unwrap();
-    let files: Vec<PathBuf> = ["a.wav", "b.wav", "c.wav"]
-        .iter()
-        .map(|n| touch(&d, &format!("in/{n}")))
-        .collect();
+    // Paths as the folder walk gives them (one separator on Windows)
+    let write = |name: &str| {
+        let p = dir.join(name);
+        std::fs::write(&p, b"audio").unwrap();
+        p
+    };
+    let files: Vec<PathBuf> = ["a.wav", "b.wav", "c.wav"].iter().map(|n| write(n)).collect();
     // The first run converted a.wav, then stopped
-    let output = touch(&d, "in/a.mp3");
+    let output = write("a.mp3");
     let config = ConverterConfig {
         path: Some(dir.clone()),
         ..converter_config()
