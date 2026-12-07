@@ -3,6 +3,7 @@
 //! they still hold that content (a file edited outside the app is left alone). Every write is
 //! atomic; nothing else in the folder is touched.
 
+use super::note::{Change, DropReason, ExportNote};
 use super::source::{Item, Source};
 use super::store::{self, ItemState};
 use super::tally::{ProblemCause, Tally};
@@ -85,7 +86,6 @@ impl Run<'_, '_> {
             first_missing.map(|(t, _)| t.path.as_str()).unwrap_or(""),
             missing,
         );
-        let note = (missing > 0).then(|| format!("{missing} tracks not found now (kept in the list)"));
         let state = |external: String| ItemState {
             key: item.key.clone(),
             label: item.label.clone(),
@@ -98,12 +98,11 @@ impl Run<'_, '_> {
         if current.as_deref() == Some(hash.as_str()) {
             self.manifest.files.insert(key.clone(), hash);
             tally.unchanged += 1;
-            self.ph.log.file(
-                &target,
-                Row::Skipped,
-                Some(note.unwrap_or_else(|| "unchanged".into())),
-                None,
-            );
+            let note = ExportNote::M3u {
+                change: Change::Unchanged,
+                missing,
+            };
+            self.ph.log.file(&target, Row::Skipped, note.message(), None);
             return Some(state(key));
         }
         let ours = self.manifest.files.get(&key).cloned();
@@ -113,23 +112,17 @@ impl Run<'_, '_> {
             (Some(now), Some(wrote)) if now == wrote => false,
             (Some(_), Some(_)) => {
                 tally.problem(ProblemCause::EditedByUser, &target.to_string_lossy(), 1);
-                self.ph.log.file(
-                    &target,
-                    Row::Skipped,
-                    Some("changed outside the app: left as it is".into()),
-                    None,
-                );
+                self.ph
+                    .log
+                    .file(&target, Row::Skipped, ExportNote::EditedOutside.message(), None);
                 return None;
             }
             (Some(_), None) => match self.opts.conflict {
                 ExportConflict::Skip => {
                     tally.problem(ProblemCause::NotOurs, &target.to_string_lossy(), 1);
-                    self.ph.log.file(
-                        &target,
-                        Row::Skipped,
-                        Some("a file of this name is already there".into()),
-                        None,
-                    );
+                    self.ph
+                        .log
+                        .file(&target, Row::Skipped, ExportNote::NameTaken.message(), None);
                     return None;
                 }
                 ExportConflict::Replace => false,
@@ -147,7 +140,9 @@ impl Run<'_, '_> {
             .and_then(|()| waxlab_fs::write_atomic(self.fs, &dest, text.as_bytes()));
         if let Err(e) = written {
             tally.fail(&item.key, ProblemCause::WriteFailed, &dest.to_string_lossy());
-            self.ph.log.file(&dest, Row::Failed, Some(e.to_string()), None);
+            self.ph
+                .log
+                .file(&dest, Row::Failed, ExportNote::failed(&e).message(), None);
             return None;
         }
         let dest_key = dest.strip_prefix(&self.opts.folder).map(rel_key).unwrap_or(key);
@@ -157,9 +152,9 @@ impl Run<'_, '_> {
         } else {
             tally.updated += 1
         }
-        let what = if created { "written" } else { "updated" };
-        let message = note.map(|n| format!("{what}; {n}")).unwrap_or_else(|| what.to_string());
-        self.ph.log.file(&dest, Row::Done, Some(message), None);
+        let change = if created { Change::Created } else { Change::Updated };
+        let note = ExportNote::M3u { change, missing };
+        self.ph.log.file(&dest, Row::Done, note.message(), None);
         // A crash between the file and the manifest is caught by the content check above
         self.save_manifest();
         Some(state(dest_key))
@@ -184,7 +179,7 @@ impl Run<'_, '_> {
     /// An old file of this destination (a playlist no longer selected, or the old name of one
     /// renamed or moved): to the trash if it still holds what we wrote. True once it is gone
     /// (trashed or already not there); false when left, edited outside the app or failing
-    fn drop_old(&mut self, rel: &str, item_key: &str, why: &str) -> bool {
+    fn drop_old(&mut self, rel: &str, item_key: &str, why: DropReason) -> bool {
         let target = self.opts.folder.join(rel);
         let wrote = self.manifest.files.remove(rel);
         let tally = &mut *self.ph.tally;
@@ -194,22 +189,21 @@ impl Run<'_, '_> {
                 if let Err(e) = waxlab_fs::trash(self.fs, &[target.clone()]) {
                     self.manifest.files.insert(rel.to_string(), wrote);
                     tally.fail(item_key, ProblemCause::WriteFailed, &target.to_string_lossy());
-                    self.ph.log.file(&target, Row::Failed, Some(e.to_string()), None);
+                    self.ph
+                        .log
+                        .file(&target, Row::Failed, ExportNote::failed(&e).message(), None);
                     return false;
                 }
                 self.ph
                     .log
-                    .file(&target, Row::Done, Some(format!("{why}: moved to the trash")), None);
+                    .file(&target, Row::Done, ExportNote::Trashed { why }.message(), None);
                 true
             }
             (Some(_), _) => {
                 tally.problem(ProblemCause::EditedByUser, &target.to_string_lossy(), 1);
-                self.ph.log.file(
-                    &target,
-                    Row::Skipped,
-                    Some(format!("{why}, but changed outside the app: left as it is")),
-                    None,
-                );
+                self.ph
+                    .log
+                    .file(&target, Row::Skipped, ExportNote::LeftEdited { why }.message(), None);
                 false
             }
         }
@@ -219,7 +213,7 @@ impl Run<'_, '_> {
     fn remove(&mut self, before: &ItemState) {
         self.ph.tally.removed_keys.push(before.key.clone());
         let existed = self.opts.folder.join(&before.external_id).exists();
-        if self.drop_old(&before.external_id, &before.key, "no longer selected") {
+        if self.drop_old(&before.external_id, &before.key, DropReason::NotSelected) {
             self.ph.tally.removed += existed as u64;
         } else if self.ph.tally.failed_keys.iter().any(|k| *k == before.key) {
             // Not trashed: it stays this destination's, tried again next time
@@ -237,7 +231,7 @@ impl Run<'_, '_> {
             }
             return;
         }
-        self.drop_old(old_rel, item_key, "renamed or moved");
+        self.drop_old(old_rel, item_key, DropReason::Renamed);
     }
 }
 
@@ -328,21 +322,26 @@ fn clean_retired(fs: &dyn FileSystem, dest_id: &str, ph: &mut Phase) {
                 Some(now) if now == wrote => match waxlab_fs::trash(fs, &[target.clone()]) {
                     Ok(()) => {
                         ph.tally.removed += 1;
-                        let why = "the destination moved to another folder: moved to the trash";
-                        ph.log.file(&target, Row::Done, Some(why.into()), None);
+                        let note = ExportNote::Trashed {
+                            why: DropReason::DestinationMoved,
+                        };
+                        ph.log.file(&target, Row::Done, note.message(), None);
                     }
                     Err(e) => {
                         ph.tally
                             .problem(ProblemCause::WriteFailed, &target.to_string_lossy(), 1);
-                        ph.log.file(&target, Row::Failed, Some(e.to_string()), None);
+                        ph.log
+                            .file(&target, Row::Failed, ExportNote::failed(&e).message(), None);
                         left.insert(rel, wrote);
                     }
                 },
                 Some(_) => {
                     ph.tally
                         .problem(ProblemCause::EditedByUser, &target.to_string_lossy(), 1);
-                    let why = "the destination moved, but this changed outside the app: left as it is";
-                    ph.log.file(&target, Row::Skipped, Some(why.into()), None);
+                    let note = ExportNote::LeftEdited {
+                        why: DropReason::DestinationMoved,
+                    };
+                    ph.log.file(&target, Row::Skipped, note.message(), None);
                 }
             }
         }

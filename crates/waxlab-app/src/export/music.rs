@@ -4,6 +4,7 @@
 //! deleted from the Music library.
 
 use super::m3u::Phase;
+use super::note::{Change, ExportNote};
 use super::source::Source;
 use super::store::{self, ItemState};
 use super::tally::ProblemCause;
@@ -127,8 +128,12 @@ pub(crate) fn tracks(
                 if opts.refresh && *available && now > *seen_mtime {
                     refresh.push((path.to_string(), id.clone(), now));
                 } else {
-                    ph.log
-                        .file(Path::new(path), Row::Skipped, Some("already in Music".into()), None);
+                    ph.log.file(
+                        Path::new(path),
+                        Row::Skipped,
+                        ExportNote::AlreadyInMusic.message(),
+                        None,
+                    );
                 }
             }
             None if !available => {
@@ -144,15 +149,15 @@ pub(crate) fn tracks(
         let ids: Vec<MusicId> = batch.iter().map(|(_, id, _)| id.clone()).collect();
         let result = music.refresh(&ids);
         for (path, id, now) in batch {
-            let message = match &result {
+            let note = match &result {
                 Ok(()) => {
                     changed.push((path.clone(), Some((id.clone(), *now))));
-                    "in Music; tags refreshed".to_string()
+                    ExportNote::TagsRefreshed
                 }
-                Err(e) => format!("in Music; tags not refreshed: {e}"),
+                Err(e) => ExportNote::refresh_failed(e),
             };
             let row = if result.is_ok() { Row::Done } else { Row::Skipped };
-            ph.log.file(Path::new(path), row, Some(message), None);
+            ph.log.file(Path::new(path), row, note.message(), None);
         }
         match result {
             Ok(()) => timeouts = 0,
@@ -182,14 +187,14 @@ pub(crate) fn tracks(
                             known.insert(path.clone(), (id.clone(), mtime(path)));
                             changed.push((path.clone(), Some((id, mtime(path)))));
                             ph.log
-                                .file(Path::new(path), Row::Done, Some("added to Music".into()), None);
+                                .file(Path::new(path), Row::Done, ExportNote::AddedToMusic.message(), None);
                         }
                         None => {
                             ph.tally.fail(&track_key(path), ProblemCause::MusicFailed, path);
                             ph.log.file(
                                 Path::new(path),
                                 Row::Failed,
-                                Some("Music did not add this file".into()),
+                                ExportNote::not_added(path).message(),
                                 None,
                             );
                         }
@@ -199,7 +204,8 @@ pub(crate) fn tracks(
             Err(e) => {
                 for path in batch {
                     ph.tally.fail(&track_key(path), cause(&e), path);
-                    ph.log.file(Path::new(path), Row::Failed, Some(e.to_string()), None);
+                    ph.log
+                        .file(Path::new(path), Row::Failed, ExportNote::music(&e).message(), None);
                 }
                 if give_up(ph, &e, &mut timeouts) {
                     break;
@@ -329,26 +335,27 @@ pub(crate) fn playlists(
                 } else {
                     tracks.len()
                 };
-                let mut message = match (wrote, created) {
-                    (false, _) => "unchanged".to_string(),
-                    (true, true) => format!("created with {} tracks", tracks.len()),
-                    (true, false) => format!("updated: {} tracks", tracks.len()),
+                let change = match (wrote, created) {
+                    (false, _) => Change::Unchanged,
+                    (true, true) => Change::Created,
+                    (true, false) => Change::Updated,
                 };
-                match (wrote, created) {
-                    (false, _) => ph.tally.unchanged += 1,
-                    (true, true) => ph.tally.created += 1,
-                    (true, false) => ph.tally.updated += 1,
+                match change {
+                    Change::Unchanged => ph.tally.unchanged += 1,
+                    Change::Created => ph.tally.created += 1,
+                    Change::Updated => ph.tally.updated += 1,
                 }
                 if count != tracks.len() {
                     ph.tally.problem(ProblemCause::CountMismatch, &item.label, 1);
-                    message.push_str(&format!("; Music lists {count}"));
                 }
-                let skipped = tracks.len() < item.tracks.len();
-                if skipped {
-                    message.push_str(&format!("; {} tracks not in Music", item.tracks.len() - tracks.len()));
-                }
+                let note = ExportNote::Playlist {
+                    change,
+                    tracks: tracks.len() as u64,
+                    music_lists: (count != tracks.len()).then_some(count as u64),
+                    not_in_music: (item.tracks.len() - tracks.len()) as u64,
+                };
                 let row = if wrote { Row::Done } else { Row::Skipped };
-                ph.log.file(entry, row, Some(message), None);
+                ph.log.file(entry, row, note.message(), None);
                 ph.tally.set.push(ItemState {
                     key: item.key.clone(),
                     label: item.label.clone(),
@@ -359,7 +366,7 @@ pub(crate) fn playlists(
             }
             Err(e) => {
                 ph.tally.fail(&item.key, cause(&e), &item.label);
-                ph.log.file(entry, Row::Failed, Some(e.to_string()), None);
+                ph.log.file(entry, Row::Failed, ExportNote::music(&e).message(), None);
                 if give_up(ph, &e, &mut timeouts) {
                     return false;
                 }
@@ -380,13 +387,14 @@ pub(crate) fn playlists(
                     ph.log.file(
                         Path::new(&b.label),
                         Row::Done,
-                        Some("no longer selected: removed from Music".into()),
+                        ExportNote::RemovedFromMusic.message(),
                         None,
                     );
                 }
                 Err(e) => {
                     ph.tally.fail(&b.key, cause(&e), &b.label);
-                    ph.log.file(Path::new(&b.label), Row::Failed, Some(e.to_string()), None);
+                    ph.log
+                        .file(Path::new(&b.label), Row::Failed, ExportNote::music(&e).message(), None);
                 }
             }
         }

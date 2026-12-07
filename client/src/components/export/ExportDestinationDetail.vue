@@ -2,7 +2,9 @@
      stat cards; what changed since the last sync (and a preview of what a sync would do); the last
      sync with its problems, Retry failed and its log; the history of its last syncs; what it exports. -->
 <template>
-<q-scroll-area class='edd' data-test='export-detail'>
+<!-- The content as wide as the panel, never as its widest text (a long path or name), which made
+     the whole page scroll sideways and the cards run out of their column -->
+<q-scroll-area class='edd' data-test='export-detail' :content-style='FIT' :content-active-style='FIT'>
     <div class='edd__body'>
         <WlCard variant='hero' padding='lg'>
             <div class='edd__head'>
@@ -127,6 +129,7 @@ import ExportSyncSummary from './ExportSyncSummary.vue';
 const props = defineProps<{ view: DestinationView }>();
 const { t, locale } = useI18n();
 const confirmDelete = ref(false);
+const FIT = { width: '100%', minWidth: '0' };
 
 const d = computed(() => props.view.destination);
 const where = computed(() => (d.value.m3u
@@ -190,6 +193,7 @@ function deleted() {
 
 <style scoped>
 .edd { height: 100%; }
+.edd :deep(.q-scrollarea__content) { max-width: 100%; }
 .edd__body { display: flex; flex-direction: column; gap: var(--space-5); padding: var(--space-6); min-width: 0; }
 .edd__head { display: flex; align-items: center; gap: var(--space-5); min-width: 0; }
 /* The destination's tile: twice a control's height, like the artwork of a track */
@@ -208,6 +212,8 @@ function deleted() {
 .edd__warn { font-size: var(--fs-sm); color: var(--warn); }
 .edd__stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(var(--menu-sm), 1fr)); gap: var(--space-5); }
 .edd__grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(var(--dialog-sm), 100%), 1fr)); gap: var(--space-5); align-items: start; }
+/* A grid cell is as wide as its column, never as its widest text (a long path or cause) */
+.edd__grid > * { min-width: 0; }
 .edd__row { display: flex; flex-wrap: wrap; gap: var(--space-3); }
 .edd__label { margin-top: var(--space-4); font-size: var(--fs-xs); font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--text-3); }
 .edd__faint { font-size: var(--fs-sm); color: var(--text-3); }

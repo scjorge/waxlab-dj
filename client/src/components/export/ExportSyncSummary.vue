@@ -1,8 +1,8 @@
 <!-- One sync of a destination: its result, when, how long, the counts and each problem by cause
      with an example (the last sync, in the detail's Last sync card). -->
 <template>
-<div class='ess column wl-gap-y-xs' data-test='export-summary'>
-    <div class='row no-wrap items-center wl-gap-sm'>
+<div class='ess column no-wrap wl-gap-y-xs' data-test='export-summary'>
+    <div class='row items-center wl-gap-sm'>
         <WlIcon :name='RESULT_ICON[summary.result]' size='md' :tone='RESULT_TONE[summary.result]' />
         <span class='ess__result' :class='toneClass(RESULT_TONE[summary.result])'>
             {{ t(`export.result.${summary.result}`) }}
@@ -19,7 +19,7 @@
     </div>
     <div v-for='p in summary.problems' :key='p.cause' class='ess__problem text-caption row no-wrap wl-gap-xs' data-test='export-problem'>
         <WlIcon name='mdi-alert-outline' size='sm' tone='warn' />
-        <div class='ess__text column'>
+        <div class='ess__text column no-wrap'>
             <span>{{ t(`export.cause.${p.cause}`, { n: p.count }) }}</span>
             <span v-if='p.example' class='ess__faint ellipsis'>{{ p.example }}</span>
         </div>
@@ -54,10 +54,13 @@ const duration = computed(() => {
 </script>
 
 <style scoped>
-.ess { min-width: 0; }
-.ess__text { min-width: 0; }
-.ess__problem { padding-left: var(--space-1); font-size: var(--fs-sm); }
+/* Long texts (a cause, a path, the date in another language) wrap or ellipsize inside the card,
+   never widen it (no-wrap on the columns: Quasar's .column wraps, and a wrapping flex line is
+   as wide as its widest text) */
+.ess { min-width: 0; max-width: 100%; }
+.ess__text { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
+.ess__problem { min-width: 0; padding-left: var(--space-1); font-size: var(--fs-sm); }
 .ess__result { font-size: var(--fs-base); font-weight: 600; color: var(--tone); }
-.ess__when { font-size: var(--fs-sm); color: var(--text-3); }
+.ess__when { flex: 1 1 auto; min-width: 0; font-size: var(--fs-sm); color: var(--text-3); }
 .ess__faint { font-size: var(--fs-sm); color: var(--text-3); }
 </style>

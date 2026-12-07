@@ -210,9 +210,29 @@ export type ExportDestination = {
  */
 id: string, name: string, kind: DestinationKind, selection: ExportSelection, m3u?: M3uOptions | null, music?: AppleMusicOptions | null, };
 
+export type ExportDropReason = "notSelected" | "renamed" | "destinationMoved";
+
 export type ExportEvent = { "action": "exportDestinations", destinations: Array<DestinationView>, kinds: Array<DestinationKind>, } | { "action": "exportHistory", destId: string, history: Array<ExportSyncSummary>, } | { "action": "exportPreview", destId: string, rows: Array<PreviewRow>, } | { "action": "exportRefused", destId: string | null, reason: ExportRefusal, } | { "action": "exportSaved", destId: string, } | { "action": "exportDone", destId: string, name: string, summary: ExportSyncSummary, };
 
 export type ExportLayout = "subfolders" | "flat";
+
+export type ExportMusicErrorKind = "notInstalled" | "permission" | "timeout" | "notFound" | "failed";
+
+export type ExportNote = { "note": "alreadyInMusic" } | { "note": "addedToMusic" } | { "note": "tagsRefreshed" } | { "note": "formatNotInMusic", format: string, } | { "note": "notAddedByMusic" } | { "note": "playlist", change: ExportNoteChange, tracks: number, 
+/**
+ * Music lists another number of tracks than were put in
+ */
+musicLists: number | null, 
+/**
+ * Tracks of the playlist that are not in Music (not added, or missing files)
+ */
+notInMusic: number, } | { "note": "removedFromMusic" } | { "note": "m3u", change: ExportNoteChange, missing: number, } | { "note": "editedOutside" } | { "note": "nameTaken" } | { "note": "trashed", why: ExportDropReason, } | { "note": "leftEdited", why: ExportDropReason, } | { "note": "music", kind: ExportMusicErrorKind, detail: string, 
+/**
+ * The tags of a track already in Music were not refreshed
+ */
+refresh: boolean, } | { "note": "failed", error: string, code: string | null, params: { [key in string]: string }, };
+
+export type ExportNoteChange = "unchanged" | "created" | "updated";
 
 export type ExportOptions = { 
 /**
@@ -866,4 +886,4 @@ export type Unavailable = "folderGone" | "notSupported" | "musicNotInstalled";
 export type VibeCluster = { clusterId: number, label: string, trackCount: number, avgBpm: number | null, avgEnergy: number | null, topGenres: Array<string>, topKeys: Array<string>, tracks: Array<DiscoveryTrackResult>, };
 
 /** Fingerprint of this contract; `init` carries the server's (`protocolVersion`) */
-export const PROTOCOL_VERSION = "402db2d3f2b2aab5";
+export const PROTOCOL_VERSION = "1d81c2a9a528395e";

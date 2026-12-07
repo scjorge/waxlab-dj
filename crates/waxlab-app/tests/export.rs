@@ -555,6 +555,11 @@ impl MusicDriver for FakeMusic {
                 if let Some((id, _)) = s.tracks.iter().find(|(_, tp)| *tp == p) {
                     return Some(id.clone());
                 }
+                // As Music: no FLAC, and a file it cannot read ("bad…") is not added either
+                let name = Path::new(p).file_name().unwrap_or_default().to_string_lossy();
+                if p.ends_with(".flac") || name.starts_with("bad") {
+                    return None;
+                }
                 let id = Self::new_id(&mut s, "T");
                 s.tracks.insert(id.clone(), p.clone());
                 Some(id)
@@ -1008,6 +1013,45 @@ async fn a_refresh_music_refused_is_asked_again_next_time() {
             .len(),
         1,
         "asked again once Music answers"
+    );
+}
+
+// Bug: the log of a file Music did not add said only "Music did not add this file", in English:
+// each row now says why (a format Music never takes, or a file it would not read), as data the
+// interface words in the user's language
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_file_music_did_not_add_is_logged_with_its_reason() {
+    let _g = isolated();
+    let d = TestDir::new("exp_music_refused");
+    let app = app(&d);
+    let files = tracks(&d, &["ok.mp3", "lossless.flac", "bad.mp3"]);
+    let list = node("playlist", "Mixed", None);
+    playlists::add_tracks(&list, &files).unwrap();
+    let fake = Arc::new(FakeMusic::default());
+    let deps = music_deps(&d, &fake);
+    let id = save(&app, music_destination("Apple Music mixed", &[&list]), &deps);
+    let s = sync(&app, &id, false, &deps).await;
+    assert_eq!(s["result"], "warnings", "{s}");
+
+    let notes: HashMap<String, Value> = phase_rows(&app, s["jobId"].as_str().unwrap())
+        .into_iter()
+        .map(|r| {
+            let name = Path::new(&r.path).file_name().unwrap().to_string_lossy().into_owned();
+            (
+                name,
+                serde_json::from_str(r.message.as_deref().unwrap_or("null")).unwrap(),
+            )
+        })
+        .collect();
+    assert_eq!(notes["ok.mp3"], json!({ "note": "addedToMusic" }));
+    assert_eq!(
+        notes["lossless.flac"],
+        json!({ "note": "formatNotInMusic", "format": "FLAC" })
+    );
+    assert_eq!(notes["bad.mp3"], json!({ "note": "notAddedByMusic" }));
+    assert_eq!(
+        notes["Mixed"],
+        json!({ "note": "playlist", "change": "created", "tracks": 1, "musicLists": null, "notInMusic": 2 })
     );
 }
 

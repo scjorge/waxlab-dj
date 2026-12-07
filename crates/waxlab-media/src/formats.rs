@@ -35,6 +35,8 @@ pub struct AudioFormat {
     pub lossless: bool,
     /// The player decodes it without ffmpeg (ffmpeg is still the fallback)
     pub native_decode: bool,
+    /// Apple's Music app imports it (it refuses FLAC, Ogg, Opus, Speex and WMA)
+    pub apple_music: bool,
 }
 
 /// Every supported format. Order is the display order.
@@ -46,6 +48,7 @@ pub const FORMATS: &[AudioFormat] = &[
         tag_family: Some(TagFamily::Id3),
         lossless: false,
         native_decode: true,
+        apple_music: true,
     },
     AudioFormat {
         id: "flac",
@@ -54,6 +57,7 @@ pub const FORMATS: &[AudioFormat] = &[
         tag_family: Some(TagFamily::Flac),
         lossless: true,
         native_decode: true,
+        apple_music: false,
     },
     AudioFormat {
         id: "wav",
@@ -62,6 +66,7 @@ pub const FORMATS: &[AudioFormat] = &[
         tag_family: Some(TagFamily::Wav),
         lossless: true,
         native_decode: true,
+        apple_music: true,
     },
     AudioFormat {
         id: "aiff",
@@ -70,6 +75,7 @@ pub const FORMATS: &[AudioFormat] = &[
         tag_family: Some(TagFamily::Aiff),
         lossless: true,
         native_decode: true,
+        apple_music: true,
     },
     AudioFormat {
         id: "m4a",
@@ -78,6 +84,7 @@ pub const FORMATS: &[AudioFormat] = &[
         tag_family: Some(TagFamily::Mp4),
         lossless: false,
         native_decode: true,
+        apple_music: true,
     },
     AudioFormat {
         id: "ogg",
@@ -86,6 +93,7 @@ pub const FORMATS: &[AudioFormat] = &[
         tag_family: Some(TagFamily::Ogg),
         lossless: false,
         native_decode: true,
+        apple_music: false,
     },
     AudioFormat {
         id: "opus",
@@ -94,6 +102,7 @@ pub const FORMATS: &[AudioFormat] = &[
         tag_family: Some(TagFamily::Ogg),
         lossless: false,
         native_decode: false,
+        apple_music: false,
     },
     AudioFormat {
         id: "spx",
@@ -102,6 +111,7 @@ pub const FORMATS: &[AudioFormat] = &[
         tag_family: Some(TagFamily::Ogg),
         lossless: false,
         native_decode: false,
+        apple_music: false,
     },
     AudioFormat {
         id: "aac",
@@ -110,6 +120,7 @@ pub const FORMATS: &[AudioFormat] = &[
         tag_family: None,
         lossless: false,
         native_decode: false,
+        apple_music: true,
     },
     AudioFormat {
         id: "wma",
@@ -118,6 +129,7 @@ pub const FORMATS: &[AudioFormat] = &[
         tag_family: None,
         lossless: false,
         native_decode: false,
+        apple_music: false,
     },
 ];
 
@@ -148,6 +160,12 @@ pub fn is_taggable(ext: &str) -> bool {
     by_extension(ext).is_some_and(|f| f.tag_family.is_some())
 }
 
+/// The format of a file Apple's Music app will not import (FLAC, Ogg…); `None` when Music takes
+/// it or the format is not one the app knows
+pub fn refused_by_apple_music(path: impl AsRef<std::path::Path>) -> Option<&'static AudioFormat> {
+    by_path(path).filter(|f| !f.apple_music)
+}
+
 /// Every supported extension
 pub fn supported_extensions() -> impl Iterator<Item = &'static str> {
     FORMATS.iter().flat_map(|f| f.extensions.iter().copied())
@@ -165,6 +183,15 @@ pub fn taggable_extensions() -> impl Iterator<Item = &'static str> {
 mod tests {
     use super::*;
     use std::collections::HashSet;
+
+    #[test]
+    fn apple_music_refuses_flac_and_ogg_but_takes_mp3_aiff_and_m4a() {
+        assert_eq!(refused_by_apple_music("/m/a.FLAC").map(|f| f.id), Some("flac"));
+        assert_eq!(refused_by_apple_music("/m/a.opus").map(|f| f.id), Some("opus"));
+        for ok in ["a.mp3", "a.aif", "a.m4a", "a.wav", "a.unknown", "noext"] {
+            assert!(refused_by_apple_music(ok).is_none(), "{ok}");
+        }
+    }
 
     #[test]
     fn extensions_are_unique_lower_case_and_without_dots() {

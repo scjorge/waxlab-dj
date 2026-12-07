@@ -73,12 +73,12 @@
                 <q-icon :name='STATE_ICON[item.state as ItemState]' :color='stateColor(item.state)' size='16px' />
                 <div class='col tj-shrink-x'>
                     <div class='text-caption wl-text-1 ellipsis'>{{ splitPath(item.path).name }}</div>
-                    <div class='wl-text-2 ellipsis tj-small'>{{ item.message || splitPath(item.path).folder }}</div>
+                    <div class='wl-text-2 ellipsis tj-small'>{{ messageOf(item.message) || splitPath(item.path).folder }}</div>
                 </div>
                 <q-tooltip anchor='top middle' self='bottom middle' class='tj-tip'>
                     <div>{{ item.path }}</div>
                     <div v-if='item.output'>→ {{ item.output }}</div>
-                    <div v-if='item.message'>{{ item.message }}</div>
+                    <div v-if='item.message'>{{ messageOf(item.message) }}</div>
                 </q-tooltip>
             </div>
         </q-virtual-scroll>
@@ -89,7 +89,8 @@
 <script lang='ts' setup>
 import { computed } from 'vue';
 import type { ItemState, ToolJobSummary } from '../../generated/protocol';
-import { useI18n } from '../../scripts/i18n';
+import { backendError, useI18n } from '../../scripts/i18n';
+import { jobMessage } from '../../logic/jobMessage';
 import { formatEta } from '../../scripts/transfers';
 import { canResume, etaSec, hasPhases, isRunning, listsFiles, LOG_FILTERS, splitPath, stateColor } from '../../logic/toolJobs';
 import {
@@ -101,6 +102,8 @@ import ToolJobCounts from './ToolJobCounts.vue';
 
 defineProps<{ job: ToolJobSummary; nowSec: number }>();
 const { t } = useI18n();
+/** A row's message in the user's language (a sync's rows are notes: logic/jobMessage.ts) */
+const messageOf = (message: string | null) => jobMessage(message, t, backendError);
 
 const STATE_ICON: Record<ItemState, string> = {
     done: 'mdi-check',

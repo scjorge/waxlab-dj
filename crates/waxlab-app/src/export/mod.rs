@@ -7,11 +7,13 @@
 
 mod m3u;
 mod music;
+mod note;
 mod run;
 mod source;
 mod store;
 mod tally;
 
+pub use note::ExportNote;
 pub use tally::{Problem, ProblemCause, SyncResult, SyncSummary};
 
 use crate::context::AppContext;

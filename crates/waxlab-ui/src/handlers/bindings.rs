@@ -118,6 +118,8 @@ pub(crate) fn generate() -> (String, Vec<String>) {
     );
     // Answers of the HTTP routes (not websocket messages)
     c.visit::<crate::streaming::AudioInfo>();
+    // Held as JSON in the message of a sync's log rows (the interface words it)
+    c.visit::<waxlab_app::export::ExportNote>();
     // Typed by name in `InitInfo` (the interface crate owns it)
     c.visit::<crate::StartContext>();
 
