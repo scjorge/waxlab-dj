@@ -10,6 +10,7 @@
 //! built only on macOS.
 #![cfg_attr(not(test), deny(clippy::unwrap_used, clippy::expect_used))]
 
+pub mod diff;
 pub mod m3u;
 pub mod music;
 pub mod names;

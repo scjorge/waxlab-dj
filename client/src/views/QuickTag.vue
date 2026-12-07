@@ -47,10 +47,11 @@
                 "qt-pl-dragging": plTrackDrag.active && plTrackDrag.fromIdx === i,
                 "qt-pl-drop-before": plTrackDrag.active && plTrackDrag.overIdx === i && plTrackDrag.position === "before",
                 "qt-pl-drop-after": plTrackDrag.active && plTrackDrag.overIdx === i && plTrackDrag.position === "after",
+                "qt-pl-reordering": qtReorder.active && qtReorder.track === item,
             }'
             :style='{ width: tracklistWidth }'
             @mousedown.left='onPlaylistTrackMouseDown(i, item, $event)'
-            @click='(e: MouseEvent) => onTrackRowClick(item, e)'
+            @click='(e: MouseEvent) => onTrackRowClick(item, e, i)'
         >
             <QuickTagTileThin
                 :track='item'
@@ -60,6 +61,13 @@
                 :row-index='i'
                 :can-reorder='canReorderPlaylist'
                 :analyzed='analyzedPathSet.has(item.path)'
+                :playlist-actions='isPlaylistLoaded'
+                :can-remove='activePlaylistNode?.kind === "playlist"'
+                :first='i === 0'
+                :last='i === tracks.length - 1'
+                :match='isPlaylistLoaded ? matches.matchFor(item.path) : null'
+                @move='(delta: number) => moveRow(i, delta)'
+                @remove='removeRow(i, item)'
             ></QuickTagTileThin>
             <QuickTagContextMenu 
                 @manual-tag="onManualTag(contextTargetPaths(item.path))"
@@ -128,7 +136,7 @@
     </div>
 
 </div>
-<QtInspector />
+<QtInspector v-if='$1t.settings.value.quickTag.tagLayout' />
 </div>
 </template>
 
@@ -167,7 +175,8 @@ const {
     editTagsPath, noArtCacheList, sort,
     showFilterBuilder, onScroll, onEditTags, onEditTagsDone,
     virtualScrollRef, tracklistWidth, columnWidthVars, qtRowHeight, fixTracklistWidth, tracks,
-    qtRootHeight, plTrackDrag, onTrackRowClick, onPlaylistTrackMouseDown,
+    qtRootHeight, plTrackDrag, onTrackRowClick, onPlaylistTrackMouseDown, qtReorder, activePlaylistNode,
+    matches, moveRow, removeRow,
 } = provideQuickTagView();
 </script>
 

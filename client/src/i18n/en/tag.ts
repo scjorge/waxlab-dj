@@ -1,5 +1,10 @@
 /// Tag screen (QuickTag), manual tag editor, track fields and filter operators (English: the reference set of keys)
 export default {
+    'qt.pl.moveUp': 'Move up',
+    'qt.pl.moveDown': 'Move down',
+    'qt.pl.remove': 'Remove from the playlist',
+    'qt.tagLayout': 'Tag layout: the inspector and the mood and genre bars',
+    'qt.place.inLibraryByParent': 'In the library, through a folder above it',
     'qt.refreshPlaylist': 'Refresh & Validate',
     'qt.rpModal.desc': 'Scan and repair malformed metadata on {count} tracks',
     'tagEditor.chooseImage': 'Choose image…',

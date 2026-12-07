@@ -217,6 +217,9 @@ pub struct ExportRequest {
     /// Only these items (a retry of the failed ones); empty: everything
     #[serde(default)]
     pub retry: Vec<String>,
+    /// Apple Music: check that every track added before is still in Music (else weekly)
+    #[serde(default)]
+    pub full_check: bool,
 }
 
 /// Where a sync writes: the disk and Music (fakes in tests)
@@ -522,11 +525,20 @@ pub fn preview(id: &str) -> Value {
 
 /// Start a sync (only the failed items of the last one with `retry_failed`): `None` once it
 /// started, else why not
-pub fn sync(ctx: &AppContext, id: &str, retry_failed: bool) -> Option<Value> {
-    sync_with(ctx, id, retry_failed, Deps::default())
+pub fn sync(ctx: &AppContext, id: &str, retry_failed: bool, full_check: bool) -> Option<Value> {
+    start_with(ctx, id, retry_failed, full_check, Deps::default())
 }
 
 pub fn sync_with(ctx: &AppContext, id: &str, retry_failed: bool, deps: Deps) -> Option<Value> {
+    start_with(ctx, id, retry_failed, false, deps)
+}
+
+/// A sync that checks every track the Apple Music destination added (the "Check every track" action)
+pub fn full_check_with(ctx: &AppContext, id: &str, deps: Deps) -> Option<Value> {
+    start_with(ctx, id, false, true, deps)
+}
+
+fn start_with(ctx: &AppContext, id: &str, retry_failed: bool, full_check: bool, deps: Deps) -> Option<Value> {
     let Ok(Some(dest)) = store::destination(id) else {
         return Some(refused(Some(id), ExportRefusal::NotFound));
     };
@@ -555,6 +567,7 @@ pub fn sync_with(ctx: &AppContext, id: &str, retry_failed: bool, deps: Deps) -> 
     let request = ExportRequest {
         destination: dest.id.clone(),
         retry,
+        full_check,
     };
     let value = serde_json::to_value(&request).unwrap_or(Value::Null);
     let phases = run::phases(dest.kind);

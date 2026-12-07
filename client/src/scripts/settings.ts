@@ -316,6 +316,8 @@ class QuickTagSettings {
     noteTag: NoteTagSettings = new NoteTagSettings();
     id3CommLang?: string;
     thinTracks: boolean = true;
+    /// The tag layout: the inspector on the right and the mood / genre bars under the list
+    tagLayout: boolean = true;
 
     moods: QuickTagMood[] = [
         {mood: 'Happy', color: 'amber'},

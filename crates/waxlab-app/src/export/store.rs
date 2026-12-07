@@ -89,6 +89,8 @@ pub(crate) fn delete(id: &str) -> Result<(), Error> {
             "export_items",
             "export_history",
             "export_music_tracks",
+            "export_music_playlists",
+            "export_music_state",
             "export_retired_folders",
             "export_destinations",
         ] {
@@ -134,6 +136,10 @@ pub(crate) fn update_items(id: &str, set: &[ItemState], removed: &[String]) -> R
         for k in removed {
             tx.execute(
                 "DELETE FROM export_items WHERE dest_id = ?1 AND item_key = ?2",
+                params![id, k],
+            )?;
+            tx.execute(
+                "DELETE FROM export_music_playlists WHERE dest_id = ?1 AND item_key = ?2",
                 params![id, k],
             )?;
         }
@@ -247,6 +253,58 @@ pub(crate) fn set_music_tracks(id: &str, tracks: &[(String, Option<(String, i64)
             };
         }
         tx.commit()?;
+        Ok(())
+    })
+}
+
+/// What the syncs wrote to each Music playlist: item key → Music ids in order
+pub(crate) fn music_playlists(id: &str) -> Result<HashMap<String, Vec<String>>, Error> {
+    with_db(|db| {
+        let mut stmt = db
+            .conn
+            .prepare("SELECT item_key, track_ids FROM export_music_playlists WHERE dest_id = ?1")?;
+        let rows = stmt.query_map(params![id], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?)))?;
+        Ok(rows
+            .flatten()
+            .map(|(k, ids)| (k, ids.lines().map(str::to_string).collect()))
+            .collect())
+    })
+}
+
+/// Record what a sync wrote to a Music playlist
+pub(crate) fn set_music_playlist(id: &str, key: &str, tracks: &[String]) -> Result<(), Error> {
+    let joined = tracks.join("\n");
+    with_db(|db| {
+        db.conn.execute(
+            "INSERT OR REPLACE INTO export_music_playlists (dest_id, item_key, track_ids) VALUES (?1, ?2, ?3)",
+            params![id, key, joined],
+        )?;
+        Ok(())
+    })
+}
+
+/// When the destination last checked every track it added in Music (0: never)
+pub(crate) fn last_full_check(id: &str) -> Result<i64, Error> {
+    with_db(|db| {
+        Ok(db
+            .conn
+            .query_row(
+                "SELECT last_full_check FROM export_music_state WHERE dest_id = ?1",
+                params![id],
+                |r| r.get(0),
+            )
+            .optional()?
+            .unwrap_or(0))
+    })
+}
+
+pub(crate) fn set_last_full_check(id: &str, at: i64) -> Result<(), Error> {
+    with_db(|db| {
+        db.conn.execute(
+            "INSERT INTO export_music_state (dest_id, last_full_check) VALUES (?1, ?2)
+             ON CONFLICT(dest_id) DO UPDATE SET last_full_check = excluded.last_full_check",
+            params![id, at],
+        )?;
         Ok(())
     })
 }

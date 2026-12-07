@@ -2,6 +2,11 @@ import type en from '../en/tag';
 
 /// Tag screen (QuickTag), manual tag editor, track fields and filter operators (Português do Brasil: the compiler requires exactly the English keys)
 export default {
+    'qt.pl.moveUp': 'Subir',
+    'qt.pl.moveDown': 'Descer',
+    'qt.pl.remove': 'Remover da playlist',
+    'qt.tagLayout': 'Layout de tag: o inspetor e as barras de mood e gênero',
+    'qt.place.inLibraryByParent': 'Na biblioteca, por uma pasta acima dela',
     'qt.refreshPlaylist': 'Atualizar e Validar',
     'qt.rpModal.desc': 'Analisar e reparar metadados malformados em {count} faixas',
     'tagEditor.chooseImage': 'Escolher imagem…',

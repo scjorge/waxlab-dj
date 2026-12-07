@@ -233,6 +233,18 @@ export function removeLibraryRoot(folderPath: string) {
     loadLibraryTracks();
 }
 
+/** Adds the folder as a library root, or removes it when it is one (the explorer's menu and the
+ *  Tag list's library button); says which with a short notice */
+export function toggleLibraryRoot(folderPath: string) {
+    if (isExactLibraryRoot(folderPath)) {
+        removeLibraryRoot(folderPath);
+        notify(t('explorer.removeFromLibrary'), { tone: 'muted', timeout: 1600 });
+    } else {
+        addLibraryRoot(folderPath);
+        notify(t('explorer.addToLibrary'), { tone: 'accent', timeout: 1800 });
+    }
+}
+
 export function addLibraryExclusion(folderPath: string) {
     const $1t = get1t();
     const clean = folderPath.trim();

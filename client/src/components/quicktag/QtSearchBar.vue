@@ -1,6 +1,9 @@
 <!-- Search, filter toggle, "to do" filter, counts and autosave (Tag screen) -->
 <template>
 <div class='q-mt-xs q-mb-xs wl-text-2 row items-center no-wrap qt-fixed-section'>
+    <!-- Where the list comes from, and the folder's library button -->
+    <QtPlaceLabel class='col-auto q-pl-md' />
+
     <!-- Search -->
     <div class="col-auto q-pl-md">
         <q-input class='qsb-search'
@@ -59,6 +62,12 @@
         </q-list>
     </q-btn-dropdown>
 
+    <!-- A loaded playlist: harmony and similarity with the playing track, as on the Playlists screen -->
+    <template v-if='isPlaylistLoaded'>
+        <q-separator vertical dark class='q-mx-sm qsb-sep' />
+        <MatchHighlightControls class='col-auto' :hl='matches.hl' :match-count='matches.matchCount.value' />
+    </template>
+
     <q-separator vertical dark class='q-mx-sm qsb-sep' />
 
     <!-- Loaded / Filtered / Status info -->
@@ -112,17 +121,38 @@
     >
         <q-tooltip>{{ t('settings.gen.autosave') }}</q-tooltip>
     </q-btn>
+    <q-btn
+        flat dense round size='sm'
+        icon='mdi-page-layout-sidebar-right'
+        :color='$1t.settings.value.quickTag.tagLayout ? "primary" : "wl-2"'
+        :aria-pressed='$1t.settings.value.quickTag.tagLayout'
+        class='col-auto q-mr-sm'
+        data-test='qt-tag-layout'
+        @click='toggleTagLayout'
+    >
+        <q-tooltip>{{ t('qt.tagLayout') }}</q-tooltip>
+    </q-btn>
 </div>
 </template>
 
 <script lang='ts' setup>
+import { nextTick } from 'vue';
+import QtPlaceLabel from './QtPlaceLabel.vue';
+import MatchHighlightControls from '../playlists/MatchHighlightControls.vue';
 import { useQuickTagView } from './context';
 
 const {
     $1t, t, PENDING_OPTIONS, pendingFilter, pendingCounts, setPendingFilter, isPlaylistLoaded,
     isSpecialCollection, refreshActivePlaylist, filter, failedDialog, showFilterBuilder,
-    activeRuleCount, filterTracks, tracks,
+    activeRuleCount, filterTracks, tracks, matches,
 } = useQuickTagView();
+
+/** Shows or hides the inspector and the mood / genre bars; the list takes the room */
+function toggleTagLayout() {
+    $1t.settings.value.quickTag.tagLayout = !$1t.settings.value.quickTag.tagLayout;
+    $1t.saveSettings(false);
+    nextTick(() => window.dispatchEvent(new Event('panelresize')));
+}
 </script>
 
 <style scoped>

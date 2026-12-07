@@ -8,6 +8,8 @@
         <div class='qt-thin-col qt-header-cell text-center qtt-col-status' :title='fieldLabel("status")'>
             <q-icon name='mdi-sine-wave' size='14px' color='wl-2' />
         </div>
+        <!-- The playlist row buttons' column (QuickTagTileThin) -->
+        <div v-if='showOrderCol' class='qt-thin-col qt-header-cell qtt-col-pl'></div>
         <template v-for='column in thinColumns' :key='column.id'>
             <div
                 v-if='column.id != "custom"'
@@ -239,4 +241,5 @@ function icon(option: string) {
 /* Fixed columns of the thin list: position and status (the header uses the same widths) */
 .qtt-col-num { width: 44px; flex-shrink: 0; }
 .qtt-col-status { width: 28px; flex-shrink: 0; }
+.qtt-col-pl { width: 72px; flex-shrink: 0; }
 </style>

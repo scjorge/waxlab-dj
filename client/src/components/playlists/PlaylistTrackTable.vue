@@ -88,21 +88,7 @@
                             <span class="plt-names__artist ellipsis">{{ track.available ? (track.artist || '—') : t('playlists.missingFile') }}</span>
                         </span>
                         <span v-else class="plt-names__title ellipsis">{{ track.title || track.filename }}</span>
-                        <span
-                            v-if="harmonicMatchFor(track)"
-                            class="pl-harmony-dot"
-                            :class="harmonicMatchFor(track) === 'perfect' ? 'bg-positive' : 'bg-primary'"
-                        >
-                            <q-tooltip>{{ harmonicMatchFor(track) === 'perfect' ? t('playlists.matchPerfect') : t('playlists.matchKey') }}</q-tooltip>
-                        </span>
-                        <span
-                            v-if="similarityMatchFor(track)"
-                            class="pl-sim-badge monospace"
-                            :class="similarityMatchFor(track)!.tier === 'high' ? 'pl-sim-badge-high' : 'pl-sim-badge-mid'"
-                        >
-                            {{ Math.round(similarityMatchFor(track)!.score) }}%
-                            <q-tooltip>{{ t('playlists.similarityBadgeTip', { sonic: Math.round(similarityMatchFor(track)!.sonic), dj: Math.round(similarityMatchFor(track)!.dj) }) }}</q-tooltip>
-                        </span>
+                        <MatchMarks :match="{ harmony: harmonicMatchFor(track), similarity: similarityMatchFor(track) }" />
                     </template>
                     <span v-else-if="id === 'bpm'" class="wl-text-1 wl-num">{{ track.bpm ? Math.round(track.bpm) : '—' }}</span>
                     <span v-else-if="id === 'key'" class="monospace text-weight-bold" :style="track.key ? keyColor(track.key) : {}">{{ track.key || '—' }}</span>
@@ -157,6 +143,7 @@ import { fileFormat, formatAddedAt, plColumn, type PlColumnId } from '../../logi
 import { WlTrackTable } from '../ui';
 import PlaylistTableHeader from './PlaylistTableHeader.vue';
 import PlaylistTrackMenu from './PlaylistTrackMenu.vue';
+import MatchMarks from './MatchMarks.vue';
 import { usePlaylistColumns } from './usePlaylistColumns';
 import { usePlaylistsView } from './context';
 

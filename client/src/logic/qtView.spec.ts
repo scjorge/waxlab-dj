@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import type { QTTrack } from '../scripts/quicktag';
 
 vi.mock('../scripts/onetagger', () => ({ get1t: () => ({}) }));
-const { countPending, matchesQtSearch, sortQtTracks } = await import('./qtView');
+const { countPending, matchesQtSearch, qtPlace, sortQtTracks } = await import('./qtView');
 
 function track(p: Partial<QTTrack> & { path: string }): QTTrack {
     return {
@@ -44,5 +44,19 @@ describe('Tag view list', () => {
             track({ path: 'b', genres: [' '], bpm: 0, key: '' }),
         ];
         expect(countPending(list, new Set(['a']))).toEqual({ notAnalyzed: 1, noGenre: 1, noBpm: 1, noKey: 1 });
+    });
+});
+
+describe('qtPlace', () => {
+    it('names the library, the saved tracks and a playlist', () => {
+        expect(qtPlace('__library__')).toEqual({ kind: 'library' });
+        expect(qtPlace('__saved__')).toEqual({ kind: 'saved' });
+        expect(qtPlace('__playlist__:42', 'Warmup')).toEqual({ kind: 'playlist', name: 'Warmup' });
+        expect(qtPlace('')).toEqual({ kind: 'none' });
+    });
+    it('names a folder by its last part, on every OS', () => {
+        expect(qtPlace('/Users/dj/Music/House/')).toEqual({ kind: 'folder', name: 'House', path: '/Users/dj/Music/House/' });
+        expect(qtPlace('C:\\Music\\Techno')).toMatchObject({ name: 'Techno' });
+        expect(qtPlace('/')).toMatchObject({ kind: 'folder', name: '/' });
     });
 });

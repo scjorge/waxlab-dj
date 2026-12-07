@@ -250,6 +250,19 @@ impl SimilarityDb {
                 mtime INTEGER NOT NULL DEFAULT 0,
                 PRIMARY KEY (dest_id, path)
             );
+            -- What an Apple Music sync wrote to each playlist (Music ids, one per line): the next
+            -- sync sends only the difference
+            CREATE TABLE IF NOT EXISTS export_music_playlists (
+                dest_id TEXT NOT NULL REFERENCES export_destinations(dest_id) ON DELETE CASCADE,
+                item_key TEXT NOT NULL,
+                track_ids TEXT NOT NULL DEFAULT '',
+                PRIMARY KEY (dest_id, item_key)
+            );
+            -- When an Apple Music destination last checked every track it added
+            CREATE TABLE IF NOT EXISTS export_music_state (
+                dest_id TEXT PRIMARY KEY REFERENCES export_destinations(dest_id) ON DELETE CASCADE,
+                last_full_check INTEGER NOT NULL DEFAULT 0
+            );
 
             CREATE INDEX IF NOT EXISTS idx_playlist_nodes_parent ON playlist_nodes(parent_id, sort_order);
             CREATE INDEX IF NOT EXISTS idx_playlist_items_pl ON playlist_items(playlist_id, position);

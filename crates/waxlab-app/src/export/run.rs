@@ -125,13 +125,20 @@ fn sync(parent: &mut ParentJob, token: &JobToken, dest: &ExportDestination, requ
             },
             (DestinationKind::AppleMusic, k) => match (&deps.music, &dest.music) {
                 (Some(music), Some(opts)) if k == ToolKind::ExportTracks => {
-                    let (ids, s) = super::music::tracks(music.as_ref(), &dest.id, opts, &source, &mut ph);
+                    let (ids, s) =
+                        super::music::tracks(music.as_ref(), &dest.id, opts, &source, request.full_check, &mut ph);
                     music_ids = ids;
                     s
                 }
-                (Some(music), Some(opts)) => {
-                    super::music::playlists(music.as_ref(), opts, &source, &before, &music_ids, &mut ph)
-                }
+                (Some(music), Some(opts)) => super::music::playlists(
+                    music.as_ref(),
+                    &dest.id,
+                    opts,
+                    &source,
+                    &before,
+                    &mut music_ids,
+                    &mut ph,
+                ),
                 _ => {
                     ph.tally.fatal = Some(ProblemCause::MusicNotInstalled);
                     false

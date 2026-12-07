@@ -71,3 +71,19 @@ export function sortQtTracks(tracks: QTTrack[], option: string, descending: bool
     if (descending) tracks.reverse();
     return tracks;
 }
+
+/** Where the list comes from, for its title: the library, the saved tracks, a playlist (its name)
+ *  or a folder (its last part) */
+export type QtPlace =
+    | { kind: 'library' } | { kind: 'saved' } | { kind: 'none' }
+    | { kind: 'playlist'; name: string } | { kind: 'folder'; name: string; path: string };
+
+export function qtPlace(loadedPath: string | null | undefined, playlistName?: string | null): QtPlace {
+    const p = loadedPath ?? '';
+    if (!p) return { kind: 'none' };
+    if (p === '__library__') return { kind: 'library' };
+    if (p === '__saved__') return { kind: 'saved' };
+    if (p.startsWith('__playlist__:')) return { kind: 'playlist', name: playlistName ?? '' };
+    const parts = p.split(/[\\/]/).filter(Boolean);
+    return { kind: 'folder', name: parts[parts.length - 1] ?? p, path: p };
+}

@@ -15,8 +15,18 @@
                 size='15px'
                 :color='analyzed ? "primary" : "wl-3"'
             >
-                <q-tooltip>{{ analyzed ? "Analisada" : "Não analisada" }}</q-tooltip>
+                <q-tooltip>{{ analyzed ? t('pl.analyzed') : t('pl.notAnalyzed') }}</q-tooltip>
             </q-icon>
+        </div>
+        <!-- A loaded playlist's row: move up / down (manual order) and remove, as on the Playlists screen -->
+        <div v-if='playlistActions' class='qt-thin-col row items-center justify-center no-wrap qtt-col-pl'>
+            <template v-if='canReorder'>
+                <q-btn flat round dense size='xs' icon='mdi-arrow-up' color='wl-2' :disable='first' :aria-label='t("qt.pl.moveUp")' @click.stop='emit("move", -1)' />
+                <q-btn flat round dense size='xs' icon='mdi-arrow-down' color='wl-2' :disable='last' :aria-label='t("qt.pl.moveDown")' @click.stop='emit("move", 1)' />
+            </template>
+            <q-btn v-if='canRemove' flat round dense size='xs' icon='mdi-close' color='negative' :aria-label='t("qt.pl.remove")' data-test='qt-pl-remove' @click.stop='emit("remove")'>
+                <q-tooltip>{{ t('qt.pl.remove') }}</q-tooltip>
+            </q-btn>
         </div>
         <template v-for='colId in visibleColumnIds' :key='colId'>
             <!-- Album art, sized to the row -->
@@ -30,7 +40,10 @@
             </div>
             <!-- The title with the artist under it, as in the Collection's track table -->
             <div v-else-if='colId == "titleArtist"' class='q-px-sm qt-thin-col qt-thin-titleArtist qtt-names'>
-                <span class='qtt-names__title ellipsis' :class='{ "qtt-names__title--playing": isTrackPlaying }'>{{ shown.title }}</span>
+                <span class='row items-center no-wrap qtt-names__line'>
+                    <span class='qtt-names__title ellipsis' :class='{ "qtt-names__title--playing": isTrackPlaying }'>{{ shown.title }}</span>
+                    <MatchMarks v-if='match' :match='match' />
+                </span>
                 <span class='qtt-names__artist ellipsis'>{{ shown.artists.join(", ") || "—" }}</span>
             </div>
             <div v-else-if='colId == "title"' class='text-caption wl-text-1 text-weight-medium q-px-sm text-no-wrap ellipsis qt-thin-col qt-thin-title'>{{ shown.title }}</div>
@@ -109,7 +122,9 @@
 </template>
 
 <script lang='ts' setup>
-import { computed, toRef } from 'vue';
+import { computed, PropType, toRef } from 'vue';
+import { useI18n } from '../scripts/i18n';
+import MatchMarks, { type TrackMatch } from './playlists/MatchMarks.vue';
 import { get1t } from '../scripts/onetagger';
 import { keyColor, PLACEHOLDER_IMG, QTTrack } from '../scripts/quicktag';
 import { useTileTrack } from './quicktag/useTileTrack';
@@ -124,8 +139,17 @@ const props = defineProps({
     orderIndex: { required: false, type: Number, default: undefined },
     rowIndex: { required: false, type: Number, default: undefined },
     canReorder: { default: false, type: Boolean },
-    analyzed: { default: false, type: Boolean }
+    analyzed: { default: false, type: Boolean },
+    /** A loaded playlist's row: the move / remove column */
+    playlistActions: { default: false, type: Boolean },
+    canRemove: { default: false, type: Boolean },
+    first: { default: false, type: Boolean },
+    last: { default: false, type: Boolean },
+    /** Harmony / similarity with the playing track (a loaded playlist) */
+    match: { default: null, type: Object as PropType<TrackMatch | null> },
 });
+const emit = defineEmits<{ (e: 'move', delta: number): void; (e: 'remove'): void }>();
+const { t } = useI18n();
 const visibleColumnIds = computed(() => orderedThinColumnIds($1t.settings.value.quickTag));
 const inputTrack = toRef(props, 'track');
 const { shown, selected, getMood, removeCustom } = useTileTrack(inputTrack);
@@ -168,6 +192,8 @@ function toggleTrackPlay() {
 /* Fixed columns of the thin list: position and status (the header uses the same widths) */
 .qtt-col-num { width: 44px; flex-shrink: 0; }
 .qtt-col-status { width: 28px; flex-shrink: 0; }
+.qtt-col-pl { width: 72px; flex-shrink: 0; }
+.qtt-names__line { gap: var(--space-2); min-width: 0; }
 
 /* A row of the track table (WlTrackTable's look): flat, a line between rows, hover and selection
    from the tokens. 32 px tall with its margins, the virtual scroll's item size; the 4 px side

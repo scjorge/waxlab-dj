@@ -83,6 +83,9 @@ export function handleKeyDown(event: KeyboardEvent): boolean {
 
     // QT Keybinds (only active on Quick Tag route)
     if (onTag && (qt.track.hasTracks() || qt.tracks.length > 0)) {
+        // A loaded playlist: C and its reorder mode (arrows move the track) come first
+        if (quickTagHooks.onPlaylistKey?.(event, boundByUser(event))) return true;
+
         // Arrow keys
         if (event.key.startsWith('Arrow') || event.code.startsWith('Arrow')) {
             if (qt.track.hasTracks()) {
@@ -177,6 +180,16 @@ export function handleKeyDown(event: KeyboardEvent): boolean {
     }
 
     return handleTagEditorSave(event);
+}
+
+/** A Tag keybind (note, mood, genre, energy, custom value) uses this key */
+function boundByUser(event: KeyboardEvent): boolean {
+    const qs = settings.value.quickTag;
+    return Keybind.check(event, qs.noteTag.keybind) === true
+        || qs.moods.some(m => Keybind.check(event, m.keybind))
+        || qs.genres.some(g => Keybind.check(event, g.keybind))
+        || qs.energyKeys.some(k => Keybind.check(event, k))
+        || qs.custom.some(tag => tag.values.some(v => Keybind.check(event, v.keybind)));
 }
 
 /** Ctrl/Cmd+S while the tag editor is open */

@@ -2,6 +2,11 @@
 //! destination owns. Phase 1 adds the tracks to Music (or finds them); phase 2 sets the folders and
 //! playlists. Only what this destination created is ever changed or deleted, and no track is ever
 //! deleted from the Music library.
+//!
+//! At scale (spec `docs/specs/export-music-scale.md`) a sync sends Music about what changed: the
+//! tracks it knows are not checked one by one (only weekly, or when the user asks), a playlist
+//! gets only its new tracks appended when that is all that changed, and a track deleted in Music
+//! shows when its playlist lists fewer tracks than were written: it is added again there.
 
 use super::m3u::Phase;
 use super::note::{Change, ExportNote};
@@ -12,10 +17,22 @@ use super::AppleMusicOptions;
 use crate::tooljobs::ItemState as Row;
 use std::collections::{HashMap, HashSet};
 use std::path::Path;
+use waxlab_export::diff::{self, Write};
 use waxlab_export::music::{MusicDriver, MusicError, MusicId, BATCH};
+use waxlab_export::plan::LIBRARY_KEY;
 
 /// Batches in a row that time out before the sync gives up
 const MAX_TIMEOUTS: usize = 3;
+
+/// How often every known track is checked in Music (a week, in seconds)
+const FULL_CHECK_EVERY: i64 = 7 * 24 * 3600;
+
+fn now() -> i64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_secs() as i64)
+        .unwrap_or(0)
+}
 
 /// The key of the destination's own folder playlist, and of each folder inside it
 const ROOT_KEY: &str = "root";
@@ -64,6 +81,7 @@ pub(crate) fn tracks(
     dest_id: &str,
     opts: &AppleMusicOptions,
     source: &Source,
+    full_check: bool,
     ph: &mut Phase,
 ) -> (HashMap<String, MusicId>, bool) {
     // Music must answer before anything is done: any error here ends the sync
@@ -88,9 +106,12 @@ pub(crate) fn tracks(
     let mut stopped = false;
     let mut timeouts = 0;
 
-    // The ids known before: still in Music? (a track deleted in Music is added again)
+    // The ids known before: still in Music? Asked weekly or on demand only (a million tracks are
+    // ten thousand calls); in between, a track deleted in Music is found by its playlist
+    let checking = full_check || now() - store::last_full_check(dest_id).unwrap_or(0) >= FULL_CHECK_EVERY;
     let cached: Vec<(&str, String)> = wanted
         .iter()
+        .filter(|_| checking)
         .filter_map(|(p, _)| known.get(*p).map(|(id, _)| (*p, id.clone())))
         .collect();
     let mut gone = vec![];
@@ -108,6 +129,9 @@ pub(crate) fn tracks(
             // Not known to be there: found again (adding a file Music has gives its id back)
             Err(_) => gone.extend(batch.iter().map(|(p, _)| p.to_string())),
         }
+    }
+    if checking {
+        let _ = store::set_last_full_check(dest_id, now());
     }
     for p in &gone {
         known.remove(p);
@@ -218,15 +242,158 @@ pub(crate) fn tracks(
     (ids, stopped)
 }
 
+/// What the last sync left of a playlist
+struct Previous<'a> {
+    /// Its Music id
+    id: Option<&'a str>,
+    /// What it wrote there (none in a store from before the lists were kept)
+    tracks: Option<&'a [MusicId]>,
+    /// Its tracks are the same paths as then
+    fingerprint_same: bool,
+}
+
+/// A playlist as this sync left it
+struct Written {
+    id: MusicId,
+    /// Something was sent to it
+    wrote: bool,
+    /// What it should list, in order
+    tracks: Vec<MusicId>,
+    /// What Music lists
+    count: usize,
+}
+
+fn append_all(music: &dyn MusicDriver, id: &str, tracks: &[MusicId]) -> Result<(), MusicError> {
+    tracks.chunks(BATCH).try_for_each(|batch| music.append(id, batch))
+}
+
+fn refill(music: &dyn MusicDriver, id: &str, tracks: &[MusicId]) -> Result<(), MusicError> {
+    music.clear(id)?;
+    append_all(music, id, tracks)
+}
+
+/// Sets one playlist (in its folder `parent`) by the difference with what the last sync wrote.
+/// When Music then lists fewer tracks, some were deleted in Music: they are added again and the
+/// playlist filled once more (a track Music refuses again is left out and reported).
+fn write_playlist(
+    music: &dyn MusicDriver,
+    dest_id: &str,
+    item: &super::source::Item,
+    parent: &str,
+    prev: Previous,
+    ids: &mut HashMap<String, MusicId>,
+    ph: &mut Phase,
+) -> Result<Written, MusicError> {
+    let mut tracks: Vec<MusicId> = item.tracks.iter().filter_map(|t| ids.get(&t.path).cloned()).collect();
+    let id = music.ensure_playlist(prev.id, &item.name, parent)?;
+    let same = prev.id == Some(id.as_str());
+    let before = prev.tracks.filter(|_| same);
+    // The whole library keeps the order tracks joined it: new ones land at the end
+    if item.key == LIBRARY_KEY {
+        tracks = diff::joined_order(before.unwrap_or(&[]), &tracks);
+    }
+    let in_music = music.count(&id)?;
+    let plan = match diff::plan_write(before, in_music, &tracks) {
+        // A store from before the lists were kept: the same paths and count as then
+        Write::Refill if before.is_none() && same && prev.fingerprint_same && in_music == tracks.len() => {
+            Write::Unchanged
+        }
+        p => p,
+    };
+    match plan {
+        Write::Unchanged => {}
+        Write::Append(from) => append_all(music, &id, &tracks[from..])?,
+        Write::Refill => refill(music, &id, &tracks)?,
+    }
+    let mut count = if plan == Write::Unchanged {
+        in_music
+    } else {
+        music.count(&id)?
+    };
+    if count < tracks.len() {
+        tracks = add_back(music, dest_id, item, &tracks, ids, ph)?;
+        refill(music, &id, &tracks)?;
+        count = music.count(&id)?;
+    }
+    if plan != Write::Unchanged || before.is_none() || count != in_music {
+        let _ = store::set_music_playlist(dest_id, &item.key, &tracks);
+    }
+    Ok(Written {
+        id,
+        wrote: plan != Write::Unchanged || count != in_music,
+        tracks,
+        count,
+    })
+}
+
+/// The playlist's tracks once the ones gone from Music are added again: in the same places, a
+/// file Music refuses left out (and reported). The new ids are kept for the next syncs.
+fn add_back(
+    music: &dyn MusicDriver,
+    dest_id: &str,
+    item: &super::source::Item,
+    tracks: &[MusicId],
+    ids: &mut HashMap<String, MusicId>,
+    ph: &mut Phase,
+) -> Result<Vec<MusicId>, MusicError> {
+    let mut gone: HashSet<MusicId> = HashSet::new();
+    for batch in tracks.chunks(BATCH) {
+        match music.tracks_exist(batch) {
+            Ok(exists) => gone.extend(batch.iter().zip(exists).filter(|(_, e)| !e).map(|(t, _)| t.clone())),
+            Err(e) if e.is_fatal() || e == MusicError::Timeout => return Err(e),
+            // Not known to be there: added again (adding a file Music has gives its id back)
+            Err(_) => gone.extend(batch.iter().cloned()),
+        }
+    }
+    let paths: Vec<String> = item
+        .tracks
+        .iter()
+        .filter(|t| ids.get(&t.path).is_some_and(|i| gone.contains(i)))
+        .map(|t| t.path.clone())
+        .collect::<HashSet<_>>()
+        .into_iter()
+        .collect();
+    let mut renamed: HashMap<MusicId, Option<MusicId>> = HashMap::new();
+    let mut changed = vec![];
+    for batch in paths.chunks(BATCH) {
+        let added = music.add_files(batch)?;
+        for (path, new) in batch.iter().zip(added.into_iter().chain(std::iter::repeat(None))) {
+            let Some(old) = ids.get(path).cloned() else { continue };
+            match &new {
+                Some(n) => {
+                    ids.insert(path.clone(), n.clone());
+                    changed.push((path.clone(), Some((n.clone(), mtime(path)))));
+                }
+                None => {
+                    ids.remove(path);
+                    changed.push((path.clone(), None));
+                    ph.tally.problem(ProblemCause::MusicFailed, path, 1);
+                }
+            }
+            renamed.insert(old, new);
+        }
+    }
+    let _ = store::set_music_tracks(dest_id, &changed);
+    Ok(tracks
+        .iter()
+        .filter_map(|t| match renamed.get(t) {
+            Some(new) => new.clone(),
+            None => Some(t.clone()),
+        })
+        .collect())
+}
+
 /// Phase 2: the folders and playlists, in the destination's folder playlist; true when stopped
 pub(crate) fn playlists(
     music: &dyn MusicDriver,
+    dest_id: &str,
     opts: &AppleMusicOptions,
     source: &Source,
     before: &[ItemState],
-    ids: &HashMap<String, MusicId>,
+    ids: &mut HashMap<String, MusicId>,
     ph: &mut Phase,
 ) -> bool {
+    let written = store::music_playlists(dest_id).unwrap_or_default();
     let old: HashMap<&str, &ItemState> = before.iter().map(|b| (b.key.as_str(), b)).collect();
     let old_id = |key: &str| old.get(key).map(|b| b.external_id.as_str()).filter(|i| !i.is_empty());
     let selected: Vec<_> = source
@@ -312,29 +479,27 @@ pub(crate) fn playlists(
                 }
             }
         }
-        let tracks: Vec<MusicId> = item.tracks.iter().filter_map(|t| ids.get(&t.path).cloned()).collect();
         let fingerprint = item.fingerprint();
-        let unchanged = old.get(item.key.as_str()).is_some_and(|b| b.fingerprint == fingerprint);
-        let result = failed.map(Err).unwrap_or(Ok(())).and_then(|()| {
-            let id = music.ensure_playlist(old_id(&item.key), &item.name, &parent)?;
-            if unchanged && old_id(&item.key) == Some(id.as_str()) && music.count(&id)? == tracks.len() {
-                return Ok((id, false));
+        let result = match failed {
+            Some(e) => Err(e),
+            None => {
+                let prev = Previous {
+                    id: old_id(&item.key),
+                    tracks: written.get(&item.key).map(Vec::as_slice),
+                    fingerprint_same: old.get(item.key.as_str()).is_some_and(|b| b.fingerprint == fingerprint),
+                };
+                write_playlist(music, dest_id, item, &parent, prev, ids, ph)
             }
-            music.clear(&id)?;
-            for batch in tracks.chunks(BATCH) {
-                music.append(&id, batch)?;
-            }
-            Ok((id, true))
-        });
+        };
         match result {
-            Ok((id, wrote)) => {
+            Ok(Written {
+                id,
+                wrote,
+                tracks,
+                count,
+            }) => {
                 timeouts = 0;
                 let created = old_id(&item.key).is_none_or(|o| o != id);
-                let count = if wrote {
-                    music.count(&id).unwrap_or(tracks.len())
-                } else {
-                    tracks.len()
-                };
                 let change = match (wrote, created) {
                     (false, _) => Change::Unchanged,
                     (true, true) => Change::Created,
@@ -352,7 +517,7 @@ pub(crate) fn playlists(
                     change,
                     tracks: tracks.len() as u64,
                     music_lists: (count != tracks.len()).then_some(count as u64),
-                    not_in_music: (item.tracks.len() - tracks.len()) as u64,
+                    not_in_music: item.tracks.len().saturating_sub(tracks.len()) as u64,
                 };
                 let row = if wrote { Row::Done } else { Row::Skipped };
                 ph.log.file(entry, row, note.message(), None);

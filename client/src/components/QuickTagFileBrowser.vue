@@ -6,15 +6,15 @@
                 dense
                 v-model='mode'
                 :options='[
-                    { label: t("nav.explorer"), value: "explorer", icon: "mdi-folder-outline" },
-                    { label: t("nav.playlists"), value: "playlists", icon: "mdi-playlist-music" }
+                    { label: t("nav.playlists"), value: "playlists", icon: "mdi-playlist-music" },
+                    { label: t("nav.explorer"), value: "explorer", icon: "mdi-folder-outline" }
                 ]'
             />
         </div>
 
         <div class='col' style='min-height: 0;'>
             <ExplorerPaneView v-if='mode === "explorer"' pane-id='left' compact />
-            <PlaylistTreePanel v-else compact @select-node='onSelectPlaylist' />
+            <PlaylistTreePanel v-else compact :external-drop-node-id='qtTreeDropNodeId' @select-node='onSelectPlaylist' />
         </div>
     </div>
 </template>
@@ -27,6 +27,7 @@ import { useI18n } from '../scripts/i18n';
 import ExplorerPaneView from './ExplorerPaneView.vue';
 import PlaylistTreePanel from './PlaylistTreePanel.vue';
 import { PlaylistNode } from '../scripts/playlists';
+import { qtTreeDropNodeId } from './quicktag/useQtPlaylistDrag';
 
 const $1t = get1t();
 const { t } = useI18n();

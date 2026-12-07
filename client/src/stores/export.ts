@@ -86,10 +86,11 @@ export function deleteDestination(id: string) {
     if (exportState.value.selectedId === id) exportState.value.selectedId = null;
 }
 
-/** Sync now, or only what failed last time */
-export function syncDestination(id: string, retryFailed = false) {
+/** Sync now, or only what failed last time; Apple Music: `fullCheck` also checks every track
+ *  added before is still in Music (done weekly by itself) */
+export function syncDestination(id: string, retryFailed = false, fullCheck = false) {
     if (busyWithJob()) return;
-    send('exportSync', { id, retryFailed });
+    send('exportSync', { id, retryFailed, fullCheck });
     notifyStartedInBackground();
 }
 

@@ -456,12 +456,14 @@ struct FakeState {
     timeouts: usize,
     /// After this many more calls, every call times out
     hang_after: Option<usize>,
-    /// The next this many `clear` calls fail (a non-fatal error on one playlist)
-    fail_clear: usize,
+    /// The next this many `clear` or `append` calls fail (a non-fatal error on one playlist)
+    fail_write: usize,
     /// `refresh` fails (Music refused)
     fail_refresh: bool,
     /// The next this many `tracks_exist` calls fail (not fatal)
     fail_exist: usize,
+    /// Files `add_files` refuses (by name), as Music with a file it cannot read
+    refuse: Vec<String>,
     refreshed: Vec<String>,
 }
 
@@ -474,6 +476,10 @@ struct FakeMusic {
     /// Each playlist call waits this long (to stop a sync in its playlists phase)
     playlist_delay_ms: u64,
     playlists_set: AtomicUsize,
+    /// Tracks sent to `append`, and `tracks_exist` and `count` calls (what a sync costs)
+    appended: AtomicUsize,
+    exist_calls: AtomicUsize,
+    counts: AtomicUsize,
 }
 
 impl FakeMusic {
@@ -557,7 +563,7 @@ impl MusicDriver for FakeMusic {
                 }
                 // As Music: no FLAC, and a file it cannot read ("bad…") is not added either
                 let name = Path::new(p).file_name().unwrap_or_default().to_string_lossy();
-                if p.ends_with(".flac") || name.starts_with("bad") {
+                if p.ends_with(".flac") || name.starts_with("bad") || s.refuse.iter().any(|r| *r == name) {
                     return None;
                 }
                 let id = Self::new_id(&mut s, "T");
@@ -567,6 +573,7 @@ impl MusicDriver for FakeMusic {
             .collect())
     }
     fn tracks_exist(&self, ids: &[MusicId]) -> Result<Vec<bool>, MusicError> {
+        self.exist_calls.fetch_add(1, Ordering::SeqCst);
         let mut s = self.gate()?;
         if s.fail_exist > 0 {
             s.fail_exist -= 1;
@@ -616,8 +623,8 @@ impl MusicDriver for FakeMusic {
     }
     fn clear(&self, playlist: &str) -> Result<(), MusicError> {
         let mut s = self.gate()?;
-        if s.fail_clear > 0 {
-            s.fail_clear -= 1;
+        if s.fail_write > 0 {
+            s.fail_write -= 1;
             return Err(MusicError::Failed("Music refused".into()));
         }
         s.playlists
@@ -628,7 +635,12 @@ impl MusicDriver for FakeMusic {
         Ok(())
     }
     fn append(&self, playlist: &str, tracks: &[MusicId]) -> Result<(), MusicError> {
+        self.appended.fetch_add(tracks.len(), Ordering::SeqCst);
         let mut s = self.gate()?;
+        if s.fail_write > 0 {
+            s.fail_write -= 1;
+            return Err(MusicError::Failed("Music refused".into()));
+        }
         // Like the AppleScript adapter, a track no longer in Music is skipped
         let known: Vec<String> = tracks.iter().filter(|t| s.tracks.contains_key(*t)).cloned().collect();
         s.playlists
@@ -639,6 +651,7 @@ impl MusicDriver for FakeMusic {
         Ok(())
     }
     fn count(&self, playlist: &str) -> Result<usize, MusicError> {
+        self.counts.fetch_add(1, Ordering::SeqCst);
         let s = self.gate()?;
         Ok(s.playlists.get(playlist).ok_or(MusicError::NotFound)?.tracks.len())
     }
@@ -951,7 +964,7 @@ async fn a_music_playlist_that_fails_to_update_is_kept() {
     let friday = fake.by_name("Friday").0;
 
     playlists::add_tracks(&t.friday, &t.files[2..]).unwrap();
-    fake.state.lock().unwrap_or_else(PoisonError::into_inner).fail_clear = 1;
+    fake.state.lock().unwrap_or_else(PoisonError::into_inner).fail_write = 1;
     let s = sync(&app, &id, false, &deps).await;
     assert_eq!(
         (
@@ -1386,4 +1399,224 @@ async fn the_whole_library_goes_along_with_playlists_or_alone_but_not_nothing() 
     );
     let rows = export::preview(&id)["rows"].clone();
     assert!(rows.as_array().unwrap().iter().all(|r| r["action"] == "keep"), "{rows}");
+}
+
+// ---- Apple Music at scale (spec docs/specs/export-music-scale.md) ----
+
+impl FakeMusic {
+    /// What the counters say, reset: (tracks appended, tracks_exist calls, count calls)
+    fn cost(&self) -> (usize, usize, usize) {
+        (
+            self.appended.swap(0, Ordering::SeqCst),
+            self.exist_calls.swap(0, Ordering::SeqCst),
+            self.counts.swap(0, Ordering::SeqCst),
+        )
+    }
+
+    /// The user deletes the track of `file` in Music: it leaves its playlists too
+    fn delete_in_music(&self, file: &str) {
+        let mut s = self.state.lock().unwrap_or_else(PoisonError::into_inner);
+        let ids: Vec<String> = s
+            .tracks
+            .iter()
+            .filter(|(_, p)| p.ends_with(file))
+            .map(|(i, _)| i.clone())
+            .collect();
+        for i in &ids {
+            s.tracks.remove(i);
+        }
+        for p in s.playlists.values_mut() {
+            p.tracks.retain(|t| !ids.contains(t));
+        }
+    }
+}
+
+/// A Music destination of "Sets" (Friday a, b; Saturday c) synced once; its counters at zero
+async fn synced_sets(name: &str) -> (TestDir, TestApp, Tree, Arc<FakeMusic>, Deps, String) {
+    let d = TestDir::new(name);
+    let app = app(&d);
+    let t = tree(&d);
+    let fake = Arc::new(FakeMusic::default());
+    let deps = music_deps(&d, &fake);
+    let id = save(&app, music_destination(name, &[&t.sets]), &deps);
+    assert_eq!(sync(&app, &id, false, &deps).await["result"], "completed");
+    fake.cost();
+    (d, app, t, fake, deps, id)
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_sync_with_no_changes_checks_and_appends_nothing() {
+    let _g = isolated();
+    let (_d, app, _t, fake, deps, id) = synced_sets("exp_scale_same").await;
+    let s = sync(&app, &id, false, &deps).await;
+    assert_eq!(
+        (s["result"].as_str(), s["unchanged"].as_u64()),
+        (Some("completed"), Some(2)),
+        "{s}"
+    );
+    // One count per playlist, nothing else: the cost does not grow with the library
+    assert_eq!(fake.cost(), (0, 0, 2));
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_track_added_at_the_end_is_the_only_one_sent() {
+    let _g = isolated();
+    let (_d, app, t, fake, deps, id) = synced_sets("exp_scale_append").await;
+    playlists::add_tracks(&t.friday, &t.files[2..]).unwrap();
+    let s = sync(&app, &id, false, &deps).await;
+    assert_eq!(
+        (s["result"].as_str(), s["updated"].as_u64()),
+        (Some("completed"), Some(1)),
+        "{s}"
+    );
+    assert_eq!(fake.paths_of("Friday"), ["a.mp3", "b.mp3", "c.mp3"]);
+    assert_eq!(fake.cost().0, 1, "only the new track");
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn removed_or_reordered_tracks_refill_the_playlist_once() {
+    let _g = isolated();
+    let (_d, app, t, fake, deps, id) = synced_sets("exp_scale_refill").await;
+    // Friday: b moved before a, and c added
+    let items = waxlab_app::similarity::playlists::get_tracks(&t.friday).unwrap();
+    let order = vec![items[1].item_id.clone(), items[0].item_id.clone()];
+    playlists::reorder_items(&t.friday, &order).unwrap();
+    playlists::add_tracks(&t.friday, &t.files[2..]).unwrap();
+    assert_eq!(sync(&app, &id, false, &deps).await["result"], "completed");
+    assert_eq!(
+        fake.paths_of("Friday"),
+        ["b.mp3", "a.mp3", "c.mp3"],
+        "in order, none twice"
+    );
+    assert_eq!(fake.cost().0, 3);
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_playlist_edited_in_music_or_written_halfway_is_filled_again() {
+    let _g = isolated();
+    let (_d, app, t, fake, deps, id) = synced_sets("exp_scale_edited").await;
+    // The user adds Saturday's track to Friday in Music (a stopped append leaves the same: a
+    // count that differs from what the sync wrote)
+    {
+        let mut s = fake.state.lock().unwrap_or_else(PoisonError::into_inner);
+        let c = s.playlists.values().find(|p| p.name == "Saturday").unwrap().tracks[0].clone();
+        s.playlists
+            .values_mut()
+            .find(|p| p.name == "Friday")
+            .unwrap()
+            .tracks
+            .push(c);
+    }
+    playlists::add_tracks(&t.friday, &t.files[2..]).unwrap();
+    assert_eq!(sync(&app, &id, false, &deps).await["result"], "completed");
+    assert_eq!(
+        fake.paths_of("Friday"),
+        ["a.mp3", "b.mp3", "c.mp3"],
+        "never appended twice"
+    );
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_track_deleted_in_music_is_added_again_where_it_is_listed() {
+    let _g = isolated();
+    let (_d, app, _t, fake, deps, id) = synced_sets("exp_scale_deleted").await;
+    fake.delete_in_music("a.mp3");
+    let s = sync(&app, &id, false, &deps).await;
+    assert_eq!(
+        (s["result"].as_str(), s["problems"].as_array().map(Vec::len)),
+        (Some("completed"), Some(0)),
+        "{s}"
+    );
+    assert_eq!(fake.paths_of("Friday"), ["a.mp3", "b.mp3"]);
+    // Checked for Friday only (Saturday lists what it should)
+    let (_, exist, _) = fake.cost();
+    assert_eq!(exist, 1);
+    // The new id is kept: the next sync has nothing to do
+    assert_eq!(sync(&app, &id, false, &deps).await["unchanged"], 2);
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_track_music_refuses_again_is_left_out_and_reported_once() {
+    let _g = isolated();
+    let (_d, app, _t, fake, deps, id) = synced_sets("exp_scale_refused").await;
+    fake.delete_in_music("a.mp3");
+    fake.state.lock().unwrap_or_else(PoisonError::into_inner).refuse = vec!["a.mp3".into()];
+    let adds = fake.adds.load(Ordering::SeqCst);
+    let s = sync(&app, &id, false, &deps).await;
+    assert_eq!(s["problems"].as_array().map(Vec::len), Some(1), "{s}");
+    assert_eq!(fake.paths_of("Friday"), ["b.mp3"]);
+    assert_eq!(fake.adds.load(Ordering::SeqCst) - adds, 1, "asked once, no loop");
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn every_track_is_checked_weekly_or_on_demand_and_not_otherwise() {
+    let _g = isolated();
+    let (_d, app, _t, fake, deps, id) = synced_sets("exp_scale_full").await;
+    assert_eq!(sync(&app, &id, false, &deps).await["result"], "completed");
+    assert_eq!(fake.cost().1, 0, "checked at the first sync, not again within the week");
+
+    // On demand
+    assert!(export::full_check_with(&app.ctx, &id, deps.clone()).is_none());
+    assert_eq!(done(&app, 3).await["result"], "completed");
+    assert!(fake.cost().1 > 0);
+
+    // A week later
+    waxlab_app::similarity::db::with_db(|db| {
+        db.conn.execute(
+            "UPDATE export_music_state SET last_full_check = last_full_check - 8 * 86400",
+            [],
+        )?;
+        Ok(())
+    })
+    .unwrap();
+    assert_eq!(sync(&app, &id, false, &deps).await["result"], "completed");
+    assert!(fake.cost().1 > 0);
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_store_without_the_playlists_lists_keeps_them_and_then_diffs() {
+    let _g = isolated();
+    let (_d, app, t, fake, deps, id) = synced_sets("exp_scale_old_store").await;
+    // As a store from before the lists were kept
+    waxlab_app::similarity::db::with_db(|db| {
+        db.conn.execute("DELETE FROM export_music_playlists", [])?;
+        Ok(())
+    })
+    .unwrap();
+    let s = sync(&app, &id, false, &deps).await;
+    assert_eq!(s["unchanged"], 2, "{s}");
+    assert_eq!(
+        fake.cost().0,
+        0,
+        "the same paths and count: nothing sent, the lists recorded"
+    );
+    playlists::add_tracks(&t.friday, &t.files[2..]).unwrap();
+    assert_eq!(sync(&app, &id, false, &deps).await["result"], "completed");
+    assert_eq!(fake.cost().0, 1);
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn the_library_playlist_keeps_the_order_tracks_joined() {
+    let _g = isolated();
+    let d = TestDir::new("exp_scale_library");
+    let app = app(&d);
+    let t = tree(&d);
+    // Indexed with titles T0..T2 by artist "A": the library lists them T0, T1, T2
+    index_library(&d, &t.files[1..], |_| 120.0);
+    let fake = Arc::new(FakeMusic::default());
+    let deps = music_deps(&d, &fake);
+    let mut dest = music_destination("Apple Music joined", &[]);
+    dest.selection = Selection {
+        library: true,
+        playlists: PlaylistChoice::None,
+    };
+    let id = save(&app, dest, &deps);
+    assert_eq!(sync(&app, &id, false, &deps).await["result"], "completed");
+    assert_eq!(fake.paths_of("Library"), ["b.mp3", "c.mp3"]);
+    fake.cost();
+    // a.mp3 joins the library; it sorts first there, but is added at the end in Music
+    index_library(&d, &t.files[..1], |_| 120.0);
+    assert_eq!(sync(&app, &id, false, &deps).await["result"], "completed");
+    assert_eq!(fake.paths_of("Library"), ["b.mp3", "c.mp3", "a.mp3"]);
+    assert_eq!(fake.cost().0, 1);
 }

@@ -25,10 +25,14 @@ export const quickTagHooks: {
     quickTagUnfocus: () => void;
     /** A tool to open on these files once the Tag view is up */
     pendingQuickTagTool: { tool: QuickTagTool; paths: string[] } | null;
+    /** The Tag list's keys for a loaded playlist (C, the reorder mode); true when used.
+     *  `boundByUser`: a Tag keybind uses this key */
+    onPlaylistKey: ((e: KeyboardEvent, boundByUser: boolean) => boolean) | null;
 } = {
     onQuickTagEvent: () => {},
     quickTagUnfocus: () => {},
     pendingQuickTagTool: null,
+    onPlaylistKey: null,
 };
 
 const emitQuickTag = (action: string, data?: any) => quickTagHooks.onQuickTagEvent(action, data);

@@ -34,6 +34,9 @@ pub(crate) enum Action {
     ExportSync {
         id: String,
         retry_failed: bool,
+        /// Apple Music: also check that every track added before is still in Music
+        #[serde(default)]
+        full_check: bool,
     },
     ExportStop,
 }
@@ -62,8 +65,12 @@ pub(crate) async fn handle(
         Action::ExportDelete { id } => Some(export::delete(&inner, &id)),
         Action::ExportHistory { id } => Some(export::history(&id)),
         Action::ExportPreview { id } => Some(export::preview(&id)),
-        Action::ExportSync { id, retry_failed } => {
-            let refused = export::sync(&inner, &id, retry_failed);
+        Action::ExportSync {
+            id,
+            retry_failed,
+            full_check,
+        } => {
+            let refused = export::sync(&inner, &id, retry_failed, full_check);
             if refused.is_none() {
                 // The destination shows its running job at once
                 inner.events.emit(export::list(&inner));

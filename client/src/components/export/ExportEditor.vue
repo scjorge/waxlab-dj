@@ -16,8 +16,10 @@
 
         <WlSection :title='t("export.what")'>
             <div class='column'>
-                <q-toggle v-model='draft.selection.library' dense :label='t("export.library")' data-test='export-library' />
-                <div class='text-caption wl-text-2'>{{ t('export.libraryHint') }}</div>
+                <!-- In Music the library's tracks go into Music's own library; the playlist with
+                     all of them is the toggle in the Apple Music section -->
+                <q-toggle v-model='draft.selection.library' dense :label='t(draft.music ? "export.music.library" : "export.library")' data-test='export-library' />
+                <div class='text-caption wl-text-2'>{{ t(draft.music ? 'export.music.libraryHint' : 'export.libraryHint') }}</div>
             </div>
             <div class='text-caption wl-text-2'>{{ t('export.playlists') }}</div>
             <WlSegmented v-model='choiceKind' :options='choiceOptions' data-test='export-playlists' />

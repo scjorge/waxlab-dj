@@ -230,7 +230,11 @@ formats: Array<ExplorerInfoFormat>, };
 
 export type ExplorerOp = "rename" | "mkdir";
 
-export type ExportAction = { "action": "exportList" } | { "action": "exportSave", destination: ExportDestination, } | { "action": "exportDelete", id: string, } | { "action": "exportHistory", id: string, } | { "action": "exportPreview", id: string, } | { "action": "exportSync", id: string, retryFailed: boolean, } | { "action": "exportStop" };
+export type ExportAction = { "action": "exportList" } | { "action": "exportSave", destination: ExportDestination, } | { "action": "exportDelete", id: string, } | { "action": "exportHistory", id: string, } | { "action": "exportPreview", id: string, } | { "action": "exportSync", id: string, retryFailed: boolean, 
+/**
+ * Apple Music: also check that every track added before is still in Music
+ */
+fullCheck: boolean, } | { "action": "exportStop" };
 
 export type ExportChange = { key: string, label: string, kind: ExportChangeKind, 
 /**
@@ -928,4 +932,4 @@ export type Unavailable = "folderGone" | "notSupported" | "musicNotInstalled";
 export type VibeCluster = { clusterId: number, label: string, trackCount: number, avgBpm: number | null, avgEnergy: number | null, topGenres: Array<string>, topKeys: Array<string>, tracks: Array<DiscoveryTrackResult>, };
 
 /** Fingerprint of this contract; `init` carries the server's (`protocolVersion`) */
-export const PROTOCOL_VERSION = "315c91274ff0844c";
+export const PROTOCOL_VERSION = "2133bad19ede5451";

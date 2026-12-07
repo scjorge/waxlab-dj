@@ -14,6 +14,7 @@ import { QTTrack } from '../../scripts/quicktag';
 import { columnVar, getColumnFilterValue, getFilterableColumns, orderedThinColumnIds, thinRowHeight } from '../../scripts/qtcolumns';
 import { analyzedPaths, libraryState, recentlyAnalyzedPaths } from '../../scripts/library';
 import { useQtPlaylistDrag } from './useQtPlaylistDrag';
+import { useQtMatches } from './useQtMatches';
 import { useQtLifecycle } from './useQtLifecycle';
 import type QtAutoTagDialog from './tools/QtAutoTagDialog.vue';
 import type QtRenameDialog from './tools/QtRenameDialog.vue';
@@ -594,7 +595,9 @@ function createQuickTagView() {
 
     // Update track list
     const tracks = ref<QTTrack[]>([]);
-    watch(() => $1t.quickTag.value.tracks.length, () => scheduleStreamFilter());
+    // A new list of the same length is shown too. Bug: a playlist opened in Tag after a folder with
+    // as many tracks kept the folder's sorted rows on screen, not the playlist's order
+    watch(() => [$1t.quickTag.value.tracks, $1t.quickTag.value.tracks.length], () => scheduleStreamFilter());
 
     /// Index of track for selection cursor
 
@@ -627,7 +630,8 @@ function createQuickTagView() {
         }
     }
 
-    const { plTrackDrag, onTrackRowClick, onPlaylistTrackMouseDown } = useQtPlaylistDrag({ $1t, rt, canReorderPlaylist, activePlaylistNode, filterTracks, trackClick });
+    const matches = useQtMatches($1t, activePlaylistNode);
+    const plEdit = useQtPlaylistDrag({ $1t, t, rt, canReorderPlaylist, activePlaylistNode, filterTracks, trackClick, refreshActivePlaylist, scrollToIndex, tracks });
 
     return {
         $1t, $q, router, t, rt, autoTagTool, renameTool, loudnessTool, analyzerTool, repairTool,
@@ -646,8 +650,7 @@ function createQuickTagView() {
         activeRuleCount, filterTracks, scheduleStreamFilter, findIndex, onScroll,
         releaseTrack, onEditTags, onEditTagsDone, generatePlaylist, virtualScrollRef,
         tracklist, scrollToIndex, tracklistWidth, columnWidthVars, qtRowHeight, fixTracklistWidth, resizeListener,
-        tracks, saveButton, qtRootHeight, updateQtRootHeight, onBeforeUnloadSave, plTrackDrag,
-        onTrackRowClick, onPlaylistTrackMouseDown,
+        tracks, saveButton, qtRootHeight, updateQtRootHeight, onBeforeUnloadSave, ...plEdit, matches,
     };
 }
 export type QuickTagView = ReturnType<typeof createQuickTagView>;

@@ -19,7 +19,7 @@
                 </q-item-section>
                 <q-item-section>{{ isFavorite(item.path) ? t('explorer.removeFav') : t('explorer.addFav') }}</q-item-section>
             </q-item>
-            <q-item v-if='item.dir' clickable v-close-popup @click='toggleLibraryRootFromExplorer(item.path)'>
+            <q-item v-if='item.dir' clickable v-close-popup @click='toggleLibraryRoot(item.path)'>
                 <q-item-section avatar>
                     <q-icon :name='isExactLibraryRoot(item.path) ? "mdi-bookshelf" : "mdi-folder-plus-outline"' color='primary' size='xs' />
                 </q-item-section>
@@ -112,11 +112,10 @@ import { ExplorerEntry, explorerState } from '../../scripts/explorer';
 import { addTracksToDiscoverySeeds, setDiscoveryJourneyTrack } from '../../scripts/discovery';
 import {
     addLibraryExclusion,
-    addLibraryRoot,
     isExactLibraryExclusion,
     isExactLibraryRoot,
     removeLibraryExclusion,
-    removeLibraryRoot,
+    toggleLibraryRoot,
 } from '../../scripts/library';
 import PlaylistAddMenu from '../PlaylistAddMenu.vue';
 import { usePaneActions } from './usePaneActions';
@@ -145,15 +144,6 @@ function toast(message: string, tone: NotifyTone, timeout = 1600) {
     notify(message, { tone, timeout });
 }
 
-function toggleLibraryRootFromExplorer(path: string) {
-    if (isExactLibraryRoot(path)) {
-        removeLibraryRoot(path);
-        toast(t('explorer.removeFromLibrary'), 'muted');
-    } else {
-        addLibraryRoot(path);
-        toast(t('explorer.addToLibrary'), 'accent', 1800);
-    }
-}
 
 function toggleLibraryExcludeFromExplorer(path: string) {
     if (isExactLibraryExclusion(path)) {

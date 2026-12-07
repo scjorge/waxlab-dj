@@ -83,6 +83,13 @@
                             data-test='export-retry' @click='syncDestination(d.id, true)'
                         />
                         <q-btn flat dense no-caps size='sm' color='wl-1' icon='mdi-text-box-search-outline' :label='t("jobs.openLog")' data-test='export-log' @click='openSyncLog(view.last.jobId)' />
+                        <q-btn
+                            v-if='d.kind === "appleMusic"' flat dense no-caps size='sm' color='wl-1' icon='mdi-playlist-check'
+                            :label='t("export.music.fullCheck")' :disable='!canSync(view)' data-test='export-full-check'
+                            @click='syncDestination(d.id, false, true)'
+                        >
+                            <q-tooltip>{{ t('export.music.fullCheckTip') }}</q-tooltip>
+                        </q-btn>
                     </div>
                 </template>
                 <div v-else class='edd__faint'>{{ t('export.neverSynced') }}</div>

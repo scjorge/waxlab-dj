@@ -56,8 +56,10 @@
             <q-footer reveal class="wl-bg-1 text-white" v-if="$1t.info.value.ready" :model-value="isRoute('library') || isRoute('tag') || isRoute('explorer') || isRoute('playlists') || isRoute('discovery')">
                 
                 <div v-if='isRoute("tag")'>
-                    <QuickTagMoods v-if="$1t.quickTag.value.track"></QuickTagMoods>
-                    <QuickTagGenreBar v-if="$1t.quickTag.value.track"></QuickTagGenreBar>
+                    <template v-if="$1t.quickTag.value.track && $1t.settings.value.quickTag.tagLayout">
+                        <QuickTagMoods></QuickTagMoods>
+                        <QuickTagGenreBar></QuickTagGenreBar>
+                    </template>
                 </div>
 
                 <PlayerBar v-show='isRoute("library") || isRoute("tag") || isRoute("explorer") || isRoute("playlists") || isRoute("discovery")'></PlayerBar>
