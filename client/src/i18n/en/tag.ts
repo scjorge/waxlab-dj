@@ -166,6 +166,7 @@ export default {
     'field.analyzed': 'Analyzed',
     'field.releaseDate': 'Release Date',
     'field.albumArt': 'Album art',
+    'field.titleArtist': 'Title / Artist',
     'field.tags': 'Tags',
     'op.contains': 'contains',
     'op.not_contains': 'does not contain',

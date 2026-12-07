@@ -20,3 +20,17 @@ export function dragWidth(
     window.addEventListener('mousemove', onMove);
     window.addEventListener('mouseup', onUp);
 }
+
+/** A side panel's resize handle (a child of the panel, `e`'s target): from the panel's width on
+ *  screen, at most `max` and a third of the page that holds it (the panels' CSS caps them at 33%),
+ *  so the edge always follows the mouse. */
+export function dragSidePanel(
+    e: MouseEvent,
+    opts: { min: number, max: number, set: (width: number) => void, done: () => void },
+) {
+    const panel = (e.currentTarget as HTMLElement | null)?.parentElement;
+    const start = panel?.getBoundingClientRect().width ?? opts.min;
+    const page = panel?.parentElement?.getBoundingClientRect().width ?? 0;
+    const max = page > 0 ? Math.max(opts.min, Math.min(opts.max, page / 3)) : opts.max;
+    dragWidth(e, { start, min: opts.min, max, grow: 1, set: (w) => opts.set(Math.round(w)), done: opts.done });
+}

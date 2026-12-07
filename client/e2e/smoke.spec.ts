@@ -28,6 +28,8 @@ test('the command palette and the sidebar navigate', async ({ page }) => {
     const palette = page.locator('[data-test=command-palette]');
     await expect(palette).toBeVisible();
     await page.locator('[data-test=command-palette-input]').fill('export');
+    // Enter opens the highlighted item: wait until the filter put Export & Sync there
+    await expect(palette.locator('[aria-selected=true]')).toContainText('Export');
     await page.keyboard.press('Enter');
     await expect(page).toHaveURL(/#\/library\/export$/);
     await expect(palette).toHaveCount(0);

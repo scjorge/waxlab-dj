@@ -168,6 +168,7 @@ export default {
     'field.analyzed': 'Analisada',
     'field.releaseDate': 'Data de lançamento',
     'field.albumArt': 'Capa',
+    'field.titleArtist': 'Título / Artista',
     'field.tags': 'Tags',
     'op.contains': 'contém',
     'op.not_contains': 'não contém',

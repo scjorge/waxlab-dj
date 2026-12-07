@@ -1,4 +1,4 @@
-//! OAuth 2.0 Authorization Code + PKCE (S256), callback is received by the OneTagger web server
+//! OAuth 2.0 Authorization Code + PKCE (S256), callback is received by the WaxLab DJ web server
 
 use anyhow::Error;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;

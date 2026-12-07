@@ -23,11 +23,10 @@
     </div>
 
     <!-- Quick Track Picker & Use Playing Track -->
-    <div class="row wl-gap-xs q-mb-xs">
+    <div class="disc-actions q-mb-xs">
         <q-btn
             outline dense no-caps size="sm" color="primary" icon="mdi-music-box-multiple-outline"
             :label="t('discovery.selectTracksBtn')"
-            class="col"
             @click="openTrackPicker('seeds')"
         />
         <q-btn
@@ -185,16 +184,18 @@
 
     <q-toggle v-model="state.excludeInAnyPlaylist" dense color="amber-5" :label="t('discovery.forgottenGems')" class="text-caption q-mb-md" />
 
-    <q-btn
-        color="primary"
-        text-color="black"
-        icon="mdi-compass-outline"
-        :label="t('discovery.runDiscover')"
-        class="full-width text-weight-bold"
-        no-caps
-        :loading="state.loading"
-        @click="runDiscoverySeeds"
-    />
+    <div class="disc-actions">
+        <q-btn
+            color="primary"
+            text-color="black"
+            icon="mdi-compass-outline"
+            :label="t('discovery.runDiscover')"
+            class="text-weight-bold"
+            no-caps
+            :loading="state.loading"
+            @click="runDiscoverySeeds"
+        />
+    </div>
 </div>
 </template>
 

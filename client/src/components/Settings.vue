@@ -317,9 +317,8 @@
                 />
             </div>
             <div class='text-caption wl-text-2 q-mb-sm'>{{ t('settings.editsFolderHint') }}</div>
-            <ToolInputExplorer
+            <FolderPathField
                 v-model='$1t.settings.value.editsExportDir'
-                :folders-only='true'
                 :label='t("settings.editsFolder")'
                 @update:model-value='$1t.saveSettings(false)'
             />
@@ -349,7 +348,7 @@ import { get1t } from '../scripts/onetagger';
 import { useI18n } from '../scripts/i18n';
 import { FrameName, Keybind } from '../scripts/utils';
 import KeybindVue from './Keybind.vue';
-import ToolInputExplorer from './ToolInputExplorer.vue';
+import FolderPathField from './FolderPathField.vue';
 import Separators from './Separators.vue';
 import TagFields from './TagFields.vue';
 import { WlDialog } from './ui';

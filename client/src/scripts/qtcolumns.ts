@@ -15,9 +15,11 @@ interface QTTagColumn extends QTColumn {
     mp4: string[];
 }
 
-/// Built-in columns in display order, `title` can't be hidden
+/// Built-in columns in display order; `title` and `titleArtist` (the title with the artist under
+/// it) can't both be hidden
 const BUILTIN_COLUMNS: QTColumn[] = [
     { id: 'art', label: 'Art', sortable: false },
+    { id: 'titleArtist', label: 'Title / Artist', sortable: true },
     { id: 'title', label: 'Title', sortable: true },
     { id: 'artist', label: 'Artist', sortable: true },
     { id: 'mood', label: 'Mood', sortable: true },
@@ -134,9 +136,39 @@ function orderedThinColumnIds(qt: { columnOrder?: string[], hiddenColumns: strin
     return order.filter(id => !qt.hiddenColumns.includes(id));
 }
 
+/// The columns a new list shows by title: the two-line Title / Artist, not the separate ones
+const DEFAULT_HIDDEN_COLUMNS = ['title', 'artist'];
+
+/// Row height of the thin list in px: 44 with the two-line Title / Artist column (as the
+/// Collection's track table), 32 without
+function thinRowHeight(visibleIds: readonly string[]): number {
+    return visibleIds.includes('titleArtist') ? 44 : 32;
+}
+
+/// The column that can't be hidden right now: the one of Title and Title / Artist still shown
+function lockedTitleColumn(hidden: readonly string[]): string | undefined {
+    if (hidden.includes('titleArtist')) return 'title';
+    if (hidden.includes('title')) return 'titleArtist';
+    return undefined;
+}
+
+/// Settings saved before the Title / Artist column existed: show it in place of Title and Artist,
+/// once (`migrated` says whether that was done already)
+function withTitleArtistColumn(qt: { columnOrder: string[], hiddenColumns: string[] }, migrated: boolean) {
+    if (migrated) return;
+    for (const id of DEFAULT_HIDDEN_COLUMNS) {
+        if (!qt.hiddenColumns.includes(id)) qt.hiddenColumns.push(id);
+    }
+    qt.hiddenColumns = qt.hiddenColumns.filter(id => id !== 'titleArtist');
+    if (qt.columnOrder.length > 0 && !qt.columnOrder.includes('titleArtist')) {
+        const at = qt.columnOrder.indexOf('title');
+        qt.columnOrder.splice(at === -1 ? 0 : at, 0, 'titleArtist');
+    }
+}
+
 /// All columns available for filtering (built-in + extra + user custom tag columns)
 function getFilterableColumns(extraCols: string[] = []): QTColumn[] {
-    const base = BUILTIN_COLUMNS.filter(c => c.id !== 'art');
+    const base = BUILTIN_COLUMNS.filter(c => c.id !== 'art' && c.id !== 'titleArtist');
     const customCols: QTColumn[] = extraCols
         .filter(id => id.startsWith(CUSTOM_TAG_PREFIX))
         .map(id => ({ id, label: id.substring(CUSTOM_TAG_PREFIX.length), sortable: true }));
@@ -197,4 +229,4 @@ function getColumnFilterValue(track: QTTrack, id: string): { text: string; num?:
 }
 
 export type { QTColumn, QTTagColumn };
-export { BUILTIN_COLUMNS, TAG_COLUMNS, CUSTOM_TAG_PREFIX, getTagColumn, columnValue, columnVar, orderedThinColumnIds, getFilterableColumns, getColumnFilterValue };
+export { BUILTIN_COLUMNS, TAG_COLUMNS, CUSTOM_TAG_PREFIX, DEFAULT_HIDDEN_COLUMNS, thinRowHeight, lockedTitleColumn, withTitleArtistColumn, getTagColumn, columnValue, columnVar, orderedThinColumnIds, getFilterableColumns, getColumnFilterValue };

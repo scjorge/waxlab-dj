@@ -4,7 +4,7 @@
                    @select='onSelect' @play='onPlay' />
      Props: rows (TrackRow), columns (keys; default all), sort ({by, dir}, v-model; the parent
      sorts the rows), selectedId (trackId), playingPath (the player's path), playing (it is
-     playing, not paused), itemSize (a fixed row height instead of the density's), scrollX (rows
+     playing, not paused), itemSize (a fixed row height instead of 44), scrollX (rows
      wider than the table scroll sideways, the header with them).
      Slots: head (replaces the header), row ({row, index}: replaces the default row, for lists
      with their own columns such as Tag's). Emits select (row, index), play (row), scroll (the
@@ -99,7 +99,6 @@
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
 import type { QVirtualScroll } from 'quasar';
 import { useI18n } from '../../scripts/i18n';
-import { settings } from '../../stores/settings';
 import { formatDuration } from '../../logic/playlistView';
 import { artHue, DEFAULT_TRACK_COLUMNS, fitColumns, gridColumns, TRACK_COLUMNS, visibleIds, type TrackColumnKey, type TrackRow } from '../../logic/trackTable';
 import { requestTrackWaves, trackWaves } from '../../stores/trackWaves';
@@ -125,9 +124,9 @@ const emit = defineEmits<{ select: [TrackRow, number]; play: [TrackRow]; 'update
 defineSlots<{ head?: () => unknown; row?: (p: { row: R; index: number }) => unknown }>();
 const { t } = useI18n();
 
-/** The row height in CSS pixels, for the virtual scroll: two lines of text, 44 comfortable or 36
- *  compact (the density setting; --tt-row-h in the styles) */
-const rowHeight = computed(() => props.itemSize ?? (settings.value.density === 'compact' ? 36 : 44));
+/** The row height in CSS pixels, for the virtual scroll: two lines of text, 44 unless the table
+ *  sets its own (--tt-row-h in the styles) */
+const rowHeight = computed(() => props.itemSize ?? 44);
 const root = ref<HTMLElement | null>(null);
 const width = ref(0);
 /** The columns that fit the table's width: the least useful go first when it narrows */

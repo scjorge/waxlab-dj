@@ -2,6 +2,7 @@ import { AutotaggerConfig, AutotaggerProfile } from "./autotagger";
 import { EnergyTag, QuickTagCustom, QuickTagGenre, QuickTagMood } from "./quicktag";
 import { FrameName, Keybind, Separators } from "./utils";
 import type { StandardizeProfile } from "../logic/standardize";
+import { withTitleArtistColumn } from "./qtcolumns";
 
 /** The "Default" profile of a tool: a copy of its settings. A first run has no settings file, and
  *  the tool lists (Standardize picks from them) are never empty */
@@ -60,8 +61,6 @@ class Settings {
     sidePanels: SidePanels = new SidePanels();
     /// The app sidebar shows only icons (ADR 004)
     sidebarCollapsed: boolean = false;
-    /** Row height of the track tables (redesign, section 8): comfortable 44 px, compact 36 px */
-    density: 'comfortable' | 'compact' = 'comfortable';
 
     renamer: RenamerSettings = new RenamerSettings();
     renamerProfiles: RenamerProfile[] = [defaultProfile(this.renamer)];
@@ -304,8 +303,10 @@ class QuickTagSettings {
     columnWidths: Record<string, number> = {};
     /// Custom order of thin list columns (column ids)
     columnOrder: string[] = [];
-    /// Hidden built-in thin list columns
-    hiddenColumns: string[] = [];
+    /// Hidden built-in thin list columns (Title and Artist: the two-line Title / Artist shows them)
+    hiddenColumns: string[] = ['title', 'artist'];
+    /// The saved columns know the Title / Artist column (older settings get it once on load)
+    titleArtistColumn: boolean = true;
     /// Enabled extra (tag) columns, in display order
     extraColumns: string[] = [];
     /// Favorite folders in Quick Tag file browser
@@ -406,6 +407,8 @@ class QuickTagSettings {
     // Manually load from JSON to restore classes
     static fromJson(data: any): QuickTagSettings {
         const qt: QuickTagSettings = Object.assign(new QuickTagSettings(), data);
+        withTitleArtistColumn(qt, Boolean(data.titleArtistColumn));
+        qt.titleArtistColumn = true;
         qt.noteTag = NoteTagSettings.fromJson(data.noteTag);
         qt.moodTag = FrameName.fromJson(data.moodTag);
         qt.energyTag = EnergyTag.fromJson(data.energyTag);

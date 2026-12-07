@@ -13,6 +13,13 @@ export function nav(page: Page, label: string) {
     return page.locator('[data-test=app-sidebar]').getByRole('link', { name: label, exact: true });
 }
 
+/// Wait out the short "Loading platforms..." dialog the app may show after it opens (it covers
+/// the page, so drags under it go nowhere)
+export async function noStartupDialog(page: Page) {
+    await page.getByText('Loading platforms...').waitFor({ timeout: 3000 }).catch(() => undefined);
+    await expect(page.locator('.q-dialog')).toHaveCount(0);
+}
+
 /// Open the app and wait until the backend answered `init`
 export async function openApp(page: Page, route = '/') {
     await page.goto('/#' + route);
@@ -48,7 +55,7 @@ export async function toolRun(page: Page, route: string, dir: string) {
 /// Earlier tests that open a folder in the Tag view leave it as a Library root; the baseline is the
 /// empty Library, whatever ran before
 export async function removeLibraryRoots(page: Page) {
-    const remove = page.locator('div.row', { has: page.locator('.mdi-folder-music') }).locator('.q-btn', { has: page.locator('.mdi-close') });
+    const remove = page.locator('[data-test=lib-root-remove]');
     // The roots load after the page: wait for a root or the empty-Library hint
     await expect(remove.or(page.getByText('Add one or more folders to define your Library')).first()).toBeVisible();
     while (await remove.count() > 0) {
@@ -87,5 +94,5 @@ export async function addLibraryRoot(page: Page, dir: string) {
     await input.fill(dir);
     await expect(input).toHaveValue(dir);
     await dialog.getByRole('button', { name: 'Confirm' }).click();
-    await expect(page.locator('div.row', { has: page.locator('.mdi-folder-music') }).first()).toBeVisible();
+    await expect(page.locator('[data-test=lib-root]').first()).toBeVisible();
 }

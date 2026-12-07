@@ -486,6 +486,7 @@ function confirmDeleteNode(node: PlaylistNode) {
 
 defineExpose({
     openSmartEditor,
+    openEditNodeDialog,
     openCreateDialog,
     focusCurrentOrFirst,
     moveFocus,

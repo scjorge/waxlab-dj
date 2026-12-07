@@ -2,13 +2,11 @@
 // dragging its left edge (and keeps the width), the side panels narrow with the window, and the
 // Settings dialog is one size whatever the tab.
 import { expect, test } from '@playwright/test';
-import { nav, openApp } from './helpers';
+import { nav, noStartupDialog, openApp } from './helpers';
 
 test("Tag's inspector widens by dragging its left edge, and keeps the width", async ({ page }) => {
     await openApp(page, '/tag');
-    // Tag shows a short "loading platforms" dialog when it opens: wait until it has come and gone
-    await page.getByText('Loading platforms...').waitFor({ timeout: 3000 }).catch(() => undefined);
-    await expect(page.locator('.q-dialog')).toHaveCount(0);
+    await noStartupDialog(page);
     const inspector = page.locator('[data-test=inspector]');
     const before = (await inspector.boundingBox())!.width;
     const edge = (await page.locator('[data-test=inspector-resizer]').boundingBox())!;
@@ -28,7 +26,7 @@ test("Tag's inspector widens by dragging its left edge, and keeps the width", as
 test('the side panels narrow with the window', async ({ page }) => {
     // At most about a fifth of a 1200 px window, whatever width was dragged (260 by default)
     await page.setViewportSize({ width: 1200, height: 900 });
-    for (const [route, panel] of [['/library', '.lib-sidebar'], ['/discovery', '.discovery-sidebar'], ['/playlists', '.playlists-sidebar']]) {
+    for (const [route, panel] of [['/discovery', '.discovery-sidebar'], ['/playlists', '.playlists-sidebar']]) {
         await openApp(page, route);
         const w = (await page.locator(panel).boundingBox())!.width;
         expect(w, route).toBeLessThanOrEqual(0.24 * 1200 + 1);

@@ -19,11 +19,23 @@ function updateHeight() {
     height.value = `${Math.max(240, Math.round(window.innerHeight - top - bot))}px`;
 }
 
+// The player bar grows a second row on a narrow window, after the page opened: follow the header
+// and the footer themselves, or the page would be taller than its room and scroll as a whole
+// (the folder panel along with the overview)
+let observer: ResizeObserver | null = null;
 onMounted(() => {
     updateHeight();
     window.addEventListener('resize', updateHeight);
+    observer = new ResizeObserver(updateHeight);
+    for (const sel of ['.q-header', '.q-footer']) {
+        const el = document.querySelector(sel);
+        if (el) observer.observe(el);
+    }
 });
-onUnmounted(() => window.removeEventListener('resize', updateHeight));
+onUnmounted(() => {
+    window.removeEventListener('resize', updateHeight);
+    observer?.disconnect();
+});
 </script>
 
 <style scoped>

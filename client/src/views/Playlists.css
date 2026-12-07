@@ -1,12 +1,13 @@
 .playlists-page {
     overflow: hidden;
 }
-/* The dragged width (--pl-sidebar-w), capped by the window's width so it narrows with it */
+/* The dragged width (--pl-sidebar-w), at most a third of the page: a narrow window narrows it */
 .playlists-sidebar {
     position: relative;
     flex-shrink: 0;
     overflow: hidden;
-    width: clamp(200px, var(--pl-sidebar-w), 24vw);
+    width: var(--pl-sidebar-w);
+    max-width: 33%;
     min-height: 0;
     border-right: 1px solid rgba(255, 255, 255, 0.08);
 }

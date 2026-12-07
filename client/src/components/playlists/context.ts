@@ -1,6 +1,8 @@
 // State and actions shared by the Playlists screen's parts (toolbar, selection bars, track table,
 // row menu, keyboard). The view creates it once (`providePlaylistsView`); children use
 // `usePlaylistsView()`.
+import type { PlColumnId } from '../../logic/plColumns';
+import type { TrackTableApi } from '../../logic/trackTable';
 import { computed, inject, InjectionKey, provide, ref, watch } from 'vue';
 import { useQuasar } from 'quasar';
 import { useRouter } from 'vue-router';
@@ -17,8 +19,7 @@ import type PlaylistTreePanel from '../PlaylistTreePanel.vue';
 import type SpectrogramDialog from '../SpectrogramDialog.vue';
 import { notify } from '../../scripts/notify';
 
-export type ResizableCol = 'title' | 'artist' | 'genre' | 'bpm' | 'key' | 'energy' | 'mood' | 'comments' | 'duration';
-type SortCol = 'manual' | 'similarity' | 'status' | ResizableCol;
+type SortCol = 'manual' | 'similarity' | 'status' | PlColumnId;
 export type PlaylistTool = 'manual-tag' | 'auto-rename' | 'loudness' | 'convert' | 'analyzer' | 'repair';
 
 function stored(key: string): string | null {
@@ -45,9 +46,10 @@ function createPlaylistsView() {
         notify(message, { tone: 'success', timeout });
 
     const treePanelRef = ref<InstanceType<typeof PlaylistTreePanel> | null>(null);
-    const virtualScrollRef = ref<{ scrollTo?: (i: number, align?: string) => void } | null>(null);
+    /** The track table (WlTrackTable) */
+    const virtualScrollRef = ref<TrackTableApi | null>(null);
     const spectrogramRef = ref<InstanceType<typeof SpectrogramDialog> | null>(null);
-    const scrollTo = (i: number, align = 'center') => virtualScrollRef.value?.scrollTo?.(i, align);
+    const scrollTo = (i: number, align: Parameters<TrackTableApi['scrollTo']>[1] = 'center') => virtualScrollRef.value?.scrollTo(i, align);
     const searchFilter = ref('');
     const similarDialog = ref({ open: false, path: '' });
 
@@ -66,7 +68,7 @@ function createPlaylistsView() {
         sortDir.value = 'asc';
     }
     /** asc → desc → back to the manual order */
-    function toggleSort(col: ResizableCol | 'status') {
+    function toggleSort(col: PlColumnId | 'status') {
         if (sortBy.value !== col) {
             sortBy.value = col;
             sortDir.value = 'asc';
@@ -274,7 +276,7 @@ function createPlaylistsView() {
     let pendingSelectIndexAfterRemove: number | null = null;
     let suppressNextRowClick = false;
 
-    function selectOnly(idx: number, align = 'center') {
+    function selectOnly(idx: number, align: Parameters<TrackTableApi['scrollTo']>[1] = 'center') {
         const tr = displayedTracks.value[idx];
         if (!tr) return;
         selectedItemIds.value = [tr.itemId];

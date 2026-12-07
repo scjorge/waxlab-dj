@@ -1,18 +1,7 @@
 <template>
 <div>
 
-<!-- Open settings folder -->
-<div class='text-center q-mb-xl'>
-<q-btn dense unelevated
-    color='primary'
-    class='rounded-borders q-px-md q-mt-xs text-weight-medium text-black'
-    @click='$1t.send("openSettingsFolder")'
->{{ t('settings.gen.openDataFolder') }}</q-btn>
-</div>
-
-<q-separator class='q-mx-auto wl-line' style='margin-top: calc(-1 * var(--space-3)); margin-bottom: var(--space-7);' inset color="darker"/>
-
-<div class='text-uppercase text-primary text-subtitle2 text-bold q-mt-lg q-mb-xs text-left'>{{ t('settings.gen.display') }}</div>
+<div class='text-uppercase text-primary text-subtitle2 text-bold q-mb-xs text-left'>{{ t('settings.gen.display') }}</div>
 <q-checkbox
     v-model='$1t.settings.value.helpButton'
     :label='t("settings.gen.showHelp")'
@@ -48,14 +37,6 @@
     {{ t('settings.gen.alwaysStreamHint') }}
 </div>
         
-<div class='text-uppercase text-primary text-subtitle2 text-bold q-mt-lg q-mb-sm text-left'>{{ t('settings.density') }}</div>
-<WlSegmented
-    v-model='$1t.settings.value.density'
-    :options='[{ value: "comfortable", label: t("settings.densityComfortable") }, { value: "compact", label: t("settings.densityCompact") }]'
-    data-test='settings-density'
-    @update:model-value='$1t.saveSettings(false)'
-/>
-
 <!-- Color picker -->
 <div class='text-uppercase text-primary text-subtitle2 text-bold q-mt-lg q-mb-sm text-left'>{{ t('settings.language') }}</div>
 <q-select class='sg-select'
@@ -114,6 +95,20 @@
             <span class='col text-caption wl-text-2 ellipsis monospace' style='font-size: var(--fs-2xs);'>{{ mp }}</span>
             <q-btn flat dense no-caps size='xs' color='primary' icon='mdi-folder-search-outline' :label='t("settings.roots.locate")' @click='promptRelocateMissing(mp)' />
         </div>
+    </div>
+</div>
+
+<!-- System: the app's own data folder (settings, database, logs) -->
+<div class='q-mt-lg q-pt-md' style='border-top: 1px solid rgba(255,255,255,0.08);'>
+    <div class='text-subtitle1 text-primary text-bold q-mb-sm'>{{ t('settings.gen.system') }}</div>
+    <div class='row items-center justify-between no-wrap wl-gap-md'>
+        <div class='text-caption wl-text-2'>{{ t('settings.gen.dataFolderHint') }}</div>
+        <q-btn
+            outline dense no-caps size='sm' color='primary' icon='mdi-folder-cog-outline'
+            :label='t("settings.gen.openDataFolder")'
+            data-test='settings-open-data-folder'
+            @click='$1t.send("openSettingsFolder")'
+        />
     </div>
 </div>
 
@@ -215,7 +210,6 @@ import { useServerEvent } from '../../scripts/events';
 import { LOCALE_OPTIONS, useI18n } from '../../scripts/i18n';
 import { explorerState } from '../../scripts/explorer';
 import { DEFAULT_PRIMARY_COLOR } from '../../scripts/settings';
-import { WlSegmented } from '../ui';
 
 const $1t = get1t();
 const $q = useQuasar();

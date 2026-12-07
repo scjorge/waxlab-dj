@@ -10,34 +10,42 @@
 </div>
 <!-- Pro-DJ style top transport, edit & grid bar -->
 <div class='edit-toolbar row items-center no-wrap q-px-md q-py-xs' style='gap: var(--space-3); overflow-x: auto;'>
-    <!-- Project & Tracks Pill -->
+    <!-- Project pill: back to the projects, save, export (icons, the names in tooltips) -->
     <div class='row items-center no-wrap dj-pill-group' style='gap: var(--space-1); padding: var(--space-1) var(--space-3);'>
-        <q-btn
-            dense
-            flat
-            no-caps
-            size='sm'
-            color='wl-1'
-            icon='mdi-folder-music-outline'
-            :label='t("edit.projects")'
-            @click='closeProjectToHub'
-        >
+        <q-btn dense round flat size='sm' color='wl-1' icon='mdi-folder-music-outline' :aria-label='t("edit.projects")' data-test='edit-projects' @click='closeProjectToHub'>
             <q-tooltip>{{ t('edit.backToProjects') }}</q-tooltip>
         </q-btn>
         <q-btn
             v-if='currentProjectId'
-            dense
-            round
-            flat
-            size='xs'
+            dense round flat size='sm'
             :color='savingProject ? "amber-5" : "wl-1"'
             icon='mdi-content-save-outline'
+            :aria-label='t("edit.saveProject")'
+            data-test='edit-save'
             @click='saveCurrentProject'
         >
             <q-tooltip>{{ savingProject ? t("edit.saving") : t("edit.saveProject") }}</q-tooltip>
         </q-btn>
-        <q-btn dense flat no-caps size='sm' color='wl-1' icon='mdi-plus' :label='t("edit.addTrack")' @click='addTrack' />
-        <q-btn dense flat no-caps size='sm' color='wl-1' icon='mdi-folder-open-outline' :label='t("edit.addClip")' :disable='pickingFile' @click='pickFileForTrack(activeTrackId)' />
+        <q-btn
+            dense round flat size='sm' color='wl-1' icon='mdi-export'
+            :aria-label='t("edit.export")'
+            :loading='exporting'
+            :disable='allClips.length === 0'
+            data-test='edit-export'
+            @click='openExportDialog'
+        >
+            <q-tooltip>{{ t('edit.export') }}</q-tooltip>
+        </q-btn>
+    </div>
+
+    <!-- Tracks pill: a new track, a clip from a file -->
+    <div class='row items-center no-wrap dj-pill-group' style='gap: var(--space-1); padding: var(--space-1) var(--space-3);'>
+        <q-btn dense round flat size='sm' color='wl-1' icon='mdi-plus' :aria-label='t("edit.addTrack")' data-test='edit-add-track' @click='addTrack'>
+            <q-tooltip>{{ t('edit.addTrack') }}</q-tooltip>
+        </q-btn>
+        <q-btn dense round flat size='sm' color='wl-1' icon='mdi-folder-open-outline' :aria-label='t("edit.addClip")' :disable='pickingFile' data-test='edit-add-clip' @click='pickFileForTrack(activeTrackId)'>
+            <q-tooltip>{{ t('edit.addClip') }}</q-tooltip>
+        </q-btn>
     </div>
 
     <!-- Transport & Time Pill -->
@@ -140,6 +148,17 @@
         </q-btn>
     </div>
 
+    <!-- Zoom pill: out, fit, in (icons, the names in tooltips) -->
+    <div class='row items-center no-wrap dj-pill-group' style='gap: var(--space-1); padding: var(--space-1) var(--space-3);'>
+        <q-btn
+            v-for='z in zoomButtons' :key='z.icon'
+            dense round flat size='xs' color='wl-1' :icon='z.icon' :aria-label='t(z.label)' :data-test='z.test'
+            @click='z.run'
+        >
+            <q-tooltip>{{ t(z.label) }}</q-tooltip>
+        </q-btn>
+    </div>
+
     <q-space />
 
     <!-- Tempo / Grid Pill -->
@@ -179,15 +198,15 @@
             <q-tooltip>{{ t('edit.metronome') }}</q-tooltip>
         </q-btn>
         <q-btn
-            dense
-            flat
-            no-caps
-            size='sm'
-            :color='snapToGrid ? "wl-1" : "wl-2"'
-            icon='mdi-grid'
-            :label='t("edit.snap")'
+            dense round flat size='xs'
+            :color='snapToGrid ? "primary" : "wl-2"'
+            :icon='snapToGrid ? "mdi-grid" : "mdi-grid-off"'
+            :aria-label='t("edit.snap")'
+            data-test='edit-snap'
             @click='snapToGrid = !snapToGrid'
-        />
+        >
+            <q-tooltip>{{ t('edit.snap') }}</q-tooltip>
+        </q-btn>
         <q-select class='etb-snap'
             v-model='gridDiv'
             dense
@@ -199,24 +218,6 @@
         />
     </div>
 
-    <!-- Zoom & Export Pill -->
-    <div class='row items-center no-wrap dj-pill-group' style='gap: var(--space-1); padding: var(--space-1) var(--space-3);'>
-        <q-btn dense round flat size='xs' icon='mdi-magnify-minus-outline' color='wl-1' @click='zoomOut' />
-        <q-btn dense flat no-caps size='sm' color='wl-1' :label='t("edit.fit")' @click='zoomFit' />
-        <q-btn dense round flat size='xs' icon='mdi-magnify-plus-outline' color='wl-1' @click='zoomIn' />
-        <q-btn
-            dense
-            flat
-            no-caps
-            size='sm'
-            color='wl-1'
-            icon='mdi-export'
-            :label='t("edit.export")'
-            :loading='exporting'
-            :disable='allClips.length === 0'
-            @click='openExportDialog'
-        />
-    </div>
 </div>
 
 <!-- Stem separation progress bar -->
@@ -252,6 +253,13 @@ const {
     startEditStems, cancelEditStems, openExportDialog, zoomIn, zoomOut, zoomFit, draw,
     closeProjectToHub, saveCurrentProject, selectAllClips,
 } = useEditor();
+
+/** The zoom buttons, as data */
+const zoomButtons = [
+    { icon: 'mdi-magnify-minus-outline', label: 'edit.zoomOut', test: 'edit-zoom-out', run: () => zoomOut() },
+    { icon: 'mdi-fit-to-page-outline', label: 'edit.fit', test: 'edit-zoom-fit', run: () => zoomFit() },
+    { icon: 'mdi-magnify-plus-outline', label: 'edit.zoomIn', test: 'edit-zoom-in', run: () => zoomIn() },
+];
 </script>
 
 <style scoped src='../../views/Edit.css'></style>

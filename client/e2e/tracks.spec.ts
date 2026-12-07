@@ -1,57 +1,8 @@
-// The track table (redesign phase 5, spec docs/specs/mini-waveform.md): the Collection's Tracks view
-// with its inspector, and fluid scrolling over 10 000 rows (the UI gallery's table).
+// The track table (redesign phase 5, spec docs/specs/mini-waveform.md): fluid scrolling over
+// 10 000 rows (the UI gallery's table).
 import { expect, test } from '@playwright/test';
-import { execFileSync } from 'node:child_process';
-import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
-import { addLibraryRoot, music, openApp, removeLibraryRoots } from './helpers';
-
-test('the Collection lists the library in the track table, with the selected track in the inspector', async ({ page }) => {
-    const errors: string[] = [];
-    page.on('pageerror', (e) => errors.push(e.message));
-    const lib = join(music, 'tracks-lib');
-    mkdirSync(lib, { recursive: true });
-    for (const [i, freq] of [300, 450].entries()) {
-        execFileSync(process.env.WL_FFMPEG ?? 'ffmpeg', [
-            '-v', 'error', '-y', '-f', 'lavfi', '-i', `sine=frequency=${freq}:duration=2`, '-c:a', 'pcm_s16le', join(lib, `tt_${i}.wav`),
-        ], { stdio: 'pipe' });
-    }
-    await addLibraryRoot(page, lib);
-    await page.getByRole('button', { name: 'Sync / Scan Library' }).click();
-
-    await page.locator('[data-test=library-view]').getByRole('button', { name: 'Tracks' }).click();
-    const rows = page.locator('[data-test=tt-row]');
-    await expect(rows).toHaveCount(2, { timeout: 20_000 });
-
-    // Not analysed: the waveform cell stays empty, nothing else changes
-    await expect(rows.first().locator('.wl-mini-wave--empty')).toBeVisible();
-
-    // A click selects the row and fills the inspector; the search filters the rows
-    await rows.nth(1).click();
-    await expect(rows.nth(1)).toHaveAttribute('aria-selected', 'true');
-    const inspector = page.locator('[data-test=inspector]');
-    await expect(inspector).toContainText('tt_');
-    await expect(inspector.getByRole('button', { name: 'Play' })).toBeVisible();
-    if (process.env.WL_SCREENSHOTS) await page.screenshot({ path: join(process.env.WL_SCREENSHOTS, 'collection-tracks.png') });
-    await page.getByPlaceholder('Search title, artist, genre…').fill('tt_1');
-    await expect(rows).toHaveCount(1);
-
-    // Sorting by BPM and back keeps every row
-    await page.getByPlaceholder('Search title, artist, genre…').fill('');
-    await page.locator('[data-test=tt-head-bpm]').click();
-    await expect(page.locator('[data-test=tt-head-bpm]')).toHaveAttribute('aria-sort', 'ascending');
-    await expect(rows).toHaveCount(2);
-
-    // The inspector folds to a strip and opens again
-    await page.locator('[data-test=inspector-toggle]').click();
-    await expect(inspector).not.toContainText('tt_');
-    await page.locator('[data-test=inspector-toggle]').click();
-    await expect(inspector).toContainText('tt_');
-
-    await page.locator('[data-test=library-view]').getByRole('button', { name: 'Overview' }).click();
-    await removeLibraryRoots(page);
-    expect(errors).toEqual([]);
-});
+import { openApp } from './helpers';
 
 test('the track table scrolls 10 000 rows fluidly and renders only what is visible', async ({ page }) => {
     await openApp(page, '/ui-gallery');

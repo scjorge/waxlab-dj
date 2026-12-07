@@ -21,7 +21,7 @@
         class='tracklist qt-tracklist-flex'
         :style='columnWidthVars'
         :rows='tracks'
-        :item-size='32'
+        :item-size='qtRowHeight'
         scroll-x
         data-test='qt-track-table'
         @scroll='onScroll'
@@ -42,7 +42,7 @@
         <div
             :key='item.path'
             :data-qt-pl-idx='i'
-            style='height: var(--control-h); min-width: max-content;'
+            class='qt-row'
             :class='{
                 "qt-pl-dragging": plTrackDrag.active && plTrackDrag.fromIdx === i,
                 "qt-pl-drop-before": plTrackDrag.active && plTrackDrag.overIdx === i && plTrackDrag.position === "before",
@@ -166,7 +166,7 @@ const {
     onConvertOrBatch, sortDescending, sortOption,
     editTagsPath, noArtCacheList, sort,
     showFilterBuilder, onScroll, onEditTags, onEditTagsDone,
-    virtualScrollRef, tracklistWidth, columnWidthVars, fixTracklistWidth, tracks,
+    virtualScrollRef, tracklistWidth, columnWidthVars, qtRowHeight, fixTracklistWidth, tracks,
     qtRootHeight, plTrackDrag, onTrackRowClick, onPlaylistTrackMouseDown,
 } = provideQuickTagView();
 </script>

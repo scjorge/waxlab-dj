@@ -167,7 +167,7 @@ pub fn validate_api_key(key: &str) -> Result<(), Error> {
     Err(match status {
         _ if body.contains("API_KEY_INVALID") || body.contains("keyInvalid") => anyhow!("Invalid API key, copy it again from Google Cloud Console → Credentials"),
         _ if body.contains("accessNotConfigured") || body.contains("SERVICE_DISABLED") => anyhow!("YouTube Data API v3 is not enabled in the Google Cloud project of this key"),
-        _ if body.contains("API_KEY_HTTP_REFERRER_BLOCKED") || body.contains("REFERRER") => anyhow!("The key is restricted to websites (HTTP referrers), OneTagger calls the API from the desktop. Remove the application restriction or use \"None\""),
+        _ if body.contains("API_KEY_HTTP_REFERRER_BLOCKED") || body.contains("REFERRER") => anyhow!("The key is restricted to websites (HTTP referrers), WaxLab DJ calls the API from the desktop. Remove the application restriction or use \"None\""),
         _ if body.contains("API_KEY_SERVICE_BLOCKED") => anyhow!("The key's API restrictions don't allow YouTube Data API v3"),
         _ if body.contains("quotaExceeded") => anyhow!("The daily quota of this key is used up, try again tomorrow"),
         _ => anyhow!("YouTube rejected the key ({status}): {}", Session::error_message(&body)),

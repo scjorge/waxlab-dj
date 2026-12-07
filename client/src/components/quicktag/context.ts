@@ -11,7 +11,7 @@ import { get1t } from '../../scripts/onetagger';
 import { type LibraryQuickFilter } from '../../scripts/library';
 import { useI18n, fieldLabel, opLabel } from '../../scripts/i18n';
 import { QTTrack } from '../../scripts/quicktag';
-import { columnVar, getColumnFilterValue, getFilterableColumns } from '../../scripts/qtcolumns';
+import { columnVar, getColumnFilterValue, getFilterableColumns, orderedThinColumnIds, thinRowHeight } from '../../scripts/qtcolumns';
 import { analyzedPaths, libraryState, recentlyAnalyzedPaths } from '../../scripts/library';
 import { useQtPlaylistDrag } from './useQtPlaylistDrag';
 import { useQtLifecycle } from './useQtLifecycle';
@@ -503,7 +503,7 @@ function createQuickTagView() {
         if (el) {
             const st = el.scrollTop || 0;
             $1t.quickTag.value.scrollTop = st;
-            $1t.quickTag.value.scrollIndex = Math.floor(st / 32);
+            $1t.quickTag.value.scrollIndex = Math.floor(st / qtRowHeight.value);
         }
         // Fix width
         fixTracklistWidth(true);
@@ -556,16 +556,23 @@ function createQuickTagView() {
         if (virtualScrollRef.value?.scrollTo) {
             virtualScrollRef.value.scrollTo(index, 'center');
         } else if (tracklist.value) {
-            setVerticalScrollPosition(tracklist.value, index * 32 - tracklist.value.clientHeight / 2, 250);
+            setVerticalScrollPosition(tracklist.value, index * qtRowHeight.value - tracklist.value.clientHeight / 2, 250);
         }
     }
 
     /// Update tracklist width to fit
     const tracklistWidth = ref('100%');
     /// User resized column widths as CSS variables
-    const columnWidthVars = computed(() => Object.fromEntries(
-        Object.entries($1t.settings.value.quickTag.columnWidths ?? {}).map(([id, w]) => [columnVar(id), `${w}px`])
-    ));
+    /** Rows are taller with the two-line Title / Artist column */
+    const qtRowHeight = computed(() => thinRowHeight(orderedThinColumnIds($1t.settings.value.quickTag)));
+    const columnWidthVars = computed(() => ({
+        ...Object.fromEntries(
+            Object.entries($1t.settings.value.quickTag.columnWidths ?? {}).map(([id, w]) => [columnVar(id), `${w}px`])
+        ),
+        // The row height and the art column's default width follow it (QuickTagTileThin, app.scss)
+        '--qt-row-h': `${qtRowHeight.value}px`,
+        '--qt-art-col': qtRowHeight.value > 32 ? '44px' : '32px',
+    }));
     function fixTracklistWidth(force = false) {
         if (force) {
             if (tracklist.value) {
@@ -638,7 +645,7 @@ function createQuickTagView() {
         sort, FILTER_OPERATORS, showFilterBuilder, groupCombinator, filterGroups, filterColumnOptions,
         activeRuleCount, filterTracks, scheduleStreamFilter, findIndex, onScroll,
         releaseTrack, onEditTags, onEditTagsDone, generatePlaylist, virtualScrollRef,
-        tracklist, scrollToIndex, tracklistWidth, columnWidthVars, fixTracklistWidth, resizeListener,
+        tracklist, scrollToIndex, tracklistWidth, columnWidthVars, qtRowHeight, fixTracklistWidth, resizeListener,
         tracks, saveButton, qtRootHeight, updateQtRootHeight, onBeforeUnloadSave, plTrackDrag,
         onTrackRowClick, onPlaylistTrackMouseDown,
     };

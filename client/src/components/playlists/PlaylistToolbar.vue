@@ -3,7 +3,8 @@
 <div v-if="selectedNode" class="column q-pa-sm playlists-toolbar" style="gap: var(--space-3);">
     <div class="row items-center no-wrap" style="gap: var(--space-4); min-width: 0;">
         <!-- The cover: a mosaic of the first four tracks' art colours, the playlist's icon on top -->
-        <div class="pt-cover" data-test="playlist-cover">
+        <!-- A click opens the rename / move dialog, as the tree's pencil does -->
+        <button type="button" class="pt-cover" data-test="playlist-cover" :aria-label="t('playlists.renameMove')" @click="treePanelRef?.openEditNodeDialog(selectedNode)">
             <span v-for="(hue, i) in coverHues" :key="i" class="pt-cover__tile" :style="{ '--art-hue': hue }" />
             <q-icon
                 :name="nodeIcon(selectedNode)"
@@ -12,7 +13,9 @@
                 :style="selectedNode.color ? { color: selectedNode.color } : {}"
                 :color="selectedNode.color ? undefined : (selectedNode.kind === 'smart' ? 'amber-5' : 'wl-1')"
             />
-        </div>
+            <q-icon name="mdi-pencil-outline" size="sm" class="pt-cover__edit" />
+            <q-tooltip>{{ t('playlists.renameMove') }}</q-tooltip>
+        </button>
         <div style="min-width: 0;">
             <div class="pt-title text-weight-bold wl-text-1 ellipsis">{{ selectedNode.name }}</div>
             <div class="text-caption wl-text-2 row items-center no-wrap" style="gap: var(--space-3);" v-if="selectedNode.kind !== 'folder'">
@@ -241,6 +244,9 @@ const coverHues = computed(() => {
 .pt-title { font-size: var(--fs-2xl); line-height: 1.2; }
 .pt-cover {
     position: relative;
+    padding: 0;
+    border: none;
+    cursor: pointer;
     flex: 0 0 auto;
     display: grid;
     grid-template-columns: 1fr 1fr;
@@ -251,6 +257,27 @@ const coverHues = computed(() => {
     box-shadow: var(--shadow-1);
 }
 .pt-cover__tile { background: linear-gradient(135deg, hsl(var(--art-hue) 55% 38%), hsl(calc(var(--art-hue) + 40) 60% 22%)); }
+/* On hover a pencil takes the icon's place: the cover edits the playlist */
+.pt-cover__edit {
+    position: absolute;
+    inset: 0;
+    margin: auto;
+    opacity: 0;
+    color: var(--text-1);
+    transition: opacity var(--t-fast) var(--ease);
+}
+.pt-cover::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: var(--scrim);
+    opacity: 0;
+    transition: opacity var(--t-fast) var(--ease);
+}
+.pt-cover:hover::after, .pt-cover:focus-visible::after { opacity: 1; }
+.pt-cover:hover .pt-cover__edit, .pt-cover:focus-visible .pt-cover__edit { opacity: 1; z-index: 1; }
+.pt-cover:hover .pt-cover__icon { opacity: 0; }
+.pt-cover:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .pt-cover__icon {
     position: absolute;
     inset: 0;

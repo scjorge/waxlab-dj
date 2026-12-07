@@ -1,11 +1,10 @@
 <!-- Discovery sidebar, "journey" mode: endpoints A/B and journey options -->
 <template>
 <div>
-    <div class="row wl-gap-xs q-mb-xs">
+    <div class="disc-actions q-mb-xs">
         <q-btn
             outline dense no-caps size="sm" color="primary" icon="mdi-music-box-multiple-outline"
             :label="t('discovery.selectTracksBtn')"
-            class="col"
             @click="openTrackPicker('journey')"
         />
         <q-btn
@@ -35,17 +34,19 @@
 
     <q-separator dark class="q-my-sm" />
 
-    <div class="row justify-between text-caption wl-text-1 cursor-help">
-        <span>{{ t('discovery.stepsCount') }}<q-tooltip>{{ t('disc.tip.steps') }}</q-tooltip></span>
-        <span class="monospace">{{ state.journeyStepsCount }}</span>
-    </div>
-    <q-slider v-model="state.journeyStepsCount" :min="4" :max="50" dense color="primary" class="q-mb-xs" />
+    <div class="q-px-xs">
+        <div class="row justify-between text-caption wl-text-1 cursor-help">
+            <span>{{ t('discovery.stepsCount') }}<q-tooltip>{{ t('disc.tip.steps') }}</q-tooltip></span>
+            <span class="monospace">{{ state.journeyStepsCount }}</span>
+        </div>
+        <q-slider v-model="state.journeyStepsCount" :min="4" :max="50" dense color="primary" class="q-mb-xs" />
 
-    <div class="row justify-between text-caption wl-text-1 cursor-help">
-        <span>{{ t('discovery.maxBpmStep') }}<q-tooltip>{{ t('disc.tip.maxBpm') }}</q-tooltip></span>
-        <span class="monospace">±{{ state.maxBpmStep }} BPM</span>
+        <div class="row justify-between text-caption wl-text-1 cursor-help">
+            <span>{{ t('discovery.maxBpmStep') }}<q-tooltip>{{ t('disc.tip.maxBpm') }}</q-tooltip></span>
+            <span class="monospace">±{{ state.maxBpmStep }} BPM</span>
+        </div>
+        <q-slider v-model="state.maxBpmStep" :min="2" :max="16" dense color="amber-5" class="q-mb-xs" />
     </div>
-    <q-slider v-model="state.maxBpmStep" :min="2" :max="16" dense color="amber-5" class="q-mb-xs" />
 
     <q-select
         v-model="state.energyArc"
@@ -73,25 +74,29 @@
         ]"
     />
 
-    <div class="row justify-between text-caption wl-text-1 q-mt-xs cursor-help">
-        <span>{{ t('discovery.minSimilarity') }}<q-tooltip>{{ t('disc.tip.minSimJourney') }}</q-tooltip></span>
-        <span class="monospace">{{ state.journeyMinSimilarity }}%</span>
+    <div class="q-px-xs">
+        <div class="row justify-between text-caption wl-text-1 q-mt-xs cursor-help">
+            <span>{{ t('discovery.minSimilarity') }}<q-tooltip>{{ t('disc.tip.minSimJourney') }}</q-tooltip></span>
+            <span class="monospace">{{ state.journeyMinSimilarity }}%</span>
+        </div>
+        <q-slider v-model="state.journeyMinSimilarity" :min="0" :max="95" :step="5" dense color="teal-4" class="q-mb-xs" />
     </div>
-    <q-slider v-model="state.journeyMinSimilarity" :min="0" :max="95" :step="5" dense color="teal-4" class="q-mb-xs" />
 
     <q-toggle v-model="state.preferCompatibleKey" dense color="primary" :label="t('discovery.wKey')" class="text-caption q-mb-md" />
 
-    <q-btn
-        color="primary"
-        text-color="black"
-        icon="mdi-map-marker-path"
-        :label="t('discovery.buildJourney')"
-        class="full-width text-weight-bold"
-        no-caps
-        :disable="!state.startTrack"
-        :loading="state.loading"
-        @click="runJourney"
-    />
+    <div class="disc-actions">
+        <q-btn
+            color="primary"
+            text-color="black"
+            icon="mdi-map-marker-path"
+            :label="t('discovery.buildJourney')"
+            class="text-weight-bold"
+            no-caps
+            :disable="!state.startTrack"
+            :loading="state.loading"
+            @click="runJourney"
+        />
+    </div>
 </div>
 </template>
 

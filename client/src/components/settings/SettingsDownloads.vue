@@ -10,9 +10,8 @@
         @click='$1t.settings.value.streamDownloadDir = defaultStreamDir; $1t.saveSettings(false)'
     />
 </div>
-<ToolInputExplorer
+<FolderPathField
     v-model='$1t.settings.value.streamDownloadDir'
-    :folders-only='true'
     :label='t("settings.downloadsFolder")'
     @update:model-value='$1t.saveSettings(false)'
 />
@@ -83,7 +82,7 @@
 import { computed } from 'vue';
 import { get1t } from '../../scripts/onetagger';
 import { useI18n } from '../../scripts/i18n';
-import ToolInputExplorer from '../ToolInputExplorer.vue';
+import FolderPathField from '../FolderPathField.vue';
 
 const $1t = get1t();
 const { t } = useI18n();

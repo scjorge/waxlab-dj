@@ -22,11 +22,10 @@
         @update:model-value="onMapColorChange"
     />
 
-    <div class="row wl-gap-xs q-mb-xs">
+    <div class="disc-actions q-mb-xs">
         <q-btn
             outline dense no-caps size="sm" color="primary" icon="mdi-music-box-multiple-outline"
             :label="t('discovery.selectTracksBtn')"
-            class="col"
             @click="openTrackPicker('galaxy')"
         />
         <q-btn
@@ -42,48 +41,52 @@
         <q-btn flat round dense size="xs" icon="mdi-close" @click="clearGalaxyRefTrack" />
     </div>
 
-    <div class="row justify-between text-caption wl-text-1 cursor-help">
-        <span>{{ t('discovery.minSimilarity') }}<q-tooltip>{{ t('disc.tip.minSimMap') }}</q-tooltip></span>
-        <span class="monospace">{{ state.mapMinSimilarity }}%</span>
+    <div class="q-px-xs">
+        <div class="row justify-between text-caption wl-text-1 cursor-help">
+            <span>{{ t('discovery.minSimilarity') }}<q-tooltip>{{ t('disc.tip.minSimMap') }}</q-tooltip></span>
+            <span class="monospace">{{ state.mapMinSimilarity }}%</span>
+        </div>
+        <q-slider v-model="state.mapMinSimilarity" :min="0" :max="95" :step="5" dense color="teal-4" class="q-mb-xs" @change="loadGalaxyMap" />
     </div>
-    <q-slider v-model="state.mapMinSimilarity" :min="0" :max="95" :step="5" dense color="teal-4" class="q-mb-xs" @change="loadGalaxyMap" />
     <div class="text-caption wl-text-2 q-mb-xs">{{ t('discovery.mapRightClickHint') }}</div>
 
     <q-input v-model="state.genreFilter" dense outlined dark clearable :placeholder="t('discovery.genreFilter')" class="q-mb-sm" />
 
-    <q-btn
-        color="primary"
-        text-color="black"
-        icon="mdi-creation"
-        :label="t('discovery.loadMap')"
-        class="full-width text-weight-bold q-mb-sm"
-        no-caps
-        :loading="state.mapLoading"
-        @click="loadGalaxyMap"
-    />
+    <div class="disc-actions">
+        <q-btn
+            color="primary"
+            text-color="black"
+            icon="mdi-creation"
+            :label="t('discovery.loadMap')"
+            class="text-weight-bold q-mb-sm"
+            no-caps
+            :loading="state.mapLoading"
+            @click="loadGalaxyMap"
+        />
+    </div>
 
     <template v-if="state.lassoPaths.length > 0">
         <q-separator dark class="q-my-sm" />
         <div class="text-caption text-primary text-weight-bold q-mb-xs">
             {{ state.lassoPaths.length }} {{ t('discovery.lassoSelected') }}
         </div>
-        <q-btn
-            outline
-            color="primary"
-            icon="mdi-playlist-plus"
-            :label="t('discovery.createFromLasso')"
-            class="full-width q-mb-xs"
-            no-caps
-            @click="savePathsAsPlaylist(state.lassoPaths)"
-        />
-        <q-btn
-            flat
-            color="wl-1"
-            :label="t('discovery.clearSel')"
-            class="full-width"
-            no-caps
-            @click="clearLasso"
-        />
+        <div class="disc-actions">
+            <q-btn
+                outline
+                color="primary"
+                icon="mdi-playlist-plus"
+                :label="t('discovery.createFromLasso')"
+                no-caps
+                @click="savePathsAsPlaylist(state.lassoPaths)"
+            />
+            <q-btn
+                flat
+                color="wl-1"
+                :label="t('discovery.clearSel')"
+                no-caps
+                @click="clearLasso"
+            />
+        </div>
     </template>
 </div>
 </template>

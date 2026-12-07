@@ -107,3 +107,10 @@
     box-shadow: 0 4px 12px rgba(0, 0, 0, 0.5);
 }
 
+
+/* A row of the list: the virtual scroll's item height (--qt-row-h: taller with the two-line
+   Title / Artist column) */
+.qt-row {
+    height: var(--qt-row-h, 32px);
+    min-width: max-content;
+}

@@ -2,7 +2,7 @@
 import { expect, test } from '@playwright/test';
 import { copyFileSync, existsSync, mkdirSync, readdirSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
-import { explorerAt, inbox, music, openApp, row, nav } from './helpers';
+import { explorerAt, inbox, music, noStartupDialog, openApp, row, nav } from './helpers';
 
 test('Playlists: create a playlist, rename it, and create a smart playlist', async ({ page }) => {
     const errors: string[] = [];
@@ -166,7 +166,7 @@ test('Playlists: tracks added from the Explorer; row menu, duplicate, remove and
 
     await nav(page, 'Playlists').click();
     await page.locator('.pl-tree-root').getByText('E2E Peak', { exact: true }).click();
-    const rows = page.locator('.playlists-table tbody tr.track-row');
+    const rows = page.locator('[data-test=pl-row]');
     await expect(rows).toHaveCount(2);
     await expect(page.locator('.playlists-toolbar')).toContainText('2');
 
@@ -190,9 +190,32 @@ test('Playlists: tracks added from the Explorer; row menu, duplicate, remove and
     await page.keyboard.press('Escape');
     await expect(page.locator('.pl-reorder-bar')).toBeHidden();
 
-    // Sorting by a column (PlaylistTrackTable header)
-    await page.locator('.playlists-table th', { hasText: 'Title' }).click();
-    await expect(page.locator('.playlists-table th', { hasText: 'Title' }).locator('.mdi-arrow-up')).toBeVisible();
+    // Sorting by a column (PlaylistTableHeader)
+    await page.locator('[data-test=pl-head-titleArtist]').getByText('Title / Artist').click();
+    await expect(page.locator('[data-test=pl-head-titleArtist] .mdi-arrow-up')).toBeVisible();
+
+    // The header's menu adds a column (Album) and the rows get its cell
+    const albumHead = page.locator('[data-test=pl-head-album]');
+    await expect(albumHead).toHaveCount(0);
+    await page.locator('[data-test=pl-head-titleArtist]').click({ button: 'right' });
+    await page.locator('[data-test=pl-columns-menu]').getByText('Album', { exact: true }).click();
+    await expect(albumHead).toBeVisible();
+    await page.keyboard.press('Escape');
+
+    // Dragging a header cell onto another moves the column there
+    const head = async (id: string) => (await page.locator(`[data-test=pl-head-${id}]`).boundingBox())!;
+    const from = await head('album');
+    const to = await head('titleArtist');
+    await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(to.x + 20, to.y + to.height / 2, { steps: 6 });
+    await page.mouse.up();
+    await expect.poll(async () => (await head('album')).x).toBeLessThan((await head('titleArtist')).x);
+
+    // Back to the defaults
+    await page.locator('[data-test=pl-head-titleArtist]').click({ button: 'right' });
+    await page.locator('[data-test=pl-columns-menu]').getByText('Reset columns').click();
+    await expect(albumHead).toHaveCount(0);
     expect(errors).toEqual([]);
 });
 
@@ -202,10 +225,10 @@ test('Playlists: on a narrow window the track table scrolls sideways to the last
     // were cut off with no horizontal scroll
     await openApp(page, '/playlists');
     await page.locator('.pl-tree-root').getByText('E2E Peak', { exact: true }).click();
-    await expect(page.locator('.playlists-table tbody tr.track-row').first()).toBeVisible();
+    await expect(page.locator('[data-test=pl-row]').first()).toBeVisible();
     await page.setViewportSize({ width: 900, height: 700 });
 
-    const table = page.locator('.playlists-table');
+    const table = page.locator('.playlists-table .wl-track-table__body');
     await expect.poll(() => table.evaluate((el) => {
         const main = el.closest('.playlists-main') as HTMLElement;
         return el.getBoundingClientRect().right <= main.getBoundingClientRect().right + 1;
@@ -215,7 +238,7 @@ test('Playlists: on a narrow window the track table scrolls sideways to the last
 
     // The last header cell can be scrolled into the visible part of the panel
     await table.evaluate((el) => { el.scrollLeft = el.scrollWidth; });
-    const lastTh = table.locator('thead th').last();
+    const lastTh = table.locator('[data-test=pl-head] [data-col-id]').last();
     const visible = await lastTh.evaluate((th) => {
         const main = th.closest('.playlists-main') as HTMLElement;
         return th.getBoundingClientRect().right <= main.getBoundingClientRect().right + 1;
@@ -482,4 +505,29 @@ test('r042_on_the_tag_view_with_tracks_a_dialog_gets_its_keys', async ({ page })
     await expect(card).toBeHidden();
     await expect(remaining).toHaveText(loaded!);
     await expect(page.getByTestId('player-play').locator('.mdi-play')).toBeVisible();
+});
+
+// Settings > Edit and > Stream: the default folder shows as a path; a click opens the explorer in
+// a dialog to change it (the explorer is no longer embedded in the settings)
+test('a default folder in Settings opens the explorer to change it', async ({ page }) => {
+    const dir = join(music, 'edits-default');
+    mkdirSync(dir, { recursive: true });
+    await openApp(page);
+    await noStartupDialog(page);
+    await page.locator('[data-test=open-settings]').click();
+    await page.getByRole('tab', { name: 'Edit' }).click();
+    const settings = page.locator('.q-dialog').first();
+    await expect(settings.locator('.tool-exp-wrap')).toHaveCount(0);
+    await settings.locator('[data-test=folder-path-field]').click();
+    const picker = page.locator('.q-dialog', { has: page.locator('.tool-exp-wrap') });
+    const input = picker.locator('.tool-exp-wrap input').first();
+    await expect(input).toBeVisible();
+    await page.waitForTimeout(400);
+    await input.fill(dir);
+    await picker.locator('[data-test=folder-picker-confirm]').click();
+    await expect(picker).toHaveCount(0);
+    await expect(settings.locator('[data-test=folder-path-field]')).toContainText('edits-default');
+    // Back to the default, which the Edit export test expects
+    await settings.getByRole('button', { name: 'Reset to default' }).click();
+    await expect(settings.locator('[data-test=folder-path-field]')).not.toContainText('edits-default');
 });

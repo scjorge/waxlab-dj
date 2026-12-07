@@ -1,112 +1,56 @@
-.track-row {
-    user-select: none;
+/* The playlist table (PlaylistTrackTable + PlaylistTableHeader), in Tag's look. Not scoped, so the
+   header and the rows share the cell classes; everything sits under .ptt, the table's root. */
+.ptt { min-height: 0; max-width: 100%; }
+.ptt .playlists-table { min-height: 0; }
+
+/* Fixed cells, the same in header and rows: play, position (drag handle), status, row buttons */
+.ptt .plt-col-play { width: 36px; flex: none; display: flex; justify-content: center; }
+.ptt .plt-col-pos { width: 48px; flex: none; display: flex; align-items: center; gap: var(--space-1); }
+.ptt .plt-col-status { width: 30px; flex: none; display: flex; justify-content: center; }
+.ptt .plt-col-actions { width: 112px; flex: none; display: flex; justify-content: flex-end; gap: var(--space-1); padding-right: var(--space-2); }
+
+/* A column cell: its width is the column's (--plw-<id> on the table) */
+.ptt .plt-cell {
+    flex: none; display: flex; align-items: center; gap: var(--space-2);
+    min-width: 0; overflow: hidden; padding: 0 var(--space-3);
 }
-.pl-art {
-    width: 28px;
-    height: 28px;
-    flex-shrink: 0;
-    object-fit: cover;
-    border-radius: var(--radius-sm);
-    background: rgba(255, 255, 255, 0.06);
+.ptt .plt-cell--center { justify-content: center; text-align: center; }
+.ptt .plt-cell--right { justify-content: flex-end; text-align: right; }
+
+/* A row (Tag's): flat, a line under it, hover and selection from the tokens; its height is the
+   virtual scroll's item size (44 with the two-line column, else 32) */
+.ptt .plt-row {
+    display: flex; align-items: center; min-width: max-content; height: var(--plt-row-h);
+    border-bottom: 1px solid var(--line); color: var(--text-1); font-size: var(--fs-sm);
+    user-select: none; transition: background var(--t-fast) var(--ease);
 }
-.playlists-page:not(.pl-kbd-nav) .track-row:hover {
-    background: rgba(255, 255, 255, 0.05);
+.playlists-page:not(.pl-kbd-nav) .ptt .plt-row:hover { background: var(--bg-hover); }
+.ptt .plt-art {
+    width: calc(var(--control-h) - var(--space-1)); height: calc(var(--control-h) - var(--space-1));
+    flex: none; object-fit: cover; border-radius: var(--radius-sm); background: var(--bg-3);
 }
-.track-selected {
-    background: rgba(0, 210, 191, 0.16) !important;
-    box-shadow: inset 0 0 0 1px rgba(0, 210, 191, 0.45);
+.ptt .plt-names { display: flex; flex-direction: column; min-width: 0; line-height: 1.3; }
+.ptt .plt-names__title { font-size: var(--fs-base); font-weight: 500; color: var(--text-1); }
+.ptt .plt-names__artist { font-size: var(--fs-sm); color: var(--text-2); }
+.ptt .track-playing .plt-names__title { color: var(--accent); }
+.ptt .track-missing .plt-names__artist { color: var(--err); }
+
+.ptt .track-selected { background: var(--bg-active) !important; box-shadow: inset 0 0 0 1px var(--accent-soft); }
+.ptt .track-reordering { background: rgba(255, 193, 7, 0.16) !important; outline: 1px solid rgba(255, 193, 7, 0.65); }
+.ptt .track-match-sim { background: rgba(186, 104, 200, 0.08); box-shadow: inset 3px 0 0 0 var(--purple); }
+.ptt .track-match-perfect { box-shadow: inset 3px 0 0 0 var(--ok); }
+.ptt .track-match-key { box-shadow: inset 3px 0 0 0 var(--q-primary); }
+.ptt .track-match-both.track-match-perfect { box-shadow: inset 3px 0 0 0 var(--ok), inset -3px 0 0 0 var(--purple); }
+.ptt .track-match-both.track-match-key { box-shadow: inset 3px 0 0 0 var(--q-primary), inset -3px 0 0 0 var(--purple); }
+.ptt .track-missing { opacity: 0.65; }
+.ptt .track-dragging { opacity: 0.45; }
+.ptt .drop-before { box-shadow: inset 0 2px 0 0 var(--q-primary); }
+.ptt .drop-after { box-shadow: inset 0 -2px 0 0 var(--q-primary); }
+
+.ptt .pl-harmony-dot { width: 7px; height: 7px; border-radius: 50%; flex-shrink: 0; }
+.ptt .pl-sim-badge {
+    font-size: var(--fs-2xs); line-height: 1; padding: 2px 5px; border-radius: var(--radius-sm);
+    font-weight: 700; flex-shrink: 0; color: var(--purple);
 }
-.track-reordering {
-    background: rgba(255, 193, 7, 0.16) !important;
-    outline: 1px solid rgba(255, 193, 7, 0.65);
-}
-.track-playing {
-    background: rgba(0, 210, 191, 0.04);
-}
-.track-match-sim {
-    background: rgba(186, 104, 200, 0.08);
-    box-shadow: inset 3px 0 0 0 var(--purple);
-}
-.track-match-perfect {
-    box-shadow: inset 3px 0 0 0 var(--ok);
-}
-.track-match-key {
-    box-shadow: inset 3px 0 0 0 var(--q-primary);
-}
-.track-match-both.track-match-perfect {
-    box-shadow: inset 3px 0 0 0 var(--ok), inset -3px 0 0 0 var(--purple);
-}
-.track-match-both.track-match-key {
-    box-shadow: inset 3px 0 0 0 var(--q-primary), inset -3px 0 0 0 var(--purple);
-}
-.pl-harmony-dot {
-    width: 7px;
-    height: 7px;
-    border-radius: 50%;
-    flex-shrink: 0;
-}
-.pl-sim-badge {
-    font-size: var(--fs-2xs);
-    line-height: 1;
-    padding: 2px 5px;
-    border-radius: var(--radius-sm);
-    font-weight: 700;
-    flex-shrink: 0;
-}
-.pl-sim-badge-high {
-    background: rgba(186, 104, 200, 0.28);
-    color: var(--purple);
-    border: 1px solid rgba(186, 104, 200, 0.65);
-}
-.pl-sim-badge-mid {
-    background: rgba(186, 104, 200, 0.14);
-    color: var(--purple);
-    border: 1px solid rgba(186, 104, 200, 0.35);
-}
-.track-missing {
-    opacity: 0.65;
-}
-.track-dragging {
-    opacity: 0.45;
-}
-.drop-before {
-    box-shadow: inset 0 2px 0 0 var(--q-primary);
-}
-.drop-after {
-    box-shadow: inset 0 -2px 0 0 var(--q-primary);
-}
-.playlists-table {
-    min-height: 0;
-}
-.playlists-table :deep(table) {
-    table-layout: fixed;
-}
-.playlists-table :deep(thead tr th) {
-    position: sticky;
-    top: 0;
-    z-index: 1;
-    background: var(--bg-1);
-}
-.pl-th-sortable {
-    cursor: pointer;
-    user-select: none;
-}
-.pl-th-sortable:hover {
-    color: var(--text-1);
-}
-.pl-th-resizable {
-    position: relative;
-    user-select: none;
-}
-.pl-col-resizer {
-    position: absolute;
-    right: 0;
-    top: 4px;
-    bottom: 4px;
-    width: 6px;
-    cursor: col-resize;
-    border-right: 1px solid rgba(255, 255, 255, 0.14);
-}
-.pl-col-resizer:hover {
-    border-right-color: var(--q-primary);
-}
+.ptt .pl-sim-badge-high { background: rgba(186, 104, 200, 0.28); border: 1px solid rgba(186, 104, 200, 0.65); }
+.ptt .pl-sim-badge-mid { background: rgba(186, 104, 200, 0.14); border: 1px solid rgba(186, 104, 200, 0.35); }

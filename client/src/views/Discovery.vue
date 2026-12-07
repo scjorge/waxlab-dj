@@ -108,7 +108,7 @@
 <script lang="ts" setup>
 import { WlSegmented } from '../components/ui';
 import { onMounted, onUnmounted, ref } from 'vue';
-import { dragWidth } from '../scripts/dragWidth';
+import { dragSidePanel } from '../scripts/dragWidth';
 import { addTracksToDiscoverySeeds, registerDiscoveryEvents } from '../scripts/discovery';
 import PlaylistAddMenu from '../components/PlaylistAddMenu.vue';
 import DiscoveryPlaylistTreeDialog from '../components/DiscoveryPlaylistTreeDialog.vue';
@@ -146,11 +146,8 @@ function loadSidebarWidth(): number {
 }
 
 function startSidebarResize(ev: MouseEvent) {
-    dragWidth(ev, {
-        start: sidebarWidth.value,
-        min: 200,
-        max: 440,
-        grow: 1,
+    dragSidePanel(ev, {
+        min: 200, max: 440,
         set: (w) => { sidebarWidth.value = w; },
         done: () => { try { localStorage.setItem(SIDEBAR_KEY, String(sidebarWidth.value)); } catch { /* storage unavailable */ } },
     });

@@ -78,7 +78,7 @@
 </template>
 <script lang="ts" setup>
 import { computed, onMounted, onUnmounted, ref } from 'vue';
-import { dragWidth } from '../scripts/dragWidth';
+import { dragSidePanel } from '../scripts/dragWidth';
 import { playbackScope, playbackOpt } from '../scripts/playbackOptions';
 import { explorerState, playlistDrop, PLAYLIST_DROP_TARGET } from '../scripts/explorer';
 import { useServerEvent } from '../scripts/events';
@@ -130,11 +130,8 @@ function loadSidebarWidth(): number {
     return 280;
 }
 function startSidebarResize(e: MouseEvent) {
-    dragWidth(e, {
-        start: sidebarWidth.value,
-        min: 200,
-        max: 520,
-        grow: 1,
+    dragSidePanel(e, {
+        min: 200, max: 520,
         set: (w) => { sidebarWidth.value = w; },
         done: () => { try { localStorage.setItem(SIDEBAR_KEY, String(sidebarWidth.value)); } catch { /* storage unavailable */ } },
     });

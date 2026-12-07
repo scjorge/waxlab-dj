@@ -47,7 +47,12 @@ export function comparePlaylistTracks(sortBy: string, sortDir: 'asc' | 'desc', c
         return av === bv ? 0 : (av - bv) * dir;
     };
     switch (sortBy) {
-        case 'title': return text(t => t.title || t.filename);
+        // The two-line column sorts by its first line
+        case 'title': case 'titleArtist': return text(t => t.title || t.filename);
+        case 'album': return text(t => t.album || '');
+        case 'filename': return text(t => t.filename);
+        case 'format': return text(t => t.filename.slice(t.filename.lastIndexOf('.') + 1));
+        case 'added': return (a, b) => ((a.addedAt || 0) - (b.addedAt || 0)) * dir;
         case 'artist': return text(t => t.artist || '');
         case 'genre': return text(t => t.genre || '');
         case 'mood': return text(t => t.mood || '');

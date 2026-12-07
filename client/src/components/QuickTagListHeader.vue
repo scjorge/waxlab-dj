@@ -38,8 +38,8 @@
         <q-menu touch-position context-menu class='qt-columns-menu'>
             <q-list class='wl-menu-lg' dense>
                 <q-item-label header class='text-primary text-bold text-uppercase'>{{ t('qt.cols.title') }}</q-item-label>
-                <q-item v-for='column in BUILTIN_COLUMNS' :key='column.id' tag='label' dense :disable='column.id == "title"'>
-                    <q-item-section side><q-checkbox dense :model-value='!qt.hiddenColumns.includes(column.id)' @update:model-value='toggleBuiltin(column.id)' :disable='column.id == "title"'></q-checkbox></q-item-section>
+                <q-item v-for='column in BUILTIN_COLUMNS' :key='column.id' tag='label' dense :disable='column.id == locked'>
+                    <q-item-section side><q-checkbox dense :model-value='!qt.hiddenColumns.includes(column.id)' @update:model-value='toggleBuiltin(column.id)' :disable='column.id == locked'></q-checkbox></q-item-section>
                     <q-item-section>{{ fieldLabel(column.id == 'art' ? 'albumArt' : column.id, column.label) }}</q-item-section>
                 </q-item>
                 <q-separator class='q-my-xs'></q-separator>
@@ -98,11 +98,12 @@
 import { computed, ref } from 'vue';
 import { get1t } from '../scripts/onetagger';
 import { useI18n, fieldLabel } from '../scripts/i18n';
-import { BUILTIN_COLUMNS, TAG_COLUMNS, CUSTOM_TAG_PREFIX, getTagColumn, columnVar, orderedThinColumnIds } from '../scripts/qtcolumns';
+import { useColumnReorder } from '../composables/useColumnReorder';
+import { BUILTIN_COLUMNS, TAG_COLUMNS, CUSTOM_TAG_PREFIX, DEFAULT_HIDDEN_COLUMNS, getTagColumn, columnVar, lockedTitleColumn, orderedThinColumnIds } from '../scripts/qtcolumns';
 
 /// Padding classes of built-in columns, must match QuickTagTileThin
 const COLUMN_CLASS: Record<string, string> = {
-    title: 'q-px-sm', artist: 'q-px-sm', mood: 'q-px-sm', energy: 'q-px-sm', year: 'q-pl-sm'
+    title: 'q-px-sm', titleArtist: 'q-px-sm', artist: 'q-px-sm', mood: 'q-px-sm', energy: 'q-px-sm', year: 'q-pl-sm'
 };
 const MIN_WIDTH = 32;
 
@@ -117,10 +118,21 @@ const emit = defineEmits<{ sort: [option: string], resized: [] }>();
 
 const qt = computed(() => $1t.settings.value.quickTag);
 const customTag = ref('');
-const draggingId = ref<string | undefined>();
-const dragOverId = ref<string | undefined>();
-let suppressClick = false;
+/// Dragging a header cell moves its column (the order includes the hidden columns)
+const { draggingId, dragOverId, startReorder, takeClick } = useColumnReorder((sourceId, targetId) => {
+    const current = orderedThinColumnIds({ ...qt.value, hiddenColumns: [] });
+    const from = current.indexOf(sourceId);
+    const to = current.indexOf(targetId);
+    if (from === -1 || to === -1) return;
+    current.splice(from, 1);
+    current.splice(to, 0, sourceId);
+    qt.value.columnOrder = current;
+    columnsChanged();
+});
 const { t } = useI18n();
+
+/// Title or Title / Artist, whichever is the only one shown: it can't be hidden
+const locked = computed(() => lockedTitleColumn(qt.value.hiddenColumns));
 
 /// Visible columns in display order
 const thinColumns = computed(() => {
@@ -166,7 +178,7 @@ function addCustomTag() {
 }
 
 function resetColumns() {
-    qt.value.hiddenColumns = [];
+    qt.value.hiddenColumns = [...DEFAULT_HIDDEN_COLUMNS];
     qt.value.extraColumns = [];
     qt.value.columnWidths = {};
     qt.value.columnOrder = [];
@@ -174,71 +186,9 @@ function resetColumns() {
 }
 
 function onSortClick(id: string) {
-    if (suppressClick) {
-        suppressClick = false;
-        return;
-    }
-    emit('sort', id);
+    if (takeClick()) emit('sort', id);
 }
 
-function startReorder(e: MouseEvent, sourceId: string) {
-    if (e.button !== 0) return;
-    const headerRow = (e.currentTarget as HTMLElement).parentElement;
-    if (!headerRow) return;
-
-    const startX = e.clientX;
-    let active = false;
-
-    const findTarget = (clientX: number): string | undefined => {
-        const cells = Array.from(headerRow.querySelectorAll<HTMLElement>('[data-col-id]'));
-        for (const cell of cells) {
-            const rect = cell.getBoundingClientRect();
-            if (clientX >= rect.left && clientX <= rect.right) {
-                return cell.dataset.colId;
-            }
-        }
-        return undefined;
-    };
-
-    const move = (ev: MouseEvent) => {
-        if (!active && Math.abs(ev.clientX - startX) > 6) {
-            active = true;
-            draggingId.value = sourceId;
-            document.body.classList.add('qt-reordering');
-        }
-        if (!active) return;
-        const hit = findTarget(ev.clientX);
-        dragOverId.value = hit && hit !== sourceId ? hit : undefined;
-    };
-
-    const up = () => {
-        window.removeEventListener('mousemove', move);
-        window.removeEventListener('mouseup', up);
-        document.body.classList.remove('qt-reordering');
-
-        if (active) {
-            suppressClick = true;
-            setTimeout(() => { suppressClick = false; }, 50);
-            const targetId = dragOverId.value;
-            if (targetId && targetId !== sourceId) {
-                const current = orderedThinColumnIds({ ...qt.value, hiddenColumns: [] });
-                const from = current.indexOf(sourceId);
-                const to = current.indexOf(targetId);
-                if (from !== -1 && to !== -1) {
-                    current.splice(from, 1);
-                    current.splice(to, 0, sourceId);
-                    qt.value.columnOrder = current;
-                    columnsChanged();
-                }
-            }
-        }
-        draggingId.value = undefined;
-        dragOverId.value = undefined;
-    };
-
-    window.addEventListener('mousemove', move);
-    window.addEventListener('mouseup', up);
-}
 
 function columnsChanged() {
     $1t.saveSettings(false);
@@ -284,74 +234,6 @@ function icon(option: string) {
     return props.sortDescending ? 'mdi-arrow-down' : 'mdi-arrow-up';
 }
 </script>
-
-<style lang='scss'>
-.qt-list-header {
-    padding-top: 4px;
-    padding-bottom: 4px;
-    letter-spacing: 0.5px;
-}
-
-.qt-list-header-thin {
-    margin-left: 4px;
-    margin-right: 4px;
-}
-
-.qt-sort-label {
-    cursor: pointer;
-}
-
-.qt-header-cell {
-    position: relative;
-    cursor: grab;
-}
-
-.qt-col-drag-over {
-    box-shadow: inset 2px 0 0 var(--q-primary);
-    background: color-mix(in srgb, var(--accent) 9%, transparent);
-}
-
-.qt-col-dragging {
-    opacity: 0.55;
-}
-
-.qt-reordering, .qt-reordering * {
-    cursor: grabbing !important;
-    user-select: none !important;
-}
-
-.qt-col-resizer {
-    position: absolute;
-    top: -4px;
-    right: 0;
-    bottom: -4px;
-    width: 7px;
-    cursor: col-resize;
-    border-right: 1px solid var(--line-strong);
-}
-
-.qt-col-resizer:hover, .qt-resizing .qt-col-resizer:active {
-    border-right: 2px solid var(--q-primary);
-}
-
-.qt-resizing, .qt-resizing * {
-    cursor: col-resize !important;
-    user-select: none !important;
-}
-
-.qt-sort-label:hover {
-    color: var(--text-1);
-}
-
-.qt-sort-label .q-icon {
-    margin-bottom: 2px;
-    margin-left: 2px;
-}
-
-.qt-list-header-thin {
-    min-width: max-content;
-}
-</style>
 
 <style scoped>
 /* Fixed columns of the thin list: position and status (the header uses the same widths) */

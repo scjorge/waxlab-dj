@@ -28,6 +28,11 @@
                     </div>
                 </div>
             </div>
+            <!-- The title with the artist under it, as in the Collection's track table -->
+            <div v-else-if='colId == "titleArtist"' class='q-px-sm qt-thin-col qt-thin-titleArtist qtt-names'>
+                <span class='qtt-names__title ellipsis' :class='{ "qtt-names__title--playing": isTrackPlaying }'>{{ shown.title }}</span>
+                <span class='qtt-names__artist ellipsis'>{{ shown.artists.join(", ") || "—" }}</span>
+            </div>
             <div v-else-if='colId == "title"' class='text-caption wl-text-1 text-weight-medium q-px-sm text-no-wrap ellipsis qt-thin-col qt-thin-title'>{{ shown.title }}</div>
             <div v-else-if='colId == "artist"' class='text-caption title-span wl-text-2 text-weight-medium q-px-sm text-no-wrap ellipsis qt-thin-col qt-thin-artist'>{{ shown.artists.join(", ") }}</div>
 
@@ -155,6 +160,11 @@ function toggleTrackPlay() {
 </script>
 
 <style lang='scss' scoped>
+/* The two-line Title / Artist cell (the Collection's track table look) */
+.qtt-names { display: flex; flex-direction: column; justify-content: center; line-height: 1.3; }
+.qtt-names__title { font-size: var(--fs-base); font-weight: 500; color: var(--text-1); }
+.qtt-names__title--playing { color: var(--accent); }
+.qtt-names__artist { font-size: var(--fs-sm); color: var(--text-2); }
 /* Fixed columns of the thin list: position and status (the header uses the same widths) */
 .qtt-col-num { width: 44px; flex-shrink: 0; }
 .qtt-col-status { width: 28px; flex-shrink: 0; }
@@ -163,7 +173,7 @@ function toggleTrackPlay() {
    from the tokens. 32 px tall with its margins, the virtual scroll's item size; the 4 px side
    margins keep it aligned with QuickTagListHeader. */
 .qt-tile-thin {
-    height: 31px;
+    height: calc(var(--qt-row-h, 32px) - 1px);
     min-width: max-content;
     margin: 0 4px 1px;
     background: transparent;
@@ -183,15 +193,15 @@ function toggleTrackPlay() {
 }
 
 .qt-thin-art-wrap {
-    width: 23px;
-    height: 23px;
+    width: calc(var(--qt-art-col, 32px) - 9px);
+    height: calc(var(--qt-art-col, 32px) - 9px);
     border-radius: var(--radius-sm);
     overflow: hidden;
 }
 
 .qt-thin-art-img {
-    width: 23px;
-    height: 23px;
+    width: 100%;
+    height: 100%;
     border-radius: var(--radius-sm);
     object-fit: cover;
     display: block;
@@ -213,7 +223,7 @@ function toggleTrackPlay() {
 .selected-bar-thin {
     position: absolute;
     width: 3px;
-    height: 31px;
+    height: calc(var(--qt-row-h, 32px) - 1px);
     border-radius: var(--radius-sm);
     left: 4px;
     z-index: 3;

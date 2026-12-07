@@ -3,10 +3,11 @@
     overflow: hidden;
     min-height: 0;
 }
-/* The dragged width (--disc-sidebar-w), capped by the window's width so it narrows with it */
+/* The dragged width (--disc-sidebar-w), at most a third of the page: a narrow window narrows it */
 .discovery-sidebar {
     flex-shrink: 0;
-    width: clamp(200px, var(--disc-sidebar-w), 22vw);
+    width: var(--disc-sidebar-w);
+    max-width: 33%;
     min-height: 0;
     overflow: hidden;
     box-sizing: border-box;
@@ -186,4 +187,12 @@
    share, so no label is cut ("Seed & Grow", "Set Journey") */
 .q-btn-toggle.disc-mode-toggle.wl-segmented .q-btn {
     flex: 1 1 auto;
+}
+/* A row of panel buttons (Pick Tracks, Discover, Build Journey…): sized to their text, centred,
+   on a line of their own, wrapping when the panel is narrow */
+.disc-actions {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: var(--space-2);
 }

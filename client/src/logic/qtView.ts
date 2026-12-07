@@ -51,6 +51,8 @@ const NUMERIC = new Set(['duration', 'bitrate', 'sampleRate', 'bitDepth', 'chann
 /** The value a column sorts by: numbers for numeric columns, lowercase text otherwise (R-038) */
 export function sortValue(t: QTTrack, option: string): string | number {
     if (option === 'artist') return t.artists.join(', ').toLowerCase();
+    // The two-line column sorts by its first line
+    if (option === 'titleArtist') return (t.title ?? '').toLowerCase();
     if (option === 'genre') return t.genres.join(', ').toLowerCase();
     if (NUMERIC.has(option)) return (t as any)[option] ?? 0;
     if (getTagColumn(option)) return columnValue(t, option).toLowerCase();
