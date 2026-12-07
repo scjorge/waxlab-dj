@@ -1,17 +1,17 @@
 <template>
-<div class='stream-page'>
-    <!-- Platform sub tabs -->
-    <q-tabs v-model='streamState.active' dense align='center' class='wl-text-2 q-mb-sm' active-color='white' indicator-color='primary' no-caps>
-        <q-tab v-for='platform in PLATFORMS' :key='platform.id' :name='platform.id' class='q-px-lg'>
-            <div class='row items-center no-wrap'>
-                <q-icon :name='platform.icon' size='sm' :style='`color: ${platform.color}`' class='q-mr-sm'></q-icon>
+<div class='stream-page column no-wrap'>
+    <!-- Platform sub tabs: a strip under the top bar, as the Tools sub tabs -->
+    <q-tabs v-model='streamState.active' dense align='center' class='stream-tabs wl-text-2' active-color='primary' indicator-color='primary' no-caps>
+        <q-tab v-for='platform in PLATFORMS' :key='platform.id' :name='platform.id' class='stream-tab'>
+            <div class='row items-center no-wrap wl-gap-sm'>
+                <q-icon :name='platform.icon' size='18px' :style='`color: ${platform.color}`'></q-icon>
                 <span class='text-weight-bold'>{{platform.name}}</span>
-                <q-badge v-if='isUsable(streamState.platforms[platform.id].status)' rounded color='primary' class='q-ml-sm sv-dot'></q-badge>
+                <span v-if='isUsable(streamState.platforms[platform.id].status)' class='stream-tab__dot' :aria-label='t("stream.connected")'></span>
             </div>
         </q-tab>
     </q-tabs>
 
-    <q-tab-panels v-model='streamState.active' animated class='bg-transparent'>
+    <q-tab-panels v-model='streamState.active' animated class='col bg-transparent stream-panels'>
         <q-tab-panel v-for='platform in PLATFORMS' :key='platform.id' :name='platform.id' class='q-pa-none'>
             <StreamPlatform :platform='platform.id'></StreamPlatform>
         </q-tab-panel>
@@ -22,7 +22,10 @@
 <script lang='ts' setup>
 import { onMounted } from 'vue';
 import StreamPlatform from '../components/StreamPlatform.vue';
+import { useI18n } from '../scripts/i18n';
 import { PLATFORMS, streamState, isUsable, streamSend, registerStreamEvents } from '../scripts/stream';
+
+const { t } = useI18n();
 
 registerStreamEvents();
 onMounted(() => {
@@ -31,13 +34,14 @@ onMounted(() => {
 });
 </script>
 
-<style lang='scss'>
-.stream-page {
-    padding: 8px 16px 0 16px;
-}
-</style>
-
 <style scoped>
+/* The window's height under the top bar: the platform's own columns scroll, not the page */
+.stream-page { height: calc(100vh - var(--topbar-h)); min-height: 0; }
+.stream-tabs { flex-shrink: 0; background: var(--bg-1); border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }
+.stream-tab { padding: 0 var(--space-5); }
 /* The "connected" dot next to a platform name */
-.sv-dot { width: 8px; height: 8px; padding: 0; }
+.stream-tab__dot { width: 6px; height: 6px; border-radius: 50%; background: var(--accent); }
+.stream-panels { min-height: 0; }
+.stream-panels :deep(.q-panel),
+.stream-panels :deep(.q-tab-panel) { height: 100%; }
 </style>

@@ -3,131 +3,67 @@
 <StreamConnect v-if='!usable' :platform='platform'></StreamConnect>
 
 <div v-else class='row no-wrap stream-browser' :class='`stream-platform-${platform}`'>
-    <!-- Sidebar -->
-    <div class='stream-sidebar column no-wrap q-pr-md'>
-        <div class='row items-center no-wrap q-mb-sm'>
-            <q-icon :name='info.icon' size='sm' :style='`color: ${info.color}`' class='q-mr-sm'></q-icon>
-            <div class='col ellipsis text-subtitle2 wl-text-1'>{{p.status?.user ?? (p.status?.hasApiKey ? t('stream.apiKeyChip', { name: info.name }) : info.name)}}</div>
-            <q-btn v-if='platform == "spotify" || platform == "tidal"' flat round dense size='sm' icon='mdi-cog-outline' color='wl-2'>
-                <q-menu>
-                    <q-list dense class='stream-menu'>
-                        <q-item v-if='p.status?.connected' clickable v-close-popup @click='loadLibrary(platform)'>
-                            <q-item-section side><q-icon name='mdi-refresh' size='xs'></q-icon></q-item-section><q-item-section>{{ t('stream.reloadLib') }}</q-item-section>
-                        </q-item>
-                        <q-item v-if='platform == "spotify"' clickable v-close-popup @click='showConnect = true'>
-                            <q-item-section side><q-icon name='mdi-key-outline' size='xs'></q-icon></q-item-section><q-item-section>{{ t('stream.connSettings') }}</q-item-section>
-                        </q-item>
-                        <q-item v-if='p.status?.connected' clickable v-close-popup @click='logout'>
-                            <q-item-section side><q-icon name='mdi-logout' size='xs'></q-icon></q-item-section><q-item-section>{{ t('stream.disconnect') }}</q-item-section>
-                        </q-item>
-                    </q-list>
-                </q-menu>
-            </q-btn>
-        </div>
-
-        <q-input v-model='p.query' dense filled :placeholder='t("stream.searchOrLink")' @keyup.enter='search(platform, p.query)' class='q-mb-sm'>
-            <template v-slot:prepend><q-icon name='mdi-magnify' size='xs'></q-icon></template>
-        </q-input>
-
-        <div class='col scroll' :style='dockRoom'>
-            <div v-if='p.libraryLoading' class='text-center q-my-md'><q-spinner color='primary' size='sm'></q-spinner></div>
-            <div v-if='!p.libraryLoading && !p.libraryLoaded && p.status?.connected' class='text-center q-my-md'>
-                <div class='text-caption wl-text-2'>{{ t('stream.libNotLoaded') }}</div>
-                <q-btn flat dense size='sm' color='primary' icon='mdi-refresh' :label='t("stream.load")' @click='loadLibrary(platform)'></q-btn>
-            </div>
-            <q-list dense>
-                <q-item
-                    v-for='c in p.library' :key='c.kind + c.id' clickable dense
-                    :active='p.view.type == "collection" && p.view.collection.id == c.id' active-class='stream-active'
-                    :class='{"stream-locked": c.locked}'
-                    @click='openCollection(c)'
-                >
-                    <q-item-section avatar class='stream-col-avatar'>
-                        <img v-if='c.art' :src='c.art' class='stream-thumb'>
-                        <q-icon v-else :name='c.kind == "liked" ? "mdi-heart" : "mdi-playlist-music"' :color='c.kind == "liked" ? "primary" : "wl-2"'></q-icon>
-                    </q-item-section>
-                    <q-item-section>
-                        <q-item-label class='ellipsis wl-text-1'>{{c.name}}</q-item-label>
-                        <q-item-label caption class='ellipsis'>{{c.subtitle ?? ''}}<span v-if='c.count != null'> · {{c.count}}</span></q-item-label>
-                    </q-item-section>
-                    <q-item-section v-if='c.locked' side>
-                        <q-icon name='mdi-lock-outline' size='xs' color='wl-3'><q-tooltip>{{ t('stream.lockedPlaylistTip', { name: info.name }) }}</q-tooltip></q-icon>
-                    </q-item-section>
-                </q-item>
-            </q-list>
-        </div>
-    </div>
+    <StreamSidebar :platform='platform' @settings='showConnect = true' />
 
     <!-- Main -->
     <div class='col column no-wrap stream-main'>
-        <q-banner v-if='p.error' dense class='bg-red-10 text-white q-mb-sm' rounded>
-            <template v-slot:avatar><q-icon name='mdi-alert-circle'></q-icon></template>
-            {{p.error}}
-            <template v-slot:action>
-                <q-btn v-if='p.retry' flat dense icon='mdi-refresh' :label='t("stream.tryAgain")' @click='retry'></q-btn>
-                <q-btn flat dense icon='mdi-close' @click='p.error = undefined'></q-btn>
-            </template>
-        </q-banner>
-
-        <!-- Home -->
-        <div v-if='p.view.type == "home"' class='col column flex-center wl-text-2'>
-            <q-icon :name='info.icon' size='64px' :style='`color: ${info.color}`'></q-icon>
-            <div class='text-subtitle1 q-mt-md'>{{p.status?.connected ? t('stream.pickPlaylist', { name: info.name }) : t('stream.searchLeft', { name: info.name })}}</div>
-            <div class='text-caption q-mt-xs text-center stream-home-desc'>
-                {{ t('stream.homeDesc') }}
-            </div>
-        </div>
-
-        <!-- Collection / search header -->
-        <div v-else class='row items-center no-wrap q-mb-sm'>
-            <q-btn
-                v-if='p.history.length > 0'
-                dense
-                flat
-                round
-                size='sm'
-                icon='mdi-arrow-left'
-                color='wl-1'
-                class='q-mr-sm'
-                @click='goBack(platform)'
-            >
+        <!-- What is open, and checking its tracks on the other platforms -->
+        <div class='stream-head'>
+            <q-btn v-if='p.history.length > 0' dense flat round size='sm' icon='mdi-arrow-left' color='wl-1' :aria-label='t("common.back")' @click='goBack(platform)'>
                 <q-tooltip>{{ t('common.back') }}</q-tooltip>
             </q-btn>
-            <img v-if='header.art' :src='header.art' class='stream-header-art q-mr-md'>
-            <div class='col'>
-                <div class='text-caption wl-text-2 text-uppercase'>{{header.kind}}</div>
-                <div class='text-h6 text-weight-bold ellipsis'>{{header.name}}</div>
-                <div class='text-caption wl-text-2 ellipsis'>
-                    {{header.subtitle}}
-                    <span v-if='p.total != null'> · {{ t('stream.tracksCount', { count: p.total }) }}</span>
-                    <span v-if='header.url' class='doc-link clickable q-ml-sm' @click='$1t.url(header.url!)'>{{ t('stream.openIn', { name: info.name }) }}<q-icon name='mdi-open-in-new' class='q-ml-xs'></q-icon></span>
+            <div v-if='p.view.type == "home"' class='col ellipsis text-weight-bold'>{{info.name}}</div>
+            <template v-else>
+                <img v-if='header.art' :src='header.art' class='stream-thumb'>
+                <div class='col stream-head__titles'>
+                    <div class='ellipsis'><span class='stream-head__kind'>{{header.kind}}</span><span class='text-weight-bold'>{{header.name}}</span></div>
+                    <div class='text-caption wl-text-2 ellipsis'>
+                        {{header.subtitle}}
+                        <span v-if='p.total != null'> · {{ t('stream.tracksCount', { count: p.total }) }}</span>
+                        <span v-if='header.url' class='doc-link clickable q-ml-sm' @click='$1t.url(header.url!)'>{{ t('stream.openIn', { name: info.name }) }}<q-icon name='mdi-open-in-new' class='q-ml-xs'></q-icon></span>
+                    </div>
                 </div>
-            </div>
-            <!-- Batch matching -->
-            <div v-if='visibleTracks.length > 0' class='column items-end wl-gap-xs'>
-                <div class='row items-center wl-gap-xs'>
+                <!-- Batch matching -->
+                <div v-if='visibleTracks.length > 0' class='row items-center no-wrap wl-gap-sm'>
                     <span class='text-caption wl-text-2'>{{ t('stream.checkOn') }}</span>
                     <q-chip
                         v-for='tp in otherPlatforms' :key='tp.id' dense clickable
                         :outline='!p.targets.includes(tp.id)' :disable='!isUsable(streamState.platforms[tp.id].status)'
                         :style='p.targets.includes(tp.id) ? `background: ${tp.color}33` : ""'
+                        class='stream-target'
                         @click='toggleTarget(tp.id)'
                     >
                         <q-icon :name='tp.icon' :style='`color: ${tp.color}`' class='q-mr-xs'></q-icon>{{tp.name}}
                     </q-chip>
-                </div>
-                <div class='row items-center wl-gap-sm'>
                     <span v-if='queueLeft > 0' class='text-caption wl-text-2'>{{ t('stream.queueLeft', { count: queueLeft }) }}</span>
                     <q-btn v-if='queueLeft > 0' flat dense size='sm' color='wl-2' :label='t("common.cancel")' @click='cancelQueue()'></q-btn>
-                    <q-btn unelevated dense size='sm' color='primary' class='text-black q-px-sm' icon='mdi-magnify-scan' :label='t("stream.checkAll")' :disable='activeTargets.length == 0 || queueLeft > 0' @click='matchTracks(visibleTracks, activeTargets)'>
+                    <q-btn unelevated dense no-caps color='primary' text-color='black' class='q-px-sm' icon='mdi-magnify-scan' :label='t("stream.checkAll")' :disable='activeTargets.length == 0 || queueLeft > 0' @click='matchTracks(visibleTracks, activeTargets)'>
                         <q-tooltip v-if='activeTargets.includes("youtube") && streamState.platforms.youtube.status?.hasApiKey'>{{ t('stream.ytQuotaTip') }}</q-tooltip>
                     </q-btn>
                 </div>
-            </div>
+            </template>
+        </div>
+
+        <q-banner v-if='p.error' dense rounded class='wl-alert wl-alert--err stream-alert'>
+            <template v-slot:avatar><q-icon name='mdi-alert-circle'></q-icon></template>
+            {{p.error}}
+            <template v-slot:action>
+                <q-btn v-if='p.retry' flat dense icon='mdi-refresh' :label='t("stream.tryAgain")' @click='retry'></q-btn>
+                <q-btn flat dense icon='mdi-close' :aria-label='t("common.close")' @click='p.error = undefined'></q-btn>
+            </template>
+        </q-banner>
+
+        <!-- Home -->
+        <div v-if='p.view.type == "home"' class='col column flex-center'>
+            <WlEmptyState
+                :icon='info.icon'
+                :title='p.status?.connected ? t("stream.pickPlaylist", { name: info.name }) : t("stream.searchLeft", { name: info.name })'
+                :text='t("stream.homeDesc")'
+            />
         </div>
 
         <!-- Content -->
-        <div v-if='p.view.type != "home"' class='col scroll' @scroll='onScroll'>
+        <div v-if='p.view.type != "home"' class='col scroll stream-content' @scroll='onScroll'>
             <!-- Search: collections -->
             <template v-if='p.view.type == "search" && p.search'>
                 <div v-for='section in searchSections' :key='section.title'>
@@ -213,15 +149,15 @@
 
             <div v-if='p.loading' class='text-center q-my-md'><q-spinner color='primary' size='md'></q-spinner></div>
             <!-- Locked playlist -->
-            <div v-if='p.view.type == "collection" && p.view.collection.locked' class='column flex-center text-center wl-text-2 q-pa-lg'>
-                <q-icon name='mdi-lock-outline' size='48px' color='wl-3'></q-icon>
-                <div class='text-subtitle1 q-mt-sm'>{{ t('stream.lockedTitle', { name: info.name }) }}</div>
-                <div class='text-caption wl-text-2 q-mt-xs stream-locked-desc'>
-                    {{ t('stream.lockedDesc', { name: info.name }) }}
-                </div>
-                <q-btn v-if='p.view.collection.url' flat color='primary' icon='mdi-open-in-new' :label='t("stream.openIn", { name: info.name })' class='q-mt-sm' @click='$1t.url(p.view.collection.url!)'></q-btn>
-            </div>
-            <div v-else-if='!p.loading && p.view.type != "artist" && visibleTracks.length == 0 && !hasSearchCollections && !p.error' class='wl-text-2 text-center q-pa-lg'>{{ t('stream.noTracks') }}</div>
+            <WlEmptyState
+                v-if='p.view.type == "collection" && p.view.collection.locked'
+                icon='mdi-lock-outline' :title='t("stream.lockedTitle", { name: info.name })' :text='t("stream.lockedDesc", { name: info.name })'
+            >
+                <template v-if='p.view.collection.url' #actions>
+                    <q-btn flat no-caps color='primary' icon='mdi-open-in-new' :label='t("stream.openIn", { name: info.name })' @click='$1t.url(p.view.collection.url!)'></q-btn>
+                </template>
+            </WlEmptyState>
+            <WlEmptyState v-else-if='!p.loading && p.view.type != "artist" && visibleTracks.length == 0 && !hasSearchCollections && !p.error' icon='mdi-music-note-off-outline' :title='t("stream.noTracks")' />
             <div v-if='p.next && !p.loading' class='text-center q-my-sm'><q-btn flat color='primary' :label='t("stream.loadMore")' @click='loadMore(platform)'></q-btn></div>
         </div>
     </div>
@@ -229,7 +165,7 @@
 
 <!-- Connection settings while connected -->
 <WlDialog v-model='showConnect' size='xl' :title='t("stream.connSettings")'>
-    <StreamConnect :platform='platform'></StreamConnect>
+    <StreamConnect :platform='platform' embedded></StreamConnect>
 </WlDialog>
 
 <!-- Matches of one track -->
@@ -297,11 +233,12 @@ import { computed, nextTick, onMounted, ref, watch } from 'vue';
 import { get1t } from '../scripts/onetagger';
 import { useI18n } from '../scripts/i18n';
 import StreamConnect from './StreamConnect.vue';
-import { WlDialog } from './ui';
+import StreamSidebar from './stream/StreamSidebar.vue';
+import { WlDialog, WlEmptyState } from './ui';
 import { streamPlayer, playStream, pauseStream, resumeStream } from '../scripts/streamplayer';
 import {
-    PLATFORMS, Platform, StreamTrack, streamState, isUsable, streamSend, loadLibrary, openCollection, openTrack, goBack, loadMore,
-    search, matchTracks, cancelQueue, downloadTrack, matchKey, formatDuration
+    PLATFORMS, Platform, StreamTrack, streamState, isUsable, openCollection, openTrack, goBack, loadMore,
+    matchTracks, cancelQueue, downloadTrack, matchKey, formatDuration
 } from '../scripts/stream';
 import { notify } from '../scripts/notify';
 
@@ -399,9 +336,6 @@ function togglePlay(track: StreamTrack) {
     playStream(track);
 }
 
-/// Player dock sits under the sidebar
-const dockRoom = computed(() => streamPlayer.value.track ? `margin-bottom: ${streamPlayer.value.dockHeight + 8}px` : '');
-
 /// Scroll to the highlighted track once it's rendered (also after switching platform tab)
 function scrollToHighlight() {
     if (!p.value.highlight) return;
@@ -418,10 +352,6 @@ function retry() {
     action?.();
 }
 
-function logout() {
-    streamSend('streamLogout', { platform: props.platform });
-}
-
 /// Infinite scroll
 function onScroll(e: Event) {
     const el = e.target as HTMLElement;
@@ -432,24 +362,23 @@ function onScroll(e: Event) {
 </script>
 
 <style lang='scss'>
-.stream-browser {
-    height: calc(100vh - 150px);
+/* The platform fills the panel under the tabs; each column scrolls on its own */
+.stream-browser { height: 100%; min-height: 0; }
+.stream-main { min-width: 0; min-height: 0; }
+/* The headers of both columns: one height, so their bottom lines meet */
+.stream-head {
+    display: flex; align-items: center; gap: var(--space-3);
+    height: 52px; flex-shrink: 0; padding: 0 var(--space-5); box-sizing: border-box;
+    border-bottom: 1px solid var(--line-strong);
 }
-
-.stream-sidebar {
-    width: 270px;
-    min-width: 270px;
-    border-right: 1px solid var(--line);
+.stream-head__titles { min-width: 0; line-height: 1.3; }
+.stream-head__kind {
+    margin-right: var(--space-2); font-size: var(--fs-xs); font-weight: 600; letter-spacing: 0.06em;
+    text-transform: uppercase; color: var(--text-3);
 }
-
-.stream-main {
-    padding-left: 16px;
-    min-width: 0;
-}
-
-.stream-locked {
-    opacity: 0.55;
-}
+.stream-target.q-chip { margin: 0; }
+.stream-alert { margin: var(--space-4) var(--space-5) 0; }
+.stream-content { padding: var(--space-4) var(--space-5); }
 
 .stream-active {
     background: linear-gradient(90deg, color-mix(in srgb, var(--q-primary) 22%, var(--bg-1)) 0%, color-mix(in srgb, var(--q-primary) 10%, var(--bg-1)) 100%) !important;
@@ -475,21 +404,6 @@ function onScroll(e: Event) {
 .stream-match-art {
     width: 56px;
     height: 56px;
-}
-/* The cog menu fits its longest item ("Connection settings") on one line */
-.stream-menu {
-    min-width: 160px;
-}
-/* The thumbnail column of the library list */
-.stream-col-avatar {
-    min-width: 36px;
-}
-/* Explanations under an empty or locked view wrap at a readable width */
-.stream-home-desc {
-    max-width: 460px;
-}
-.stream-locked-desc {
-    max-width: 520px;
 }
 
 .stream-card {
@@ -519,15 +433,15 @@ function onScroll(e: Event) {
 
 .stream-track {
     background: var(--bg-1);
-    border: 1px solid rgba(255, 255, 255, 0.04);
+    border: 1px solid var(--line);
     border-radius: var(--radius-sm);
-    margin: 2px 0;
-    transition: background 0.1s ease, border-color 0.1s ease;
+    margin: var(--space-1) 0;
+    transition: background var(--t-fast) var(--ease), border-color var(--t-fast) var(--ease);
 }
 
 .stream-track:hover {
-    background: rgba(255, 255, 255, 0.06);
-    border-color: rgba(255, 255, 255, 0.12);
+    background: var(--bg-hover);
+    border-color: var(--line-strong);
 }
 
 .stream-playing,
@@ -565,8 +479,6 @@ function onScroll(e: Event) {
 .stream-art-play:hover .stream-art-play-icon, .stream-playing .stream-art-play-icon {
     opacity: 1;
 }
-
-
 
 .stream-col-art { width: 44px; min-width: 44px; }
 .stream-col-album { width: 22%; padding: 0 8px; }

@@ -512,3 +512,11 @@ body:has(.wl-sidebar--collapsed) { --dialog-shift: calc(var(--sidebar-w-collapse
 .q-dialog__inner--minimized.q-dialog__inner--standard > div {
     translate: clamp(0px, calc((100vw - 100%) / 2 - var(--space-4)), var(--dialog-shift)) 0;
 }
+
+/* A q-banner that warns or reports an error, in the state colours (ADR 005) instead of Quasar's
+   palette: a tinted surface, a line of the colour and the icon in it */
+.q-banner.wl-alert { border-radius: var(--radius-md); color: var(--text-1); }
+.q-banner.wl-alert--err { background: color-mix(in srgb, var(--err) 14%, var(--bg-1)); border: 1px solid color-mix(in srgb, var(--err) 45%, transparent); }
+.q-banner.wl-alert--err .q-banner__avatar { color: var(--err); }
+.q-banner.wl-alert--warn { background: color-mix(in srgb, var(--warn) 12%, var(--bg-1)); border: 1px solid color-mix(in srgb, var(--warn) 40%, transparent); }
+.q-banner.wl-alert--warn .q-banner__avatar { color: var(--warn); }

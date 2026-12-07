@@ -63,6 +63,7 @@ export default {
     'stream.library': 'Library',
     'stream.track': 'Track',
     'stream.searchKind': 'Search',
+    'stream.connected': 'Connected',
     'stream.connectTitle': 'Connect {name}',
     'stream.disconnected': 'Disconnected: {error}',
     'stream.copy': 'Copy',

@@ -65,6 +65,7 @@ export default {
     'stream.library': 'Biblioteca',
     'stream.track': 'Faixa',
     'stream.searchKind': 'Busca',
+    'stream.connected': 'Conectado',
     'stream.connectTitle': 'Conectar {name}',
     'stream.disconnected': 'Desconectado: {error}',
     'stream.copy': 'Copiar',

@@ -1,113 +1,104 @@
+<!-- How to connect a platform: its steps, notes and the form (Client ID, API key or login).
+     On the page it is a centred card; `embedded` (the connection settings dialog) drops the card. -->
 <template>
-<div class='stream-connect q-mx-auto q-py-md'>
-    <div class='row items-center q-mb-md'>
-        <q-icon :name='info.icon' size='md' :style='`color: ${info.color}`' class='q-mr-sm'></q-icon>
-        <div class='text-h6 text-weight-bold'>{{ t('stream.connectTitle', { name: info.name }) }}</div>
+<div :class='embedded ? undefined : "stream-connect-page"'>
+<component :is='embedded ? "div" : WlCard' v-bind='embedded ? {} : { padding: "lg" }' class='stream-connect'>
+    <div v-if='!embedded' class='stream-connect__head'>
+        <q-icon :name='info.icon' size='md' :style='`color: ${info.color}`'></q-icon>
+        <div class='stream-connect__title'>{{ t('stream.connectTitle', { name: info.name }) }}</div>
     </div>
-    <div class='text-subtitle2 wl-text-2 q-mb-md'>{{guide.intro}}</div>
+    <div class='wl-text-2'>{{guide.intro}}</div>
 
     <!-- Disconnected by expired / revoked session -->
-    <q-banner v-if='status?.lastError && !p.loginPending' dense rounded class='bg-amber-10 text-white q-mb-md'>
+    <q-banner v-if='status?.lastError && !p.loginPending' dense rounded class='wl-alert wl-alert--warn'>
         <template v-slot:avatar><q-icon name='mdi-link-off'></q-icon></template>
         {{ t('stream.disconnected', { error: status.lastError }) }}
     </q-banner>
 
     <!-- Steps -->
-    <q-list dense class='q-mb-md'>
-        <q-item v-for='(step, i) in guide.steps' :key='i' class='q-px-none'>
-            <q-item-section side top class='q-pr-sm'>
-                <div class='stream-step-number text-weight-bold'>{{i + 1}}</div>
-            </q-item-section>
-            <q-item-section>
-                <div class='text-body2 wl-text-1'>
-                    <template v-for='(part, j) in step' :key='j'>
-                        <span v-if='typeof part == "string"'>{{part}}</span>
-                        <span v-else-if='part.link' class='doc-link clickable' @click='$1t.url(part.link)'>{{part.text}}<q-icon name='mdi-open-in-new' size='xs' class='q-ml-xs'></q-icon></span>
-                        <span v-else-if='part.code' class='monospace text-white stream-code'>{{part.code}}</span>
-                        <span v-else-if='part.redirect' class='monospace text-white stream-code selectable'>
-                            {{status?.redirectUri}}
-                            <q-btn flat dense round size='xs' icon='mdi-content-copy' @click='copy(status?.redirectUri)'><q-tooltip>{{ t('stream.copy') }}</q-tooltip></q-btn>
-                        </span>
-                        <b v-else-if='part.bold' class='text-white'>{{part.bold}}</b>
-                    </template>
-                </div>
-            </q-item-section>
-        </q-item>
-    </q-list>
+    <ol v-if='guide.steps.length' class='stream-steps'>
+        <li v-for='(step, i) in guide.steps' :key='i' class='stream-steps__step'>
+            <span class='stream-steps__n'>{{i + 1}}</span>
+            <div class='text-body2 wl-text-1'>
+                <template v-for='(part, j) in step' :key='j'>
+                    <span v-if='typeof part == "string"'>{{part}}</span>
+                    <span v-else-if='part.link' class='doc-link clickable' @click='$1t.url(part.link)'>{{part.text}}<q-icon name='mdi-open-in-new' size='xs' class='q-ml-xs'></q-icon></span>
+                    <span v-else-if='part.code' class='monospace stream-code'>{{part.code}}</span>
+                    <span v-else-if='part.redirect' class='monospace stream-code selectable'>
+                        {{status?.redirectUri}}
+                        <q-btn flat dense round size='xs' icon='mdi-content-copy' :aria-label='t("stream.copy")' @click='copy(status?.redirectUri)'><q-tooltip>{{ t('stream.copy') }}</q-tooltip></q-btn>
+                    </span>
+                    <b v-else-if='part.bold' class='wl-text-1'>{{part.bold}}</b>
+                </template>
+            </div>
+        </li>
+    </ol>
 
-    <div v-for='(note, i) in guide.notes' :key='"n"+i' class='text-caption text-amber-5 q-mb-xs'>
-        <q-icon name='mdi-information-outline' class='q-mr-xs'></q-icon>{{note}}
+    <div v-if='guide.notes.length' class='stream-notes'>
+        <div v-for='(note, i) in guide.notes' :key='"n"+i' class='stream-notes__note'>
+            <q-icon name='mdi-information-outline' class='stream-notes__icon'></q-icon><span>{{note}}</span>
+        </div>
     </div>
 
     <!-- No credentials required (SoundCloud, Bandcamp) -->
-    <template v-if='platform == "soundcloud" || platform == "bandcamp"'>
-        <div class='text-body2 wl-text-1 q-mt-md'>
-            {{ t('stream.noAuth', { name: info.name }) }}
-        </div>
-    </template>
+    <div v-if='platform == "soundcloud" || platform == "bandcamp"' class='text-body2 wl-text-1'>
+        {{ t('stream.noAuth', { name: info.name }) }}
+    </div>
 
     <!-- API key only (YouTube) -->
-    <template v-else-if='apiKeyOnly'>
-        <div class='q-mt-lg'>
-            <q-input v-model='apiKey' outlined dense type='password' :disable='p.saving' @keyup.enter='saveApiKey'
-                :label='status?.hasApiKey ? t("stream.apiKeySaved") : t("stream.apiKey")'></q-input>
+    <div v-else-if='apiKeyOnly' class='stream-connect__form'>
+        <q-input v-model='apiKey' filled dense type='password' :disable='p.saving' @keyup.enter='saveApiKey'
+            :label='status?.hasApiKey ? t("stream.apiKeySaved") : t("stream.apiKey")'></q-input>
+        <div class='row items-center wl-gap-sm'>
+            <q-btn unelevated no-caps color='primary' text-color='black' class='text-weight-bold' icon='mdi-key' :label='t("stream.saveKey")' :loading='p.saving' :disable='!apiKey.trim()' @click='saveApiKey'></q-btn>
+            <q-btn v-if='status?.hasApiKey' flat no-caps color='wl-1' icon='mdi-delete-outline' :label='t("stream.removeKey")' :disable='p.saving' @click='removeApiKey'></q-btn>
         </div>
-        <div class='row items-center q-mt-md wl-gap-sm q-pt-sm'>
-            <q-btn unelevated color='primary' class='text-black text-weight-bold' icon='mdi-key' :label='t("stream.saveKey")' :loading='p.saving' :disable='!apiKey.trim()' @click='saveApiKey'></q-btn>
-            <q-btn v-if='status?.hasApiKey' flat color='wl-1' icon='mdi-delete-outline' :label='t("stream.removeKey")' :disable='p.saving' @click='removeApiKey'></q-btn>
-        </div>
-    </template>
+    </div>
 
     <!-- TIDAL (uses built-in default credentials) -->
-    <template v-else-if='platform == "tidal"'>
-        <div class='row items-center q-mt-md wl-gap-sm q-pt-sm'>
-            <q-btn unelevated color='primary' class='text-black text-weight-bold' icon='mdi-login' :label='t("stream.connectTidal")' :loading='p.loginPending' @click='connect'></q-btn>
-            <q-btn v-if='p.loginPending' flat color='wl-1' icon='mdi-close' :label='t("common.cancel")' @click='cancelLogin(platform)'></q-btn>
-        </div>
-    </template>
+    <div v-else-if='platform == "tidal"' class='row items-center wl-gap-sm'>
+        <q-btn unelevated no-caps color='primary' text-color='black' class='text-weight-bold' icon='mdi-login' :label='t("stream.connectTidal")' :loading='p.loginPending' @click='connect'></q-btn>
+        <q-btn v-if='p.loginPending' flat no-caps color='wl-1' icon='mdi-close' :label='t("common.cancel")' @click='cancelLogin(platform)'></q-btn>
+    </div>
 
     <!-- OAuth login -->
-    <template v-else>
-        <div class='q-mt-lg'>
-            <q-input v-model='clientId' outlined dense label='Client ID' :disable='p.loginPending'></q-input>
+    <div v-else class='stream-connect__form'>
+        <q-input v-model='clientId' filled dense label='Client ID' :disable='p.loginPending'></q-input>
+        <div class='row items-center wl-gap-sm'>
+            <q-btn unelevated no-caps color='primary' text-color='black' class='text-weight-bold' icon='mdi-login' :label='t("stream.saveAndConnect")' :loading='p.loginPending' :disable='!clientId.trim()' @click='connect'></q-btn>
+            <q-btn v-if='p.loginPending' flat no-caps color='wl-1' icon='mdi-close' :label='t("common.cancel")' @click='cancelLogin(platform)'></q-btn>
         </div>
-        <div class='row items-center q-mt-md wl-gap-sm q-pt-sm'>
-            <q-btn unelevated color='primary' class='text-black text-weight-bold' icon='mdi-login' :label='t("stream.saveAndConnect")' :loading='p.loginPending' :disable='!clientId.trim()' @click='connect'></q-btn>
-            <q-btn v-if='p.loginPending' flat color='wl-1' icon='mdi-close' :label='t("common.cancel")' @click='cancelLogin(platform)'></q-btn>
-        </div>
-    </template>
+    </div>
 
     <!-- Waiting for the browser -->
-    <div v-if='p.loginPending' class='stream-login-wait q-mt-md q-pa-sm'>
+    <div v-if='p.loginPending' class='stream-login-wait'>
         <div class='text-body2 wl-text-1'>
             <q-spinner size='14px' color='primary' class='q-mr-xs'></q-spinner>
             {{ t('stream.waitingLogin') }}
             <span v-if='p.loginUrl' class='doc-link clickable q-ml-sm' @click='$1t.url(p.loginUrl!)'>{{ t('stream.openLoginAgain') }}</span>
         </div>
-        <div v-if='platform == "tidal" && (p.userCode || status?.userCode)' class='text-body2 wl-text-1 q-mt-xs'>
+        <div v-if='platform == "tidal" && (p.userCode || status?.userCode)' class='text-body2 wl-text-1'>
             {{ t('stream.deviceCode') }} <span class='monospace text-primary text-weight-bold stream-code selectable'>{{p.userCode || status?.userCode}}</span>
         </div>
-        <div v-if='platform != "tidal"' class='text-caption wl-text-2 q-mt-xs'>
-            {{ t('stream.oauthErrorHint', { name: info.name }) }}
-        </div>
-        <div v-else class='text-caption wl-text-2 q-mt-xs'>
-            {{ t('stream.tidalAuthHint') }}
+        <div class='text-caption wl-text-2'>
+            {{ platform != 'tidal' ? t('stream.oauthErrorHint', { name: info.name }) : t('stream.tidalAuthHint') }}
         </div>
     </div>
 
     <!-- Last login attempt failed -->
-    <q-banner v-if='!p.loginPending && status?.loginError' dense rounded class='bg-red-10 text-white q-mt-md'>
+    <q-banner v-if='!p.loginPending && status?.loginError' dense rounded class='wl-alert wl-alert--err'>
         <template v-slot:avatar><q-icon name='mdi-alert-circle'></q-icon></template>
         {{status.loginError}}
     </q-banner>
-    <q-banner v-if='!p.loginPending && !p.saving && p.error && !status?.loginError' dense rounded class='bg-red-10 text-white q-mt-md'>
+    <q-banner v-if='!p.loginPending && !p.saving && p.error && !status?.loginError' dense rounded class='wl-alert wl-alert--err'>
         <template v-slot:avatar><q-icon name='mdi-alert-circle'></q-icon></template>
         {{p.error}}
-        <template v-slot:action><q-btn flat dense icon='mdi-close' @click='p.error = undefined'></q-btn></template>
+        <template v-slot:action><q-btn flat dense icon='mdi-close' :aria-label='t("common.close")' @click='p.error = undefined'></q-btn></template>
     </q-banner>
-    <div v-if='platform != "tidal"' class='text-caption wl-text-3 q-mt-md'>
+    <div v-if='platform != "tidal"' class='text-caption wl-text-3'>
         {{ t('stream.localCredsNote') }}
     </div>
+</component>
 </div>
 </template>
 
@@ -117,6 +108,7 @@ import { get1t } from '../scripts/onetagger';
 import { useI18n } from '../scripts/i18n';
 import { PLATFORMS, Platform, streamState, streamSend, login, cancelLogin } from '../scripts/stream';
 import { notify } from '../scripts/notify';
+import { WlCard } from './ui';
 
 /// Text, link, inline code, redirect URI or bold text
 type Part = string | { link?: string, text?: string, code?: string, redirect?: boolean, bold?: string };
@@ -244,7 +236,7 @@ const GUIDES_PT: Record<Platform, Guide> = {
     },
 };
 
-const props = defineProps<{ platform: Platform }>();
+const props = withDefaults(defineProps<{ platform: Platform; embedded?: boolean }>(), { embedded: false });
 const $1t = get1t();
 const { t, locale } = useI18n();
 
@@ -302,29 +294,24 @@ function copy(text?: string) {
 }
 </script>
 
-<style lang='scss'>
-.stream-connect {
-    max-width: 720px;
+<style scoped>
+/* The page around the card scrolls when a guide is long (YouTube) */
+.stream-connect-page { height: 100%; overflow-y: auto; padding: var(--space-7) var(--space-5); box-sizing: border-box; }
+.stream-connect { display: flex; flex-direction: column; gap: var(--space-5); min-width: 0; }
+.stream-connect-page .stream-connect { width: min(var(--dialog-xl), 100%); margin: 0 auto; box-sizing: border-box; }
+.stream-connect__head { display: flex; align-items: center; gap: var(--space-3); }
+.stream-connect__title { font-size: var(--fs-xl); font-weight: 700; letter-spacing: -0.01em; }
+.stream-connect__form { display: flex; flex-direction: column; gap: var(--form-gap); }
+.stream-steps { display: flex; flex-direction: column; gap: var(--space-4); margin: 0; padding: 0; list-style: none; }
+.stream-steps__step { display: flex; align-items: flex-start; gap: var(--space-4); min-width: 0; }
+.stream-steps__n {
+    display: grid; place-items: center; flex-shrink: 0; width: var(--icon-lg); height: var(--icon-lg);
+    border-radius: 50%; background: var(--accent-soft); color: var(--accent); font-size: var(--fs-sm); font-weight: 700;
 }
-
-.stream-step-number {
-    width: 24px;
-    height: 24px;
-    border-radius: var(--radius-md);
-    background: var(--bg-3);
-    color: var(--q-primary);
-    text-align: center;
-    line-height: 24px;
-}
-
-.stream-login-wait {
-    background: var(--bg-3);
-    border-radius: var(--radius-sm);
-}
-
-.stream-code {
-    background: var(--bg-3);
-    padding: 1px 6px;
-    border-radius: var(--radius-sm);
-}
+/* Caveats as quiet hints: a warning icon, the text in the secondary colour */
+.stream-notes { display: flex; flex-direction: column; gap: var(--space-2); padding: var(--space-4); border-radius: var(--radius-md); background: var(--bg-3); }
+.stream-notes__note { display: flex; align-items: flex-start; gap: var(--space-3); font-size: var(--fs-sm); line-height: 1.45; color: var(--text-2); }
+.stream-notes__icon { flex-shrink: 0; margin-top: var(--space-1); color: var(--warn); }
+.stream-login-wait { display: flex; flex-direction: column; gap: var(--space-2); padding: var(--space-3) var(--space-4); border-radius: var(--radius-md); background: var(--bg-3); }
+.stream-code { padding: 0 var(--space-2); border-radius: var(--radius-sm); background: var(--bg-3); color: var(--text-1); }
 </style>
