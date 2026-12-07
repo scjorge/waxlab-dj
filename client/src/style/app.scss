@@ -505,12 +505,11 @@ code {
 /* Centred dialogs sit in the middle of the content beside the sidebar, not of the whole window:
    shifted by half the sidebar's width (collapsed or not), but never closer than --space-4 to the
    window's right edge, so a wide dialog in a narrow window stays whole. `translate` (not
-   `transform`) leaves Quasar's open/close transitions alone; its % is the card's own width. */
-body { --dialog-shift: 0px; }
-body:has(.wl-sidebar) { --dialog-shift: calc(var(--sidebar-w) / 2); }
-body:has(.wl-sidebar--collapsed) { --dialog-shift: calc(var(--sidebar-w-collapsed) / 2); }
+   `transform`) leaves Quasar's open/close transitions alone; its % is the card's own width.
+   --dialog-shift is set on the root by WlSidebar (no :has() on body: it re-checks styles on every
+   change of the page and slowed the scrolling of long lists). */
 .q-dialog__inner--minimized.q-dialog__inner--standard > div {
-    translate: clamp(0px, calc((100vw - 100%) / 2 - var(--space-4)), var(--dialog-shift)) 0;
+    translate: clamp(0px, calc((100vw - 100%) / 2 - var(--space-4)), var(--dialog-shift, 0px)) 0;
 }
 
 /* A q-banner that warns or reports an error, in the state colours (ADR 005) instead of Quasar's

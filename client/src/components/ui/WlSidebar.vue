@@ -11,7 +11,14 @@
 </template>
 
 <script lang='ts' setup>
-withDefaults(defineProps<{ collapsed?: boolean; label?: string }>(), { collapsed: false, label: undefined });
+import { onUnmounted, watchEffect } from 'vue';
+
+const props = withDefaults(defineProps<{ collapsed?: boolean; label?: string }>(), { collapsed: false, label: undefined });
+
+// Centred dialogs move right by half its width (style/app.scss), so they sit over the content
+const root = document.documentElement.style;
+watchEffect(() => root.setProperty('--dialog-shift', `calc(var(${props.collapsed ? '--sidebar-w-collapsed' : '--sidebar-w'}) / 2)`));
+onUnmounted(() => root.removeProperty('--dialog-shift'));
 </script>
 
 <style scoped>
