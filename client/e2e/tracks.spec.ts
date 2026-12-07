@@ -31,7 +31,10 @@ test('the track table scrolls 10 000 rows fluidly and renders only what is visib
         return { p95: gaps[Math.floor(gaps.length * 0.95)], max: gaps[gaps.length - 1] };
     });
     // A frame under 50 ms in 95% of the steps: no visible stutter (60 fps is 16.7 ms; headless CI
-    // machines are slower)
-    expect(frames.p95).toBeLessThan(50);
+    // machines are slower). The macOS CI runners draw without a GPU and became slower (Dec 2026):
+    // the last green commit measured 74-94 ms there too, so they get a wider budget. Rendering only
+    // the visible rows (checked above) is what keeps the table fluid.
+    const budget = process.env.CI && process.platform === 'darwin' ? 150 : 50;
+    expect(frames.p95).toBeLessThan(budget);
     await expect(table.getByText('Track 10000', { exact: true }).or(table.getByText('Track 9999', { exact: true })).first()).toBeVisible();
 });
