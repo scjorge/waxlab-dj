@@ -42,7 +42,7 @@
 .pl-side-tabs {
     height: 34px;
     flex-shrink: 0;
-    background: #121316;
+    background: var(--bg-1);
     border-bottom: 1px solid rgba(255, 255, 255, 0.08);
 }
 .pl-side-tab {
@@ -51,14 +51,14 @@
     border: 1px solid transparent;
     border-radius: var(--radius-sm);
     background: transparent;
-    color: #8f95a3;
+    color: var(--text-2);
     font-size: var(--fs-xs);
     font-weight: 600;
     cursor: pointer;
     min-width: 0;
 }
 .pl-side-tab:hover {
-    color: #e5e7eb;
+    color: var(--text-1);
     background: rgba(255, 255, 255, 0.06);
 }
 .pl-side-tab-active {
@@ -75,7 +75,7 @@
     position: fixed;
     z-index: 9999;
     pointer-events: none;
-    background: #1b1e24;
+    background: var(--bg-2);
     border: 1px solid var(--q-primary);
     box-shadow: 0 4px 12px rgba(0, 0, 0, 0.5);
 }

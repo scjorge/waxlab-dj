@@ -3,7 +3,7 @@
 
     <!-- Platforms -->
     <div v-for='(platform, i) in platforms' :key='"p"+i' class='q-mb-md'>
-        <div class='text-subtitle2 text-bold text-uppercase text-grey-4' style='margin-top: var(--space-1); margin-bottom: calc(-1 * var(--space-5))'>{{platform.name}}</div>
+        <div class='text-subtitle2 text-bold text-uppercase wl-text-1' style='margin-top: var(--space-1); margin-bottom: calc(-1 * var(--space-5))'>{{platform.name}}</div>
 
         <!-- Custom options -->
         <div v-for='(option, j) in platform.customOptions.options' :key='i+"o"+j' class='q-mt-lg'>
@@ -37,12 +37,12 @@
 
             <!-- Select -->
             <div v-if='option.value.type == "option"'>
-                <div class='text-subtitle2 text-grey-6 q-mb-md' v-if='optionTooltip(platform.id, option)'>
+                <div class='text-subtitle2 wl-text-2 q-mb-md' v-if='optionTooltip(platform.id, option)'>
                     {{optionTooltip(platform.id, option)}}
                 </div>
                 <q-select
                     dark
-                    standout='text-grey-4 bg-dark'
+                    standout='wl-text-1 bg-dark'
                     v-model='$1t.config.value.custom[platform.id][option.id]'
                     :options='option.value.values'
                     class='select'
@@ -53,10 +53,10 @@
 
             <!-- Input -->
             <div v-if='option.value.type == "string"'>
-                <div class='text-subtitle2 text-grey-6 q-mb-sm' v-if='optionTooltip(platform.id, option)' v-html='optionTooltip(platform.id, option)'></div>
+                <div class='text-subtitle2 wl-text-2 q-mb-sm' v-if='optionTooltip(platform.id, option)' v-html='optionTooltip(platform.id, option)'></div>
                 <q-input
                     dark
-                    standout='text-grey-4 bg-dark'
+                    standout='wl-text-1 bg-dark'
                     v-model='$1t.config.value.custom[platform.id][option.id]'
                     class='input' 
                     :label='optionLabel(platform.id, option)'
@@ -78,7 +78,7 @@
             <!-- Button -->
             <div v-if='option.value.type == "button"'>
                 <div>
-                    <div class='text-subtitle2 text-grey-6 q-mb-md' v-if='optionTooltip(platform.id, option)' v-html='optionTooltip(platform.id, option)'></div>
+                    <div class='text-subtitle2 wl-text-2 q-mb-md' v-if='optionTooltip(platform.id, option)' v-html='optionTooltip(platform.id, option)'></div>
                     <q-btn color='primary' outline :label='optionLabel(platform.id, option)' @click='$1t.send("configCallback", { platform: platform.id, config: $1t.config.value.custom[platform.id], id: option.id })'></q-btn>
                 </div>
             </div>
@@ -91,7 +91,7 @@
 
     <!-- No settings available -->
     <div v-if='platforms.length == 0'>
-        <div class='text-subtitle2 q-my-md text-grey-4' v-if='!$1t.settings.value.autoTaggerSinglePage'>
+        <div class='text-subtitle2 q-my-md wl-text-1' v-if='!$1t.settings.value.autoTaggerSinglePage'>
             {{ t('at.noPlatformSettings') }}
         </div>
     </div>

@@ -46,14 +46,14 @@
     position: sticky;
     top: 0;
     z-index: 1;
-    background: #141518;
+    background: var(--bg-1);
 }
 .lib-th-sortable {
     cursor: pointer;
     user-select: none;
 }
 .lib-th-sortable:hover {
-    color: #ffffff;
+    color: var(--text-1);
 }
 .lib-th-resizable {
     position: relative;

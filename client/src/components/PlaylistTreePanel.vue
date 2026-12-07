@@ -1,9 +1,9 @@
 <template>
     <div ref="treeRootRef" class="pl-tree-root column no-wrap full-height" :class="{ 'pl-kbd-nav': kbdNav }" style="overflow: hidden;">
         <div class="row items-center justify-between q-pa-sm pl-tree-header" style="flex-shrink: 0;">
-            <slot name="title"><div class="text-subtitle2 text-weight-bold text-grey-3 ellipsis">{{ t('playlists.title') }}</div></slot>
+            <slot name="title"><div class="text-subtitle2 text-weight-bold wl-text-1 ellipsis">{{ t('playlists.title') }}</div></slot>
             <div class="row no-wrap wl-gap-xs">
-                <q-btn flat round dense size="sm" icon="mdi-folder-plus-outline" color="grey-4" @click="openCreateDialog('folder', null)">
+                <q-btn flat round dense size="sm" icon="mdi-folder-plus-outline" color="wl-1" @click="openCreateDialog('folder', null)">
                     <q-tooltip>{{ t('playlists.newFolder') }}</q-tooltip>
                 </q-btn>
                 <q-btn flat round dense size="sm" icon="mdi-playlist-plus" color="primary" @click="openCreateDialog('playlist', null)">
@@ -12,7 +12,7 @@
                 <q-btn flat round dense size="sm" icon="mdi-auto-fix" color="amber-5" @click="openCreateDialog('smart', null)">
                     <q-tooltip>{{ t('playlists.newSmart') }}</q-tooltip>
                 </q-btn>
-                <q-btn flat round dense size="sm" icon="mdi-pencil-outline" color="grey-4" :disable="!activeNode" @click="activeNode && openEditNodeDialog(activeNode)">
+                <q-btn flat round dense size="sm" icon="mdi-pencil-outline" color="wl-1" :disable="!activeNode" @click="activeNode && openEditNodeDialog(activeNode)">
                     <q-tooltip>{{ t('playlists.renameMove') }}</q-tooltip>
                 </q-btn>
                 <q-btn flat round dense size="sm" icon="mdi-delete-outline" color="negative" :disable="!activeNode" @click="activeNode && confirmDeleteNode(activeNode)">
@@ -45,7 +45,7 @@
         </div>
 
         <q-scroll-area class="col q-pa-xs" data-pl-drop-id="__root__" style="min-height: 0;">
-            <div v-if="treeNodes.length === 0" class="text-caption text-grey-6 q-pa-md text-center">
+            <div v-if="treeNodes.length === 0" class="text-caption wl-text-2 q-pa-md text-center">
                 {{ t('playlists.emptyTree') }}
             </div>
 
@@ -70,7 +70,7 @@
                     v-if="item.node.kind === 'folder'"
                     flat round dense size="xs"
                     :icon="expandedFolders[item.node.nodeId] !== false ? 'mdi-chevron-down' : 'mdi-chevron-right'"
-                    class="q-mr-xs text-grey-5"
+                    class="q-mr-xs wl-text-2"
                     @click.stop="toggleFolder(item.node.nodeId)"
                 />
                 <span class='ptp-indent' v-else></span>
@@ -81,15 +81,15 @@
                     class="q-mr-xs"
                     style="flex-shrink: 0;"
                     :style="item.node.color ? { color: item.node.color } : {}"
-                    :color="item.node.color ? undefined : (item.node.kind === 'smart' ? 'amber-5' : item.node.kind === 'folder' ? 'grey-4' : 'primary')"
+                    :color="item.node.color ? undefined : (item.node.kind === 'smart' ? 'amber-5' : item.node.kind === 'folder' ? 'wl-1' : 'primary')"
                 />
 
-                <div class="col ellipsis text-body2 text-grey-2">{{ item.node.name }}</div>
+                <div class="col ellipsis text-body2 wl-text-1">{{ item.node.name }}</div>
 
                 <q-badge
                     v-if="item.node.kind === 'playlist' && item.node.itemCount != null"
-                    color="grey-9"
-                    text-color="grey-4"
+                    color="raised"
+                    text-color="wl-1"
                     class="q-ml-xs"
                 >
                     {{ item.node.itemCount }}
@@ -478,7 +478,7 @@ function confirmDeleteNode(node: PlaylistNode) {
         cancel: {
             label: t('common.cancel'),
             flat: true,
-            color: 'grey-4',
+            color: 'wl-1',
             noCaps: true,
         },
     }).onOk(() => $1t.playlists.deleteNode(node.nodeId));

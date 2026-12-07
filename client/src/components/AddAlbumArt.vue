@@ -17,13 +17,13 @@
     ></q-input>
     <div class='aa-drop justify-center text-center row items-center clickable' @click='choose'>
         <q-img v-if='image' :src='image' class='aa-image'></q-img>
-        <span class='text-grey-7 text-body2' v-if='!image'>{{ t('tagEditor.noImage') }}</span>
+        <span class='wl-text-3 text-body2' v-if='!image'>{{ t('tagEditor.noImage') }}</span>
     </div>
     <q-btn dense unelevated color='primary' text-color='black' icon='mdi-image-search-outline' class='self-start rounded-borders q-px-md text-weight-medium' :loading='picking' @click='choose'>
         {{ t('tagEditor.chooseImage') }}
     </q-btn>
     <template #actions>
-        <q-btn flat no-caps color='grey-4' :label='t("common.cancel")' v-close-popup />
+        <q-btn flat no-caps color='wl-1' :label='t("common.cancel")' v-close-popup />
         <q-btn v-if='type && image' unelevated no-caps color='primary' text-color='black' :label='t("tagEditor.add")' @click='add' />
     </template>
 </WlDialog>

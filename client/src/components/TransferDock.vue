@@ -15,7 +15,7 @@
                     size='26px'
                     :thickness='0.22'
                     color='primary'
-                    track-color='grey-9'
+                    track-color='raised'
                 />
                 <q-icon
                     v-else-if='interruptedJobs.length > 0 || attentionJobs.length > 0'
@@ -23,11 +23,11 @@
                     color='amber-5'
                     size='24px'
                 />
-                <q-icon v-else name='mdi-pause-circle-outline' color='grey-4' size='24px' />
+                <q-icon v-else name='mdi-pause-circle-outline' color='wl-1' size='24px' />
 
                 <div class='col' style='min-width: 0;'>
                     <div class='row items-center no-wrap justify-between'>
-                        <span class='text-caption text-weight-bold text-grey-2 ellipsis'>
+                        <span class='text-caption text-weight-bold wl-text-1 ellipsis'>
                             <template v-if='activeJobs.length > 0'>
                                 {{ t('transfer.activeCount', { count: activeJobs.length }) }}
                             </template>
@@ -42,7 +42,7 @@
                             {{ Math.round(aggregateProgress * 100) }}%
                         </span>
                     </div>
-                    <div class='row items-center no-wrap justify-between text-grey-5 monospace' style='font-size: var(--fs-xs);'>
+                    <div class='row items-center no-wrap justify-between wl-text-2 monospace' style='font-size: var(--fs-xs);'>
                         <span class='ellipsis'>
                             {{ primaryJob?.currentFile || primaryJob?.destLabel || primaryJob?.destDir || '' }}
                         </span>
@@ -55,13 +55,13 @@
                         :indeterminate='primaryActive?.status === "scanning" || primaryActive?.status === "queued"'
                         :value='aggregateProgress'
                         color='primary'
-                        track-color='grey-9'
+                        track-color='raised'
                         size='3px'
                         rounded
                         class='q-mt-xs'
                     />
                 </div>
-                <q-icon name='mdi-chevron-up' size='18px' color='grey-5' />
+                <q-icon name='mdi-chevron-up' size='18px' color='wl-2' />
             </div>
         </div>
 
@@ -71,7 +71,7 @@
             <div class='wl-dock-header row items-center justify-between q-px-sm q-py-xs'>
                 <div class='row items-center no-wrap wl-gap-x-xs'>
                     <q-icon name='mdi-swap-vertical' size='18px' color='primary' />
-                    <span class='text-subtitle2 text-weight-bold text-grey-2'>{{ t('transfer.title') }}</span>
+                    <span class='text-subtitle2 text-weight-bold wl-text-1'>{{ t('transfer.title') }}</span>
                     <q-badge v-if='activeJobs.length > 0' color='primary' text-color='black' class='text-weight-bold'>
                         {{ activeJobs.length }}
                     </q-badge>
@@ -87,19 +87,19 @@
                         dense
                         no-caps
                         size='xs'
-                        color='grey-4'
+                        color='wl-1'
                         icon='mdi-broom'
                         :label='t("transfer.clearFinished")'
                         @click='$1t.transfers.clearFinished()'
                     />
-                    <q-btn flat dense round size='xs' icon='mdi-tune' color='grey-4'>
+                    <q-btn flat dense round size='xs' icon='mdi-tune' color='wl-1'>
                         <q-tooltip>{{ t('transfer.settings') }}</q-tooltip>
                         <q-menu anchor='top right' self='bottom right'>
                             <div class='q-pa-sm bg-dark text-white td-tip'>
                                 <div class='text-caption text-weight-bold text-primary text-uppercase q-mb-xs'>
                                     {{ t('transfer.settings') }}
                                 </div>
-                                <div class='text-caption text-grey-5 q-mb-xs'>{{ t('transfer.conflictPolicy') }}</div>
+                                <div class='text-caption wl-text-2 q-mb-xs'>{{ t('transfer.conflictPolicy') }}</div>
                                 <q-option-group
                                     v-model='transferState.preferences.conflictPolicy'
                                     :options='conflictOptions'
@@ -117,7 +117,7 @@
                                     class='text-caption q-mt-xs'
                                     @update:model-value='persistPrefs'
                                 />
-                                <div class='text-grey-6 q-ml-lg q-mb-xs' style='font-size: var(--fs-xs);'>
+                                <div class='wl-text-2 q-ml-lg q-mb-xs' style='font-size: var(--fs-xs);'>
                                     {{ t('transfer.verifyChecksumTip') }}
                                 </div>
                                 <q-toggle
@@ -128,19 +128,19 @@
                                     class='text-caption q-mt-xs'
                                     @update:model-value='persistPrefs'
                                 />
-                                <div class='text-grey-6 q-ml-lg' style='font-size: var(--fs-xs);'>
+                                <div class='wl-text-2 q-ml-lg' style='font-size: var(--fs-xs);'>
                                     {{ t('transfer.sanitizeFatTip') }}
                                 </div>
                             </div>
                         </q-menu>
                     </q-btn>
-                    <q-btn flat dense round size='xs' icon='mdi-chevron-down' color='grey-4' @click='transferState.drawerOpen = false'>
+                    <q-btn flat dense round size='xs' icon='mdi-chevron-down' color='wl-1' @click='transferState.drawerOpen = false'>
                         <q-tooltip>{{ t('transfer.minimize') }}</q-tooltip>
                     </q-btn>
                 </div>
             </div>
 
-            <div class='transfer-bg-note row items-center no-wrap q-px-sm q-py-xs text-grey-5' style='font-size: var(--fs-xs);'>
+            <div class='transfer-bg-note row items-center no-wrap q-px-sm q-py-xs wl-text-2' style='font-size: var(--fs-xs);'>
                 <q-icon name='mdi-shield-check-outline' size='14px' color='primary' class='q-mr-xs' />
                 <span class='ellipsis'>{{ t('transfer.backgroundNote') }}</span>
             </div>
@@ -153,7 +153,7 @@
                         <div class='text-caption text-weight-bold text-amber-4'>
                             {{ t('transfer.interruptedTitle') }}
                         </div>
-                        <div class='text-grey-4 q-mt-xs' style='font-size: var(--fs-xs);'>
+                        <div class='wl-text-1 q-mt-xs' style='font-size: var(--fs-xs);'>
                             {{ t('transfer.interruptedMsg') }}
                         </div>
                     </div>
@@ -162,7 +162,7 @@
 
             <!-- Job list -->
             <div class='col overflow-auto q-pa-sm wl-stack-sm' style='min-height: 0;'>
-                <div v-if='orderedJobs.length === 0' class='text-center text-caption text-grey-6 q-pa-lg'>
+                <div v-if='orderedJobs.length === 0' class='text-center text-caption wl-text-2 q-pa-lg'>
                     {{ t('transfer.empty') }}
                 </div>
 
@@ -176,7 +176,7 @@
                     <div class='row items-center no-wrap justify-between q-mb-xs'>
                         <div class='row items-center no-wrap col' style='min-width: 0;'>
                             <q-icon :name='opIcon(job.op)' :color='statusColor(job.status)' size='16px' class='q-mr-xs' />
-                            <span class='text-caption text-weight-bold text-grey-2 ellipsis'>
+                            <span class='text-caption text-weight-bold wl-text-1 ellipsis'>
                                 {{ opLabel(job.op) }} · {{ sourceSummary(job) }}
                             </span>
                         </div>
@@ -186,10 +186,10 @@
                     </div>
 
                     <!-- Destination -->
-                    <div v-if='job.destDir' class='row items-center no-wrap text-grey-5 q-mb-xs' style='font-size: var(--fs-xs);'>
+                    <div v-if='job.destDir' class='row items-center no-wrap wl-text-2 q-mb-xs' style='font-size: var(--fs-xs);'>
                         <q-icon name='mdi-arrow-right-thin' size='14px' class='q-mr-xs' />
                         <span class='ellipsis col'>{{ job.destDir }}</span>
-                        <q-badge v-if='job.destLabel' outline color='grey-6' class='q-ml-xs' style='font-size: var(--fs-2xs);'>
+                        <q-badge v-if='job.destLabel' outline color='wl-2' class='q-ml-xs' style='font-size: var(--fs-2xs);'>
                             {{ job.destLabel }}
                         </q-badge>
                     </div>
@@ -201,7 +201,7 @@
                     </div>
 
                     <!-- Queued behind another job on same volume -->
-                    <div v-else-if='job.status === "queued" && hasOtherRunningOnSameDest(job)' class='text-grey-4 q-mb-xs' style='font-size: var(--fs-xs);'>
+                    <div v-else-if='job.status === "queued" && hasOtherRunningOnSameDest(job)' class='wl-text-1 q-mb-xs' style='font-size: var(--fs-xs);'>
                         <q-icon name='mdi-clock-outline' size='13px' class='q-mr-xs text-primary' />
                         {{ t('transfer.queuedWaiting', { volume: job.destLabel || job.destDir || "volume" }) }}
                     </div>
@@ -211,14 +211,14 @@
                         :indeterminate='job.status === "scanning" || job.status === "queued"'
                         :value='jobProgress(job)'
                         :color='statusColor(job.status)'
-                        track-color='grey-9'
+                        track-color='raised'
                         size='6px'
                         rounded
                         class='q-mb-xs'
                     />
 
                     <!-- Stats row -->
-                    <div class='row items-center justify-between text-grey-4 monospace' style='font-size: var(--fs-xs);'>
+                    <div class='row items-center justify-between wl-text-1 monospace' style='font-size: var(--fs-xs);'>
                         <span>
                             <template v-if='job.totalBytes > 0'>
                                 {{ formatBytes(job.doneBytes) || '0 B' }} / {{ formatBytes(job.totalBytes) }} ({{ Math.round(jobProgress(job) * 100) }}%)
@@ -237,15 +237,15 @@
 
                     <!-- Current file + large-file sub-progress -->
                     <div v-if='job.currentFile' class='q-mt-xs'>
-                        <div class='text-grey-5 ellipsis' style='font-size: var(--fs-xs);'>
+                        <div class='wl-text-2 ellipsis' style='font-size: var(--fs-xs);'>
                             {{ job.currentFile }}
                             <q-tooltip>{{ job.currentFile }}</q-tooltip>
                         </div>
                         <q-linear-progress
                             v-if='job.currentFileTotalBytes >= 20 * 1024 * 1024'
                             :value='Math.min(1, job.currentFileBytes / Math.max(1, job.currentFileTotalBytes))'
-                            color='grey-5'
-                            track-color='grey-9'
+                            color='wl-2'
+                            track-color='raised'
                             size='2px'
                             class='q-mt-xs'
                         />
@@ -283,7 +283,7 @@
                         />
                         <q-btn
                             v-if='isActiveStatus(job.status)'
-                            flat dense no-caps size='xs' color='grey-3' icon='mdi-pause' :label='t("transfer.pause")'
+                            flat dense no-caps size='xs' color='wl-1' icon='mdi-pause' :label='t("transfer.pause")'
                             @click='$1t.transfers.pause(job.jobId)'
                         />
                         <q-btn
@@ -303,7 +303,7 @@
                             <q-menu anchor='top right' self='bottom right'>
                                 <q-list class='wl-menu-md' dense>
                                     <q-item clickable v-close-popup @click='$1t.transfers.cancel(job.jobId, false)'>
-                                        <q-item-section avatar><q-icon name='mdi-stop-circle-outline' size='xs' color='grey-3' /></q-item-section>
+                                        <q-item-section avatar><q-icon name='mdi-stop-circle-outline' size='xs' color='wl-1' /></q-item-section>
                                         <q-item-section class='text-caption'>{{ t('transfer.cancelKeepCopied') }}</q-item-section>
                                     </q-item>
                                     <q-item v-if='job.op !== "delete" && job.op !== "deletePermanent"' clickable v-close-popup @click='$1t.transfers.cancel(job.jobId, true)'>
@@ -315,12 +315,12 @@
                         </q-btn>
                         <q-btn
                             v-if='job.destDir && job.op !== "delete" && job.op !== "deletePermanent"'
-                            flat dense no-caps size='xs' color='grey-4' icon='mdi-folder-open-outline' :label='t("transfer.openDest")'
+                            flat dense no-caps size='xs' color='wl-1' icon='mdi-folder-open-outline' :label='t("transfer.openDest")'
                             @click='openDestination(job.destDir)'
                         />
                         <q-btn
                             v-if='!isActiveStatus(job.status)'
-                            flat dense no-caps size='xs' color='grey-5' icon='mdi-close' :label='t("transfer.dismiss")'
+                            flat dense no-caps size='xs' color='wl-2' icon='mdi-close' :label='t("transfer.dismiss")'
                             @click='$1t.transfers.dismiss(job.jobId)'
                         />
                     </div>
@@ -447,7 +447,7 @@ function statusColor(s: JobStatus): string {
 function statusBadgeColor(s: JobStatus): string {
     if (s === 'completed') return 'green-9';
     if (s === 'interrupted' || s === 'completedWithErrors') return 'amber-9';
-    if (s === 'paused') return 'grey-8';
+    if (s === 'paused') return 'raised';
     if (s === 'failed' || s === 'cancelled') return 'red-9';
     return 'primary';
 }
@@ -481,7 +481,7 @@ function openDestination(destDir: string) {
     flex-shrink: 0;
 }
 .transfer-job-card {
-    background: #181a1f;
+    background: var(--bg-2);
     border: 1px solid rgba(255, 255, 255, 0.06);
 }
 .transfer-job-interrupted {

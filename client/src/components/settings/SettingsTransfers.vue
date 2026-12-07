@@ -1,7 +1,7 @@
 <template>
 <div>
 <div class='text-uppercase text-primary text-subtitle1 text-bold q-mb-xs text-center'>{{ t('transfer.settings') }}</div>
-<div class='text-caption text-grey-5 text-center q-mb-md'>{{ t('transfer.backgroundNote') }}</div>
+<div class='text-caption wl-text-2 text-center q-mb-md'>{{ t('transfer.backgroundNote') }}</div>
 
 <div class='text-uppercase text-primary text-subtitle2 text-bold q-mt-sm q-mb-xs'>{{ t('transfer.conflictPolicy') }}</div>
 <q-option-group
@@ -22,7 +22,7 @@
         color='primary'
         @update:model-value='persistTransferPrefs'
     />
-    <div class='text-caption text-grey-5 q-ml-xl'>
+    <div class='text-caption wl-text-2 q-ml-xl'>
         {{ t('transfer.verifyChecksumTip') }}
     </div>
 </div>
@@ -34,7 +34,7 @@
         color='primary'
         @update:model-value='persistTransferPrefs'
     />
-    <div class='text-caption text-grey-5 q-ml-xl'>
+    <div class='text-caption wl-text-2 q-ml-xl'>
         {{ t('transfer.sanitizeFatTip') }}
     </div>
 </div>

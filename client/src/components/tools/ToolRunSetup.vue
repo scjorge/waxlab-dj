@@ -2,7 +2,7 @@
 <!-- The top of a tool's Run tab: the input folder, the profile to run with and its summary
      (the default slot). The `actions` slot goes under the summary. -->
 <div class='text-subtitle2 text-bold text-primary'>{{ inputTitle ?? t('at.selectInput') }}</div>
-<div class='text-subtitle2 q-mb-md text-grey-6'>{{ t('tools.inputExplorerHint') }}</div>
+<div class='text-subtitle2 q-mb-md wl-text-2'>{{ t('tools.inputExplorerHint') }}</div>
 
 <div class='wl-page'>
     <ToolInputExplorer :model-value='path' :disable='disable' @update:model-value='(v) => emit("update:path", v)' />
@@ -12,7 +12,7 @@
 
 <div class='text-left wl-page-narrow'>
     <div class='text-subtitle2 text-bold text-primary text-center q-mb-xs'>{{ t('at.profiles') }}</div>
-    <div class='text-subtitle2 text-grey-6 text-center q-mb-md'>{{ t('qt.atModal.profile') }}</div>
+    <div class='text-subtitle2 wl-text-2 text-center q-mb-md'>{{ t('qt.atModal.profile') }}</div>
 
     <div class='row items-center wl-gap-sm'>
         <q-select
@@ -39,9 +39,9 @@
         />
     </div>
 
-    <div class='q-pa-sm bg-darker rounded-borders text-caption q-mt-sm' style='border: 1px solid rgba(255,255,255,0.08);'>
+    <WlCard padding='sm' class='text-caption q-mt-sm'>
         <slot />
-    </div>
+    </WlCard>
 
     <slot name='actions' />
 </div>
@@ -49,6 +49,7 @@
 
 <script lang='ts' setup>
 import ToolInputExplorer from '../ToolInputExplorer.vue';
+import { WlCard } from '../ui';
 import { useI18n } from '../../scripts/i18n';
 
 const { t } = useI18n();

@@ -1,98 +1,18 @@
 <template>
-    <div>
-        <q-layout view="hHh lpR fFf" class="bg-background">
-            <!-- Header -->
-            <q-header class="bg-darker text-white" height-hint="98">
-                <q-toolbar class="row no-wrap items-center app-toolbar">
-                    <div class="row no-wrap items-center app-logo app-logo-row">
-                        <img src="./assets/icon.png" height="42" @click="home" class="logo q-mt-sm" :class="{ spin: $1t.lock.value.locked }" />
-                        <LogoText v-if="!compactLogo" class='q-mt-sm q-ml-xs'></LogoText>
-                    </div>
-
-                    <div ref="navHost" class="col app-nav">
-                        <q-tabs :model-value="navModel" style="padding-top: var(--space-3)" align="center">
-                            <q-tab name="home" :disable="$1t.lock.value.locked" class="text-weight-bold" @click="goTab('/')">
-                                <q-icon name="mdi-home" size="sm"></q-icon>
-                            </q-tab>
-                            <q-tab
-                                v-for="item in visibleNav"
-                                :key="item.name"
-                                :name="item.name"
-                                :disable="$1t.lock.value.locked"
-                                class="text-weight-bold"
-                                @click="goTab(item.path)"
-                            >{{ item.label }}</q-tab>
-                            <q-tab v-if="overflowNav.length" name="more" :disable="$1t.lock.value.locked" class="text-weight-bold">
-                                <div class="row no-wrap items-center">
-                                    {{ activeOverflow ? activeOverflow.label : t('nav.more') }}
-                                    <q-icon name="mdi-chevron-down" size="18px" class="q-ml-xs" />
-                                </div>
-                                <q-menu anchor="bottom middle" self="top middle" class="bg-darker">
-                                    <q-list class='wl-menu-sm' dense>
-                                        <q-item
-                                            v-for="item in overflowNav"
-                                            :key="item.name"
-                                            clickable
-                                            v-close-popup
-                                            :active="topTab === item.name"
-                                            active-class="text-primary"
-                                            @click="goTab(item.path)"
-                                        >
-                                            <q-item-section avatar style='min-width: var(--space-7);'><q-icon :name="item.icon" size="20px" /></q-item-section>
-                                            <q-item-section class="text-weight-bold text-uppercase">{{ item.label }}</q-item-section>
-                                        </q-item>
-                                    </q-list>
-                                </q-menu>
-                            </q-tab>
-                        </q-tabs>
-                        <!-- Off-screen copy of the tab labels, used to measure how many tabs fit -->
-                        <div ref="navMeasure" class="nav-measure" aria-hidden="true">
-                            <span v-for="item in navItems" :key="item.name" :data-name="item.name" class="q-tab__label text-weight-bold">{{ item.label }}</span>
-                            <span data-name="more" class="q-tab__label text-weight-bold">{{ t('nav.more') }}<span class='app-more-gap'></span></span>
-                        </div>
-                    </div>
-
-                    <!-- Transfers & Settings -->
-                    <div class="row no-wrap justify-end items-center wl-gap-x-xs app-actions">
-                        <q-btn
-                            v-if="$1t.info.value.ready"
-                            flat
-                            round
-                            dense
-                            :color="attentionJobs.length > 0 ? 'amber-5' : activeJobs.length > 0 ? 'primary' : 'grey-4'"
-                            @click="transferState.drawerOpen = !transferState.drawerOpen"
-                        >
-                            <q-circular-progress
-                                v-if="activeJobs.length > 0"
-                                :value="Math.round(aggregateProgress * 100)"
-                                size="22px"
-                                :thickness="0.22"
-                                color="primary"
-                                track-color="grey-8"
-                            />
-                            <q-icon v-else name="mdi-swap-vertical" />
-                            <q-badge
-                                v-if="activeJobs.length > 0 || attentionJobs.length > 0"
-                                floating
-                                :color="attentionJobs.length > 0 ? 'amber-8' : 'primary'"
-                                :text-color="attentionJobs.length > 0 ? 'white' : 'black'"
-                                style="font-size: var(--fs-2xs);"
-                            >
-                                {{ activeJobs.length || attentionJobs.length }}
-                            </q-badge>
-                            <q-tooltip>{{ t('transfer.title') }}</q-tooltip>
-                        </q-btn>
-                        <ToolJobsButton v-if="$1t.info.value.ready" />
-                        <q-btn flat round dense icon="mdi-cog" @click="settings = true" ></q-btn>
-                    </div>
-                </q-toolbar>
+    <div class='app-shell'>
+        <!-- Always rendered: the layout beside it must know its width from the first paint -->
+        <AppSidebar :tools-path='lastToolsRoute' />
+        <q-layout view="hHh lpR fFf" container class="app-main bg-background">
+            <!-- Top bar -->
+            <q-header class="app-header text-white">
+                <AppTopBar @palette='palette = true' @settings='settings = true' />
 
                 <!-- Tools sub-tabs -->
                 <q-tabs
-                    v-if="topTab === 'tools'"
+                    v-if="activeNav === 'tools'"
                     dense
                     align="center"
-                    class="bg-dark text-grey-4"
+                    class="app-subtabs wl-text-1"
                     indicator-color="primary"
                     active-color="primary"
                 >
@@ -111,13 +31,9 @@
             <!-- Drawers -->
             <div v-if='$1t.info.value.ready'>
                 <!-- Hidden panels keep a strip with the button to show them -->
-                <q-drawer :breakpoint="1000" v-model="left" side="left" :width="panels.quickTagLeft.hidden ? 14 : panels.quickTagLeft.width" class='side-drawer'>
+                <q-drawer :breakpoint="DRAWER_BREAKPOINT" v-model="left" side="left" :width="panels.quickTagLeft.hidden ? 14 : panels.quickTagLeft.width" class='side-drawer'>
                     <QuickTagFileBrowser v-if='left && !panels.quickTagLeft.hidden'></QuickTagFileBrowser>
                     <PanelResizer v-model:panel='panels.quickTagLeft' side='left' class='side-drawer-resizer side-drawer-resizer-left'></PanelResizer>
-                </q-drawer>
-                <q-drawer :breakpoint="1000" v-model="right" side="right" :width="panels.quickTagRight.hidden ? 14 : panels.quickTagRight.width" class='side-drawer'>
-                    <QuickTagRight v-if='!panels.quickTagRight.hidden'></QuickTagRight>
-                    <PanelResizer v-model:panel='panels.quickTagRight' side='right' class='side-drawer-resizer side-drawer-resizer-right'></PanelResizer>
                 </q-drawer>
             </div>
 
@@ -137,7 +53,7 @@
 
 
             <!-- Footer -->
-            <q-footer reveal class="bg-darker text-white" v-if="$1t.info.value.ready" :model-value="isRoute('library') || isRoute('tag') || isRoute('explorer') || isRoute('playlists') || isRoute('discovery')">
+            <q-footer reveal class="wl-bg-1 text-white" v-if="$1t.info.value.ready" :model-value="isRoute('library') || isRoute('tag') || isRoute('explorer') || isRoute('playlists') || isRoute('discovery')">
                 
                 <div v-if='isRoute("tag")'>
                     <QuickTagMoods v-if="$1t.quickTag.value.track"></QuickTagMoods>
@@ -166,6 +82,14 @@
         <ImagePickerDialog />
 
         <FolderBrowserDialog />
+
+        <WlCommandPalette
+            v-model='palette'
+            :commands='commands'
+            :placeholder='t("palette.placeholder")'
+            :empty='t("palette.empty")'
+            @run='c => runCommand(c.id)'
+        />
     </div>
 </template>
 
@@ -174,7 +98,7 @@ import axios from 'axios';
 
 import { compareVersions } from 'compare-versions';
 import { useQuasar } from 'quasar';
-import {computed, nextTick, onBeforeUnmount, onMounted, onUpdated, ref, watch} from "vue";
+import { computed, onBeforeUnmount, onMounted, onUpdated, ref, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import { get1t } from "./scripts/onetagger.js";
 import { useI18n } from "./scripts/i18n";
@@ -182,7 +106,6 @@ import { useServerEvent } from "./scripts/events";
 
 import HelpButton from './components/HelpButton.vue';
 import Settings from './components/Settings.vue';
-import QuickTagRight from './components/QuickTagRight.vue';
 import QuickTagGenreBar from './components/QuickTagGenreBar.vue';
 import QuickTagMoods from './components/QuickTagMoods.vue';
 import QuickTagFileBrowser from './components/QuickTagFileBrowser.vue';
@@ -191,13 +114,19 @@ import FolderBrowserDialog from './components/FolderBrowserDialog.vue';
 import AppMinSizeDialog from './components/app/AppMinSizeDialog.vue';
 import AppUpdateDialog, { type AppUpdate } from './components/app/AppUpdateDialog.vue';
 import ImagePickerDialog from './components/ImagePickerDialog.vue';
-import LogoText from './components/LogoText.vue';
+import AppSidebar from './components/app/AppSidebar.vue';
+import AppTopBar from './components/app/AppTopBar.vue';
+import { appCommands, runAppCommand } from './components/app/appCommands';
+import { WlCommandPalette } from './components/ui';
+import { navItemFor, TOOL_ROUTES } from './logic/shellNav';
+import { playlistState } from './scripts/playlists';
+import { playlists } from './stores/files';
+import { togglePanel } from './stores/toolJobs';
 import StreamPlayerDock from './components/StreamPlayerDock.vue';
 import TransferDock from './components/TransferDock.vue';
-import ToolJobsButton from './components/jobs/ToolJobsButton.vue';
 import ToolJobsDock from './components/jobs/ToolJobsDock.vue';
 import PanelResizer from './components/PanelResizer.vue';
-import { activeJobs, aggregateProgress, attentionJobs, transferState } from './scripts/transfers';
+import { transferState } from './scripts/transfers';
 import { notify } from './scripts/notify';
 
 const $1t = get1t();
@@ -207,7 +136,6 @@ const router = useRouter();
 
 const panels = computed(() => $1t.settings.value.sidePanels);
 const left = ref(false);
-const right = ref(false);
 const footer = ref(false);
 const settings = ref(false);
 const sizeDialog = ref(false);
@@ -219,116 +147,52 @@ const updateStatusText = ref('');
 // Hide/Show footer and drawer
 function hideSide() {
     left.value = false;
-    right.value = false;
     footer.value = false;
 };
 
 function showSide() {
     left.value = true;
-    right.value = true;
     footer.value = true;
 }
 
+/// The Quick Tag drawers float over the screen below this layout width. The layout is the window
+/// less the sidebar (ADR 004): 768 keeps them beside the list down to a 1000 px window, as before.
+const DRAWER_BREAKPOINT = 768;
+
 const lastToolsRoute = ref('/autotagger');
-const topTab = computed(() => {
-    const p = router.currentRoute.value.path;
-    if (p.startsWith('/library')) return 'library';
-    if (p.startsWith('/tag')) return 'tag';
-    if (p.startsWith('/explorer')) return 'explorer';
-    if (p.startsWith('/playlists')) return 'playlists';
-    if (p.startsWith('/discovery')) return 'discovery';
-    if (p.startsWith('/edit')) return 'edit';
-    if (p.startsWith('/stream')) return 'stream';
-    if (p.startsWith('/autotagger') || p.startsWith('/renamer') || p.startsWith('/loudness') || p.startsWith('/converter') || p.startsWith('/analyzer') || p.startsWith('/repair') || p.startsWith('/tools')) return 'tools';
-    return 'home';
-});
-
-// Top navigation: tabs that don't fit go into a "More" menu.
-// Order is the display order; `keep` is the priority (lower stays visible longer).
-const navItems = computed(() => [
-    { name: 'library', label: t('nav.library'), path: '/library', icon: 'mdi-bookshelf', keep: 0 },
-    { name: 'tag', label: t('nav.tag'), path: '/tag', icon: 'mdi-flash', keep: 1 },
-    { name: 'playlists', label: t('nav.playlists'), path: '/playlists', icon: 'mdi-playlist-music', keep: 2 },
-    { name: 'discovery', label: t('nav.discovery'), path: '/discovery', icon: 'mdi-compass-outline', keep: 6 },
-    { name: 'explorer', label: t('nav.explorer'), path: '/explorer', icon: 'mdi-folder-search-outline', keep: 5 },
-    { name: 'edit', label: t('nav.edit'), path: '/edit', icon: 'mdi-content-cut', keep: 3 },
-    { name: 'stream', label: t('nav.stream'), path: '/stream', icon: 'mdi-access-point', keep: 7 },
-    { name: 'tools', label: t('nav.tools'), path: lastToolsRoute.value, icon: 'mdi-toolbox-outline', keep: 4 },
-]);
-const navHost = ref<HTMLElement>();
-const navMeasure = ref<HTMLElement>();
-const hiddenNav = ref<string[]>([]);
-const compactLogo = ref(false);
-const visibleNav = computed(() => navItems.value.filter(i => !hiddenNav.value.includes(i.name)));
-const overflowNav = computed(() => navItems.value.filter(i => hiddenNav.value.includes(i.name)));
-const activeOverflow = computed(() => overflowNav.value.find(i => i.name === topTab.value));
-const navModel = computed(() => activeOverflow.value ? 'more' : topTab.value);
-
-// q-tab horizontal padding (16px each side) and its min-width (also the home icon tab)
-const TAB_PADDING = 32;
-const TAB_MIN = 72;
-const MORE_CHEVRON = 22;
-function layoutNav() {
-    compactLogo.value = window.innerWidth < 1100;
-    const host = navHost.value, measure = navMeasure.value;
-    if (!host || !measure) return;
-    const available = host.clientWidth - TAB_MIN;
-    const widths: Record<string, number> = {};
-    measure.querySelectorAll<HTMLElement>('[data-name]').forEach(el => {
-        widths[el.dataset.name!] = Math.max(TAB_MIN, el.offsetWidth + TAB_PADDING);
-    });
-    const total = (names: string[]) => names.reduce((a, n) => a + (widths[n] ?? 0), 0);
-    const all = navItems.value.map(i => i.name);
-    if (total(all) <= available) { hiddenNav.value = []; return; }
-    // Drop the lowest-priority tabs until the rest plus the "More" tab fit
-    const byPriority = [...navItems.value].sort((a, b) => b.keep - a.keep).map(i => i.name);
-    const hidden: string[] = [];
-    for (const name of byPriority) {
-        hidden.push(name);
-        const shown = all.filter(n => !hidden.includes(n));
-        // The "More" tab shows the active hidden module's name, so reserve room for the longest one
-        const moreWidth = Math.max(widths['more'], ...hidden.map(n => widths[n] + MORE_CHEVRON));
-        if (total(shown) + moreWidth <= available) break;
-    }
-    hiddenNav.value = hidden;
-}
-let navObserver: ResizeObserver | undefined;
-onMounted(() => {
-    navObserver = new ResizeObserver(() => layoutNav());
-    if (navHost.value) navObserver.observe(navHost.value);
-    window.addEventListener('resize', layoutNav);
-    // Fonts load after mount and change label widths
-    document.fonts?.ready.then(() => layoutNav());
-    nextTick(layoutNav);
-});
-onBeforeUnmount(() => {
-    navObserver?.disconnect();
-    window.removeEventListener('resize', layoutNav);
-});
-watch(() => $1t.settings.value.language, () => nextTick(layoutNav));
-
-function goTab(path: string) {
-    if ($1t.lock.value.locked) return;
-    if (path.startsWith('/tag')) showSide();
-    else hideSide();
-    router.push(path);
-}
+const activeNav = computed(() => navItemFor(router.currentRoute.value.path));
 
 watch(() => router.currentRoute.value.path, (path) => {
     if (path.startsWith('/tag')) showSide();
     else hideSide();
-    if (path === '/autotagger' || path === '/renamer' || path === '/loudness' || path === '/converter' || path === '/analyzer' || path === '/repair') {
-        lastToolsRoute.value = path;
-    }
+    if (TOOL_ROUTES.includes(path) && path !== '/tools') lastToolsRoute.value = path;
 });
 
-// Navigate to homepage
-function home() {
-    if (!$1t.lock.value.locked) {
-        hideSide();
-        router.push("/");
+// Command palette (⌘K / Ctrl+K)
+const palette = ref(false);
+const commands = computed(() => appCommands(t, playlistState.value.nodes));
+function runCommand(id: string) {
+    if ($1t.lock.value.locked) return;
+    runAppCommand(id, {
+        router,
+        toolsPath: lastToolsRoute.value,
+        selectPlaylist: (nodeId) => playlists.selectNode(nodeId),
+        action: (a) => {
+            if (a === 'settings') settings.value = true;
+            else if (a === 'tasks') togglePanel(true);
+            else transferState.value.drawerOpen = true;
+        },
+    });
+}
+function paletteKey(e: KeyboardEvent) {
+    if ((e.metaKey || e.ctrlKey) && !e.altKey && !e.shiftKey && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        e.stopPropagation();
+        palette.value = !palette.value;
     }
-};
+}
+onMounted(() => window.addEventListener('keydown', paletteKey, true));
+onBeforeUnmount(() => window.removeEventListener('keydown', paletteKey, true));
 
 /// Check if is on route
 function isRoute(route: string) {
@@ -469,27 +333,21 @@ onUpdated(() => {
     right: 0;
 }
 
-.side-drawer-resizer-right {
-    left: 0;
-}
-
 .content {
     overflow-y: auto !important;
     height: calc(100vh);
     min-height: 100vh;
 }
 
-.logo {
-    cursor: pointer;
-}
-
+/* Screen change: a short fade out, then in (ADR 005 motion tokens) */
 .fade-enter-active,
 .fade-leave-active {
     transition-property: opacity;
-    transition-duration: 0.25s;
+    transition-duration: var(--t-fast);
+    transition-timing-function: var(--ease);
 }
 .fade-enter-active {
-    transition-delay: 0.25s;
+    transition-delay: var(--t-fast);
 }
 .fade-enter,
 .fade-leave-active {
@@ -509,37 +367,6 @@ onUpdated(() => {
     animation: rotation 2s infinite linear;
 }
 
-/* Header layout: logo and actions keep their size, the nav takes the rest */
-.app-toolbar .app-logo,
-.app-toolbar .app-actions {
-    flex-shrink: 0;
-}
-.app-toolbar .app-logo {
-    min-width: 120px;
-}
-.app-toolbar .app-actions {
-    /* 84 = the 88 it had, less the -4 px margin of the q-gutter it used to carry: the nav stays centred where it was */
-    min-width: 84px;
-}
-.app-nav {
-    min-width: 0;
-    position: relative;
-}
-.nav-measure {
-    position: absolute;
-    visibility: hidden;
-    pointer-events: none;
-    white-space: nowrap;
-    top: 0;
-    left: 0;
-    height: 0;
-    overflow: hidden;
-}
-.nav-measure > span {
-    display: inline-block;
-    text-transform: uppercase;
-}
-
 /* Hide tabs arrow */
 .q-tabs__arrow { 
     opacity: 0 !important;
@@ -551,10 +378,12 @@ onUpdated(() => {
 </style>
 
 <style scoped>
-/* The logo row: the height of the top bar */
-.app-logo-row { height: 58px; }
-/* Room for the arrow Quasar draws after the "More" label */
-.app-more-gap { display: inline-block; width: 22px; }
+/* The sidebar beside the layout, both the window's height (q-layout in container mode) */
+/* clip, not hidden: nothing (a click's scroll into view, focus) can scroll the layout sideways */
+.app-shell { display: flex; width: 100vw; height: 100vh; overflow: clip; }
+.app-main { flex: 1 1 auto; min-width: 0; height: 100vh; overflow: clip !important; }
+.app-header { background: var(--bg-1); }
+.app-subtabs { background: var(--bg-1); border-top: 1px solid var(--line); }
 /* The loading screen fills the window under the top bar */
-.app-loading { height: calc(100vh - 64px); }
+.app-loading { height: calc(100vh - var(--topbar-h)); }
 </style>

@@ -11,17 +11,17 @@
         popup-content-class='no-shadow'
         @update:model-value='onSelectLoudnessProfile'
     />
-    <div class='q-pa-sm bg-darker rounded-borders text-caption'>
-        <div class='text-grey-4'>
-            <span class='text-grey-6'>{{ t('qt.modal.target') }}:</span>
+    <div class='q-pa-sm wl-bg-1 rounded-borders text-caption'>
+        <div class='wl-text-1'>
+            <span class='wl-text-2'>{{ t('qt.modal.target') }}:</span>
             <span class='text-white monospace q-ml-xs'>{{ loudnessConfig.target }} LUFS</span>
-            <span class='text-grey-6 q-ml-md'>{{ t('loudness.gainTitle') }}:</span>
+            <span class='wl-text-2 q-ml-md'>{{ t('loudness.gainTitle') }}:</span>
             <span class='text-white q-ml-xs'>{{ loudnessConfig.mode }}</span>
         </div>
-        <div class='text-grey-4 q-mt-xs'>
-            <span class='text-grey-6'>{{ t('loudness.dryRun') }}:</span>
+        <div class='wl-text-1 q-mt-xs'>
+            <span class='wl-text-2'>{{ t('loudness.dryRun') }}:</span>
             <span class='text-white q-ml-xs'>{{ loudnessConfig.dryRun ? 'ON' : 'OFF' }}</span>
-            <span class='text-grey-6 q-ml-md'>{{ t('loudness.changeVolTitle') }}:</span>
+            <span class='wl-text-2 q-ml-md'>{{ t('loudness.changeVolTitle') }}:</span>
             <span class='text-white q-ml-xs'>{{ loudnessConfig.apply }}</span>
         </div>
     </div>
@@ -29,7 +29,7 @@
     <QtToolLog :log='toolLog' />
     <template #actions>
         <q-btn v-if='loudnessRunning' flat color='red' :loading='loudnessStopping' :label="t('common.stop')" @click='stopLoudnessFiltered' />
-        <q-btn v-else flat color='grey-5' :label="t('common.close')" v-close-popup />
+        <q-btn v-else flat color='wl-2' :label="t('common.close')" v-close-popup />
         <q-btn
             v-if='!loudnessRunning'
             flat

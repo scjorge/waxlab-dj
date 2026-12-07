@@ -2,7 +2,7 @@
 <div class="playlists-page row no-wrap full-width" :class="{ 'pl-kbd-nav': keyboardNavActive }" :style="{ height: playlistsHeight }">
     <!-- Left Sidebar: Reusable Folders, Playlists & Smart Playlists Tree (resizable) -->
     <div
-        class="playlists-sidebar column bg-darker"
+        class="playlists-sidebar column wl-bg-1"
         :class="{ 'playlists-sidebar-focused': focusArea === 'sidebar' }"
         :style="{ width: sidebarWidth + 'px' }"
         @mousedown="focusArea = 'sidebar'"
@@ -41,9 +41,9 @@
         :data-drop-playlist="selectedNode && selectedNode.kind === 'playlist' ? '1' : undefined"
         @mousedown="focusArea = 'tracks'"
     >
-        <div v-if="!selectedNode" class="col column flex-center text-grey-6 q-pa-xl">
-            <q-icon name="mdi-playlist-music-outline" size="64px" class="q-mb-md text-grey-7" />
-            <div class="text-h6 text-grey-5">{{ t('playlists.selectPrompt') }}</div>
+        <div v-if="!selectedNode" class="col column flex-center wl-text-2 q-pa-xl">
+            <q-icon name="mdi-playlist-music-outline" size="64px" class="q-mb-md wl-text-3" />
+            <div class="text-h6 wl-text-2">{{ t('playlists.selectPrompt') }}</div>
             <div class="text-caption q-mt-xs">{{ t('playlists.selectHint') }}</div>
         </div>
 
@@ -52,8 +52,8 @@
             <PlaylistSelectionBars />
 
             <!-- Folder summary -->
-            <div v-if="selectedNode.kind === 'folder'" class="col column flex-center text-grey-5">
-                <q-icon name="mdi-folder-music-outline" size="56px" class="q-mb-sm text-grey-6" />
+            <div v-if="selectedNode.kind === 'folder'" class="col column flex-center wl-text-2">
+                <q-icon name="mdi-folder-music-outline" size="56px" class="q-mb-sm wl-text-2" />
                 <div class="text-subtitle1">{{ selectedNode.name }}</div>
                 <div class="row wl-gap-sm q-mt-md q-pt-sm">
                     <q-btn outline no-caps color="primary" icon="mdi-playlist-plus" :label="t('playlists.newPlaylist')" @click="treePanelRef?.openCreateDialog('playlist', selectedNode.nodeId)" />

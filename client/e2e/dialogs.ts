@@ -5,7 +5,7 @@
 import { expect, type Locator, type Page } from '@playwright/test';
 import { rmSync } from 'node:fs';
 import { join } from 'node:path';
-import { addLibraryRoot, explorerAt, inbox, music, openApp, removeLibraryRoots } from './helpers';
+import { addLibraryRoot, explorerAt, inbox, music, openApp, removeLibraryRoots, nav } from './helpers';
 import { fakeServer } from './ws';
 
 export interface DialogRecipe {
@@ -48,7 +48,7 @@ async function tagView(page: Page) {
     await explorerAt(page, inbox);
     await settled(page);
     await page.getByRole('button', { name: 'Open in Library' }).click();
-    await page.getByRole('tab', { name: 'Tag' }).click();
+    await nav(page, 'Tag').click();
     await expect(tile(page, 'Tone A')).toBeVisible();
 }
 
@@ -91,7 +91,7 @@ function qtTool(id: string, file: string, item: string): DialogRecipe {
 async function editProject(page: Page, name: string) {
     await explorerAt(page, inbox);
     await settled(page);
-    await page.getByRole('tab', { name: 'Edit' }).click();
+    await nav(page, 'Edit').click();
     await page.getByLabel('Project Name').fill(name);
     await page.getByRole('button', { name: 'Create' }).click();
     await expect(page.locator('.edit-project-title')).toContainText(name);
@@ -228,7 +228,7 @@ export const DIALOGS: DialogRecipe[] = [
         id: 'settings', file: 'components/Settings.vue',
         open: async (page) => {
             await start(page);
-            await page.locator('.q-btn', { has: page.locator('.mdi-cog') }).first().click();
+            await page.locator('[data-test=open-settings]').click();
             return shown(page);
         },
     },
@@ -341,7 +341,7 @@ export const DIALOGS: DialogRecipe[] = [
         id: 'keybind', file: 'components/Keybind.vue',
         open: async (page) => {
             await start(page);
-            await page.locator('.q-btn', { has: page.locator('.mdi-cog') }).first().click();
+            await page.locator('[data-test=open-settings]').click();
             await topCard(page).locator('.q-btn', { has: page.locator('.mdi-keyboard-outline') }).first().click();
             await expect(page.locator('.q-dialog')).toHaveCount(2);
             return shown(page);

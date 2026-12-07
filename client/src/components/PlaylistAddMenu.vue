@@ -2,7 +2,7 @@
     <q-menu :anchor="anchor" :self="self" :class="menuClass" @before-show="$1t.playlists.loadTree()">
         <q-list class='wl-menu-md' dense style='overflow-y: auto;'>
             <q-item v-if="flatItems.length === 0" dense>
-                <q-item-section class="text-grey-6 text-caption">{{ t('playlists.noManualPlaylists') }}</q-item-section>
+                <q-item-section class="wl-text-2 text-caption">{{ t('playlists.noManualPlaylists') }}</q-item-section>
             </q-item>
             <template v-for="entry in flatItems" :key="entry.node.nodeId">
                 <q-item
@@ -10,17 +10,17 @@
                     dense
                     clickable
                     :style="{ paddingLeft: `${10 + entry.depth * 14}px` }"
-                    class="text-grey-4"
+                    class="wl-text-1"
                     @click="toggleFolder(entry.node.nodeId)"
                 >
                     <q-item-section class='wl-icon-slot' avatar>
-                        <q-icon :name="expanded[entry.node.nodeId] !== false ? 'mdi-folder-open-outline' : 'mdi-folder-outline'" size="xs" color="grey-4" />
+                        <q-icon :name="expanded[entry.node.nodeId] !== false ? 'mdi-folder-open-outline' : 'mdi-folder-outline'" size="xs" color="wl-1" />
                     </q-item-section>
                     <q-item-section class="text-caption text-weight-bold ellipsis">
                         {{ entry.node.name }}
                     </q-item-section>
                     <q-item-section side>
-                        <q-icon :name="expanded[entry.node.nodeId] !== false ? 'mdi-chevron-down' : 'mdi-chevron-right'" size="14px" color="grey-5" />
+                        <q-icon :name="expanded[entry.node.nodeId] !== false ? 'mdi-chevron-down' : 'mdi-chevron-right'" size="14px" color="wl-2" />
                     </q-item-section>
                 </q-item>
                 <q-item
@@ -40,7 +40,7 @@
                         />
                     </q-item-section>
                     <q-item-section class="ellipsis">{{ entry.node.name }}</q-item-section>
-                    <q-item-section side v-if="entry.node.itemCount != null" class="text-caption text-grey-6">
+                    <q-item-section side v-if="entry.node.itemCount != null" class="text-caption wl-text-2">
                         {{ entry.node.itemCount }}
                     </q-item-section>
                 </q-item>

@@ -8,7 +8,7 @@
         active-color='primary'
         indicator-color='primary'
         align='center'
-        class='bg-darker text-grey-5 at-subtabs'
+        class='wl-bg-1 wl-text-2 at-subtabs'
     >
         <q-tab name='profiles' icon='mdi-tune-variant' :label='t("at.tabProfiles")' />
         <q-tab name='run' icon='mdi-play-circle-outline' :label='t("at.tabRun")' />
@@ -20,7 +20,7 @@
             <!-- Input -->
             <div class='text-center'>
                 <div class='text-subtitle2 text-bold text-primary'>{{ t('at.selectInput') }}</div>
-                <div class='text-subtitle2 q-mb-md text-grey-6'>{{ t('tools.inputExplorerHint') }}</div>
+                <div class='text-subtitle2 q-mb-md wl-text-2'>{{ t('tools.inputExplorerHint') }}</div>
 
                 <div class='wl-page'>
                     <ToolInputExplorer
@@ -36,7 +36,7 @@
             <!-- Profile picker -->
             <div class='at-run-profile-box'>
                 <div class='text-subtitle2 text-bold text-primary text-center q-mb-xs'>{{ t('at.profiles') }}</div>
-                <div class='text-subtitle2 text-grey-6 text-center q-mb-md'>{{ t('qt.atModal.profile') }}</div>
+                <div class='text-subtitle2 wl-text-2 text-center q-mb-md'>{{ t('qt.atModal.profile') }}</div>
 
                 <div class='row items-center wl-gap-sm'>
                     <q-select
@@ -61,16 +61,16 @@
                     />
                 </div>
 
-                <div class='q-pa-sm bg-darker rounded-borders text-caption q-mt-sm' style='border: 1px solid rgba(255,255,255,0.08);'>
-                    <div class='text-grey-4'>
-                        <span class='text-grey-6'>{{ t('qt.atModal.platforms') }}</span>
+                <div class='q-pa-sm wl-bg-1 rounded-borders text-caption q-mt-sm' style='border: 1px solid rgba(255,255,255,0.08);'>
+                    <div class='wl-text-1'>
+                        <span class='wl-text-2'>{{ t('qt.atModal.platforms') }}</span>
                         <span v-if='$1t.config.value.platforms.length > 0' class='text-white q-ml-xs'>
                             {{ $1t.config.value.platforms.join(' → ') }}
                         </span>
                         <span v-else class='text-red-4 q-ml-xs'>{{ t('qt.atModal.none') }}</span>
                     </div>
-                    <div class='text-grey-4 q-mt-xs'>
-                        <span class='text-grey-6'>Tags:</span>
+                    <div class='wl-text-1 q-mt-xs'>
+                        <span class='wl-text-2'>Tags:</span>
                         <span class='text-white q-ml-xs'>{{ t('qt.atModal.selected', { count: $1t.config.value.tags.length }) }}</span>
                     </div>
                 </div>
@@ -87,7 +87,7 @@
                         :disable='!canStart'
                         @click='startTagging'
                     />
-                    <q-btn flat round icon='mdi-console' color='grey-6' @click='cliDialog = true'>
+                    <q-btn flat round icon='mdi-console' color='wl-2' @click='cliDialog = true'>
                         <q-tooltip>{{ t('at.cliConfig') }}</q-tooltip>
                     </q-btn>
                 </div>
@@ -104,7 +104,7 @@
             animated
             alternative-labels
             flat
-            class='bg-darker'
+            class='wl-bg-1'
             v-if='!$1t.settings.value.autoTaggerSinglePage'>
 
             <!-- Platforms -->
@@ -117,7 +117,7 @@
                 class='text-center step'>
 
                 <div class='text-subtitle2 text-bold text-primary'>{{ t('at.selectPlatformsTitle') }}</div>
-                <div class='text-subtitle2 text-grey-6'>{{ t('at.selectPlatformsHint') }}</div>
+                <div class='text-subtitle2 wl-text-2'>{{ t('at.selectPlatformsHint') }}</div>
                 <AutotaggerPlatforms></AutotaggerPlatforms>
             </q-step>
 
@@ -152,7 +152,7 @@
                 class='text-center step'>
 
                 <div class='text-subtitle2 text-bold text-primary'>{{ t('at.advanced') }}</div>
-                <span class='text-subtitle2 text-grey-6'>{{ t('at.miscOptions') }}</span>
+                <span class='text-subtitle2 wl-text-2'>{{ t('at.miscOptions') }}</span>
                 <br>
                 <AutotaggerAdvanced class='q-mt-xs q-mb-xl'></AutotaggerAdvanced>
             </q-step>
@@ -188,13 +188,13 @@
                 </div>
                 <div class='col q-px-xl'>
                     <div class='q-mt-md text-subtitle2 text-bold text-primary'>{{ t('at.profilesTitle') }}</div>
-                    <div class='text-subtitle2 text-grey-6'>{{ t('at.profilesDesc') }}</div>
+                    <div class='text-subtitle2 wl-text-2'>{{ t('at.profilesDesc') }}</div>
                     <div class='row justify-center'>
                         <AutotaggerProfile class='q-mt-md at-profile' v-if='$1t.settings.value.showAutoTaggerProfiles'></AutotaggerProfile>
                     </div>
                     <div class='q-my-lg'></div>
                     <div class='q-mt-md text-subtitle2 text-bold text-primary'>{{ t('at.selectPlatformsTitle') }}</div>
-                    <div class='text-subtitle2 text-grey-6'>{{ t('at.selectPlatformsHint') }}</div>
+                    <div class='text-subtitle2 wl-text-2'>{{ t('at.selectPlatformsHint') }}</div>
                     <AutotaggerPlatforms dense></AutotaggerPlatforms>
                     <AutotaggerPlatformSpecific></AutotaggerPlatformSpecific>
                 </div>
@@ -304,7 +304,7 @@ const canStart = computed(() => (($1t.config.value.path || ($1t.autoTaggerPlayli
     min-height: 0;
     overflow-y: auto;
     padding: 28px 24px 48px;
-    background: #121316;
+    background: var(--bg-1);
 }
 .at-run-inner {
     max-width: 780px;
@@ -318,10 +318,10 @@ const canStart = computed(() => (($1t.config.value.path || ($1t.autoTaggerPlayli
     min-height: calc(100vh - 280px);
     max-height: calc(100vh - 280px);
     overflow-y: auto;
-    background: #121316;
+    background: var(--bg-1);
 }
 .q-stepper__step-inner {
-    background: #121316;
+    background: var(--bg-1);
 }
 
 .input {

@@ -30,7 +30,7 @@
         <div v-if="loading" class="row flex-center q-pa-xl">
             <q-circular-progress indeterminate color="primary" size="34px" />
         </div>
-        <div v-else-if="tracks.length === 0" class="text-caption text-grey-5 q-pa-xl text-center">
+        <div v-else-if="tracks.length === 0" class="text-caption wl-text-2 q-pa-xl text-center">
             {{ t('discovery.pickerEmpty') }}
         </div>
         <div v-else class="picker-rows q-px-sm q-pb-sm">
@@ -51,12 +51,12 @@
                 <q-btn
                     flat round dense size="sm"
                     :icon="$1t.player.value.path === tr.path && $1t.player.value.playing ? 'mdi-pause' : 'mdi-play'"
-                    :color="$1t.player.value.path === tr.path ? 'primary' : 'grey-4'"
+                    :color="$1t.player.value.path === tr.path ? 'primary' : 'wl-1'"
                     @click.stop="togglePreview(tr.path)"
                 />
                 <div class="col q-mx-sm picker-text">
-                    <div class="text-body2 text-grey-2 ellipsis">{{ tr.title || tr.filename }}</div>
-                    <div class="text-caption text-grey-5 ellipsis">
+                    <div class="text-body2 wl-text-1 ellipsis">{{ tr.title || tr.filename }}</div>
+                    <div class="text-caption wl-text-2 ellipsis">
                         {{ tr.artist || '—' }} <span v-if="tr.genre">• {{ tr.genre }}</span>
                     </div>
                 </div>
@@ -86,11 +86,11 @@
     </q-scroll-area>
 
     <template #actions>
-        <div class="text-caption text-grey-5">
+        <div class="text-caption wl-text-2">
             <span v-if="mode === 'seeds' && selectedIds.length > 0">{{ t('disc.selectedCount', { n: selectedIds.length }) }}</span>
         </div>
         <q-space />
-        <q-btn flat no-caps color="grey-4" :label="t('common.close')" v-close-popup />
+        <q-btn flat no-caps color="wl-1" :label="t('common.close')" v-close-popup />
         <q-btn
             v-if="mode === 'seeds' && selectedIds.length > 0"
             unelevated no-caps color="primary" text-color="black" icon="mdi-plus"

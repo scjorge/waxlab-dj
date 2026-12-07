@@ -6,7 +6,7 @@
 
         <!-- Page 1: Features & SQLite Sync -->
         <div v-if='page == 0'>
-            <div class='text-subtitle2 text-grey-4 q-mt-md text-center' style='line-height: 24px'>{{ tr(' Manage your music library across internal folders and external drives without leaving WaxLab DJ.', ' Gerencie suas músicas entre pastas locais e HDs externos sem sair do WaxLab DJ.') }}<br>
+            <div class='text-subtitle2 wl-text-1 q-mt-md text-center' style='line-height: 24px'>{{ tr(' Manage your music library across internal folders and external drives without leaving WaxLab DJ.', ' Gerencie suas músicas entre pastas locais e HDs externos sem sair do WaxLab DJ.') }}<br>
                     {{ tr('Every file operation automatically stays in sync with the SQLite database. ', 'Todas as alterações de arquivos são sincronizadas automaticamente com o banco SQLite. ') }}</div>
                 <HelpRow wide :title="tr('Tabs & Dual Pane', 'Abas e Painel Duplo')">
                     {{ tr(' Open multiple folder tabs per pane, drag tabs sideways to reorder, and enable', ' Abra várias guias por painel, arraste as abas para os lados para reordenar e ative o') }} <b>{{ tr('Dual Pane', 'Painel Duplo') }}</b> {{ tr('in the sidebar to transfer tracks side-by-side between your Mac and external drives. ', 'na barra lateral para transferir faixas lado a lado entre o Mac e HDs externos. ') }}
@@ -19,7 +19,7 @@
                     {{ tr(' Moving, renaming, copying, duplicating, or deleting tracks automatically updates', ' Mover, renomear, copiar, duplicar ou apagar faixas atualiza automaticamente o') }} <b>library.db</b>{{ tr(',', ', o') }} <b>{{ tr('Library cache', 'cache da Biblioteca') }}</b>{{ tr(',', ', as') }} <b>{{ tr('Saved Tracks', 'Músicas Salvas') }}</b>{{ tr(', and', ' e os') }} <b>{{ tr('Similarity embeddings', 'embeddings de similaridade') }}</b> {{ tr('without needing to re-analyze. ', 'sem precisar reanalisar. ') }}
                 </HelpRow>
                 <HelpRow wide :title="tr('External Drives', 'HDs Externos')">
-                    {{ tr(' Shows filesystem format (', ' Exibe formato (') }}<q-badge color='grey-8'>APFS</q-badge> / <q-badge color='grey-8'>EXFAT</q-badge> / <q-badge color='amber-9'>NTFS · RO</q-badge>{{ tr(') and free/total space. Read-only volumes are clearly flagged. ', ') e espaço livre/total. Volumes somente leitura são sinalizados automaticamente. ') }}
+                    {{ tr(' Shows filesystem format (', ' Exibe formato (') }}<q-badge color='raised'>APFS</q-badge> / <q-badge color='raised'>EXFAT</q-badge> / <q-badge color='amber-9'>NTFS · RO</q-badge>{{ tr(') and free/total space. Read-only volumes are clearly flagged. ', ') e espaço livre/total. Volumes somente leitura são sinalizados automaticamente. ') }}
                 </HelpRow>
             
         </div>
@@ -30,7 +30,7 @@
                 {{ tr('Keyboard & Mouse Shortcuts', 'Atalhos de Teclado e Mouse') }}
             </div>
             <div class='he-keys q-mt-xs' style='width: 94%; margin-left: 3%'>
-                <div class='text-subtitle2 text-grey-4' style='line-height: 28px'>
+                <div class='text-subtitle2 wl-text-1' style='line-height: 28px'>
                     <div><q-badge outline color='primary'>Ctrl / Cmd + A</q-badge> — {{ tr('Select all items', 'Selecionar todos os itens') }}</div>
                     <div><q-badge outline color='primary'>Ctrl / Cmd + C</q-badge> — {{ tr('Copy selected', 'Copiar selecionados') }}</div>
                     <div><q-badge outline color='primary'>Ctrl / Cmd + X</q-badge> — {{ tr('Cut selected', 'Recortar selecionados') }}</div>
@@ -40,7 +40,7 @@
                     <div><q-badge outline color='primary'>Delete</q-badge> / <q-badge outline color='primary'>Cmd + Backspace</q-badge> — {{ tr('Move to Trash', 'Mover para a Lixeira') }}</div>
                     <div><q-badge outline color='primary'>Shift + Delete</q-badge> — {{ tr('Delete permanently', 'Apagar permanentemente') }}</div>
                 </div>
-                <div class='text-subtitle2 text-grey-4' style='line-height: 28px'>
+                <div class='text-subtitle2 wl-text-1' style='line-height: 28px'>
                     <div><q-badge outline color='primary'>Enter</q-badge> — {{ tr('Open folder / play track', 'Abrir pasta / reproduzir música') }}</div>
                     <div><q-badge outline color='primary'>Backspace</q-badge> — {{ tr('Go back in history', 'Voltar no histórico') }}</div>
                     <div><q-badge outline color='primary'>Ctrl / Cmd + T</q-badge> — {{ tr('Open new tab', 'Abrir nova guia') }}</div>

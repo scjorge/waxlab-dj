@@ -1,12 +1,12 @@
 <template>
 <!-- Column header, mirrors the column layout of QuickTagTile / QuickTagTileThin -->
-<div class='qt-list-header bg-darker text-caption text-weight-medium text-grey-6 text-uppercase'>
+<div class='qt-list-header wl-bg-1 text-caption text-weight-medium wl-text-2 text-uppercase'>
 
     <!-- Thin tracks, columns resizable by dragging the right edge (double click = reset), right click = choose columns -->
     <div v-if='thin' class='row items-center no-wrap qt-list-header-thin'>
         <div class='qt-thin-col qt-header-cell text-center qtt-col-num'>#</div>
         <div class='qt-thin-col qt-header-cell text-center qtt-col-status' :title='fieldLabel("status")'>
-            <q-icon name='mdi-sine-wave' size='14px' color='grey-6' />
+            <q-icon name='mdi-sine-wave' size='14px' color='wl-2' />
         </div>
         <template v-for='column in thinColumns' :key='column.id'>
             <div
@@ -275,7 +275,7 @@ function resetWidth(id: string) {
 
 /// Classes for sort label
 function cls(option: string) {
-    return { 'qt-sort-label': true, 'text-grey-4': props.sortOption == option };
+    return { 'qt-sort-label': true, 'wl-text-1': props.sortOption == option };
 }
 
 /// Sort direction icon for the active column
@@ -308,7 +308,7 @@ function icon(option: string) {
 
 .qt-col-drag-over {
     box-shadow: inset 2px 0 0 var(--q-primary);
-    background: #00D2BF18;
+    background: color-mix(in srgb, var(--accent) 9%, transparent);
 }
 
 .qt-col-dragging {
@@ -327,7 +327,7 @@ function icon(option: string) {
     bottom: -4px;
     width: 7px;
     cursor: col-resize;
-    border-right: 1px solid #ffffff14;
+    border-right: 1px solid var(--line-strong);
 }
 
 .qt-col-resizer:hover, .qt-resizing .qt-col-resizer:active {
@@ -340,7 +340,7 @@ function icon(option: string) {
 }
 
 .qt-sort-label:hover {
-    color: #e0e0e0;
+    color: var(--text-1);
 }
 
 .qt-sort-label .q-icon {

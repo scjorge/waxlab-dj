@@ -3,7 +3,7 @@
         <q-item-section>
             <q-item-label>
                 {{label}}
-                <q-icon name='mdi-help-circle-outline text-grey-6' class='q-mx-sm' v-if='tooltip'>
+                <q-icon name='mdi-help-circle-outline wl-text-2' class='q-mx-sm' v-if='tooltip'>
                     <q-tooltip>
                         {{tooltip}}
                     </q-tooltip>

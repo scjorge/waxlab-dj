@@ -12,8 +12,8 @@
     ></canvas>
     <DiscoveryGalaxyLegend v-if="state.mapPoints.length > 0" :legend="legend" :title="legendTitle" :no-reference="state.mapColorBy === 'similarity' && effectiveMapSeeds.length === 0" />
     <div v-if="hoverPoint" class="galaxy-tooltip q-pa-xs rounded-borders" :style="{ left: hoverScreen.x + 14 + 'px', top: hoverScreen.y + 14 + 'px' }">
-        <div class="text-caption text-weight-bold text-grey-1">{{ hoverPoint.title || '—' }}</div>
-        <div class="text-caption text-grey-4">{{ hoverPoint.artist || '—' }}</div>
+        <div class="text-caption text-weight-bold wl-text-1">{{ hoverPoint.title || '—' }}</div>
+        <div class="text-caption wl-text-1">{{ hoverPoint.artist || '—' }}</div>
         <div class="text-caption text-primary monospace">
             {{ hoverPoint.bpm ? Math.round(hoverPoint.bpm) + ' BPM' : '' }} {{ hoverPoint.key || '' }} {{ hoverPoint.genre ? '• ' + hoverPoint.genre : '' }}
             <span v-if="hoverPoint.similarity != null" class="text-amber-4 q-ml-xs">• {{ t('disc.simPct', { v: Math.round(hoverPoint.similarity) }) }}</span>
@@ -27,6 +27,7 @@ import type { GalaxyPoint } from '../../scripts/discovery';
 import { galaxyPointSummary, mapLegend, pointColor, pointInPoly } from '../../logic/discoveryView';
 import { useDiscovery } from './context';
 import DiscoveryGalaxyLegend from './DiscoveryGalaxyLegend.vue';
+import { token } from '../../scripts/canvas';
 
 const { state, t, effectiveMapSeeds, playTrackNow, setGalaxyRefTrack } = useDiscovery();
 
@@ -61,10 +62,10 @@ function drawPoints(ctx: CanvasRenderingContext2D, w: number, h: number) {
         const isRes = resultSet.has(pt.path);
         ctx.beginPath();
         ctx.arc(sx, sy, isSeed ? 6 : isSel ? 5 : isRes ? 4.2 : 3.2, 0, Math.PI * 2);
-        ctx.fillStyle = isSeed ? '#00d2bf' : isSel ? '#ffffff' : pointColor(pt, state.mapColorBy);
+        ctx.fillStyle = isSeed ? token('--accent') : isSel ? token('--text-1') : pointColor(pt, state.mapColorBy);
         ctx.globalAlpha = isSel || isSeed || isRes ? 1 : 0.80;
         ctx.fill();
-        const stroke = isSeed ? ['#ffffff', 2] : isSel ? ['#00d2bf', 1.5] : isRes ? ['#ffd54f', 1.3] : null;
+        const stroke = isSeed ? [token('--text-1'), 2] : isSel ? [token('--accent'), 1.5] : isRes ? [token('--warn'), 1.3] : null;
         if (stroke) {
             ctx.strokeStyle = stroke[0] as string;
             ctx.lineWidth = stroke[1] as number;
@@ -82,7 +83,7 @@ function drawLasso(ctx: CanvasRenderingContext2D) {
     ctx.closePath();
     ctx.fillStyle = 'rgba(0, 210, 191, 0.14)';
     ctx.fill();
-    ctx.strokeStyle = '#00d2bf';
+    ctx.strokeStyle = token('--accent');
     ctx.lineWidth = 1.5;
     ctx.stroke();
 }
@@ -96,7 +97,7 @@ function drawGalaxy() {
     canvas.height = rect.height;
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
-    ctx.fillStyle = '#0e1014';
+    ctx.fillStyle = token('--bg-1');
     ctx.fillRect(0, 0, canvas.width, canvas.height);
     drawPoints(ctx, canvas.width, canvas.height);
     drawLasso(ctx);

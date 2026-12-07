@@ -6,7 +6,7 @@
                 round
                 flat
                 dense
-                :color='isPlaying(trackPath || "") ? "primary" : "grey-3"'
+                :color='isPlaying(trackPath || "") ? "primary" : "wl-1"'
                 :icon='isPlaying(trackPath || "") ? "mdi-pause-circle" : "mdi-play-circle"'
                 :disable='!trackPath'
                 @click='trackPath && togglePlay(trackPath)'
@@ -17,7 +17,7 @@
                 <div class='text-subtitle1 text-bold text-primary ellipsis'>
                     {{ t('qt.similar.title') }}
                 </div>
-                <div class='text-caption text-grey-5 ellipsis' v-if='sourceLabel'>
+                <div class='text-caption wl-text-2 ellipsis' v-if='sourceLabel'>
                     {{ sourceLabel }}
                     <span v-if='sourceInfo?.bpm' class='q-ml-xs text-amber-4 monospace'>{{ formatBpm(sourceInfo.bpm) }} BPM</span>
                     <span v-if='sourceInfo?.key' class='q-ml-xs text-primary monospace'>{{ sourceInfo.key }}</span>
@@ -26,7 +26,7 @@
         </div>
     </template>
     <template #header-extra>
-        <q-btn v-if='trackPath' flat round dense icon='mdi-playlist-plus' color='grey-4'>
+        <q-btn v-if='trackPath' flat round dense icon='mdi-playlist-plus' color='wl-1'>
             <q-tooltip>{{ t('playlists.addToPlaylist') }}</q-tooltip>
             <PlaylistAddMenu anchor="bottom right" self="top right" :close-depth="1" @select='(pid) => $1t.playlists.addTracks(pid, [trackPath!])' />
         </q-btn>
@@ -68,7 +68,7 @@
     <q-separator dark />
 
     <div class='sim-results'>
-        <div v-if='loading || analyzingSource' class='column flex-center q-pa-xl text-grey-5'>
+        <div v-if='loading || analyzingSource' class='column flex-center q-pa-xl wl-text-2'>
             <q-spinner-dots color='primary' size='40px' />
             <div class='text-caption q-mt-sm'>
                 {{ analyzingSource ? t('qt.similar.analyzingTrack') : t('qt.similar.searching') }}
@@ -76,9 +76,9 @@
         </div>
 
         <div v-else-if='notAnalyzedError' class='column flex-center q-pa-xl text-center'>
-            <q-icon name='mdi-waveform' color='grey-6' size='48px' />
-            <div class='text-subtitle2 text-grey-3 q-mt-sm'>{{ t('qt.similar.notAnalyzedTitle') }}</div>
-            <div class='text-caption text-grey-5 q-mt-xs q-mb-md sim-empty-desc'>
+            <q-icon name='mdi-waveform' color='wl-2' size='48px' />
+            <div class='text-subtitle2 wl-text-1 q-mt-sm'>{{ t('qt.similar.notAnalyzedTitle') }}</div>
+            <div class='text-caption wl-text-2 q-mt-xs q-mb-md sim-empty-desc'>
                 {{ t('qt.similar.notAnalyzedDesc') }}
             </div>
             <q-btn
@@ -96,10 +96,10 @@
             <div class='text-body2 q-mt-sm'>{{ errorMsg }}</div>
         </div>
 
-        <div v-else-if='results.length === 0' class='column flex-center q-pa-xl text-center text-grey-5'>
+        <div v-else-if='results.length === 0' class='column flex-center q-pa-xl text-center wl-text-2'>
             <q-icon name='mdi-music-note-off-outline' size='40px' />
-            <div class='text-subtitle2 text-grey-3 q-mt-sm'>{{ t('qt.similar.empty') }}</div>
-            <div class='text-caption text-grey-6 q-mt-xs'>
+            <div class='text-subtitle2 wl-text-1 q-mt-sm'>{{ t('qt.similar.empty') }}</div>
+            <div class='text-caption wl-text-2 q-mt-xs'>
                 {{ t('qt.similar.emptyHint', { count: totalIndexed }) }}
             </div>
         </div>
@@ -119,7 +119,7 @@
                         round
                         flat
                         dense
-                        :color='isPlaying(item.path) ? "primary" : "grey-4"'
+                        :color='isPlaying(item.path) ? "primary" : "wl-1"'
                         :icon='isPlaying(item.path) ? "mdi-pause-circle" : "mdi-play-circle-outline"'
                         :disable='!item.available'
                         @click='togglePlay(item.path)'
@@ -127,13 +127,13 @@
                 </q-item-section>
 
                 <q-item-section class='sim-text-col'>
-                    <q-item-label class='text-body2 text-weight-medium text-grey-2 ellipsis'>
+                    <q-item-label class='text-body2 text-weight-medium wl-text-1 ellipsis'>
                         {{ item.title || item.filename }}
                     </q-item-label>
-                    <q-item-label caption class='text-grey-5 ellipsis'>
+                    <q-item-label caption class='wl-text-2 ellipsis'>
                         <span>{{ item.artist || '-' }}</span>
                         <span v-if='item.genre' class='q-mx-xs'>·</span>
-                        <span v-if='item.genre' class='text-grey-4'>{{ item.genre }}</span>
+                        <span v-if='item.genre' class='wl-text-1'>{{ item.genre }}</span>
                     </q-item-label>
                 </q-item-section>
 
@@ -152,14 +152,14 @@
                                 dense
                                 size='sm'
                                 color='dark'
-                                text-color='grey-4'
+                                text-color='wl-1'
                                 class='q-ma-none'
                             >
                                 {{ reason }}
                             </q-chip>
                         </div>
                         <q-badge
-                            :color='item.score >= 85 ? "primary" : item.score >= 70 ? "teal-6" : "grey-7"'
+                            :color='item.score >= 85 ? "primary" : item.score >= 70 ? "teal-6" : "wl-3"'
                             text-color='black'
                             class='monospace text-bold sim-score-badge'
                         >
@@ -182,7 +182,7 @@
                             round
                             dense
                             size='sm'
-                            color='grey-5'
+                            color='wl-2'
                             icon='mdi-content-cut'
                             @click='openInEdit(item.path)'
                         >
@@ -195,9 +195,9 @@
     </div>
 
     <template #actions>
-        <span class='text-caption text-grey-6'>{{ t('qt.similar.indexedCount', { count: totalIndexed }) }}</span>
+        <span class='text-caption wl-text-2'>{{ t('qt.similar.indexedCount', { count: totalIndexed }) }}</span>
         <q-space />
-        <q-btn flat dense no-caps color='grey-4' :label='t("common.close")' v-close-popup />
+        <q-btn flat dense no-caps color='wl-1' :label='t("common.close")' v-close-popup />
     </template>
 </WlDialog>
 </template>
@@ -538,7 +538,7 @@ onUnmounted(() => {
 }
 .sim-row-focused {
     background: rgba(0, 210, 191, 0.14);
-    box-shadow: inset 2px 0 0 #00d2bf;
+    box-shadow: inset 2px 0 0 var(--accent);
 }
 .sim-score-badge {
     min-width: 44px;

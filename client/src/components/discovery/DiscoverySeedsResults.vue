@@ -4,8 +4,8 @@
     <div v-if="state.loading" class="row flex-center q-pa-xl">
         <q-circular-progress indeterminate color="primary" size="42px" />
     </div>
-    <div v-else-if="state.results.length === 0" class="column flex-center text-grey-6 q-pa-xl">
-        <q-icon name="mdi-compass-rose" size="56px" class="q-mb-sm text-grey-7" />
+    <div v-else-if="state.results.length === 0" class="column flex-center wl-text-2 q-pa-xl">
+        <q-icon name="mdi-compass-rose" size="56px" class="q-mb-sm wl-text-3" />
         <div class="text-body1 text-center wl-empty-text">{{ t('discovery.noResults') }}</div>
     </div>
     <div v-else class="disc-results-list wl-stack-xs">
@@ -25,20 +25,20 @@
             <q-btn
                 flat round dense size="sm"
                 :icon="$1t.player.value.path === item.path && $1t.player.value.playing ? 'mdi-pause' : 'mdi-play'"
-                :color="$1t.player.value.path === item.path ? 'primary' : 'grey-4'"
+                :color="$1t.player.value.path === item.path ? 'primary' : 'wl-1'"
                 :disable="!item.available"
                 @click="togglePlay(item.path)"
             />
-            <span class="text-caption text-grey-6 monospace q-mx-xs" style='width: var(--space-6);'>{{ idx + 1 }}</span>
+            <span class="text-caption wl-text-2 monospace q-mx-xs" style='width: var(--space-6);'>{{ idx + 1 }}</span>
 
             <div class="col q-mr-sm" style="min-width: 0;">
                 <div class="row items-center no-wrap">
-                    <span class="text-body2 text-grey-2 ellipsis">{{ item.title || item.filename }}</span>
+                    <span class="text-body2 wl-text-1 ellipsis">{{ item.title || item.filename }}</span>
                     <q-badge v-if="item.inPlaylistsCount === 0" color="teal-9" text-color="teal-2" class="q-ml-xs" :label="t('disc.new')">
                         <q-tooltip>{{ t('disc.tip.new') }}</q-tooltip>
                     </q-badge>
                 </div>
-                <div class="text-caption text-grey-5 ellipsis">
+                <div class="text-caption wl-text-2 ellipsis">
                     {{ item.artist || '—' }} <span v-if="item.genre">• {{ item.genre }}</span>
                     <span v-if="item.detectedStyles && item.detectedStyles.length" class="text-cyan-4 q-ml-xs">
                         • {{ item.detectedStyles.slice(0, 2).join(', ') }}
@@ -68,7 +68,7 @@
             <!-- Match Breakdown -->
             <div v-if="state.lastSeedCount > 0" class="breakdown-box q-mr-md">
                 <div class="row items-center justify-between text-caption">
-                    <span class="text-grey-5">{{ t('disc.match') }}</span>
+                    <span class="wl-text-2">{{ t('disc.match') }}</span>
                     <span class="text-primary text-weight-bold monospace">{{ Math.round(item.score) }}%</span>
                     <q-tooltip>{{ t('disc.tip.score') }}</q-tooltip>
                 </div>
@@ -91,7 +91,7 @@
                     </div>
                 </div>
             </div>
-            <div v-else class="breakdown-box q-mr-md text-right text-caption text-grey-6">
+            <div v-else class="breakdown-box q-mr-md text-right text-caption wl-text-2">
                 {{ t('disc.criteria') }}
                 <q-tooltip>{{ t('disc.tip.filtersOnly') }}</q-tooltip>
             </div>
@@ -111,7 +111,7 @@
                 <q-btn flat dense round size="sm" icon="mdi-minus-circle-outline" color="negative" @click="refineResultSeed(item, 'neg')">
                     <q-tooltip>{{ t('discovery.lessLikeThis') }}</q-tooltip>
                 </q-btn>
-                <q-btn flat dense round size="sm" icon="mdi-playlist-plus" color="grey-4">
+                <q-btn flat dense round size="sm" icon="mdi-playlist-plus" color="wl-1">
                     <q-tooltip>{{ t('playlists.addToPlaylist') }}</q-tooltip>
                     <PlaylistAddMenu anchor="bottom right" self="top right" @select="(pid) => $1t.playlists.addTracks(pid, [item.path])" />
                 </q-btn>

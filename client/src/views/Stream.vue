@@ -1,7 +1,7 @@
 <template>
 <div class='stream-page'>
     <!-- Platform sub tabs -->
-    <q-tabs v-model='streamState.active' dense align='center' class='text-grey-5 q-mb-sm' active-color='white' indicator-color='primary' no-caps>
+    <q-tabs v-model='streamState.active' dense align='center' class='wl-text-2 q-mb-sm' active-color='white' indicator-color='primary' no-caps>
         <q-tab v-for='platform in PLATFORMS' :key='platform.id' :name='platform.id' class='q-px-lg'>
             <div class='row items-center no-wrap'>
                 <q-icon :name='platform.icon' size='sm' :style='`color: ${platform.color}`' class='q-mr-sm'></q-icon>

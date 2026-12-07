@@ -13,12 +13,12 @@
             <q-spinner v-if='loading' color='primary' size='28px' />
             <template v-else-if='preview'>
                 <img :src='preview' class='image-picker-img' @load='onPreviewLoad' />
-                <div class='text-caption text-grey-5 q-mt-sm text-center'>
+                <div class='text-caption wl-text-2 q-mt-sm text-center'>
                     <span v-if='dims'>{{ dims }} · </span>{{ fileName }}
                 </div>
             </template>
             <div v-else-if='error' class='text-caption text-red-4 text-center q-px-sm'>{{ error }}</div>
-            <div v-else class='column items-center text-grey-7'>
+            <div v-else class='column items-center wl-text-3'>
                 <q-icon name='mdi-image-outline' size='48px' />
                 <div class='text-caption q-mt-xs'>{{ t('tagEditor.noImageSelected') }}</div>
             </div>
@@ -26,8 +26,8 @@
     </div>
 
     <template #actions>
-        <div class='col text-caption text-grey-6'>{{ t('tagEditor.pickImageHint') }}</div>
-        <q-btn flat no-caps color='grey-4' :label='t("common.cancel")' @click='finish(null)' />
+        <div class='col text-caption wl-text-2'>{{ t('tagEditor.pickImageHint') }}</div>
+        <q-btn flat no-caps color='wl-1' :label='t("common.cancel")' @click='finish(null)' />
         <q-btn
             unelevated
             no-caps
@@ -111,7 +111,7 @@ function finish(dataUrl: string | null) {
     width: 280px;
     flex-shrink: 0;
     height: 316px;
-    background: #141518;
+    background: var(--bg-1);
     border: 1px solid rgba(255, 255, 255, 0.1);
     border-radius: var(--radius-md);
     padding: 10px;

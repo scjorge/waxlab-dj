@@ -4,7 +4,7 @@ import { expect, test } from '@playwright/test';
 import { execFileSync } from 'node:child_process';
 import { existsSync, readdirSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
-import { explorerAt, inbox, music } from './helpers';
+import { explorerAt, inbox, music, nav } from './helpers';
 
 const edits = join(music, 'waxlab', 'edits');
 
@@ -24,7 +24,7 @@ test('Edit: a mixdown exports with the chosen options, master and tracks, and th
     const errors: string[] = [];
     page.on('pageerror', (e) => errors.push(e.message));
     await explorerAt(page, inbox);
-    await page.getByRole('tab', { name: 'Edit' }).click();
+    await nav(page, 'Edit').click();
     await page.getByLabel('Project Name').fill('E2E Export');
     await page.getByRole('button', { name: 'Create' }).click();
     await expect(page.locator('.edit-project-title')).toContainText('E2E Export');

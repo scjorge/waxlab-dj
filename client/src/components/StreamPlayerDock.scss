@@ -2,8 +2,8 @@
     position: fixed;
     z-index: 2100;
     border-radius: var(--radius-md);
-    border: 1px solid #ffffff18;
-    box-shadow: 0 6px 24px #000a;
+    border: 1px solid var(--line-strong);
+    box-shadow: 0 6px 24px color-mix(in srgb, var(--black) 67%, transparent);
     overflow: hidden;
 }
 
@@ -34,7 +34,7 @@
 
 .stream-dock-video {
     aspect-ratio: 16 / 9;
-    background: #000;
+    background: var(--black);
     iframe { display: block; }
 }
 
@@ -79,7 +79,7 @@
 }
 
 .stream-dock-error {
-    background: #5c1a1a;
-    color: #fff;
+    background: color-mix(in srgb, var(--err) 30%, var(--bg-1));
+    color: var(--text-1);
     border-radius: var(--radius-sm);
 }

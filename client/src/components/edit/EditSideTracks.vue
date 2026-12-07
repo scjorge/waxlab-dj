@@ -18,7 +18,7 @@
                     {{ tr.name }}
                     <q-tooltip>{{ t('edit.renameTip', { name: tr.name }) }}</q-tooltip>
                 </span>
-                <q-btn dense flat round size='xs' icon='mdi-pencil-outline' color='grey-6' style='flex-shrink: 0;' @click.stop='renameTrack(tr)' />
+                <q-btn dense flat round size='xs' icon='mdi-pencil-outline' color='wl-2' style='flex-shrink: 0;' @click.stop='renameTrack(tr)' />
             </div>
             <div class='row items-center no-wrap' style='flex-shrink: 0;'>
                 <q-btn
@@ -27,7 +27,7 @@
                     :unelevated='tr.muted'
                     round
                     size='xs'
-                    :color='tr.muted ? "grey-3" : "grey-6"'
+                    :color='tr.muted ? "wl-1" : "wl-2"'
                     :text-color='tr.muted ? "black" : undefined'
                     label='M'
                     @click.stop='toggleMute(tr)'
@@ -40,7 +40,7 @@
                     :unelevated='tr.solo'
                     round
                     size='xs'
-                    :color='tr.solo ? "grey-3" : "grey-6"'
+                    :color='tr.solo ? "wl-1" : "wl-2"'
                     :text-color='tr.solo ? "black" : undefined'
                     label='S'
                     @click.stop='toggleSolo(tr)'
@@ -54,44 +54,44 @@
                     round
                     size='xs'
                     icon='mdi-close'
-                    color='grey-6'
+                    color='wl-2'
                     @click.stop='removeTrack(ti)'
                 />
             </div>
         </div>
 
         <div class='row items-center wl-gap-xs q-px-xs'>
-            <span class='text-caption text-grey-5' style='font-size: var(--fs-2xs);'>Vol</span>
+            <span class='text-caption wl-text-2' style='font-size: var(--fs-2xs);'>Vol</span>
             <q-slider
                 v-model='tr.volumeDb'
                 :min='-24'
                 :max='6'
                 :step='0.5'
                 dense
-                color='grey-4'
+                color='wl-1'
                 class='col'
                 @update:model-value='updateLiveTrackMix(); draw()'
                 @dblclick.stop='tr.volumeDb = 0; updateLiveTrackMix(); draw()'
             />
-            <span class='monospace text-grey-4 est-dur'>
+            <span class='monospace wl-text-1 est-dur'>
                 {{ tr.volumeDb >= 0 ? '+' : '' }}{{ tr.volumeDb.toFixed(0) }}dB
             </span>
         </div>
 
         <div class='row items-center wl-gap-xs q-px-xs'>
-            <span class='text-caption text-grey-5' style='font-size: var(--fs-2xs);'>Pan</span>
+            <span class='text-caption wl-text-2' style='font-size: var(--fs-2xs);'>Pan</span>
             <q-slider
                 v-model='tr.pan'
                 :min='-1'
                 :max='1'
                 :step='0.05'
                 dense
-                color='grey-4'
+                color='wl-1'
                 class='col'
                 @update:model-value='updateLiveTrackMix()'
                 @dblclick.stop='tr.pan = 0; updateLiveTrackMix()'
             />
-            <span class='monospace text-grey-4 est-dur'>
+            <span class='monospace wl-text-1 est-dur'>
                 {{ Math.abs(tr.pan) < 0.05 ? 'C' : (tr.pan < 0 ? `${Math.round(-tr.pan * 100)}L` : `${Math.round(tr.pan * 100)}R`) }}
             </span>
         </div>

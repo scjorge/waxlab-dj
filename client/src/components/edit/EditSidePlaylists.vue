@@ -8,12 +8,12 @@
         @click='editPlTreeCollapsed = !editPlTreeCollapsed'
     >
         <div class='row items-center no-wrap col' style='min-width: 0;'>
-            <q-icon :name='editPlTreeCollapsed ? "mdi-chevron-right" : "mdi-chevron-down"' size='15px' color='grey-5' class='q-mr-xs' />
-            <span class='text-caption text-grey-3 text-weight-medium ellipsis'>
+            <q-icon :name='editPlTreeCollapsed ? "mdi-chevron-right" : "mdi-chevron-down"' size='15px' color='wl-2' class='q-mr-xs' />
+            <span class='text-caption wl-text-1 text-weight-medium ellipsis'>
                 {{ editPlSelectedNode && editPlSelectedNode.kind !== 'folder' ? editPlSelectedNode.name : t('playlists.title') }}
             </span>
         </div>
-        <q-btn flat dense round size='xs' icon='mdi-refresh' color='grey-5' @click.stop='$1t.playlists.loadTree()'>
+        <q-btn flat dense round size='xs' icon='mdi-refresh' color='wl-2' @click.stop='$1t.playlists.loadTree()'>
             <q-tooltip>{{ t('exp.refresh') }}</q-tooltip>
         </q-btn>
     </div>
@@ -23,7 +23,7 @@
         <div v-if='playlistState.loadingTree && editPlFlatTree.length === 0' class='row flex-center q-pa-sm'>
             <q-spinner color='primary' size='18px' />
         </div>
-        <div v-else-if='editPlFlatTree.length === 0' class='text-caption text-grey-6 q-pa-sm text-center'>
+        <div v-else-if='editPlFlatTree.length === 0' class='text-caption wl-text-2 q-pa-sm text-center'>
             {{ t('playlists.emptyTree') }}
         </div>
         <div
@@ -38,19 +38,19 @@
                 v-if='item.node.kind === "folder"'
                 :name='editPlExpandedFolders[item.node.nodeId] !== false ? "mdi-chevron-down" : "mdi-chevron-right"'
                 size='14px'
-                color='grey-5'
+                color='wl-2'
                 class='q-mr-xs'
             />
             <q-icon
                 :name='item.node.kind === "folder" ? "mdi-folder-open" : (item.node.kind === "smart" ? "mdi-auto-fix" : "mdi-playlist-music")'
                 size='14px'
                 :style='item.node.color ? { color: item.node.color } : {}'
-                :color='item.node.color ? undefined : (item.node.kind === "smart" ? "amber-5" : item.node.kind === "folder" ? "grey-4" : "primary")'
+                :color='item.node.color ? undefined : (item.node.kind === "smart" ? "amber-5" : item.node.kind === "folder" ? "wl-1" : "primary")'
                 class='q-mr-xs'
                 style='flex-shrink: 0;'
             />
-            <span class='col text-caption text-grey-3 ellipsis' style='min-width: 0;'>{{ item.node.name }}</span>
-            <span v-if='item.node.kind === "playlist" && item.node.itemCount != null' class='text-caption text-grey-6 monospace q-ml-xs' style='font-size: var(--fs-2xs);'>
+            <span class='col text-caption wl-text-1 ellipsis' style='min-width: 0;'>{{ item.node.name }}</span>
+            <span v-if='item.node.kind === "playlist" && item.node.itemCount != null' class='text-caption wl-text-2 monospace q-ml-xs' style='font-size: var(--fs-2xs);'>
                 {{ item.node.itemCount }}
             </span>
         </div>
@@ -59,8 +59,8 @@
     <!-- Selected Playlist Tracks -->
     <div class='col column no-wrap' style='min-height: 0; border-top: 1px solid rgba(255,255,255,0.08);'>
         <template v-if='!editPlSelectedNode || editPlSelectedNode.kind === "folder"'>
-            <div class='col column flex-center q-pa-md text-center text-caption text-grey-6'>
-                <q-icon name='mdi-playlist-music-outline' size='28px' color='grey-7' class='q-mb-xs' />
+            <div class='col column flex-center q-pa-md text-center text-caption wl-text-2'>
+                <q-icon name='mdi-playlist-music-outline' size='28px' color='wl-3' class='q-mb-xs' />
                 <span>{{ t('edit.selectPlaylistHint') }}</span>
             </div>
         </template>
@@ -74,14 +74,14 @@
                     :placeholder='t("playlists.filterPlaceholder")'
                     class='edit-side-filter'
                 >
-                    <template #prepend><q-icon name='mdi-magnify' size='14px' color='grey-5' /></template>
+                    <template #prepend><q-icon name='mdi-magnify' size='14px' color='wl-2' /></template>
                 </q-input>
             </div>
             <div class='col relative-position overflow-hidden'>
                 <div v-if='playlistState.loadingTracks' class='row flex-center q-pa-lg'>
                     <q-spinner color='primary' size='24px' />
                 </div>
-                <div v-else-if='editPlFilteredTracks.length === 0' class='q-pa-md text-center text-caption text-grey-6'>
+                <div v-else-if='editPlFilteredTracks.length === 0' class='q-pa-md text-center text-caption wl-text-2'>
                     {{ t('playlists.noTracks') }}
                 </div>
                 <q-virtual-scroll
@@ -104,16 +104,16 @@
                             round
                             size='xs'
                             :icon='$1t.player.value.path === track.path && $1t.player.value.playing ? "mdi-pause" : "mdi-play"'
-                            :color='$1t.player.value.path === track.path ? "primary" : "grey-5"'
+                            :color='$1t.player.value.path === track.path ? "primary" : "wl-2"'
                             :disable='!track.available'
                             style='flex-shrink: 0;'
                             @click.stop='track.available && togglePreviewTrack(track.path)'
                         />
                         <div class='col column no-wrap q-ml-xs' style='min-width: 0;'>
-                            <span class='text-caption text-grey-2 ellipsis' style='line-height: 15px;'>
+                            <span class='text-caption wl-text-1 ellipsis' style='line-height: 15px;'>
                                 {{ track.title || track.filename }}
                             </span>
-                            <span class='text-caption text-grey-5 ellipsis' style='font-size: var(--fs-2xs); line-height: 13px;'>
+                            <span class='text-caption wl-text-2 ellipsis' style='font-size: var(--fs-2xs); line-height: 13px;'>
                                 {{ [track.artist, track.bpm ? `${Math.round(track.bpm)} BPM` : '', track.key || ''].filter(Boolean).join(' · ') || track.filename }}
                             </span>
                             <q-tooltip>

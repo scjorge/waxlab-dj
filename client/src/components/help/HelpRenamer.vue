@@ -8,23 +8,23 @@
             <!-- List of all things -->
             <div class='col-3' style='overflow-y: scroll;'>
                 <div class='hr-demo'>
-                    <div class='text-h6 q-py-sm clickable' @click='renamerDoc = null' :class='{"text-primary": !renamerDoc, "text-grey-4": renamerDoc}'>Auto Rename</div>
+                    <div class='text-h6 q-py-sm clickable' @click='renamerDoc = null' :class='{"text-primary": !renamerDoc, "wl-text-1": renamerDoc}'>Auto Rename</div>
 
-                    <div class='text-h6 text-grey-4 q-py-sm'>{{ tr('Variables', 'Variáveis') }}</div>
+                    <div class='text-h6 wl-text-1 q-py-sm'>{{ tr('Variables', 'Variáveis') }}</div>
                     <div v-for='(v, i) in $1t.info.value.renamerDocs.variables' :key='"RDV"+i' class='renamer-doc-token'  @click='renamerDoc = v'>
                         <RenamerTokenName :token='v' :class='{"text-primary": renamerDoc == v}'></RenamerTokenName>
                     </div>
 
                     <div class='q-my-md'></div>
 
-                    <div class='text-h6 text-grey-4 q-py-sm'>{{ tr('Properties', 'Propriedades') }}</div>
+                    <div class='text-h6 wl-text-1 q-py-sm'>{{ tr('Properties', 'Propriedades') }}</div>
                     <div v-for='(v, i) in $1t.info.value.renamerDocs.properties' :key='"RDP"+i' class='renamer-doc-token'  @click='renamerDoc = v'>
                         <RenamerTokenName :token='v' :class='{"text-primary": renamerDoc == v}'></RenamerTokenName>
                     </div>
 
                     <div class='q-my-md'></div>
 
-                    <div class='text-h6 text-grey-4 q-py-sm'>{{ tr('Functions', 'Funções') }}</div>
+                    <div class='text-h6 wl-text-1 q-py-sm'>{{ tr('Functions', 'Funções') }}</div>
                     <div v-for='(v, i) in $1t.info.value.renamerDocs.functions' :key='"RDF"+i' class='renamer-doc-token'  @click='renamerDoc = v'>
                         <RenamerTokenName :token='v' :type='false' :class='{"text-primary": renamerDoc == v}'></RenamerTokenName>
                     </div>
@@ -39,23 +39,23 @@
                 
                     <HelpHeader :title="tr('Getting started with Auto Rename', 'Primeiros passos com o Auto Rename')" :page='page' :pages='pages' />
 
-                    <div class='text-grey-4 q-mt-md text-center' style='line-height: 24px'></div>
-                    <div class='q-my-sm text-grey-4'>{{ tr(' Automatically rename your files based on tags.', ' Renomeie seus arquivos automaticamente com base nas tags.') }}<br>
+                    <div class='wl-text-1 q-mt-md text-center' style='line-height: 24px'></div>
+                    <div class='q-my-sm wl-text-1'>{{ tr(' Automatically rename your files based on tags.', ' Renomeie seus arquivos automaticamente com base nas tags.') }}<br>
                         {{ tr('The template string defines the format scheme of the new filename.', 'O modelo (template) define o formato do novo nome de arquivo.') }}<br>
                     </div>
 
                     <div>
                         <div class='col-2 text-subtitle2 text-primary text-bold q-mt-md'>{{ tr('Dynamic content', 'Conteúdo dinâmico') }}</div>
-                        <div class='text-grey-4'>{{ tr(' The template string describes the filename scheme for the rename operation based on the tag information.', ' O modelo descreve o esquema do nome de arquivo a partir das informações das tags.') }}<br>
+                        <div class='wl-text-1'>{{ tr(' The template string describes the filename scheme for the rename operation based on the tag information.', ' O modelo descreve o esquema do nome de arquivo a partir das informações das tags.') }}<br>
                             {{ tr('For example, you can use the following variables: ', 'Por exemplo, você pode usar as seguintes variáveis: ') }}</div>
 
                         <div class='q-mt-sm hr-indent'>
                             <div class='row wl-field-md q-mx-auto'>
-                                <div class='col-4 text-left text-grey-4'>
+                                <div class='col-4 text-left wl-text-1'>
                                     <span class="__renamer_syntax_operator">%</span><span class="__renamer_syntax_variable">artist</span><span class="__renamer_syntax_operator">%</span><br>
                                     <span class="__renamer_syntax_operator">%</span><span class="__renamer_syntax_variable">album</span><span class="__renamer_syntax_operator">%</span><br>                                                
                                 </div>
-                                <div class='col-4 text-left text-grey-4'>                                              
+                                <div class='col-4 text-left wl-text-1'>                                              
                                     <span class="__renamer_syntax_operator">%</span><span class="__renamer_syntax_variable">title</span><span class="__renamer_syntax_operator">%</span><br>
                                     <span class="__renamer_syntax_operator">%</span><span class="__renamer_syntax_variable">track</span><span class="__renamer_syntax_operator">%</span><br>
                                 </div>                                            
@@ -63,11 +63,11 @@
                         </div>
                     </div>
 
-                    <div class='q-my-sm text-grey-4'>{{ tr(' Any other variable that is not listed here, you can look up at the left section for a full overview. Also shows you some typical functions that can be used based on so called regex expressions. ', ' Qualquer outra variável não listada aqui pode ser consultada na barra lateral à esquerda. Ela também mostra funções úteis que podem ser aplicadas com expressões regulares. ') }}</div>    
+                    <div class='q-my-sm wl-text-1'>{{ tr(' Any other variable that is not listed here, you can look up at the left section for a full overview. Also shows you some typical functions that can be used based on so called regex expressions. ', ' Qualquer outra variável não listada aqui pode ser consultada na barra lateral à esquerda. Ela também mostra funções úteis que podem ser aplicadas com expressões regulares. ') }}</div>    
 
                     <div class='q-my-sm'>
                         <div class='col-2 text-subtitle2 text-primary text-bold q-mt-md'>{{ tr('Static content', 'Conteúdo estático') }}</div>
-                        <div class='text-grey-4'>{{ tr(' Basically any you would like to add to your filenames. Just add it outside the', ' Qualquer texto fixo que você queira incluir no nome do arquivo. Basta adicioná-lo fora de') }} <span class="__renamer_syntax_operator">%</span><span class="__renamer_syntax_variable">{{ tr('variable', 'variável') }}</span><span class="__renamer_syntax_operator">%</span>
+                        <div class='wl-text-1'>{{ tr(' Basically any you would like to add to your filenames. Just add it outside the', ' Qualquer texto fixo que você queira incluir no nome do arquivo. Basta adicioná-lo fora de') }} <span class="__renamer_syntax_operator">%</span><span class="__renamer_syntax_variable">{{ tr('variable', 'variável') }}</span><span class="__renamer_syntax_operator">%</span>
                             
                         </div>
                     </div>
@@ -77,8 +77,8 @@
                         <HelpRenamerExamples></HelpRenamerExamples>
                     </div>
 
-                    <div class='bg-darker text-subtitle2 text-grey-5 q-py-sm q-my-md text-center' style='line-height: 24px'>
-                        Use &nbsp;<q-badge outline color='grey-5'><span class='text-grey-4'>/</span></q-badge>{{ tr('\u00a0 to define a folder', '\u00a0 para definir uma pasta') }} <span class='text-subtitle3 text-grey-5'>{{ tr('(this applies to Windows/macOS/Linux).', '(funciona em Windows/macOS/Linux).') }}</span>
+                    <div class='wl-bg-1 text-subtitle2 wl-text-2 q-py-sm q-my-md text-center' style='line-height: 24px'>
+                        Use &nbsp;<q-badge outline color='wl-2'><span class='wl-text-1'>/</span></q-badge>{{ tr('\u00a0 to define a folder', '\u00a0 para definir uma pasta') }} <span class='text-subtitle3 wl-text-2'>{{ tr('(this applies to Windows/macOS/Linux).', '(funciona em Windows/macOS/Linux).') }}</span>
                     </div>
                     
                     

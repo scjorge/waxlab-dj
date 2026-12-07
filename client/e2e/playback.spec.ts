@@ -5,7 +5,7 @@
 // checklist of phase 7.
 import { expect, test, type Page } from '@playwright/test';
 import { join } from 'node:path';
-import { explorerAt, music } from './helpers';
+import { explorerAt, music, nav } from './helpers';
 
 const formatsDir = join(music, 'formats');
 const FORMATS = ['f.mp3', 'f.flac', 'f.wav', 'f.aiff', 'f.m4a', 'f.ogg', 'f.opus'];
@@ -16,7 +16,7 @@ type Route = 'native' | 'decoded';
 async function openFormats(page: Page) {
     await explorerAt(page, formatsDir);
     await page.getByRole('button', { name: 'Open in Library' }).click();
-    await page.getByRole('tab', { name: 'Tag' }).click();
+    await nav(page, 'Tag').click();
     await expect(page.getByText('Format f.mp3', { exact: true }).first()).toBeVisible();
 }
 
@@ -42,7 +42,7 @@ async function play(page: Page, file: string): Promise<Route[]> {
 
 /// Open Settings › General; the "Always stream tracks" checkbox
 async function streamBox(page: Page) {
-    await page.locator('.q-btn', { has: page.locator('.mdi-cog') }).first().click();
+    await page.locator('[data-test=open-settings]').click();
     const dialog = page.locator('.q-dialog').last();
     await dialog.getByRole('tab', { name: 'General', exact: true }).click();
     return dialog.getByRole('checkbox', { name: /Always stream tracks/ });

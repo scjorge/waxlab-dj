@@ -17,7 +17,7 @@
     </q-input>
     <q-scroll-area class="tree-pick-list">
         <div class="q-px-sm q-pb-sm">
-            <div v-if="flatVisible.length === 0" class="text-caption text-grey-6 q-pa-md text-center">
+            <div v-if="flatVisible.length === 0" class="text-caption wl-text-2 q-pa-md text-center">
                 {{ t('playlists.emptyTree') }}
             </div>
             <div
@@ -35,7 +35,7 @@
                     v-if="item.node.kind === 'folder'"
                     flat round dense size="xs"
                     :icon="isExpanded(item.node.nodeId) ? 'mdi-chevron-down' : 'mdi-chevron-right'"
-                    class="q-mr-xs text-grey-5"
+                    class="q-mr-xs wl-text-2"
                     @click.stop="toggleFolder(item.node.nodeId)"
                 />
                 <span v-else class="tree-pick-indent"></span>
@@ -45,12 +45,12 @@
                     size="17px"
                     class="q-mr-xs"
                     :style="item.node.color ? { color: item.node.color } : {}"
-                    :color="item.node.color ? undefined : (item.node.kind === 'smart' ? 'amber-5' : item.node.kind === 'folder' ? 'grey-4' : 'primary')"
+                    :color="item.node.color ? undefined : (item.node.kind === 'smart' ? 'amber-5' : item.node.kind === 'folder' ? 'wl-1' : 'primary')"
                 />
-                <div class="col ellipsis text-body2" :class="item.node.kind === 'folder' ? 'text-grey-4 text-weight-medium' : 'text-grey-2'">
+                <div class="col ellipsis text-body2" :class="item.node.kind === 'folder' ? 'wl-text-1 text-weight-medium' : 'wl-text-1'">
                     {{ item.node.name }}
                 </div>
-                <q-badge v-if="item.node.kind === 'playlist' && item.node.itemCount != null" color="grey-9" text-color="grey-4" class="q-ml-xs">
+                <q-badge v-if="item.node.kind === 'playlist' && item.node.itemCount != null" color="raised" text-color="wl-1" class="q-ml-xs">
                     {{ item.node.itemCount }}
                 </q-badge>
             </div>
@@ -58,9 +58,9 @@
     </q-scroll-area>
 
     <template #actions>
-        <q-btn v-if="selectedId" flat no-caps color="grey-4" :label="t('discovery.clearSel')" @click="selectNode(null)" />
+        <q-btn v-if="selectedId" flat no-caps color="wl-1" :label="t('discovery.clearSel')" @click="selectNode(null)" />
         <q-space />
-        <q-btn flat no-caps color="grey-4" :label="t('common.close')" v-close-popup />
+        <q-btn flat no-caps color="wl-1" :label="t('common.close')" v-close-popup />
     </template>
 </WlDialog>
 </template>

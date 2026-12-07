@@ -29,7 +29,7 @@
                             </q-btn>
                         </div>
                         <div class='col q-my-sm text-right q-pr-md'>
-                            <div class='text-subtitle2 text-grey-6'>{{ t('at.status.matched') }}</div>
+                            <div class='text-subtitle2 wl-text-2'>{{ t('at.status.matched') }}</div>
                             <div class='text-subtitle1 monospace text-weight-bold'>{{countStatus("ok")}}</div>
                         </div>
                     </div>
@@ -47,7 +47,7 @@
                             </q-btn>
                         </div>
                         <div class='col q-my-sm text-right q-pr-md'>
-                            <div class='text-subtitle2 text-grey-6'>{{ t('at.status.failed') }}</div>
+                            <div class='text-subtitle2 wl-text-2'>{{ t('at.status.failed') }}</div>
                             <div class='text-subtitle1 monospace text-weight-bold'>{{countStatus("error")}}</div>
                         </div>
                     </div>
@@ -65,7 +65,7 @@
                             </q-btn>
                         </div>
                         <div class='col q-my-sm text-right q-pr-md'>
-                            <div class='text-subtitle2 text-grey-6'>{{ t('at.status.skipped') }}</div>
+                            <div class='text-subtitle2 wl-text-2'>{{ t('at.status.skipped') }}</div>
                             <div class='text-subtitle1 monospace text-weight-bold'>{{countStatus("skipped")}}</div>
                         </div>
                     </div>
@@ -76,14 +76,14 @@
                 <q-card flat>
                     <div class='row'>
                         <div class='col q-mt-sm q-pt-xs text-left q-pl-md'>
-                            <q-btn icon='mdi-music-box-multiple-outline' round color='grey-6' class='text-black'>
+                            <q-btn icon='mdi-music-box-multiple-outline' round color='wl-2' class='text-black'>
                                 <q-tooltip>
                                     {{ t('at.status.total') }}
                                 </q-tooltip>
                             </q-btn>
                         </div>
                         <div class='col q-my-sm text-right q-pr-md'>
-                            <div class='text-subtitle2 text-grey-6'>{{ t('at.status.total') }}</div>
+                            <div class='text-subtitle2 wl-text-2'>{{ t('at.status.total') }}</div>
                             <div class='text-subtitle1 monospace text-weight-bold'>{{$1t.taggerStatus.value.total}}</div>
                         </div>
                     </div>
@@ -101,7 +101,7 @@
                             </q-btn>
                         </div>
                         <div class='col q-my-sm text-right q-pr-md'>
-                            <div class='text-subtitle2 text-grey-6'>{{ t('at.status.time') }}</div>
+                            <div class='text-subtitle2 wl-text-2'>{{ t('at.status.time') }}</div>
                             <div class='text-subtitle1 monospace text-weight-bold'>{{time}}</div>
                         </div>
                     </div>
@@ -134,7 +134,7 @@
                                 <span class='q-px-sm' v-if='index < item.length - 1'>|</span>
                             </span>
                         </q-item-label>
-                        <span class='selectable text-grey-5'>{{item[0].status.path}}</span>
+                        <span class='selectable wl-text-2'>{{item[0].status.path}}</span>
                     </q-item-section>
                 </q-item>
             </template>

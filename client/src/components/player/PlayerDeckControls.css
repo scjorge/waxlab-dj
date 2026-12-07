@@ -1,7 +1,14 @@
+/* The groups of controls on one line, wrapping to a second when the deck is narrower than them
+   (a window under ~1430 px with the sidebar open): never wider than the deck */
+.pdc-row {
+    flex-wrap: wrap;
+    gap: var(--space-2) var(--space-4);
+    min-width: 0;
+}
 .dj-pad {
-    width: 24px;
-    height: 24px;
-    border: 1px solid rgba(255, 255, 255, 0.16);
+    width: 26px;
+    height: 26px;
+    border: 1px solid var(--line-strong);
     border-radius: var(--radius-sm);
     font-size: var(--fs-xs);
     font-weight: 700;
@@ -9,7 +16,7 @@
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    transition: transform 0.06s ease, filter 0.1s ease;
+    transition: transform var(--t-fast) var(--ease), filter var(--t-fast) var(--ease);
 }
 .dj-pad:hover:not(:disabled) {
     filter: brightness(1.15);
@@ -22,8 +29,8 @@
     cursor: default;
 }
 .dj-pill-group {
-    background: rgba(255, 255, 255, 0.04);
-    border: 1px solid rgba(255, 255, 255, 0.08);
+    background: var(--bg-2);
+    border: 1px solid var(--line);
     border-radius: var(--radius-sm);
     padding: 1px 3px;
 }

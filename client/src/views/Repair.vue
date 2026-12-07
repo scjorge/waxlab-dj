@@ -3,7 +3,7 @@
     <div class='rp-scroll'>
         <div class='wl-page'>
             <div class='text-subtitle2 text-bold text-primary'>{{ t('repair.title') }}</div>
-            <div class='text-caption text-grey-5 q-mb-md'>{{ t('repair.desc') }}</div>
+            <div class='text-caption wl-text-2 q-mb-md'>{{ t('repair.desc') }}</div>
 
             <div class='wl-page'>
                 <ToolInputExplorer v-model='repairState.path' :disable='repairState.running' />
@@ -23,7 +23,7 @@
                 <template v-if='!repairState.running'>
                     <q-btn
                         unelevated
-                        color='grey-8'
+                        color='raised'
                         text-color='white'
                         class='q-px-lg text-weight-bold'
                         icon='mdi-magnify-scan'
@@ -56,20 +56,20 @@
 
             <!-- Results -->
             <div v-if='repairState.started' class='q-mt-sm text-left'>
-                <div class='bg-darker q-pa-md q-mb-md rounded-borders'>
+                <div class='wl-bg-1 q-pa-md q-mb-md rounded-borders'>
                     <div class='row items-center justify-between text-caption q-mb-xs'>
                         <span class='text-subtitle2 text-bold text-primary'>
                             <template v-if='repairState.running && repairState.scanningDirs'>
-                                {{ t('repair.scanningDirs') }}<span v-if='repairState.scanCurrentDir' class='text-grey-4 text-weight-regular'> · {{ repairState.scanCurrentDir }}</span>
+                                {{ t('repair.scanningDirs') }}<span v-if='repairState.scanCurrentDir' class='wl-text-1 text-weight-regular'> · {{ repairState.scanCurrentDir }}</span>
                             </template>
                             <template v-else>
                                 {{ repairState.running ? (repairState.lastDryRun ? t('repair.scanning') : t('repair.fixing')) : t('repair.done') }}
                             </template>
                         </span>
-                        <span v-if='repairState.running && repairState.scanningDirs' class='monospace text-grey-4'>
+                        <span v-if='repairState.running && repairState.scanningDirs' class='monospace wl-text-1'>
                             {{ repairState.scanFilesFound }} {{ t('repair.filesFound') }}
                         </span>
-                        <span v-else class='monospace text-grey-4'>{{ processed }} / {{ repairState.total }} · {{ Math.round(progress * 100) }}%</span>
+                        <span v-else class='monospace wl-text-1'>{{ processed }} / {{ repairState.total }} · {{ Math.round(progress * 100) }}%</span>
                     </div>
                     <q-linear-progress
                         :indeterminate='repairState.running && repairState.scanningDirs'
@@ -80,9 +80,9 @@
                         :stripe='repairState.running'
                         class='q-my-sm'
                     />
-                    <div class='row items-center justify-between wrap wl-gap-y-xs text-caption text-grey-5'>
+                    <div class='row items-center justify-between wrap wl-gap-y-xs text-caption wl-text-2'>
                         <div class='row items-center wl-gap-x-md'>
-                            <span>OK: <b class='monospace text-grey-3'>{{ repairState.okCount }}</b></span>
+                            <span>OK: <b class='monospace wl-text-1'>{{ repairState.okCount }}</b></span>
                             <span>{{ t('repair.issuesLabel') }}: <b class='monospace text-amber-4'>{{ repairState.needsFixCount }}</b></span>
                             <span>{{ t('repair.fixedLabel') }}: <b class='monospace text-positive'>{{ repairState.fixedCount }}</b></span>
                             <span>{{ t('loudness.failed') }}: <b class='monospace text-red'>{{ repairState.failedCount }}</b></span>
@@ -95,7 +95,7 @@
                     </div>
                 </div>
 
-                <div v-if='displayedResults.length > 0' class='row no-wrap text-caption text-weight-medium text-grey-6 text-uppercase q-px-md q-pb-xs'>
+                <div v-if='displayedResults.length > 0' class='row no-wrap text-caption text-weight-medium wl-text-2 text-uppercase q-px-md q-pb-xs'>
                     <div class='col'>{{ t('loudness.colFile') }}</div>
                     <div class='col-5'>{{ t('repair.colDetails') }}</div>
                     <div class='rp-state text-right'>{{ t('repair.colStatus') }}</div>
@@ -107,7 +107,7 @@
                     v-slot='{ item }'
                 >
                     <div :key='item.path' class='row items-center no-wrap q-px-md q-py-xs rp-row'>
-                        <div class='col ellipsis text-caption text-grey-3 q-pr-sm'>
+                        <div class='col ellipsis text-caption wl-text-1 q-pr-sm'>
                             {{ fileName(item.path) }}
                             <q-tooltip>{{ item.path }}</q-tooltip>
                         </div>
@@ -115,7 +115,7 @@
                             <div v-if='item.error' class='text-red ellipsis'>{{ item.error }}<q-tooltip>{{ item.error }}</q-tooltip></div>
                             <div v-else-if='item.actions.length > 0' class='text-positive ellipsis'>{{ item.actions.join(' · ') }}<q-tooltip>{{ item.actions.join('\n') }}</q-tooltip></div>
                             <div v-else-if='item.issues.length > 0' class='text-amber-4 ellipsis'>{{ item.issues.join(' · ') }}<q-tooltip>{{ item.issues.join('\n') }}</q-tooltip></div>
-                            <div v-else class='text-grey-6'>-</div>
+                            <div v-else class='wl-text-2'>-</div>
                         </div>
                         <div class='rp-state row items-center justify-end no-wrap wl-gap-x-xs'>
                             <q-btn
@@ -140,7 +140,7 @@
                         </div>
                     </div>
                 </q-virtual-scroll>
-                <div v-if='!repairState.running && repairState.results.length > 0 && displayedResults.length === 0' class='text-center text-grey-6 q-py-md text-caption'>
+                <div v-if='!repairState.running && repairState.results.length > 0 && displayedResults.length === 0' class='text-center wl-text-2 q-py-md text-caption'>
                     {{ t('repair.noItemsInFilter') }}
                 </div>
             </div>
@@ -188,7 +188,7 @@ function badgeColor(state: RepairResult['state']) {
     if (state === 'fixed') return 'positive';
     if (state === 'needs_fix') return 'amber';
     if (state === 'failed') return 'negative';
-    return 'grey-8';
+    return 'raised';
 }
 
 function stateLabel(state: RepairResult['state']) {

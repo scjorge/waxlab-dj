@@ -11,7 +11,7 @@
 
         <!-- Quicktag options -->
         <div v-if='tab == "quicktag"'>
-            <q-tabs v-model='qtSubTab' dense align='left' active-color='primary' indicator-color='primary' class='text-grey-5 q-mb-md'>
+            <q-tabs v-model='qtSubTab' dense align='left' active-color='primary' indicator-color='primary' class='wl-text-2 q-mb-md'>
                 <q-tab :label='t("settings.qt.subDefault")' name='default'></q-tab>
                 <q-tab :label='t("settings.qt.subCustom")' name='custom'></q-tab>
             </q-tabs>
@@ -19,9 +19,9 @@
             <div v-if='qtSubTab == "default"'>
             <!-- Energy keybinds --> 
             <div class='text-uppercase text-primary text-subtitle2 text-bold q-mt-sm text-center'>{{ t('settings.qt.energy') }}</div>
-            <div class='q-mb-sm q-mt-md text-grey-5 text-uppercase text-caption row justify-between'>
+            <div class='q-mb-sm q-mt-md wl-text-2 text-uppercase text-caption row justify-between'>
                 <span>{{ t('settings.qt.stars') }}</span>
-                <span class='text-grey-5 text-uppercase text-caption'>{{ t('settings.qt.keybinds') }}</span>
+                <span class='wl-text-2 text-uppercase text-caption'>{{ t('settings.qt.keybinds') }}</span>
             </div>
             <div class='row q-mb-lg'>
                 <div v-for='i in 5' :key='"energy" + i' class='col row'>
@@ -39,9 +39,9 @@
             </div>
             
             <!-- Energy settings -->                
-            <div class='q-mb-sm row justify-between text-grey-5 text-uppercase text-caption'>
+            <div class='q-mb-sm row justify-between wl-text-2 text-uppercase text-caption'>
                 <span>{{ t('settings.qt.tagFrame') }}</span>
-                <span class='text-grey-5 text-uppercase text-caption'>{{ t('settings.qt.saveTo') }}</span>
+                <span class='wl-text-2 text-uppercase text-caption'>{{ t('settings.qt.saveTo') }}</span>
             </div>
             <q-select
                 v-model='$1t.settings.value.quickTag.energyTag.type'
@@ -65,16 +65,16 @@
             <!-- Mood tag -->
             <q-separator class='st-sep' inset color="darker"/>
             <div class='text-uppercase text-primary text-subtitle2 text-bold q-mt-lg text-center'>{{ t('settings.qt.mood') }}</div>
-            <div class='text-grey-5 text-uppercase text-caption q-mt-md q-mb-sm row justify-between'>
+            <div class='wl-text-2 text-uppercase text-caption q-mt-md q-mb-sm row justify-between'>
                 <span>{{ t('settings.qt.tagFrame') }}</span>
-                <span class='text-grey-5 text-uppercase text-caption'>{{ t('settings.qt.saveTo') }}</span>
+                <span class='wl-text-2 text-uppercase text-caption'>{{ t('settings.qt.saveTo') }}</span>
             </div>
             <TagFields class='q-mb-sm' v-model='$1t.settings.value.quickTag.moodTag'></TagFields>
 
             <!-- Moods -->
-            <div class='q-mb-sm q-mt-md text-grey-5 text-uppercase text-caption row justify-between'>
+            <div class='q-mb-sm q-mt-md wl-text-2 text-uppercase text-caption row justify-between'>
                 <span>{{ t('settings.qt.values') }}</span>
-                <span class='text-grey-5 text-uppercase text-caption'>{{ t('settings.qt.keybinds') }}</span>
+                <span class='wl-text-2 text-uppercase text-caption'>{{ t('settings.qt.keybinds') }}</span>
             </div>
             <div class='q-mb-md'>
                 <draggable v-model='$1t.settings.value.quickTag.moods' :item-key='(e: any) => `mood`'>
@@ -128,9 +128,9 @@
             <!-- Genres -->
             <q-separator class='st-sep' inset color="darker"/>
             <div class='text-uppercase text-primary text-subtitle2 text-bold q-mt-lg text-center'>{{ t('settings.qt.genre') }}</div>
-            <div class='text-grey-5 text-uppercase text-caption q-mt-md q-mb-sm row justify-between'>
+            <div class='wl-text-2 text-uppercase text-caption q-mt-md q-mb-sm row justify-between'>
                 <span>{{ t('settings.qt.values') }}</span>
-                <span class='text-grey-5 text-uppercase text-caption'>{{ t('settings.qt.keybinds') }}</span>
+                <span class='wl-text-2 text-uppercase text-caption'>{{ t('settings.qt.keybinds') }}</span>
             </div>
             <div>
                 <draggable v-model='$1t.settings.value.quickTag.genres' :item-key='(e: any) => `genre`'>
@@ -220,9 +220,9 @@
 
             <!-- Note tag -->
             <div class='text-uppercase text-primary text-subtitle2 text-bold q-mt-lg q-mb-sm text-center'>{{ t('qt.note.title') }}</div>
-                <div class='text-grey-5 text-uppercase text-caption q-mt-md q-mb-sm row justify-between'>
+                <div class='wl-text-2 text-uppercase text-caption q-mt-md q-mb-sm row justify-between'>
                 <span>{{ t('settings.qt.tagFrame') }}</span>
-                <span class='text-grey-5 text-uppercase text-caption'>{{ t('settings.qt.keybind') }}</span>
+                <span class='wl-text-2 text-uppercase text-caption'>{{ t('settings.qt.keybind') }}</span>
             </div>
             <div class='row'>
                 <TagFields class='col-10 q-mb-md' dense v-model='$1t.settings.value.quickTag.noteTag.tag'></TagFields>
@@ -310,12 +310,12 @@
                 <div class='text-uppercase text-primary text-subtitle2 text-bold'>{{ t('settings.editsFolder') }}</div>
                 <q-btn
                     v-if='defaultEditsDir && $1t.settings.value.editsExportDir !== defaultEditsDir'
-                    flat dense no-caps size='xs' icon='mdi-restore' color='grey-4'
+                    flat dense no-caps size='xs' icon='mdi-restore' color='wl-1'
                     :label='t("settings.resetDefault")'
                     @click='$1t.settings.value.editsExportDir = defaultEditsDir; $1t.saveSettings(false)'
                 />
             </div>
-            <div class='text-caption text-grey-5 q-mb-sm'>{{ t('settings.editsFolderHint') }}</div>
+            <div class='text-caption wl-text-2 q-mb-sm'>{{ t('settings.editsFolderHint') }}</div>
             <ToolInputExplorer
                 v-model='$1t.settings.value.editsExportDir'
                 :folders-only='true'

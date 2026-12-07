@@ -2,9 +2,9 @@
      profile it runs with (Repair has none) -->
 <template>
 <div class='wl-stack-sm'>
-    <div class='text-caption text-grey-5'>{{ t('std.stepsHint') }}</div>
+    <div class='text-caption wl-text-2'>{{ t('std.stepsHint') }}</div>
     <div v-for='(tool, i) in STEP_ORDER' :key='tool' class='std-step' :data-test='`std-step-${tool}`'>
-        <span class='std-step__n text-caption text-grey-5 monospace'>{{ i + 1 }}</span>
+        <span class='std-step__n text-caption wl-text-2 monospace'>{{ i + 1 }}</span>
         <q-toggle
             :model-value='isOn(profile, tool)'
             :label='t(`std.step.${tool}`)'
@@ -13,7 +13,7 @@
             :data-test='`std-toggle-${tool}`'
             @update:model-value='(on: boolean) => toggle(tool, on)'
         />
-        <div v-if='tool === "repair"' class='text-caption text-grey-5 ellipsis'>{{ t('std.repairHint') }}</div>
+        <div v-if='tool === "repair"' class='text-caption wl-text-2 ellipsis'>{{ t('std.repairHint') }}</div>
         <q-select
             v-else
             :model-value='profile[tool]'

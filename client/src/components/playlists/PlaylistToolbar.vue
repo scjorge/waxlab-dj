@@ -2,17 +2,22 @@
 <template>
 <div v-if="selectedNode" class="column q-pa-sm playlists-toolbar" style="gap: var(--space-3);">
     <div class="row items-center no-wrap" style="gap: var(--space-4); min-width: 0;">
-        <q-icon
-            :name="nodeIcon(selectedNode)"
-            size="22px"
-            :style="selectedNode.color ? { color: selectedNode.color } : {}"
-            :color="selectedNode.color ? undefined : (selectedNode.kind === 'smart' ? 'amber-5' : 'primary')"
-        />
+        <!-- The cover: a mosaic of the first four tracks' art colours, the playlist's icon on top -->
+        <div class="pt-cover" data-test="playlist-cover">
+            <span v-for="(hue, i) in coverHues" :key="i" class="pt-cover__tile" :style="{ '--art-hue': hue }" />
+            <q-icon
+                :name="nodeIcon(selectedNode)"
+                size="sm"
+                class="pt-cover__icon"
+                :style="selectedNode.color ? { color: selectedNode.color } : {}"
+                :color="selectedNode.color ? undefined : (selectedNode.kind === 'smart' ? 'amber-5' : 'wl-1')"
+            />
+        </div>
         <div style="min-width: 0;">
-            <div class="text-subtitle1 text-weight-bold text-grey-1 ellipsis">{{ selectedNode.name }}</div>
-            <div class="text-caption text-grey-5 row items-center no-wrap" style="gap: var(--space-3);" v-if="selectedNode.kind !== 'folder'">
+            <div class="pt-title text-weight-bold wl-text-1 ellipsis">{{ selectedNode.name }}</div>
+            <div class="text-caption wl-text-2 row items-center no-wrap" style="gap: var(--space-3);" v-if="selectedNode.kind !== 'folder'">
                 <span>{{ displayedTracks.length }} {{ t('playlists.tracksCount') }} • {{ formatDuration(totalDurationSec) }}</span>
-                <span v-if="bpmRange" class="text-grey-4">
+                <span v-if="bpmRange" class="wl-text-1">
                     • {{ bpmRange.min === bpmRange.max ? `${bpmRange.min}` : `${bpmRange.min}–${bpmRange.max}` }} BPM
                 </span>
                 <span v-if="selectedNode.kind === 'smart'" class="text-amber-5">({{ t('playlists.smartBadge') }})</span>
@@ -32,7 +37,7 @@
 
         <q-btn
             flat dense no-caps size="sm"
-            :color="highlightHarmony ? 'primary' : 'grey-5'"
+            :color="highlightHarmony ? 'primary' : 'wl-2'"
             icon="mdi-music-clef-treble"
             :label="t('playlists.harmony')"
             @click="toggleHighlightHarmony"
@@ -43,7 +48,7 @@
         <div class="row items-center no-wrap pl-sim-group">
             <q-btn
                 flat dense no-caps size="sm"
-                :color="highlightSimilarity ? 'purple-4' : 'grey-5'"
+                :color="highlightSimilarity ? 'purple-4' : 'wl-2'"
                 icon="mdi-waveform"
                 :label="t('playlists.similarity')"
                 @click="toggleHighlightSimilarity"
@@ -70,10 +75,10 @@
                     <q-tooltip v-if="$1t.player.value.path && simSourceAnalyzed === false">
                         {{ t('playlists.similarityNotAnalyzed') }}
                     </q-tooltip>
-                    <q-menu dark class="bg-dark text-grey-2 pl-sim-menu">
+                    <q-menu dark class="bg-dark wl-text-1 pl-sim-menu">
                         <div class="q-pa-md wl-menu-lg">
                             <div class="row items-center justify-between q-mb-xs">
-                                <span class="text-caption text-grey-4">{{ t('playlists.similarityMin') }}</span>
+                                <span class="text-caption wl-text-1">{{ t('playlists.similarityMin') }}</span>
                                 <span class="text-subtitle2 text-bold text-purple-3 monospace">{{ similarityMinPct }}%</span>
                             </div>
                             <q-slider
@@ -91,16 +96,16 @@
                                     dense no-caps size="xs"
                                     :unelevated="similarityMinPct === preset"
                                     :flat="similarityMinPct !== preset"
-                                    :color="similarityMinPct === preset ? 'purple-4' : 'grey-5'"
+                                    :color="similarityMinPct === preset ? 'purple-4' : 'wl-2'"
                                     :text-color="similarityMinPct === preset ? 'black' : undefined"
                                     class="monospace"
                                     :label="`${preset}%`"
                                     @click="setSimilarityPreset(preset)"
                                 />
                             </div>
-                            <q-separator color="grey-8" class="q-my-sm" />
+                            <q-separator color="raised" class="q-my-sm" />
                             <div class="row items-center justify-between q-mb-xs">
-                                <span class="text-caption text-grey-4">{{ t('playlists.similarityMode') }}</span>
+                                <span class="text-caption wl-text-1">{{ t('playlists.similarityMode') }}</span>
                                 <WlSegmented
                                     inline dense
                                     v-model="similarityMode"
@@ -112,12 +117,12 @@
                                     @update:model-value="saveSimilarityPrefs"
                                 />
                             </div>
-                            <div class="text-caption text-grey-5" style="font-size: var(--fs-xs);">
+                            <div class="text-caption wl-text-2" style="font-size: var(--fs-xs);">
                                 {{ similarityMode === 'dj' ? t('playlists.similarityModeDjHint') : t('playlists.similarityModeSonicHint') }}
                             </div>
-                            <q-separator color="grey-8" class="q-my-sm" />
+                            <q-separator color="raised" class="q-my-sm" />
                             <div class="text-caption">
-                                <span v-if="!$1t.player.value.path" class="text-grey-5">
+                                <span v-if="!$1t.player.value.path" class="wl-text-2">
                                     {{ t('playlists.similarityNoTrack') }}
                                 </span>
                                 <span v-else-if="simSourceAnalyzed === false" class="text-amber-5">
@@ -134,7 +139,7 @@
                 <q-btn
                     flat round dense size="sm"
                     :icon="sortBy === 'similarity' && sortDir === 'asc' ? 'mdi-sort-ascending' : 'mdi-sort-descending'"
-                    :color="sortBy === 'similarity' ? 'purple-4' : 'grey-5'"
+                    :color="sortBy === 'similarity' ? 'purple-4' : 'wl-2'"
                     @click="toggleSimilaritySort"
                 >
                     <q-tooltip>{{ t('playlists.similaritySortTip') }}</q-tooltip>
@@ -152,7 +157,7 @@
         <q-btn
             flat round dense size="sm"
             :icon="selectedNode.kind === 'smart' ? 'mdi-playlist-check' : 'mdi-content-copy'"
-            :color="selectedNode.kind === 'smart' ? 'amber-5' : 'grey-4'"
+            :color="selectedNode.kind === 'smart' ? 'amber-5' : 'wl-1'"
             @click="$1t.playlists.duplicateAsStatic(selectedNode)"
         >
             <q-tooltip>{{ selectedNode.kind === 'smart' ? t('playlists.snapshotSmart') : t('playlists.duplicate') }}</q-tooltip>
@@ -161,14 +166,14 @@
         <q-btn
             flat round dense size="sm"
             icon="mdi-music-box-multiple-outline"
-            color="grey-4"
+            color="wl-1"
             @click="openPlaylistInLibrary"
         >
             <q-tooltip>{{ t('playlists.openInLibrary') }}</q-tooltip>
         </q-btn>
 
         <q-btn
-            flat round dense size="sm" icon="mdi-refresh" color="grey-4"
+            flat round dense size="sm" icon="mdi-refresh" color="wl-1"
             @click="$1t.playlists.selectNode(selectedNode.nodeId)"
         />
 
@@ -207,9 +212,11 @@
 </template>
 
 <script lang="ts" setup>
+import { computed } from 'vue';
 import { WlSegmented } from '../ui';
 import type { PlaylistNode } from '../../scripts/playlists';
 import { formatDuration } from '../../logic/playlistView';
+import { artHue } from '../../logic/trackTable';
 import { usePlaylistsView } from './context';
 
 const { $1t, t, treePanelRef, searchFilter, sortBy, sortDir, highlightHarmony, highlightSimilarity, similarityMinPct, similarityMode, simLoading, simSourceAnalyzed, toggleHighlightHarmony, saveSimilarityPrefs, setSimilarityPreset, toggleHighlightSimilarity, toggleSimilaritySort, reorderMode, selectedNode, displayedTracks, totalDurationSec, bpmRange, duplicateItemIds, missingItemIds, similarityMatchCount, confirmRemoveDuplicates, confirmRemoveMissing, applyCurrentOrder, openPlaylistInLibrary } = usePlaylistsView();
@@ -219,10 +226,35 @@ function nodeIcon(node: PlaylistNode) {
     if (node.kind === 'smart') return 'mdi-auto-fix';
     return 'mdi-playlist-music';
 }
+
+/** Four tiles: the first tracks' hues, repeated when there are fewer; neutral for an empty list */
+const coverHues = computed(() => {
+    const ids = displayedTracks.value.slice(0, 4).map(tr => tr.trackId || tr.path);
+    return [0, 1, 2, 3].map(i => (ids.length ? artHue(ids[i % ids.length]) : 210));
+});
 </script>
 
 <style scoped src='./PlaylistToolbar.css'></style>
 <style scoped>
 /* The search field of the toolbar */
 .pt-search { width: 270px; }
+.pt-title { font-size: var(--fs-2xl); line-height: 1.2; }
+.pt-cover {
+    position: relative;
+    flex: 0 0 auto;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    width: calc(2 * var(--space-7));
+    height: calc(2 * var(--space-7));
+    border-radius: var(--radius-md);
+    overflow: hidden;
+    box-shadow: var(--shadow-1);
+}
+.pt-cover__tile { background: linear-gradient(135deg, hsl(var(--art-hue) 55% 38%), hsl(calc(var(--art-hue) + 40) 60% 22%)); }
+.pt-cover__icon {
+    position: absolute;
+    inset: 0;
+    margin: auto;
+    filter: drop-shadow(0 1px 2px var(--black));
+}
 </style>

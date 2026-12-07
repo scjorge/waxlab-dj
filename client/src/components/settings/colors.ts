@@ -8,7 +8,7 @@ export const colors = [
     'deep-orange', 'deep-orange-10',
     'deep-purple', 'deep-purple-4',
     'green', 'green-10',
-    'grey', 'grey-8',
+    'grey', 'raised',
     'indigo', 'indigo-5',
     'light-blue', 'light-blue-10',
     'light-green', 

@@ -22,7 +22,7 @@
                 @mousedown='onScrollMouseDown'
                 @wheel.prevent='onScrollWheel'
             />
-            <div v-if='decoding' class='dj-wave-loading text-caption text-grey-5'>
+            <div v-if='decoding' class='dj-wave-loading text-caption wl-text-2'>
                 {{ t('player.analyzing') }}
             </div>
             <div v-if='streamMode' class='dj-stream-badge'>

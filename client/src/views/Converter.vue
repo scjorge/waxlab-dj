@@ -8,7 +8,7 @@
         active-color='primary'
         indicator-color='primary'
         align='center'
-        class='bg-darker text-grey-5 cv-subtabs'
+        class='wl-bg-1 wl-text-2 cv-subtabs'
     >
         <q-tab name='profiles' icon='mdi-tune-variant' :label='t("at.tabProfiles")' />
         <q-tab name='run' icon='mdi-play-circle-outline' :label='t("at.tabRun")' />
@@ -20,7 +20,7 @@
             <div class='wl-page'>
                 <!-- Target Format -->
                 <div class='text-subtitle2 text-bold text-primary'>{{ t('converter.formatTitle') }}</div>
-                <div class='text-subtitle2 q-mb-md text-grey-6'>{{ t('converter.formatDesc') }}</div>
+                <div class='text-subtitle2 q-mb-md wl-text-2'>{{ t('converter.formatDesc') }}</div>
                 <div class='row justify-center'>
                     <q-select class='wl-field-lg'
                         v-model='config.format'
@@ -38,7 +38,7 @@
                 <!-- Audio Parameters -->
                 <q-separator class='q-mx-auto wl-section-line' inset color='dark' />
                 <div class='text-subtitle2 text-bold text-primary wl-section-title'>{{ t('converter.audioParamsTitle') }}</div>
-                <div class='text-subtitle2 q-mb-md text-grey-6'>{{ t('converter.audioParamsDesc') }}</div>
+                <div class='text-subtitle2 q-mb-md wl-text-2'>{{ t('converter.audioParamsDesc') }}</div>
                 <div class='row justify-center wl-gap-md'>
                     <q-select class='wl-field-sm'
                         v-model='config.sampleRate'
@@ -79,7 +79,7 @@
                         :disable='running'
                         @update:model-value='onToggleCustomOutDir'
                     />
-                    <div v-if='!customOutDir' class='text-caption text-grey-6 q-mt-xs'>
+                    <div v-if='!customOutDir' class='text-caption wl-text-2 q-mt-xs'>
                         {{ t('renamer.outputSameAsInput') }}
                     </div>
                     <div v-else class='full-width q-mt-sm'>
@@ -102,7 +102,7 @@
                 <!-- Original Files -->
                 <q-separator class='q-mx-auto wl-section-line' inset color='dark' />
                 <div class='text-subtitle2 text-bold text-primary wl-section-title'>{{ t('converter.originalActionTitle') }}</div>
-                <div class='text-subtitle2 q-mb-md text-grey-6'>{{ t('converter.originalActionDesc') }}</div>
+                <div class='text-subtitle2 q-mb-md wl-text-2'>{{ t('converter.originalActionDesc') }}</div>
                 <WlSegmented
                     inline
                     v-model='config.originalAction'
@@ -142,20 +142,20 @@
                 :disable='running'
                 @edit-profiles='activeTab = "profiles"'
             >
-                <div class='text-grey-4'>
-                    <span class='text-grey-6'>{{ t('qt.convert.format') }}:</span>
+                <div class='wl-text-1'>
+                    <span class='wl-text-2'>{{ t('qt.convert.format') }}:</span>
                     <span class='text-white text-bold q-ml-xs'>{{ formatLabel(config.format) }}</span>
-                    <span class='text-grey-6 q-ml-md'>{{ t('converter.sampleRate') }}:</span>
+                    <span class='wl-text-2 q-ml-md'>{{ t('converter.sampleRate') }}:</span>
                     <span class='text-white q-ml-xs'>{{ config.sampleRate ? `${config.sampleRate} Hz` : t('converter.original') }}</span>
                 </div>
-                <div class='text-grey-4 q-mt-xs ellipsis' v-if='config.outDir'>
-                    <span class='text-grey-6'>{{ t('renamer.outputFolder') }}:</span>
+                <div class='wl-text-1 q-mt-xs ellipsis' v-if='config.outDir'>
+                    <span class='wl-text-2'>{{ t('renamer.outputFolder') }}:</span>
                     <span class='text-white q-ml-xs'>{{ config.outDir }}</span>
                 </div>
-                <div class='text-grey-4 q-mt-xs'>
-                    <span class='text-grey-6'>{{ t('converter.copyTags') }}:</span>
+                <div class='wl-text-1 q-mt-xs'>
+                    <span class='wl-text-2'>{{ t('converter.copyTags') }}:</span>
                     <span class='text-white q-ml-xs'>{{ config.copyTags ? 'ON' : 'OFF' }}</span>
-                    <span class='text-grey-6 q-ml-md'>{{ t('converter.originalActionTitle') }}:</span>
+                    <span class='wl-text-2 q-ml-md'>{{ t('converter.originalActionTitle') }}:</span>
                     <span class='text-white q-ml-xs'>{{ originalActionLabel(config.originalAction) }}</span>
                 </div>
             </ToolRunSetup>
@@ -186,15 +186,15 @@
 
             <!-- Results -->
             <div v-if='started' class='q-mt-md text-left'>
-                <div class='bg-darker q-pa-md q-mb-md rounded-borders'>
+                <div class='wl-bg-1 q-pa-md q-mb-md rounded-borders'>
                     <div class='row items-center justify-between text-caption q-mb-xs'>
                         <span class='text-subtitle2 text-bold text-primary'>{{ running ? t('converter.converting') : t('converter.done') }}</span>
-                        <span class='monospace text-grey-4'>{{ processed }} / {{ total }} · {{ Math.round(progress * 100) }}%</span>
+                        <span class='monospace wl-text-1'>{{ processed }} / {{ total }} · {{ Math.round(progress * 100) }}%</span>
                     </div>
                     <q-linear-progress :value='progress' color='primary' size='10px' rounded :stripe='running' class='q-my-sm' />
-                    <div class='text-caption text-grey-5'>
+                    <div class='text-caption wl-text-2'>
                         {{ t('converter.converted') }}: <span class='monospace text-bold text-primary'>{{ counts.done }}</span>
-                        · {{ t('loudness.skipped') }}: <span class='monospace text-bold text-grey-4'>{{ counts.skipped }}</span>
+                        · {{ t('loudness.skipped') }}: <span class='monospace text-bold wl-text-1'>{{ counts.skipped }}</span>
                         · {{ t('loudness.failed') }}: <span class='monospace text-bold text-red'>{{ counts.failed }}</span>
                     </div>
                 </div>
@@ -206,14 +206,14 @@
                     v-slot='{ item }'
                 >
                 <div :key='item.path' class='row items-center no-wrap q-px-md q-py-xs cv-row'>
-                    <div class='col ellipsis text-caption text-grey-4'>
+                    <div class='col ellipsis text-caption wl-text-1'>
                         {{ fileName(item.path) }}
-                        <span v-if='item.outputPath && item.state === "done"' class='text-grey-6'> → {{ fileName(item.outputPath) }}</span>
+                        <span v-if='item.outputPath && item.state === "done"' class='wl-text-2'> → {{ fileName(item.outputPath) }}</span>
                         <div v-if='item.error' class='text-caption text-red ellipsis'>{{ item.error }}</div>
                     </div>
                     <q-icon
                         :name='item.state === "done" ? "mdi-check" : (item.state === "skipped" ? "mdi-debug-step-over" : "mdi-alert-circle")'
-                        :color='item.state === "done" ? "primary" : (item.state === "skipped" ? "grey-6" : "red")'
+                        :color='item.state === "done" ? "primary" : (item.state === "skipped" ? "wl-2" : "red")'
                         size='xs'
                     />
                 </div>

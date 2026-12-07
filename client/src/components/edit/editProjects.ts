@@ -141,7 +141,7 @@ export function createEditProjects(d: EditState & EditorLinks) {
             title: t('edit.newFolder'),
             color: 'primary',
             prompt: { model: '', type: 'text', color: 'primary' },
-            cancel: { color: 'grey-4', flat: true },
+            cancel: { color: 'wl-1', flat: true },
         }).onOk((name: string) => {
             const clean = (name || '').trim();
             if (!clean) return;
@@ -157,7 +157,7 @@ export function createEditProjects(d: EditState & EditorLinks) {
             title: t('edit.renameFolder'),
             color: 'primary',
             prompt: { model: folder.name, type: 'text', color: 'primary' },
-            cancel: { color: 'grey-4', flat: true },
+            cancel: { color: 'wl-1', flat: true },
         }).onOk((name: string) => {
             const clean = (name || '').trim();
             if (!clean) return;
@@ -259,7 +259,7 @@ export function createEditProjects(d: EditState & EditorLinks) {
             title: t('edit.renameProject'),
             color: 'primary',
             prompt: { model: proj.name, type: 'text', color: 'primary' },
-            cancel: { color: 'grey-4', flat: true },
+            cancel: { color: 'wl-1', flat: true },
         }).onOk((name: string) => {
             const clean = (name || '').trim();
             if (!clean || clean === proj.name) return;
@@ -274,7 +274,7 @@ export function createEditProjects(d: EditState & EditorLinks) {
         $q.dialog({
             title: t('edit.deleteProject'),
             message: t('edit.deleteProjectConfirm', { name: proj.name }),
-            cancel: { color: 'grey-4', flat: true },
+            cancel: { color: 'wl-1', flat: true },
             ok: { label: t('edit.deleteProject'), color: 'red-4', flat: true },
         }).onOk(() => {
             $1t.send('editDeleteProject', { id: proj.id });

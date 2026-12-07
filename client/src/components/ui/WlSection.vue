@@ -10,14 +10,14 @@
     dense dense-toggle
     :default-opened='open'
     :label='title'
-    header-class='text-caption text-grey-5 q-px-none'
+    header-class='text-caption wl-text-2 q-px-none'
 >
     <div class='wl-section__body wl-section__body--collapsible'>
         <slot />
     </div>
 </q-expansion-item>
 <div v-else class='wl-section wl-section__body'>
-    <div class='wl-section__title text-caption text-grey-5'>{{ title }}</div>
+    <div class='wl-section__title text-caption wl-text-2'>{{ title }}</div>
     <slot />
 </div>
 </template>

@@ -8,7 +8,7 @@
             :label="t('playlists.parentFolder')"
         />
         <div>
-            <div class="text-caption text-grey-4 q-mb-xs">{{ t('playlists.colorLabel') }}</div>
+            <div class="text-caption wl-text-1 q-mb-xs">{{ t('playlists.colorLabel') }}</div>
             <div class="row items-center pl-swatches">
                 <button
                     type="button"
@@ -17,7 +17,7 @@
                     @click="dlg.color = ''"
                     :title="t('common.default')"
                 >
-                    <q-icon name="mdi-close" size="12px" color="grey-4" />
+                    <q-icon name="mdi-close" size="12px" color="wl-1" />
                 </button>
                 <button
                     v-for="c in colorSuggestions"
@@ -32,7 +32,7 @@
                     flat round dense size="sm"
                     icon="mdi-palette"
                     :style="dlg.color ? { color: dlg.color } : {}"
-                    :color="dlg.color ? undefined : 'grey-4'"
+                    :color="dlg.color ? undefined : 'wl-1'"
                 >
                     <q-popup-proxy cover transition-show="scale" transition-hide="scale">
                         <q-color v-model="dlg.color" no-header-tabs dark format-model="hex" />
@@ -53,11 +53,11 @@ import { computed, ref } from 'vue';
 import { WlDialog } from '../ui';
 import { get1t } from '../../scripts/onetagger';
 import { useI18n } from '../../scripts/i18n';
-import { PlaylistNode, playlistState } from '../../scripts/playlists';
+import { PLAYLIST_COLORS, PlaylistNode, playlistState } from '../../scripts/playlists';
 
 const $1t = get1t();
 const { t } = useI18n();
-const colorSuggestions = ['#00d2bf', '#ff6b6b', '#ffd166', '#4ea8de', '#b388eb', '#52b788'];
+const colorSuggestions = PLAYLIST_COLORS;
 
 const dlg = ref<{
     open: boolean;
@@ -120,7 +120,7 @@ defineExpose({ openCreate, openEdit });
     transform: scale(1.1);
 }
 .pl-color-swatch-active {
-    border-color: #ffffff;
+    border-color: var(--text-1);
     box-shadow: 0 0 0 2px var(--q-primary);
 }
 </style>

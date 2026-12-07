@@ -378,7 +378,7 @@ export function createEditClips(d: EditState & EditorLinks) {
             title: t('edit.trackNameTitle'),
             color: 'primary',
             prompt: { model: tr.name, type: 'text', color: 'primary' },
-            cancel: { color: 'grey-4', flat: true },
+            cancel: { color: 'wl-1', flat: true },
         }).onOk((name: string) => {
             const clean = (name || '').trim();
             if (!clean || clean === tr.name) return;
@@ -393,7 +393,7 @@ export function createEditClips(d: EditState & EditorLinks) {
             title: t('edit.renameClip'),
             color: 'primary',
             prompt: { model: c.name, type: 'text', color: 'primary' },
-            cancel: { color: 'grey-4', flat: true },
+            cancel: { color: 'wl-1', flat: true },
         }).onOk((name: string) => {
             const clean = (name || '').trim();
             if (!clean || clean === c.name) return;

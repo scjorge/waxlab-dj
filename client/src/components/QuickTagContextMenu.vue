@@ -253,6 +253,6 @@ function sendToDiscoveryJourney(which: 'start' | 'end') {
 <style lang='scss'>
 .no-menu-shadow {
     box-shadow: none !important;
-    outline: solid 1px #ffffff69;
+    outline: solid 1px var(--line-strong);
 }
 </style>

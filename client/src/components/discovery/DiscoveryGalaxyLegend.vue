@@ -1,10 +1,10 @@
 <template>
 <div class="galaxy-legend q-pa-sm rounded-borders">
-    <div class="text-caption text-weight-bold text-grey-3 q-mb-xs">{{ title }}</div>
+    <div class="text-caption text-weight-bold wl-text-1 q-mb-xs">{{ title }}</div>
 
     <template v-if="legend.kind === 'gradient'">
         <div class="galaxy-legend-bar" :style="{ background: `linear-gradient(to right, ${legend.stops.join(', ')})` }"></div>
-        <div class="row justify-between text-grey-5 galaxy-legend-small monospace">
+        <div class="row justify-between wl-text-2 galaxy-legend-small monospace">
             <span>{{ legend.from }}</span><span>{{ legend.to }}</span>
         </div>
     </template>
@@ -13,28 +13,28 @@
          and the 12 columns stay inside the box (they overflowed it as flex rows) -->
     <div v-else-if="legend.kind === 'keys'" class="galaxy-legend-keygrid">
         <template v-for="row in KEY_ROWS" :key="row.letter">
-            <span class="galaxy-legend-small text-grey-5 ellipsis">{{ t(row.label) }}</span>
+            <span class="galaxy-legend-small wl-text-2 ellipsis">{{ t(row.label) }}</span>
             <span v-for="k in legend.items" :key="row.letter + k.num" class="galaxy-legend-key" :style="{ background: row.letter === 'B' ? k.major : k.minor }"></span>
         </template>
         <span></span>
-        <span v-for="k in legend.items" :key="'n' + k.num" class="galaxy-legend-small text-grey-5 text-center">{{ k.num }}</span>
+        <span v-for="k in legend.items" :key="'n' + k.num" class="galaxy-legend-small wl-text-2 text-center">{{ k.num }}</span>
     </div>
 
     <template v-else>
         <div v-for="g in legend.items" :key="g.label" class="row no-wrap items-center galaxy-legend-small">
             <span class="galaxy-legend-dot" :style="{ background: g.color }"></span>
-            <span class="ellipsis text-grey-3 q-ml-xs">{{ g.label }}</span>
-            <span class="text-grey-6 q-ml-sm monospace">{{ g.count }}</span>
+            <span class="ellipsis wl-text-1 q-ml-xs">{{ g.label }}</span>
+            <span class="wl-text-2 q-ml-sm monospace">{{ g.count }}</span>
         </div>
-        <div v-if="legend.others > 0" class="galaxy-legend-small text-grey-5">
+        <div v-if="legend.others > 0" class="galaxy-legend-small wl-text-2">
             {{ t('discovery.legendOthers') }} <span class="monospace">{{ legend.others }}</span>
         </div>
     </template>
 
     <div v-if="legend.noValue > 0" class="row no-wrap items-center galaxy-legend-small q-mt-xs">
         <span class="galaxy-legend-dot" :style="{ background: NO_VALUE_COLOR }"></span>
-        <span class="text-grey-5 q-ml-xs">{{ t(noValueLabel) }}</span>
-        <span class="text-grey-6 q-ml-sm monospace">{{ legend.noValue }}</span>
+        <span class="wl-text-2 q-ml-xs">{{ t(noValueLabel) }}</span>
+        <span class="wl-text-2 q-ml-sm monospace">{{ legend.noValue }}</span>
     </div>
 </div>
 </template>

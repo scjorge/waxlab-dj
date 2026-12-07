@@ -283,3 +283,6 @@ export function usePlaylistActions(send: Send) {
         handlePlaylistEvent,
     };
 }
+
+/** Colours offered for a playlist, stored on it as hex strings: the palette's accent and states */
+export const PLAYLIST_COLORS = ['#00d2bf', '#ff6b6b', '#ffd166', '#4ea8de', '#b388eb', '#52b788'];

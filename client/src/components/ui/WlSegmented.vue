@@ -12,7 +12,7 @@
     :class='{ "wl-segmented--dense": dense, "wl-segmented--inline": inline }'
     :options='options'
     no-caps unelevated dense
-    :toggle-color='toggleColor' toggle-text-color='black' color='grey-9'
+    :toggle-color='toggleColor' toggle-text-color='black' color='raised'
 />
 </template>
 

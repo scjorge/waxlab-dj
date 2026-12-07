@@ -5,7 +5,7 @@
     <div class='edit-clip-row row items-center no-wrap' :style='{ visibility: selectedClip && selectedClipIds.length <= 1 ? "visible" : "hidden" }'>
         <!-- Identity Pill -->
         <div class='row items-center no-wrap dj-pill-group' style='gap: var(--space-3); padding: var(--space-2) var(--space-3);'>
-            <div class='edit-panel-label text-grey-4' style='margin-right: var(--space-1);'>CLIP</div>
+            <div class='edit-panel-label wl-text-1' style='margin-right: var(--space-1);'>CLIP</div>
             <q-btn
                 dense
                 flat
@@ -14,14 +14,14 @@
                 :disable='!selectedClip'
                 @click.stop
             >
-                <div class='edit-clip-color-dot' :style='{ background: selectedClip ? (selectedClip.color || tracks.find(t => t.id === selectedClip!.trackId)?.color || "#ff9d00") : "#666" }'></div>
-                <q-menu class='bg-darker q-pa-xs' style='border: 1px solid rgba(255,255,255,0.12);'>
+                <div class='edit-clip-color-dot' :style='{ background: selectedClip ? (selectedClip.color || tracks.find(t => t.id === selectedClip!.trackId)?.color || "var(--wave-mid)") : "var(--text-3)" }'></div>
+                <q-menu class='wl-bg-1 q-pa-xs' style='border: 1px solid rgba(255,255,255,0.12);'>
                     <div class='row wl-gap-xs items-center eci-name'>
                         <div
                             v-for='col in CLIP_COLORS'
                             :key='col'
                             class='edit-color-swatch cursor-pointer'
-                            :style='{ background: col, outline: selectedClip?.color === col ? "2px solid #fff" : "none" }'
+                            :style='{ background: col, outline: selectedClip?.color === col ? "2px solid var(--text-1)" : "none" }'
                             v-close-popup
                             @click='setSelectedClipColor(col)'
                         />
@@ -31,7 +31,7 @@
                             round
                             size='xs'
                             icon='mdi-restore'
-                            color='grey-4'
+                            color='wl-1'
                             v-close-popup
                             @click='setSelectedClipColor(undefined)'
                         >
@@ -53,7 +53,7 @@
                 round
                 size='xs'
                 icon='mdi-pencil-outline'
-                color='grey-5'
+                color='wl-2'
                 :disable='!selectedClip'
                 @click.stop='selectedClip && renameClip(selectedClip)'
             >
@@ -73,11 +73,11 @@
         <!-- Gain Pill -->
         <div class='row items-center no-wrap dj-pill-group' style='padding: var(--space-1) var(--space-3);'>
             <div class='column no-wrap eci-bpm'>
-                <div class='row justify-between text-grey-5' style='font-size: var(--fs-2xs); line-height: 11px;'>
+                <div class='row justify-between wl-text-2' style='font-size: var(--fs-2xs); line-height: 11px;'>
                     <span>{{ t('edit.gain') }}</span>
-                    <span class='monospace text-grey-2'>{{ clipModel.gainDb >= 0 ? '+' : '' }}{{ clipModel.gainDb.toFixed(1) }}dB</span>
+                    <span class='monospace wl-text-1'>{{ clipModel.gainDb >= 0 ? '+' : '' }}{{ clipModel.gainDb.toFixed(1) }}dB</span>
                 </div>
-                <q-slider v-model='clipModel.gainDb' :min='-12' :max='12' :step='0.5' dense color='grey-4' :disable='!selectedClip' @update:model-value='draw' @dblclick.stop='if (selectedClip) { clipModel.gainDb = 0; draw(); }' />
+                <q-slider v-model='clipModel.gainDb' :min='-12' :max='12' :step='0.5' dense color='wl-1' :disable='!selectedClip' @update:model-value='draw' @dblclick.stop='if (selectedClip) { clipModel.gainDb = 0; draw(); }' />
             </div>
         </div>
 
@@ -101,7 +101,7 @@
                 round
                 size='xs'
                 :icon='clipModel.preservePitch ? "mdi-checkbox-marked" : "mdi-checkbox-blank-outline"'
-                :color='clipModel.preservePitch ? "primary" : "grey-5"'
+                :color='clipModel.preservePitch ? "primary" : "wl-2"'
                 :disable='!selectedClip'
                 @click='if (selectedClip) { clipModel.preservePitch = !clipModel.preservePitch; restartIfPlaying(); }'
             >
@@ -113,7 +113,7 @@
                 round
                 size='xs'
                 icon='mdi-restore'
-                color='grey-4'
+                color='wl-1'
                 :disable='!selectedClip || Math.abs(clipModel.clipBpm - clipModel.origBpm) < 0.05'
                 @click='selectedClip && resetClipBpm(selectedClip)'
             >
@@ -124,8 +124,8 @@
         <!-- Key Transpose & Camelot Wheel Pill -->
         <div class='row items-center no-wrap dj-pill-group' style='gap: var(--space-1); padding: var(--space-1) var(--space-3);'>
             <div class='column items-center cursor-pointer eci-key' :title='t("edit.clickToChangeKey")'>
-                <div class='text-grey-6 text-uppercase' style='font-size: var(--fs-2xs); line-height: 10px;'>{{ fieldLabel('key') }}</div>
-                <div class='text-caption text-bold monospace ellipsis eci-key-text' :style='clipCurrentCamelot(clipModel) ? keyColor(clipCurrentCamelot(clipModel)) : { color: "#ffffff" }'>
+                <div class='wl-text-2 text-uppercase' style='font-size: var(--fs-2xs); line-height: 10px;'>{{ fieldLabel('key') }}</div>
+                <div class='text-caption text-bold monospace ellipsis eci-key-text' :style='clipCurrentCamelot(clipModel) ? keyColor(clipCurrentCamelot(clipModel)) : { color: "var(--text-1)" }'>
                     {{ transposedKeyLabel(clipModel) }}
                 </div>
                 <CamelotWheelMenu
@@ -142,11 +142,11 @@
                 round
                 size='xs'
                 icon='mdi-minus'
-                color='grey-4'
+                color='wl-1'
                 :disable='!selectedClip || (clipModel.pitchSemitones || 0) <= -12'
                 @click='selectedClip && shiftClipPitch(selectedClip, -1)'
             />
-            <span class='text-caption monospace text-grey-4 eci-semi'>
+            <span class='text-caption monospace wl-text-1 eci-semi'>
                 {{ (clipModel.pitchSemitones || 0) > 0 ? `+${clipModel.pitchSemitones}` : (clipModel.pitchSemitones || 0) }}st
             </span>
             <q-btn
@@ -155,7 +155,7 @@
                 round
                 size='xs'
                 icon='mdi-plus'
-                color='grey-4'
+                color='wl-1'
                 :disable='!selectedClip || (clipModel.pitchSemitones || 0) >= 12'
                 @click='selectedClip && shiftClipPitch(selectedClip, 1)'
             />
@@ -165,7 +165,7 @@
                 round
                 size='xs'
                 icon='mdi-restore'
-                color='grey-4'
+                color='wl-1'
                 :disable='!selectedClip || (clipModel.pitchSemitones || 0) === 0'
                 @click='selectedClip && resetClipPitch(selectedClip)'
             />
@@ -176,10 +176,10 @@
     <div class='edit-fx-rack row items-center no-wrap' :style='{ visibility: selectedClip ? "visible" : "hidden" }'>
         <!-- Dynamics Pill -->
         <div class='row items-center no-wrap dj-pill-group' style='gap: var(--space-3); padding: var(--space-2) var(--space-3);'>
-            <div class='edit-panel-label text-grey-4' style='margin-right: 0;'>FX</div>
+            <div class='edit-panel-label wl-text-1' style='margin-right: 0;'>FX</div>
             <div class='row items-center no-wrap cursor-pointer' style='gap: var(--space-2);' @click='if (selectedClip) { clipModel.normalize = !clipModel.normalize; onFxUpdate("normalize"); }'>
-                <q-icon :name='clipModel.normalize ? "mdi-checkbox-marked" : "mdi-checkbox-blank-outline"' size='16px' :color='clipModel.normalize ? "primary" : "grey-5"' />
-                <span class='text-caption text-grey-3' style='font-size: var(--fs-xs);'>Loudness</span>
+                <q-icon :name='clipModel.normalize ? "mdi-checkbox-marked" : "mdi-checkbox-blank-outline"' size='16px' :color='clipModel.normalize ? "primary" : "wl-2"' />
+                <span class='text-caption wl-text-1' style='font-size: var(--fs-xs);'>Loudness</span>
             </div>
             <q-input class='eci-gain'
                 :model-value='clipModel.loudnessLufs ?? -14'
@@ -194,8 +194,8 @@
                 @update:model-value='v => { clipModel.loudnessLufs = Number(v); onFxUpdate("loudnessLufs"); }'
             />
             <div class='row items-center no-wrap cursor-pointer' style='gap: var(--space-2);' @click='if (selectedClip) { clipModel.comp = !clipModel.comp; onFxUpdate("comp"); }'>
-                <q-icon :name='clipModel.comp ? "mdi-checkbox-marked" : "mdi-checkbox-blank-outline"' size='16px' :color='clipModel.comp ? "primary" : "grey-5"' />
-                <span class='text-caption text-grey-3' style='font-size: var(--fs-xs);'>Comp</span>
+                <q-icon :name='clipModel.comp ? "mdi-checkbox-marked" : "mdi-checkbox-blank-outline"' size='16px' :color='clipModel.comp ? "primary" : "wl-2"' />
+                <span class='text-caption wl-text-1' style='font-size: var(--fs-xs);'>Comp</span>
             </div>
         </div>
 
@@ -287,7 +287,7 @@
                 @reset='resetClipFxField("reverbMix", 0)'
             />
 
-            <q-btn dense flat round size='xs' color='grey-4' icon='mdi-restore' :disable='!selectedClip' @click='selectedClip && resetSelectedClipsFx()'>
+            <q-btn dense flat round size='xs' color='wl-1' icon='mdi-restore' :disable='!selectedClip' @click='selectedClip && resetSelectedClipsFx()'>
                 <q-tooltip>{{ t('common.reset') }}</q-tooltip>
             </q-btn>
         </div>

@@ -242,7 +242,7 @@ function createPlaylistsView() {
             dark: true,
             class: 'bg-dark text-white',
             ok: { label: t('common.delete'), unelevated: true, noCaps: true, ...ok },
-            cancel: { label: t('common.cancel'), flat: true, color: 'grey-4', noCaps: true },
+            cancel: { label: t('common.cancel'), flat: true, color: 'wl-1', noCaps: true },
         }).onOk(() => {
             $1t.playlists.removeItems(nodeId, list);
             notifyOk(done);

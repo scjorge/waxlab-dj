@@ -2,21 +2,57 @@
 import { expect, test } from '@playwright/test';
 import { copyFileSync, existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { explorerAt, fileHasText, inbox, music, openApp, row, toolRun } from './helpers';
+import { explorerAt, fileHasText, inbox, music, openApp, row, toolRun, nav } from './helpers';
 
 test('the app opens and every main tab answers', async ({ page }) => {
     const errors: string[] = [];
     page.on('pageerror', (e) => errors.push(e.message));
     await openApp(page);
     const routes: Record<string, string> = {
-        Library: 'library', Tag: 'tag', Playlists: 'playlists', Discovery: 'discovery',
+        Collection: 'library', Tag: 'tag', Playlists: 'playlists', Discovery: 'discovery',
         Explorer: 'explorer', Edit: 'edit', Tools: 'autotagger',
     };
     for (const [tab, route] of Object.entries(routes)) {
-        await page.getByRole('tab', { name: tab }).click();
+        await nav(page, tab).click();
         await expect(page).toHaveURL(new RegExp(`#/${route}$`));
     }
     expect(errors).toEqual([]);
+});
+
+// The app shell (ADR 004): the command palette reaches screens and actions from the keyboard,
+// and the sidebar collapses to icons and back, keeping its links
+test('the command palette and the sidebar navigate', async ({ page }) => {
+    await openApp(page, '/library');
+    await page.locator('body').click({ position: { x: 600, y: 300 } });
+    await page.keyboard.press('ControlOrMeta+k');
+    const palette = page.locator('[data-test=command-palette]');
+    await expect(palette).toBeVisible();
+    await page.locator('[data-test=command-palette-input]').fill('export');
+    await page.keyboard.press('Enter');
+    await expect(page).toHaveURL(/#\/library\/export$/);
+    await expect(palette).toHaveCount(0);
+    await expect(nav(page, 'Export & Sync')).toHaveAttribute('aria-current', 'page');
+
+    // An action: Settings
+    await page.locator('[data-test=palette-open]').click();
+    await page.locator('[data-test=command-palette-input]').fill('settings');
+    await page.locator('[data-test="command-action:settings"]').click();
+    await expect(palette).toHaveCount(0);
+    await expect(page.locator('.q-dialog')).toContainText('Settings');
+    await page.keyboard.press('Escape');
+
+    // Collapsed: icons only, the links still work
+    await page.locator('[data-test=nav-collapse]').click();
+    const sidebar = page.locator('[data-test=app-sidebar]');
+    await expect(sidebar).toHaveClass(/wl-sidebar--collapsed/);
+    await page.locator('[data-test=app-sidebar]').getByRole('link', { name: 'Tag', exact: true }).click();
+    await expect(page).toHaveURL(/#\/tag$/);
+    await page.locator('[data-test=nav-collapse]').click();
+    await expect(sidebar).not.toHaveClass(/wl-sidebar--collapsed/);
+    // The choice is saved: a reload keeps it expanded (and the next tests start that way)
+    await page.reload();
+    await expect(nav(page, 'Explorer')).toBeVisible();
+    await expect(sidebar).not.toHaveClass(/wl-sidebar--collapsed/);
 });
 
 test('Explorer copies a file and keeps the original', async ({ page }) => {
@@ -93,7 +129,7 @@ test('a tag edited in the Tag view is saved to the file', async ({ page }) => {
     const file = join(inbox, 'tone_b.mp3');
     await explorerAt(page, inbox);
     await page.getByRole('button', { name: 'Open in Library' }).click();
-    await page.getByRole('tab', { name: 'Tag' }).click();
+    await nav(page, 'Tag').click();
     await page.getByText('Tone B', { exact: true }).first().click({ button: 'right' });
     await page.getByText('Edit Tags', { exact: true }).click();
     const title = page.locator('.q-dialog .row', { hasText: 'TIT2' }).locator('input').first();
@@ -108,7 +144,7 @@ test('a tag edited in the Tag view is saved to the file', async ({ page }) => {
 test('an .opus file plays', async ({ page }) => {
     await explorerAt(page, inbox);
     await page.getByRole('button', { name: 'Open in Library' }).click();
-    await page.getByRole('tab', { name: 'Tag' }).click();
+    await nav(page, 'Tag').click();
     await page.getByText('Tone C', { exact: true }).first().click();
     const elapsed = page.locator('.dj-time-elapsed');
     await page.getByTestId('player-play').click();

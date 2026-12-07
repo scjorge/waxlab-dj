@@ -5,7 +5,7 @@
     <div class='text-uppercase text-primary text-subtitle2 text-bold'>{{ t('settings.downloadsFolder') }}</div>
     <q-btn
         v-if='defaultStreamDir && $1t.settings.value.streamDownloadDir !== defaultStreamDir'
-        flat dense no-caps size='xs' icon='mdi-restore' color='grey-4'
+        flat dense no-caps size='xs' icon='mdi-restore' color='wl-1'
         :label='t("settings.resetDefault")'
         @click='$1t.settings.value.streamDownloadDir = defaultStreamDir; $1t.saveSettings(false)'
     />
@@ -47,12 +47,12 @@
 </div>
 
 <div class='row items-center wl-gap-xs q-mt-xs q-pt-xs'>
-    <q-btn flat dense no-caps size='sm' color='grey-4' label='${artists} - ${title}' @click='setDownloadTemplate("${artists} - ${title}")'></q-btn>
-    <q-btn flat dense no-caps size='sm' color='grey-4' label='${title} - ${album}' @click='setDownloadTemplate("${title} - ${album}")'></q-btn>
-    <q-btn flat dense no-caps size='sm' color='grey-4' label='${artist} - ${title} [${platform}]' @click='setDownloadTemplate("${artist} - ${title} [${platform}]")'></q-btn>
+    <q-btn flat dense no-caps size='sm' color='wl-1' label='${artists} - ${title}' @click='setDownloadTemplate("${artists} - ${title}")'></q-btn>
+    <q-btn flat dense no-caps size='sm' color='wl-1' label='${title} - ${album}' @click='setDownloadTemplate("${title} - ${album}")'></q-btn>
+    <q-btn flat dense no-caps size='sm' color='wl-1' label='${artist} - ${title} [${platform}]' @click='setDownloadTemplate("${artist} - ${title} [${platform}]")'></q-btn>
 </div>
 
-<div class='q-mt-md q-pa-sm bg-darker rounded-borders'>
+<div class='q-mt-md q-pa-sm wl-bg-1 rounded-borders'>
     <div class='text-body2 monospace text-primary q-mt-xs'>{{downloadPreview}}.{{downloadPreviewExt}}</div>
 </div>
 

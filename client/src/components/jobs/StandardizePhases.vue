@@ -12,19 +12,19 @@
     >
         <div class='row items-center no-wrap wl-gap-x-xs'>
             <q-icon :name='icon(p)[0]' :color='icon(p)[1]' size='16px' />
-            <span class='text-caption text-weight-bold text-grey-2 ellipsis std-phase__name'>
+            <span class='text-caption text-weight-bold wl-text-1 ellipsis std-phase__name'>
                 {{ p.phase }}. {{ t(`jobs.kind.${p.kind}`) }}
             </span>
-            <span class='text-caption text-grey-5 ellipsis'>
+            <span class='text-caption wl-text-2 ellipsis'>
                 {{ p.job ? t(`jobs.status.${p.job.status}`) : t('jobs.phaseWaiting') }}
             </span>
-            <q-icon v-if='p.job' name='mdi-chevron-right' size='16px' color='grey-6' />
+            <q-icon v-if='p.job' name='mdi-chevron-right' size='16px' color='wl-2' />
         </div>
         <q-linear-progress
             v-if='p.job && isRunning(p.job)'
             :indeterminate='p.job.total === 0'
             :value='progressOf(p.job)'
-            color='primary' track-color='grey-9' size='3px' rounded class='q-my-xs'
+            color='primary' track-color='raised' size='3px' rounded class='q-my-xs'
         />
         <ToolJobCounts v-if='p.job' :job='p.job' />
     </div>
@@ -42,11 +42,11 @@ defineProps<{ phases: PhaseView[] }>();
 const { t } = useI18n();
 
 const ICONS: Record<PhaseView['state'], [string, string]> = {
-    waiting: ['mdi-circle-outline', 'grey-7'],
+    waiting: ['mdi-circle-outline', 'wl-3'],
     running: ['mdi-progress-clock', 'primary'],
     completed: ['mdi-check-circle', 'positive'],
     completedWithErrors: ['mdi-alert-circle', 'amber-6'],
-    stopped: ['mdi-stop-circle-outline', 'grey-5'],
+    stopped: ['mdi-stop-circle-outline', 'wl-2'],
     interrupted: ['mdi-alert-octagon', 'amber-6'],
 };
 const icon = (p: PhaseView) => ICONS[p.state];

@@ -5,7 +5,7 @@
 <div class='column no-wrap tj-view' data-test='tool-job-log'>
     <div class='q-px-sm q-pt-xs wl-stack-xs'>
         <div class='row items-center no-wrap justify-between'>
-            <span class='text-caption' :class='isRunning(job) ? "text-primary" : "text-grey-4"'>
+            <span class='text-caption' :class='isRunning(job) ? "text-primary" : "wl-text-1"'>
                 {{ t(`jobs.status.${job.status}`) }}
                 <template v-if='isRunning(job)'>· {{ formatEta(etaSec(job, nowSec)) }}</template>
             </span>
@@ -30,14 +30,14 @@
             :indeterminate='job.total === 0'
             :value='jobProgress(job)'
             color='primary'
-            track-color='grey-9'
+            track-color='raised'
             size='3px'
             rounded
         />
         <ToolJobCounts :job='job' />
         <template v-if='hasPhases(job)'>
             <StandardizePhases :phases='phasesOfJob(job)' />
-            <div class='text-caption text-grey-4'>{{ t(listsFiles(job) ? 'jobs.listing' : 'jobs.openPhase') }}</div>
+            <div class='text-caption wl-text-1'>{{ t(listsFiles(job) ? 'jobs.listing' : 'jobs.openPhase') }}</div>
         </template>
         <template v-if='listsFiles(job)'>
             <WlSegmented v-model='filter' dense :options='filterOptions' data-test='tool-job-filter' />
@@ -57,7 +57,7 @@
     <template v-if='listsFiles(job)'>
         <div
             v-if='toolJobsState.items.length === 0 && !toolJobsState.loading'
-            class='text-grey-6 text-caption text-center q-pa-lg'
+            class='wl-text-2 text-caption text-center q-pa-lg'
         >
             {{ t('jobs.noRows') }}
         </div>
@@ -72,8 +72,8 @@
             <div :key='item.seq' class='tj-row row items-center no-wrap wl-gap-x-xs q-px-sm' data-test='tool-job-row'>
                 <q-icon :name='STATE_ICON[item.state as ItemState]' :color='stateColor(item.state)' size='16px' />
                 <div class='col tj-shrink-x'>
-                    <div class='text-caption text-grey-2 ellipsis'>{{ splitPath(item.path).name }}</div>
-                    <div class='text-grey-6 ellipsis tj-small'>{{ item.message || splitPath(item.path).folder }}</div>
+                    <div class='text-caption wl-text-1 ellipsis'>{{ splitPath(item.path).name }}</div>
+                    <div class='wl-text-2 ellipsis tj-small'>{{ item.message || splitPath(item.path).folder }}</div>
                 </div>
                 <q-tooltip anchor='top middle' self='bottom middle' class='tj-tip'>
                     <div>{{ item.path }}</div>

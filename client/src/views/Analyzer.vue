@@ -8,7 +8,7 @@
         active-color='primary'
         indicator-color='primary'
         align='center'
-        class='bg-darker text-grey-5 an-subtabs'
+        class='wl-bg-1 wl-text-2 an-subtabs'
     >
         <q-tab name='profiles' icon='mdi-tune-variant' :label='t("at.tabProfiles")' />
         <q-tab name='run' icon='mdi-play-circle-outline' :label='t("at.tabRun")' />
@@ -20,16 +20,16 @@
             <div class='wl-page'>
                 <!-- What to analyze -->
                 <div class='text-subtitle2 text-bold text-primary'>{{ t('analyzer.targetTitle') }}</div>
-                <div class='text-subtitle2 q-mb-md text-grey-6'>{{ t('analyzer.targetDesc') }}</div>
+                <div class='text-subtitle2 q-mb-md wl-text-2'>{{ t('analyzer.targetDesc') }}</div>
                 <div class='column flex-center'>
                     <q-toggle v-for='o in TARGETS' :key='o.key' left-label class='justify-between wl-field-lg' :label='o.label' v-model='config[o.key]' :disable='o.disable' />
                 </div>
 
                 <!-- Similarity index card -->
-                <div v-if='similarityStats' class='q-mx-auto q-mt-md q-pa-sm rounded-borders bg-darker row items-center justify-between az-index-card'>
+                <div v-if='similarityStats' class='q-mx-auto q-mt-md q-pa-sm rounded-borders wl-bg-1 row items-center justify-between az-index-card'>
                     <div class='text-left'>
                         <div class='text-caption text-primary text-weight-bold'>{{ t('analyzer.similarityIndexTitle') }}</div>
-                        <div class='text-caption text-grey-5'>
+                        <div class='text-caption wl-text-2'>
                             {{ similarityStats.analyzedEmbeddings }} {{ t('analyzer.embeddingsReady') }} · {{ similarityStats.modelName }} v{{ similarityStats.modelVersion }}
                             <span v-if='similarityStats.missingFiles > 0' class='text-amber-5 q-ml-xs'>
                                 · {{ similarityStats.missingFiles }} {{ t('analyzer.missingFiles') }}
@@ -37,7 +37,7 @@
                         </div>
                     </div>
                     <div class='row items-center wl-gap-xs'>
-                        <q-btn flat dense no-caps size='sm' :color='similarityStats.missingFiles > 0 ? "amber-5" : "grey-5"' icon='mdi-broom' :label='t("analyzer.purgeMissing")' :loading='purgingMissing' @click='confirmPurgeMissing' :disable='running || rebuildingIndex || purgingMissing'>
+                        <q-btn flat dense no-caps size='sm' :color='similarityStats.missingFiles > 0 ? "amber-5" : "wl-2"' icon='mdi-broom' :label='t("analyzer.purgeMissing")' :loading='purgingMissing' @click='confirmPurgeMissing' :disable='running || rebuildingIndex || purgingMissing'>
                             <q-tooltip>{{ t('analyzer.purgeMissingHint') }}</q-tooltip>
                         </q-btn>
                         <q-btn flat dense no-caps size='sm' color='primary' icon='mdi-database-refresh-outline' :label='t("analyzer.rebuildIndex")' :loading='rebuildingIndex' @click='rebuildSimilarityIndex' :disable='running || rebuildingIndex || purgingMissing'>
@@ -49,7 +49,7 @@
                 <!-- Key format -->
                 <q-separator class='q-mx-auto wl-section-line' inset color='dark' />
                 <div class='text-subtitle2 text-bold text-primary wl-section-title'>{{ t('analyzer.keyFormatTitle') }}</div>
-                <div class='text-subtitle2 q-mb-md text-grey-6'>{{ t('analyzer.keyFormatDesc') }}</div>
+                <div class='text-subtitle2 q-mb-md wl-text-2'>{{ t('analyzer.keyFormatDesc') }}</div>
                 <WlSegmented
                     inline
                     v-model='config.keyFormat'
@@ -90,14 +90,14 @@
                 :disable='running'
                 @edit-profiles='activeTab = "profiles"'
             >
-                <div class='text-grey-4'>
-                    <span class='text-grey-6'>BPM:</span>
+                <div class='wl-text-1'>
+                    <span class='wl-text-2'>BPM:</span>
                     <span class='text-white q-ml-xs'>{{ config.analyzeBpm ? (config.overwriteBpm ? 'ON (Overwrite)' : 'ON') : 'OFF' }}</span>
-                    <span class='text-grey-6 q-ml-md'>{{ fieldLabel('key') }}:</span>
+                    <span class='wl-text-2 q-ml-md'>{{ fieldLabel('key') }}:</span>
                     <span class='text-white q-ml-xs'>{{ config.analyzeKey ? `${config.keyFormat.toUpperCase()}${config.overwriteKey ? ' (Overwrite)' : ''}` : 'OFF' }}</span>
                 </div>
-                <div class='text-grey-4 q-mt-xs'>
-                    <span class='text-grey-6'>{{ t('analyzer.dryRun') }}:</span>
+                <div class='wl-text-1 q-mt-xs'>
+                    <span class='wl-text-2'>{{ t('analyzer.dryRun') }}:</span>
                     <span class='text-white q-ml-xs'>{{ config.dryRun ? 'ON' : 'OFF' }}</span>
                 </div>
             </ToolRunSetup>
@@ -129,21 +129,21 @@
 
             <!-- Results -->
             <div v-if='started' class='q-mt-md text-left'>
-                <div class='bg-darker q-pa-md q-mb-md rounded-borders'>
+                <div class='wl-bg-1 q-pa-md q-mb-md rounded-borders'>
                     <div class='row items-center justify-between text-caption q-mb-xs'>
                         <span class='text-subtitle2 text-bold text-primary'>
                             <template v-if='running && scanningDirs'>
-                                {{ t('repair.scanningDirs') }}<span v-if='scanCurrentDir' class='text-grey-4 text-weight-regular'> · {{ scanCurrentDir }}</span>
+                                {{ t('repair.scanningDirs') }}<span v-if='scanCurrentDir' class='wl-text-1 text-weight-regular'> · {{ scanCurrentDir }}</span>
                             </template>
                             <template v-else>
                                 {{ running ? t('analyzer.analyzing') : t('analyzer.done') }}
                             </template>
                         </span>
-                        <span v-if='running && scanningDirs' class='monospace text-grey-4'>{{ scanFilesFound }} {{ t('repair.filesFound') }}</span>
-                        <span v-else class='monospace text-grey-4'>{{ processed }} / {{ total }} · {{ Math.round(progress * 100) }}%</span>
+                        <span v-if='running && scanningDirs' class='monospace wl-text-1'>{{ scanFilesFound }} {{ t('repair.filesFound') }}</span>
+                        <span v-else class='monospace wl-text-1'>{{ processed }} / {{ total }} · {{ Math.round(progress * 100) }}%</span>
                     </div>
                     <q-linear-progress :indeterminate='running && scanningDirs' :value='progress' color='primary' size='10px' rounded :stripe='running' class='q-my-sm' />
-                    <div class='row items-center justify-between text-caption text-grey-5'>
+                    <div class='row items-center justify-between text-caption wl-text-2'>
                         <div>
                             {{ t('loudness.analyzed') }}: <span class='monospace text-bold text-primary'>{{ counts.ok }}</span>
                             · {{ t('loudness.failed') }}: <span class='monospace text-bold text-red'>{{ counts.failed }}</span>
@@ -160,7 +160,7 @@
                     </div>
                 </div>
 
-                <div v-if='displayedResults.length > 0' class='row no-wrap text-caption text-weight-medium text-grey-6 text-uppercase q-px-md q-pb-xs'>
+                <div v-if='displayedResults.length > 0' class='row no-wrap text-caption text-weight-medium wl-text-2 text-uppercase q-px-md q-pb-xs'>
                     <div class='col'>{{ t('loudness.colFile') }}</div>
                     <div class='an-cell'>BPM</div>
                     <div class='an-cell'>{{ fieldLabel('key') }}</div>
@@ -170,15 +170,15 @@
                     <div class='an-state'></div>
                 </div>
                 <div v-for='item in displayedResults' :key='item.path' class='row items-center no-wrap q-px-md q-py-xs an-row'>
-                    <div class='col ellipsis text-caption text-grey-4'>
+                    <div class='col ellipsis text-caption wl-text-1'>
                         {{ fileName(item.path) }}
                         <div v-if='item.error' class='text-caption text-red ellipsis'>{{ item.error }}</div>
                     </div>
                     <div class='an-cell monospace text-amber-4'>{{ item.bpm != null ? formatBpm(item.bpm) : '-' }}</div>
                     <div class='an-cell monospace text-primary text-bold'>{{ item.key || '-' }}</div>
-                    <div class='an-cell monospace text-grey-5'>{{ item.confidence != null ? `${item.confidence}%` : '-' }}</div>
+                    <div class='an-cell monospace wl-text-2'>{{ item.confidence != null ? `${item.confidence}%` : '-' }}</div>
                     <div class='an-cell ellipsis text-cyan-4 wl-field-xs'>{{ item.detectedGenre || '-' }}</div>
-                    <div class='an-cell monospace text-caption' :class='item.similarityStatus === "computed" ? "text-primary" : item.similarityStatus === "reused" ? "text-cyan-4" : item.similarityStatus?.startsWith("failed") ? "text-red" : "text-grey-6"'>
+                    <div class='an-cell monospace text-caption' :class='item.similarityStatus === "computed" ? "text-primary" : item.similarityStatus === "reused" ? "text-cyan-4" : item.similarityStatus?.startsWith("failed") ? "text-red" : "wl-text-2"'>
                         {{ item.similarityStatus === 'computed' ? 'NEW' : item.similarityStatus === 'reused' ? 'REUSED' : item.similarityStatus?.startsWith('failed') ? 'ERR' : '-' }}
                         <q-tooltip v-if='item.similarityStatus?.startsWith("failed")'>{{ item.similarityStatus }}</q-tooltip>
                     </div>

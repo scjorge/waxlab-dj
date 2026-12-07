@@ -1,53 +1,52 @@
 <!-- One sync of a destination: its result, when, how long, the counts and each problem by cause
-     with an example (the last sync in full; a history row compact). -->
+     with an example (the last sync, in the detail's Last sync card). -->
 <template>
 <div class='ess column wl-gap-y-xs' data-test='export-summary'>
     <div class='row no-wrap items-center wl-gap-sm'>
-        <q-icon :name='RESULT_ICON[summary.result].icon' :color='RESULT_ICON[summary.result].color' size='18px' />
-        <span class='text-body2 text-weight-medium' :class='`text-${RESULT_ICON[summary.result].color}`'>
+        <WlIcon :name='RESULT_ICON[summary.result]' size='md' :tone='RESULT_TONE[summary.result]' />
+        <span class='ess__result' :class='toneClass(RESULT_TONE[summary.result])'>
             {{ t(`export.result.${summary.result}`) }}
         </span>
-        <q-badge v-if='summary.retry' color='grey-8' text-color='grey-2'>{{ t('export.retryBadge') }}</q-badge>
-        <span class='text-caption text-grey-5 ellipsis'>{{ when }} · {{ duration }}</span>
+        <WlChip v-if='summary.retry' :label='t("export.retryBadge")' />
+        <span class='ess__when wl-num ellipsis'>{{ when }} · {{ duration }}</span>
     </div>
     <div class='row wl-gap-xs'>
-        <q-chip v-for='c in counts' :key='c.key' dense square color='grey-9' :text-color='c.key === "failed" ? "red-3" : "grey-3"'>
-            {{ t(`export.count.${c.key}`, { n: c.n }) }}
-        </q-chip>
-        <span v-if='counts.length === 0' class='text-caption text-grey-5'>{{ t('export.count.nothing') }}</span>
+        <WlChip
+            v-for='c in counts' :key='c.key' :label='t(`export.count.${c.key}`, { n: c.n })'
+            :icon='c.key === "failed" ? "mdi-alert-circle-outline" : undefined' tone='err'
+        />
+        <span v-if='counts.length === 0' class='ess__faint'>{{ t('export.count.nothing') }}</span>
     </div>
-    <template v-if='!compact'>
-        <div v-for='p in summary.problems' :key='p.cause' class='ess__problem text-caption row no-wrap wl-gap-xs' data-test='export-problem'>
-            <q-icon name='mdi-alert-outline' color='warning' />
-            <div class='ess__text column'>
-                <span class='text-grey-2'>{{ t(`export.cause.${p.cause}`, { n: p.count }) }}</span>
-                <span v-if='p.example' class='text-grey-6 ellipsis'>{{ p.example }}</span>
-            </div>
+    <div v-for='p in summary.problems' :key='p.cause' class='ess__problem text-caption row no-wrap wl-gap-xs' data-test='export-problem'>
+        <WlIcon name='mdi-alert-outline' size='sm' tone='warn' />
+        <div class='ess__text column'>
+            <span>{{ t(`export.cause.${p.cause}`, { n: p.count }) }}</span>
+            <span v-if='p.example' class='ess__faint ellipsis'>{{ p.example }}</span>
         </div>
-    </template>
+    </div>
 </div>
 </template>
 
 <script lang='ts' setup>
 import { computed } from 'vue';
 import type { ExportSyncResult, ExportSyncSummary } from '../../generated/protocol';
-import { summaryCounts, took } from '../../logic/export';
+import { RESULT_TONE, summaryCounts, syncWhen, took } from '../../logic/export';
 import { useI18n } from '../../scripts/i18n';
+import { WlChip, WlIcon } from '../ui';
+import { toneClass } from '../ui/tone';
 
-const props = withDefaults(defineProps<{ summary: ExportSyncSummary; compact?: boolean }>(), { compact: false });
-const { t } = useI18n();
+const props = defineProps<{ summary: ExportSyncSummary }>();
+const { t, locale } = useI18n();
 
-const RESULT_ICON: Record<ExportSyncResult, { icon: string; color: string }> = {
-    completed: { icon: 'mdi-check-circle', color: 'positive' },
-    warnings: { icon: 'mdi-alert', color: 'amber-5' },
-    failed: { icon: 'mdi-alert-circle', color: 'negative' },
-    stopped: { icon: 'mdi-pause-circle', color: 'grey-4' },
+const RESULT_ICON: Record<ExportSyncResult, string> = {
+    completed: 'mdi-check-circle',
+    warnings: 'mdi-alert',
+    failed: 'mdi-alert-circle',
+    stopped: 'mdi-pause-circle',
 };
 
 const counts = computed(() => summaryCounts(props.summary));
-const when = computed(() => new Date(props.summary.finishedAt * 1000).toLocaleString(undefined, {
-    day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit',
-}));
+const when = computed(() => syncWhen(props.summary, locale.value));
 const duration = computed(() => {
     const s = took(props.summary);
     return s < 60 ? t('export.seconds', { n: s }) : t('export.minutes', { m: Math.floor(s / 60), s: s % 60 });
@@ -57,5 +56,8 @@ const duration = computed(() => {
 <style scoped>
 .ess { min-width: 0; }
 .ess__text { min-width: 0; }
-.ess__problem { padding-left: var(--space-1); }
+.ess__problem { padding-left: var(--space-1); font-size: var(--fs-sm); }
+.ess__result { font-size: var(--fs-base); font-weight: 600; color: var(--tone); }
+.ess__when { font-size: var(--fs-sm); color: var(--text-3); }
+.ess__faint { font-size: var(--fs-sm); color: var(--text-3); }
 </style>

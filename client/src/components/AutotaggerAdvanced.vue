@@ -12,7 +12,7 @@
         <div v-if='!$1t.config.value.overwrite' class='q-pb-md'>
             <q-select
                 dark
-                standout='text-grey-4 bg-dark'
+                standout='wl-text-1 bg-dark'
                 class='row select q-ma-auto q-mt-xl'
                 :model-value='SUPPORTED_TAGS.filter(t => $1t.config.value.overwriteTags.includes(t.tag))'
                 @update:model-value='(v) => $1t.config.value.overwriteTags = v.map((v: any)=> v.tag)'
@@ -188,7 +188,7 @@
         <!-- Duration -->   
         <div class='row justify-center items-center q-px-md'>
             <div>{{ t('at.adv.matchDuration') }}</div>
-            <div class='text-grey-6 q-ml-sm'>
+            <div class='wl-text-2 q-ml-sm'>
                 <q-icon name='mdi-alert-circle-outline' class='q-mb-xs'></q-icon>
                 {{ t('at.adv.warningStrict') }}
             </div>
@@ -202,14 +202,14 @@
     <q-separator class='q-mx-auto q-mt-md custom-sep-advanced q-mt-lg' inset color="dark"/>
     <div class='text-subtitle2 text-center text-bold text-primary q-mt-lg wl-section-title'>
         {{ t('at.adv.genresStyles') }}
-        <div class='text-subtitle2 q-mb-md text-grey-6'>
+        <div class='text-subtitle2 q-mb-md wl-text-2'>
             {{ t('at.adv.genresStylesDesc') }}
         </div>        
         
         <!-- Styles -->
         <q-select
             dark
-            standout='text-grey-4 bg-dark'
+            standout='wl-text-1 bg-dark'
             v-model='$1t.config.value.stylesOptions'
             :options='stylesOptions'
             emit-value
@@ -231,7 +231,7 @@
     
     <q-select 
         dark
-        standout='text-grey-4 bg-dark'
+        standout='wl-text-1 bg-dark'
         class='row select q-ma-auto' style='margin-top: calc(-1 * var(--space-3));'
         v-model='$1t.config.value.multipleMatches' 
         :options='multipleMatches'
@@ -256,7 +256,7 @@
             :label-value='t("at.adv.strictness") + ": " + Math.round($1t.config.value.strictness*100) + "%"'
         >
         </q-slider>
-        <q-icon name='mdi-help-circle-outline text-grey-6' class='q-pt-md q-mx-sm slider-tooltip'>
+        <q-icon name='mdi-help-circle-outline wl-text-2' class='q-pt-md q-mx-sm slider-tooltip'>
             <q-tooltip>
                 {{ t('at.adv.strictnessTip') }}
             </q-tooltip>
@@ -276,7 +276,7 @@
             label-text-color='black'
             :label-value='t("at.adv.searchThreads") + ": " + $1t.config.value.threads'
         ></q-slider>
-        <q-icon name='mdi-help-circle-outline text-grey-6' class='q-pt-md q-mx-sm slider-tooltip'>
+        <q-icon name='mdi-help-circle-outline wl-text-2' class='q-pt-md q-mx-sm slider-tooltip'>
             <q-tooltip>{{ t('at.adv.searchThreadsTip') }}</q-tooltip>
         </q-icon>
     </div>
@@ -351,7 +351,7 @@
     <!-- Command -->
     <div class='text-subtitle2 text-center text-bold text-primary q-mt-lg wl-section-title'>
         {{ t('at.adv.executeCommand') }}
-        <q-icon name='mdi-help-circle-outline text-grey-6' class='q-mx-sm q-mb-xs'>
+        <q-icon name='mdi-help-circle-outline wl-text-2' class='q-mx-sm q-mb-xs'>
             <q-tooltip>
                 {{ t('at.adv.executeCommandTip') }}
             </q-tooltip>

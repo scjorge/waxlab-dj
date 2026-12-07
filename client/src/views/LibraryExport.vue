@@ -3,15 +3,13 @@
      background and are followed in Background tasks. -->
 <template>
 <div class='lex row no-wrap full-width' data-test='library-export'>
-    <div class='lex__side bg-darker'>
+    <div class='lex__side'>
         <ExportDestinationList />
     </div>
     <div class='col lex__main'>
         <ExportDestinationDetail v-if='selectedView' :key='selectedView.destination.id' :view='selectedView' />
-        <div v-else-if='state.loaded' class='column items-center justify-center full-height wl-gap-y-sm text-center q-pa-lg'>
-            <q-icon name='mdi-export-variant' size='48px' color='grey-7' />
-            <div class='text-subtitle1 text-grey-3'>{{ t('export.title') }}</div>
-            <div class='text-caption text-grey-5 wl-empty-text'>{{ t('export.intro') }}</div>
+        <div v-else-if='state.loaded' class='lex__empty'>
+            <WlEmptyState icon='mdi-export-variant' :title='t("export.title")' :text='t("export.intro")' />
         </div>
     </div>
     <ExportEditor />
@@ -23,6 +21,7 @@ import { onMounted } from 'vue';
 import ExportDestinationDetail from '../components/export/ExportDestinationDetail.vue';
 import ExportDestinationList from '../components/export/ExportDestinationList.vue';
 import ExportEditor from '../components/export/ExportEditor.vue';
+import { WlEmptyState } from '../components/ui';
 import { useI18n } from '../scripts/i18n';
 import { useServerEvents } from '../scripts/events';
 import { send } from '../stores/connection';
@@ -42,6 +41,7 @@ onMounted(loadExport);
 /* The page fills what the Library tabs leave (their parent is a flex column) */
 .lex { flex: 1 1 0; min-height: 0; }
 /* A fixed list width: destination names are short, the detail takes the rest */
-.lex__side { width: 300px; flex-shrink: 0; border-right: 1px solid rgba(255, 255, 255, 0.06); }
-.lex__main { min-width: 0; }
+.lex__side { width: 300px; flex-shrink: 0; background: var(--bg-1); border-right: 1px solid var(--line); }
+.lex__main { min-width: 0; background: var(--bg-0); }
+.lex__empty { display: flex; align-items: center; justify-content: center; height: 100%; }
 </style>

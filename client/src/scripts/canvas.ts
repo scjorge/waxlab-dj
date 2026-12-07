@@ -19,3 +19,9 @@ export function fitCanvas(canvas: HTMLCanvasElement | null | undefined, wrap: HT
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     return { ctx, w, h, canvas };
 }
+
+/** The value of a colour token (`--accent`, `--bg-1`…) for drawing on a canvas, which cannot read
+ *  `var()`. Read from the document root, so it follows the palette (ADR 005). */
+export function token(name: string): string {
+    return getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+}

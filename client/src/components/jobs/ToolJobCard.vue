@@ -5,11 +5,11 @@
     <div class='row items-center no-wrap justify-between wl-gap-x-xs'>
         <div class='row items-center no-wrap wl-gap-x-xs tj-shrink'>
             <q-icon :name='statusIcon' :color='statusColor' size='18px' />
-            <span class='text-caption text-weight-bold text-grey-2 ellipsis'>{{ t(`jobs.kind.${job.kind}`) }}</span>
+            <span class='text-caption text-weight-bold wl-text-1 ellipsis'>{{ t(`jobs.kind.${job.kind}`) }}</span>
             <span class='text-caption ellipsis' :class='`text-${statusColor}`'>{{ t(`jobs.status.${job.status}`) }}</span>
         </div>
         <div class='row items-center no-wrap'>
-            <span class='text-grey-6 monospace tj-small q-mr-xs'>{{ when }}</span>
+            <span class='wl-text-2 monospace tj-small q-mr-xs'>{{ when }}</span>
             <q-btn
                 v-if='isRunning(job)'
                 flat dense round size='xs' icon='mdi-stop' color='red-4'
@@ -27,7 +27,7 @@
             </q-btn>
             <q-btn
                 v-if='!isRunning(job)'
-                flat dense round size='xs' icon='mdi-close' color='grey-5'
+                flat dense round size='xs' icon='mdi-close' color='wl-2'
                 @click.stop='clearJob(job.jobId)'
             >
                 <q-tooltip>{{ t('jobs.clear') }}</q-tooltip>
@@ -39,12 +39,12 @@
         :indeterminate='job.total === 0'
         :value='jobProgress(job)'
         color='primary'
-        track-color='grey-9'
+        track-color='raised'
         size='3px'
         rounded
         class='q-my-xs'
     />
-    <div v-if='phase' class='text-grey-4 tj-small ellipsis' data-test='tool-job-phase'>
+    <div v-if='phase' class='wl-text-1 tj-small ellipsis' data-test='tool-job-phase'>
         {{ t('jobs.phase', { n: phase.phase, total: job.plan.length }) }} · {{ t(`jobs.kind.${phase.kind}`) }}
         <template v-if='phase.job'>· {{ t(`jobs.status.${phase.job.status}`) }}</template>
     </div>
@@ -68,7 +68,7 @@ const STATUS: Record<ToolJobSummary['status'], [string, string]> = {
     running: ['mdi-progress-clock', 'primary'],
     completed: ['mdi-check-circle', 'positive'],
     completedWithErrors: ['mdi-alert-circle', 'amber-6'],
-    stopped: ['mdi-stop-circle-outline', 'grey-5'],
+    stopped: ['mdi-stop-circle-outline', 'wl-2'],
     interrupted: ['mdi-alert-octagon', 'amber-6'],
 };
 const phase = computed(() => phaseOfJob(props.job));

@@ -9,13 +9,13 @@
             <div 
                 class='justify-center text-center row items-center pdz-zone'
             >
-                <span class='text-subtitle1 text-grey-4' v-if='!filename'>
-                    <q-icon name='mdi-playlist-music' size='sm' class='q-pr-sm q-pb-xs text-grey-6'></q-icon>
+                <span class='text-subtitle1 wl-text-1' v-if='!filename'>
+                    <q-icon name='mdi-playlist-music' size='sm' class='q-pr-sm q-pb-xs wl-text-2'></q-icon>
                     {{ t('playlist.dropM3u') }}
                 </span>
                 <div v-if='filename'>
                     <q-icon name='mdi-playlist-music' size='sm' class='q-pr-sm q-pb-xs' color='primary'></q-icon>
-                    <span class='text-subtitle1 text-grey-4'>{{filename}}</span>
+                    <span class='text-subtitle1 wl-text-1'>{{filename}}</span>
                     <q-btn @click='remove' icon='mdi-delete' color='red' flat round class='q-ml-sm q-mb-xs'></q-btn>
                 </div>
             </div>
@@ -100,7 +100,7 @@ function remove() {
 
 <style lang='scss'>
 .playlist-drop-zone {
-    background-color: #99999910 !important;
+    background-color: var(--bg-hover) !important;
 }
 </style>
 

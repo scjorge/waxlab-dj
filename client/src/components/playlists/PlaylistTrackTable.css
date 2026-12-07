@@ -25,19 +25,19 @@
 }
 .track-match-sim {
     background: rgba(186, 104, 200, 0.08);
-    box-shadow: inset 3px 0 0 0 #ba68c8;
+    box-shadow: inset 3px 0 0 0 var(--purple);
 }
 .track-match-perfect {
-    box-shadow: inset 3px 0 0 0 #21ba45;
+    box-shadow: inset 3px 0 0 0 var(--ok);
 }
 .track-match-key {
     box-shadow: inset 3px 0 0 0 var(--q-primary);
 }
 .track-match-both.track-match-perfect {
-    box-shadow: inset 3px 0 0 0 #21ba45, inset -3px 0 0 0 #ba68c8;
+    box-shadow: inset 3px 0 0 0 var(--ok), inset -3px 0 0 0 var(--purple);
 }
 .track-match-both.track-match-key {
-    box-shadow: inset 3px 0 0 0 var(--q-primary), inset -3px 0 0 0 #ba68c8;
+    box-shadow: inset 3px 0 0 0 var(--q-primary), inset -3px 0 0 0 var(--purple);
 }
 .pl-harmony-dot {
     width: 7px;
@@ -55,12 +55,12 @@
 }
 .pl-sim-badge-high {
     background: rgba(186, 104, 200, 0.28);
-    color: #f3d6ff;
+    color: var(--purple);
     border: 1px solid rgba(186, 104, 200, 0.65);
 }
 .pl-sim-badge-mid {
     background: rgba(186, 104, 200, 0.14);
-    color: #d7a6e3;
+    color: var(--purple);
     border: 1px solid rgba(186, 104, 200, 0.35);
 }
 .track-missing {
@@ -85,14 +85,14 @@
     position: sticky;
     top: 0;
     z-index: 1;
-    background: #141518;
+    background: var(--bg-1);
 }
 .pl-th-sortable {
     cursor: pointer;
     user-select: none;
 }
 .pl-th-sortable:hover {
-    color: #ffffff;
+    color: var(--text-1);
 }
 .pl-th-resizable {
     position: relative;

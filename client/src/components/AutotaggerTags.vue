@@ -5,17 +5,17 @@
     <!-- Path -->
     <div v-if='!tagsOnly'>
         <div class='text-subtitle2 text-bold text-primary'>{{ t('at.selectInput') }}</div>
-        <div class='text-subtitle2 q-mb-md text-grey-6'>{{ t('renamer.ioHint') }}</div>
+        <div class='text-subtitle2 q-mb-md wl-text-2'>{{ t('renamer.ioHint') }}</div>
         <div class='row justify-center input wl-page-col'>
             <div class='col-1'></div>
             <q-input filled class='col-10' :label='t("at.path")' v-model='$1t.config.value.path'>
                 <template v-slot:append>
-                    <q-btn round dense flat icon='mdi-open-in-app' class='text-grey-4' @click='browse'></q-btn>
+                    <q-btn round dense flat icon='mdi-open-in-app' class='wl-text-1' @click='browse'></q-btn>
                 </template>
             </q-input>
     
             <div class='col-1'>
-                <q-icon name='mdi-help-circle-outline text-grey-6' class='path-tooltip q-mx-sm q-pt-md q-mt-xs'>
+                <q-icon name='mdi-help-circle-outline wl-text-2' class='path-tooltip q-mx-sm q-pt-md q-mt-xs'>
                     <q-tooltip>{{ t('at.subfoldersIncluded') }}</q-tooltip>
                 </q-icon>
             </div>
@@ -31,7 +31,7 @@
             ></PlaylistDropZone>
                     
             <div class='col-1'>
-                <q-icon name='mdi-help-circle-outline text-grey-6' class='playlist-tooltip q-mx-sm q-mt-xl q-pt-sm'>
+                <q-icon name='mdi-help-circle-outline wl-text-2' class='playlist-tooltip q-mx-sm q-mt-xl q-pt-sm'>
                     <q-tooltip>{{ t('at.playlistExt') }}</q-tooltip>
                 </q-icon>
             </div>
@@ -43,7 +43,7 @@
     <!-- Tags -->
 
     <div class='text-subtitle2 q-mt-lg text-primary text-bold' :style='tagsOnly ? "margin-top: 8px;" : "margin-top: 35px;"'>{{ t('at.selectTags') }}</div>
-    <div class='text-subtitle2 q-mb-sm text-grey-6'>{{ t('at.selectTagsHint') }}</div>
+    <div class='text-subtitle2 q-mb-sm wl-text-2'>{{ t('at.selectTagsHint') }}</div>
     
     <div class='q-pt-xs q-mb-md wl-page-narrow'>
         <div class='row justify-between tags wrap' :class='{"q-ml-md": tagsOnly, "q-ml-xl": !tagsOnly}'>
@@ -52,12 +52,12 @@
             <div v-for='tag in SUPPORTED_TAGS' :key='tag.tag'>
                 <q-checkbox 
                     :disable='!isSupported(tag.tag)'
-                    class='tag checkbox text-grey-4' 
+                    class='tag checkbox wl-text-1' 
                     :label='t("at.tag." + tag.tag)'
                     :model-value='$1t.config.value.tags.includes(tag.tag)'
                     @update:model-value="toggleTag(tag.tag)"
                 >
-                    <q-icon v-if='tag.tooltip' name='mdi-help-circle-outline text-grey-6' class='onetagger-tooltip q-mx-xs mt-n2' >
+                    <q-icon v-if='tag.tooltip' name='mdi-help-circle-outline wl-text-2' class='onetagger-tooltip q-mx-xs mt-n2' >
                         <q-tooltip>{{ t("at.tagTip." + tag.tag) }}</q-tooltip>
                     </q-icon>
                 </q-checkbox>
@@ -146,11 +146,11 @@ function toggleTags(mode: string) {
 }
 
 .doc-link:hover {
-    color: #f0f0f0;    
+    color: var(--text-1);    
 }
 
 .q-checkbox[aria-disabled=true] {
-    color: #666666 !important;
+    color: var(--text-3) !important;
     .q-checkbox__bg {
         opacity: 0.4 !important;
     }
@@ -163,7 +163,7 @@ function toggleTags(mode: string) {
 .keybind-icon {
     padding: 4px;
     border-radius: var(--radius-sm);
-    background: #262828;
+    background: var(--bg-3);
     margin-bottom: 4px;
     margin-left: 4px;
 }

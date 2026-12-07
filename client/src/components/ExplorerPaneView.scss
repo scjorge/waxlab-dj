@@ -1,5 +1,5 @@
 .exp-pane {
-    background: #141518;
+    background: var(--bg-1);
     border: 1px solid rgba(255, 255, 255, 0.06);
     border-radius: var(--radius-md);
     overflow: hidden;
@@ -9,7 +9,7 @@
     border-color: color-mix(in srgb, var(--q-primary) 45%, transparent);
 }
 .exp-tabs-bar {
-    background: #101114;
+    background: var(--bg-1);
     border-bottom: 1px solid rgba(255, 255, 255, 0.06);
     min-height: 32px;
     flex-shrink: 0;
@@ -31,12 +31,12 @@
     max-width: 170px;
     flex-shrink: 0;
     border-radius: 4px 4px 0 0;
-    color: #9e9e9e;
+    color: var(--text-2);
     border: 1px solid transparent;
 }
 .exp-tab-active {
-    background: #181a1f;
-    color: #ffffff;
+    background: var(--bg-2);
+    color: var(--text-1);
     border-color: rgba(255, 255, 255, 0.08);
     border-top: 2px solid var(--q-primary) !important;
     border-bottom-color: transparent;
@@ -55,7 +55,7 @@
     flex-shrink: 0;
 }
 .exp-qt-active-bar {
-    background: color-mix(in srgb, var(--q-primary) 8%, #101114);
+    background: color-mix(in srgb, var(--q-primary) 8%, var(--bg-1));
     border-bottom: 1px solid rgba(255, 255, 255, 0.06);
 }
 .exp-load-qt-btn {
@@ -76,7 +76,7 @@
     max-width: 115px;
 }
 .exp-nav-bar {
-    background: #181a1f;
+    background: var(--bg-2);
     border-bottom: 1px solid rgba(255, 255, 255, 0.06);
 }
 .exp-breadcrumbs {
@@ -99,19 +99,19 @@
     background: rgba(255, 255, 255, 0.08);
 }
 .exp-filter-bar {
-    background: #181a1f;
+    background: var(--bg-2);
     border-bottom: 1px solid rgba(255, 255, 255, 0.06);
 }
 .exp-filter-input {
     width: 100%;
 }
 .exp-toolbar {
-    background: #141518;
+    background: var(--bg-1);
     border-bottom: 1px solid rgba(255, 255, 255, 0.05);
 }
 .exp-cols-header {
     height: 26px;
-    background: #101114;
+    background: var(--bg-1);
     border-bottom: 1px solid rgba(255, 255, 255, 0.06);
     user-select: none;
 }
@@ -168,7 +168,7 @@
 }
 .exp-status {
     height: 24px;
-    background: #101114;
+    background: var(--bg-1);
     border-top: 1px solid rgba(255, 255, 255, 0.06);
 }
 .exp-drag-ghost {
@@ -176,7 +176,7 @@
     z-index: 9999;
     pointer-events: none;
     background: var(--q-primary);
-    color: #0b0c0e;
+    color: var(--bg-0);
     border-radius: var(--radius-md);
     box-shadow: 0 6px 18px rgba(0, 0, 0, 0.45);
 }

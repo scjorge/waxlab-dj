@@ -11,6 +11,7 @@ pub mod playlists;
 pub mod roots;
 pub mod search;
 mod smart_rules;
+pub mod wave;
 
 #[derive(Debug, Clone, Default)]
 pub struct LibraryScope {

@@ -251,7 +251,7 @@ function createDiscoveryContext() {
             title: t('discovery.savePlaylist'),
             dark: true,
             color: 'primary',
-            class: 'bg-darker text-grey-2',
+            class: 'wl-bg-1 wl-text-1',
             prompt: {
                 model: `Discovery ${new Date().toLocaleDateString()}`,
                 type: 'text',
@@ -261,7 +261,7 @@ function createDiscoveryContext() {
                 color: 'primary',
             },
             ok: { color: 'primary', textColor: 'black', noCaps: true },
-            cancel: { flat: true, color: 'grey-4', noCaps: true },
+            cancel: { flat: true, color: 'wl-1', noCaps: true },
         }).onOk((name: string) => {
             if (!name?.trim()) return;
             $1t.playlists.createPlaylistWithTracks({ name: name.trim() }, paths);

@@ -25,8 +25,8 @@
                 </div>
                 <!-- Title -->
                 <div class='col-4 q-pl-sm'>
-                    <span class='text-subtitle2 text-grey-4 text-weight-medium text-no-wrap title-span qt-tile-main'>{{shown.title}}</span>
-                    <span class='text-subtitle2 text-grey-6 text-weight-medium text-no-wrap title-span'>{{shown.artists.join(", ")}}</span>
+                    <span class='text-subtitle2 wl-text-1 text-weight-medium text-no-wrap title-span qt-tile-main'>{{shown.title}}</span>
+                    <span class='text-subtitle2 wl-text-2 text-weight-medium text-no-wrap title-span'>{{shown.artists.join(", ")}}</span>
                 </div>
                 <!-- Details -->
                 <div class='col-7 row text-center text-subtitle2 text-weight-medium items-center'>
@@ -50,7 +50,7 @@
                         ></q-rating>
                     </div>
 
-                    <div class='col-4 qt-tile-col text-grey-4 text-caption text-weight-bold'>
+                    <div class='col-4 qt-tile-col wl-text-1 text-caption text-weight-bold'>
                         <!-- Genres -->
                         <div v-if='selected'>
                             <span 
@@ -64,9 +64,9 @@
                         </div>
                         <div v-if='!selected'>{{shown.genres.join(', ')}}</div>
 
-                        <div class='text-grey-6 text-weight-medium monospace'>{{shown.year}}</div>
+                        <div class='wl-text-2 text-weight-medium monospace'>{{shown.year}}</div>
                     </div>
-                    <div class='mt-3 col-1 qt-tile-col text-caption text-grey-4 text-weight-medium'>
+                    <div class='mt-3 col-1 qt-tile-col text-caption wl-text-1 text-weight-medium'>
                         <span class='monospace' v-if='shown.bpm'>{{formatBpm(shown.bpm)}}</span>
                         <br v-if='shown.bpm && shown.key'>
                         <span :style='keyColor(shown.key)'>{{shown.key}}</span>
@@ -161,7 +161,7 @@ const art = computed(() => `${httpUrl()}/thumb?path=${encodeURIComponent(shown.v
 }
 
 .qt-tile-chip div {
-    color: #E0E0E0;
+    color: var(--text-1);
     font-size: var(--fs-sm);
 }
 
@@ -182,7 +182,7 @@ const art = computed(() => `${httpUrl()}/thumb?path=${encodeURIComponent(shown.v
 }
 
 .qt-tile:hover {
-    background: #1A1A1A;
+    background: var(--bg-2);
 }
 
 .title-span {

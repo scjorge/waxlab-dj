@@ -14,14 +14,14 @@
         </div>
         <div class='row items-center wl-gap-xs'>
             <q-btn dense flat size='xs' color='primary' icon='mdi-plus' :label='t("qt.filter.addGroup")' @click='addFilterGroup()' />
-            <q-btn v-if='filterGroups.length > 0' dense flat size='xs' color='grey-5' icon='mdi-close' :label='t("qt.filter.clear")' @click='clearFilterGroups()' />
+            <q-btn v-if='filterGroups.length > 0' dense flat size='xs' color='wl-2' icon='mdi-close' :label='t("qt.filter.clear")' @click='clearFilterGroups()' />
         </div>
     </div>
 
-    <div v-for='(group, gi) in filterGroups' :key='gi' class='q-pa-xs q-mb-xs bg-darker rounded-borders' style='border: 1px solid rgba(255,255,255,0.08);'>
+    <div v-for='(group, gi) in filterGroups' :key='gi' class='q-pa-xs q-mb-xs wl-bg-1 rounded-borders' style='border: 1px solid rgba(255,255,255,0.08);'>
         <div class='row items-center justify-between q-mb-xs q-px-xs'>
             <div class='row items-center wl-gap-xs'>
-                <span class='text-caption text-grey-5'>{{ t('qt.filter.group', { n: gi + 1 }) }}</span>
+                <span class='text-caption wl-text-2'>{{ t('qt.filter.group', { n: gi + 1 }) }}</span>
                 <WlSegmented
                     inline dense
                     v-if='group.rules.length > 1'
@@ -64,7 +64,7 @@
                 class='col'
                 @update:model-value='filterTracks()'
             />
-            <q-btn dense flat round size='xs' color='grey-5' icon='mdi-close' @click='removeFilterRule(gi, ri)' />
+            <q-btn dense flat round size='xs' color='wl-2' icon='mdi-close' @click='removeFilterRule(gi, ri)' />
         </div>
     </div>
 </div>

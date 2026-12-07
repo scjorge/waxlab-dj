@@ -1,7 +1,9 @@
 // Library Export & Sync (spec docs/specs/library-export.md): the pure rules of the Export & Sync
 // tab: new destinations, the playlist choice tree (tri-state), what a destination shows.
+import type { Tone } from '../components/ui/tone';
 import type {
-    DestinationKind, DestinationState, DestinationView, ExportDestination, ExportPlaylistChoice, ExportSyncSummary,
+    DestinationKind, DestinationState, DestinationView, ExportChangeKind, ExportDestination, ExportPlaylistChoice,
+    ExportSyncResult, ExportSyncSummary, PreviewAction,
 } from '../generated/protocol';
 
 /** A node of the playlist tree, as the playlist screen and the contract both have it */
@@ -119,14 +121,14 @@ export function chosenPlaylists<N extends TreeNode>(choice: ExportPlaylistChoice
 // --- What a destination shows ---
 
 export const STATE_LOOK: Record<DestinationState, { icon: string; color: string }> = {
-    never: { icon: 'mdi-circle-outline', color: 'grey-5' },
+    never: { icon: 'mdi-circle-outline', color: 'wl-2' },
     upToDate: { icon: 'mdi-check-circle', color: 'positive' },
     pending: { icon: 'mdi-sync-alert', color: 'amber-5' },
     warnings: { icon: 'mdi-alert', color: 'amber-5' },
     failed: { icon: 'mdi-alert-circle', color: 'negative' },
-    stopped: { icon: 'mdi-pause-circle', color: 'grey-4' },
+    stopped: { icon: 'mdi-pause-circle', color: 'wl-1' },
     running: { icon: 'mdi-sync', color: 'primary' },
-    unavailable: { icon: 'mdi-cancel', color: 'grey-6' },
+    unavailable: { icon: 'mdi-cancel', color: 'wl-2' },
 };
 
 export const KIND_ICON: Record<DestinationKind, string> = {
@@ -153,4 +155,49 @@ export function canSync(v: DestinationView): boolean {
 /** Seconds a sync took */
 export function took(s: ExportSyncSummary): number {
     return Math.max(0, s.finishedAt - s.startedAt);
+}
+
+/** The colour of a destination's state (the list's dot, the detail's state line) */
+export const STATE_TONE: Record<DestinationState, Tone> = {
+    never: 'faint',
+    upToDate: 'ok',
+    pending: 'warn',
+    warnings: 'warn',
+    failed: 'err',
+    stopped: 'muted',
+    running: 'accent',
+    unavailable: 'faint',
+};
+
+/** The colour of a finished sync */
+export const RESULT_TONE: Record<ExportSyncResult, Tone> = {
+    completed: 'ok',
+    warnings: 'warn',
+    failed: 'err',
+    stopped: 'muted',
+};
+
+/** A pending change shown as the action the next sync takes on it */
+export const CHANGE_ACTION: Record<ExportChangeKind, PreviewAction> = { added: 'create', changed: 'update', removed: 'remove' };
+
+/** The colour of what a sync does to a playlist */
+export const ACTION_TONE: Record<PreviewAction, Tone> = { create: 'ok', update: 'accent', remove: 'err', keep: 'faint' };
+
+/** The readings of a destination's stat cards: playlists and tracks the last sync left in the
+ *  target, and what needs a look (files not found and failed items). Null before a first sync. */
+export function destinationStats(v: DestinationView): { playlists: number | null; tracks: number | null; problems: number | null } {
+    const s = v.last;
+    if (!s) return { playlists: null, tracks: null, problems: null };
+    return {
+        playlists: s.created + s.updated + s.unchanged,
+        tracks: s.tracksAdded + s.tracksLinked,
+        problems: s.missing + s.failed,
+    };
+}
+
+/** When a sync finished, as the user's locale writes a date and time */
+export function syncWhen(s: ExportSyncSummary, locale?: string): string {
+    return new Date(s.finishedAt * 1000).toLocaleString(locale, {
+        day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit',
+    });
 }

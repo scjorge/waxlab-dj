@@ -3,7 +3,7 @@
 <WlDialog v-model='open' size='lg' :title='title' @show='picked = ""'>
     <ToolInputExplorer v-model='picked' :folders-only='true' :label='title' />
     <template #actions>
-        <q-btn flat no-caps color='grey-4' :label='t("common.cancel")' v-close-popup />
+        <q-btn flat no-caps color='wl-1' :label='t("common.cancel")' v-close-popup />
         <q-btn
             unelevated no-caps color='primary' text-color='black'
             :label='t("common.confirm")'

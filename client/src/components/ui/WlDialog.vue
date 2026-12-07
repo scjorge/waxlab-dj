@@ -18,10 +18,10 @@
         <q-card-section v-if='title || icon || $slots.title || $slots["header-extra"] || showClose' class='wl-dialog__header'>
             <q-icon v-if='icon' :name='icon' size='sm' :color='iconColor' />
             <div class='wl-dialog__title'>
-                <slot name='title'><div class='text-subtitle1 text-weight-bold ellipsis'>{{ title }}</div></slot>
+                <slot name='title'><div class='wl-dialog__title-text text-weight-bold ellipsis'>{{ title }}</div></slot>
             </div>
             <slot name='header-extra' />
-            <q-btn v-if='showClose' dense flat round icon='mdi-close' color='grey-5' v-close-popup data-test='wl-dialog-close' />
+            <q-btn v-if='showClose' dense flat round icon='mdi-close' color='wl-2' v-close-popup data-test='wl-dialog-close' />
         </q-card-section>
         <q-separator v-if='separator' dark />
         <q-card-section class='wl-dialog__body'>
@@ -65,7 +65,7 @@ defineExpose({
 
 <style scoped>
 /* Quasar caps a dialog card at 560px (.q-dialog__inner--minimized > div): the size token decides */
-.wl-dialog { display: flex; flex-direction: column; max-width: 92vw; border-radius: var(--radius-md); }
+.wl-dialog { display: flex; flex-direction: column; max-width: 92vw; border-radius: var(--radius-lg) !important; box-shadow: var(--shadow-2); }
 .wl-dialog--sm { width: min(var(--dialog-sm), 92vw); }
 .wl-dialog--md { width: min(var(--dialog-md), 92vw); }
 .wl-dialog--lg { width: min(var(--dialog-lg), 92vw); }
@@ -73,6 +73,7 @@ defineExpose({
 .wl-dialog--2xl { width: min(var(--dialog-2xl), 92vw); }
 .wl-dialog__header { display: flex; align-items: center; gap: var(--space-3); padding-bottom: var(--space-3); }
 .wl-dialog__title { flex: 1 1 auto; min-width: 0; }
+.wl-dialog__title-text { font-size: var(--fs-lg); }
 /* Never sideways: whatever goes in the body is at most as wide as it */
 .wl-dialog__body {
     display: flex; flex-direction: column; gap: var(--section-gap);

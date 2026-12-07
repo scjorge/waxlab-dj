@@ -3,7 +3,7 @@
      plain list of its tracks at sync time. -->
 <template>
 <div class='ept column no-wrap' data-test='export-tree'>
-    <div v-if='rows.length === 0' class='text-caption text-grey-5 q-pa-sm'>{{ t('export.noPlaylists') }}</div>
+    <div v-if='rows.length === 0' class='text-caption wl-text-2 q-pa-sm'>{{ t('export.noPlaylists') }}</div>
     <div
         v-for='row in rows'
         :key='row.node.nodeId'
@@ -18,9 +18,9 @@
             size='sm'
             @update:model-value='emit("update:modelValue", toggle(row.node.nodeId, nodes, modelValue))'
         />
-        <q-icon :name='icon(row.node)' :color='row.node.kind === "folder" ? "amber-4" : "grey-4"' size='16px' />
-        <span class='ept__name text-caption text-grey-2 ellipsis'>{{ row.node.name }}</span>
-        <span v-if='row.node.kind !== "folder" && row.node.itemCount != null' class='text-caption text-grey-6 monospace'>
+        <q-icon :name='icon(row.node)' :color='row.node.kind === "folder" ? "amber-4" : "wl-1"' size='16px' />
+        <span class='ept__name text-caption wl-text-1 ellipsis'>{{ row.node.name }}</span>
+        <span v-if='row.node.kind !== "folder" && row.node.itemCount != null' class='text-caption wl-text-2 monospace'>
             {{ row.node.itemCount }}
         </span>
     </div>

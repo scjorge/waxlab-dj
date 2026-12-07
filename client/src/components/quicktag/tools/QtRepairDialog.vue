@@ -2,8 +2,8 @@
 <template>
 <QtToolDialog v-model='repairDialog' :persistent='repairState.running' :title="t('repair.title').toUpperCase()" :subtitle="repairCustomPaths?.length === 1 ? repairCustomPaths[0].split(/[\\/]/).pop() : t('qt.rpModal.desc', { count: repairCustomPaths ? repairCustomPaths.length : tracks.length })">
     <QtToolProgress v-if='repairState.started' :label="repairState.running ? (repairState.lastDryRun ? t('repair.scanning') : t('repair.fixing')) : t('repair.done')" :count="`${repairProcessed} / ${repairState.total}`" :value="repairState.total > 0 ? repairProcessed / repairState.total : 0">
-        <div class='row items-center text-caption text-grey-5 q-mt-xs repair-counts'>
-            <span>OK: <b class='monospace text-grey-3'>{{ repairState.okCount }}</b></span>
+        <div class='row items-center text-caption wl-text-2 q-mt-xs repair-counts'>
+            <span>OK: <b class='monospace wl-text-1'>{{ repairState.okCount }}</b></span>
             <span>{{ t('repair.issuesLabel') }}: <b class='monospace text-amber-4'>{{ repairState.needsFixCount }}</b></span>
             <span>{{ t('repair.fixedLabel') }}: <b class='monospace text-positive'>{{ repairState.fixedCount }}</b></span>
             <span>{{ t('loudness.failed') }}: <b class='monospace text-red'>{{ repairState.failedCount }}</b></span>
@@ -12,8 +12,8 @@
     <template #actions>
         <q-btn v-if='repairState.running' flat color='red' :loading='repairState.stopping' :label="t('common.stop')" @click='stopRepairFiltered' />
         <template v-else>
-            <q-btn flat color='grey-5' :label="t('common.close')" v-close-popup />
-            <q-btn flat color='grey-3' icon='mdi-magnify-scan' :label="t('repair.scan')" @click='startRepairFiltered(true)' />
+            <q-btn flat color='wl-2' :label="t('common.close')" v-close-popup />
+            <q-btn flat color='wl-1' icon='mdi-magnify-scan' :label="t('repair.scan')" @click='startRepairFiltered(true)' />
             <q-btn flat color='primary' icon='mdi-auto-fix' :label="t('repair.scanAndFix')" @click='startRepairFiltered(false)' />
         </template>
     </template>

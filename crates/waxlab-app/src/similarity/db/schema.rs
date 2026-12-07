@@ -196,6 +196,12 @@ impl SimilarityDb {
                 FOREIGN KEY(playlist_id) REFERENCES playlist_nodes(node_id) ON DELETE CASCADE
             );
 
+            -- The tracks' mini waveforms (spec mini-waveform.md)
+            CREATE TABLE IF NOT EXISTS track_waves (
+                track_id TEXT PRIMARY KEY REFERENCES tracks(track_id) ON DELETE CASCADE,
+                peaks BLOB NOT NULL
+            );
+
             CREATE TABLE IF NOT EXISTS stream_downloads (
                 stream_key TEXT PRIMARY KEY,
                 platform TEXT NOT NULL,

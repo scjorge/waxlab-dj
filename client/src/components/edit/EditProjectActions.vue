@@ -1,7 +1,7 @@
 <template>
 <!-- The buttons of a project in the Edit hub: move to a folder, rename, delete -->
 <div class='row items-center no-wrap' :style='`gap: var(${gap});`' @click.stop>
-    <q-btn dense flat round size='xs' icon='mdi-folder-move-outline' color='grey-4'>
+    <q-btn dense flat round size='xs' icon='mdi-folder-move-outline' color='wl-1'>
         <q-tooltip>{{ t('edit.moveToFolder') }}</q-tooltip>
         <q-menu dark>
             <q-list class='epa-menu' dense>
@@ -14,7 +14,7 @@
             </q-list>
         </q-menu>
     </q-btn>
-    <q-btn dense flat round size='xs' icon='mdi-pencil-outline' color='grey-4' @click='renameProject(proj)' />
+    <q-btn dense flat round size='xs' icon='mdi-pencil-outline' color='wl-1' @click='renameProject(proj)' />
     <q-btn dense flat round size='xs' icon='mdi-delete-outline' color='red-4' @click='deleteProject(proj)' />
 </div>
 </template>
@@ -34,5 +34,5 @@ const { t, projectFolders, moveProjectToFolder, renameProject, deleteProject } =
 
 <style scoped>
 /* The project actions menu: the dark of the Edit screen */
-.epa-menu { min-width: 150px; background: #181a1f; }
+.epa-menu { min-width: 150px; background: var(--bg-2); }
 </style>

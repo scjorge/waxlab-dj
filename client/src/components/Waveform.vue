@@ -74,7 +74,7 @@ onUnmounted(() => {
 const time = computed(() => duration(pos.value * $1t.player.value.duration));
 const waveformBackground = computed(() => {
     if (!hover.value) {
-        return `background-image: linear-gradient(to right, var(--q-primary) ${pos.value*100}%, #3a3c3c ${pos.value*100}%, #3a3c3c);`;
+        return `background-image: linear-gradient(to right, var(--q-primary) ${pos.value*100}%, var(--bg-3) ${pos.value*100}%, var(--bg-3));`;
     } else {
         // Calculate light and dark parts
         let hoverPos = pos.value * 100.0;
@@ -82,9 +82,9 @@ const waveformBackground = computed(() => {
         setCssVar('primary-dark', `${getCssVar('primary')!.substring(0, 7)}70`);
         // Generate gradient
         if (hoverPos > audioPos) {
-            return `background-image: linear-gradient(to right, var(--q-primary) ${audioPos}%, var(--q-primary-dark) ${audioPos}%, var(--q-primary-dark) ${hoverPos}%, #3a3c3c ${hoverPos}%, #3a3c3c);`;
+            return `background-image: linear-gradient(to right, var(--q-primary) ${audioPos}%, var(--q-primary-dark) ${audioPos}%, var(--q-primary-dark) ${hoverPos}%, var(--bg-3) ${hoverPos}%, var(--bg-3));`;
         } else {
-            return `background-image: linear-gradient(to right, var(--q-primary) ${hoverPos}%, var(--q-primary-dark) ${hoverPos}%, var(--q-primary-dark) ${audioPos}%, #3a3c3c ${audioPos}%, #3a3c3c);`;
+            return `background-image: linear-gradient(to right, var(--q-primary) ${hoverPos}%, var(--q-primary-dark) ${hoverPos}%, var(--q-primary-dark) ${audioPos}%, var(--bg-3) ${audioPos}%, var(--bg-3));`;
         }
     }
 
@@ -105,7 +105,7 @@ const waveformBackground = computed(() => {
 }
 
 .waveform {
-    /* background: linear-gradient(to right, var(--q-primary) var(--waveform-filled), #3a3c3c var(--waveform-filled), #3a3c3c); */
+    /* background: linear-gradient(to right, var(--q-primary) var(--waveform-filled), var(--bg-3) var(--waveform-filled), var(--bg-3)); */
     background-clip: text;
     color: transparent;
     -webkit-background-clip: text;

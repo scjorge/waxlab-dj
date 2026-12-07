@@ -5,25 +5,28 @@
     font-size: var(--fs-2xs);
     font-weight: 700;
     letter-spacing: 0.5px;
-    color: #00d2bf;
-    border: 1px solid rgba(0, 210, 191, 0.45);
+    color: var(--accent);
+    border: 1px solid color-mix(in srgb, var(--accent) 45%, transparent);
     border-radius: var(--radius-sm);
     padding: 0 4px;
-    background: rgba(0, 0, 0, 0.45);
+    background: var(--scrim);
     cursor: default;
 }
+/* The player dock (ADR 004): a raised surface over the screens, the waveforms its largest part */
 .dj-deck {
-    background: #141518;
-    border-top: 1px solid rgba(255, 255, 255, 0.08);
+    background: var(--bg-1);
+    border-top: 1px solid var(--line-strong);
+    box-shadow: 0 -12px 32px color-mix(in srgb, var(--black) 35%, transparent);
     user-select: none;
 }
 .dj-wave-wrap {
     position: relative;
     height: 70px;
     width: 100%;
-    border-radius: var(--radius-sm);
+    border-radius: var(--radius-md);
     overflow: hidden;
-    border: 1px solid rgba(255, 255, 255, 0.08);
+    background: var(--bg-0);
+    border: 1px solid var(--line);
     cursor: ew-resize;
 }
 .dj-overview-wrap {
@@ -32,7 +35,8 @@
     width: 100%;
     border-radius: var(--radius-sm);
     overflow: hidden;
-    border: 1px solid rgba(255, 255, 255, 0.06);
+    background: var(--bg-0);
+    border: 1px solid var(--line);
     cursor: pointer;
 }
 .dj-wave-canvas {
@@ -46,6 +50,6 @@
     display: flex;
     align-items: center;
     justify-content: center;
-    background: rgba(18, 19, 22, 0.65);
+    background: color-mix(in srgb, var(--bg-1) 65%, transparent);
     pointer-events: none;
 }

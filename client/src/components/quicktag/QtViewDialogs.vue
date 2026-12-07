@@ -2,7 +2,7 @@
 <template>
 <!-- Save dialog -->
 <WlDialog v-model='saveDialog' size='sm' :title='t("qt.unsaved.title")' :closable='false' :separator='false'>
-    <div class='text-grey-3'>{{ t('qt.unsaved.msg') }}</div>
+    <div class='wl-text-1'>{{ t('qt.unsaved.msg') }}</div>
     <template #actions>
         <q-btn color='red' flat text @click='saveDialogCallback(false)'>{{ t('qt.unsaved.discard') }}</q-btn>
         <q-btn color='primary' flat text @click='saveDialogCallback(true)' ref='saveButton'>{{ t('common.save') }}</q-btn>
@@ -29,7 +29,7 @@
         <div class='text-subtitle2 text-bold text-red'>{{ t('qt.failed.title') }}</div>
     </template>
     <div v-for='failed in $1t.quickTag.value.failed' :key='failed.path'>
-        <div class='text-subtitle3 text-grey-4 monospace qt-failed-path'>{{failed.path}}</div>
+        <div class='text-subtitle3 wl-text-1 monospace qt-failed-path'>{{failed.path}}</div>
         <div class='text-body2 text-red'>{{failed.error}}</div>
     </div>
     <template #actions>

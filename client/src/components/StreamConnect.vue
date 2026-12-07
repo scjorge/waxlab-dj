@@ -4,7 +4,7 @@
         <q-icon :name='info.icon' size='md' :style='`color: ${info.color}`' class='q-mr-sm'></q-icon>
         <div class='text-h6 text-weight-bold'>{{ t('stream.connectTitle', { name: info.name }) }}</div>
     </div>
-    <div class='text-subtitle2 text-grey-5 q-mb-md'>{{guide.intro}}</div>
+    <div class='text-subtitle2 wl-text-2 q-mb-md'>{{guide.intro}}</div>
 
     <!-- Disconnected by expired / revoked session -->
     <q-banner v-if='status?.lastError && !p.loginPending' dense rounded class='bg-amber-10 text-white q-mb-md'>
@@ -19,7 +19,7 @@
                 <div class='stream-step-number text-weight-bold'>{{i + 1}}</div>
             </q-item-section>
             <q-item-section>
-                <div class='text-body2 text-grey-4'>
+                <div class='text-body2 wl-text-1'>
                     <template v-for='(part, j) in step' :key='j'>
                         <span v-if='typeof part == "string"'>{{part}}</span>
                         <span v-else-if='part.link' class='doc-link clickable' @click='$1t.url(part.link)'>{{part.text}}<q-icon name='mdi-open-in-new' size='xs' class='q-ml-xs'></q-icon></span>
@@ -41,7 +41,7 @@
 
     <!-- No credentials required (SoundCloud, Bandcamp) -->
     <template v-if='platform == "soundcloud" || platform == "bandcamp"'>
-        <div class='text-body2 text-grey-4 q-mt-md'>
+        <div class='text-body2 wl-text-1 q-mt-md'>
             {{ t('stream.noAuth', { name: info.name }) }}
         </div>
     </template>
@@ -54,7 +54,7 @@
         </div>
         <div class='row items-center q-mt-md wl-gap-sm q-pt-sm'>
             <q-btn unelevated color='primary' class='text-black text-weight-bold' icon='mdi-key' :label='t("stream.saveKey")' :loading='p.saving' :disable='!apiKey.trim()' @click='saveApiKey'></q-btn>
-            <q-btn v-if='status?.hasApiKey' flat color='grey-4' icon='mdi-delete-outline' :label='t("stream.removeKey")' :disable='p.saving' @click='removeApiKey'></q-btn>
+            <q-btn v-if='status?.hasApiKey' flat color='wl-1' icon='mdi-delete-outline' :label='t("stream.removeKey")' :disable='p.saving' @click='removeApiKey'></q-btn>
         </div>
     </template>
 
@@ -62,7 +62,7 @@
     <template v-else-if='platform == "tidal"'>
         <div class='row items-center q-mt-md wl-gap-sm q-pt-sm'>
             <q-btn unelevated color='primary' class='text-black text-weight-bold' icon='mdi-login' :label='t("stream.connectTidal")' :loading='p.loginPending' @click='connect'></q-btn>
-            <q-btn v-if='p.loginPending' flat color='grey-4' icon='mdi-close' :label='t("common.cancel")' @click='cancelLogin(platform)'></q-btn>
+            <q-btn v-if='p.loginPending' flat color='wl-1' icon='mdi-close' :label='t("common.cancel")' @click='cancelLogin(platform)'></q-btn>
         </div>
     </template>
 
@@ -73,24 +73,24 @@
         </div>
         <div class='row items-center q-mt-md wl-gap-sm q-pt-sm'>
             <q-btn unelevated color='primary' class='text-black text-weight-bold' icon='mdi-login' :label='t("stream.saveAndConnect")' :loading='p.loginPending' :disable='!clientId.trim()' @click='connect'></q-btn>
-            <q-btn v-if='p.loginPending' flat color='grey-4' icon='mdi-close' :label='t("common.cancel")' @click='cancelLogin(platform)'></q-btn>
+            <q-btn v-if='p.loginPending' flat color='wl-1' icon='mdi-close' :label='t("common.cancel")' @click='cancelLogin(platform)'></q-btn>
         </div>
     </template>
 
     <!-- Waiting for the browser -->
     <div v-if='p.loginPending' class='stream-login-wait q-mt-md q-pa-sm'>
-        <div class='text-body2 text-grey-4'>
+        <div class='text-body2 wl-text-1'>
             <q-spinner size='14px' color='primary' class='q-mr-xs'></q-spinner>
             {{ t('stream.waitingLogin') }}
             <span v-if='p.loginUrl' class='doc-link clickable q-ml-sm' @click='$1t.url(p.loginUrl!)'>{{ t('stream.openLoginAgain') }}</span>
         </div>
-        <div v-if='platform == "tidal" && (p.userCode || status?.userCode)' class='text-body2 text-grey-3 q-mt-xs'>
+        <div v-if='platform == "tidal" && (p.userCode || status?.userCode)' class='text-body2 wl-text-1 q-mt-xs'>
             {{ t('stream.deviceCode') }} <span class='monospace text-primary text-weight-bold stream-code selectable'>{{p.userCode || status?.userCode}}</span>
         </div>
-        <div v-if='platform != "tidal"' class='text-caption text-grey-6 q-mt-xs'>
+        <div v-if='platform != "tidal"' class='text-caption wl-text-2 q-mt-xs'>
             {{ t('stream.oauthErrorHint', { name: info.name }) }}
         </div>
-        <div v-else class='text-caption text-grey-6 q-mt-xs'>
+        <div v-else class='text-caption wl-text-2 q-mt-xs'>
             {{ t('stream.tidalAuthHint') }}
         </div>
     </div>
@@ -105,7 +105,7 @@
         {{p.error}}
         <template v-slot:action><q-btn flat dense icon='mdi-close' @click='p.error = undefined'></q-btn></template>
     </q-banner>
-    <div v-if='platform != "tidal"' class='text-caption text-grey-7 q-mt-md'>
+    <div v-if='platform != "tidal"' class='text-caption wl-text-3 q-mt-md'>
         {{ t('stream.localCredsNote') }}
     </div>
 </div>
@@ -311,19 +311,19 @@ function copy(text?: string) {
     width: 24px;
     height: 24px;
     border-radius: var(--radius-md);
-    background: #262828;
+    background: var(--bg-3);
     color: var(--q-primary);
     text-align: center;
     line-height: 24px;
 }
 
 .stream-login-wait {
-    background: #262828;
+    background: var(--bg-3);
     border-radius: var(--radius-sm);
 }
 
 .stream-code {
-    background: #262828;
+    background: var(--bg-3);
     padding: 1px 6px;
     border-radius: var(--radius-sm);
 }

@@ -9,10 +9,10 @@
         <img src="../assets/logo.svg" height='125' style='margin-top: 5%;'>
         
         
-        <div class='q-pt-md text-center text-h6 text-grey-4 text-weight-medium'>{{ t('home.subtitle') }}</div>
+        <div class='q-pt-md text-center text-h6 wl-text-1 text-weight-medium'>{{ t('home.subtitle') }}</div>
         
-        <div class='q-pt-lg text-subtitle1 text-bold text-grey-4'>WaxLab DJ · {{ t('home.version') }} {{$1t.info.value.version}}</div>
-        <div class='q-pt-xs q-pb-sm text-caption text-grey-6'>
+        <div class='q-pt-lg text-subtitle1 text-bold wl-text-1'>WaxLab DJ · {{ t('home.version') }} {{$1t.info.value.version}}</div>
+        <div class='q-pt-xs q-pb-sm text-caption wl-text-2'>
             {{ t('home.tagline') }}
         </div>
 
@@ -46,7 +46,7 @@
                                         <q-icon :name='card.icon' size='18px' />
                                         <span>{{ card.title }}</span>
                                     </div>
-                                    <div class='text-grey-4 text-subtitle2 q-pt-sm' style='line-height: 22px'>
+                                    <div class='wl-text-1 text-subtitle2 q-pt-sm' style='line-height: 22px'>
                                         {{ t(card.descKey) }}
                                     </div>
                                 </q-card-section>
@@ -159,7 +159,7 @@ function help(route: string) {
     text-decoration-line: underline;
 }
 .doc-link:hover {
-    color: #f0f0f0;
+    color: var(--text-1);
     text-decoration-line: underline;
 }
 

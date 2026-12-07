@@ -1,13 +1,13 @@
 <template>
 <div class="lib-page row no-wrap full-width">
     <!-- LEFT PANEL: Library Roots & Exclusions -->
-    <div class="lib-sidebar column bg-darker relative-position" :style="{ width: sidebarWidth + 'px' }">
+    <div class="lib-sidebar column wl-bg-1 relative-position" :style="{ width: sidebarWidth + 'px' }">
         <div class="q-pa-sm" style="border-bottom: 1px solid rgba(255,255,255,0.06);">
             <div class="text-subtitle2 text-weight-bold text-primary row items-center wl-gap-xs">
                 <q-icon name="mdi-bookshelf" size="18px" />
                 <span>{{ t('library.title') }}</span>
             </div>
-            <div class="text-caption text-grey-5">{{ t('library.subtitle') }}</div>
+            <div class="text-caption wl-text-2">{{ t('library.subtitle') }}</div>
         </div>
 
         <q-scroll-area class="col">
@@ -19,25 +19,25 @@
                     @click="selectedRootFilter = null"
                 >
                     <div class="row items-center no-wrap" style="min-width: 0;">
-                        <q-icon name="mdi-folder-multiple-outline" size="16px" :color="!selectedRootFilter ? 'primary' : 'grey-4'" class="q-mr-xs" />
-                        <span class="text-caption text-weight-medium ellipsis" :class="!selectedRootFilter ? 'text-primary' : 'text-grey-2'">
+                        <q-icon name="mdi-folder-multiple-outline" size="16px" :color="!selectedRootFilter ? 'primary' : 'wl-1'" class="q-mr-xs" />
+                        <span class="text-caption text-weight-medium ellipsis" :class="!selectedRootFilter ? 'text-primary' : 'wl-text-1'">
                             {{ t('library.allFolders') }}
                         </span>
                     </div>
-                    <q-badge color="dark" text-color="grey-3" class="monospace">{{ state.totalCount }}</q-badge>
+                    <q-badge color="dark" text-color="wl-1" class="monospace">{{ state.totalCount }}</q-badge>
                 </div>
 
                 <!-- Library Roots -->
                 <div>
                     <div class="row items-center justify-between q-mb-xs">
-                        <span class="text-caption text-weight-bold text-grey-3 text-uppercase">{{ t('library.rootsTitle') }}</span>
+                        <span class="text-caption text-weight-bold wl-text-1 text-uppercase">{{ t('library.rootsTitle') }}</span>
                         <q-btn
                             outline dense no-caps size="xs" color="primary" icon="mdi-folder-plus-outline"
                             :label="t('library.addFolder')"
                             @click="openFolderPicker('root')"
                         />
                     </div>
-                    <div v-if="libraryRoots.length === 0" class="text-caption text-grey-5 q-pa-xs rounded-borders" style="background: rgba(255,255,255,0.02);">
+                    <div v-if="libraryRoots.length === 0" class="text-caption wl-text-2 q-pa-xs rounded-borders" style="background: rgba(255,255,255,0.02);">
                         {{ t('library.emptyRoots') }}
                     </div>
                     <div v-else class="wl-stack-xs">
@@ -50,19 +50,19 @@
                         >
                             <div class="row items-center no-wrap">
                                 <q-icon name="mdi-folder-music" size="15px" :color="selectedRootFilter === r ? 'primary' : 'teal-3'" class="q-mr-xs" />
-                                <div class="col ellipsis text-caption text-weight-medium text-grey-2" style="min-width: 0;">
+                                <div class="col ellipsis text-caption text-weight-medium wl-text-1" style="min-width: 0;">
                                     {{ folderLabel(r) }}
                                     <q-tooltip>{{ r }}</q-tooltip>
                                 </div>
                                 <q-btn
-                                    flat round dense size="xs" icon="mdi-close" color="grey-5"
+                                    flat round dense size="xs" icon="mdi-close" color="wl-2"
                                     @click.stop="onRemoveRoot(r)"
                                 >
                                     <q-tooltip>{{ t('library.removeRoot') }}</q-tooltip>
                                 </q-btn>
                             </div>
                             <div class="row items-center justify-between q-mt-xs q-pl-md" @click.stop>
-                                <span class="text-caption text-grey-5 monospace" style="font-size: var(--fs-xs);">
+                                <span class="text-caption wl-text-2 monospace" style="font-size: var(--fs-xs);">
                                     {{ rootStatsMap[r]?.total ?? 0 }} {{ t('library.tracksCount') }}
                                     <span v-if="(rootStatsMap[r]?.total ?? 0) > 0" class="text-teal-3">
                                         ({{ rootStatsMap[r]?.analyzed ?? 0 }})
@@ -72,7 +72,7 @@
                                     <q-btn flat round dense size="xs" icon="mdi-tag-multiple" color="primary" @click="openFolderInTag(r)">
                                         <q-tooltip>{{ t('library.openInTag') }}</q-tooltip>
                                     </q-btn>
-                                    <q-btn flat round dense size="xs" icon="mdi-folder-open-outline" color="grey-4" @click="openFolderInExplorer(r)">
+                                    <q-btn flat round dense size="xs" icon="mdi-folder-open-outline" color="wl-1" @click="openFolderInExplorer(r)">
                                         <q-tooltip>{{ t('library.openInExplorer') }}</q-tooltip>
                                     </q-btn>
                                     <q-btn flat round dense size="xs" icon="mdi-waveform" color="amber-4" @click="analyzeFolder(r)">
@@ -87,14 +87,14 @@
                 <!-- Excluded Folders -->
                 <div>
                     <div class="row items-center justify-between q-mb-xs">
-                        <span class="text-caption text-weight-bold text-grey-4 text-uppercase">{{ t('library.excludedTitle') }}</span>
+                        <span class="text-caption text-weight-bold wl-text-1 text-uppercase">{{ t('library.excludedTitle') }}</span>
                         <q-btn
                             flat dense no-caps size="xs" color="amber-4" icon="mdi-folder-remove-outline"
                             :label="t('library.addExcluded')"
                             @click="openFolderPicker('exclude')"
                         />
                     </div>
-                    <div v-if="libraryExcluded.length === 0" class="text-caption text-grey-6 q-px-xs">
+                    <div v-if="libraryExcluded.length === 0" class="text-caption wl-text-2 q-px-xs">
                         {{ t('library.noExcluded') }}
                     </div>
                     <div v-else class="wl-stack-xs">
@@ -104,12 +104,12 @@
                             class="lib-folder-item row items-center no-wrap q-px-xs q-py-xs rounded-borders"
                         >
                             <q-icon name="mdi-folder-off-outline" size="15px" color="amber-5" class="q-mr-xs" />
-                            <div class="col ellipsis text-caption text-grey-4" style="min-width: 0;">
+                            <div class="col ellipsis text-caption wl-text-1" style="min-width: 0;">
                                 {{ folderLabel(ex) }}
                                 <q-tooltip>{{ ex }}</q-tooltip>
                             </div>
                             <q-btn
-                                flat round dense size="xs" icon="mdi-close" color="grey-5"
+                                flat round dense size="xs" icon="mdi-close" color="wl-2"
                                 @click="removeLibraryExclusion(ex)"
                             >
                                 <q-tooltip>{{ t('library.removeExcluded') }}</q-tooltip>
@@ -158,7 +158,7 @@
                     <q-icon name="mdi-music-box-multiple-outline" size="22px" color="primary" />
                     <div>
                         <div class="row items-center wl-gap-xs">
-                            <span class="text-subtitle1 text-weight-bold text-grey-1">{{ t('library.title') }}</span>
+                            <span class="text-subtitle1 text-weight-bold wl-text-1">{{ t('library.title') }}</span>
                             <q-chip
                                 v-if="selectedRootFilter"
                                 dense
@@ -171,7 +171,7 @@
                                 {{ folderLabel(selectedRootFilter) }}
                             </q-chip>
                         </div>
-                        <div class="text-caption text-grey-5">
+                        <div class="text-caption wl-text-2">
                             <span class="text-primary text-weight-bold">{{ state.totalCount }}</span> {{ t('library.tracksCount') }}
                             • <span class="text-teal-3">{{ state.analyzedCount }}</span> {{ t('library.analyzedCount') }}
                         </div>
@@ -179,6 +179,12 @@
                 </div>
 
                 <div class="row items-center wl-gap-xs">
+                    <WlSegmented
+                        v-model="view"
+                        inline
+                        :options="[{ value: 'overview', label: t('library.viewOverview'), icon: 'mdi-view-dashboard-outline' }, { value: 'tracks', label: t('library.viewTracks'), icon: 'mdi-format-list-bulleted' }]"
+                        data-test="library-view"
+                    />
                     <q-btn
                         v-if="selectedRootFilter"
                         outline dense no-caps size="sm" color="primary" icon="mdi-tag-multiple"
@@ -191,7 +197,7 @@
                         @click="$1t.loadLibraryTracksInQuickTag(); router.push('/tag')"
                     />
                     <q-btn
-                        flat round dense icon="mdi-refresh" color="grey-4"
+                        flat round dense icon="mdi-refresh" color="wl-1"
                         :loading="state.loading || state.dashboardLoading"
                         @click="loadLibraryDashboard()"
                     >
@@ -203,14 +209,14 @@
 
         <!-- Per-folder / per-stage Scan Progress Banner (Detailed) -->
         <div v-if="state.scanning" class="q-mx-sm q-mt-xs q-px-sm q-py-xs rounded-borders" style="background: rgba(255,255,255,0.03); border: 1px solid rgba(255,255,255,0.08);">
-            <div class="row items-center justify-between text-caption text-grey-4 q-mb-xs no-wrap">
+            <div class="row items-center justify-between text-caption wl-text-1 q-mb-xs no-wrap">
                 <div class="row items-center no-wrap ellipsis" style="min-width: 0;">
                     <q-spinner-dots v-if="state.scanProgress.stage === 'scanning'" size="14px" color="primary" class="q-mr-xs" />
                     <q-icon v-else name="mdi-database-import-outline" size="14px" class="q-mr-xs text-primary" />
                     <span class="text-primary text-weight-bold q-mr-xs">
                         {{ state.scanProgress.stage === 'scanning' ? t('library.scanStep1') : t('library.scanStep2', { i: state.scanProgress.folderIndex, n: state.scanProgress.totalFolders }) }}
                     </span>
-                    <span class="text-weight-medium text-grey-2 ellipsis">
+                    <span class="text-weight-medium wl-text-1 ellipsis">
                         {{ folderLabel(state.scanProgress.currentSubdir || state.scanProgress.folder) }}
                     </span>
                     <q-tooltip>{{ state.scanProgress.currentSubdir || state.scanProgress.folder }}</q-tooltip>
@@ -244,14 +250,14 @@
         <div
             v-for="job in $1t.quickTag.value.loadJobs"
             :key="'lib-qt-' + job.jobId"
-            class="q-mx-sm q-mt-xs q-px-sm q-py-xs rounded-borders row items-center justify-between text-caption text-grey-3"
+            class="q-mx-sm q-mt-xs q-px-sm q-py-xs rounded-borders row items-center justify-between text-caption wl-text-1"
             style="background: rgba(255, 193, 7, 0.08); border: 1px solid rgba(255, 193, 7, 0.3);"
         >
             <div class="row items-center no-wrap ellipsis" style="min-width: 0;">
                 <q-spinner-dots size="14px" color="amber-4" class="q-mr-xs" />
                 <span class="text-amber-4 text-weight-bold q-mr-xs">Tag:</span>
                 <span class="ellipsis">{{ job.folderName }}</span>
-                <span class="q-ml-xs text-grey-4 monospace" v-if="job.total > 0">({{ job.loaded }}/{{ job.total }})</span>
+                <span class="q-ml-xs wl-text-1 monospace" v-if="job.total > 0">({{ job.loaded }}/{{ job.total }})</span>
             </div>
         </div>
 
@@ -262,8 +268,8 @@
         <div v-if="state.loading && state.tracks.length === 0" class="col row flex-center">
             <q-circular-progress indeterminate color="primary" size="40px" />
         </div>
-        <div v-else-if="libraryRoots.length === 0" class="col column flex-center text-grey-5 q-pa-xl">
-            <q-icon name="mdi-folder-music-outline" size="56px" class="q-mb-sm text-grey-7" />
+        <div v-else-if="libraryRoots.length === 0" class="col column flex-center wl-text-2 q-pa-xl">
+            <q-icon name="mdi-folder-music-outline" size="56px" class="q-mb-sm wl-text-3" />
             <div class="text-body1 text-center q-mb-md wl-empty-text">{{ t('library.emptyRoots') }}</div>
             <q-btn
                 color="primary" text-color="black" no-caps icon="mdi-folder-plus-outline"
@@ -272,7 +278,20 @@
             />
         </div>
 
-        <!-- Dashboard-focused Library Overview -->
+        <!-- The tracks in a table with an inspector, or the overview -->
+        <LibraryTrackList
+            v-else-if="view === 'tracks'"
+            ref="libScrollRef"
+            v-model:sort="sort"
+            v-model:selected-index="focusedIndex"
+            v-model:search="state.searchQuery"
+            :rows="filteredTracks"
+            :playing-path="$1t.player.value.path || null"
+            :playing="$1t.player.value.playing"
+            @play="playTrackNow"
+            @open-tag="(p: string) => openFolderInTag(parentDir(p))"
+            @reveal="revealInExplorer"
+        />
         <LibraryDashboard v-else class="col scroll q-pa-md" />
     </div>
 
@@ -285,10 +304,12 @@
 <script lang="ts" setup>
 import { isJKey, isKKey } from '../logic/keys';
 import LibraryDashboard from '../components/library/LibraryDashboard.vue';
+import LibraryTrackList from '../components/library/LibraryTrackList.vue';
+import { WlSegmented } from '../components/ui';
+import type { TrackSort } from '../components/ui/WlTrackTable.vue';
 import { compareLibraryTracks, isUnderDir, matchesSearch } from '../logic/libraryView';
 import { computed, onMounted, onUnmounted, ref } from 'vue';
 import { useRouter } from 'vue-router';
-import { QVirtualScroll } from 'quasar';
 import { get1t } from '../scripts/onetagger';
 import { useI18n } from '../scripts/i18n';
 import { explorerState } from '../scripts/explorer';
@@ -304,7 +325,10 @@ const { t } = useI18n();
 
 const state = libraryState;
 const focusedIndex = ref(-1);
-const libScrollRef = ref<InstanceType<typeof QVirtualScroll> | null>(null);
+const libScrollRef = ref<InstanceType<typeof LibraryTrackList> | null>(null);
+/** Overview (the dashboard) or Tracks (the table) */
+const view = ref<'overview' | 'tracks'>('overview');
+const sort = ref<TrackSort>({ by: 'artist', dir: 'asc' });
 const selectedRootFilter = ref<string | null>(null);
 
 
@@ -350,14 +374,14 @@ const rootStatsMap = computed<Record<string, { total: number; analyzed: number }
 });
 
 // The list the keyboard moves through and autoplay follows (the selected folder, A–Z by artist).
-// The Library shows the dashboard; the old track table is gone.
+// The Tracks view shows it in this order.
 const filteredTracks = computed<LibraryTrackItem[]>(() => {
     const rootF = selectedRootFilter.value;
     const list = state.tracks.filter(item =>
         (!rootF || isUnderDir(item.path, rootF))
         && !(state.onlyUnanalyzed && item.analyzed)
         && matchesSearch(item, state.searchQuery || ''));
-    return list.sort(compareLibraryTracks('artist', 'asc'));
+    return list.sort(compareLibraryTracks(sort.value.by, sort.value.dir));
 });
 
 
@@ -397,6 +421,13 @@ function openFolderInExplorer(dir: string) {
     router.push('/explorer');
 }
 
+function parentDir(path: string): string {
+    return path.replace(/[/\\][^/\\]*$/, '');
+}
+function revealInExplorer(path: string) {
+    $1t.explorer.revealFileInTab(explorerState.value.activePaneId || 'left', path);
+    router.push('/explorer');
+}
 function analyzeFolder(dir: string) {
     $1t.settings.value.analyzer.path = dir;
     router.push({ path: '/analyzer', query: { tab: 'run' } });
@@ -445,7 +476,7 @@ function onLibraryKeyDown(ev: KeyboardEvent) {
         ev.stopPropagation();
         const next = Math.min(list.length - 1, Math.max(0, baseIdx + step));
         focusedIndex.value = next;
-        libScrollRef.value?.scrollTo(next, 'center-force');
+        libScrollRef.value?.scrollTo(next);
         const tr = list[next];
         if (tr?.available) loadTrackWithAutoplayState(tr.path);
     } else if (key === 'ArrowUp' || code === 'ArrowUp' || isK) {
@@ -453,7 +484,7 @@ function onLibraryKeyDown(ev: KeyboardEvent) {
         ev.stopPropagation();
         const prev = Math.max(0, (baseIdx < 0 ? 0 : baseIdx) - step);
         focusedIndex.value = prev;
-        libScrollRef.value?.scrollTo(prev, 'center-force');
+        libScrollRef.value?.scrollTo(prev);
         const tr = list[prev];
         if (tr?.available) loadTrackWithAutoplayState(tr.path);
     } else if (key === 'ArrowLeft' || (code === 'KeyH' && plain)) {
@@ -496,7 +527,7 @@ onMounted(() => {
             const next = list[i];
             if (next.available) {
                 focusedIndex.value = i;
-                libScrollRef.value?.scrollTo(i, 'center-force');
+                libScrollRef.value?.scrollTo(i);
                 playTrackNow(next.path);
                 return true;
             }

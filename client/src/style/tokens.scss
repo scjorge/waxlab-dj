@@ -2,13 +2,25 @@
     WaxLab DJ design system: tokens and rules.
     Use these values instead of new one-off numbers.
 
-    TYPOGRAPHY
-    - Two fonts only: --font-ui (Dosis) for everything, --font-mono for technical data
-      (file paths, tag frame codes like TALB, BPM/time readouts, templates). Never for titles.
-    - Size scale: 10 / 11 / 12 / 14 / 16 / 20 px (--fs-*). Quasar classes map onto it:
-      text-caption = 12, text-body2 / text-subtitle2 = 14, text-subtitle1 = 16, text-h6 = 20.
-      10 and 11 are for dense readouts (player, edit panels, badges).
+    TYPOGRAPHY (ADR 005)
+    - --font-ui (Inter, embedded) for everything, --font-mono for technical data (file paths,
+      tag frame codes like TALB, BPM/time readouts, templates), never for titles. --font-logo
+      (Dosis) only in the logo. Numbers use tabular figures (.wl-num).
+    - Size scale: 10 / 11 / 12 / 13 / 14 / 16 / 20 / 24 / 32 px (--fs-*); the body is 13 (--fs-base).
+      24 and 32 (--fs-2xl, --fs-3xl) are for big readouts and screen titles.
+      Quasar classes map onto it: text-caption = 12, text-body2 / text-subtitle2 = 14,
+      text-subtitle1 = 16, text-h6 = 20. 10 and 11 are for dense readouts (player, badges).
     - Weights: regular, medium (text-weight-medium), bold (text-bold / text-weight-bold).
+
+    COLOUR (ADR 005)
+    - Literals live only in palette.scss. Components use the custom properties below: surfaces
+      --bg-0 (app) … --bg-3 (raised), --line / --line-strong, text --text-1 … --text-3,
+      --accent, states --ok / --warn / --err / --info, waveform bands --wave-*.
+      Quasar's brand colours (primary, dark, positive…) carry the same values.
+
+    MOTION
+    - --ease with --t-fast (hover, press), --t-med (panels, menus), --t-slow (screens, dialogs).
+      All of them are zero under prefers-reduced-motion.
 
     CASE
     - UPPERCASE: navigation tabs, section headings and small field labels (text-uppercase).
@@ -37,8 +49,8 @@
     - No pixel values in inline styles: use these tokens, or scoped CSS with a comment why.
 
     RADIUS
-    - --radius-sm (4px) for controls, chips and small surfaces,
-      --radius-md (8px) for cards, panels and dialogs, --radius-pill for pills.
+    - --radius-sm (6px) for controls, chips and small surfaces, --radius-md (10px) for panels,
+      menus and selected rows, --radius-lg (14px) for cards and dialogs, --radius-pill for pills.
 
     BUTTONS (q-btn)
     - Variants: primary = unelevated + color='primary' text-color='black' (one per area),
@@ -52,15 +64,19 @@
 */
 
 :root {
-    --font-ui: Dosis, sans-serif;
+    --font-ui: 'Inter Variable', -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif;
+    --font-logo: Dosis, var(--font-ui);
     --font-mono: 'SF Mono', ui-monospace, Menlo, Monaco, Consolas, 'Liberation Mono', monospace;
 
     --fs-2xs: 10px;
     --fs-xs: 11px;
     --fs-sm: 12px;
+    --fs-base: 13px;
     --fs-md: 14px;
     --fs-lg: 16px;
     --fs-xl: 20px;
+    --fs-2xl: 24px;
+    --fs-3xl: 32px;
 
     --space-1: 2px;
     --space-2: 4px;
@@ -70,9 +86,43 @@
     --space-6: 24px;
     --space-7: 32px;
 
-    --radius-sm: 4px;
-    --radius-md: 8px;
+    --radius-sm: 6px;
+    --radius-md: 10px;
+    --radius-lg: 14px;
     --radius-pill: 999px;
+
+    --bg-0: #{$wl-bg-0};
+    --bg-1: #{$wl-bg-1};
+    --bg-2: #{$wl-bg-2};
+    --bg-3: #{$wl-bg-3};
+    --bg-hover: #{rgba($wl-text-1, 0.04)};
+    --bg-active: #{rgba($wl-accent, 0.1)};
+    --line: #{rgba($wl-text-1, 0.06)};
+    --line-strong: #{rgba($wl-text-1, 0.1)};
+    --text-1: #{$wl-text-1};
+    --text-2: #{$wl-text-2};
+    --text-3: #{$wl-text-3};
+    --accent: #{$wl-accent};
+    --accent-deep: #{$wl-accent-deep};
+    --accent-soft: #{rgba($wl-accent, 0.14)};
+    --on-accent: #{$wl-on-accent};
+    --ok: #{$wl-ok};
+    --warn: #{$wl-warn};
+    --err: #{$wl-err};
+    --info: #{$wl-info};
+    --wave-low: #{$wl-wave-low};
+    --wave-mid: #{$wl-wave-mid};
+    --wave-high: #{$wl-wave-high};
+    --purple: #{$wl-purple};
+    --black: #{$wl-black};
+    --scrim: #{rgba($wl-black, 0.5)};
+    --shadow-1: 0 1px 0 #{rgba($wl-text-1, 0.04)} inset, 0 1px 2px rgba(0, 0, 0, 0.4);
+    --shadow-2: 0 1px 0 #{rgba($wl-text-1, 0.05)} inset, 0 12px 32px rgba(0, 0, 0, 0.45);
+
+    --ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+    --t-fast: 120ms;
+    --t-med: 200ms;
+    --t-slow: 320ms;
 
     --control-h: 32px;
     --control-h-sm: 24px;
@@ -99,7 +149,23 @@
     --menu-md: 220px;
     --menu-lg: 260px;
     --icon-slot: 24px;
+    /* The app shell (ADR 004): sidebar, collapsed sidebar, top bar */
+    --sidebar-w: 232px;
+    --sidebar-w-collapsed: 64px;
+    --topbar-h: 52px;
+    /* Icon sizes (WlIcon) */
+    --icon-sm: 16px;
+    --icon-md: 20px;
+    --icon-lg: 24px;
     --empty-text-w: 440px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    :root {
+        --t-fast: 0ms;
+        --t-med: 0ms;
+        --t-slow: 0ms;
+    }
 }
 
 .q-btn {

@@ -3,7 +3,7 @@
      Props: v-model, label, min, max, step (default 1), markers (default true). -->
 <template>
 <div class='wl-slider'>
-    <div class='wl-slider__label text-caption text-grey-5 ellipsis'>{{ label }}</div>
+    <div class='wl-slider__label text-caption wl-text-2 ellipsis'>{{ label }}</div>
     <q-slider
         :model-value='model'
         :min='min' :max='max' :step='step'

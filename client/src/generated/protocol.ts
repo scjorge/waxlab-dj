@@ -5,7 +5,7 @@
 export type ClientAction = ExplorerAction | AutotagAction | AnalyzerAction | LibraryAction | EditAction | ConverterAction | PlaylistsAction | PlayerAction | SystemAction | StreamAction | LoudnessAction | RenamerAction | StemsAction | TagsAction | TransferAction | ToolJobsAction | StandardizeAction | ExportAction;
 
 /** Every message the server can send */
-export type ServerEvent = CommonEvent | ExplorerEvent | TransferEvent | ConverterEvent | RenamerEvent | LoudnessEvent | RepairEvent | AnalyzerEvent | ScanEvent | StemsEvent | PlayerEvent | AutotagEvent | SystemEvent | PlaylistEvent | EditEvent | LibraryEvent | StreamEvent | TagsEvent | ToolJobsEvent | StandardizeEvent | ExportEvent;
+export type ServerEvent = CommonEvent | ExplorerEvent | TransferEvent | ConverterEvent | RenamerEvent | LoudnessEvent | RepairEvent | AnalyzerEvent | ScanEvent | StemsEvent | PlayerEvent | AutotagEvent | SystemEvent | PlaylistEvent | EditEvent | LibraryEvent | TrackWavesEvent | StreamEvent | TagsEvent | ToolJobsEvent | StandardizeEvent | ExportEvent;
 
 export type AnalyzerAction = { "action": "analyzerStart", config: AnalyzerConfig, files?: Array<string> | null, } | { "action": "analyzerStop" } | { "action": "repairStart", config: RepairConfig, files?: Array<string> | null, } | { "action": "repairStop" };
 
@@ -352,7 +352,7 @@ reason: string, };
 
 export type JsonValue = number | string | boolean | Array<JsonValue> | { [key in string]: JsonValue } | null;
 
-export type LibraryAction = { "action": "similarityFind", query: SimilarityQuery, } | { "action": "similarityScoreTracks", sourcePath: string, targetTrackIds: Array<string>, } | { "action": "similarityStats" } | { "action": "similarityRebuildIndex" } | { "action": "similarityPurgeMissing" } | { "action": "similarityRootsList", streamDownloadDir?: string | null, } | { "action": "similarityRootRelink", rootId: string, newPath: string, } | { "action": "similarityRelocateMissing", oldPath: string, newPath: string, } | { "action": "discoveryBySeeds", query: DiscoverySeedQuery, } | { "action": "discoveryJourney", query: DiscoveryJourneyQuery, } | { "action": "discoveryJourneyAlternatives", query: DiscoveryJourneyAlternativesQuery, } | { "action": "discoveryGalaxyMap", query: DiscoveryMapQuery, } | { "action": "discoveryClusters", query: DiscoveryClustersQuery, } | { "action": "discoveryTrackSearch", query: string, limit?: number | null, } | { "action": "librarySyncConfig", roots: Array<string>, excluded: Array<string>, } | { "action": "libraryGetTracks", query?: string | null, onlyUnanalyzed?: boolean | null, limit?: number | null, } | { "action": "libraryGetAnalyzedPaths" } | { "action": "libraryDashboard" } | { "action": "libraryDuplicatePaths" } | { "action": "libraryScanRoots", roots: Array<string>, excluded: Array<string>, } | { "action": "libraryScanCancel" };
+export type LibraryAction = { "action": "similarityFind", query: SimilarityQuery, } | { "action": "similarityScoreTracks", sourcePath: string, targetTrackIds: Array<string>, } | { "action": "similarityStats" } | { "action": "similarityRebuildIndex" } | { "action": "similarityPurgeMissing" } | { "action": "similarityRootsList", streamDownloadDir?: string | null, } | { "action": "similarityRootRelink", rootId: string, newPath: string, } | { "action": "similarityRelocateMissing", oldPath: string, newPath: string, } | { "action": "discoveryBySeeds", query: DiscoverySeedQuery, } | { "action": "discoveryJourney", query: DiscoveryJourneyQuery, } | { "action": "discoveryJourneyAlternatives", query: DiscoveryJourneyAlternativesQuery, } | { "action": "discoveryGalaxyMap", query: DiscoveryMapQuery, } | { "action": "discoveryClusters", query: DiscoveryClustersQuery, } | { "action": "discoveryTrackSearch", query: string, limit?: number | null, } | { "action": "librarySyncConfig", roots: Array<string>, excluded: Array<string>, } | { "action": "libraryGetTracks", query?: string | null, onlyUnanalyzed?: boolean | null, limit?: number | null, } | { "action": "libraryGetAnalyzedPaths" } | { "action": "libraryDashboard" } | { "action": "libraryDuplicatePaths" } | { "action": "libraryTrackWaves", trackIds: Array<string>, } | { "action": "libraryScanRoots", roots: Array<string>, excluded: Array<string>, } | { "action": "libraryScanCancel" };
 
 export type LibraryDashboardStats = { totalTracks: number, availableCount: number, missingCount: number, analyzedCount: number, totalSizeBytes: number, totalDurationSec: number, 
 /**
@@ -841,6 +841,10 @@ export type TrackState = "analyzed" | "written" | "skipped" | "failed";
 
 export type TrackSummary = { trackId: string, path: string, filename: string, artist: string, title: string, genre: string, bpm: number | null, key: string | null, energy: number | null, durationSec: number, };
 
+export type TrackWave = { trackId: string, peaks: Array<number>, };
+
+export type TrackWavesEvent = { "action": "libraryTrackWaves", waves: Array<TrackWave>, };
+
 export type TransferAction = { "action": "transferList" } | { "action": "transferPause", jobId: string, } | { "action": "transferResume", jobId: string, } | { "action": "transferCancel", jobId: string, cleanupPartial?: boolean | null, } | { "action": "transferRetryFailed", jobId: string, } | { "action": "transferPrioritize", jobId: string, } | { "action": "transferDismiss", jobId: string, } | { "action": "transferClearFinished" } | { "action": "transferMarkUiSynced", jobId: string, };
 
 export type TransferEvent = { "action": "transferSnapshot", jobs: Array<TransferJobSummary>, } | { "action": "transferJobUpdated", job: TransferJobSummary, } | { "action": "transferBatchSynced", batch: SyncBatch, } | { "action": "transferJobRemoved", jobId: string, };
@@ -862,4 +866,4 @@ export type Unavailable = "folderGone" | "notSupported" | "musicNotInstalled";
 export type VibeCluster = { clusterId: number, label: string, trackCount: number, avgBpm: number | null, avgEnergy: number | null, topGenres: Array<string>, topKeys: Array<string>, tracks: Array<DiscoveryTrackResult>, };
 
 /** Fingerprint of this contract; `init` carries the server's (`protocolVersion`) */
-export const PROTOCOL_VERSION = "b0fa6e69e5852730";
+export const PROTOCOL_VERSION = "402db2d3f2b2aab5";

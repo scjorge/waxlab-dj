@@ -5,7 +5,7 @@ import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { fakeServer } from './ws';
-import { music, openApp, toolRun } from './helpers';
+import { music, openApp, toolRun, nav } from './helpers';
 
 test('a Converter run is listed in Background tasks with its log, from any screen', async ({ page }) => {
     const errors: string[] = [];
@@ -22,7 +22,7 @@ test('a Converter run is listed in Background tasks with its log, from any scree
     await page.getByRole('button', { name: 'Start' }).click();
 
     // Another screen: the icon still opens the job
-    await page.getByRole('tab', { name: 'Explorer' }).click();
+    await nav(page, 'Explorer').click();
     await page.locator('[data-test=tool-jobs-button]').click();
     const panel = page.locator('[data-test=tool-jobs-panel]');
     // Newest first: earlier tests may have left jobs of their own

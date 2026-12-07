@@ -4,7 +4,7 @@
 // Update on purpose with: npx playwright test visual --update-snapshots
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { closeDialog, openDialog } from './dialogs';
-import { explorerAt, inbox, openApp, removeLibraryRoots } from './helpers';
+import { explorerAt, inbox, openApp, removeLibraryRoots, nav } from './helpers';
 
 test.skip(process.platform !== 'darwin' || !!process.env.CI, 'baseline is per OS; kept on macOS');
 
@@ -17,12 +17,20 @@ function dynamic(page: Page) {
         page.locator('.exp-col-date'),
         page.locator('.exp-sidebar'),
         page.locator('.dj-time-display'),
+        // Playlists other tests created, and the state dots they leave on Export & Sync
+        page.locator('[data-test=nav-playlists-area]'),
+        page.locator('[data-test=nav-export] .wl-nav-item__dot'),
     ];
 }
 
 async function shot(page: Page, name: string) {
     // Let transitions and lazy panels settle; the startup "Loading platforms" dialog must be gone
     await expect(page.locator('.q-dialog')).toHaveCount(0);
+    // The sidebar expanded, as it starts (the smoke test that collapses it leaves it expanded)
+    await expect(page.locator('[data-test=app-sidebar]')).toHaveCSS('width', '232px');
+    await expect(page.locator('.wl-sidebar--collapsed')).toHaveCount(0);
+    // The layout settled beside it (on a cold start it lays out once before the sidebar's width)
+    await expect.poll(async () => (await page.locator('.q-header').boundingBox())?.x).toBe(232);
     await page.waitForTimeout(600);
     await expect(page).toHaveScreenshot(name, { mask: dynamic(page), maxDiffPixelRatio: 0.01, animations: 'disabled' });
 }
@@ -35,9 +43,18 @@ test('explorer', async ({ page }) => {
 test('tag view', async ({ page }) => {
     await explorerAt(page, inbox);
     await page.getByRole('button', { name: 'Open in Library' }).click();
-    await page.getByRole('tab', { name: 'Tag' }).click();
+    await nav(page, 'Tag').click();
     await expect(page.getByText('Tone A', { exact: true }).first()).toBeVisible();
     await shot(page, 'tag.png');
+});
+
+// The display components of components/ui (redesign phase 2), on the gallery page itself
+test('ui gallery components', async ({ page }) => {
+    await openApp(page, '/ui-gallery');
+    const display = page.locator('[data-test=gallery-display]');
+    await expect(display).toBeVisible();
+    await page.waitForTimeout(600);
+    await expect(display).toHaveScreenshot('ui-gallery-components.png', { maxDiffPixelRatio: 0.01, animations: 'disabled' });
 });
 
 for (const [name, route] of [

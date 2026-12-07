@@ -48,6 +48,6 @@ describe('explorerPaths', () => {
         expect(entryIcon({ dir: true } as any)).toBe('mdi-folder');
         expect(entryIcon({ isAudio: true } as any)).toBe('mdi-music-note');
         expect(entryColor({ playlist: true } as any)).toBe('cyan-4');
-        expect(entryColor({} as any)).toBe('grey-6');
+        expect(entryColor({} as any)).toBe('wl-2');
     });
 });

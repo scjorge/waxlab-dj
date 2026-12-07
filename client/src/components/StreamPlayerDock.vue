@@ -1,17 +1,17 @@
 <template>
-<div v-if='sp.track' ref='dock' class='stream-dock bg-darker' :class='onStream ? "stream-dock-side" : "stream-dock-float"' :style='onStream ? "" : floatStyle'>
+<div v-if='sp.track' ref='dock' class='stream-dock wl-bg-1' :class='onStream ? "stream-dock-side" : "stream-dock-float"' :style='onStream ? "" : floatStyle'>
     <!-- Track, drag it to move the floating player left or right -->
     <div class='row items-center no-wrap q-pa-xs' :class='{ "stream-dock-grab": !onStream }' @pointerdown='dragStart'>
         <img v-if='shown.art' :src='shown.art' class='stream-dock-art q-mr-sm'>
         <div class='col ellipsis' style='min-width: 0;'>
-            <div class='text-body2 text-grey-3 ellipsis clickable' @click='open'>{{shown.title}}</div>
-            <div class='row items-center no-wrap text-caption text-grey-6'>
+            <div class='text-body2 wl-text-1 ellipsis clickable' @click='open'>{{shown.title}}</div>
+            <div class='row items-center no-wrap text-caption wl-text-2'>
                 <q-icon :name='info.icon' :style='`color: ${info.color}`' class='q-mr-xs'></q-icon>
                 <span class='ellipsis'>{{shown.artists.join(', ')}}</span>
             </div>
         </div>
         <!-- Spotify: app or embedded -->
-        <q-btn v-if='sp.track.platform == "spotify"' flat round dense size='sm' :icon='sp.mode == "app" ? "mdi-cast-audio" : "mdi-play-box-outline"' color='grey-5'>
+        <q-btn v-if='sp.track.platform == "spotify"' flat round dense size='sm' :icon='sp.mode == "app" ? "mdi-cast-audio" : "mdi-play-box-outline"' color='wl-2'>
             <q-tooltip>{{ sp.mode == 'app' ? t('sp.playingApp') : t('sp.embedded') }}</q-tooltip>
             <q-menu>
                 <q-list class='wl-menu-lg' dense>
@@ -33,7 +33,7 @@
             </q-menu>
         </q-btn>
         <!-- TIDAL: native stream or embedded widget -->
-        <q-btn v-if='sp.track.platform == "tidal"' flat round dense size='sm' :icon='sp.mode == "tidal" ? "mdi-waves" : "mdi-play-box-outline"' color='grey-5'>
+        <q-btn v-if='sp.track.platform == "tidal"' flat round dense size='sm' :icon='sp.mode == "tidal" ? "mdi-waves" : "mdi-play-box-outline"' color='wl-2'>
             <q-tooltip>{{ sp.mode == 'tidal' ? t('sp.tidalNative') : t('sp.embeddedWidget') }}</q-tooltip>
             <q-menu>
                 <q-list class='wl-menu-lg' dense>
@@ -54,10 +54,10 @@
                 </q-list>
             </q-menu>
         </q-btn>
-        <q-btn flat round dense size='sm' :icon='sp.minimized ? "mdi-chevron-up" : "mdi-chevron-down"' color='grey-5' @click='toggleMinimized'>
+        <q-btn flat round dense size='sm' :icon='sp.minimized ? "mdi-chevron-up" : "mdi-chevron-down"' color='wl-2' @click='toggleMinimized'>
             <q-tooltip>{{ sp.minimized ? t('sp.showPlayer') : (sp.mode == 'youtube' ? t('sp.hidePauses') : t('sp.hide')) }}</q-tooltip>
         </q-btn>
-        <q-btn flat round dense size='sm' icon='mdi-close' color='grey-5' @click='closeStream'><q-tooltip>{{ t('stream.stopClose') }}</q-tooltip></q-btn>
+        <q-btn flat round dense size='sm' icon='mdi-close' color='wl-2' @click='closeStream'><q-tooltip>{{ t('stream.stopClose') }}</q-tooltip></q-btn>
     </div>
 
     <div v-show='!sp.minimized'>
@@ -67,13 +67,13 @@
             <div class='row wl-gap-xs q-mt-xs q-pt-xs'>
                 <q-btn v-if='sp.error.includes("new permission")' dense flat size='sm' color='primary' :label='t("stream.reconnectSpotify")' @click='login("spotify")'></q-btn>
                 <q-btn v-if='sp.mode == "app"' dense flat size='sm' color='primary' :label='t("stream.useEmbedded")' @click='setSpotifyPlayback("embed")'></q-btn>
-                <q-btn v-if='sp.mode == "app"' dense flat size='sm' color='grey-4' icon='mdi-refresh' :label='t("stream.tryAgain")' @click='playStream(sp.track!)'></q-btn>
+                <q-btn v-if='sp.mode == "app"' dense flat size='sm' color='wl-1' icon='mdi-refresh' :label='t("stream.tryAgain")' @click='playStream(sp.track!)'></q-btn>
                 <q-btn v-if='sp.mode == "tidal"' dense flat size='sm' color='primary' :label='t("stream.useEmbedded")' @click='setTidalPlayback("embed")'></q-btn>
-                <q-btn v-if='sp.mode == "tidal"' dense flat size='sm' color='grey-4' icon='mdi-refresh' :label='t("stream.tryAgain")' @click='playStream(sp.track!)'></q-btn>
-                <q-btn v-if='sp.mode == "tidal"' dense flat size='sm' color='grey-4' icon='mdi-open-in-new' :label='t("stream.openIn", { name: "TIDAL" })' @click='$1t.url(sp.track!.url)'></q-btn>
+                <q-btn v-if='sp.mode == "tidal"' dense flat size='sm' color='wl-1' icon='mdi-refresh' :label='t("stream.tryAgain")' @click='playStream(sp.track!)'></q-btn>
+                <q-btn v-if='sp.mode == "tidal"' dense flat size='sm' color='wl-1' icon='mdi-open-in-new' :label='t("stream.openIn", { name: "TIDAL" })' @click='$1t.url(sp.track!.url)'></q-btn>
                 <q-btn v-if='sp.mode == "youtube"' dense flat size='sm' color='primary' icon='mdi-open-in-new' :label='t("stream.openIn", { name: "YouTube" })' @click='$1t.url(sp.track!.url)'></q-btn>
                 <q-btn v-if='sp.mode == "soundcloud"' dense flat size='sm' color='primary' icon='mdi-open-in-new' :label='t("stream.openIn", { name: "SoundCloud" })' @click='$1t.url(sp.track!.url)'></q-btn>
-                <q-btn v-if='sp.mode == "audio"' dense flat size='sm' color='grey-4' icon='mdi-refresh' :label='t("stream.tryAgain")' @click='playStream(sp.track!)'></q-btn>
+                <q-btn v-if='sp.mode == "audio"' dense flat size='sm' color='wl-1' icon='mdi-refresh' :label='t("stream.tryAgain")' @click='playStream(sp.track!)'></q-btn>
                 <q-btn v-if='sp.mode == "audio"' dense flat size='sm' color='primary' icon='mdi-open-in-new' :label='t("stream.openIn", { name: info.name })' @click='$1t.url(sp.track!.url)'></q-btn>
             </div>
         </div>
@@ -87,7 +87,7 @@
         >
             <template #left>
                 <div class='col'>
-                    <q-btn flat dense no-caps size='sm' color='grey-5' icon='mdi-open-in-new' label='YouTube' @click='ytOpen'>
+                    <q-btn flat dense no-caps size='sm' color='wl-2' icon='mdi-open-in-new' label='YouTube' @click='ytOpen'>
                         <q-tooltip>{{ t('stream.openYoutubeAt') }}</q-tooltip>
                     </q-btn>
                 </div>
@@ -105,7 +105,7 @@
         >
             <template #left>
                 <div class='col'>
-                    <q-btn flat dense no-caps size='sm' color='grey-5' icon='mdi-open-in-new' label='SoundCloud' @click='$1t.url(sp.track!.url)'>
+                    <q-btn flat dense no-caps size='sm' color='wl-2' icon='mdi-open-in-new' label='SoundCloud' @click='$1t.url(sp.track!.url)'>
                         <q-tooltip>{{ t('stream.openIn', { name: 'SoundCloud' }) }}</q-tooltip>
                     </q-btn>
                 </div>
@@ -123,7 +123,7 @@
         >
             <template #left>
                 <div class='col row items-center no-wrap' style='min-width: 0;'>
-                    <q-btn flat dense no-caps size='sm' color='grey-5' :label='sp.tidalAudioQuality ?? $1t.settings.value.streamTidalQuality'>
+                    <q-btn flat dense no-caps size='sm' color='wl-2' :label='sp.tidalAudioQuality ?? $1t.settings.value.streamTidalQuality'>
                         <q-tooltip>{{ t('sp.tidalQuality') }}</q-tooltip>
                         <q-menu anchor='top left' self='bottom left' :offset='[0, 4]'>
                             <q-list class='wl-menu-sm' dense>
@@ -142,7 +142,7 @@
                             </q-list>
                         </q-menu>
                     </q-btn>
-                    <q-btn flat round dense size='xs' color='grey-5' icon='mdi-open-in-new' @click='$1t.url(sp.track!.url)'>
+                    <q-btn flat round dense size='xs' color='wl-2' icon='mdi-open-in-new' @click='$1t.url(sp.track!.url)'>
                         <q-tooltip>{{ t('stream.openIn', { name: 'TIDAL' }) }}</q-tooltip>
                     </q-btn>
                 </div>
@@ -157,7 +157,7 @@
         >
             <template #left>
                 <div class='col'>
-                    <q-btn flat dense no-caps size='sm' color='grey-5' icon='mdi-open-in-new' :label='info.name' @click='$1t.url(sp.track!.url)'>
+                    <q-btn flat dense no-caps size='sm' color='wl-2' icon='mdi-open-in-new' :label='info.name' @click='$1t.url(sp.track!.url)'>
                         <q-tooltip>{{ t('stream.openIn', { name: info.name }) }}</q-tooltip>
                     </q-btn>
                 </div>
@@ -166,7 +166,7 @@
 
         <!-- TIDAL embedded widget fallback -->
         <div v-if='sp.mode == "tidal-embed"' class='stream-dock-tidal' :style='`height: ${TIDAL_CROP.h * tidalScale}px`'>
-            <div class='stream-dock-tidal-loading row flex-center text-caption text-grey-6'>
+            <div class='stream-dock-tidal-loading row flex-center text-caption wl-text-2'>
                 <q-spinner size='14px' class='q-mr-xs'></q-spinner>{{ t('sp.loadingTidal') }}
             </div>
             <iframe
@@ -185,13 +185,13 @@
         >
             <template #left>
                 <div class='col ellipsis' style='min-width: 0;'>
-                    <q-btn flat dense no-caps size='sm' color='grey-5' class='stream-dock-device' :icon='deviceIcon(sp.devices.find(d => d.id == sp.deviceId)?.kind)'>
+                    <q-btn flat dense no-caps size='sm' color='wl-2' class='stream-dock-device' :icon='deviceIcon(sp.devices.find(d => d.id == sp.deviceId)?.kind)'>
                         <span class='ellipsis q-ml-xs'>{{sp.device ?? (sp.busy ? t('sp.connecting') : t('sp.pickDevice'))}}</span>
                         <q-menu @before-show='loadDevices' anchor='top left' self='bottom left' :offset='[0, 4]'>
                             <q-list class='wl-menu-lg' dense>
                                 <q-item-label header class='row items-center no-wrap'>
                                     <span class='col'>{{ t('sp.playOn') }}</span>
-                                    <q-spinner v-if='sp.devicesLoading' size='14px' color='grey-6'></q-spinner>
+                                    <q-spinner v-if='sp.devicesLoading' size='14px' color='wl-2'></q-spinner>
                                     <q-btn v-else flat round dense size='xs' icon='mdi-refresh' @click.stop='loadDevices'></q-btn>
                                 </q-item-label>
                                 <q-item
@@ -206,7 +206,7 @@
                                     <q-item-section v-if='d.id == sp.deviceId' side><q-icon name='mdi-volume-high' size='xs' color='primary'></q-icon></q-item-section>
                                 </q-item>
                                 <q-item v-if='!sp.devicesLoading && sp.devices.length == 0'>
-                                    <q-item-section class='text-caption text-grey-6'>{{ t('sp.noDevices') }}</q-item-section>
+                                    <q-item-section class='text-caption wl-text-2'>{{ t('sp.noDevices') }}</q-item-section>
                                 </q-item>
                             </q-list>
                         </q-menu>

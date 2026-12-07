@@ -4,7 +4,7 @@
     <!-- Left Folders Sidebar -->
     <div class='edit-hub-sidebar column no-wrap q-pa-sm'>
         <div class='row items-center justify-between q-px-xs q-pb-sm'>
-            <span class='text-caption text-weight-bold text-grey-4 text-uppercase'>{{ t('edit.folders') }}</span>
+            <span class='text-caption text-weight-bold wl-text-1 text-uppercase'>{{ t('edit.folders') }}</span>
             <q-btn dense flat round size='xs' icon='mdi-folder-plus-outline' color='primary' @click='createProjectFolder'>
                 <q-tooltip>{{ t('edit.newFolder') }}</q-tooltip>
             </q-btn>
@@ -18,10 +18,10 @@
                 @click='selectedFolderId = "all"'
             >
                 <q-item-section class='wl-icon-slot' avatar style='padding-right: var(--space-3);'>
-                    <q-icon name='mdi-folder-multiple-outline' size='18px' color='grey-4' />
+                    <q-icon name='mdi-folder-multiple-outline' size='18px' color='wl-1' />
                 </q-item-section>
                 <q-item-section class='text-caption text-white'>{{ t('edit.allProjects') }}</q-item-section>
-                <q-item-section side class='text-caption text-grey-5'>{{ projectsList.length }}</q-item-section>
+                <q-item-section side class='text-caption wl-text-2'>{{ projectsList.length }}</q-item-section>
             </q-item>
 
             <q-item
@@ -32,9 +32,9 @@
                 @click='selectedFolderId = "none"'
             >
                 <q-item-section class='wl-icon-slot' avatar style='padding-right: var(--space-3);'>
-                    <q-icon name='mdi-folder-outline' size='18px' color='grey-5' />
+                    <q-icon name='mdi-folder-outline' size='18px' color='wl-2' />
                 </q-item-section>
-                <q-item-section class='text-caption text-grey-3'>{{ t('edit.noFolder') }}</q-item-section>
+                <q-item-section class='text-caption wl-text-1'>{{ t('edit.noFolder') }}</q-item-section>
             </q-item>
 
             <q-separator dark class='q-my-xs' />
@@ -54,8 +54,8 @@
                 <q-item-section class='text-caption text-white ellipsis'>{{ folder.name }}</q-item-section>
                 <q-item-section side>
                     <div class='row items-center no-wrap' style='gap: var(--space-1);'>
-                        <q-btn dense flat round size='xs' icon='mdi-pencil-outline' color='grey-6' @click.stop='renameProjectFolder(folder)' />
-                        <q-btn dense flat round size='xs' icon='mdi-close' color='grey-6' @click.stop='deleteProjectFolder(folder)' />
+                        <q-btn dense flat round size='xs' icon='mdi-pencil-outline' color='wl-2' @click.stop='renameProjectFolder(folder)' />
+                        <q-btn dense flat round size='xs' icon='mdi-close' color='wl-2' @click.stop='deleteProjectFolder(folder)' />
                     </div>
                 </q-item-section>
             </q-item>
@@ -95,7 +95,7 @@
                     round
                     size='sm'
                     icon='mdi-view-grid-outline'
-                    :color='projectsViewMode === "grid" ? "primary" : "grey-5"'
+                    :color='projectsViewMode === "grid" ? "primary" : "wl-2"'
                     @click='setProjectsViewMode("grid")'
                 >
                     <q-tooltip>{{ t('edit.gridView') }}</q-tooltip>
@@ -106,7 +106,7 @@
                     round
                     size='sm'
                     icon='mdi-view-list'
-                    :color='projectsViewMode === "list" ? "primary" : "grey-5"'
+                    :color='projectsViewMode === "list" ? "primary" : "wl-2"'
                     @click='setProjectsViewMode("list")'
                 >
                     <q-tooltip>{{ t('edit.listView') }}</q-tooltip>
@@ -114,7 +114,7 @@
             </div>
         </div>
 
-        <div v-if='filteredHubProjects.length === 0' class='col column items-center justify-center text-grey-6'>
+        <div v-if='filteredHubProjects.length === 0' class='col column items-center justify-center wl-text-2'>
             <q-icon name='mdi-music-box-multiple-outline' size='48px' class='q-mb-sm' />
             <div class='text-body2'>{{ t('edit.noProjects') }}</div>
         </div>
@@ -133,7 +133,7 @@
                             <q-icon name='mdi-waveform' color='primary' size='22px' />
                             <div class='column no-wrap ellipsis' style='min-width: 0;'>
                                 <span class='text-subtitle2 text-white text-weight-bold ellipsis'>{{ proj.name }}</span>
-                                <span class='text-caption text-grey-5'>
+                                <span class='text-caption wl-text-2'>
                                     {{ proj.trackCount }} {{ t('edit.tracksLabel').toLowerCase() }} · {{ proj.clipCount }} {{ t('edit.clipsLabel').toLowerCase() }}
                                 </span>
                             </div>
@@ -141,10 +141,10 @@
                     </div>
                     <div class='row items-center justify-between q-mt-sm'>
                         <div class='column no-wrap ellipsis' style='min-width: 0;'>
-                            <span class='text-caption text-grey-5 ellipsis' style='font-size: var(--fs-xs);'>
+                            <span class='text-caption wl-text-2 ellipsis' style='font-size: var(--fs-xs);'>
                                 {{ getProjectFolderName(proj.id) || t('edit.noFolder') }}
                             </span>
-                            <span class='text-caption text-grey-6 monospace' style='font-size: var(--fs-2xs);'>
+                            <span class='text-caption wl-text-2 monospace' style='font-size: var(--fs-2xs);'>
                                 {{ fmtProjectDate(proj.updatedAt) }}
                             </span>
                         </div>
@@ -166,13 +166,13 @@
                         <span class='text-body2 text-white text-weight-medium ellipsis eph-name'>
                             {{ proj.name }}
                         </span>
-                        <span class='text-caption text-grey-5 eph-date'>
+                        <span class='text-caption wl-text-2 eph-date'>
                             {{ getProjectFolderName(proj.id) || t('edit.noFolder') }}
                         </span>
-                        <span class='text-caption text-grey-5 eph-len'>
+                        <span class='text-caption wl-text-2 eph-len'>
                             {{ proj.trackCount }} {{ t('edit.tracksLabel').toLowerCase() }} · {{ proj.clipCount }} {{ t('edit.clipsLabel').toLowerCase() }}
                         </span>
-                        <span class='text-caption text-grey-5 monospace'>
+                        <span class='text-caption wl-text-2 monospace'>
                             {{ fmtProjectDate(proj.updatedAt) }}
                         </span>
                     </div>

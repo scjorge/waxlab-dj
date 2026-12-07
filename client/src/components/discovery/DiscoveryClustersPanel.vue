@@ -2,9 +2,9 @@
 <template>
 <div>
     <div class="text-caption text-weight-bold text-primary q-mb-xs">{{ t('discovery.clustersTitle') }}</div>
-    <div class="text-caption text-grey-5 q-mb-sm">{{ t('discovery.clustersHint') }}</div>
+    <div class="text-caption wl-text-2 q-mb-sm">{{ t('discovery.clustersHint') }}</div>
 
-    <div class="row justify-between text-caption text-grey-4 q-mb-xs">
+    <div class="row justify-between text-caption wl-text-1 q-mb-xs">
         <span>{{ t('discovery.clustersCount') }}</span>
         <span class="monospace">{{ state.clustersNum === 0 ? 'Auto' : state.clustersNum }}</span>
     </div>

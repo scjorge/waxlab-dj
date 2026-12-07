@@ -41,32 +41,32 @@
                         round
                         size='10px'
                         icon='mdi-close'
-                        class='q-ml-xs text-grey-5'
+                        class='q-ml-xs wl-text-2'
                         @click.stop='$1t.explorer.closeTab(paneId, tab.id)'
                     />
                     <q-tooltip>{{ tab.path || t('exp.newTab') }}</q-tooltip>
                 </div>
             </div>
-            <q-btn flat dense round size='xs' icon='mdi-plus' color='grey-4' class='q-ml-xs' style='flex-shrink: 0;' @click='$1t.explorer.addTab(paneId)'>
+            <q-btn flat dense round size='xs' icon='mdi-plus' color='wl-1' class='q-ml-xs' style='flex-shrink: 0;' @click='$1t.explorer.addTab(paneId)'>
                 <q-tooltip>{{ t('exp.newTab') }}</q-tooltip>
             </q-btn>
         </div>
 
         <!-- Navigation & Path bar -->
         <div class='exp-nav-bar row items-center no-wrap q-px-xs q-py-xs wl-gap-x-xs'>
-            <q-btn flat dense round size='sm' icon='mdi-arrow-left' color='grey-4' :disable='activeTab.historyIndex <= 0' @click='$1t.explorer.goBack(paneId)'>
+            <q-btn flat dense round size='sm' icon='mdi-arrow-left' color='wl-1' :disable='activeTab.historyIndex <= 0' @click='$1t.explorer.goBack(paneId)'>
                 <q-tooltip>{{ t('exp.back') }}</q-tooltip>
             </q-btn>
-            <q-btn flat dense round size='sm' icon='mdi-arrow-right' color='grey-4' :disable='activeTab.historyIndex >= activeTab.history.length - 1' @click='$1t.explorer.goForward(paneId)'>
+            <q-btn flat dense round size='sm' icon='mdi-arrow-right' color='wl-1' :disable='activeTab.historyIndex >= activeTab.history.length - 1' @click='$1t.explorer.goForward(paneId)'>
                 <q-tooltip>{{ t('exp.forward') }}</q-tooltip>
             </q-btn>
-            <q-btn flat dense round size='sm' icon='mdi-arrow-up' color='grey-4' :disable='!activeTab.path || activeTab.path === "/"' @click='$1t.explorer.goUp(paneId)'>
+            <q-btn flat dense round size='sm' icon='mdi-arrow-up' color='wl-1' :disable='!activeTab.path || activeTab.path === "/"' @click='$1t.explorer.goUp(paneId)'>
                 <q-tooltip>{{ t('exp.up') }}</q-tooltip>
             </q-btn>
-            <q-btn flat dense round size='sm' icon='mdi-refresh' color='grey-4' :loading='activeTab.loading' @click='$1t.explorer.refreshTab(paneId)'>
+            <q-btn flat dense round size='sm' icon='mdi-refresh' color='wl-1' :loading='activeTab.loading' @click='$1t.explorer.refreshTab(paneId)'>
                 <q-tooltip>{{ t('exp.refresh') }}</q-tooltip>
             </q-btn>
-            <q-btn flat dense round size='sm' icon='mdi-home-outline' :color='!activeTab.path ? "primary" : "grey-4"' @click='goHomeTab'>
+            <q-btn flat dense round size='sm' icon='mdi-home-outline' :color='!activeTab.path ? "primary" : "wl-1"' @click='goHomeTab'>
                 <q-tooltip>{{ t('exp.homePlaces') }}</q-tooltip>
             </q-btn>
             <q-btn
@@ -76,7 +76,7 @@
                 round
                 size='sm'
                 icon='mdi-crosshairs-gps'
-                :color='isQuickTagLoaded(activeTab.path) ? "primary" : "grey-4"'
+                :color='isQuickTagLoaded(activeTab.path) ? "primary" : "wl-1"'
                 @click='$1t.explorer.openInActiveTab(paneId, qtLoadedPath)'
             >
                 <q-tooltip>{{ t('exp.goToActiveFolder') }}</q-tooltip>
@@ -88,7 +88,7 @@
                 round
                 size='sm'
                 :icon='isFavorite(activeTab.path) ? "mdi-star" : "mdi-star-outline"'
-                :color='isFavorite(activeTab.path) ? "amber" : "grey-5"'
+                :color='isFavorite(activeTab.path) ? "amber" : "wl-2"'
                 @click='toggleFavorite(activeTab.path)'
             >
                 <q-tooltip>{{ isFavorite(activeTab.path) ? t('explorer.removeFav') : t('explorer.addFav') }}</q-tooltip>
@@ -96,15 +96,15 @@
 
             <!-- Breadcrumbs or Editable path -->
             <div v-if='!editingPath' class='exp-breadcrumbs col row items-center no-wrap overflow-hidden q-px-xs' @dblclick='startEditPath'>
-                <q-btn flat dense no-caps size='xs' icon='mdi-pencil-outline' color='grey-6' class='q-mr-xs' @click.stop='startEditPath'>
+                <q-btn flat dense no-caps size='xs' icon='mdi-pencil-outline' color='wl-2' class='q-mr-xs' @click.stop='startEditPath'>
                     <q-tooltip>{{ t('exp.editPath') }}</q-tooltip>
                 </q-btn>
                 <div ref='bcScrollRef' class='col row items-center no-wrap exp-bc-scroll' @wheel.prevent='onTabsWheel'>
                     <template v-for='(crumb, idx) in breadcrumbs' :key='crumb.path'>
-                        <q-icon v-if='idx > 0' name='mdi-chevron-right' size='13px' color='grey-6' />
+                        <q-icon v-if='idx > 0' name='mdi-chevron-right' size='13px' color='wl-2' />
                         <span
                             class='exp-crumb text-caption clickable q-px-xs rounded-borders'
-                            :class='idx === breadcrumbs.length - 1 ? "text-primary text-weight-bold" : "text-grey-4"'
+                            :class='idx === breadcrumbs.length - 1 ? "text-primary text-weight-bold" : "wl-text-1"'
                             @click='$1t.explorer.openInActiveTab(paneId, crumb.path)'
                         >{{ crumb.label }}</span>
                     </template>
@@ -134,7 +134,7 @@
                 :placeholder='t("exp.filterPlaceholder")'
                 class='exp-filter-input'
             >
-                <template #prepend><q-icon name='mdi-magnify' size='15px' color='grey-5' /></template>
+                <template #prepend><q-icon name='mdi-magnify' size='15px' color='wl-2' /></template>
             </q-input>
         </div>
 
@@ -145,16 +145,16 @@
                     <q-tooltip>{{ t('exp.newFolder') }}</q-tooltip>
                 </q-btn>
                 <q-separator vertical dark class='q-mr-xs' />
-                <q-btn flat dense no-caps size='sm' icon='mdi-content-copy' color='grey-3' :disable='activeTab.selected.length === 0' @click='$1t.explorer.copySelected(paneId)'>
+                <q-btn flat dense no-caps size='sm' icon='mdi-content-copy' color='wl-1' :disable='activeTab.selected.length === 0' @click='$1t.explorer.copySelected(paneId)'>
                     <q-tooltip>{{ t('exp.copy') }} (Ctrl/Cmd+C)</q-tooltip>
                 </q-btn>
-                <q-btn flat dense no-caps size='sm' icon='mdi-content-cut' color='grey-3' :disable='activeTab.selected.length === 0' @click='$1t.explorer.cutSelected(paneId)'>
+                <q-btn flat dense no-caps size='sm' icon='mdi-content-cut' color='wl-1' :disable='activeTab.selected.length === 0' @click='$1t.explorer.cutSelected(paneId)'>
                     <q-tooltip>{{ t('exp.cut') }} (Ctrl/Cmd+X)</q-tooltip>
                 </q-btn>
-                <q-btn flat dense no-caps size='sm' icon='mdi-content-paste' :color='explorerState.clipboard ? "primary" : "grey-6"' :disable='!explorerState.clipboard' @click='$1t.explorer.pasteTo(paneId)'>
+                <q-btn flat dense no-caps size='sm' icon='mdi-content-paste' :color='explorerState.clipboard ? "primary" : "wl-2"' :disable='!explorerState.clipboard' @click='$1t.explorer.pasteTo(paneId)'>
                     <q-tooltip>{{ t('exp.paste') }} (Ctrl/Cmd+V)</q-tooltip>
                 </q-btn>
-                <q-btn flat dense no-caps size='sm' icon='mdi-rename-box' color='grey-3' :disable='activeTab.selected.length !== 1' @click='promptRename(activeTab.selected[0])'>
+                <q-btn flat dense no-caps size='sm' icon='mdi-rename-box' color='wl-1' :disable='activeTab.selected.length !== 1' @click='promptRename(activeTab.selected[0])'>
                     <q-tooltip>{{ t('exp.rename') }} (F2)</q-tooltip>
                 </q-btn>
                 <q-btn flat dense no-caps size='sm' icon='mdi-delete-outline' color='red-4' :disable='activeTab.selected.length === 0' @click='confirmDelete(false)'>
@@ -169,7 +169,7 @@
                     no-caps
                     size='sm'
                     icon='mdi-tag-multiple'
-                    :color='isQuickTagLoaded(activeTab.path) ? "primary" : "grey-5"'
+                    :color='isQuickTagLoaded(activeTab.path) ? "primary" : "wl-2"'
                     :label='compact ? "" : t("exp.openInQuickTag")'
                     @click='openInQuickTag(activeTab.path, true)'
                 >
@@ -182,15 +182,15 @@
                     round
                     size='sm'
                     icon='mdi-file-tree'
-                    :color='$1t.settings.value.quickTag.recursive ? "primary" : "grey-5"'
+                    :color='$1t.settings.value.quickTag.recursive ? "primary" : "wl-2"'
                     @click='toggleRecursive'
                 >
                     <q-tooltip>{{ t('at.adv.includeSubfolders') }}</q-tooltip>
                 </q-btn>
-                <q-btn flat dense round size='sm' :icon='explorerState.audioOnly ? "mdi-music-note" : "mdi-music-note-off"' :color='explorerState.audioOnly ? "primary" : "grey-5"' @click='explorerState.audioOnly = !explorerState.audioOnly'>
+                <q-btn flat dense round size='sm' :icon='explorerState.audioOnly ? "mdi-music-note" : "mdi-music-note-off"' :color='explorerState.audioOnly ? "primary" : "wl-2"' @click='explorerState.audioOnly = !explorerState.audioOnly'>
                     <q-tooltip>{{ t('exp.toggleAudioOnly') }}</q-tooltip>
                 </q-btn>
-                <q-btn flat dense round size='sm' :icon='explorerState.showHidden ? "mdi-eye" : "mdi-eye-off-outline"' color='grey-5' @click='toggleHidden'>
+                <q-btn flat dense round size='sm' :icon='explorerState.showHidden ? "mdi-eye" : "mdi-eye-off-outline"' color='wl-2' @click='toggleHidden'>
                     <q-tooltip>{{ t('exp.toggleHidden') }}</q-tooltip>
                 </q-btn>
             </div>
@@ -204,7 +204,7 @@
         >
             <div class='row items-center no-wrap ellipsis' style='min-width: 0;'>
                 <q-spinner-dots size='14px' color='primary' class='q-mr-xs' />
-                <span v-if='libState.scanning' class='ellipsis text-grey-2'>
+                <span v-if='libState.scanning' class='ellipsis wl-text-1'>
                     <strong class='text-primary'>{{ t('nav.library') }}:</strong>
                     {{ libState.scanProgress.stage === 'scanning' ? t('scan.step1') + ' · ' : t('scan.step2', { i: libState.scanProgress.folderIndex, n: libState.scanProgress.totalFolders }) + ' · ' }}
                     {{ (libState.scanProgress.currentSubdir || libState.scanProgress.folder).split(/[\\/]/).filter(Boolean).pop() }}
@@ -213,7 +213,7 @@
                         <template v-else-if='libState.scanProgress.total > 0'>({{ libState.scanProgress.loaded }}/{{ libState.scanProgress.total }})</template>
                     </span>
                 </span>
-                <span v-else-if='$1t.quickTag.value.loadJobs.length > 0' class='ellipsis text-grey-2'>
+                <span v-else-if='$1t.quickTag.value.loadJobs.length > 0' class='ellipsis wl-text-1'>
                     <strong class='text-amber-4'>{{ t('nav.tag') }}:</strong>
                     {{ $1t.quickTag.value.loadJobs[0].folderName }}
                     <span v-if='$1t.quickTag.value.loadJobs[0].total > 0' class='monospace text-amber-4 q-ml-xs'>
@@ -229,7 +229,7 @@
         </div>
 
         <!-- Column Headers (hidden on New Tab / Places page) -->
-        <div v-if='activeTab.path' class='exp-cols-header row items-center no-wrap q-px-sm text-caption text-grey-5'>
+        <div v-if='activeTab.path' class='exp-cols-header row items-center no-wrap q-px-sm text-caption wl-text-2'>
             <div class='col row items-center clickable epv-col-name' @click='toggleSort("name")'>
                 <span class='ellipsis'>{{ t('exp.colName') }}</span>
                 <q-icon v-if='activeTab.sortBy === "name"' :name='activeTab.sortDesc ? "mdi-chevron-down" : "mdi-chevron-up"' size='14px' />
@@ -288,7 +288,7 @@
                         size='16px'
                         class='q-mr-xs'
                     />
-                    <span class='col text-caption ellipsis' :class='item.dir ? "text-grey-2 text-weight-medium" : "text-grey-4"'>
+                    <span class='col text-caption ellipsis' :class='item.dir ? "wl-text-1 text-weight-medium" : "wl-text-1"'>
                         {{ item.filename }}
                     </span>
                     <q-icon v-if='item.readonly && !item.dir' name='mdi-lock-outline' size='12px' color='amber-5' class='q-mr-xs'>
@@ -301,7 +301,7 @@
                         round
                         size='xs'
                         :icon='isFavorite(item.path) ? "mdi-star" : "mdi-star-outline"'
-                        :color='isFavorite(item.path) ? "amber" : "grey-6"'
+                        :color='isFavorite(item.path) ? "amber" : "wl-2"'
                         class='exp-fav-btn q-ml-xs'
                         :class='{ "exp-fav-btn-active": isFavorite(item.path) }'
                         @mousedown.stop
@@ -316,20 +316,20 @@
                         round
                         size='xs'
                         icon='mdi-playlist-play'
-                        :color='isQuickTagLoaded(item.path) ? "primary" : "grey-5"'
+                        :color='isQuickTagLoaded(item.path) ? "primary" : "wl-2"'
                         class='exp-load-qt-btn q-ml-xs'
                         @mousedown.stop
                         @click.stop='openInQuickTag(item.path, item.dir)'
                     >
                         <q-tooltip>{{ t('exp.openInQuickTagTip') }}</q-tooltip>
                     </q-btn>
-                    <div v-if='!compact' class='exp-col-ext text-caption text-grey-6 ellipsis' :style='{ width: colWidths.ext + "px" }'>
+                    <div v-if='!compact' class='exp-col-ext text-caption wl-text-2 ellipsis' :style='{ width: colWidths.ext + "px" }'>
                         {{ item.dir ? t('exp.folder') : (item.ext ? item.ext.toUpperCase() : '—') }}
                     </div>
-                    <div v-if='!compact' class='exp-col-size text-caption monospace text-grey-5 text-right ellipsis' :style='{ width: colWidths.size + "px" }'>
+                    <div v-if='!compact' class='exp-col-size text-caption monospace wl-text-2 text-right ellipsis' :style='{ width: colWidths.size + "px" }'>
                         {{ item.dir ? '—' : formatBytes(item.size) }}
                     </div>
-                    <div v-if='!compact' class='exp-col-date text-caption monospace text-grey-6 text-right ellipsis' :style='{ width: colWidths.date + "px" }'>
+                    <div v-if='!compact' class='exp-col-date text-caption monospace wl-text-2 text-right ellipsis' :style='{ width: colWidths.date + "px" }'>
                         {{ formatDate(item.mtimeSec) }}
                     </div>
                 </div>
@@ -340,7 +340,7 @@
         </div>
 
         <!-- Status bar -->
-        <div class='exp-status row items-center justify-between q-px-sm text-caption text-grey-6'>
+        <div class='exp-status row items-center justify-between q-px-sm text-caption wl-text-2'>
             <span>{{ sortedEntries.length }} {{ t('exp.items') }} · {{ activeTab.selected.length }} {{ t('exp.selected') }}</span>
             <span v-if='explorerState.clipboard' class='text-primary'>
                 {{ explorerState.clipboard.mode === 'cut' ? t('exp.cut') : t('exp.copy') }}: {{ explorerState.clipboard.paths.length }}

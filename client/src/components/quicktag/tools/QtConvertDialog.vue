@@ -18,7 +18,7 @@
     />
     <QtToolProgress v-if='converting || convertDone' :label="converting ? t('converter.converting') : t('converter.done')" :count="convertDone ? '100%' : '...'" :value="convertDone ? 1 : 0" :indeterminate="converting" />
     <template #actions>
-        <q-btn flat color='grey-5' :label="convertDone ? t('common.close') : t('common.cancel')" :disable='converting' v-close-popup />
+        <q-btn flat color='wl-2' :label="convertDone ? t('common.close') : t('common.cancel')" :disable='converting' v-close-popup />
         <q-btn v-if='!converting' flat color='primary' :label="t('qt.convert.convert')" @click='startConvert' />
     </template>
 </QtToolDialog>

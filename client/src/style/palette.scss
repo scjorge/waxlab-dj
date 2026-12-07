@@ -1,0 +1,36 @@
+// The app's colours (ADR 005): the only place with colour literals. quasar.scss feeds Quasar's
+// brand variables from here and tokens.scss turns them into CSS custom properties (--bg-0,
+// --accent…), which is what components use. Sass variables only: this file emits no CSS.
+
+// Surfaces, from the app background to raised elements
+$wl-bg-0: #0A0B0D;
+$wl-bg-1: #111317;
+$wl-bg-2: #171A1F;
+$wl-bg-3: #1F2329;
+
+// Text: main, secondary, faint
+$wl-text-1: #F3F5F8;
+$wl-text-2: #A3ABB8;
+$wl-text-3: #687080;
+
+// Accent and states. The state colours are for text and icons on dark surfaces; filled buttons
+// and toasts with white text use the deeper $wl-err-fill.
+$wl-accent: #00D2BF;
+$wl-accent-deep: #106C61;
+$wl-ok: #3DDC84;
+$wl-warn: #F5C04A;
+$wl-err: #FF5D5D;
+$wl-err-fill: #E5484D;
+$wl-info: #4DA8FF;
+
+// Waveform bands
+$wl-wave-low: #2F7BFF;
+$wl-wave-mid: #FF9F43;
+$wl-wave-high: #E8F1FF;
+
+// Extra hues: an alternate accent for categories, and pure black for shadows and text on light fills
+$wl-purple: #B388EB;
+$wl-black: #000000;
+
+// Text on the accent and on the light state colours
+$wl-on-accent: #031614;

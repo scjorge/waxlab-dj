@@ -11,21 +11,21 @@
         popup-content-class='no-shadow'
         @update:model-value='onSelectConverterProfile'
     />
-    <div class='q-pa-sm bg-darker rounded-borders text-caption'>
-        <div class='text-grey-4'>
-            <span class='text-grey-6'>{{ t('qt.convert.format') }}:</span>
+    <div class='q-pa-sm wl-bg-1 rounded-borders text-caption'>
+        <div class='wl-text-1'>
+            <span class='wl-text-2'>{{ t('qt.convert.format') }}:</span>
             <span class='text-white text-bold q-ml-xs'>{{ batchConvertConfig.format }}</span>
-            <span class='text-grey-6 q-ml-md'>{{ t('converter.sampleRate') }}:</span>
+            <span class='wl-text-2 q-ml-md'>{{ t('converter.sampleRate') }}:</span>
             <span class='text-white q-ml-xs'>{{ batchConvertConfig.sampleRate ? `${batchConvertConfig.sampleRate} Hz` : t('converter.original') }}</span>
         </div>
-        <div class='text-grey-4 q-mt-xs ellipsis' v-if='batchConvertConfig.outDir'>
-            <span class='text-grey-6'>{{ t('renamer.outputFolder') }}:</span>
+        <div class='wl-text-1 q-mt-xs ellipsis' v-if='batchConvertConfig.outDir'>
+            <span class='wl-text-2'>{{ t('renamer.outputFolder') }}:</span>
             <span class='text-white q-ml-xs'>{{ batchConvertConfig.outDir }}</span>
         </div>
-        <div class='text-grey-4 q-mt-xs'>
-            <span class='text-grey-6'>{{ t('converter.copyTags') }}:</span>
+        <div class='wl-text-1 q-mt-xs'>
+            <span class='wl-text-2'>{{ t('converter.copyTags') }}:</span>
             <span class='text-white q-ml-xs'>{{ batchConvertConfig.copyTags ? 'ON' : 'OFF' }}</span>
-            <span class='text-grey-6 q-ml-md'>{{ t('converter.originalActionTitle') }}:</span>
+            <span class='wl-text-2 q-ml-md'>{{ t('converter.originalActionTitle') }}:</span>
             <span class='text-white q-ml-xs'>{{ batchConvertConfig.originalAction }}</span>
         </div>
     </div>
@@ -33,7 +33,7 @@
     <QtToolLog :log='toolLog' />
     <template #actions>
         <q-btn v-if='batchConverting' flat color='red' :label="t('common.stop')" @click='stopBatchConvert' />
-        <q-btn v-else flat color='grey-5' :label="t('common.close')" v-close-popup />
+        <q-btn v-else flat color='wl-2' :label="t('common.close')" v-close-popup />
         <q-btn
             v-if='!batchConverting'
             flat

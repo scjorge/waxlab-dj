@@ -71,6 +71,11 @@ pub(crate) enum Action {
     LibraryGetAnalyzedPaths,
     LibraryDashboard,
     LibraryDuplicatePaths,
+    /// The mini waveforms of these tracks (spec mini-waveform.md)
+    #[serde(rename_all = "camelCase")]
+    LibraryTrackWaves {
+        track_ids: Vec<String>,
+    },
     #[serde(rename_all = "camelCase")]
     LibraryScanRoots {
         roots: Vec<String>,
@@ -118,6 +123,9 @@ pub(crate) async fn handle(
         }
         Action::LibraryDashboard => reply_lossy(ws, library::dashboard).await?,
         Action::LibraryDuplicatePaths => reply_lossy(ws, library::duplicate_paths).await?,
+        Action::LibraryTrackWaves { track_ids } => {
+            reply_lossy(ws, move || waxlab_app::track_waves::track_waves(track_ids).into()).await?
+        }
         Action::LibraryScanCancel => library::scan_cancel(&context.app),
         Action::LibraryScanRoots { roots, excluded } => {
             library::scan(&context.app, roots, excluded);

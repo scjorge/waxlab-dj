@@ -8,10 +8,15 @@ export const home = join(root, 'home');
 export const music = join(home, 'Music');
 export const inbox = join(music, 'in');
 
+/// A screen's item in the app sidebar (ADR 004), by its label
+export function nav(page: Page, label: string) {
+    return page.locator('[data-test=app-sidebar]').getByRole('link', { name: label, exact: true });
+}
+
 /// Open the app and wait until the backend answered `init`
 export async function openApp(page: Page, route = '/') {
     await page.goto('/#' + route);
-    await expect(page.getByRole('tab', { name: 'Explorer' })).toBeVisible();
+    await expect(nav(page, 'Explorer')).toBeVisible();
 }
 
 /// Show `dir` in the Explorer's first pane, typed into its address bar (never the default folder:

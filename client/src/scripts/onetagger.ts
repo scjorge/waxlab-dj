@@ -12,6 +12,7 @@ import * as files from '../stores/files';
 import * as toolJobs from '../stores/toolJobs';
 import * as standardize from '../stores/standardize';
 import * as exportStore from '../stores/export';
+import * as trackWavesStore from '../stores/trackWaves';
 import * as keyboard from '../stores/keyboard';
 import { onOSMessage } from '../stores/os';
 
@@ -100,6 +101,7 @@ function start(): OneTagger {
     toolJobs.registerToolJobsEvents();
     standardize.registerStandardizeEvents();
     exportStore.registerExportEvents();
+    trackWavesStore.registerTrackWavesEvents();
     connection.connect({
         onError: app.onError,
         onOpen: () => {

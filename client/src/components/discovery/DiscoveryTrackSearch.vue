@@ -21,7 +21,7 @@
             class="row items-center no-wrap justify-between q-px-xs q-py-xs suggestion-row cursor-pointer"
             @mousedown.prevent="emit('pick', tr)"
         >
-            <div class="col ellipsis text-caption text-grey-2" style="min-width: 0;">
+            <div class="col ellipsis text-caption wl-text-1" style="min-width: 0;">
                 {{ tr.artist ? `${tr.artist} - ` : '' }}{{ tr.title || tr.filename }}
                 <slot name="meta" :track="tr" />
             </div>

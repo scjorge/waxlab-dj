@@ -2,7 +2,7 @@
      where it runs, then simulate or start it (it runs in the background) -->
 <template>
 <WlDialog v-model='state.open' size='lg' icon='mdi-auto-fix' :title='t("std.title")' data-test='std-dialog'>
-    <div class='text-caption text-grey-4'>{{ t('std.desc') }}</div>
+    <div class='text-caption wl-text-1'>{{ t('std.desc') }}</div>
 
     <WlSection :title='t("std.profiles")'>
         <div class='row no-wrap items-center wl-gap-sm'>
@@ -15,10 +15,10 @@
                 data-test='std-profile-select'
                 @update:model-value='selectProfile'
             />
-            <div v-else class='col text-caption text-grey-5'>{{ t('std.noProfiles') }}</div>
+            <div v-else class='col text-caption wl-text-2'>{{ t('std.noProfiles') }}</div>
             <q-btn flat dense no-caps color='primary' icon='mdi-plus' :label='t("std.newProfile")' data-test='std-new' @click='addProfile()' />
             <template v-if='profile'>
-                <q-btn flat round dense color='grey-4' icon='mdi-content-copy' @click='addProfile(profile)'>
+                <q-btn flat round dense color='wl-1' icon='mdi-content-copy' @click='addProfile(profile)'>
                     <q-tooltip>{{ t('std.duplicate') }}</q-tooltip>
                 </q-btn>
                 <q-btn flat round dense color='red-4' icon='mdi-delete-outline' data-test='std-delete' @click='confirmDelete = true'>
@@ -55,7 +55,7 @@
     </div>
 
     <template #actions>
-        <q-btn flat no-caps color='grey-4' :label='t("std.simulate")' :disable='!canStart' data-test='std-simulate' @click='startStandardize(true)' />
+        <q-btn flat no-caps color='wl-1' :label='t("std.simulate")' :disable='!canStart' data-test='std-simulate' @click='startStandardize(true)' />
         <q-btn unelevated no-caps color='primary' text-color='black' :label='t("std.start")' :disable='!canStart' data-test='std-start' @click='confirmStart = true' />
     </template>
 </WlDialog>
@@ -66,9 +66,9 @@
     <ul class='std-changes text-body2'>
         <li v-for='tool in changes' :key='tool'>{{ t(`std.change.${tool}`) }}</li>
     </ul>
-    <div class='text-caption text-grey-5'>{{ t('std.confirmSimulate') }}</div>
+    <div class='text-caption wl-text-2'>{{ t('std.confirmSimulate') }}</div>
     <template #actions>
-        <q-btn flat no-caps color='grey-4' :label='t("common.cancel")' v-close-popup />
+        <q-btn flat no-caps color='wl-1' :label='t("common.cancel")' v-close-popup />
         <q-btn unelevated no-caps color='primary' text-color='black' :label='t("std.start")' data-test='std-confirm-start' @click='confirmed' />
     </template>
 </WlDialog>
@@ -76,7 +76,7 @@
 <WlDialog v-model='confirmDelete' size='sm' :title='t("std.delete")'>
     <div class='text-body2'>{{ t('std.deleteConfirm', { name: profile?.name ?? '' }) }}</div>
     <template #actions>
-        <q-btn flat no-caps color='grey-4' :label='t("common.cancel")' v-close-popup />
+        <q-btn flat no-caps color='wl-1' :label='t("common.cancel")' v-close-popup />
         <q-btn unelevated no-caps color='red' :label='t("std.delete")' data-test='std-delete-confirm' @click='deleted' />
     </template>
 </WlDialog>

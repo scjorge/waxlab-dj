@@ -84,7 +84,7 @@ export const LOG_FILTERS: (ItemState | null)[] = [null, 'failed', 'missing', 'do
 export function stateColor(state: ItemState): string {
     switch (state) {
         case 'done': return 'positive';
-        case 'skipped': return 'grey-5';
+        case 'skipped': return 'wl-2';
         case 'failed': return 'negative';
         case 'missing': return 'amber-6';
     }

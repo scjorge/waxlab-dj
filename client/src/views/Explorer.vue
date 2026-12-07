@@ -15,7 +15,7 @@
                     round
                     size='sm'
                     :icon='explorerState.dualPane ? "mdi-view-split-vertical" : "mdi-dock-left"'
-                    :color='explorerState.dualPane ? "primary" : "grey-4"'
+                    :color='explorerState.dualPane ? "primary" : "wl-1"'
                     @click='toggleDualPane'
                 >
                     <q-tooltip>{{ t('exp.dualPaneTip') }}</q-tooltip>
@@ -24,31 +24,31 @@
                 <div class='col full-width overflow-auto column items-center no-wrap exp-collapsed-scroll'>
                     <!-- WaxLab DJ -->
                     <q-separator dark class='q-my-xs ev-rail-sep' />
-                    <q-btn flat dense round size='sm' icon='mdi-bookshelf' color='grey-4' @click='openLibraryInQuickTag()'>
+                    <q-btn flat dense round size='sm' icon='mdi-bookshelf' color='wl-1' @click='openLibraryInQuickTag()'>
                         <q-tooltip>{{ t('nav.library') }}</q-tooltip>
                     </q-btn>
-                    <q-btn flat dense round size='sm' icon='mdi-bookmark-music' color='grey-4' @click='openSavedTracksInQuickTag()'>
+                    <q-btn flat dense round size='sm' icon='mdi-bookmark-music' color='wl-1' @click='openSavedTracksInQuickTag()'>
                         <q-tooltip>{{ t('explorer.savedTracks') }} ({{ $1t.settings.value.savedTracks.length }})</q-tooltip>
                     </q-btn>
-                    <q-btn v-if='oneTaggerDownloadDir' flat dense round size='sm' icon='mdi-folder-download' color='grey-4' @click='openInFocusedPane(oneTaggerDownloadDir)'>
+                    <q-btn v-if='oneTaggerDownloadDir' flat dense round size='sm' icon='mdi-folder-download' color='wl-1' @click='openInFocusedPane(oneTaggerDownloadDir)'>
                         <q-tooltip>{{ t('explorer.downloadStream') }}</q-tooltip>
                     </q-btn>
-                    <q-btn v-if='editsExportDir' flat dense round size='sm' icon='mdi-content-cut' color='grey-4' @click='openInFocusedPane(editsExportDir)'>
+                    <q-btn v-if='editsExportDir' flat dense round size='sm' icon='mdi-content-cut' color='wl-1' @click='openInFocusedPane(editsExportDir)'>
                         <q-tooltip>{{ t('explorer.edits') }}</q-tooltip>
                     </q-btn>
 
                     <!-- Quick Access -->
                     <q-separator dark class='q-my-xs ev-rail-sep' />
-                    <q-btn flat dense round size='sm' icon='mdi-folder-music' color='grey-4' @click='openInFocusedPane(systemDirs.music || undefined)'>
+                    <q-btn flat dense round size='sm' icon='mdi-folder-music' color='wl-1' @click='openInFocusedPane(systemDirs.music || undefined)'>
                         <q-tooltip>{{ t('explorer.music') }}</q-tooltip>
                     </q-btn>
-                    <q-btn v-if='systemDirs.downloads' flat dense round size='sm' icon='mdi-download' color='grey-4' @click='openInFocusedPane(systemDirs.downloads)'>
+                    <q-btn v-if='systemDirs.downloads' flat dense round size='sm' icon='mdi-download' color='wl-1' @click='openInFocusedPane(systemDirs.downloads)'>
                         <q-tooltip>{{ t('explorer.downloads') }}</q-tooltip>
                     </q-btn>
-                    <q-btn v-if='systemDirs.documents' flat dense round size='sm' icon='mdi-file-document-outline' color='grey-4' @click='openInFocusedPane(systemDirs.documents)'>
+                    <q-btn v-if='systemDirs.documents' flat dense round size='sm' icon='mdi-file-document-outline' color='wl-1' @click='openInFocusedPane(systemDirs.documents)'>
                         <q-tooltip>{{ t('explorer.documents') }}</q-tooltip>
                     </q-btn>
-                    <q-btn v-if='systemDirs.desktop' flat dense round size='sm' icon='mdi-monitor' color='grey-4' @click='openInFocusedPane(systemDirs.desktop)'>
+                    <q-btn v-if='systemDirs.desktop' flat dense round size='sm' icon='mdi-monitor' color='wl-1' @click='openInFocusedPane(systemDirs.desktop)'>
                         <q-tooltip>{{ t('explorer.desktop') }}</q-tooltip>
                     </q-btn>
 
@@ -67,7 +67,7 @@
                     >
                         <q-tooltip>{{ drv.name }}{{ drv.fsType ? ` (${drv.fsType}${drv.readOnly ? ' · RO' : ''})` : '' }}</q-tooltip>
                     </q-btn>
-                    <q-btn flat dense round size='xs' icon='mdi-refresh' color='grey-6' @click='$1t.send("externalStorages")'>
+                    <q-btn flat dense round size='xs' icon='mdi-refresh' color='wl-2' @click='$1t.send("externalStorages")'>
                         <q-tooltip>{{ t('explorer.refreshStorages') }}</q-tooltip>
                     </q-btn>
 
@@ -80,7 +80,7 @@
                         round
                         size='sm'
                         :icon='isFavorite(focusedPath) ? "mdi-star" : "mdi-star-outline"'
-                        :color='isFavorite(focusedPath) ? "amber" : "grey-5"'
+                        :color='isFavorite(focusedPath) ? "amber" : "wl-2"'
                         @click='toggleFavorite(focusedPath)'
                     >
                         <q-tooltip>{{ isFavorite(focusedPath) ? t('explorer.removeFav') : t('explorer.addFav') }}</q-tooltip>
@@ -111,13 +111,13 @@
                         no-caps
                         size='xs'
                         :icon='explorerState.dualPane ? "mdi-view-split-vertical" : "mdi-dock-left"'
-                        :color='explorerState.dualPane ? "primary" : "grey-4"'
+                        :color='explorerState.dualPane ? "primary" : "wl-1"'
                         :label='t("exp.dualPane")'
                         @click='toggleDualPane'
                     >
                         <q-tooltip>{{ t('exp.dualPaneTip') }}</q-tooltip>
                     </q-btn>
-                    <q-btn flat dense round size='xs' icon='mdi-chevron-left' color='grey-5' @click='toggleSidebar'>
+                    <q-btn flat dense round size='xs' icon='mdi-chevron-left' color='wl-2' @click='toggleSidebar'>
                         <q-tooltip>{{ t('exp.compact') }}</q-tooltip>
                     </q-btn>
                 </div>
@@ -127,20 +127,20 @@
                 <div class='column no-wrap' style='gap: var(--space-5);'>
                 <!-- WaxLab DJ -->
                 <div>
-                    <div class='text-caption text-grey-6 text-uppercase q-mb-xs'>{{ t('explorer.oneTagger') }}</div>
+                    <div class='text-caption wl-text-2 text-uppercase q-mb-xs'>{{ t('explorer.oneTagger') }}</div>
                     <div
                         class='exp-side-item row items-center no-wrap clickable q-px-xs q-py-xs rounded-borders'
                         @click='openLibraryInQuickTag()'
                     >
                         <q-icon name='mdi-bookshelf' size='16px' color='primary' class='q-mr-sm' />
-                        <span class='text-caption text-grey-3 ellipsis'>{{ t('nav.library') }}</span>
+                        <span class='text-caption wl-text-1 ellipsis'>{{ t('nav.library') }}</span>
                     </div>
                     <div
                         class='exp-side-item row items-center no-wrap clickable q-px-xs q-py-xs rounded-borders'
                         @click='openSavedTracksInQuickTag()'
                     >
                         <q-icon name='mdi-bookmark-music' size='16px' color='primary' class='q-mr-sm' />
-                        <span class='text-caption text-grey-3 ellipsis'>{{ t('explorer.savedTracks') }} ({{ $1t.settings.value.savedTracks.length }})</span>
+                        <span class='text-caption wl-text-1 ellipsis'>{{ t('explorer.savedTracks') }} ({{ $1t.settings.value.savedTracks.length }})</span>
                     </div>
                     <div
                         v-if='oneTaggerDownloadDir'
@@ -148,7 +148,7 @@
                         @click='openInFocusedPane(oneTaggerDownloadDir)'
                     >
                         <q-icon name='mdi-folder-download' size='16px' color='primary' class='q-mr-sm' />
-                        <span class='text-caption text-grey-3 ellipsis'>{{ t('explorer.downloadStream') }}</span>
+                        <span class='text-caption wl-text-1 ellipsis'>{{ t('explorer.downloadStream') }}</span>
                         <q-tooltip>{{ oneTaggerDownloadDir }}</q-tooltip>
                     </div>
                     <div
@@ -157,20 +157,20 @@
                         @click='openInFocusedPane(editsExportDir)'
                     >
                         <q-icon name='mdi-content-cut' size='16px' color='primary' class='q-mr-sm' />
-                        <span class='text-caption text-grey-3 ellipsis'>{{ t('explorer.edits') }}</span>
+                        <span class='text-caption wl-text-1 ellipsis'>{{ t('explorer.edits') }}</span>
                         <q-tooltip>{{ editsExportDir }}</q-tooltip>
                     </div>
                 </div>
 
                 <!-- Quick Access -->
                 <div>
-                    <div class='text-caption text-grey-6 text-uppercase q-mb-xs'>{{ t('explorer.quickAccess') }}</div>
+                    <div class='text-caption wl-text-2 text-uppercase q-mb-xs'>{{ t('explorer.quickAccess') }}</div>
                     <div
                         class='exp-side-item row items-center no-wrap clickable q-px-xs q-py-xs rounded-borders'
                         @click='openInFocusedPane(systemDirs.music || undefined)'
                     >
                         <q-icon name='mdi-folder-music' size='16px' color='primary' class='q-mr-sm' />
-                        <span class='text-caption text-grey-3 ellipsis'>{{ t('explorer.music') }}</span>
+                        <span class='text-caption wl-text-1 ellipsis'>{{ t('explorer.music') }}</span>
                         <q-tooltip>{{ systemDirs.music || t('explorer.musicTooltip') }}</q-tooltip>
                     </div>
                     <div
@@ -179,7 +179,7 @@
                         @click='openInFocusedPane(systemDirs.downloads)'
                     >
                         <q-icon name='mdi-download' size='16px' color='primary' class='q-mr-sm' />
-                        <span class='text-caption text-grey-3 ellipsis'>{{ t('explorer.downloads') }}</span>
+                        <span class='text-caption wl-text-1 ellipsis'>{{ t('explorer.downloads') }}</span>
                         <q-tooltip>{{ systemDirs.downloads }}</q-tooltip>
                     </div>
                     <div
@@ -188,7 +188,7 @@
                         @click='openInFocusedPane(systemDirs.documents)'
                     >
                         <q-icon name='mdi-file-document-outline' size='16px' color='primary' class='q-mr-sm' />
-                        <span class='text-caption text-grey-3 ellipsis'>{{ t('explorer.documents') }}</span>
+                        <span class='text-caption wl-text-1 ellipsis'>{{ t('explorer.documents') }}</span>
                         <q-tooltip>{{ systemDirs.documents }}</q-tooltip>
                     </div>
                     <div
@@ -197,7 +197,7 @@
                         @click='openInFocusedPane(systemDirs.desktop)'
                     >
                         <q-icon name='mdi-monitor' size='16px' color='primary' class='q-mr-sm' />
-                        <span class='text-caption text-grey-3 ellipsis'>{{ t('explorer.desktop') }}</span>
+                        <span class='text-caption wl-text-1 ellipsis'>{{ t('explorer.desktop') }}</span>
                         <q-tooltip>{{ systemDirs.desktop }}</q-tooltip>
                     </div>
                 </div>
@@ -205,10 +205,10 @@
                 <!-- External Storage -->
                 <div>
                     <div class='row items-center wl-gap-x-xs q-mb-xs'>
-                        <span class='text-caption text-grey-6 text-uppercase'>{{ t('explorer.externalStorage') }}</span>
-                        <q-btn flat dense round size='xs' icon='mdi-refresh' color='grey-5' @click='$1t.send("externalStorages")' />
+                        <span class='text-caption wl-text-2 text-uppercase'>{{ t('explorer.externalStorage') }}</span>
+                        <q-btn flat dense round size='xs' icon='mdi-refresh' color='wl-2' @click='$1t.send("externalStorages")' />
                     </div>
-                    <div v-if='explorerState.externalStorages.length === 0' class='text-caption text-grey-7 q-px-xs'>
+                    <div v-if='explorerState.externalStorages.length === 0' class='text-caption wl-text-3 q-px-xs'>
                         {{ t('explorer.externalEmpty') }}
                     </div>
                     <div
@@ -220,13 +220,13 @@
                         <div class='row items-center no-wrap justify-between'>
                             <div class='row items-center no-wrap ellipsis'>
                                 <q-icon name='mdi-harddisk' size='16px' color='primary' class='q-mr-xs' />
-                                <span class='text-caption text-grey-2 text-weight-medium ellipsis'>{{ drv.name }}</span>
+                                <span class='text-caption wl-text-1 text-weight-medium ellipsis'>{{ drv.name }}</span>
                             </div>
                             <q-badge
                                 v-if='drv.fsType'
                                 dense
-                                :color='drv.readOnly ? "amber-9" : "grey-8"'
-                                :text-color='drv.readOnly ? "white" : "grey-3"'
+                                :color='drv.readOnly ? "amber-9" : "raised"'
+                                :text-color='drv.readOnly ? "white" : "wl-1"'
                                 class='q-ml-xs'
                                 style='font-size: var(--fs-2xs);'
                             >
@@ -237,11 +237,11 @@
                             <q-linear-progress
                                 :value='(drv.totalBytes - (drv.freeBytes || 0)) / drv.totalBytes'
                                 :color='drv.readOnly ? "amber-5" : "primary"'
-                                track-color='grey-9'
+                                track-color='raised'
                                 size='5px'
                                 rounded
                             />
-                            <div class='text-grey-3 monospace q-mt-xs' style='font-size: var(--fs-sm);'>
+                            <div class='wl-text-1 monospace q-mt-xs' style='font-size: var(--fs-sm);'>
                                 <span class='text-weight-bold text-white'>{{ formatBytes(drv.freeBytes) }}</span> {{ t('exp.freeOf') }} {{ formatBytes(drv.totalBytes) }}
                             </div>
                         </div>
@@ -251,7 +251,7 @@
                 <!-- Favorites (shared with Quick Tag) -->
                 <div>
                     <div class='row items-center justify-between q-mb-xs'>
-                        <span class='text-caption text-grey-6 text-uppercase'>{{ t('explorer.favorites') }}</span>
+                        <span class='text-caption wl-text-2 text-uppercase'>{{ t('explorer.favorites') }}</span>
                         <q-btn
                             v-if='focusedPath'
                             flat
@@ -259,13 +259,13 @@
                             round
                             size='xs'
                             :icon='isFavorite(focusedPath) ? "mdi-star" : "mdi-star-outline"'
-                            :color='isFavorite(focusedPath) ? "amber" : "grey-5"'
+                            :color='isFavorite(focusedPath) ? "amber" : "wl-2"'
                             @click='toggleFavorite(focusedPath)'
                         >
                             <q-tooltip>{{ isFavorite(focusedPath) ? t('explorer.removeFav') : t('explorer.addFav') }}</q-tooltip>
                         </q-btn>
                     </div>
-                    <div v-if='favorites.length === 0' class='text-caption text-grey-7 q-px-xs'>
+                    <div v-if='favorites.length === 0' class='text-caption wl-text-3 q-px-xs'>
                         {{ t('explorer.favoritesEmpty') }}
                     </div>
                     <div
@@ -275,8 +275,8 @@
                         @click='openInFocusedPane(fav)'
                     >
                         <q-icon name='mdi-star' size='15px' color='amber' class='q-mr-sm' />
-                        <span class='col text-caption text-grey-3 ellipsis'>{{ folderName(fav) }}</span>
-                        <q-btn flat round dense size='xs' icon='mdi-close' color='grey-6' @click.stop='toggleFavorite(fav)'>
+                        <span class='col text-caption wl-text-1 ellipsis'>{{ folderName(fav) }}</span>
+                        <q-btn flat round dense size='xs' icon='mdi-close' color='wl-2' @click.stop='toggleFavorite(fav)'>
                             <q-tooltip>{{ t('explorer.removeFav') }}</q-tooltip>
                         </q-btn>
                         <q-tooltip>{{ fav }}</q-tooltip>
@@ -449,7 +449,7 @@ onUnmounted(() => {
     flex-shrink: 0;
     min-height: 0;
     overflow: hidden;
-    background: #141518;
+    background: var(--bg-1);
     border: 1px solid rgba(255, 255, 255, 0.06);
     border-radius: var(--radius-md);
     transition: width 0.15s ease;

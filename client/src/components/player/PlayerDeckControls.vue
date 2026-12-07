@@ -1,6 +1,6 @@
 <template>
 <!-- Hot cue pads, loop, tempo / beat grid and key controls (above the waveforms) -->
-    <div class='row items-center justify-start no-wrap' style='gap: var(--space-4);'>
+    <div class='row items-center justify-start pdc-row'>
 
     <!-- 8 Hot Cue Pads -->
     <div class='row items-center no-wrap' style='gap: var(--space-2);'>
@@ -11,9 +11,9 @@
             class='dj-pad monospace'
             :class='{ "dj-pad-set": hotCues[idx] !== null }'
             :style='{
-                borderColor: hotCues[idx] !== null ? (hotCueColors[idx] || padColor) : "rgba(255,255,255,0.16)",
-                background: hotCues[idx] !== null ? (hotCueColors[idx] || padColor) : "rgba(255,255,255,0.04)",
-                color: hotCues[idx] !== null ? "#000" : "#9ca3af",
+                borderColor: hotCues[idx] !== null ? (hotCueColors[idx] || padColor) : "var(--line-strong)",
+                background: hotCues[idx] !== null ? (hotCueColors[idx] || padColor) : "var(--bg-2)",
+                color: hotCues[idx] !== null ? "var(--black)" : "var(--text-2)",
             }'
             :disabled='!hasTrack'
             @click='onHotCueClick(idx, $event)'
@@ -26,14 +26,14 @@
 
     <!-- Auto-Loop & Manual Loop -->
     <div class='row items-center no-wrap dj-pill-group' style='gap: var(--space-1);'>
-        <q-btn dense flat round size='xs' icon='mdi-chevron-left' color='grey-4' :disable='!hasTrack' @click='stepLoopBars(-1)' />
+        <q-btn dense flat round size='xs' icon='mdi-chevron-left' color='wl-1' :disable='!hasTrack' @click='stepLoopBars(-1)' />
         <q-btn
             dense
             unelevated
             no-caps
             size='xs'
-            :color='loopActive ? "primary" : "grey-9"'
-            :text-color='loopActive ? "black" : "grey-3"'
+            :color='loopActive ? "primary" : "raised"'
+            :text-color='loopActive ? "black" : "wl-1"'
             class='text-weight-bold monospace q-px-xs'
             :label='`${loopBarsLabel}`'
             :disable='!hasTrack'
@@ -41,24 +41,24 @@
         >
             <q-tooltip>{{ t('player.autoLoop', { n: loopBarsLabel }) }}</q-tooltip>
         </q-btn>
-        <q-btn dense flat round size='xs' icon='mdi-chevron-right' color='grey-4' :disable='!hasTrack' @click='stepLoopBars(1)' />
-        <q-btn dense flat no-caps size='xs' color='grey-4' label='IN' :disable='!hasTrack' @click='setLoopIn' />
-        <q-btn dense flat no-caps size='xs' color='grey-4' label='OUT' :disable='!hasTrack' @click='setLoopOut' />
+        <q-btn dense flat round size='xs' icon='mdi-chevron-right' color='wl-1' :disable='!hasTrack' @click='stepLoopBars(1)' />
+        <q-btn dense flat no-caps size='xs' color='wl-1' label='IN' :disable='!hasTrack' @click='setLoopIn' />
+        <q-btn dense flat no-caps size='xs' color='wl-1' label='OUT' :disable='!hasTrack' @click='setLoopOut' />
     </div>
 
     <!-- Tempo / BPM & Beatgrid Cluster -->
     <div class='row items-center no-wrap dj-pill-group' style='gap: var(--space-3); padding: var(--space-1) var(--space-3);'>
         <div class='column items-end no-wrap monospace pdc-time'>
-            <span class='text-weight-bold text-grey-2' style='font-size: var(--fs-sm);'>
+            <span class='text-weight-bold wl-text-1 wl-num' style='font-size: var(--fs-lg); line-height: 1.1;'>
                 {{ effectiveBpm > 0 ? effectiveBpm.toFixed(1) : '--.-' }}
             </span>
-            <span class='text-grey-5' style='font-size: var(--fs-2xs);'>BPM</span>
+            <span class='wl-text-2' style='font-size: var(--fs-2xs);'>BPM</span>
         </div>
 
         <div class='column no-wrap pdc-bpm'>
             <div class='row items-center justify-between' style='font-size: var(--fs-2xs); line-height: 11px;'>
-                <span class='text-grey-5 cursor-pointer' @click='pitchRange = pitchRange === 8 ? 16 : 8'>±{{ pitchRange }}%</span>
-                <span class='monospace text-grey-3 cursor-pointer' @click='setPitch(0)' :title='t("player.resetPitch")'>
+                <span class='wl-text-2 cursor-pointer' @click='pitchRange = pitchRange === 8 ? 16 : 8'>±{{ pitchRange }}%</span>
+                <span class='monospace wl-text-1 cursor-pointer' @click='setPitch(0)' :title='t("player.resetPitch")'>
                     {{ pitchPct >= 0 ? '+' : '' }}{{ pitchPct.toFixed(1) }}%
                 </span>
             </div>
@@ -68,7 +68,7 @@
                 :max='pitchRange'
                 :step='0.1'
                 dense
-                color='grey-4'
+                color='wl-1'
                 :disable='!hasTrack'
                 @update:model-value='(v: any) => setPitch(Number(v))'
             />
@@ -80,32 +80,32 @@
             round
             size='xs'
             :icon='keepPitch ? "mdi-checkbox-marked" : "mdi-checkbox-blank-outline"'
-            :color='keepPitch ? "primary" : "grey-5"'
+            :color='keepPitch ? "primary" : "wl-2"'
             @click='toggleKeepPitch'
         >
             <q-tooltip>{{ t('edit.keepPitch') }} ({{ keepPitch ? 'ON' : 'OFF' }})</q-tooltip>
         </q-btn>
 
         <div class='row items-center no-wrap' style='gap: var(--space-1);'>
-            <q-btn dense flat round size='xs' icon='mdi-chevron-left' color='grey-4' :disable='!hasTrack' @click='nudgeGrid(-0.01)'>
+            <q-btn dense flat round size='xs' icon='mdi-chevron-left' color='wl-1' :disable='!hasTrack' @click='nudgeGrid(-0.01)'>
                 <q-tooltip>{{ t('player.gridBack') }}</q-tooltip>
             </q-btn>
-            <q-btn dense flat no-caps size='xs' color='grey-3' label='GRID' :disable='!hasTrack' @click='setGridDownbeat'>
+            <q-btn dense flat no-caps size='xs' color='wl-1' label='GRID' :disable='!hasTrack' @click='setGridDownbeat'>
                 <q-tooltip>{{ t('player.setDownbeat') }}</q-tooltip>
             </q-btn>
-            <q-btn dense flat round size='xs' icon='mdi-chevron-right' color='grey-4' :disable='!hasTrack' @click='nudgeGrid(0.01)'>
+            <q-btn dense flat round size='xs' icon='mdi-chevron-right' color='wl-1' :disable='!hasTrack' @click='nudgeGrid(0.01)'>
                 <q-tooltip>{{ t('player.gridFwd') }}</q-tooltip>
             </q-btn>
-            <q-btn dense flat no-caps size='xs' color='grey-5' label='÷2' :disable='!hasTrack || baseBpm <= 0' @click='scaleBpm(0.5)' />
-            <q-btn dense flat no-caps size='xs' color='grey-5' label='×2' :disable='!hasTrack || baseBpm <= 0' @click='scaleBpm(2)' />
-            <q-btn dense flat no-caps size='xs' color='grey-3' label='TAP' :disable='!hasTrack' @click='tapBpm' />
+            <q-btn dense flat no-caps size='xs' color='wl-2' label='÷2' :disable='!hasTrack || baseBpm <= 0' @click='scaleBpm(0.5)' />
+            <q-btn dense flat no-caps size='xs' color='wl-2' label='×2' :disable='!hasTrack || baseBpm <= 0' @click='scaleBpm(2)' />
+            <q-btn dense flat no-caps size='xs' color='wl-1' label='TAP' :disable='!hasTrack' @click='tapBpm' />
             <q-btn
                 dense
                 flat
                 round
                 size='xs'
                 icon='mdi-restore'
-                color='grey-4'
+                color='wl-1'
                 :disable='!hasTrack || (customBpm === undefined && Math.abs(pitchPct) < 0.05)'
                 @click='resetBpmAndPitch'
             >
@@ -117,8 +117,8 @@
     <!-- Key Transpose & Camelot Wheel Selector (Fixed Width) -->
     <div class='row items-center no-wrap dj-pill-group' style='gap: var(--space-1); padding: var(--space-1) var(--space-3);'>
         <div class='column items-center cursor-pointer pdc-key' :title='t("player.changeKey")'>
-            <div class='text-grey-6 text-uppercase' style='font-size: var(--fs-2xs); line-height: 10px;'>{{ fieldLabel('key') }}</div>
-            <div class='text-caption text-bold monospace ellipsis pdc-key-text' :style='displayedKey ? keyColor(displayedKey) : { color: "#e5e7eb" }'>
+            <div class='wl-text-2 text-uppercase' style='font-size: var(--fs-2xs); line-height: 10px;'>{{ fieldLabel('key') }}</div>
+            <div class='text-caption text-bold monospace ellipsis pdc-key-text' :style='displayedKey ? keyColor(displayedKey) : { color: "var(--text-1)" }'>
                 {{ displayedKeyLabel || '--' }}
             </div>
             <CamelotWheelMenu
@@ -135,11 +135,11 @@
             round
             size='xs'
             icon='mdi-minus'
-            color='grey-4'
+            color='wl-1'
             :disable='!hasTrack || streamMode || pitchSemitones <= -12'
             @click='shiftKeySemitones(-1)'
         />
-        <span class='text-caption monospace text-grey-4 pdc-semi'>
+        <span class='text-caption monospace wl-text-1 pdc-semi'>
             {{ pitchSemitones > 0 ? `+${pitchSemitones}` : pitchSemitones }}st
         </span>
         <q-btn
@@ -148,7 +148,7 @@
             round
             size='xs'
             icon='mdi-plus'
-            color='grey-4'
+            color='wl-1'
             :disable='!hasTrack || streamMode || pitchSemitones >= 12'
             @click='shiftKeySemitones(1)'
         />
@@ -158,7 +158,7 @@
             round
             size='xs'
             icon='mdi-restore'
-            color='grey-4'
+            color='wl-1'
             :disable='!hasTrack || (customKey === undefined && pitchSemitones === 0)'
             @click='resetKey'
         >

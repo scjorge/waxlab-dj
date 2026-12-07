@@ -11,20 +11,20 @@
         popup-content-class='no-shadow'
         @update:model-value='onSelectAutoTagProfile'
     />
-    <div class='q-pa-sm bg-darker rounded-borders text-caption'>
-        <div class='text-grey-4'>
-            <span class='text-grey-6'>{{ t('qt.atModal.platforms') }}</span>
+    <div class='q-pa-sm wl-bg-1 rounded-borders text-caption'>
+        <div class='wl-text-1'>
+            <span class='wl-text-2'>{{ t('qt.atModal.platforms') }}</span>
             <span v-if='$1t.config.value.platforms.length > 0' class='text-white q-ml-xs'>
                 {{ $1t.config.value.platforms.join(', ') }}
             </span>
             <span v-else class='text-red-4 q-ml-xs'>{{ t('qt.atModal.none') }}</span>
         </div>
-        <div class='text-grey-4 q-mt-xs'>
-            <span class='text-grey-6'>Shazam:</span>
+        <div class='wl-text-1 q-mt-xs'>
+            <span class='wl-text-2'>Shazam:</span>
             <span class='text-white q-ml-xs'>
                 {{ $1t.config.value.enableShazam ? ($1t.config.value.forceShazam ? t('qt.modal.force') : t('qt.modal.fallback')) : t('common.off') }}
             </span>
-            <span class='text-grey-6 q-ml-md'>{{ t('field.tags') }}:</span>
+            <span class='wl-text-2 q-ml-md'>{{ t('field.tags') }}:</span>
             <span class='text-white q-ml-xs'>{{ t('qt.atModal.selected', { count: $1t.config.value.tags.length }) }}</span>
         </div>
     </div>
@@ -36,7 +36,7 @@
                 class='row items-center justify-between no-wrap text-caption'
                 style='gap: var(--space-3);'
             >
-                <span class='col ellipsis text-grey-3'>
+                <span class='col ellipsis wl-text-1'>
                     {{ item[0]?.status?.path?.split(/[\\/]/).pop() }}
                 </span>
                 <div class='row items-center no-wrap' style='gap: var(--space-3);'>
@@ -46,7 +46,7 @@
                         class='row items-center no-wrap'
                         style='gap: var(--space-2);'
                     >
-                        <span class='text-weight-bold' :class='st.status.status === "ok" ? "text-positive" : (st.status.status === "skipped" ? "text-grey-5" : "text-red-4")'>
+                        <span class='text-weight-bold' :class='st.status.status === "ok" ? "text-positive" : (st.status.status === "skipped" ? "wl-text-2" : "text-red-4")'>
                             {{ st.platform === 'junodownload' ? 'JUNO' : st.platform.toUpperCase() }}
                         </span>
                         <q-badge v-if='st.status.usedShazam' color='blue-8' text-color='white' class='q-px-xs' style='font-size: var(--fs-2xs);'>
@@ -55,7 +55,7 @@
                         <q-icon
                             size='14px'
                             :name='st.status.status === "ok" ? "mdi-check-circle" : (st.status.status === "skipped" ? "mdi-skip-next-circle" : "mdi-alert-circle")'
-                            :color='st.status.status === "ok" ? "positive" : (st.status.status === "skipped" ? "grey-5" : "red-4")'
+                            :color='st.status.status === "ok" ? "positive" : (st.status.status === "skipped" ? "wl-2" : "red-4")'
                         >
                             <q-tooltip v-if='st.status.status === "ok"'>
                                 {{ Math.round((st.status.accuracy || 0) * 100) }}%
@@ -71,7 +71,7 @@
     </QtToolProgress>
     <template #actions>
         <q-btn v-if='autoTagRunning' flat color='red' :loading='autoTagStopping' :label="t('common.stop')" @click='stopAutoTagFiltered' />
-        <q-btn v-else flat color='grey-5' :label="autoTagDone ? t('common.close') : t('common.cancel')" v-close-popup />
+        <q-btn v-else flat color='wl-2' :label="autoTagDone ? t('common.close') : t('common.cancel')" v-close-popup />
         <q-btn
             v-if='!autoTagRunning'
             flat

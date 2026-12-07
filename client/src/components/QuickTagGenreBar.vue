@@ -5,15 +5,15 @@
         <div v-for='(genre, i) in $1t.settings.value.quickTag.genres' :key='"genre"+i'>
             <div 
                 @mouseenter="mouseOver = i"
-                class='q-mx-sm text-subtitle1 clickable text-no-wrap text-grey-4' 
-                :class='{"text-weight-bold": isSelected(genre.genre) || mouseOver == i, "text-grey-7": !isSelected(genre.genre) && mouseOver != i}'
+                class='q-mx-sm text-subtitle1 clickable text-no-wrap wl-text-1' 
+                :class='{"text-weight-bold": isSelected(genre.genre) || mouseOver == i, "wl-text-3": !isSelected(genre.genre) && mouseOver != i}'
                 @click='setGenre(genre.genre)'
             >
                 {{genre.genre}}
 
                 <!-- Subgenres -->
                 <q-menu v-if='genre.subgenres' :model-value='mouseOver == i' class='no-shadow'>
-                    <q-list @mouseleave="mouseOver = -1" class='bg-darker'>
+                    <q-list @mouseleave="mouseOver = -1" class='wl-bg-1'>
                         <div v-for='(subgenre, j) in genre.subgenres' :key='"sg"+j'>
                             <q-item clickable @click='setGenre(subgenre)'>
                                 <q-item-section>
@@ -65,8 +65,9 @@ function onMouseLeave() {
 
 }
 .genre-bar-container {
-    max-width: calc(100vw - 32px); 
-    width: calc(100vw - 32px); 
+    /* The footer's width (the window less the sidebar), less its padding */
+    max-width: calc(100% - 32px);
+    width: calc(100% - 32px);
     overflow-x: scroll;
 }
 .genre-bar-container::-webkit-scrollbar:horizontal {

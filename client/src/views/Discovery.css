@@ -82,7 +82,7 @@
     border-color: var(--q-primary);
 }
 .seed-suggestions {
-    background: #14171d;
+    background: var(--bg-1);
     border: 1px solid rgba(255, 255, 255, 0.12);
     max-height: 180px;
     overflow-y: auto;
@@ -98,7 +98,7 @@
 .camelot-pill {
     background: rgba(255, 255, 255, 0.05);
     border: 1px solid rgba(255, 255, 255, 0.12);
-    color: #b0b7c3;
+    color: var(--text-2);
     border-radius: var(--radius-sm);
     font-size: var(--fs-xs);
     padding: 2px 0;
@@ -107,7 +107,7 @@
 .camelot-pill-active {
     background: rgba(0, 210, 191, 0.22);
     border-color: var(--q-primary);
-    color: #fff;
+    color: var(--text-1);
     font-weight: 700;
 }
 .disc-row {
@@ -142,7 +142,7 @@
 }
 .galaxy-wrap {
     overflow: hidden;
-    background: #0e1014;
+    background: var(--bg-1);
 }
 .galaxy-canvas {
     display: block;

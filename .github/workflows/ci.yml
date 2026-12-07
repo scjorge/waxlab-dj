@@ -198,6 +198,9 @@ jobs:
     # A file over its size limit must be split; files already over it may only shrink
     - name: File size
       run: node scripts/check-size.mjs
+    # Colours come from style/palette.scss through tokens; files with old hex values may only lose them
+    - name: Colour literals
+      run: node scripts/check-colors.mjs
     # Copied code fails above the threshold; the report lists the copies to merge
     - name: Duplication
       run: scripts/check-duplication.sh

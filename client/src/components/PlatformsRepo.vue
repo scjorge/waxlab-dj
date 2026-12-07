@@ -4,7 +4,7 @@
     <!-- Platforms -->
     <div class='repo-list'>
         <div v-for="platform in platforms" :key="platform.id">
-            <q-card flat class='bg-darker'>
+            <q-card flat class='wl-bg-1'>
                 <q-card-section horizontal class='row justify-between'>
                     <q-card-section>
                         <div class='row'>
@@ -13,7 +13,7 @@
                                 
                                 <!-- Speed icon -->
                                 <span>
-                                    <span class='q-pl-xs text-grey-7'>
+                                    <span class='q-pl-xs wl-text-3'>
                                         <q-icon v-if='platform.maxThreads == 1' name='mdi-speedometer-slow' size='xs' class='q-pb-xs'></q-icon>
                                         <q-icon v-if='platform.maxThreads > 1' name='mdi-speedometer-medium' size='xs' class='q-pb-xs'></q-icon>
                                         <q-icon v-if='platform.maxThreads == 0' name='mdi-speedometer' size='xs' class='q-pb-xs'></q-icon>
@@ -26,7 +26,7 @@
 
                                 <!-- Auth info -->
                                 <span v-if='platform.requiresAuth'>
-                                    <span class='q-pl-xs text-grey-8'>
+                                    <span class='q-pl-xs wl-text-3'>
                                         <q-icon name='mdi-lock' size='xs' class='q-pb-xs'></q-icon>
                                     </span>
                                     <q-tooltip>
@@ -39,8 +39,8 @@
                         <span v-html='platform.description'></span>
                         <br>
                         <!-- Info -->
-                        <span class="text-grey-5">{{ t('repo.author') }} {{ platform.author }}</span>
-                        <div class='text-grey-8 text-bold monospace text-left' style='font-size: var(--fs-2xs);'>
+                        <span class="wl-text-2">{{ t('repo.author') }} {{ platform.author }}</span>
+                        <div class='wl-text-3 text-bold monospace text-left' style='font-size: var(--fs-2xs);'>
                             {{platform.id}}@{{platform.version}}
                         </div>
                         <div class='text-red text-bold' v-if='!Object.values(platform.versions).includes($1t.info.value.customPlatformCompat)'>

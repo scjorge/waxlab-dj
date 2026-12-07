@@ -53,6 +53,6 @@ export function entryIcon(item: ExplorerEntry): string {
 export function entryColor(item: ExplorerEntry): string {
     if (item.dir) return 'primary';
     if (item.playlist) return 'cyan-4';
-    if (item.isAudio) return 'grey-3';
-    return 'grey-6';
+    if (item.isAudio) return 'wl-1';
+    return 'wl-2';
 }

@@ -5,14 +5,14 @@
         <div class='text-center'>
             <div class='text-h6 text-weight-bold text-primary monospace'>{{ update.version }}</div>
         </div>
-        <div v-if='update.changelog' class='dj-pill-group text-body2 text-grey-4 q-pa-sm text-left app-update-changelog'>{{ update.changelog }}</div>
+        <div v-if='update.changelog' class='dj-pill-group text-body2 wl-text-1 q-pa-sm text-left app-update-changelog'>{{ update.changelog }}</div>
         <div v-if='updating || statusText' class='dj-pill-group q-pa-sm'>
-            <div class='text-caption text-grey-3 q-mb-xs'>{{ statusText }}</div>
+            <div class='text-caption wl-text-1 q-mb-xs'>{{ statusText }}</div>
             <q-linear-progress v-if='updating' indeterminate color='primary' />
         </div>
     </template>
     <template v-if='update' #actions>
-        <q-btn flat no-caps color='grey-4' :disable='updating' @click='$1t.url(update.url)'>
+        <q-btn flat no-caps color='wl-1' :disable='updating' @click='$1t.url(update.url)'>
             {{ t('app.openGithub') }}
         </q-btn>
         <q-btn v-if='update.assetUrl' unelevated no-caps color='primary' text-color='black' class='text-weight-bold' :loading='updating' :disable='updating' @click='emit("install")'>

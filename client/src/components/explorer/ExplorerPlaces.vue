@@ -3,53 +3,53 @@
         <div class='wl-stack-md'>
         <!-- WaxLab DJ -->
         <div>
-            <div class='text-caption text-grey-6 text-uppercase q-mb-xs'>{{ t('explorer.oneTagger') }}</div>
+            <div class='text-caption wl-text-2 text-uppercase q-mb-xs'>{{ t('explorer.oneTagger') }}</div>
             <div class='clickable exp-home-item row items-center no-wrap q-px-xs q-py-xs rounded-borders' @click='openLibraryFromTab'>
                 <q-icon name='mdi-bookshelf' size='16px' color='primary' class='q-mr-sm' />
-                <span class='text-caption text-grey-3 ellipsis'>{{ t('nav.library') }}</span>
+                <span class='text-caption wl-text-1 ellipsis'>{{ t('nav.library') }}</span>
             </div>
             <div class='clickable exp-home-item row items-center no-wrap q-px-xs q-py-xs rounded-borders' @click='openSavedTracksFromTab'>
                 <q-icon name='mdi-bookmark-music' size='16px' color='primary' class='q-mr-sm' />
-                <span class='text-caption text-grey-3 ellipsis'>{{ t('explorer.savedTracks') }} ({{ $1t.settings.value.savedTracks.length }})</span>
+                <span class='text-caption wl-text-1 ellipsis'>{{ t('explorer.savedTracks') }} ({{ $1t.settings.value.savedTracks.length }})</span>
             </div>
             <div v-if='oneTaggerDownloadDir' class='clickable exp-home-item row items-center no-wrap q-px-xs q-py-xs rounded-borders' @click='$1t.explorer.openInActiveTab(paneId, oneTaggerDownloadDir)'>
                 <q-icon name='mdi-folder-download' size='16px' color='primary' class='q-mr-sm' />
-                <span class='text-caption text-grey-3 ellipsis'>{{ t('explorer.downloadStream') }}</span>
+                <span class='text-caption wl-text-1 ellipsis'>{{ t('explorer.downloadStream') }}</span>
             </div>
             <div v-if='editsExportDir' class='clickable exp-home-item row items-center no-wrap q-px-xs q-py-xs rounded-borders' @click='$1t.explorer.openInActiveTab(paneId, editsExportDir)'>
                 <q-icon name='mdi-content-cut' size='16px' color='primary' class='q-mr-sm' />
-                <span class='text-caption text-grey-3 ellipsis'>{{ t('explorer.edits') }}</span>
+                <span class='text-caption wl-text-1 ellipsis'>{{ t('explorer.edits') }}</span>
             </div>
         </div>
 
         <!-- Quick Access -->
         <div>
-            <div class='text-caption text-grey-6 text-uppercase q-mb-xs'>{{ t('explorer.quickAccess') }}</div>
+            <div class='text-caption wl-text-2 text-uppercase q-mb-xs'>{{ t('explorer.quickAccess') }}</div>
             <div class='clickable exp-home-item row items-center no-wrap q-px-xs q-py-xs rounded-borders' @click='$1t.explorer.openInActiveTab(paneId, systemDirs.music || undefined)'>
                 <q-icon name='mdi-folder-music' size='16px' color='primary' class='q-mr-sm' />
-                <span class='text-caption text-grey-3 ellipsis'>{{ t('explorer.music') }}</span>
+                <span class='text-caption wl-text-1 ellipsis'>{{ t('explorer.music') }}</span>
             </div>
             <div v-if='systemDirs.downloads' class='clickable exp-home-item row items-center no-wrap q-px-xs q-py-xs rounded-borders' @click='$1t.explorer.openInActiveTab(paneId, systemDirs.downloads)'>
                 <q-icon name='mdi-download' size='16px' color='primary' class='q-mr-sm' />
-                <span class='text-caption text-grey-3 ellipsis'>{{ t('explorer.downloads') }}</span>
+                <span class='text-caption wl-text-1 ellipsis'>{{ t('explorer.downloads') }}</span>
             </div>
             <div v-if='systemDirs.documents' class='clickable exp-home-item row items-center no-wrap q-px-xs q-py-xs rounded-borders' @click='$1t.explorer.openInActiveTab(paneId, systemDirs.documents)'>
                 <q-icon name='mdi-file-document-outline' size='16px' color='primary' class='q-mr-sm' />
-                <span class='text-caption text-grey-3 ellipsis'>{{ t('explorer.documents') }}</span>
+                <span class='text-caption wl-text-1 ellipsis'>{{ t('explorer.documents') }}</span>
             </div>
             <div v-if='systemDirs.desktop' class='clickable exp-home-item row items-center no-wrap q-px-xs q-py-xs rounded-borders' @click='$1t.explorer.openInActiveTab(paneId, systemDirs.desktop)'>
                 <q-icon name='mdi-monitor' size='16px' color='primary' class='q-mr-sm' />
-                <span class='text-caption text-grey-3 ellipsis'>{{ t('explorer.desktop') }}</span>
+                <span class='text-caption wl-text-1 ellipsis'>{{ t('explorer.desktop') }}</span>
             </div>
         </div>
 
         <!-- External Storage -->
         <div>
             <div class='row items-center wl-gap-x-xs q-mb-xs'>
-                <span class='text-caption text-grey-6 text-uppercase'>{{ t('explorer.externalStorage') }}</span>
-                <q-btn flat dense round size='xs' icon='mdi-refresh' color='grey-5' @click='$1t.send("externalStorages")' />
+                <span class='text-caption wl-text-2 text-uppercase'>{{ t('explorer.externalStorage') }}</span>
+                <q-btn flat dense round size='xs' icon='mdi-refresh' color='wl-2' @click='$1t.send("externalStorages")' />
             </div>
-            <div v-if='explorerState.externalStorages.length === 0' class='text-caption text-grey-7 q-px-xs'>
+            <div v-if='explorerState.externalStorages.length === 0' class='text-caption wl-text-3 q-px-xs'>
                 {{ t('explorer.externalEmpty') }}
             </div>
             <div v-else class='exp-home-drives-grid'>
@@ -62,15 +62,15 @@
                     <div class='row items-center no-wrap justify-between'>
                         <div class='row items-center no-wrap ellipsis'>
                             <q-icon name='mdi-harddisk' size='16px' color='primary' class='q-mr-xs' />
-                            <span class='text-caption text-grey-2 text-weight-bold ellipsis'>{{ drv.name }}</span>
+                            <span class='text-caption wl-text-1 text-weight-bold ellipsis'>{{ drv.name }}</span>
                         </div>
-                        <q-badge v-if='drv.fsType' dense :color='drv.readOnly ? "amber-9" : "grey-8"' :text-color='drv.readOnly ? "white" : "grey-2"' style='font-size: var(--fs-2xs);'>
+                        <q-badge v-if='drv.fsType' dense :color='drv.readOnly ? "amber-9" : "raised"' :text-color='drv.readOnly ? "white" : "wl-1"' style='font-size: var(--fs-2xs);'>
                             {{ drv.fsType }}{{ drv.readOnly ? ' · RO' : '' }}
                         </q-badge>
                     </div>
                     <div v-if='drv.totalBytes' class='q-mt-xs'>
-                        <q-linear-progress :value='(drv.totalBytes - (drv.freeBytes || 0)) / drv.totalBytes' :color='drv.readOnly ? "amber-5" : "primary"' track-color='grey-9' size='5px' rounded />
-                        <div class='text-grey-3 monospace q-mt-xs' style='font-size: var(--fs-sm);'>
+                        <q-linear-progress :value='(drv.totalBytes - (drv.freeBytes || 0)) / drv.totalBytes' :color='drv.readOnly ? "amber-5" : "primary"' track-color='raised' size='5px' rounded />
+                        <div class='wl-text-1 monospace q-mt-xs' style='font-size: var(--fs-sm);'>
                             <span class='text-weight-bold text-white'>{{ formatBytes(drv.freeBytes) }}</span> {{ t('exp.freeOf') }} {{ formatBytes(drv.totalBytes) }}
                         </div>
                     </div>
@@ -80,8 +80,8 @@
 
         <!-- Favorites -->
         <div>
-            <div class='text-caption text-grey-6 text-uppercase q-mb-xs'>{{ t('explorer.favorites') }}</div>
-            <div v-if='favorites.length === 0' class='text-caption text-grey-7 q-px-xs'>{{ t('explorer.favoritesEmpty') }}</div>
+            <div class='text-caption wl-text-2 text-uppercase q-mb-xs'>{{ t('explorer.favorites') }}</div>
+            <div v-if='favorites.length === 0' class='text-caption wl-text-3 q-px-xs'>{{ t('explorer.favoritesEmpty') }}</div>
             <div
                 v-for='fav in favorites'
                 :key='fav'
@@ -89,7 +89,7 @@
                 @click='$1t.explorer.openInActiveTab(paneId, fav)'
             >
                 <q-icon name='mdi-star' size='15px' color='amber' class='q-mr-sm' />
-                <span class='col text-caption text-grey-3 ellipsis'>{{ fav.split(/[/\\]/).filter(Boolean).pop() || fav }}</span>
+                <span class='col text-caption wl-text-1 ellipsis'>{{ fav.split(/[/\\]/).filter(Boolean).pop() || fav }}</span>
             </div>
         </div>
         </div>

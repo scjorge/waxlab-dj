@@ -3,7 +3,7 @@
     <WlDialog v-model="open" size="xl" :closable="false">
         <template #title>
             <div class="text-subtitle2 text-bold text-primary">{{ t('qt.spectrogram.title') }}</div>
-            <WlPathText :value="path" class="text-caption text-grey-5 block" />
+            <WlPathText :value="path" class="text-caption wl-text-2 block" />
         </template>
         <template #header-extra>
             <WlSegmented v-model="scale" dense :options="scaleOptions" class="spec-scale" />
@@ -11,7 +11,7 @@
         <div class="text-center">
             <div v-if="loading" class="q-py-xl">
                 <q-spinner color="primary" size="40px" />
-                <div class="text-caption text-grey-5 q-mt-sm">{{ t('qt.spec.generating') }}</div>
+                <div class="text-caption wl-text-2 q-mt-sm">{{ t('qt.spec.generating') }}</div>
             </div>
             <div v-if="error" class="text-red text-body2 q-py-lg">
                 {{ error }}

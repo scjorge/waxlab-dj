@@ -47,6 +47,7 @@ pub mod tageditor;
 pub mod tags;
 pub mod testing;
 pub mod tooljobs;
+pub mod track_waves;
 pub mod transfer;
 #[cfg(any(target_os = "macos", target_os = "linux"))]
 mod volumes;

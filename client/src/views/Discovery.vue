@@ -1,7 +1,7 @@
 <template>
 <div class="discovery-page row no-wrap full-width" :style="{ height: discRootHeight }">
     <!-- LEFT PANEL: Controls & Seeds -->
-    <div class="discovery-sidebar column bg-darker relative-position" :style="{ width: sidebarWidth + 'px' }">
+    <div class="discovery-sidebar column wl-bg-1 relative-position" :style="{ width: sidebarWidth + 'px' }">
         <!-- Mode Switcher -->
         <div class="q-pa-sm sidebar-header">
             <WlSegmented
@@ -35,8 +35,8 @@
             <div class="row items-center wl-gap-sm">
                 <q-icon name="mdi-compass-outline" size="22px" color="primary" />
                 <div>
-                    <div class="text-subtitle1 text-weight-bold text-grey-1">{{ t('discovery.title') }}</div>
-                    <div class="text-caption text-grey-5">
+                    <div class="text-subtitle1 text-weight-bold wl-text-1">{{ t('discovery.title') }}</div>
+                    <div class="text-caption wl-text-2">
                         <span v-if="state.modelName" class="text-primary q-mr-sm">{{ state.modelName }}</span>
                         <span v-if="state.totalIndexed">{{ t('disc.indexed', { n: state.totalIndexed }) }}</span>
                         <span v-if="state.mode === 'seeds' && state.avgBpm" class="q-ml-sm text-amber-4">• ~{{ Math.round(state.avgBpm) }} BPM</span>
@@ -52,15 +52,15 @@
 
             <div class="row items-center wl-gap-xs">
                 <template v-if="state.mode === 'seeds' && state.results.length > 0">
-                    <q-btn flat dense no-caps size="sm" color="grey-4" :label="t('discovery.selectTop20')" @click="selectTop20" />
-                    <q-btn v-if="selectedPaths.length > 0" flat dense no-caps size="sm" color="grey-4" :label="t('discovery.clearSel')" @click="selectedPaths = []" />
+                    <q-btn flat dense no-caps size="sm" color="wl-1" :label="t('discovery.selectTop20')" @click="selectTop20" />
+                    <q-btn v-if="selectedPaths.length > 0" flat dense no-caps size="sm" color="wl-1" :label="t('discovery.clearSel')" @click="selectedPaths = []" />
                     <q-btn
                         v-if="selectedPaths.length > 0"
                         outline dense no-caps size="sm" color="primary" icon="mdi-playlist-plus"
                         :label="`${t('discovery.savePlaylist')} (${selectedPaths.length})`"
                         @click="savePathsAsPlaylist(selectedPaths)"
                     />
-                    <q-btn v-if="selectedPaths.length > 0" flat dense no-caps size="sm" color="grey-3" icon="mdi-playlist-check" :label="t('discovery.addSelected')">
+                    <q-btn v-if="selectedPaths.length > 0" flat dense no-caps size="sm" color="wl-1" icon="mdi-playlist-check" :label="t('discovery.addSelected')">
                         <PlaylistAddMenu anchor="bottom right" self="top right" @select="(pid) => $1t.playlists.addTracks(pid, selectedPaths)" />
                     </q-btn>
                 </template>

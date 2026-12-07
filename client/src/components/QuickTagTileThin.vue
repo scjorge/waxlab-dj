@@ -3,17 +3,17 @@
 
     <q-card class='qt-tile-thin row no-wrap items-center' :class='{"qt-tile-thin-selected": selected, "qt-tile-thin-odd": odd}'>
         <div
-            class='qt-thin-col row items-center no-wrap q-px-xs text-caption text-grey-5 qtt-col-num'
+            class='qt-thin-col row items-center no-wrap q-px-xs text-caption wl-text-2 qtt-col-num'
             :class='{ "cursor-grab": canReorder }'
         >
-            <q-icon v-if='canReorder' name='mdi-drag-vertical' size='13px' class='text-grey-6' />
+            <q-icon v-if='canReorder' name='mdi-drag-vertical' size='13px' class='wl-text-2' />
             <span class='col text-center monospace' style='font-size: var(--fs-xs);'>{{ (orderIndex ?? rowIndex ?? 0) + 1 }}</span>
         </div>
         <div class='qt-thin-col row items-center justify-center qtt-col-status'>
             <q-icon
                 :name='analyzed ? "mdi-check-circle" : "mdi-circle-outline"'
                 size='15px'
-                :color='analyzed ? "primary" : "grey-7"'
+                :color='analyzed ? "primary" : "wl-3"'
             >
                 <q-tooltip>{{ analyzed ? "Analisada" : "Não analisada" }}</q-tooltip>
             </q-icon>
@@ -28,8 +28,8 @@
                     </div>
                 </div>
             </div>
-            <div v-else-if='colId == "title"' class='text-caption text-grey-4 text-weight-medium q-px-sm text-no-wrap ellipsis qt-thin-col qt-thin-title'>{{ shown.title }}</div>
-            <div v-else-if='colId == "artist"' class='text-caption title-span text-grey-6 text-weight-medium q-px-sm text-no-wrap ellipsis qt-thin-col qt-thin-artist'>{{ shown.artists.join(", ") }}</div>
+            <div v-else-if='colId == "title"' class='text-caption wl-text-1 text-weight-medium q-px-sm text-no-wrap ellipsis qt-thin-col qt-thin-title'>{{ shown.title }}</div>
+            <div v-else-if='colId == "artist"' class='text-caption title-span wl-text-2 text-weight-medium q-px-sm text-no-wrap ellipsis qt-thin-col qt-thin-artist'>{{ shown.artists.join(", ") }}</div>
 
             <!-- Mood -->
             <div v-else-if='colId == "mood"' class='q-px-sm text-left text-weight-medium qt-thin-col qt-thin-mood'>
@@ -54,7 +54,7 @@
             </div>
 
             <!-- Genres -->
-            <div v-else-if='colId == "genre"' class='text-grey-4 text-caption text-weight-bold text-no-wrap ellipsis qt-thin-col qt-thin-genre'>
+            <div v-else-if='colId == "genre"' class='wl-text-1 text-caption text-weight-bold text-no-wrap ellipsis qt-thin-col qt-thin-genre'>
                 <span v-if='selected'>
                     <span 
                         v-for='(genre, i) in shown.genres' 
@@ -69,8 +69,8 @@
             </div>
 
             <!-- Year, BPM, Key -->
-            <div v-else-if='colId == "year"' class='text-caption monospace text-grey-6 text-weight-medium text-no-wrap ellipsis q-pl-sm qt-thin-col qt-thin-year'>{{shown.year}}</div>
-            <div v-else-if='colId == "bpm"' class='text-caption monospace text-grey-4 text-weight-medium text-no-wrap ellipsis qt-thin-col qt-thin-bpm'><span v-if='shown.bpm'>{{formatBpm(shown.bpm)}}</span></div>
+            <div v-else-if='colId == "year"' class='text-caption monospace wl-text-2 text-weight-medium text-no-wrap ellipsis q-pl-sm qt-thin-col qt-thin-year'>{{shown.year}}</div>
+            <div v-else-if='colId == "bpm"' class='text-caption monospace wl-text-1 text-weight-medium text-no-wrap ellipsis qt-thin-col qt-thin-bpm'><span v-if='shown.bpm'>{{formatBpm(shown.bpm)}}</span></div>
             <div v-else-if='colId == "key"' class='text-caption monospace text-weight-medium text-no-wrap ellipsis qt-thin-col qt-thin-key' :style='keyColor(shown.key)'>{{shown.key}}</div>
 
             <!-- Custom -->
@@ -96,7 +96,7 @@
             <!-- Extra tag / technical columns -->
             <div
                 v-else
-                class='text-caption text-grey-5 text-weight-medium q-px-sm text-no-wrap ellipsis qt-thin-col'
+                class='text-caption wl-text-2 text-weight-medium q-px-sm text-no-wrap ellipsis qt-thin-col'
                 :style='`width: var(${columnVar(colId)}, 120px)`'
             >{{ columnValue(shown, colId) }}</div>
         </template>
@@ -159,27 +159,27 @@ function toggleTrackPlay() {
 .qtt-col-num { width: 44px; flex-shrink: 0; }
 .qtt-col-status { width: 28px; flex-shrink: 0; }
 
+/* A row of the track table (WlTrackTable's look): flat, a line between rows, hover and selection
+   from the tokens. 32 px tall with its margins, the virtual scroll's item size; the 4 px side
+   margins keep it aligned with QuickTagListHeader. */
 .qt-tile-thin {
-    height: 29px;
+    height: 31px;
     min-width: max-content;
-    margin-top: 2px;
-    margin-bottom: 2px;
-    margin-left: 4px;
-    margin-right: 4px;
-    background: #141518;
-    border: 1px solid rgba(255, 255, 255, 0.04);
-    border-radius: var(--radius-sm);
-    transition: background 0.1s ease, border-color 0.1s ease;
+    margin: 0 4px 1px;
+    background: transparent;
+    border: none;
+    border-bottom: 1px solid var(--line);
+    border-radius: 0;
+    box-shadow: none;
+    transition: background var(--t-fast) var(--ease);
 }
 
 .qt-tile-thin:hover {
-    background: rgba(255, 255, 255, 0.06);
-    border-color: rgba(255, 255, 255, 0.12);
+    background: var(--bg-hover);
 }
 
 .qt-tile-thin-selected {
-    background: linear-gradient(90deg, color-mix(in srgb, var(--q-primary) 22%, #141518) 0%, color-mix(in srgb, var(--q-primary) 10%, #141518) 100%) !important;
-    border-color: color-mix(in srgb, var(--q-primary) 55%, transparent) !important;
+    background: var(--bg-active) !important;
 }
 
 .qt-thin-art-wrap {
@@ -200,9 +200,9 @@ function toggleTrackPlay() {
 .qt-art-play-overlay {
     position: absolute;
     inset: 0;
-    background: rgba(0, 0, 0, 0.55);
+    background: var(--scrim);
     opacity: 0;
-    transition: opacity 0.12s ease;
+    transition: opacity var(--t-fast) var(--ease);
 }
 
 .qt-tile-thin:hover .qt-art-play-overlay,
@@ -212,8 +212,8 @@ function toggleTrackPlay() {
 
 .selected-bar-thin {
     position: absolute;
-    width: 5px;
-    height: 29px;
+    width: 3px;
+    height: 31px;
     border-radius: var(--radius-sm);
     left: 4px;
     z-index: 3;

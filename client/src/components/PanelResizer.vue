@@ -4,7 +4,7 @@
     class='panel-resizer' :class='[`panel-resizer-${side}`, { "panel-resizer-dragging": dragging, "panel-resizer-hidden": panel.hidden }]'
     @pointerdown='start'
 >
-    <q-btn round dense unelevated size='xs' color='dark' text-color='grey-4' class='panel-resizer-btn' :icon='icon' @pointerdown.stop @click='toggle'>
+    <q-btn round dense unelevated size='xs' color='dark' text-color='wl-1' class='panel-resizer-btn' :icon='icon' @pointerdown.stop @click='toggle'>
         <q-tooltip>{{ panel.hidden ? t('panel.show') : t('panel.hide') }}</q-tooltip>
     </q-btn>
 </div>

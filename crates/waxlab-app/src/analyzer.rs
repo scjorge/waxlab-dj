@@ -290,7 +290,6 @@ fn decode_deadline(file_size: u64) -> std::time::Duration {
 /// Decode any audio file to 22050 Hz mono f32 PCM via ffmpeg, within `decode_deadline`.
 fn decode_mono_22k(path: &Path, stop: &waxlab_tag::StopToken) -> Result<Vec<f32>, Error> {
     use std::time::Instant;
-
     let limit = decode_deadline(std::fs::metadata(path).map(|m| m.len()).unwrap_or(0));
     let deadline = Instant::now() + limit;
     let timed_out = std::sync::atomic::AtomicBool::new(false);
@@ -730,6 +729,7 @@ pub fn analyze_file_stop(path: &Path, config: &AnalyzerConfig, stop: &waxlab_tag
                 energy,
                 spec,
             )?;
+            db.save_wave_of(&tid, &samples);
             let mut top_styles_for_genre: Vec<crate::similarity::effnet::EffnetStyleScore> = Vec::new();
             let mut genre_written: Option<String> = None;
             let need_styles_for_genre = config.save_genre_from_model && !config.dry_run && spec.is_effnet;

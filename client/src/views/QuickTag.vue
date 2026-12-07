@@ -1,5 +1,6 @@
 <template>
-<div class='qt-root' :style='{ height: qtRootHeight }'>
+<div class='qt-shell' :style='{ height: qtRootHeight }'>
+<div class='qt-root'>
     <QtSearchBar />
 
     <!-- Grouped column filters -->
@@ -11,32 +12,33 @@
     <!-- Track Actions (left) + Tools (right), wraps cleanly on smaller screens -->
     <QtBatchBar />
 
-    <!-- Column header (fixed above scroll area) -->
-    <div v-if='$1t.quickTag.value.tracks.length > 0' class='qt-fixed-section' style='overflow: hidden;'>
-        <div :style='[{ width: tracklistWidth, transform: `translateX(${-tracklistScrollLeft}px)` }, columnWidthVars]'>
-            <QuickTagListHeader
-                thin
-                :sort-option='sortOption'
-                :sort-descending='sortDescending'
-                :show-order-col='isPlaylistLoaded'
-                @sort='sort'
-                @resized='fixTracklistWidth()'
-            ></QuickTagListHeader>
-        </div>
-    </div>
-
-    <!-- Tracks (virtualized for 40k+ track libraries) -->
-    <q-virtual-scroll
+    <!-- Tracks: the shared track table (virtualized for 40k+ track libraries) with Tag's own
+         configurable columns in its header and row slots; rows wider than the screen scroll
+         sideways with the header -->
+    <WlTrackTable
         v-if='$1t.quickTag.value.tracks.length > 0 && tracks.length > 0'
         ref='virtualScrollRef'
         class='tracklist qt-tracklist-flex'
         :style='columnWidthVars'
-        :items='tracks'
-        :virtual-scroll-item-size='32'
-        :virtual-scroll-slice-size='50'
+        :rows='tracks'
+        :item-size='32'
+        scroll-x
+        data-test='qt-track-table'
         @scroll='onScroll'
-        v-slot='{ item, index: i }'
     >
+        <template #head>
+            <div :style='[{ width: tracklistWidth }, columnWidthVars]'>
+                <QuickTagListHeader
+                    thin
+                    :sort-option='sortOption'
+                    :sort-descending='sortDescending'
+                    :show-order-col='isPlaylistLoaded'
+                    @sort='sort'
+                    @resized='fixTracklistWidth()'
+                ></QuickTagListHeader>
+            </div>
+        </template>
+        <template #row='{ row: item, index: i }'>
         <div
             :key='item.path'
             :data-qt-pl-idx='i'
@@ -72,11 +74,12 @@
                 :path="item.path"
             ></QuickTagContextMenu>
         </div>
-    </q-virtual-scroll>
+        </template>
+    </WlTrackTable>
 
     <!-- No results -->
     <div v-else-if='$1t.quickTag.value.tracks.length > 0 && tracks.length == 0' class='tracklist qt-tracklist-flex'>
-        <div class='text-center text-h5 text-grey-6 q-my-lg'>{{ t('qt.noResults') }}</div>
+        <div class='text-center text-h5 wl-text-2 q-my-lg'>{{ t('qt.noResults') }}</div>
     </div>
 
     <div v-if='$1t.quickTag.value.tracks.length == 0' class='qtbg-container qt-full-height'>
@@ -86,7 +89,7 @@
         </div>
 
         <!-- Empty state -->
-        <div v-if='!$1t.lock.value.locked' class='text-center text-subtitle1 text-grey-5'>
+        <div v-if='!$1t.lock.value.locked' class='text-center text-subtitle1 wl-text-2'>
             {{ t('qt.noTracksFound') }}
         </div>
     </div>
@@ -125,6 +128,8 @@
     </div>
 
 </div>
+<QtInspector />
+</div>
 </template>
 
 <script lang='ts' setup>
@@ -149,7 +154,9 @@ import QtRepairDialog from '../components/quicktag/tools/QtRepairDialog.vue';
 import QtBatchConvertDialog from '../components/quicktag/tools/QtBatchConvertDialog.vue';
 import QtConvertDialog from '../components/quicktag/tools/QtConvertDialog.vue';
 import { provideQuickTagView } from '../components/quicktag/context';
+import { WlTrackTable } from '../components/ui';
 import QtViewDialogs from '../components/quicktag/QtViewDialogs.vue';
+import QtInspector from '../components/quicktag/QtInspector.vue';
 
 const {
     $1t, t, autoTagTool, renameTool, loudnessTool, analyzerTool, repairTool, batchConvertTool,
@@ -158,7 +165,7 @@ const {
     canReorderPlaylist, similarDialog, similarTrackPath, openSimilarDialog, contextTargetPaths,
     onConvertOrBatch, sortDescending, sortOption,
     editTagsPath, noArtCacheList, sort,
-    showFilterBuilder, tracklistScrollLeft, onScroll, onEditTags, onEditTagsDone,
+    showFilterBuilder, onScroll, onEditTags, onEditTagsDone,
     virtualScrollRef, tracklistWidth, columnWidthVars, fixTracklistWidth, tracks,
     qtRootHeight, plTrackDrag, onTrackRowClick, onPlaylistTrackMouseDown,
 } = provideQuickTagView();

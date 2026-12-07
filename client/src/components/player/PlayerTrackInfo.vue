@@ -15,10 +15,10 @@
             </template>
         </q-img>
         <div class='column no-wrap' style='min-width: 0; flex: 1;'>
-            <div class='text-caption text-weight-bold text-white ellipsis' style='font-size: var(--fs-sm); line-height: 1.25;'>
+            <div class='text-caption text-weight-bold wl-text-1 ellipsis' style='font-size: var(--fs-md); line-height: 1.25;'>
                 {{ $1t.player.value.title || ($1t.player.value.path ? $1t.player.value.path.split(/[\\/]/).pop() : t('player.noTrack')) }}
             </div>
-            <div class='text-caption text-grey-5 ellipsis' style='font-size: var(--fs-xs); line-height: 1.25;'>
+            <div class='text-caption wl-text-2 ellipsis' style='font-size: var(--fs-xs); line-height: 1.25;'>
                 {{ $1t.player.value.artists?.length ? $1t.player.value.artists.join(', ') : '—' }}
             </div>
         </div>
@@ -44,8 +44,8 @@
                 unelevated
                 no-caps
                 size='xs'
-                :color='cuePointSec !== null ? "amber-8" : "grey-9"'
-                :text-color='cuePointSec !== null ? "black" : "grey-4"'
+                :color='cuePointSec !== null ? "amber-8" : "raised"'
+                :text-color='cuePointSec !== null ? "black" : "wl-1"'
                 class='text-weight-bold q-px-xs'
                 style='height: var(--control-h-sm); font-size: var(--fs-xs); letter-spacing: 0.5px;'
                 label='CUE'
@@ -59,9 +59,9 @@
             </q-btn>
         </div>
         <div class='dj-time-display row items-center no-wrap monospace' :class='{ "dj-time-hours": showHours }'>
-            <span class='dj-time-elapsed text-white text-weight-medium'>{{ fmtTime(currentSec, showHours) }}</span>
-            <span class='text-grey-6'>/</span>
-            <span class='dj-time-remaining text-grey-5'>-{{ fmtTime(Math.max(0, durationSec - currentSec), showHours) }}</span>
+            <span class='dj-time-elapsed wl-text-1 text-weight-semibold'>{{ fmtTime(currentSec, showHours) }}</span>
+            <span class='wl-text-2'>/</span>
+            <span class='dj-time-remaining wl-text-2'>-{{ fmtTime(Math.max(0, durationSec - currentSec), showHours) }}</span>
         </div>
     </div>
 
@@ -73,7 +73,7 @@
                 round
                 size='sm'
                 :icon='$1t.isTrackSaved($1t.player.value.path) ? "mdi-bookmark" : "mdi-bookmark-outline"'
-                :color='$1t.isTrackSaved($1t.player.value.path) ? "primary" : "grey-5"'
+                :color='$1t.isTrackSaved($1t.player.value.path) ? "primary" : "wl-2"'
                 :disable='!hasTrack'
                 @click='$1t.toggleSavedTrack($1t.player.value.path)'
             >
@@ -85,7 +85,7 @@
                 round
                 size='sm'
                 icon='mdi-playlist-plus'
-                color='grey-4'
+                color='wl-1'
                 :disable='!hasTrack'
             >
                 <q-tooltip>{{ t('playlists.addToPlaylist') }}</q-tooltip>
@@ -114,7 +114,7 @@
                 round
                 size='sm'
                 icon='mdi-chevron-left'
-                color='grey-4'
+                color='wl-1'
                 :disable='$1t.player.value.historyIndex <= 0'
                 @click='$1t.player.value.goBack()'
             >
@@ -126,7 +126,7 @@
                 round
                 size='sm'
                 icon='mdi-chevron-right'
-                color='grey-4'
+                color='wl-1'
                 :disable='$1t.player.value.historyIndex >= $1t.player.value.history.length - 1'
                 @click='$1t.player.value.goForward()'
             >
@@ -138,17 +138,17 @@
                 round
                 size='sm'
                 icon='mdi-history'
-                :color='$1t.player.value.history.length > 0 ? "grey-3" : "grey-6"'
+                :color='$1t.player.value.history.length > 0 ? "wl-1" : "wl-2"'
                 :disable='$1t.player.value.history.length === 0'
             >
                 <q-tooltip>{{ t('player.historyTitle') }}</q-tooltip>
                 <q-menu dark anchor='top left' self='bottom left'>
-                    <div class='bg-darker text-grey-2 pti-pop'>
+                    <div class='wl-bg-1 wl-text-1 pti-pop'>
                         <div class='row items-center justify-between q-px-sm q-py-xs' style='border-bottom: 1px solid rgba(255,255,255,0.08);'>
                             <span class='text-caption text-weight-bold text-primary'>{{ t('player.historyTitle') }} ({{ $1t.player.value.history.length }})</span>
                             <q-btn
                                 v-if='$1t.player.value.history.length > 1'
-                                flat dense no-caps size='xs' color='grey-5'
+                                flat dense no-caps size='xs' color='wl-2'
                                 :label='t("player.clearHistory")'
                                 @click='$1t.player.value.clearHistory()'
                             />
@@ -167,12 +167,12 @@
                                     <q-icon
                                         :name='($1t.player.value.history.length - 1 - idx) === $1t.player.value.historyIndex ? "mdi-volume-high" : "mdi-music-note"'
                                         size='15px'
-                                        :color='($1t.player.value.history.length - 1 - idx) === $1t.player.value.historyIndex ? "primary" : "grey-5"'
+                                        :color='($1t.player.value.history.length - 1 - idx) === $1t.player.value.historyIndex ? "primary" : "wl-2"'
                                     />
                                 </q-item-section>
                                 <q-item-section>
                                     <q-item-label class='text-caption ellipsis'>{{ item.title || item.path.split(/[\\/]/).pop() }}</q-item-label>
-                                    <q-item-label v-if='item.artists?.length' caption class='ellipsis text-grey-5' style='font-size: var(--fs-2xs);'>
+                                    <q-item-label v-if='item.artists?.length' caption class='ellipsis wl-text-2' style='font-size: var(--fs-2xs);'>
                                         {{ item.artists.join(', ') }}
                                     </q-item-label>
                                 </q-item-section>
@@ -185,7 +185,7 @@
 
         <!-- Waveform Color + Volume (Right) -->
         <div class='row items-center no-wrap' style='gap: var(--space-3);'>
-            <q-btn dense flat round size='xs' icon='mdi-palette' color='grey-4'>
+            <q-btn dense flat round size='xs' icon='mdi-palette' color='wl-1'>
                 <q-tooltip>{{ t('player.waveColor') }}</q-tooltip>
                 <q-menu dark anchor='top middle' self='bottom middle'>
                     <q-list class='pti-menu' dense>
@@ -213,10 +213,10 @@
                 round
                 size='xs'
                 :icon='$1t.player.value.volume === 0 ? "mdi-volume-off" : $1t.player.value.volume < 0.5 ? "mdi-volume-medium" : "mdi-volume-high"'
-                color='grey-4'
+                color='wl-1'
             >
                 <q-tooltip>{{ t('player.volumeTip', { v: Math.round(($1t.player.value.volume || 0) * 100) }) }}</q-tooltip>
-                <q-menu dark anchor='top middle' self='bottom middle' style='background: #181a1f; border: 1px solid rgba(255,255,255,0.12); min-width: 0; overflow: hidden;'>
+                <q-menu dark anchor='top middle' self='bottom middle' class='pti-menu'>
                     <div class='column items-center' style='padding: var(--space-4) var(--space-3); overflow: hidden;'>
                         <q-slider class='pti-art'
                             v-model='$1t.player.value.volume'
@@ -226,7 +226,7 @@
                             :max='1.0'
                             :step='0.01'
                             dense
-                            color='grey-4'
+                            color='wl-1'
                             @update:model-value='(v: any) => $1t.player.value.setVolume(v)'
                             @change='$1t.saveSettings(false)'
                         />
@@ -282,11 +282,17 @@ function startInfoResize(e: MouseEvent) {
 <style scoped src='./PlayerTrackInfo.css'></style>
 
 <style scoped>
+.pti-menu {
+    background: var(--bg-2);
+    border: 1px solid var(--line-strong);
+    min-width: 0;
+    overflow: hidden;
+}
 /* The track details popup and its scrolling list */
 .pti-pop { width: 320px; max-height: 360px; border: 1px solid rgba(255, 255, 255, 0.1); }
 .pti-list { max-height: 310px; }
 /* The deck menu: the dark of the player */
-.pti-menu { min-width: 140px; background: #181a1f; }
+.pti-menu { min-width: 140px; background: var(--bg-2); }
 /* The cover in the deck: the height of the deck row */
 .pti-art { height: 64px; min-height: 0; }
 </style>

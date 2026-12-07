@@ -4,7 +4,7 @@
             v-if='autosave'
             flat dense round size='sm'
             icon='mdi-content-save-check-outline'
-            :color='$1t.settings.value.quickTag.autosave ? "primary" : "grey-6"'
+            :color='$1t.settings.value.quickTag.autosave ? "primary" : "wl-2"'
             @click='toggleAutosave'
         >
             <q-tooltip>{{ t('settings.gen.autosave') }}</q-tooltip>
@@ -12,7 +12,7 @@
         <q-btn
             flat dense round size='sm'
             icon='mdi-play-circle-outline'
-            :color='val("continuePlayback") ? "primary" : "grey-6"'
+            :color='val("continuePlayback") ? "primary" : "wl-2"'
             @click='toggle("continuePlayback")'
         >
             <q-tooltip>{{ t('settings.gen.continuePlayback') }}</q-tooltip>
@@ -20,7 +20,7 @@
         <q-btn
             flat dense round size='sm'
             icon='mdi-cursor-default-click-outline'
-            :color='val("playOnSeek") ? "primary" : "grey-6"'
+            :color='val("playOnSeek") ? "primary" : "wl-2"'
             @click='toggle("playOnSeek")'
         >
             <q-tooltip>{{ t('settings.gen.playOnSeek') }}</q-tooltip>
@@ -28,7 +28,7 @@
         <q-btn
             flat dense round size='sm'
             icon='mdi-skip-next-circle-outline'
-            :color='val("autoPlayNext") ? "primary" : "grey-6"'
+            :color='val("autoPlayNext") ? "primary" : "wl-2"'
             @click='toggle("autoPlayNext")'
         >
             <q-tooltip>{{ t('settings.gen.autoPlayNext') }}</q-tooltip>

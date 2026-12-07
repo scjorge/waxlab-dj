@@ -35,13 +35,13 @@
 
     <q-separator dark class="q-my-sm" />
 
-    <div class="row justify-between text-caption text-grey-4 cursor-help">
+    <div class="row justify-between text-caption wl-text-1 cursor-help">
         <span>{{ t('discovery.stepsCount') }}<q-tooltip>{{ t('disc.tip.steps') }}</q-tooltip></span>
         <span class="monospace">{{ state.journeyStepsCount }}</span>
     </div>
     <q-slider v-model="state.journeyStepsCount" :min="4" :max="50" dense color="primary" class="q-mb-xs" />
 
-    <div class="row justify-between text-caption text-grey-4 cursor-help">
+    <div class="row justify-between text-caption wl-text-1 cursor-help">
         <span>{{ t('discovery.maxBpmStep') }}<q-tooltip>{{ t('disc.tip.maxBpm') }}</q-tooltip></span>
         <span class="monospace">±{{ state.maxBpmStep }} BPM</span>
     </div>
@@ -73,7 +73,7 @@
         ]"
     />
 
-    <div class="row justify-between text-caption text-grey-4 q-mt-xs cursor-help">
+    <div class="row justify-between text-caption wl-text-1 q-mt-xs cursor-help">
         <span>{{ t('discovery.minSimilarity') }}<q-tooltip>{{ t('disc.tip.minSimJourney') }}</q-tooltip></span>
         <span class="monospace">{{ state.journeyMinSimilarity }}%</span>
     </div>

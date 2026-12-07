@@ -1,10 +1,10 @@
 <template>
 <div>
-    <div class='text-subtitle1 text-grey-6 q-mt-md'>
-        <span class='text-grey-4'>1.</span> {{ t('spLogin.step1a') }}
+    <div class='text-subtitle1 wl-text-2 q-mt-md'>
+        <span class='wl-text-1'>1.</span> {{ t('spLogin.step1a') }}
             <span class='clickable doc-link' @click='$1t.url("https://developer.spotify.com/dashboard")'>Spotify Developer<span class="q-ml-xs text-caption margin-open"><q-icon name='mdi-open-in-new'></q-icon></span></span> {{ t('spLogin.step1b') }}<br>
-        <span class='text-grey-4'>2.</span> {{ t('spLogin.step2') }} <span class='selectable text-grey-4'>{{redirectUrl}}</span> <br>
-        <span class='text-grey-4'>3.</span> {{ t('spLogin.step3') }}
+        <span class='wl-text-1'>2.</span> {{ t('spLogin.step2') }} <span class='selectable wl-text-1'>{{redirectUrl}}</span> <br>
+        <span class='wl-text-1'>3.</span> {{ t('spLogin.step3') }}
     </div>
     <!-- Client ID and secret field -->
     <form class='row q-mt-xl auth-container justify-evenly'>
@@ -44,7 +44,7 @@ function authorize() {
 }
 
 .doc-link:hover {
-    color: #f0f0f0 !important; 
+    color: var(--text-1) !important; 
     text-decoration-line: underline;   
 }
 

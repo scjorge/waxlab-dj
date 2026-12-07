@@ -9,9 +9,9 @@ const TONES = {
     plain: {},
     dark: { color: 'dark', textColor: 'white' },
     /** Something started or finished, nothing to act on */
-    neutral: { color: 'grey-9', textColor: 'white' },
+    neutral: { color: 'raised', textColor: 'white' },
     /** Undone or cancelled */
-    muted: { color: 'grey-8', textColor: 'white' },
+    muted: { color: 'raised', textColor: 'white' },
     /** Done at once (copied, sent, saved) */
     accent: { color: 'primary', textColor: 'black' },
     highlight: { color: 'amber-6', textColor: 'black' },
@@ -23,8 +23,8 @@ const TONES = {
 
 export type NotifyTone = keyof typeof TONES;
 
-/** Where notifications show */
-export const NOTIFY_POSITION = 'top-right';
+/** Where notifications show: bottom right, above the player (ADR 004) */
+export const NOTIFY_POSITION = 'bottom-right';
 /** Quasar's own default, kept for the notifications that never set one */
 const DEFAULT_TIMEOUT = 5000;
 

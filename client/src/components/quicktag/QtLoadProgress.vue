@@ -7,11 +7,11 @@
         style='background: rgba(0, 210, 191, 0.08); border: 1px solid rgba(0, 210, 191, 0.3);'
     >
         <div class='col' style='min-width: 0;'>
-            <div class='row items-center justify-between text-caption text-grey-3 q-mb-xs no-wrap'>
+            <div class='row items-center justify-between text-caption wl-text-1 q-mb-xs no-wrap'>
                 <div class='row items-center no-wrap ellipsis' style='min-width: 0;'>
                     <q-spinner-dots size='14px' color='primary' class='q-mr-xs' style='flex-shrink: 0;' />
                     <span class='text-weight-bold text-primary q-mr-xs'>{{ t("nav.library") }}:</span>
-                    <span class='text-weight-medium text-grey-2 ellipsis'>{{ (libState.scanProgress.currentSubdir || libState.scanProgress.folder).split(/[\\/]/).filter(Boolean).pop() }}</span>
+                    <span class='text-weight-medium wl-text-1 ellipsis'>{{ (libState.scanProgress.currentSubdir || libState.scanProgress.folder).split(/[\\/]/).filter(Boolean).pop() }}</span>
                     <span class='q-ml-xs text-primary'>
                         · {{ libState.scanProgress.stage === 'scanning' ? t('scan.step1Finding') : t('scan.step2', { i: libState.scanProgress.folderIndex, n: libState.scanProgress.totalFolders }) }}
                     </span>
@@ -38,15 +38,15 @@
         style='background: rgba(255, 255, 255, 0.03); border: 1px solid rgba(255, 255, 255, 0.06);'
     >
         <div class='col' style='min-width: 0;'>
-            <div class='row items-center justify-between text-caption text-grey-4 q-mb-xs no-wrap'>
+            <div class='row items-center justify-between text-caption wl-text-1 q-mb-xs no-wrap'>
                 <div class='row items-center no-wrap ellipsis' style='min-width: 0;'>
                     <q-spinner-dots v-if='job.scanning' size='14px' color='primary' class='q-mr-xs' style='flex-shrink: 0;' />
                     <q-icon v-else name='mdi-folder-outline' size='14px' class='q-mr-xs text-primary' />
-                    <span class='text-weight-medium text-grey-2 ellipsis'>{{ job.folderName }}</span>
+                    <span class='text-weight-medium wl-text-1 ellipsis'>{{ job.folderName }}</span>
                     <span v-if='job.scanning' class='q-ml-xs text-primary text-weight-medium'>
                         · {{ job.loaded > 0 ? t('qt.scanningNewFolders') : t('qt.scanningFolder') }}
                     </span>
-                    <span v-else-if='job.path !== $1t.settings.value.path && job.path !== $1t.quickTag.value.loadedPath' class='q-ml-xs text-grey-6'>({{ t('qt.background') }})</span>
+                    <span v-else-if='job.path !== $1t.settings.value.path && job.path !== $1t.quickTag.value.loadedPath' class='q-ml-xs wl-text-2'>({{ t('qt.background') }})</span>
                     <span v-if='job.paused' class='q-ml-xs text-amber-5'>· {{ t('qt.loadingPaused') }}</span>
                 </div>
                 <span class='monospace text-primary q-ml-sm' style='flex-shrink: 0;' v-if='!job.scanning || job.loaded > 0'>

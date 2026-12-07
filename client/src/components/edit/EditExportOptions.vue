@@ -78,7 +78,7 @@
                     v-for='p in LOUDNESS_PRESETS'
                     :key='p.key'
                     clickable dense square
-                    :color='o.normalize.lufs === p.lufs ? "primary" : "grey-9"'
+                    :color='o.normalize.lufs === p.lufs ? "primary" : "raised"'
                     :text-color='o.normalize.lufs === p.lufs ? "black" : "white"'
                     :label='`${t("edit.exp." + p.key)} ${p.lufs}`'
                     @click='set({ normalize: { ...o.normalize, lufs: p.lufs } })'

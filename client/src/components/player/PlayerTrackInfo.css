@@ -3,18 +3,18 @@
     min-width: 280px;
     flex-shrink: 0;
     padding-right: 12px;
-    border-right: 1px solid rgba(255, 255, 255, 0.08);
+    border-right: 1px solid var(--line);
 }
 .dj-time-display {
     gap: var(--space-2);
-    font-size: var(--fs-lg);
+    font-size: var(--fs-xl);
     line-height: 1.1;
     font-variant-numeric: tabular-nums;
     white-space: nowrap;
     flex-shrink: 0;
 }
 .dj-time-display.dj-time-hours {
-    font-size: var(--fs-md);
+    font-size: var(--fs-lg);
 }
 .dj-time-elapsed {
     display: inline-block;
@@ -51,5 +51,5 @@
     height: 14px;
     border-radius: 50%;
     display: inline-block;
-    border: 1px solid rgba(255, 255, 255, 0.25);
+    border: 1px solid var(--line-strong);
 }

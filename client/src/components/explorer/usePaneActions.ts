@@ -24,7 +24,7 @@ export function useDeleteConfirm() {
             message: permanent
                 ? t('exp.confirmDeletePermanent', { count })
                 : t('exp.confirmDeleteTrash', { count }),
-            cancel: { color: 'grey-5', flat: true },
+            cancel: { color: 'wl-2', flat: true },
             ok: { color: permanent ? 'red' : 'primary', flat: true, label: t('common.delete') },
         }).onOk(() => {
             $1t.explorer.deletePaths(paths, permanent, paneId);
@@ -98,7 +98,7 @@ export function usePaneActions(props: { paneId: PaneId; compact?: boolean }) {
             message: t('exp.newFolderPrompt'),
             prompt: { model: '', type: 'text', color: 'primary', isValid: val => val.trim().length > 0 },
             ok: { color: 'primary', flat: true },
-            cancel: { color: 'grey-5', flat: true },
+            cancel: { color: 'wl-2', flat: true },
             persistent: false,
         }).onOk((name: string) => {
             $1t.explorer.createDir(activeTab.value.path, name, props.paneId);
@@ -112,7 +112,7 @@ export function usePaneActions(props: { paneId: PaneId; compact?: boolean }) {
             title: t('exp.rename'),
             prompt: { model: currentName, type: 'text', color: 'primary', isValid: val => val.trim().length > 0 },
             ok: { color: 'primary', flat: true },
-            cancel: { color: 'grey-5', flat: true },
+            cancel: { color: 'wl-2', flat: true },
         }).onOk((newName: string) => {
             $1t.explorer.renamePath(path, newName, props.paneId);
         });

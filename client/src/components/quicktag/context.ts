@@ -4,6 +4,7 @@
 import { computed, inject, InjectionKey, onBeforeUnmount, provide, ref, watch } from 'vue';
 import { scroll, useQuasar } from 'quasar';
 import { useRouter } from 'vue-router';
+import type { TrackTableApi } from '../../logic/trackTable';
 import { countPending, matchesPending, matchesQtSearch, sortQtTracks } from '../../logic/qtView';
 import { countActiveRules, FILTER_OPS, matchGroups, type FilterGroup, type FilterOp } from '../../logic/columnFilter';
 import { get1t } from '../../scripts/onetagger';
@@ -496,11 +497,9 @@ function createQuickTagView() {
         return finalIndex;
     }
 
-    // On scroll event
-    const tracklistScrollLeft = ref(0);
+    // On scroll event (the header scrolls sideways with the rows inside the track table)
     function onScroll(e: Event) {
         const el = e.target as HTMLElement | null;
-        tracklistScrollLeft.value = el?.scrollLeft || 0;
         if (el) {
             const st = el.scrollTop || 0;
             $1t.quickTag.value.scrollTop = st;
@@ -549,8 +548,10 @@ function createQuickTagView() {
     }
 
     // Scroll to track index
-    const virtualScrollRef = ref<any>(undefined);
-    const tracklist = computed<HTMLElement | undefined>(() => virtualScrollRef.value?.$el as HTMLElement | undefined);
+    /** The track table (WlTrackTable) */
+    const virtualScrollRef = ref<TrackTableApi | undefined>(undefined);
+    /** The element of the table that scrolls (not cached: the table mounts and unmounts its body) */
+    const tracklist = { get value() { return virtualScrollRef.value?.scrollEl(); } };
     function scrollToIndex(index: number) {
         if (virtualScrollRef.value?.scrollTo) {
             virtualScrollRef.value.scrollTo(index, 'center');
@@ -635,7 +636,7 @@ function createQuickTagView() {
         filter, sortDescending, sortOption, failedDialog, runListeners, listen, editTagsPath,
         noArtCacheList, trackClick, saveDialogCallback, selectFolder, noteDialogInput, onNoteDialogShow,
         sort, FILTER_OPERATORS, showFilterBuilder, groupCombinator, filterGroups, filterColumnOptions,
-        activeRuleCount, filterTracks, scheduleStreamFilter, findIndex, tracklistScrollLeft, onScroll,
+        activeRuleCount, filterTracks, scheduleStreamFilter, findIndex, onScroll,
         releaseTrack, onEditTags, onEditTagsDone, generatePlaylist, virtualScrollRef,
         tracklist, scrollToIndex, tracklistWidth, columnWidthVars, fixTracklistWidth, resizeListener,
         tracks, saveButton, qtRootHeight, updateQtRootHeight, onBeforeUnloadSave, plTrackDrag,

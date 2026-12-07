@@ -4,8 +4,8 @@
     <div v-if="state.clustersLoading" class="row flex-center q-pa-xl">
         <q-circular-progress indeterminate color="primary" size="42px" />
     </div>
-    <div v-else-if="state.clusters.length === 0" class="column flex-center text-grey-6 q-pa-xl">
-        <q-icon name="mdi-shape-outline" size="56px" class="q-mb-sm text-grey-7" />
+    <div v-else-if="state.clusters.length === 0" class="column flex-center wl-text-2 q-pa-xl">
+        <q-icon name="mdi-shape-outline" size="56px" class="q-mb-sm wl-text-3" />
         <div class="text-body1 text-center wl-empty-text">{{ t('discovery.clustersEmpty') }}</div>
     </div>
     <div v-else class="disc-results-list">
@@ -20,10 +20,10 @@
             >
                 <div class="row items-center justify-between no-wrap q-mb-xs">
                     <span class="text-caption text-weight-bold text-primary">Cluster {{ cl.clusterId }}</span>
-                    <q-badge color="dark" text-color="grey-3" class="monospace">{{ cl.trackCount }}</q-badge>
+                    <q-badge color="dark" text-color="wl-1" class="monospace">{{ cl.trackCount }}</q-badge>
                 </div>
-                <div class="text-body2 text-grey-2 text-weight-medium ellipsis">{{ clusterName(cl) }}</div>
-                <div class="row items-center justify-between q-mt-xs text-caption text-grey-5">
+                <div class="text-body2 wl-text-1 text-weight-medium ellipsis">{{ clusterName(cl) }}</div>
+                <div class="row items-center justify-between q-mt-xs text-caption wl-text-2">
                     <span>
                         <span v-if="cl.avgEnergy != null">E{{ Math.round(cl.avgEnergy * 100) }}</span>
                         <span v-if="cl.topKeys.length"> • {{ cl.topKeys.join(', ') }}</span>
@@ -41,7 +41,7 @@
         <!-- Selected Cluster Tracks -->
         <template v-if="selectedCluster">
             <div class="row items-center justify-between q-mb-xs">
-                <div class="text-subtitle2 text-grey-2">
+                <div class="text-subtitle2 wl-text-1">
                     Cluster {{ selectedCluster.clusterId }}: {{ clusterName(selectedCluster) }} ({{ selectedCluster.trackCount }})
                 </div>
                 <q-btn
@@ -65,13 +65,13 @@
                     <q-btn
                         flat round dense size="sm"
                         :icon="$1t.player.value.path === item.path && $1t.player.value.playing ? 'mdi-pause' : 'mdi-play'"
-                        :color="$1t.player.value.path === item.path ? 'primary' : 'grey-4'"
+                        :color="$1t.player.value.path === item.path ? 'primary' : 'wl-1'"
                         @click.stop="togglePlay(item.path)"
                     />
-                    <span class="text-caption text-grey-6 monospace q-mx-xs" style='width: var(--space-6);'>{{ idx + 1 }}</span>
+                    <span class="text-caption wl-text-2 monospace q-mx-xs" style='width: var(--space-6);'>{{ idx + 1 }}</span>
                     <div class="col q-mr-sm" style="min-width: 0;">
-                        <div class="text-body2 text-grey-2 ellipsis">{{ item.title || item.filename }}</div>
-                        <div class="text-caption text-grey-5 ellipsis">{{ item.artist || '—' }} <span v-if="item.genre">• {{ item.genre }}</span></div>
+                        <div class="text-body2 wl-text-1 ellipsis">{{ item.title || item.filename }}</div>
+                        <div class="text-caption wl-text-2 ellipsis">{{ item.artist || '—' }} <span v-if="item.genre">• {{ item.genre }}</span></div>
                     </div>
                     <div class="text-right q-mr-md monospace dcr-score">
                         <div class="text-caption text-amber-4">{{ item.bpm ? Math.round(item.bpm) : '—' }} BPM</div>
@@ -81,7 +81,7 @@
                     <q-btn flat dense round size="sm" icon="mdi-plus-circle-outline" color="positive" @click.stop="addResultAsSeed(item)">
                         <q-tooltip>{{ t('discovery.addPos') }}</q-tooltip>
                     </q-btn>
-                    <q-btn flat dense round size="sm" icon="mdi-playlist-plus" color="grey-4" @click.stop>
+                    <q-btn flat dense round size="sm" icon="mdi-playlist-plus" color="wl-1" @click.stop>
                         <PlaylistAddMenu anchor="bottom right" self="top right" @select="(pid) => $1t.playlists.addTracks(pid, [item.path])" />
                     </q-btn>
                 </div>

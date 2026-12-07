@@ -12,7 +12,7 @@
             <template #prepend>
                 <q-icon
                     :name='images ? "mdi-image-outline" : isM3uSelected ? "mdi-playlist-music" : "mdi-folder"'
-                    :color='modelValue ? (isM3uSelected ? "amber-5" : "primary") : "grey-5"'
+                    :color='modelValue ? (isM3uSelected ? "amber-5" : "primary") : "wl-2"'
                     size='18px'
                 />
             </template>
@@ -22,7 +22,7 @@
                     dense
                     square
                     size='sm'
-                    :color='isM3uSelected ? "amber-9" : "grey-9"'
+                    :color='isM3uSelected ? "amber-9" : "raised"'
                     :text-color='isM3uSelected ? "white" : "primary"'
                     class='q-mr-xs text-weight-bold'
                 >
@@ -35,7 +35,7 @@
                     round
                     size='xs'
                     icon='mdi-close'
-                    color='grey-5'
+                    color='wl-2'
                     @click='emit("update:modelValue", "")'
                 />
             </template>
@@ -51,14 +51,14 @@
                 <div class='col scroll wl-stack-sm'>
                     <!-- WaxLab DJ -->
                     <div v-if='streamDownloadDir || editsExportDir'>
-                        <div class='tool-exp-sec text-grey-6'>{{ t('explorer.oneTagger') }}</div>
+                        <div class='tool-exp-sec wl-text-2'>{{ t('explorer.oneTagger') }}</div>
                         <div
                             v-if='streamDownloadDir'
                             class='tool-exp-place row items-center no-wrap clickable'
                             @click='openDir(streamDownloadDir)'
                         >
                             <q-icon name='mdi-folder-download' size='14px' color='primary' class='q-mr-xs' />
-                            <span class='col text-caption text-grey-3 ellipsis'>{{ t('explorer.downloadStream') }}</span>
+                            <span class='col text-caption wl-text-1 ellipsis'>{{ t('explorer.downloadStream') }}</span>
                             <q-tooltip>{{ streamDownloadDir }}</q-tooltip>
                         </div>
                         <div
@@ -67,21 +67,21 @@
                             @click='openDir(editsExportDir)'
                         >
                             <q-icon name='mdi-content-cut' size='14px' color='primary' class='q-mr-xs' />
-                            <span class='col text-caption text-grey-3 ellipsis'>{{ t('explorer.edits') }}</span>
+                            <span class='col text-caption wl-text-1 ellipsis'>{{ t('explorer.edits') }}</span>
                             <q-tooltip>{{ editsExportDir }}</q-tooltip>
                         </div>
                     </div>
 
                     <!-- Quick Access -->
                     <div>
-                        <div class='tool-exp-sec text-grey-6'>{{ t('explorer.quickAccess') }}</div>
+                        <div class='tool-exp-sec wl-text-2'>{{ t('explorer.quickAccess') }}</div>
                         <div
                             v-if='systemDirs.music'
                             class='tool-exp-place row items-center no-wrap clickable'
                             @click='openDir(systemDirs.music)'
                         >
                             <q-icon name='mdi-folder-music' size='14px' color='primary' class='q-mr-xs' />
-                            <span class='col text-caption text-grey-3 ellipsis'>{{ t('explorer.music') }}</span>
+                            <span class='col text-caption wl-text-1 ellipsis'>{{ t('explorer.music') }}</span>
                         </div>
                         <div
                             v-if='systemDirs.downloads'
@@ -89,7 +89,7 @@
                             @click='openDir(systemDirs.downloads)'
                         >
                             <q-icon name='mdi-download' size='14px' color='primary' class='q-mr-xs' />
-                            <span class='col text-caption text-grey-3 ellipsis'>{{ t('explorer.downloads') }}</span>
+                            <span class='col text-caption wl-text-1 ellipsis'>{{ t('explorer.downloads') }}</span>
                         </div>
                         <div
                             v-if='systemDirs.documents'
@@ -97,7 +97,7 @@
                             @click='openDir(systemDirs.documents)'
                         >
                             <q-icon name='mdi-file-document-outline' size='14px' color='primary' class='q-mr-xs' />
-                            <span class='col text-caption text-grey-3 ellipsis'>{{ t('explorer.documents') }}</span>
+                            <span class='col text-caption wl-text-1 ellipsis'>{{ t('explorer.documents') }}</span>
                         </div>
                         <div
                             v-if='systemDirs.desktop'
@@ -105,17 +105,17 @@
                             @click='openDir(systemDirs.desktop)'
                         >
                             <q-icon name='mdi-monitor' size='14px' color='primary' class='q-mr-xs' />
-                            <span class='col text-caption text-grey-3 ellipsis'>{{ t('explorer.desktop') }}</span>
+                            <span class='col text-caption wl-text-1 ellipsis'>{{ t('explorer.desktop') }}</span>
                         </div>
                     </div>
 
                     <!-- External Storage -->
                     <div>
                         <div class='row items-center justify-between q-px-xs'>
-                            <span class='tool-exp-sec text-grey-6 q-px-none'>{{ t('explorer.externalStorage') }}</span>
-                            <q-btn flat dense round size='xs' icon='mdi-refresh' color='grey-6' @click='$1t.send("externalStorages")' />
+                            <span class='tool-exp-sec wl-text-2 q-px-none'>{{ t('explorer.externalStorage') }}</span>
+                            <q-btn flat dense round size='xs' icon='mdi-refresh' color='wl-2' @click='$1t.send("externalStorages")' />
                         </div>
-                        <div v-if='explorerState.externalStorages.length === 0' class='text-caption text-grey-7 q-px-xs' style='font-size: var(--fs-xs);'>
+                        <div v-if='explorerState.externalStorages.length === 0' class='text-caption wl-text-3 q-px-xs' style='font-size: var(--fs-xs);'>
                             {{ t('explorer.externalEmpty') }}
                         </div>
                         <div
@@ -125,14 +125,14 @@
                             @click='openDir(drv.path)'
                         >
                             <q-icon name='mdi-harddisk' size='14px' :color='drv.readOnly ? "amber-5" : "primary"' class='q-mr-xs' />
-                            <span class='col text-caption text-grey-3 ellipsis'>{{ drv.name }}</span>
+                            <span class='col text-caption wl-text-1 ellipsis'>{{ drv.name }}</span>
                             <q-tooltip>{{ drv.path }}</q-tooltip>
                         </div>
                     </div>
 
                     <!-- Favorites -->
                     <div v-if='favorites.length > 0'>
-                        <div class='tool-exp-sec text-grey-6'>{{ t('explorer.favorites') }}</div>
+                        <div class='tool-exp-sec wl-text-2'>{{ t('explorer.favorites') }}</div>
                         <div
                             v-for='fav in favorites'
                             :key='fav'
@@ -140,7 +140,7 @@
                             @click='openDir(fav)'
                         >
                             <q-icon name='mdi-star' size='14px' color='amber' class='q-mr-xs' />
-                            <span class='col text-caption text-grey-3 ellipsis'>{{ baseName(fav) }}</span>
+                            <span class='col text-caption wl-text-1 ellipsis'>{{ baseName(fav) }}</span>
                             <q-tooltip>{{ fav }}</q-tooltip>
                         </div>
                     </div>
@@ -153,7 +153,7 @@
                 <div class='tool-exp-nav row items-center no-wrap q-px-xs q-py-xs' style='gap: var(--space-1);'>
                     <q-btn
                         flat dense round size='xs'
-                        icon='mdi-arrow-left' color='grey-4'
+                        icon='mdi-arrow-left' color='wl-1'
                         :disable='pickerTab.historyIndex <= 0'
                         @click='$1t.explorer.pickerGoBack()'
                     >
@@ -161,7 +161,7 @@
                     </q-btn>
                     <q-btn
                         flat dense round size='xs'
-                        icon='mdi-arrow-up' color='grey-4'
+                        icon='mdi-arrow-up' color='wl-1'
                         :disable='!pickerTab.path || pickerTab.path === "/"'
                         @click='$1t.explorer.pickerGoUp()'
                     >
@@ -169,7 +169,7 @@
                     </q-btn>
                     <q-btn
                         flat dense round size='xs'
-                        icon='mdi-refresh' color='grey-4'
+                        icon='mdi-refresh' color='wl-1'
                         :loading='pickerTab.loading'
                         @click='$1t.explorer.pickerRefresh()'
                     >
@@ -178,10 +178,10 @@
 
                     <div class='col row items-center no-wrap tool-exp-breadcrumbs q-px-xs'>
                         <template v-for='(crumb, idx) in breadcrumbs' :key='crumb.path'>
-                            <q-icon v-if='idx > 0' name='mdi-chevron-right' size='12px' color='grey-6' />
+                            <q-icon v-if='idx > 0' name='mdi-chevron-right' size='12px' color='wl-2' />
                             <span
                                 class='tool-exp-crumb text-caption clickable q-px-xs rounded-borders'
-                                :class='idx === breadcrumbs.length - 1 ? "text-primary text-weight-bold" : "text-grey-4"'
+                                :class='idx === breadcrumbs.length - 1 ? "text-primary text-weight-bold" : "wl-text-1"'
                                 @click='openDir(crumb.path)'
                             >{{ crumb.label }}</span>
                         </template>
@@ -214,7 +214,7 @@
                         :placeholder='t("exp.filterPlaceholder")'
                         class='tool-exp-filter-input'
                     >
-                        <template #prepend><q-icon name='mdi-magnify' size='14px' color='grey-5' /></template>
+                        <template #prepend><q-icon name='mdi-magnify' size='14px' color='wl-2' /></template>
                     </q-input>
                 </div>
 
@@ -223,7 +223,7 @@
                     <div v-if='pickerTab.loading && visibleEntries.length === 0' class='row flex-center full-height'>
                         <q-spinner color='primary' size='24px' />
                     </div>
-                    <div v-else-if='visibleEntries.length === 0' class='row flex-center full-height text-caption text-grey-6 q-px-md text-center'>
+                    <div v-else-if='visibleEntries.length === 0' class='row flex-center full-height text-caption wl-text-2 q-px-md text-center'>
                         {{ images ? t('tools.emptyImages') : foldersOnly ? t('tools.emptyFolders') : t('tools.emptyFoldersOrM3u') }}
                     </div>
                     <q-virtual-scroll
@@ -249,7 +249,7 @@
                             />
                             <span
                                 class='col text-caption ellipsis'
-                                :class='item.dir ? "text-grey-2 text-weight-medium" : images ? "text-grey-3" : "text-amber-3"'
+                                :class='item.dir ? "wl-text-1 text-weight-medium" : images ? "wl-text-1" : "text-amber-3"'
                                 style='min-width: 0;'
                             >
                                 {{ item.filename }}
@@ -279,7 +279,7 @@
                                 round
                                 size='xs'
                                 icon='mdi-chevron-right'
-                                color='grey-5'
+                                color='wl-2'
                                 style='flex-shrink: 0;'
                                 @click.stop='openDir(item.path)'
                             >
@@ -438,7 +438,7 @@ onMounted(() => {
 <style scoped>
 .tool-exp-card {
     height: 270px;
-    background: #141518;
+    background: var(--bg-1);
     border: 1px solid rgba(255, 255, 255, 0.1);
     border-radius: var(--radius-md);
     overflow: hidden;
@@ -450,7 +450,7 @@ onMounted(() => {
 .tool-exp-side {
     width: 175px;
     flex-shrink: 0;
-    background: #121316;
+    background: var(--bg-1);
     border-right: 1px solid rgba(255, 255, 255, 0.08);
     overflow: hidden;
 }
@@ -470,7 +470,7 @@ onMounted(() => {
     background: rgba(255, 255, 255, 0.06);
 }
 .tool-exp-nav {
-    background: #121316;
+    background: var(--bg-1);
     border-bottom: 1px solid rgba(255, 255, 255, 0.08);
     min-height: 32px;
 }

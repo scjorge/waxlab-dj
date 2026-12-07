@@ -17,11 +17,11 @@
                 size='26px'
                 :thickness='0.22'
                 color='primary'
-                track-color='grey-9'
+                track-color='raised'
             />
             <div class='col tj-shrink'>
                 <div class='row items-center no-wrap justify-between'>
-                    <span class='text-caption text-weight-bold text-grey-2 ellipsis'>
+                    <span class='text-caption text-weight-bold wl-text-1 ellipsis'>
                         {{ t('jobs.running', { tool: t(`jobs.kind.${runningJob.kind}`) }) }}
                         <template v-if='runningPhase'>
                             · {{ t('jobs.phase', { n: runningPhase.phase, total: runningJob.plan.length }) }}
@@ -32,7 +32,7 @@
                         {{ Math.round(jobProgress(runningJob) * 100) }}%
                     </span>
                 </div>
-                <div class='row items-center no-wrap justify-between text-grey-5 monospace tj-small'>
+                <div class='row items-center no-wrap justify-between wl-text-2 monospace tj-small'>
                     <span class='ellipsis'>{{ currentName }}</span>
                     <span class='q-ml-sm tj-fixed'>
                         {{ t('jobs.progress', { n: processed(pillJob), total: pillJob.total }) }}
@@ -43,13 +43,13 @@
                     :indeterminate='runningJob.total === 0'
                     :value='progressOf(pillJob)'
                     color='primary'
-                    track-color='grey-9'
+                    track-color='raised'
                     size='3px'
                     rounded
                     class='q-mt-xs'
                 />
             </div>
-            <q-icon name='mdi-chevron-up' size='18px' color='grey-5' />
+            <q-icon name='mdi-chevron-up' size='18px' color='wl-2' />
         </div>
     </div>
 
@@ -58,25 +58,25 @@
             <div class='row items-center no-wrap wl-gap-x-xs tj-shrink'>
                 <q-btn
                     v-if='openJob'
-                    flat dense round size='xs' icon='mdi-arrow-left' color='grey-4'
+                    flat dense round size='xs' icon='mdi-arrow-left' color='wl-1'
                     data-test='tool-jobs-back'
                     @click='openJobLog(openJob.parentId)'
                 >
                     <q-tooltip>{{ t('jobs.back') }}</q-tooltip>
                 </q-btn>
                 <q-icon v-else name='mdi-format-list-checks' size='18px' color='primary' />
-                <span class='text-subtitle2 text-weight-bold text-grey-2 ellipsis'>
+                <span class='text-subtitle2 text-weight-bold wl-text-1 ellipsis'>
                     {{ title }}
                 </span>
             </div>
             <div class='row items-center no-wrap wl-gap-x-xs'>
                 <q-btn
                     v-if='!openJob && finished.length > 0'
-                    flat dense no-caps size='xs' color='grey-4' icon='mdi-broom'
+                    flat dense no-caps size='xs' color='wl-1' icon='mdi-broom'
                     :label='t("jobs.clearFinished")'
                     @click='clearFinishedJobs()'
                 />
-                <q-btn flat dense round size='xs' icon='mdi-close' color='grey-4' @click='togglePanel(false)'>
+                <q-btn flat dense round size='xs' icon='mdi-close' color='wl-1' @click='togglePanel(false)'>
                     <q-tooltip>{{ t('jobs.close') }}</q-tooltip>
                 </q-btn>
             </div>
@@ -84,7 +84,7 @@
 
         <ToolJobLog v-if='openJob' :job='openJob' :now-sec='nowSec' />
         <div v-else class='col tj-scroll'>
-            <div v-if='topJobs.length === 0' class='text-grey-6 text-caption text-center q-pa-lg'>
+            <div v-if='topJobs.length === 0' class='wl-text-2 text-caption text-center q-pa-lg'>
                 {{ t('jobs.empty') }}
             </div>
             <ToolJobCard

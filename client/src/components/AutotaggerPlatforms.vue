@@ -12,7 +12,7 @@
                                     
                                     <!-- Speed icon -->
                                     <span>
-                                        <span class='q-pl-xs text-grey-7'>
+                                        <span class='q-pl-xs wl-text-3'>
                                             <q-icon v-if='platform.platform.maxThreads == 1' name='mdi-speedometer-slow' size='xs' class='q-pb-xs'></q-icon>
                                             <q-icon v-if='platform.platform.maxThreads > 1' name='mdi-speedometer-medium' size='xs' class='q-pb-xs'></q-icon>
                                             <q-icon v-if='platform.platform.maxThreads == 0' name='mdi-speedometer' size='xs' class='q-pb-xs'></q-icon>
@@ -25,7 +25,7 @@
 
                                     <!-- Auth info -->
                                     <span v-if='platform.platform.requiresAuth'>
-                                        <span class='q-pl-xs text-grey-8'>
+                                        <span class='q-pl-xs wl-text-3'>
                                             <q-icon name='mdi-lock' size='xs' class='q-pb-xs'></q-icon>
                                         </span>
                                         <q-tooltip>
@@ -35,7 +35,7 @@
 
                                     <!-- Lyrics icon -->
                                     <span v-if='hasLyrics(platform)'>
-                                        <span class='q-pl-xs text-grey-8'>
+                                        <span class='q-pl-xs wl-text-3'>
                                             <q-icon name='mdi-microphone' size='xs' class='q-pb-xs'></q-icon>
                                         </span>
                                         <q-tooltip>
@@ -45,18 +45,18 @@
     
                                 </div>
                             </div>
-                            <div v-if='!dense' class='text-subtitle2 q-ml-sm text-left text-grey-6'>
+                            <div v-if='!dense' class='text-subtitle2 q-ml-sm text-left wl-text-2'>
                                 <span v-html='platformDesc(platform.platform)'></span>
                             </div>
-                            <div v-if='!platform.builtIn' class='text-grey-8 q-pl-sm text-bold monospace text-left' style='font-size: var(--fs-2xs);'>
+                            <div v-if='!platform.builtIn' class='wl-text-3 q-pl-sm text-bold monospace text-left' style='font-size: var(--fs-2xs);'>
                                 [{{platform.platform.id}}@{{platform.platform.version}}]
                             </div>
                         </q-card-section>
                         <q-card-section class='row items-center no-wrap q-pr-sm'>
                             <img draggable='false' class='q-pa-xs' :class='{"q-mt-sm": !dense}' :src='platform.icon' :height='dense ? 40 : 50'>
                             <div class='column q-ml-xs'>
-                                <q-btn flat dense round size='xs' icon='mdi-chevron-up' color='grey-5' :disable='index == 0' @click.stop='movePlatform(index, -1)'></q-btn>
-                                <q-btn flat dense round size='xs' icon='mdi-chevron-down' color='grey-5' :disable='index == $1t.info.value.platforms.length - 1' @click.stop='movePlatform(index, 1)'></q-btn>
+                                <q-btn flat dense round size='xs' icon='mdi-chevron-up' color='wl-2' :disable='index == 0' @click.stop='movePlatform(index, -1)'></q-btn>
+                                <q-btn flat dense round size='xs' icon='mdi-chevron-down' color='wl-2' :disable='index == $1t.info.value.platforms.length - 1' @click.stop='movePlatform(index, 1)'></q-btn>
                             </div>
                         </q-card-section>
                     </q-card-section>
@@ -145,7 +145,7 @@ onMounted(() => {
     cursor: grabbing;
 }
 .cb svg {
-    color: #000;
+    color: var(--black);
 }
 .text-subtitle3 {
     font-size: var(--fs-sm);

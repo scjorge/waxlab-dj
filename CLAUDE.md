@@ -166,8 +166,11 @@ before/after screenshots, and identical rendered HTML when possible.
 - `deny(clippy::unwrap_used, clippy::expect_used)` in the crates.
 - `cargo fmt --check`, ESLint with `--max-warnings 0`, vue-tsc, the contract test and coverage
   (`waxlab-fs` ≥ 90%, `waxlab-app` file use cases ≥ 80%).
-- File size and duplication: the `Architecture guards` CI job (`scripts/check-size.mjs`,
-  `scripts/check-duplication.sh`).
+- File size, duplication and colour literals: the `Architecture guards` CI job
+  (`scripts/check-size.mjs`, `scripts/check-duplication.sh`, `scripts/check-colors.mjs`). Colours
+  live only in `client/src/style/palette.scss` and reach components as tokens (ADR 005); a canvas
+  reads them with `token()` (`scripts/canvas.ts`). Quasar's greys (`text-grey-*`, `color='grey-*'`)
+  and `bg-darker` are refused too: use `wl-text-1/2/3`, `wl-bg-1` or `color='wl-1|wl-2|wl-3|raised'`.
 - Layout (`client/layout-rules.js`, in ESLint): no raw `q-dialog` / `q-btn-toggle` outside
   `components/ui/`, no `spread`, no gutter classes, no inline `px` sizes or spacing and no constant
   `:style`, in every component, with no exemption list.
@@ -193,7 +196,8 @@ the cache volumes of `scripts/build.sh`. For Windows without running tests, use 
 --target x86_64-pc-windows-msvc` in the same container. `scripts/test-all.sh windows` installs Wine
 in the container: run it only if the user asks.
 
-Architecture guards: `node scripts/check-size.mjs`, `scripts/check-duplication.sh` (the latter
+Architecture guards: `node scripts/check-size.mjs`, `node scripts/check-colors.mjs`,
+`scripts/check-duplication.sh` (the latter
 runs `npx jscpd`, which downloads it on first use).
 
 A change is done only when vue-tsc, ESLint, vitest, Playwright, the Rust tests, clippy, fmt and the

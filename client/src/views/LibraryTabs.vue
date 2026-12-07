@@ -2,7 +2,7 @@
      height between the header and the player bar; each tab fills it. -->
 <template>
 <div class='lib-tabs column no-wrap full-width' :style='{ height }'>
-    <q-tabs dense no-caps inline-label active-color='primary' indicator-color='primary' align='left' class='lib-tabs__bar bg-darker text-grey-5'>
+    <q-tabs dense no-caps inline-label active-color='primary' indicator-color='primary' align='left' class='lib-tabs__bar wl-bg-1 wl-text-2'>
         <q-route-tab to='/library' exact icon='mdi-bookshelf' :label='t("library.tabCollection")' data-test='library-tab-collection' />
         <q-route-tab to='/library/export' icon='mdi-export-variant' :label='t("library.tabExport")' data-test='library-tab-export' />
     </q-tabs>

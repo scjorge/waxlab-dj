@@ -11,33 +11,33 @@
         popup-content-class='no-shadow'
         @update:model-value='onSelectRenamerProfile'
     />
-    <div class='q-pa-sm bg-darker rounded-borders text-caption'>
-        <div class='text-grey-4 ellipsis'>
-            <span class='text-grey-6'>Template:</span>
+    <div class='q-pa-sm wl-bg-1 rounded-borders text-caption'>
+        <div class='wl-text-1 ellipsis'>
+            <span class='wl-text-2'>Template:</span>
             <span class='text-white monospace q-ml-xs'>{{ renameConfig.template }}</span>
         </div>
-        <div class='text-grey-4 q-mt-xs ellipsis' v-if='renameConfig.outDir'>
-            <span class='text-grey-6'>{{ t('renamer.outputFolder') }}:</span>
+        <div class='wl-text-1 q-mt-xs ellipsis' v-if='renameConfig.outDir'>
+            <span class='wl-text-2'>{{ t('renamer.outputFolder') }}:</span>
             <span class='text-white q-ml-xs'>{{ renameConfig.outDir }}</span>
         </div>
-        <div class='text-grey-4 q-mt-xs'>
-            <span class='text-grey-6'>{{ t('renamer.copyFiles') }}:</span>
+        <div class='wl-text-1 q-mt-xs'>
+            <span class='wl-text-2'>{{ t('renamer.copyFiles') }}:</span>
             <span class='text-white q-ml-xs'>{{ renameConfig.copy ? 'ON' : 'OFF' }}</span>
-            <span class='text-grey-6 q-ml-md'>{{ t('renamer.overwrite') }}:</span>
+            <span class='wl-text-2 q-ml-md'>{{ t('renamer.overwrite') }}:</span>
             <span class='text-white q-ml-xs'>{{ renameConfig.overwrite ? 'ON' : 'OFF' }}</span>
         </div>
     </div>
-    <div v-if='renamePreview.length > 0' class='q-pa-sm bg-darker rounded-borders'>
+    <div v-if='renamePreview.length > 0' class='q-pa-sm wl-bg-1 rounded-borders'>
         <div class='text-caption text-primary text-bold q-mb-xs'>{{ t('renamer.preview') }}</div>
-        <WlPathText v-for='(f, idx) in renamePreview' :key='"rp"+idx' :value='f[1]' class='text-caption text-grey-4' />
+        <WlPathText v-for='(f, idx) in renamePreview' :key='"rp"+idx' :value='f[1]' class='text-caption wl-text-1' />
     </div>
     <QtToolProgress v-if='renaming || renameDone' :label="renaming ? t('renamer.renaming') : t('renamer.done')" :count="renameTotal > 0 ? `${renameDoneCount} / ${renameTotal}` : '...'" :value="renameDone ? 1 : (renameTotal > 0 ? renameDoneCount / renameTotal : 0)" :indeterminate="renaming && renameTotal == 0">
-        <div v-if='renameDone && renameSkipped > 0' class='text-caption text-grey-5 q-mt-xs'>{{ t('qt.tool.skippedCount', { count: renameSkipped }) }}</div>
+        <div v-if='renameDone && renameSkipped > 0' class='text-caption wl-text-2 q-mt-xs'>{{ t('qt.tool.skippedCount', { count: renameSkipped }) }}</div>
     </QtToolProgress>
     <QtToolLog :log='toolLog' />
     <template #actions>
         <q-btn v-if='renaming' flat color='red' :label="t('common.stop')" @click='stopAutoRename' />
-        <q-btn v-else flat color='grey-5' :label="renameDone ? t('common.close') : t('common.cancel')" v-close-popup />
+        <q-btn v-else flat color='wl-2' :label="renameDone ? t('common.close') : t('common.cancel')" v-close-popup />
         <q-btn
             v-if='!renaming'
             flat

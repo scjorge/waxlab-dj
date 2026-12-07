@@ -1,5 +1,5 @@
 <template>
-<q-badge outline color='grey-8'><span class='text-uppercase text-grey-3'><slot /></span></q-badge>
+<q-badge outline color='raised'><span class='text-uppercase wl-text-1'><slot /></span></q-badge>
 </template>
 
 <script lang='ts' setup>

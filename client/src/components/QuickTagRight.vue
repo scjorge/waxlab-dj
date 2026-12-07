@@ -24,7 +24,7 @@
                     :model-value='selected(i, value.val)'
                     @update:model-value='valueClick(i, value.val)'
                     dense
-                    class='text-subtitle2 text-grey-5 full-width q-mt-xs'
+                    class='text-subtitle2 wl-text-2 full-width q-mt-xs'
                 ></q-checkbox>
             </div>
 

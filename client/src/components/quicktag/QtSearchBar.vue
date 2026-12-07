@@ -1,6 +1,6 @@
 <!-- Search, filter toggle, "to do" filter, counts and autosave (Tag screen) -->
 <template>
-<div class='q-mt-xs q-mb-xs text-grey-5 row items-center no-wrap qt-fixed-section'>
+<div class='q-mt-xs q-mb-xs wl-text-2 row items-center no-wrap qt-fixed-section'>
     <!-- Search -->
     <div class="col-auto q-pl-md">
         <q-input class='qsb-search'
@@ -20,7 +20,7 @@
             flat
             round
             icon='mdi-filter-variant'
-            :color='showFilterBuilder || activeRuleCount > 0 ? "primary" : "grey-4"'
+            :color='showFilterBuilder || activeRuleCount > 0 ? "primary" : "wl-1"'
             @click='showFilterBuilder = !showFilterBuilder'
         >
             <q-badge v-if='activeRuleCount > 0' color='primary' text-color='black' floating>{{ activeRuleCount }}</q-badge>
@@ -30,15 +30,15 @@
 
     <q-btn-dropdown
         flat dense no-caps size='sm'
-        :color='pendingFilter ? "amber-5" : "grey-4"'
+        :color='pendingFilter ? "amber-5" : "wl-1"'
         :icon='pendingFilter ? "mdi-filter-check" : "mdi-filter-check-outline"'
         :label='pendingFilter ? t(`library.dash.${pendingFilter}`) : undefined'
         class='col-auto q-ml-xs'
-        content-class='bg-darker'
+        content-class='wl-bg-1'
     >
         <q-tooltip v-if='!pendingFilter'>{{ t('library.dash.pending') }}</q-tooltip>
         <q-list class='wl-menu-md' dense>
-            <q-item-label header class='text-uppercase text-grey-5 q-py-sm'>{{ t('library.dash.pending') }}</q-item-label>
+            <q-item-label header class='text-uppercase wl-text-2 q-py-sm'>{{ t('library.dash.pending') }}</q-item-label>
             <q-item clickable v-close-popup :active='!pendingFilter' active-class='text-primary' @click='setPendingFilter(null)'>
                 <q-item-section>{{ t('qt.pending.all') }}</q-item-section>
                 <q-item-section side class='monospace'>{{ $1t.quickTag.value.tracks.length }}</q-item-section>
@@ -62,14 +62,14 @@
     <q-separator vertical dark class='q-mx-sm qsb-sep' />
 
     <!-- Loaded / Filtered / Status info -->
-    <div class='col-auto row items-center no-wrap q-mr-md text-caption text-grey-6' style='gap: var(--space-4);'>
+    <div class='col-auto row items-center no-wrap q-mr-md text-caption wl-text-2' style='gap: var(--space-4);'>
         <span>
             {{ t('qt.loadedFiles') }}
-            <span class='monospace text-bold text-grey-4'>{{$1t.quickTag.value.tracks.length}}</span>
+            <span class='monospace text-bold wl-text-1'>{{$1t.quickTag.value.tracks.length}}</span>
         </span>
         <span>
             {{ t('qt.filtered') }}
-            <span class='monospace text-bold text-grey-4'>{{tracks.length}}</span>
+            <span class='monospace text-bold wl-text-1'>{{tracks.length}}</span>
         </span>
         <span v-if='$1t.quickTag.value.failed.length != 0'>
             {{ t('qt.failedToLoad') }}
@@ -106,7 +106,7 @@
     <q-btn
         flat dense round size='sm'
         icon='mdi-content-save-check-outline'
-        :color='$1t.settings.value.quickTag.autosave ? "primary" : "grey-6"'
+        :color='$1t.settings.value.quickTag.autosave ? "primary" : "wl-2"'
         class='col-auto'
         @click='$1t.settings.value.quickTag.autosave = !$1t.settings.value.quickTag.autosave; $1t.saveSettings(false)'
     >

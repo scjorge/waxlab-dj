@@ -8,7 +8,7 @@
         active-color='primary'
         indicator-color='primary'
         align='center'
-        class='bg-darker text-grey-5 ln-subtabs'
+        class='wl-bg-1 wl-text-2 ln-subtabs'
     >
         <q-tab name='profiles' icon='mdi-tune-variant' :label='t("at.tabProfiles")' />
         <q-tab name='run' icon='mdi-play-circle-outline' :label='t("at.tabRun")' />
@@ -20,7 +20,7 @@
             <div class='wl-page'>
                 <!-- Target -->
                 <div class='text-subtitle2 text-bold text-primary'>{{ t('loudness.targetTitle') }}</div>
-                <div class='text-subtitle2 q-mb-md text-grey-6'>{{ t('loudness.targetDesc') }}</div>
+                <div class='text-subtitle2 q-mb-md wl-text-2'>{{ t('loudness.targetDesc') }}</div>
                 <div class='row justify-center items-center wl-gap-sm'>
                     <WlSegmented
                         inline
@@ -42,7 +42,7 @@
 
                 <!-- Mode -->
                 <div class='text-subtitle2 text-bold text-primary wl-section-title'>{{ t('loudness.gainTitle') }}</div>
-                <div class='text-subtitle2 q-mb-md text-grey-6'>{{ t('loudness.gainDesc') }}</div>
+                <div class='text-subtitle2 q-mb-md wl-text-2'>{{ t('loudness.gainDesc') }}</div>
                 <WlSegmented
                     inline
                     v-model='config.mode'
@@ -56,14 +56,14 @@
                 <div class='column flex-center'>
                     <q-toggle v-for='o in OPTIONS' :key='o.key' left-label class='justify-between wl-field-lg' :label='o.label' v-model='config[o.key]' :disable='o.disable'></q-toggle>
                 </div>
-                <div class='text-caption text-grey-6 q-mt-sm'>
+                <div class='text-caption wl-text-2 q-mt-sm'>
                     {{ t('loudness.tagsHint') }}
                 </div>
 
                 <!-- Change the audio itself -->
                 <q-separator class='q-mx-auto wl-section-line' inset color="dark"/>
                 <div class='text-subtitle2 text-bold text-primary wl-section-title'>{{ t('loudness.changeVolTitle') }}</div>
-                <div class='text-subtitle2 q-mb-md text-grey-6'>{{ t('loudness.changeVolDesc') }}</div>
+                <div class='text-subtitle2 q-mb-md wl-text-2'>{{ t('loudness.changeVolDesc') }}</div>
                 <WlSegmented
                     inline
                     v-model='config.apply'
@@ -111,16 +111,16 @@
                 :input-title='t("loudness.selectFolder")'
                 @edit-profiles='activeTab = "profiles"'
             >
-                <div class='text-grey-4'>
-                    <span class='text-grey-6'>{{ t('qt.modal.target') }}:</span>
+                <div class='wl-text-1'>
+                    <span class='wl-text-2'>{{ t('qt.modal.target') }}:</span>
                     <span class='text-white monospace q-ml-xs'>{{ config.target }} LUFS</span>
-                    <span class='text-grey-6 q-ml-md'>{{ t('loudness.gainTitle') }}:</span>
+                    <span class='wl-text-2 q-ml-md'>{{ t('loudness.gainTitle') }}:</span>
                     <span class='text-white q-ml-xs'>{{ config.mode }}</span>
                 </div>
-                <div class='text-grey-4 q-mt-xs'>
-                    <span class='text-grey-6'>{{ t('loudness.dryRun') }}:</span>
+                <div class='wl-text-1 q-mt-xs'>
+                    <span class='wl-text-2'>{{ t('loudness.dryRun') }}:</span>
                     <span class='text-white q-ml-xs'>{{ config.dryRun ? 'ON' : 'OFF' }}</span>
-                    <span class='text-grey-6 q-ml-md'>{{ t('loudness.changeVolTitle') }}:</span>
+                    <span class='wl-text-2 q-ml-md'>{{ t('loudness.changeVolTitle') }}:</span>
                     <span class='text-white q-ml-xs'>{{ config.apply }}</span>
                 </div>
             </ToolRunSetup>
@@ -138,7 +138,7 @@
                     @click='confirmStart'
                 />
             </div>
-            <div class='text-caption text-grey-6 q-mt-sm q-pb-md'>
+            <div class='text-caption wl-text-2 q-mt-sm q-pb-md'>
                 <span v-if='!config.path'>{{ t('loudness.selectFirst') }}</span>
                 <span v-else-if='config.dryRun'>{{ t('loudness.actionDryRun') }}</span>
                 <span v-else-if='changesAudio'>{{ t('loudness.actionChange') }}</span>
@@ -149,23 +149,23 @@
     <!-- Results -->
     <div v-if='activeTab === "run" && started' class='q-px-lg q-pb-xl'>
         <!-- Progress, sticky while scrolling the results -->
-        <div class='ln-progress bg-darker q-pa-md q-mb-md' ref='progressPanel'>
+        <div class='ln-progress wl-bg-1 q-pa-md q-mb-md' ref='progressPanel'>
             <div class='row items-center no-wrap'>
                 <q-icon :name='status.icon' :color='status.color' size='sm' class='q-mr-sm' :class='{"ln-spin": running}'></q-icon>
                 <div class='text-subtitle1 text-bold text-left' :class='`text-${status.color}`'>{{status.label}}</div>
-                <div class='col text-right text-subtitle2 text-grey-5 monospace'>
+                <div class='col text-right text-subtitle2 wl-text-2 monospace'>
                     {{processed}} / {{total}} {{ t('loudness.files') }} · {{Math.round(progress * 100)}}%
                 </div>
                 <q-btn v-if='running' unelevated color='red' icon='mdi-stop' :label='t("common.stop")' class='q-ml-md' :loading='stopping' @click='stop'></q-btn>
             </div>
             <q-linear-progress :value='progress' color='primary' size='10px' class='q-my-sm' rounded :stripe='running'></q-linear-progress>
-            <div class='row justify-between text-caption text-grey-5'>
-                <div>{{ t('loudness.elapsed') }} <span class='monospace text-grey-4'>{{fmtTime(elapsed)}}</span><span v-if='running && eta != null'> · {{ t('loudness.remaining') }} <span class='monospace text-grey-4'>~{{fmtTime(eta)}}</span></span></div>
+            <div class='row justify-between text-caption wl-text-2'>
+                <div>{{ t('loudness.elapsed') }} <span class='monospace wl-text-1'>{{fmtTime(elapsed)}}</span><span v-if='running && eta != null'> · {{ t('loudness.remaining') }} <span class='monospace wl-text-1'>~{{fmtTime(eta)}}</span></span></div>
                 <div class='ellipsis q-mx-md' style='max-width: 50%;'><span v-if='lastFile'>{{fileName(lastFile)}}</span></div>
                 <div>
-                    {{ t('loudness.analyzed') }} <span class='monospace text-bold text-grey-4'>{{counts.analyzed}}</span>
+                    {{ t('loudness.analyzed') }} <span class='monospace text-bold wl-text-1'>{{counts.analyzed}}</span>
                     <span v-if='!lastDryRun'> · {{ t('loudness.written') }} <span class='monospace text-bold text-primary'>{{counts.written}}</span></span>
-                    · {{ t('loudness.skipped') }} <span class='monospace text-bold text-grey-4'>{{counts.skipped}}</span>
+                    · {{ t('loudness.skipped') }} <span class='monospace text-bold wl-text-1'>{{counts.skipped}}</span>
                     · {{ t('loudness.failed') }} <span class='monospace text-bold text-red'>{{counts.failed}}</span>
                 </div>
             </div>
@@ -179,15 +179,15 @@
             class='ln-folder ln-list'
             v-slot='{ item }'
         >
-            <div v-if='item.kind === "folder"' :key='"f:" + item.path' class='row items-center no-wrap q-px-md q-py-sm bg-darker text-left ln-folder-head'>
+            <div v-if='item.kind === "folder"' :key='"f:" + item.path' class='row items-center no-wrap q-px-md q-py-sm wl-bg-1 text-left ln-folder-head'>
                 <q-icon name='mdi-folder-music' color='primary' size='sm' class='q-mr-sm'></q-icon>
-                <div class='col text-subtitle2 text-grey-4 ellipsis'>{{item.path}}</div>
-                <div v-if='item.albumLoudness != null' class='text-caption text-grey-5 q-ml-md text-no-wrap'>
+                <div class='col text-subtitle2 wl-text-1 ellipsis'>{{item.path}}</div>
+                <div v-if='item.albumLoudness != null' class='text-caption wl-text-2 q-ml-md text-no-wrap'>
                     {{ t('loudness.colAlbum') }} <span class='monospace text-bold'>{{fmt(item.albumLoudness)}} LUFS</span>
                     <span class='q-ml-md'>{{ t('loudness.colGain') }}</span> <span class='monospace text-bold' :class='gainColor(item.albumGain)'>{{fmtGain(item.albumGain)}} dB</span>
                 </div>
             </div>
-            <div v-else-if='item.kind === "cols"' :key='"c:" + item.path' class='row no-wrap items-center text-caption text-weight-medium text-grey-6 text-uppercase q-px-md ln-row'>
+            <div v-else-if='item.kind === "cols"' :key='"c:" + item.path' class='row no-wrap items-center text-caption text-weight-medium wl-text-2 text-uppercase q-px-md ln-row'>
                 <div class='col text-left'>{{ t('loudness.colFile') }}</div>
                 <div class='ln-cell'>{{ t('loudness.colLoudness') }}</div>
                 <div class='ln-cell'>{{ t('loudness.colRange') }}</div>
@@ -198,16 +198,16 @@
                 <div class='ln-state'></div>
             </div>
             <div v-else :key='item.track.path' class='row no-wrap items-center q-px-md ln-row ln-track' :class='{ "ln-odd": item.odd }'>
-                <div class='col text-left ellipsis text-grey-4'>
+                <div class='col text-left ellipsis wl-text-1'>
                     {{fileName(item.track.path)}}
                     <div v-if='item.track.error' class='text-caption text-red ellipsis'>{{item.track.error}}</div>
                 </div>
-                <div class='ln-cell monospace'>{{fmt(item.track.loudness)}}<span v-if='item.track.loudness != null' class='text-grey-6'> LUFS</span></div>
-                <div class='ln-cell monospace text-grey-5'>{{fmt(item.track.range, 1)}}<span v-if='item.track.range != null' class='text-grey-6'> LU</span></div>
-                <div class='ln-cell monospace' :class='{"text-red": (item.track.truePeak ?? -100) > 0}'>{{fmt(item.track.truePeak)}}<span v-if='item.track.truePeak != null' class='text-grey-6'> dBTP</span></div>
-                <div class='ln-cell monospace' :class='gainColor(item.track.trackGain)'>{{fmtGain(item.track.trackGain)}}<span v-if='item.track.trackGain != null' class='text-grey-6'> dB</span></div>
-                <div class='ln-cell monospace' :class='gainColor(item.track.albumGain)'>{{fmtGain(item.track.albumGain)}}<span v-if='item.track.albumGain != null' class='text-grey-6'> dB</span></div>
-                <div v-if='lastApply' class='ln-cell monospace text-bold' :class='gainColor(item.track.appliedGain)'>{{fmtGain(item.track.appliedGain)}}<span v-if='item.track.appliedGain != null' class='text-grey-6'> dB</span></div>
+                <div class='ln-cell monospace'>{{fmt(item.track.loudness)}}<span v-if='item.track.loudness != null' class='wl-text-2'> LUFS</span></div>
+                <div class='ln-cell monospace wl-text-2'>{{fmt(item.track.range, 1)}}<span v-if='item.track.range != null' class='wl-text-2'> LU</span></div>
+                <div class='ln-cell monospace' :class='{"text-red": (item.track.truePeak ?? -100) > 0}'>{{fmt(item.track.truePeak)}}<span v-if='item.track.truePeak != null' class='wl-text-2'> dBTP</span></div>
+                <div class='ln-cell monospace' :class='gainColor(item.track.trackGain)'>{{fmtGain(item.track.trackGain)}}<span v-if='item.track.trackGain != null' class='wl-text-2'> dB</span></div>
+                <div class='ln-cell monospace' :class='gainColor(item.track.albumGain)'>{{fmtGain(item.track.albumGain)}}<span v-if='item.track.albumGain != null' class='wl-text-2'> dB</span></div>
+                <div v-if='lastApply' class='ln-cell monospace text-bold' :class='gainColor(item.track.appliedGain)'>{{fmtGain(item.track.appliedGain)}}<span v-if='item.track.appliedGain != null' class='wl-text-2'> dB</span></div>
                 <div class='ln-state'>
                     <q-icon :name='STATE_ICONS[item.track.state as TrackState].icon' :color='STATE_ICONS[item.track.state as TrackState].color' size='xs'>
                         <q-tooltip>{{STATE_ICONS[item.track.state as TrackState].label}}</q-tooltip>
@@ -256,9 +256,9 @@ const APPLY = computed(() => [
     { label: t('loudness.applyAlbum'), value: 'album' },
 ]);
 const STATE_ICONS = computed<Record<TrackState, { icon: string, color: string, label: string }>>(() => ({
-    analyzed: { icon: 'mdi-waveform', color: 'grey-5', label: t('loudness.stateAnalyzed') },
+    analyzed: { icon: 'mdi-waveform', color: 'wl-2', label: t('loudness.stateAnalyzed') },
     written: { icon: 'mdi-check', color: 'primary', label: t('loudness.stateWritten') },
-    skipped: { icon: 'mdi-debug-step-over', color: 'grey-6', label: t('loudness.stateSkipped') },
+    skipped: { icon: 'mdi-debug-step-over', color: 'wl-2', label: t('loudness.stateSkipped') },
     failed: { icon: 'mdi-alert-circle', color: 'red', label: t('loudness.stateFailed') },
 }));
 
@@ -358,7 +358,7 @@ function confirmStart() {
             mode: config.value.apply == 'album' ? t('loudness.confirmModeAlbum') : t('loudness.confirmModeTrack'),
             backup: config.value.backup ? t('loudness.confirmBackupYes') : t('loudness.confirmBackupNo'),
         }),
-        cancel: { flat: true, color: 'grey-5', label: t('common.cancel') },
+        cancel: { flat: true, color: 'wl-2', label: t('common.cancel') },
         ok: { label: t('loudness.confirmTitle'), color: config.value.backup ? 'primary' : 'red' },
         persistent: true,
     }).onOk(() => start());
@@ -431,12 +431,12 @@ function rebuildRows() {
 }
 
 const status = computed(() => {
-    if (running.value && stopping.value) return { label: t('loudness.statusStopping'), icon: 'mdi-loading', color: 'grey-5' };
+    if (running.value && stopping.value) return { label: t('loudness.statusStopping'), icon: 'mdi-loading', color: 'wl-2' };
     if (running.value) {
         if (!lastDryRun.value && counts.written > 0) return { label: lastApply.value ? t('loudness.statusChanging') : t('loudness.statusWriting'), icon: 'mdi-loading', color: 'primary' };
         return { label: t('loudness.statusAnalyzing'), icon: 'mdi-loading', color: 'primary' };
     }
-    if (wasStopped.value) return { label: t('loudness.statusStopped'), icon: 'mdi-stop-circle', color: 'grey-5' };
+    if (wasStopped.value) return { label: t('loudness.statusStopped'), icon: 'mdi-stop-circle', color: 'wl-2' };
     if (counts.failed > 0) return { label: t('loudness.statusDoneErrors'), icon: 'mdi-alert-circle', color: 'amber-5' };
     return { label: t('qt.lnModal.done'), icon: 'mdi-check-circle', color: 'primary' };
 });
@@ -457,7 +457,7 @@ function fmtGain(v?: number) {
 
 /// Boost = amber, cut = teal
 function gainColor(v?: number) {
-    if (v === undefined || v === null) return 'text-grey-6';
+    if (v === undefined || v === null) return 'wl-text-2';
     return v > 0 ? 'text-amber-5' : 'text-primary';
 }
 

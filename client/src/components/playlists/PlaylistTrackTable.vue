@@ -4,7 +4,7 @@
     <div v-if="state.loadingTracks" class="row flex-center q-pa-xl">
         <q-circular-progress indeterminate color="primary" size="36px" />
     </div>
-    <div v-else-if="displayedTracks.length === 0" class="column flex-center text-grey-6 q-pa-xl">
+    <div v-else-if="displayedTracks.length === 0" class="column flex-center wl-text-2 q-pa-xl">
         <div class="text-body1">{{ t('playlists.noTracks') }}</div>
         <div class="text-caption q-mt-xs" v-if="selectedNode.kind === 'playlist'">
             {{ t('playlists.addHint') }}
@@ -24,13 +24,13 @@
     >
         <template v-slot:before>
             <thead class="text-left">
-                <tr class="text-grey-5">
+                <tr class="wl-text-2">
                     <th class="text-left ptt-col-drag"></th>
                     <th class="text-left pl-th-sortable ptt-col-pos" @click="sortBy = 'manual'">
                         <span>#</span>
                     </th>
                     <th class="text-center pl-th-sortable ptt-col-status" @click="toggleSort('status')">
-                        <q-icon name="mdi-check-circle-outline" size="14px" :color="sortBy === 'status' ? 'primary' : 'grey-5'" />
+                        <q-icon name="mdi-check-circle-outline" size="14px" :color="sortBy === 'status' ? 'primary' : 'wl-2'" />
                         <q-tooltip>{{ fieldLabel('status') }}</q-tooltip>
                     </th>
                     <th class="text-left pl-th-resizable pl-th-sortable" :style="{ width: colWidths.title + 'px' }" @click="toggleSort('title')">
@@ -109,12 +109,12 @@
                     <q-btn
                         flat round dense size="xs"
                         :icon="$1t.player.value.path === track.path && $1t.player.value.playing ? 'mdi-pause' : 'mdi-play'"
-                        :color="$1t.player.value.path === track.path ? 'primary' : 'grey-4'"
+                        :color="$1t.player.value.path === track.path ? 'primary' : 'wl-1'"
                         :disable="!track.available"
                         @click.stop="playTrack(track)"
                     />
                 </td>
-                <td class="text-grey-5 text-caption">
+                <td class="wl-text-2 text-caption">
                     <div class="row items-center no-wrap">
                         <q-icon
                             v-if="reorderMode.active && reorderMode.itemId === track.itemId"
@@ -126,7 +126,7 @@
                             v-else
                             name="mdi-drag-vertical"
                             size="14px"
-                            class="text-grey-6 q-mr-xs cursor-grab"
+                            class="wl-text-2 q-mr-xs cursor-grab"
                         />
                         <span>{{ idx + 1 }}</span>
                     </div>
@@ -135,7 +135,7 @@
                     <q-icon
                         :name="isTrackAnalyzed(track) ? 'mdi-check-circle' : 'mdi-circle-outline'"
                         size="15px"
-                        :color="isTrackAnalyzed(track) ? 'primary' : 'grey-7'"
+                        :color="isTrackAnalyzed(track) ? 'primary' : 'wl-3'"
                     >
                         <q-tooltip>{{ isTrackAnalyzed(track) ? t('pl.analyzed') : t('pl.notAnalyzed') }}</q-tooltip>
                     </q-icon>
@@ -149,7 +149,7 @@
                             :src="artUrl(track.path)"
                             @error="onArtError"
                         />
-                        <div class="ellipsis" :class="$1t.player.value.path === track.path ? 'text-primary text-weight-medium' : 'text-grey-2'">
+                        <div class="ellipsis" :class="$1t.player.value.path === track.path ? 'text-primary text-weight-medium' : 'wl-text-1'">
                             {{ track.title || track.filename }}
                         </div>
                         <span
@@ -172,9 +172,9 @@
                         {{ t('playlists.missingFile') }}
                     </div>
                 </td>
-                <td class="text-grey-4 ellipsis">{{ track.artist || '—' }}</td>
-                <td class="text-grey-5 ellipsis">{{ track.genre || '—' }}</td>
-                <td class="text-right text-grey-3 monospace">{{ track.bpm ? Math.round(track.bpm) : '—' }}</td>
+                <td class="wl-text-1 ellipsis">{{ track.artist || '—' }}</td>
+                <td class="wl-text-2 ellipsis">{{ track.genre || '—' }}</td>
+                <td class="text-right wl-text-1 monospace">{{ track.bpm ? Math.round(track.bpm) : '—' }}</td>
                 <td class="text-center monospace text-weight-bold" :style="track.key ? keyColor(track.key) : {}">{{ track.key || '—' }}</td>
                 <td class="text-center">
                     <q-rating
@@ -184,7 +184,7 @@
                         color="amber-5"
                         readonly
                     />
-                    <span v-else class="text-grey-6">—</span>
+                    <span v-else class="wl-text-2">—</span>
                 </td>
                 <td class="text-center">
                     <q-chip
@@ -196,22 +196,22 @@
                         :outline="getMoodStyle(track.mood).outline"
                         :label="getMoodStyle(track.mood).mood"
                     />
-                    <span v-else class="text-grey-6">—</span>
+                    <span v-else class="wl-text-2">—</span>
                 </td>
                 <td>
-                    <div class="ellipsis text-grey-4 text-caption">
+                    <div class="ellipsis wl-text-1 text-caption">
                         {{ track.comments || '—' }}
                         <q-tooltip v-if="track.comments">{{ track.comments }}</q-tooltip>
                     </div>
                 </td>
-                <td class="text-right text-grey-5 monospace">{{ formatDuration(track.durationSec) }}</td>
+                <td class="text-right wl-text-2 monospace">{{ formatDuration(track.durationSec) }}</td>
                 <td class="text-right">
                     <div class="row no-wrap justify-end wl-gap-xs">
                         <template v-if="canManualReorder">
-                            <q-btn flat round dense size="xs" icon="mdi-arrow-up" color="grey-5" :disable="idx === 0" @click.stop="moveItem(idx, -1)" />
-                            <q-btn flat round dense size="xs" icon="mdi-arrow-down" color="grey-5" :disable="idx === displayedTracks.length - 1" @click.stop="moveItem(idx, 1)" />
+                            <q-btn flat round dense size="xs" icon="mdi-arrow-up" color="wl-2" :disable="idx === 0" @click.stop="moveItem(idx, -1)" />
+                            <q-btn flat round dense size="xs" icon="mdi-arrow-down" color="wl-2" :disable="idx === displayedTracks.length - 1" @click.stop="moveItem(idx, 1)" />
                         </template>
-                        <q-btn flat round dense size="xs" icon="mdi-radar" color="grey-4" :disable="!track.available" @click.stop="openSimilar(track.path)">
+                        <q-btn flat round dense size="xs" icon="mdi-radar" color="wl-1" :disable="!track.available" @click.stop="openSimilar(track.path)">
                             <q-tooltip>{{ t('similarity.findSimilar') }}</q-tooltip>
                         </q-btn>
                         <q-btn

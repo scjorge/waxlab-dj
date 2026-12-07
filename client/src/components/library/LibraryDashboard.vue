@@ -1,11 +1,11 @@
 <template>
 <div>
-    <div v-if="state.dashboardLoading && !state.dashboard" class="row items-center wl-gap-sm q-pa-md text-caption text-grey-5">
+    <div v-if="state.dashboardLoading && !state.dashboard" class="row items-center wl-gap-sm q-pa-md text-caption wl-text-2">
         <q-spinner-dots color="primary" size="20px" />
         <span>{{ t('library.dash.computing') }}</span>
     </div>
-    <div v-else-if="!state.dashboard || state.dashboard.totalTracks === 0" class="column flex-center text-grey-5 q-pa-xl">
-        <q-icon name="mdi-music-off" size="52px" class="q-mb-sm text-grey-7" />
+    <div v-else-if="!state.dashboard || state.dashboard.totalTracks === 0" class="column flex-center wl-text-2 q-pa-xl">
+        <q-icon name="mdi-music-off" size="52px" class="q-mb-sm wl-text-3" />
         <div class="text-body1 text-center q-mb-sm">{{ t('library.emptyTracks') }}</div>
         <q-btn
             outline color="primary" no-caps icon="mdi-sync"
@@ -73,14 +73,14 @@
                 <span class="lib-dash-label">{{ t('library.dash.formats') }}</span>
                 <span class="text-caption text-blue-3 text-bold monospace">{{ fmtPct(dashLosslessPct) }} Lossless</span>
             </div>
-            <div v-if="state.dashboard.formats.length === 0" class="text-caption text-grey-6">{{ t('library.dash.noFormats') }}</div>
+            <div v-if="state.dashboard.formats.length === 0" class="text-caption wl-text-2">{{ t('library.dash.noFormats') }}</div>
             <div v-else class="column" style="gap: var(--space-3);">
                 <div v-for="f in state.dashboard.formats" :key="f.label" class="row items-center no-wrap wl-gap-x-sm lib-dash-bar-row">
-                    <span class="text-caption text-grey-3 monospace ellipsis lib-dash-row-name">{{ f.label }}</span>
+                    <span class="text-caption wl-text-1 monospace ellipsis lib-dash-row-name">{{ f.label }}</span>
                     <div class="col lib-dash-track">
                         <div class="lib-dash-fill-blue" :style="{ width: Math.min(100, f.percent) + '%' }"></div>
                     </div>
-                    <span class="text-caption text-grey-4 monospace lib-dash-row-val">{{ fmtPct(f.percent) }} · {{ f.count }}</span>
+                    <span class="text-caption wl-text-1 monospace lib-dash-row-val">{{ fmtPct(f.percent) }} · {{ f.count }}</span>
                 </div>
             </div>
         </div>
@@ -88,14 +88,14 @@
         <!-- Row 4: Top Gêneros -->
         <div class="lib-dash-card">
             <div class="lib-dash-label q-mb-sm">{{ t('library.dash.topGenres') }}</div>
-            <div v-if="state.dashboard.genres.length === 0" class="text-caption text-grey-6">{{ t('library.dash.noGenres') }}</div>
+            <div v-if="state.dashboard.genres.length === 0" class="text-caption wl-text-2">{{ t('library.dash.noGenres') }}</div>
             <div v-else class="column" style="gap: var(--space-3);">
                 <div v-for="g in state.dashboard.genres" :key="g.label" class="row items-center no-wrap wl-gap-x-sm lib-dash-bar-row">
-                    <span class="text-caption text-grey-3 ellipsis lib-dash-row-name">{{ g.label }}</span>
+                    <span class="text-caption wl-text-1 ellipsis lib-dash-row-name">{{ g.label }}</span>
                     <div class="col lib-dash-track">
                         <div class="lib-dash-fill-teal" :style="{ width: Math.min(100, g.percent) + '%' }"></div>
                     </div>
-                    <span class="text-caption text-grey-4 monospace lib-dash-row-val">{{ fmtPct(g.percent) }} · {{ g.count }}</span>
+                    <span class="text-caption wl-text-1 monospace lib-dash-row-val">{{ fmtPct(g.percent) }} · {{ g.count }}</span>
                 </div>
             </div>
         </div>
@@ -105,18 +105,18 @@
             <div class="lib-dash-label q-mb-sm">{{ t('library.dash.bpmKeys') }}</div>
             <div class="column q-mb-sm" style="gap: var(--space-3);">
                 <div v-for="b in state.dashboard.bpmBuckets" :key="b.label" class="row items-center no-wrap wl-gap-x-sm lib-dash-bar-row">
-                    <span class="text-caption text-grey-3 monospace ellipsis lib-dash-row-name">{{ b.label }}</span>
+                    <span class="text-caption wl-text-1 monospace ellipsis lib-dash-row-name">{{ b.label }}</span>
                     <div class="col lib-dash-track">
                         <div class="lib-dash-fill-amber" :style="{ width: Math.min(100, b.percent) + '%' }"></div>
                     </div>
-                    <span class="text-caption text-grey-4 monospace lib-dash-row-val">{{ fmtPct(b.percent) }} · {{ b.count }}</span>
+                    <span class="text-caption wl-text-1 monospace lib-dash-row-val">{{ fmtPct(b.percent) }} · {{ b.count }}</span>
                 </div>
             </div>
             <div v-if="state.dashboard.topKeys.length > 0" class="row items-center wrap q-mt-xs" style="gap: var(--space-3);">
-                <span class="text-caption text-grey-5" style="font-size: var(--fs-xs);">{{ t('library.dash.topKeys') }}</span>
+                <span class="text-caption wl-text-2" style="font-size: var(--fs-xs);">{{ t('library.dash.topKeys') }}</span>
                 <span v-for="k in state.dashboard.topKeys" :key="k.label" class="lib-dash-pill monospace">
                     <span class="text-weight-bold" :style="keyColor(k.label)">{{ k.label }}</span>
-                    <b class="text-grey-4">{{ k.count }}</b>
+                    <b class="wl-text-1">{{ k.count }}</b>
                 </span>
             </div>
         </div>
@@ -229,23 +229,23 @@ function fmtBytes(bytes: number): string {
     font-weight: 600;
     letter-spacing: 0.03em;
     text-transform: uppercase;
-    color: #8f96a3;
+    color: var(--text-2);
 }
 .lib-dash-value {
     font-size: var(--fs-lg);
     font-weight: 700;
-    color: #f3f5f8;
+    color: var(--text-1);
     line-height: 1.25;
     margin-top: 2px;
 }
 .lib-dash-unit {
     font-size: var(--fs-xs);
     font-weight: 500;
-    color: #8f96a3;
+    color: var(--text-2);
 }
 .lib-dash-sub {
     font-size: var(--fs-xs);
-    color: #8f96a3;
+    color: var(--text-2);
     margin-top: 2px;
 }
 .lib-dash-track {
@@ -264,17 +264,17 @@ function fmtBytes(bytes: number): string {
 .lib-dash-fill-teal {
     height: 100%;
     border-radius: var(--radius-pill);
-    background: linear-gradient(90deg, #00d2bf, #00a896);
+    background: linear-gradient(90deg, var(--accent), var(--accent));
 }
 .lib-dash-fill-amber {
     height: 100%;
     border-radius: var(--radius-pill);
-    background: linear-gradient(90deg, #ffb300, #ff8f00);
+    background: linear-gradient(90deg, var(--warn), var(--warn));
 }
 .lib-dash-fill-blue {
     height: 100%;
     border-radius: var(--radius-pill);
-    background: linear-gradient(90deg, #42a5f5, #1e88e5);
+    background: linear-gradient(90deg, var(--info), var(--info));
 }
 .lib-dash-pill {
     display: inline-flex;
@@ -286,7 +286,7 @@ function fmtBytes(bytes: number): string {
     border-radius: var(--radius-sm);
     border: 1px solid rgba(255, 255, 255, 0.12);
     background: rgba(255, 255, 255, 0.04);
-    color: #cfd5df;
+    color: var(--text-1);
     cursor: pointer;
     transition: background 0.12s ease, border-color 0.12s ease;
 }
@@ -296,23 +296,23 @@ function fmtBytes(bytes: number): string {
 }
 .lib-dash-pill-active {
     background: rgba(0, 210, 191, 0.2) !important;
-    border-color: #00d2bf !important;
-    color: #00d2bf !important;
+    border-color: var(--accent) !important;
+    color: var(--accent) !important;
 }
 .lib-dash-pill-danger {
     border-color: rgba(244, 67, 54, 0.35);
-    color: #ff8a80;
+    color: var(--err);
 }
 .lib-dash-pill-warn {
     border-color: rgba(255, 179, 0, 0.35);
-    color: #ffd54f;
+    color: var(--warn);
 }
 button.lib-dash-pill {
     font-family: inherit;
     outline: none;
 }
 button.lib-dash-pill:focus-visible {
-    border-color: #00d2bf;
+    border-color: var(--accent);
 }
 .lib-dash-pill-go {
     opacity: 0.45;

@@ -22,7 +22,7 @@
             />
             <q-btn
                 dense flat no-caps size="xs"
-                color="grey-4"
+                color="wl-1"
                 icon="mdi-close"
                 :label="t('common.cancel')"
                 @click="cancelReorderMode"
@@ -48,7 +48,7 @@
             </q-btn>
             <q-btn
                 v-if="selectedNode.kind === 'playlist'"
-                flat dense no-caps size="sm" icon="mdi-playlist-edit" color="grey-3"
+                flat dense no-caps size="sm" icon="mdi-playlist-edit" color="wl-1"
                 :label="t('playlists.moveToPlaylist')"
             >
                 <PlaylistAddMenu :close-depth="1" @select="(pid) => moveSelectedToPlaylist(pid)" />
@@ -59,7 +59,7 @@
                 :label="t('playlists.removeSelected')"
                 @click="removeSelectedItems"
             />
-            <q-btn flat round dense size="xs" icon="mdi-close" color="grey-5" @click="clearSelection">
+            <q-btn flat round dense size="xs" icon="mdi-close" color="wl-2" @click="clearSelection">
                 <q-tooltip>{{ t('playlists.clearSelection') }}</q-tooltip>
             </q-btn>
         </div>

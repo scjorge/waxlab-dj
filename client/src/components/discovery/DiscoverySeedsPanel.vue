@@ -10,16 +10,16 @@
     >
         <div class="row items-center no-wrap col" style="min-width: 0;">
             <q-icon name="mdi-folder-music-outline" size="16px" color="primary" class="q-mr-xs" />
-            <div class="col ellipsis text-caption" :class="seedPlaylistLabel ? 'text-grey-2' : 'text-grey-5'">
+            <div class="col ellipsis text-caption" :class="seedPlaylistLabel ? 'wl-text-1' : 'wl-text-2'">
                 {{ seedPlaylistLabel || t('discovery.fromPlaylist') }}
             </div>
         </div>
         <q-btn
             v-if="state.seedPlaylistId"
-            flat round dense size="xs" icon="mdi-close" color="grey-5"
+            flat round dense size="xs" icon="mdi-close" color="wl-2"
             @click.stop="state.seedPlaylistId = null"
         />
-        <q-icon v-else name="mdi-chevron-down" size="16px" color="grey-5" />
+        <q-icon v-else name="mdi-chevron-down" size="16px" color="wl-2" />
     </div>
 
     <!-- Quick Track Picker & Use Playing Track -->
@@ -98,25 +98,25 @@
         @update:model-value="applyPreset"
     />
     <div class="q-px-xs">
-        <div class="row justify-between text-caption text-grey-4 cursor-help">
+        <div class="row justify-between text-caption wl-text-1 cursor-help">
             <span>{{ t('discovery.wSonic') }}<q-tooltip>{{ t('disc.tip.wSonic') }}</q-tooltip></span>
             <span class="monospace">{{ state.weights.sonic }}%</span>
         </div>
         <q-slider v-model="state.weights.sonic" :min="0" :max="100" dense color="primary" @update:model-value="state.matchPreset = 'custom'" />
 
-        <div class="row justify-between text-caption text-grey-4 cursor-help">
+        <div class="row justify-between text-caption wl-text-1 cursor-help">
             <span>{{ t('discovery.wBpm') }}<q-tooltip>{{ t('disc.tip.wBpm') }}</q-tooltip></span>
             <span class="monospace">{{ state.weights.bpm }}%</span>
         </div>
         <q-slider v-model="state.weights.bpm" :min="0" :max="100" dense color="amber-5" @update:model-value="state.matchPreset = 'custom'" />
 
-        <div class="row justify-between text-caption text-grey-4 cursor-help">
+        <div class="row justify-between text-caption wl-text-1 cursor-help">
             <span>{{ t('discovery.wKey') }}<q-tooltip>{{ t('disc.tip.wKey') }}</q-tooltip></span>
             <span class="monospace">{{ state.weights.key }}%</span>
         </div>
         <q-slider v-model="state.weights.key" :min="0" :max="100" dense color="pink-4" @update:model-value="state.matchPreset = 'custom'" />
 
-        <div class="row justify-between text-caption text-grey-4 cursor-help">
+        <div class="row justify-between text-caption wl-text-1 cursor-help">
             <span>{{ t('discovery.wEnergy') }}<q-tooltip>{{ t('disc.tip.wEnergy') }}</q-tooltip></span>
             <span class="monospace">{{ state.weights.energy }}%</span>
         </div>
@@ -128,7 +128,7 @@
     <!-- Filters -->
     <div class="text-caption text-weight-bold text-primary q-mb-xs">{{ t('discovery.filters') }}</div>
     <div class="q-px-xs q-mb-xs">
-        <div class="row justify-between text-caption text-grey-4 cursor-help">
+        <div class="row justify-between text-caption wl-text-1 cursor-help">
             <span>{{ t('discovery.minSimilarity') }}<q-tooltip>{{ t('disc.tip.minSim') }}</q-tooltip></span>
             <span class="monospace">{{ state.minSimilarity }}%</span>
         </div>
@@ -159,7 +159,7 @@
     />
 
     <div class="q-px-xs q-mb-xs">
-        <div class="row justify-between text-caption text-grey-4 cursor-help">
+        <div class="row justify-between text-caption wl-text-1 cursor-help">
             <span>{{ t('discovery.resultsLimit') }}<q-tooltip>{{ t('disc.tip.limit') }}</q-tooltip></span>
             <span class="monospace">{{ t('disc.top', { n: state.seedsLimit }) }}</span>
         </div>
@@ -167,7 +167,7 @@
     </div>
 
     <div class="row items-center justify-between q-mt-xs">
-        <span class="text-caption text-grey-4">{{ t('discovery.camelotFilter') }}</span>
+        <span class="text-caption wl-text-1">{{ t('discovery.camelotFilter') }}</span>
         <q-btn v-if="state.allowedKeys.length > 0" flat dense size="xs" no-caps color="primary" :label="t('discovery.clearKeys')" @click="state.allowedKeys = []" />
     </div>
     <div class="camelot-grid q-mt-xs q-mb-sm">

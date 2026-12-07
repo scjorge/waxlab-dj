@@ -19,14 +19,14 @@
         />
     </WlSection>
 
-    <div class='text-caption text-grey-5 exp-dest'>
+    <div class='text-caption wl-text-2 exp-dest'>
         <span>{{ t('edit.exportDest') }}:</span>
         <WlPathText :value='exportDestinationPreview' class='text-primary' />
     </div>
-    <div class='text-caption text-grey-5'>
+    <div class='text-caption wl-text-2'>
         {{ summaryLabel(exportOptions, t('edit.exp.sourceRate'), { mono: t('edit.exp.mono'), stereo: t('edit.exp.stereo') }) }}
     </div>
-    <div class='text-caption text-grey-5'>
+    <div class='text-caption wl-text-2'>
         {{ t('edit.duration') }}: <span class='monospace text-white'>{{ fmtTime(renderSeconds) }}</span> ·
         {{ t('edit.tracksLabel') }}: <span class='text-white'>{{ tracks.length }}</span> ·
         {{ t('edit.clipsLabel') }}: <span class='text-white'>{{ allClips.length }}</span>
@@ -35,7 +35,7 @@
         v-if='exporting'
         :value='renderProgress'
         color='primary'
-        track-color='grey-9'
+        track-color='raised'
         size='6px'
         rounded
         data-test='export-progress'
@@ -50,7 +50,7 @@
             :label='t("edit.exp.stop")'
             @click='stopExport'
         />
-        <q-btn v-else flat no-caps :label='t("common.cancel")' color='grey-5' v-close-popup />
+        <q-btn v-else flat no-caps :label='t("common.cancel")' color='wl-2' v-close-popup />
         <q-btn
             unelevated
             no-caps

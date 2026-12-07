@@ -17,31 +17,31 @@
         <WlSection :title='t("export.what")'>
             <div class='column'>
                 <q-toggle v-model='draft.selection.library' dense :label='t("export.library")' data-test='export-library' />
-                <div class='text-caption text-grey-5'>{{ t('export.libraryHint') }}</div>
+                <div class='text-caption wl-text-2'>{{ t('export.libraryHint') }}</div>
             </div>
-            <div class='text-caption text-grey-5'>{{ t('export.playlists') }}</div>
+            <div class='text-caption wl-text-2'>{{ t('export.playlists') }}</div>
             <WlSegmented v-model='choiceKind' :options='choiceOptions' data-test='export-playlists' />
             <ExportPlaylistTree v-if='draft.selection.playlists.kind === "chosen"' v-model='chosen' :nodes='nodes' />
-            <div v-if='draft.selection.playlists.kind !== "none"' class='text-caption text-grey-5'>{{ playlistsHint }}</div>
+            <div v-if='draft.selection.playlists.kind !== "none"' class='text-caption wl-text-2'>{{ playlistsHint }}</div>
         </WlSection>
 
         <WlSection v-if='draft.m3u' :title='t("export.m3u.title")'>
             <ToolInputExplorer v-model='draft.m3u.folder' :folders-only='true' :label='t("export.m3u.folder")' />
             <WlFormGrid :cols='2'>
                 <div v-for='opt in m3uChoices' :key='opt.key' class='wl-stack-xs'>
-                    <div class='text-caption text-grey-5'>{{ t(`export.m3u.${opt.key}`) }}</div>
+                    <div class='text-caption wl-text-2'>{{ t(`export.m3u.${opt.key}`) }}</div>
                     <WlSegmented v-model='draft.m3u[opt.key]' :options='opt.options' :data-test='`export-m3u-${opt.key}`' />
                 </div>
             </WlFormGrid>
             <div v-if='folderMoved' class='text-caption text-warning' data-test='export-m3u-moved'>{{ t('export.m3u.moved') }}</div>
-            <div class='text-caption text-grey-5'>{{ t('export.m3u.ownership') }}</div>
+            <div class='text-caption wl-text-2'>{{ t('export.m3u.ownership') }}</div>
         </WlSection>
 
         <WlSection v-if='draft.music' :title='t("export.music.title")'>
             <q-input v-model='draft.music.folderName' :label='t("export.music.folder")' dense outlined dark data-test='export-music-folder' />
             <q-toggle v-if='draft.selection.library' v-model='draft.music.libraryPlaylist' dense :label='t("export.music.libraryPlaylist")' />
             <q-toggle v-model='draft.music.refresh' dense :label='t("export.music.refresh")' />
-            <div class='ee-notice text-caption text-grey-3 row no-wrap wl-gap-sm' data-test='export-music-notice'>
+            <div class='ee-notice text-caption wl-text-1 row no-wrap wl-gap-sm' data-test='export-music-notice'>
                 <q-icon name='mdi-information-outline' color='primary' size='18px' />
                 <span>{{ t('export.music.notice', { folder: draft.music.folderName || MUSIC_FOLDER }) }}</span>
             </div>
@@ -55,7 +55,7 @@
     </template>
 
     <template #actions>
-        <q-btn flat no-caps color='grey-4' :label='t("common.cancel")' :disable='editor.saving' v-close-popup />
+        <q-btn flat no-caps color='wl-1' :label='t("common.cancel")' :disable='editor.saving' v-close-popup />
         <q-btn
             unelevated no-caps color='primary' text-color='black'
             :label='t("export.save")'

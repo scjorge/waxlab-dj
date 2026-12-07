@@ -19,6 +19,7 @@ mod qt_cache;
 mod scan;
 mod schema;
 mod tracks;
+mod waves;
 
 pub use library::*;
 pub use scan::*;

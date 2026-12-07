@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import type { DestinationView, ExportSyncSummary, PlaylistNode } from '../generated/protocol';
 import {
-    canRetry, canSync, checkOf, chosenPlaylists, draftIssues, newDestination, summaryCounts, toggle, uniqueName,
+    canRetry, canSync, checkOf, chosenPlaylists, destinationStats, draftIssues, newDestination, summaryCounts, syncWhen, toggle,
+    uniqueName,
 } from './export';
 
 function node(nodeId: string, parentId: string | null, kind: PlaylistNode['kind'] = 'playlist', sortOrder = 0): PlaylistNode {
@@ -97,5 +98,23 @@ describe('what a destination shows', () => {
         expect(canRetry(view({ state: 'running', last: summary({ failedKeys: ['x'] }) }))).toBe(false);
         expect(canSync(view({ state: 'unavailable' }))).toBe(false);
         expect(canSync(view({ state: 'pending' }))).toBe(true);
+    });
+});
+
+describe('destinationStats', () => {
+    it('is empty before the first sync', () => {
+        expect(destinationStats(view({ last: null }))).toEqual({ playlists: null, tracks: null, problems: null });
+    });
+
+    it('counts the playlists and tracks the last sync left and what needs a look', () => {
+        const last = summary({ created: 3, updated: 9, unchanged: 30, removed: 4, tracksAdded: 5, tracksLinked: 100, missing: 2, failed: 1 });
+        expect(destinationStats(view({ last }))).toEqual({ playlists: 42, tracks: 105, problems: 3 });
+    });
+});
+
+describe('syncWhen', () => {
+    it('writes the finish time in the given locale', () => {
+        const s = summary({ finishedAt: Date.UTC(2026, 11, 6, 14, 25) / 1000 });
+        expect(syncWhen(s, 'pt-BR')).toMatch(/06\/12\/2026/);
     });
 });

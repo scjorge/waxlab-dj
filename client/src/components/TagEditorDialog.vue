@@ -5,7 +5,7 @@
     @update:model-value='(v: boolean) => { if (!v) close(); }' @escape-key='close' @keydown='onKeyDown'
 >
     <template #title>
-        <div class='ellipsis text-subtitle1 text-weight-medium text-grey-3'>{{file?.filename ?? t('tagEditor.loading')}}</div>
+        <div class='ellipsis text-subtitle1 text-weight-medium wl-text-1'>{{file?.filename ?? t('tagEditor.loading')}}</div>
     </template>
     <template #header-extra>
         <q-badge v-if='changes.length' color='primary' text-color='black'>{{ t('tagEditor.unsaved') }}</q-badge>
@@ -23,7 +23,7 @@
             <div>
                 <div v-for='(tag, i) in Object.keys(file.tags)' :key='i' class='row q-my-sm'>
                     <div class='col-3 text-body2 text-uppercase text-primary text-weight-medium q-mt-sm q-pr-xs' style='text-overflow: ellipsis; overflow: hidden;'>
-                        <span v-if='ABSTRACTIONS[tag]'><span class='text-uppercase text-primary text-weight-medium'>{{ABSTRACTIONS[tag]}} </span><span class="text-grey-4 monospace text-caption">&#x2008;{{tag}}</span></span>
+                        <span v-if='ABSTRACTIONS[tag]'><span class='text-uppercase text-primary text-weight-medium'>{{ABSTRACTIONS[tag]}} </span><span class="wl-text-1 monospace text-caption">&#x2008;{{tag}}</span></span>
                         <span v-if='!ABSTRACTIONS[tag]'>{{tag}}</span>
                     </div>
                     <q-input
@@ -45,7 +45,7 @@
 
             <!-- Add new tag -->
             <div class='row'>
-                <div class='col-3 q-pt-sm text-weight-medium text-grey-4 text-body2'>{{ t('tagEditor.addTextTag') }}</div>
+                <div class='col-3 q-pt-sm text-weight-medium wl-text-1 text-body2'>{{ t('tagEditor.addTextTag') }}</div>
                 <TagField tageditor class='col-8' dense :format='tagFormat!' @update:model-value='newTag = $event'></TagField>
                 <div class='col-1 q-pl-md q-pt-xs'>
                     <q-btn round dense flat @click='addNewTag'>
@@ -62,7 +62,7 @@
                     <q-icon name='mdi-plus' color='primary'></q-icon>
                 </q-btn>
             </div>
-            <div class='text-grey-4 albumart-container text-center'>
+            <div class='wl-text-1 albumart-container text-center'>
                 <div v-for='(image, i) in file.images' :key='"art"+i' class='q-mr-md'>
                     <TagEditorAlbumArt 
                         :image='image' 
@@ -77,7 +77,7 @@
             <div v-if='file.id3'>
                 <!-- Comments -->
                 <div class='text-uppercase text-primary text-weight-medium'>
-                    {{ t('tagEditor.comments') }} <span class="text-grey-4 monospace text-caption q-pl-xs">COMM</span>
+                    {{ t('tagEditor.comments') }} <span class="wl-text-1 monospace text-caption q-pl-xs">COMM</span>
                     <q-btn round flat class='q-mb-xs q-ml-sm' @click='addID3Comment'>
                         <q-icon name='mdi-plus' color='primary'></q-icon>
                     </q-btn>
@@ -119,7 +119,7 @@
 
                 <!-- Unsynchronized lyrics -->
                 <div class='text-uppercase text-primary text-weight-medium'>
-                    {{ t('tagEditor.lyrics') }} <span class="text-grey-4 monospace text-caption q-pl-xs">USLT</span>
+                    {{ t('tagEditor.lyrics') }} <span class="wl-text-1 monospace text-caption q-pl-xs">USLT</span>
                     <q-btn round flat class='q-mb-xs q-ml-sm' @click='addID3USLT'>
                         <q-icon name='mdi-plus' color='primary'></q-icon>
                     </q-btn>
@@ -165,7 +165,7 @@
                 <!-- Popularimeter -->
                 <div>
                     <div class='text-uppercase text-primary text-weight-medium'>
-                        {{ t('tagEditor.popularimeter') }} <span class="text-grey-4 monospace text-caption q-pl-xs">POPM</span>
+                        {{ t('tagEditor.popularimeter') }} <span class="wl-text-1 monospace text-caption q-pl-xs">POPM</span>
                         <q-btn v-if='!file.id3.popularimeter' round flat class='q-mb-xs q-ml-sm' @click='addPOPM'>
                             <q-icon name='mdi-plus' color='primary'></q-icon>
                         </q-btn>
@@ -224,8 +224,8 @@
     </div>
 
     <template v-if='file' #actions>
-        <span class='text-caption text-grey-6 q-mr-auto'>{{ t('tagEditor.saveHint', { key: isMac ? '⌘' : 'Ctrl' }) }}</span>
-        <q-btn flat color='grey-4' :label='t("common.close")' @click='close'></q-btn>
+        <span class='text-caption wl-text-2 q-mr-auto'>{{ t('tagEditor.saveHint', { key: isMac ? '⌘' : 'Ctrl' }) }}</span>
+        <q-btn flat color='wl-1' :label='t("common.close")' @click='close'></q-btn>
         <q-btn unelevated color='primary' text-color='black' class='text-weight-medium' :label='t("common.save")' @click='save()'></q-btn>
         <q-btn unelevated color='primary' text-color='black' class='text-weight-medium' :label='t("tagEditor.saveClose")' @click='save(true)'></q-btn>
     </template>

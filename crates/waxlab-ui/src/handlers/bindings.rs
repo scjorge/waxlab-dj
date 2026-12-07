@@ -109,6 +109,7 @@ pub(crate) fn generate() -> (String, Vec<String>) {
         waxlab_app::playlists::PlaylistEvent,
         waxlab_app::edit::EditEvent,
         waxlab_app::library::LibraryEvent,
+        waxlab_app::track_waves::TrackWavesEvent,
         waxlab_app::stream::StreamEvent,
         waxlab_app::tags::TagsEvent,
         waxlab_app::tooljobs::ToolJobsEvent,

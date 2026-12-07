@@ -3,13 +3,13 @@
 <div class='row items-center justify-start wrap q-mx-md q-mb-xs qt-fixed-section' style='gap: var(--space-3);'>
     <!-- Selected track actions (left, icon-only with tooltips) -->
     <div class='qt-batch-bar row items-center no-wrap q-px-xs q-py-xs' style='gap: var(--space-1);'>
-        <q-btn dense flat round size='sm' color='grey-4' icon='mdi-pencil' :disable='!selectedTrackPath' @click='selectedTrackPath && onEditTags(selectedTrackPath)'>
+        <q-btn dense flat round size='sm' color='wl-1' icon='mdi-pencil' :disable='!selectedTrackPath' @click='selectedTrackPath && onEditTags(selectedTrackPath)'>
             <q-tooltip>{{ t('qt.ctx.editTags') }}</q-tooltip>
         </q-btn>
-        <q-btn dense flat round size='sm' color='grey-4' icon='mdi-content-cut' :disable='!selectedTrackPath || !$1t.editProjectId.value' @click='selectedTrackPath && openInEdit(selectedTrackPath)'>
+        <q-btn dense flat round size='sm' color='wl-1' icon='mdi-content-cut' :disable='!selectedTrackPath || !$1t.editProjectId.value' @click='selectedTrackPath && openInEdit(selectedTrackPath)'>
             <q-tooltip>{{ !$1t.editProjectId.value ? t('qt.openEditFirst') : t('qt.ctx.openEdit') }}</q-tooltip>
         </q-btn>
-        <q-btn dense flat round size='sm' color='grey-4' icon='mdi-waveform' :disable='!selectedTrackPath' @click='selectedTrackPath && onSpectrogram(selectedTrackPath)'>
+        <q-btn dense flat round size='sm' color='wl-1' icon='mdi-waveform' :disable='!selectedTrackPath' @click='selectedTrackPath && onSpectrogram(selectedTrackPath)'>
             <q-tooltip>{{ t('qt.ctx.spectrogram') }}</q-tooltip>
         </q-btn>
         <q-btn dense flat round size='sm' color='primary' icon='mdi-creation' :disable='!selectedTrackPath' @click='selectedTrackPath && openSimilarDialog(selectedTrackPath)'>
@@ -19,25 +19,25 @@
 
     <!-- Batch Tools (right) -->
     <div class='qt-batch-bar row items-center wrap q-px-sm q-py-xs' style='gap: var(--space-2);'>
-        <div class='row items-center no-wrap text-caption text-grey-3 text-weight-bold' style='font-size: var(--fs-xs);'>
+        <div class='row items-center no-wrap text-caption wl-text-1 text-weight-bold' style='font-size: var(--fs-xs);'>
             <q-icon name='mdi-layers-triple-outline' size='14px' class='q-mr-xs' />
             <span>({{ toolsTargetPaths.length }})</span>
         </div>
-        <q-checkbox dense size='xs' v-model='toolsBatch' :label='t("qt.batch")' color='primary' class='text-caption text-grey-3' style='font-size: var(--fs-xs);' />
+        <q-checkbox dense size='xs' v-model='toolsBatch' :label='t("qt.batch")' color='primary' class='text-caption wl-text-1' style='font-size: var(--fs-xs);' />
         <q-separator vertical dark class='q-mx-xs' />
         <q-btn
             dense
             outline
             no-caps
             size='sm'
-            color='grey-4'
+            color='wl-1'
             icon='mdi-toolbox-outline'
             icon-right='mdi-menu-down'
             class='q-px-xs'
             :disable='toolsTargetPaths.length === 0 || $1t.lock.value.locked'
         >
             <q-tooltip>{{ t('qt.batchActions') }} ({{ toolsTargetPaths.length }})</q-tooltip>
-            <q-menu anchor='bottom left' self='top left' class='bg-darker'>
+            <q-menu anchor='bottom left' self='top left' class='wl-bg-1'>
                 <q-list class='wl-menu-md' dense>
                     <q-item v-for='tool in batchTools' :key='tool.label' clickable v-close-popup @click='tool.run'>
                         <q-item-section class='wl-icon-slot' avatar>
@@ -45,7 +45,7 @@
                         </q-item-section>
                         <q-item-section>
                             <q-item-label>{{ tool.label }}</q-item-label>
-                            <q-item-label caption class='text-grey-6'>{{ tool.desc }}</q-item-label>
+                            <q-item-label caption class='wl-text-2'>{{ tool.desc }}</q-item-label>
                         </q-item-section>
                     </q-item>
                 </q-list>

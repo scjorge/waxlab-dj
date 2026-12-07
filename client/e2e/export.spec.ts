@@ -57,6 +57,7 @@ test('an M3U destination syncs the playlists to a folder in the background', asy
     await detail.locator('[data-test=export-sync]').click();
     await expect(detail.locator('[data-test=export-history]')).toBeVisible({ timeout: 30_000 });
     await expect(detail.locator('[data-test=export-state]')).toContainText('Up to date');
+    if (process.env.WL_SCREENSHOTS) await page.screenshot({ path: join(process.env.WL_SCREENSHOTS, 'export-detail.png') });
 
     // The sync's log opens in Background tasks, with its phase
     await detail.locator('[data-test=export-log]').click();

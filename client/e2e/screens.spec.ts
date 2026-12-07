@@ -2,7 +2,7 @@
 import { expect, test } from '@playwright/test';
 import { copyFileSync, existsSync, mkdirSync, readdirSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
-import { explorerAt, inbox, music, openApp, row } from './helpers';
+import { explorerAt, inbox, music, openApp, row, nav } from './helpers';
 
 test('Playlists: create a playlist, rename it, and create a smart playlist', async ({ page }) => {
     const errors: string[] = [];
@@ -43,7 +43,7 @@ test('Settings: every tab opens with its content', async ({ page }) => {
     const errors: string[] = [];
     page.on('pageerror', (e) => errors.push(e.message));
     await openApp(page);
-    await page.locator('.q-btn', { has: page.locator('.mdi-cog') }).first().click();
+    await page.locator('[data-test=open-settings]').click();
     const dialog = page.locator('.q-dialog').last();
     for (const tab of ['Tag', 'Explorer', 'Stream', 'Edit', 'General']) {
         await dialog.getByRole('tab', { name: tab, exact: true }).click();
@@ -163,7 +163,7 @@ test('Playlists: tracks added from the Explorer; row menu, duplicate, remove and
     await page.locator('.q-menu').getByText('Add to Playlist', { exact: true }).click();
     await page.locator('.q-menu').getByText('E2E Peak', { exact: true }).click();
 
-    await page.getByRole('tab', { name: 'Playlists' }).click();
+    await nav(page, 'Playlists').click();
     await page.locator('.pl-tree-root').getByText('E2E Peak', { exact: true }).click();
     const rows = page.locator('.playlists-table tbody tr.track-row');
     await expect(rows).toHaveCount(2);
@@ -291,7 +291,7 @@ test('Tag: grouped filter, spectrogram, and each batch tool dialog opens for the
     page.on('pageerror', (e) => errors.push(e.message));
     await explorerAt(page, inbox);
     await page.getByRole('button', { name: 'Open in Library' }).click();
-    await page.getByRole('tab', { name: 'Tag' }).click();
+    await nav(page, 'Tag').click();
     await expect(page.getByText('Tone A', { exact: true }).first()).toBeVisible();
     const filtered = page.locator('span', { hasText: 'Filtered:' }).locator('.monospace');
     const before = Number(await filtered.textContent());
@@ -352,7 +352,7 @@ test('Edit: project with a clip from the side explorer; duplicate, undo / redo, 
     page.on('pageerror', (e) => errors.push(e.message));
     // The editor's side explorer shows the Explorer's first pane
     await explorerAt(page, inbox);
-    await page.getByRole('tab', { name: 'Edit' }).click();
+    await nav(page, 'Edit').click();
 
     // New project from the hub
     await page.getByLabel('Project Name').fill('E2E Edit');
@@ -464,7 +464,7 @@ test('r042_on_the_tag_view_with_tracks_a_dialog_gets_its_keys', async ({ page })
     // Tracks loaded in the Tag view turn its shortcuts on
     await explorerAt(page, join(music, 'formats'));
     await page.getByRole('button', { name: 'Open in Library' }).click();
-    await page.getByRole('tab', { name: 'Tag' }).click();
+    await nav(page, 'Tag').click();
     await page.getByText('Format f.flac', { exact: true }).first().click();
     const remaining = page.locator('.dj-time-remaining');
     await expect(remaining).not.toHaveText('-00:00.0');

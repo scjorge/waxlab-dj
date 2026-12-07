@@ -732,8 +732,8 @@ const OPENKEY_KEYS: Record<string, string> = {
     "4d":   "11B"
 }
 
-// Get color for musical key
-function keyColor(key?: string | null) {
+/** The Camelot wheel colour of a key in Camelot, OpenKey or standard notation, if it is one */
+export function keyHex(key?: string | null): string | undefined {
     if (!key) return;
     key = key.trim().toUpperCase();
     // Camelot or OpenKey
@@ -743,6 +743,12 @@ function keyColor(key?: string | null) {
         if (key.length < 3) key = `0${key}`;
         color = KEY_COLORS[key.toUpperCase()];
     }
+    return color;
+}
+
+// Get color for musical key
+function keyColor(key?: string | null) {
+    const color = keyHex(key);
     if (color) {
         return `color: ${color};`;
     }

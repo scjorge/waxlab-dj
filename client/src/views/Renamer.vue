@@ -8,7 +8,7 @@
         active-color='primary'
         indicator-color='primary'
         align='center'
-        class='bg-darker text-grey-5 rn-subtabs'
+        class='wl-bg-1 wl-text-2 rn-subtabs'
         v-if='!$1t.lock.value.locked'
     >
         <q-tab name='profiles' icon='mdi-tune-variant' :label='t("at.tabProfiles")' />
@@ -30,7 +30,7 @@
                         v-model='customOutDir'
                         @update:model-value='onToggleCustomOutDir'
                     />
-                    <div v-if='!customOutDir' class='text-caption text-grey-6 q-mt-xs'>
+                    <div v-if='!customOutDir' class='text-caption wl-text-2 q-mt-xs'>
                         {{ t('renamer.outputSameAsInput') }}
                     </div>
                     <div v-else class='full-width q-mt-sm'>
@@ -46,13 +46,13 @@
 
                 <!-- Template -->
                 <div class='text-subtitle2 text-bold text-primary wl-section-title'>{{ t('renamer.templateTitle') }}</div>
-                <div class='text-subtitle2 text-grey-6'>{{ t('renamer.templateHintPrefix') }} <span class='keybind-icon q-px-sm text-caption text-bold'>{{ t('renamer.click') }}</span> <span class="text-weight-bold text-caption"><q-icon style='padding-bottom: var(--space-2);' name='mdi-help-circle-outline'></q-icon> {{ t('renamer.help') }}</span> {{ t('renamer.onRight') }}</div>
+                <div class='text-subtitle2 wl-text-2'>{{ t('renamer.templateHintPrefix') }} <span class='keybind-icon q-px-sm text-caption text-bold'>{{ t('renamer.click') }}</span> <span class="text-weight-bold text-caption"><q-icon style='padding-bottom: var(--space-2);' name='mdi-help-circle-outline'></q-icon> {{ t('renamer.help') }}</span> {{ t('renamer.onRight') }}</div>
 
                 <RenamerTemplateEditor ref='templateEditor' v-model='config.template' />
 
                 <!-- Saved templates -->
                 <div class='row items-center justify-center wl-gap-xs q-mt-md q-pt-xs'>
-                    <span class='text-caption text-grey-6 q-mr-xs'>{{ t('renamer.savedTemplates') }}</span>
+                    <span class='text-caption wl-text-2 q-mr-xs'>{{ t('renamer.savedTemplates') }}</span>
                     <q-chip
                         v-for='(tpl, i) in savedTemplates'
                         :key='"tpl" + i'
@@ -88,7 +88,7 @@
             <div class='full-width' v-if='preview.length > 0'>
                 <div class='q-mt-md q-mb-sm text-subtitle2 text-bold text-primary wl-section-title'>{{ t('renamer.preview') }}</div>
                 <div v-for='(file, i) in preview' :key='"prev"+i'>
-                    <div class='text-caption monospace text-grey-5 q-my-md'>{{file[1]}}</div>
+                    <div class='text-caption monospace wl-text-2 q-my-md'>{{file[1]}}</div>
                 </div>
             </div>
 
@@ -134,19 +134,19 @@
                 :profiles='profileNames'
                 @edit-profiles='activeTab = "profiles"'
             >
-                <div class='text-grey-4 ellipsis'>
-                    <span class='text-grey-6'>Template:</span>
+                <div class='wl-text-1 ellipsis'>
+                    <span class='wl-text-2'>Template:</span>
                     <span v-if='config.template && config.template.trim()' class='text-white monospace q-ml-xs'>{{ config.template }}</span>
                     <span v-else class='text-warning q-ml-xs'>{{ t('err.missingTemplate') }}</span>
                 </div>
-                <div class='text-grey-4 q-mt-xs ellipsis' v-if='config.outDir'>
-                    <span class='text-grey-6'>{{ t('renamer.outputFolderLabel') }}:</span>
+                <div class='wl-text-1 q-mt-xs ellipsis' v-if='config.outDir'>
+                    <span class='wl-text-2'>{{ t('renamer.outputFolderLabel') }}:</span>
                     <span class='text-white q-ml-xs'>{{ config.outDir }}</span>
                 </div>
-                <div class='text-grey-4 q-mt-xs'>
-                    <span class='text-grey-6'>{{ t('renamer.copyFiles') }}:</span>
+                <div class='wl-text-1 q-mt-xs'>
+                    <span class='wl-text-2'>{{ t('renamer.copyFiles') }}:</span>
                     <span class='text-white q-ml-xs'>{{ config.copy ? 'ON' : 'OFF' }}</span>
-                    <span class='text-grey-6 q-ml-md'>{{ t('renamer.overwrite') }}:</span>
+                    <span class='wl-text-2 q-ml-md'>{{ t('renamer.overwrite') }}:</span>
                     <span class='text-white q-ml-xs'>{{ config.overwrite ? 'ON' : 'OFF' }}</span>
                 </div>
                 <template #actions>
@@ -175,9 +175,9 @@
             show-value
             size='72px'
             color='primary'
-            track-color='grey-9'
+            track-color='raised'
         >{{ runTotal ? Math.round(runDone / runTotal * 100) + '%' : '' }}</q-circular-progress>
-        <div class='text-caption text-grey-5 q-mt-md monospace'>
+        <div class='text-caption wl-text-2 q-mt-md monospace'>
             <span v-if='runTotal'>{{ runDone }} / {{ runTotal }}</span>
             <span v-else-if='runLoaded'>{{ t('renamer.readingTags', { n: runLoaded }) }}</span>
         </div>
@@ -438,7 +438,7 @@ onMounted(() => {
                     title: json.error ? t('common.error') : (json.stopped ? `${t('common.done')} ${t('qt.tool.stopped')}` : t('common.done')),
                     message: json.error
                         ? escapeHtml(translateError(json.error))
-                        : `${t('renamer.doneMsg')}<br><span class="text-grey-5">${summary}</span>${failedList ? `<div class="q-mt-sm">${failedList}</div>` : ''}`,
+                        : `${t('renamer.doneMsg')}<br><span class="wl-text-2">${summary}</span>${failedList ? `<div class="q-mt-sm">${failedList}</div>` : ''}`,
                     html: true,
                     ok: {
                         color: 'primary',

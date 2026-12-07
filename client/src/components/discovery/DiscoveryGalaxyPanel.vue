@@ -2,7 +2,7 @@
 <template>
 <div>
     <div class="text-caption text-weight-bold text-primary q-mb-xs">{{ t('discovery.modeGalaxy') }}</div>
-    <div class="text-caption text-grey-5 q-mb-sm">{{ t('discovery.lassoHint') }}</div>
+    <div class="text-caption wl-text-2 q-mb-sm">{{ t('discovery.lassoHint') }}</div>
 
     <q-select
         v-model="state.mapColorBy"
@@ -42,12 +42,12 @@
         <q-btn flat round dense size="xs" icon="mdi-close" @click="clearGalaxyRefTrack" />
     </div>
 
-    <div class="row justify-between text-caption text-grey-4 cursor-help">
+    <div class="row justify-between text-caption wl-text-1 cursor-help">
         <span>{{ t('discovery.minSimilarity') }}<q-tooltip>{{ t('disc.tip.minSimMap') }}</q-tooltip></span>
         <span class="monospace">{{ state.mapMinSimilarity }}%</span>
     </div>
     <q-slider v-model="state.mapMinSimilarity" :min="0" :max="95" :step="5" dense color="teal-4" class="q-mb-xs" @change="loadGalaxyMap" />
-    <div class="text-caption text-grey-5 q-mb-xs">{{ t('discovery.mapRightClickHint') }}</div>
+    <div class="text-caption wl-text-2 q-mb-xs">{{ t('discovery.mapRightClickHint') }}</div>
 
     <q-input v-model="state.genreFilter" dense outlined dark clearable :placeholder="t('discovery.genreFilter')" class="q-mb-sm" />
 
@@ -78,7 +78,7 @@
         />
         <q-btn
             flat
-            color="grey-4"
+            color="wl-1"
             :label="t('discovery.clearSel')"
             class="full-width"
             no-caps

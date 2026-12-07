@@ -10,7 +10,7 @@
 <WlDialog v-model='open' size='md' :persistent='persistent' :closable='false' :separator='false'>
     <template #title>
         <div class='text-subtitle2 text-bold text-primary'>{{ title }}</div>
-        <div class='text-caption text-grey-5' :class='{ "monospace qt-tool-path": mono }'>{{ subtitle }}</div>
+        <div class='text-caption wl-text-2' :class='{ "monospace qt-tool-path": mono }'>{{ subtitle }}</div>
     </template>
     <slot />
     <template #actions>

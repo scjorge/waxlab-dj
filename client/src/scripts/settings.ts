@@ -9,6 +9,10 @@ function defaultProfile<T>(config: T): { name: string; config: T } {
     return { name: 'Default', config: JSON.parse(JSON.stringify(config)) as T };
 }
 
+/** The accent colour the app ships with, stored in the settings as a hex string (palette.scss's
+ *  $wl-accent) */
+export const DEFAULT_PRIMARY_COLOR = '#00D2BF';
+
 class Settings {
     path?: string;
     autoTaggerConfig: any = {};
@@ -16,7 +20,7 @@ class Settings {
     autoTaggerProfiles: AutotaggerProfile[] = [];
     autoTaggerProfile: string = 'Default';
     showAutoTaggerProfiles: boolean = true;
-    primaryColor: string = '#00D2BF';
+    primaryColor: string = DEFAULT_PRIMARY_COLOR;
     language: 'en' | 'pt-BR' = 'en';
     volume: number = 0.05;
     helpButton: boolean = true;
@@ -54,6 +58,10 @@ class Settings {
     streamDockSide: 'left' | 'right' = 'right';
     /// Resizable / hideable side panels
     sidePanels: SidePanels = new SidePanels();
+    /// The app sidebar shows only icons (ADR 004)
+    sidebarCollapsed: boolean = false;
+    /** Row height of the track tables (redesign, section 8): comfortable 44 px, compact 36 px */
+    density: 'comfortable' | 'compact' = 'comfortable';
 
     renamer: RenamerSettings = new RenamerSettings();
     renamerProfiles: RenamerProfile[] = [defaultProfile(this.renamer)];

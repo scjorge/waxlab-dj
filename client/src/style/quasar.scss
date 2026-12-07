@@ -1,13 +1,17 @@
-$primary   : #00D2BF;
-$secondary : #106c61;
-$accent    : #141518;
+// Quasar's brand variables, fed by the app palette (ADR 005) so Quasar components and our tokens
+// never disagree. Loaded by the Quasar Vite plugin into every Sass block.
+@import 'palette.scss';
 
-$dark      : #141518;
-$dark-page : #121316;
+$primary   : $wl-accent;
+$secondary : $wl-accent-deep;
+$accent    : $wl-bg-1;
 
-$positive  : #21BA45;
-$negative  : #C10015;
-$info      : #31CCEC;
-$warning   : #F2C037;
+$dark      : $wl-bg-2;
+$dark-page : $wl-bg-0;
 
-$tooltip-background: #0e0f12 !default;
+$positive  : $wl-ok;
+$negative  : $wl-err-fill;
+$info      : $wl-info;
+$warning   : $wl-warn;
+
+$tooltip-background: $wl-bg-3 !default;

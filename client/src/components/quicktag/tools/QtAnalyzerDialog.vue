@@ -11,28 +11,28 @@
         popup-content-class='no-shadow'
         @update:model-value='onSelectAnalyzerProfile'
     />
-    <div class='q-pa-sm bg-darker rounded-borders text-caption'>
-        <div class='text-grey-4'>
-            <span class='text-grey-6'>BPM:</span>
+    <div class='q-pa-sm wl-bg-1 rounded-borders text-caption'>
+        <div class='wl-text-1'>
+            <span class='wl-text-2'>BPM:</span>
             <span class='text-white q-ml-xs'>{{ analyzerConfig.analyzeBpm ? (analyzerConfig.overwriteBpm ? t('qt.modal.overwrite') : t('common.on')) : t('common.off') }}</span>
-            <span class='text-grey-6 q-ml-md'>{{ t('field.key') }}:</span>
+            <span class='wl-text-2 q-ml-md'>{{ t('field.key') }}:</span>
             <span class='text-white q-ml-xs'>{{ analyzerConfig.analyzeKey ? `${analyzerConfig.keyFormat.toUpperCase()}${analyzerConfig.overwriteKey ? t('qt.modal.overwriteSuffix') : ''}` : t('common.off') }}</span>
         </div>
-        <div class='text-grey-4 q-mt-xs'>
-            <span class='text-grey-6'>{{ t('analyzer.dryRun') }}:</span>
+        <div class='wl-text-1 q-mt-xs'>
+            <span class='wl-text-2'>{{ t('analyzer.dryRun') }}:</span>
             <span class='text-white q-ml-xs'>{{ analyzerConfig.dryRun ? t('common.on') : t('common.off') }}</span>
-            <span class='text-grey-6 q-ml-md'>{{ t('analyzer.similarityShort') }}:</span>
+            <span class='wl-text-2 q-ml-md'>{{ t('analyzer.similarityShort') }}:</span>
             <span class='text-primary q-ml-xs'>{{ analyzerConfig.analyzeSimilarity ? (analyzerConfig.useDiscogsEffnet ? 'Discogs-EffNet' : t('qt.modal.spectral')) : t('common.off') }}</span>
         </div>
-        <div class='text-grey-4 q-mt-xs'>
-            <span class='text-grey-6'>{{ t('field.genre') }}:</span>
+        <div class='wl-text-1 q-mt-xs'>
+            <span class='wl-text-2'>{{ t('field.genre') }}:</span>
             <span class='text-cyan-4 q-ml-xs'>{{ analyzerConfig.saveGenreFromModel ? (analyzerConfig.overwriteGenre ? t('qt.modal.modelOverwrite') : t('qt.modal.model')) : t('common.off') }}</span>
         </div>
     </div>
     <QtToolProgress v-if='analyzing || analyzerDoneCount > 0' :label="analyzing ? t('analyzer.analyzing') : t('analyzer.done')" :count="`${analyzerDoneCount} / ${analyzerTotal}`" :value="analyzerTotal > 0 ? analyzerDoneCount / analyzerTotal : 0" />
     <template #actions>
         <q-btn v-if='analyzing' flat color='red' :loading='analyzerStopping' :label="t('common.stop')" @click='stopAnalyzerFiltered' />
-        <q-btn v-else flat color='grey-5' :label="t('common.close')" v-close-popup />
+        <q-btn v-else flat color='wl-2' :label="t('common.close')" v-close-popup />
         <q-btn
             v-if='!analyzing'
             flat

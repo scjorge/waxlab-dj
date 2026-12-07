@@ -1,22 +1,22 @@
 <template>
 <div class='q-px-sm q-pb-xs'>
     <div class='row items-center no-wrap'>
-        <span class='text-caption monospace text-grey-6'>{{formatDuration(position) || '0:00'}}</span>
+        <span class='text-caption monospace wl-text-2'>{{formatDuration(position) || '0:00'}}</span>
         <q-slider
             :model-value='position' :min='0' :max='Math.max(duration, 1)' dense class='q-mx-sm col'
             :disable='sliderDisabled' @update:model-value='(v) => emit("drag", v ?? 0)' @change='(v) => emit("seek", v)' color='primary'
         ></q-slider>
-        <span class='text-caption monospace text-grey-6'>{{formatDuration(duration)}}</span>
+        <span class='text-caption monospace wl-text-2'>{{formatDuration(duration)}}</span>
     </div>
     <div class='row items-center no-wrap'>
         <slot name='left'></slot>
-        <q-btn flat round dense :icon='skipTracks ? "mdi-skip-previous" : "mdi-rewind-10"' color='grey-4' :disable='backDisabled' @click='emit("back")'></q-btn>
+        <q-btn flat round dense :icon='skipTracks ? "mdi-skip-previous" : "mdi-rewind-10"' color='wl-1' :disable='backDisabled' @click='emit("back")'></q-btn>
         <q-btn round dense unelevated :loading='busy' :icon='playing ? "mdi-pause" : "mdi-play"' color='primary' text-color='black' class='q-mx-xs' @click='emit("toggle")'></q-btn>
-        <q-btn flat round dense :icon='skipTracks ? "mdi-skip-next" : "mdi-fast-forward-10"' color='grey-4' :disable='backDisabled' @click='emit("forward")'></q-btn>
+        <q-btn flat round dense :icon='skipTracks ? "mdi-skip-next" : "mdi-fast-forward-10"' color='wl-1' :disable='backDisabled' @click='emit("forward")'></q-btn>
         <div class='col row justify-end items-center no-wrap'>
-            <q-icon name='mdi-volume-medium' color='grey-6' size='xs'></q-icon>
+            <q-icon name='mdi-volume-medium' color='wl-2' size='xs'></q-icon>
             <q-slider
-                v-if='volume != null' :model-value='volume' :min='0' :max='100' dense class='q-ml-xs st-volume' color='grey-5'
+                v-if='volume != null' :model-value='volume' :min='0' :max='100' dense class='q-ml-xs st-volume' color='wl-2'
                 @update:model-value='(v) => !volumeOnRelease && emit("volume", v ?? 0)' @change='(v) => volumeOnRelease && emit("volume", v)'
             ></q-slider>
         </div>

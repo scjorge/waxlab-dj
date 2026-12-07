@@ -44,10 +44,18 @@
     class='checkbox'
     @update:model-value='$1t.saveSettings(false)'
 ></q-checkbox>
-<div class='text-caption text-grey-6 text-left q-ml-xl sg-hint'>
+<div class='text-caption wl-text-2 text-left q-ml-xl sg-hint'>
     {{ t('settings.gen.alwaysStreamHint') }}
 </div>
         
+<div class='text-uppercase text-primary text-subtitle2 text-bold q-mt-lg q-mb-sm text-left'>{{ t('settings.density') }}</div>
+<WlSegmented
+    v-model='$1t.settings.value.density'
+    :options='[{ value: "comfortable", label: t("settings.densityComfortable") }, { value: "compact", label: t("settings.densityCompact") }]'
+    data-test='settings-density'
+    @update:model-value='$1t.saveSettings(false)'
+/>
+
 <!-- Color picker -->
 <div class='text-uppercase text-primary text-subtitle2 text-bold q-mt-lg q-mb-sm text-left'>{{ t('settings.language') }}</div>
 <q-select class='sg-select'
@@ -67,7 +75,7 @@
     flat
 ></q-color>
 <q-btn
-    @click='$1t.settings.value.primaryColor = "#00d2bf"; colorChange()'
+    @click='$1t.settings.value.primaryColor = DEFAULT_PRIMARY_COLOR; colorChange()'
     color='primary'
     flat
     class='q-mt-sm'
@@ -81,21 +89,21 @@
         <div class='text-subtitle1 text-primary text-bold'>{{ t('settings.roots.title') }}</div>
         <q-btn flat dense no-caps size='sm' icon='mdi-refresh' color='primary' :label='t("settings.roots.scan")' @click='loadLibraryRoots' />
     </div>
-    <div class='text-caption text-grey-5 q-mb-sm'>{{ t('settings.roots.desc') }}</div>
-    <div v-if='explorerState.libraryRoots.length === 0' class='text-caption text-grey-6 q-mb-sm'>
+    <div class='text-caption wl-text-2 q-mb-sm'>{{ t('settings.roots.desc') }}</div>
+    <div v-if='explorerState.libraryRoots.length === 0' class='text-caption wl-text-2 q-mb-sm'>
         {{ t('settings.roots.empty') }}
     </div>
     <div v-for='root in explorerState.libraryRoots' :key='root.rootId' class='q-pa-xs q-mb-xs rounded-borders row items-center justify-between no-wrap' style='background: rgba(255,255,255,0.03); border: 1px solid rgba(255,255,255,0.06);'>
         <div class='col ellipsis q-pr-sm'>
             <div class='row items-center no-wrap wl-gap-x-xs'>
-                <span class='text-caption text-weight-bold text-grey-2 ellipsis'>{{ root.label || root.rootId }}</span>
+                <span class='text-caption text-weight-bold wl-text-1 ellipsis'>{{ root.label || root.rootId }}</span>
                 <q-badge dense :color='root.mounted ? "primary" : "amber-9"' :text-color='root.mounted ? "black" : "white"' style='font-size: var(--fs-2xs);'>
                     {{ root.mounted ? 'ONLINE' : 'OFFLINE' }}
                 </q-badge>
-                <span class='text-caption text-grey-5 monospace'>{{ root.trackCount }} {{ t('exp.items') }}</span>
+                <span class='text-caption wl-text-2 monospace'>{{ root.trackCount }} {{ t('exp.items') }}</span>
                 <span v-if='root.missingCount > 0' class='text-caption text-amber-4 monospace'>({{ root.missingCount }} missing)</span>
             </div>
-            <div class='text-caption text-grey-6 ellipsis monospace' style='font-size: var(--fs-2xs);'>{{ root.lastMountPath || root.rootId }}</div>
+            <div class='text-caption wl-text-2 ellipsis monospace' style='font-size: var(--fs-2xs);'>{{ root.lastMountPath || root.rootId }}</div>
         </div>
         <q-btn flat dense no-caps size='xs' color='primary' icon='mdi-link-variant' :label='t("settings.roots.relink")' @click='promptRelinkRoot(root.rootId, root.lastMountPath)' />
     </div>
@@ -103,7 +111,7 @@
     <div v-if='explorerState.missingSamples.length > 0' class='q-mt-sm'>
         <div class='text-caption text-amber-4 text-weight-bold q-mb-xs'>{{ t('settings.roots.missingTitle') }}</div>
         <div v-for='mp in explorerState.missingSamples.slice(0, 5)' :key='mp' class='row items-center justify-between no-wrap q-py-xs'>
-            <span class='col text-caption text-grey-5 ellipsis monospace' style='font-size: var(--fs-2xs);'>{{ mp }}</span>
+            <span class='col text-caption wl-text-2 ellipsis monospace' style='font-size: var(--fs-2xs);'>{{ mp }}</span>
             <q-btn flat dense no-caps size='xs' color='primary' icon='mdi-folder-search-outline' :label='t("settings.roots.locate")' @click='promptRelocateMissing(mp)' />
         </div>
     </div>
@@ -118,9 +126,9 @@
         <div class='column'>
             <div class='text-body2 text-white text-weight-medium'>
                 WaxLab DJ
-                <span class='monospace text-caption text-grey-4 q-ml-xs'>v{{ $1t.info.value.version || '—' }}</span>
+                <span class='monospace text-caption wl-text-1 q-ml-xs'>v{{ $1t.info.value.version || '—' }}</span>
             </div>
-            <div v-if='appUpdateStatus' class='text-caption' :class='appUpdateInfo ? "text-primary" : "text-grey-5"'>
+            <div v-if='appUpdateStatus' class='text-caption' :class='appUpdateInfo ? "text-primary" : "wl-text-2"'>
                 {{ appUpdateStatus }}
             </div>
         </div>
@@ -130,7 +138,7 @@
                 flat
                 no-caps
                 size='sm'
-                color='grey-3'
+                color='wl-1'
                 icon='mdi-refresh'
                 :label='t("settings.gen.checkUpdate")'
                 :loading='checkingAppUpdate'
@@ -158,9 +166,9 @@
         <div class='column'>
             <div class='text-body2 text-white text-weight-medium'>
                 yt-dlp
-                <span class='monospace text-caption text-grey-4 q-ml-xs'>{{ ytdlpVersion || t('settings.gen.notInstalled') }}</span>
+                <span class='monospace text-caption wl-text-1 q-ml-xs'>{{ ytdlpVersion || t('settings.gen.notInstalled') }}</span>
             </div>
-            <div v-if='ytdlpStatus' class='text-caption' :class='ytdlpUpdateAvailable ? "text-primary" : "text-grey-5"'>
+            <div v-if='ytdlpStatus' class='text-caption' :class='ytdlpUpdateAvailable ? "text-primary" : "wl-text-2"'>
                 {{ ytdlpStatus }}
             </div>
         </div>
@@ -170,7 +178,7 @@
                 flat
                 no-caps
                 size='sm'
-                color='grey-3'
+                color='wl-1'
                 icon='mdi-refresh'
                 :label='t("settings.gen.checkUpdate")'
                 :loading='checkingYtdlp'
@@ -206,6 +214,8 @@ import { get1t } from '../../scripts/onetagger';
 import { useServerEvent } from '../../scripts/events';
 import { LOCALE_OPTIONS, useI18n } from '../../scripts/i18n';
 import { explorerState } from '../../scripts/explorer';
+import { DEFAULT_PRIMARY_COLOR } from '../../scripts/settings';
+import { WlSegmented } from '../ui';
 
 const $1t = get1t();
 const $q = useQuasar();
@@ -223,7 +233,7 @@ function promptRelinkRoot(rootId: string, currentPath: string) {
         message: t('settings.roots.relinkPrompt'),
         prompt: { model: currentPath || '', type: 'text', color: 'primary', isValid: val => val.trim().length > 0 },
         ok: { color: 'primary', flat: true },
-        cancel: { color: 'grey-5', flat: true },
+        cancel: { color: 'wl-2', flat: true },
     }).onOk((newPath: string) => {
         $1t.send('similarityRootRelink', { rootId, newPath: newPath.trim() });
     });
@@ -235,7 +245,7 @@ function promptRelocateMissing(oldPath: string) {
         message: oldPath,
         prompt: { model: oldPath, type: 'text', color: 'primary', isValid: val => val.trim().length > 0 },
         ok: { color: 'primary', flat: true },
-        cancel: { color: 'grey-5', flat: true },
+        cancel: { color: 'wl-2', flat: true },
     }).onOk((newPath: string) => {
         $1t.send('similarityRelocateMissing', { oldPath, newPath: newPath.trim() });
     });
