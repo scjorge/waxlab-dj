@@ -136,4 +136,11 @@ export default {
     'disc.needsReanalysisTip': 'These tracks were analyzed only with the older sound model, so Discovery cannot compare them. Analyze them again to include them.',
     'disc.clusterTracks': '{n} tracks',
     'disc.lockWarn.outOfRange': 'Locked track #{n} ignored: the journey is now shorter than that position ({file})',
+    'disc.section.endpoints': 'Start and end',
+    'disc.section.journey': 'Journey',
+    'disc.section.matching': 'Matching',
+    'disc.section.map': 'Map',
+    'disc.section.reference': 'Reference track',
+    'disc.section.more': 'More filters',
+    'disc.refBadge': 'Ref',
 } satisfies Record<string, string>;

@@ -132,6 +132,8 @@ test('Discovery: each mode shows its panel and results area', async ({ page }) =
     // Presets and Camelot filter live in the seeds panel and write the shared state
     await sidebar.getByRole('button', { name: 'Similarity' }).click();
     await expect(sidebar.locator('.monospace', { hasText: '70%' }).first()).toBeVisible();
+    // The Camelot filter is under "More filters", closed until opened
+    await sidebar.getByText('More filters', { exact: true }).click();
     await sidebar.locator('.camelot-pill', { hasText: '8A' }).click();
     await expect(sidebar.locator('.camelot-pill-active', { hasText: '8A' })).toBeVisible();
     await sidebar.locator('input').first().fill('tone');

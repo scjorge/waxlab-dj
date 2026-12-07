@@ -1,14 +1,13 @@
 <!-- Discovery results, "journey" mode: BPM/energy curve and the steps -->
 <template>
-<q-scroll-area class="col">
-    <div v-if="state.loading" class="row flex-center q-pa-xl">
-        <q-circular-progress indeterminate color="primary" size="42px" />
-    </div>
-    <div v-else-if="state.journeySteps.length === 0" class="column flex-center wl-text-2 q-pa-xl">
-        <q-icon name="mdi-map-marker-path" size="56px" class="q-mb-sm wl-text-3" />
-        <div class="text-body1 text-center">{{ t('discovery.startTrack') }}</div>
-    </div>
-    <div v-else class="disc-results-list">
+<div v-if="state.loading" class="col row flex-center">
+    <q-circular-progress indeterminate color="primary" size="42px" />
+</div>
+<div v-else-if="state.journeySteps.length === 0" class="col column flex-center">
+    <WlEmptyState icon="mdi-map-marker-path" :title="t('discovery.modeJourney')" :text="t('discovery.startTrack')" />
+</div>
+<q-scroll-area v-else class="col">
+    <div class="disc-results-list">
         <!-- Locked slots that were ignored, steps below the minimum similarity -->
         <q-banner v-if="state.journeyWarnings.length" dense rounded class="wl-bg-1 text-amber-4 q-mb-sm text-caption">
             <template #avatar><q-icon name="mdi-alert-outline" color="amber-4" /></template>
@@ -187,6 +186,7 @@
 import { computed } from 'vue';
 import { bpmRange, energyPolyline, journeyChart } from '../../logic/discoveryView';
 import { useDiscovery } from './context';
+import { WlEmptyState } from '../ui';
 
 const { state, $1t, t, toggleJourneyLock, openJourneyAlternatives, applyJourneyAlternative, togglePlay, playTrackNow, testMix, focusedIndex } = useDiscovery();
 const journeyChartDots = computed(() => journeyChart(state.journeySteps));

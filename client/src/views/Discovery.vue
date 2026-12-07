@@ -1,8 +1,12 @@
 <template>
 <div class="discovery-page row no-wrap full-width" :style="{ height: discRootHeight }">
-    <!-- LEFT PANEL: Controls & Seeds -->
+    <!-- LEFT PANEL: the mode's options, its main action pinned at the bottom -->
     <div class="discovery-sidebar column wl-bg-1 relative-position" :style="{ '--disc-sidebar-w': sidebarWidth + 'px' }">
-        <q-scroll-area class="col" style="width: 100%;" :content-style="{ width: '100%', maxWidth: '100%' }">
+        <div class="disc-panel-head">
+            <q-icon :name="current.icon" size="18px" color="primary" />
+            <span class="ellipsis">{{ current.label }}</span>
+        </div>
+        <q-scroll-area class="col" :content-style="FIT">
             <div class="disc-sidebar-inner">
             <DiscoverySeedsPanel v-if="state.mode === 'seeds'" />
             <DiscoveryJourneyPanel v-else-if="state.mode === 'journey'" />
@@ -10,13 +14,22 @@
             <DiscoveryClustersPanel v-else />
             </div>
         </q-scroll-area>
+        <div class="disc-panel-foot">
+            <q-btn
+                unelevated no-caps color="primary" text-color="black" class="full-width text-weight-bold"
+                data-test="disc-run"
+                :icon="current.run.icon" :label="current.run.label"
+                :loading="current.run.loading()" :disable="current.run.disable()"
+                @click="current.run.click"
+            />
+        </div>
         <div class="disc-resizer" @mousedown.prevent="startSidebarResize"></div>
     </div>
 
     <!-- MAIN CONTENT -->
     <div class="col column discovery-main">
         <!-- Top Action Toolbar -->
-        <div class="row items-center justify-between q-pa-sm wl-gap-sm discovery-toolbar">
+        <div class="row items-center justify-between no-wrap wl-gap-sm discovery-toolbar">
             <div class="row items-center wl-gap-sm">
                 <q-icon name="mdi-compass-outline" size="22px" color="primary" />
                 <div>
@@ -41,12 +54,7 @@
                 inline
                 class="disc-mode-toggle"
                 data-test="disc-mode"
-                :options="[
-                    { label: t('discovery.modeSeeds'), value: 'seeds', icon: 'mdi-sprout-outline' },
-                    { label: t('discovery.modeJourney'), value: 'journey', icon: 'mdi-map-marker-path' },
-                    { label: t('discovery.modeGalaxy'), value: 'galaxy', icon: 'mdi-star-four-points-outline' },
-                    { label: t('discovery.modeClusters'), value: 'clusters', icon: 'mdi-chart-bubble' },
-                ]"
+                :options="modes.map(m => ({ label: m.label, value: m.value, icon: m.icon }))"
                 @update:model-value="onModeChange"
             />
             <div class="row items-center wl-gap-xs">
@@ -107,7 +115,7 @@
 </template>
 <script lang="ts" setup>
 import { WlSegmented } from '../components/ui';
-import { onMounted, onUnmounted, ref } from 'vue';
+import { computed, onMounted, onUnmounted, ref } from 'vue';
 import { dragSidePanel } from '../scripts/dragWidth';
 import { addTracksToDiscoverySeeds, registerDiscoveryEvents } from '../scripts/discovery';
 import PlaylistAddMenu from '../components/PlaylistAddMenu.vue';
@@ -128,8 +136,32 @@ const ctx = provideDiscovery();
 const {
     state, $1t, t, selectedPaths, playlistTreeDialog, trackPickerDialog, trackPickerMode,
     addSeed, setJourneyEndpoint, setGalaxyRefTrack, useCurrentPlayerTrack, onModeChange,
-    selectTop20, savePathsAsPlaylist,
+    selectTop20, savePathsAsPlaylist, runDiscoverySeeds, runJourney, loadGalaxyMap, runClusters,
 } = ctx;
+
+/** The scroll area's content is as wide as the panel, never wider (a long label would widen it) */
+const FIT = { width: '100%', minWidth: '0', maxWidth: '100%' };
+
+/** The four modes: the toolbar toggle, the panel's header and its main action */
+const modes = computed(() => [
+    {
+        value: 'seeds', label: t('discovery.modeSeeds'), icon: 'mdi-sprout-outline',
+        run: { label: t('discovery.runDiscover'), icon: 'mdi-compass-outline', loading: () => state.loading, disable: () => false, click: runDiscoverySeeds },
+    },
+    {
+        value: 'journey', label: t('discovery.modeJourney'), icon: 'mdi-map-marker-path',
+        run: { label: t('discovery.buildJourney'), icon: 'mdi-map-marker-path', loading: () => state.loading, disable: () => !state.startTrack, click: runJourney },
+    },
+    {
+        value: 'galaxy', label: t('discovery.modeGalaxy'), icon: 'mdi-star-four-points-outline',
+        run: { label: t('discovery.loadMap'), icon: 'mdi-creation', loading: () => state.mapLoading, disable: () => false, click: loadGalaxyMap },
+    },
+    {
+        value: 'clusters', label: t('discovery.modeClusters'), icon: 'mdi-chart-bubble',
+        run: { label: t('discovery.runClusters'), icon: 'mdi-shape-outline', loading: () => state.clustersLoading, disable: () => false, click: runClusters },
+    },
+]);
+const current = computed(() => modes.value.find(m => m.value === state.mode) ?? modes.value[0]);
 const onDiscoveryKeyDown = useDiscoveryKeys(ctx);
 
 const SIDEBAR_KEY = 'waxlab_discovery_sidebar_w';

@@ -3,6 +3,8 @@
     overflow: hidden;
     min-height: 0;
 }
+/* The panel header and the toolbar beside it are one height, so their bottom lines meet */
+.discovery-page { --disc-head-h: 52px; }
 /* The dragged width (--disc-sidebar-w), at most a third of the page: a narrow window narrows it */
 .discovery-sidebar {
     flex-shrink: 0;
@@ -11,7 +13,7 @@
     min-height: 0;
     overflow: hidden;
     box-sizing: border-box;
-    border-right: 1px solid rgba(255, 255, 255, 0.08);
+    border-right: 1px solid var(--line-strong);
 }
 .discovery-sidebar .q-scrollarea__content,
 .discovery-main .q-scrollarea__content {
@@ -20,15 +22,48 @@
     max-width: 100% !important;
     box-sizing: border-box;
 }
+.disc-panel-head {
+    display: flex; align-items: center; gap: var(--space-3);
+    height: var(--disc-head-h); flex-shrink: 0; padding: 0 var(--space-5); box-sizing: border-box;
+    border-bottom: 1px solid var(--line-strong);
+    font-size: var(--fs-md); font-weight: 600; color: var(--text-1);
+}
 .disc-sidebar-inner {
     width: 100%;
     max-width: 100%;
-    padding: 10px 18px 16px 10px;
+    padding: var(--space-5);
     overflow-x: hidden;
     box-sizing: border-box;
     -webkit-user-select: none;
     user-select: none;
 }
+/* The mode's main action, always in view under the options */
+.disc-panel-foot {
+    flex-shrink: 0; padding: var(--space-4) var(--space-5);
+    border-top: 1px solid var(--line-strong);
+}
+.disc-panel-foot .q-btn { min-height: var(--control-h); }
+.disc-panel-foot .q-btn .q-icon { font-size: var(--fs-lg); }
+/* Sections a step apart; their titles as the other side panels' (Export & Sync) */
+.disc-panel { display: flex; flex-direction: column; gap: var(--space-6); min-width: 0; }
+.disc-panel .wl-section__title,
+.disc-panel .wl-section > .q-expansion-item__container > .q-item .q-item__label {
+    font-size: var(--fs-xs); font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--text-3);
+}
+.disc-panel .wl-section > .q-expansion-item__container > .q-item { min-height: 0; padding: 0; }
+.disc-hint { font-size: var(--fs-sm); line-height: 1.45; color: var(--text-2); }
+/* Two fields or buttons side by side, equal */
+.disc-two { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--form-gap); }
+/* A clickable field (the seed playlist): as tall and as outlined as Quasar's dense fields */
+.disc-field-box {
+    display: flex; align-items: center; gap: var(--space-3); min-width: 0; min-height: 40px;
+    padding: 0 var(--space-2) 0 var(--space-4); box-sizing: border-box;
+    border: 1px solid var(--line-strong); border-radius: var(--radius-sm);
+    transition: border-color var(--t-fast) var(--ease);
+}
+.disc-field-box:hover { border-color: var(--accent); }
+.disc-chips { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+.disc-chips .q-chip { margin: 0; }
 .discovery-sidebar * {
     -webkit-user-select: none;
     user-select: none;
@@ -58,33 +93,25 @@
     z-index: 10;
 }
 .disc-resizer:hover {
-    background: rgba(0, 210, 191, 0.45);
+    background: var(--accent-soft);
 }
 .discovery-main {
     min-width: 0;
     min-height: 0;
     overflow: hidden;
 }
-.sidebar-header,
 .discovery-toolbar {
-    border-bottom: 1px solid rgba(255, 255, 255, 0.08);
-}
-.playlist-pick-box {
-    background: rgba(255, 255, 255, 0.03);
-    border: 1px solid rgba(255, 255, 255, 0.22);
-    min-height: 36px;
-}
-.playlist-pick-box:hover {
-    border-color: var(--q-primary);
+    height: var(--disc-head-h); flex-shrink: 0; padding: 0 var(--space-4); box-sizing: border-box;
+    border-bottom: 1px solid var(--line-strong);
 }
 .seed-suggestions {
     background: var(--bg-1);
-    border: 1px solid rgba(255, 255, 255, 0.12);
+    border: 1px solid var(--line-strong);
     max-height: 180px;
     overflow-y: auto;
 }
 .suggestion-row:hover {
-    background: rgba(255, 255, 255, 0.06);
+    background: var(--line-strong);
 }
 .camelot-grid {
     display: grid;
@@ -92,8 +119,8 @@
     gap: var(--space-2);
 }
 .camelot-pill {
-    background: rgba(255, 255, 255, 0.05);
-    border: 1px solid rgba(255, 255, 255, 0.12);
+    background: var(--bg-hover);
+    border: 1px solid var(--line-strong);
     color: var(--text-2);
     border-radius: var(--radius-sm);
     font-size: var(--fs-xs);
@@ -101,24 +128,24 @@
     cursor: pointer;
 }
 .camelot-pill-active {
-    background: rgba(0, 210, 191, 0.22);
-    border-color: var(--q-primary);
+    background: var(--accent-soft);
+    border-color: var(--accent);
     color: var(--text-1);
     font-weight: 700;
 }
 .disc-row {
-    background: rgba(255, 255, 255, 0.025);
-    border: 1px solid rgba(255, 255, 255, 0.05);
+    background: var(--bg-hover);
+    border: 1px solid var(--line);
 }
 .disc-row:hover {
-    background: rgba(255, 255, 255, 0.06);
+    background: var(--line-strong);
 }
 .disc-row-playing {
-    background: rgba(0, 210, 191, 0.12);
-    border-color: rgba(0, 210, 191, 0.4);
+    background: var(--bg-active);
+    border-color: var(--accent);
 }
 .disc-row-focused {
-    outline: 1px solid rgba(255, 255, 255, 0.35);
+    outline: 1px solid var(--text-3);
 }
 .disc-row-missing {
     opacity: 0.55;
@@ -129,7 +156,7 @@
 .mini-bar-wrap {
     flex: 1;
     height: 4px;
-    background: rgba(255, 255, 255, 0.1);
+    background: var(--line-strong);
     border-radius: var(--radius-sm);
     overflow: hidden;
 }
@@ -147,52 +174,44 @@
 .galaxy-tooltip {
     position: absolute;
     pointer-events: none;
-    background: rgba(18, 21, 27, 0.94);
-    border: 1px solid var(--q-primary);
+    background: var(--bg-2);
+    border: 1px solid var(--accent);
     max-width: 260px;
     z-index: 20;
 }
 .transition-connector {
-    background: rgba(255, 255, 255, 0.03);
-    border: 1px solid rgba(255, 255, 255, 0.06);
+    background: var(--bg-hover);
+    border: 1px solid var(--line);
     font-size: var(--fs-xs);
 }
 .disc-row-locked {
-    border-color: rgba(255, 193, 7, 0.45);
+    border-color: var(--warn);
 }
 .alt-drawer {
-    background: rgba(0, 210, 191, 0.05);
-    border: 1px solid rgba(0, 210, 191, 0.25);
+    background: var(--bg-active);
+    border: 1px solid var(--accent-soft);
 }
 .alt-row {
-    background: rgba(255, 255, 255, 0.03);
+    background: var(--bg-hover);
 }
 .alt-row:hover {
-    background: rgba(255, 255, 255, 0.09);
+    background: var(--line-strong);
 }
 .cluster-card {
     width: 220px;
-    background: rgba(255, 255, 255, 0.03);
-    border: 1px solid rgba(255, 255, 255, 0.08);
+    background: var(--bg-hover);
+    border: 1px solid var(--line-strong);
 }
 .cluster-card:hover {
-    background: rgba(255, 255, 255, 0.06);
+    background: var(--line-strong);
 }
 .cluster-card-active {
-    background: rgba(0, 210, 191, 0.11);
-    border-color: rgba(0, 210, 191, 0.55);
+    background: var(--bg-active);
+    border-color: var(--accent);
 }
 
 /* Four modes in a narrow sidebar: each segment grows from its label's width instead of an equal
    share, so no label is cut ("Seed & Grow", "Set Journey") */
 .q-btn-toggle.disc-mode-toggle.wl-segmented .q-btn {
     flex: 1 1 auto;
-}
-/* A row of panel buttons (Pick Tracks, Discover, Build Journey…): sized to their text, centred,
-   on a line of their own, wrapping when the panel is narrow */
-.disc-actions {
-    display: flex;
-    flex-wrap: wrap;
-    justify-content: center;
-    gap: var(--space-2);
 }

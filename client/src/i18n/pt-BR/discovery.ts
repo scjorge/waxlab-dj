@@ -138,4 +138,11 @@ export default {
     'disc.needsReanalysisTip': 'Essas faixas foram analisadas só com o modelo de som antigo, então o Discovery não consegue compará-las. Analise-as de novo para incluí-las.',
     'disc.clusterTracks': '{n} faixas',
     'disc.lockWarn.outOfRange': 'Faixa travada #{n} ignorada: o percurso ficou mais curto que essa posição ({file})',
+    'disc.section.endpoints': 'Início e fim',
+    'disc.section.journey': 'Jornada',
+    'disc.section.matching': 'Combinação',
+    'disc.section.map': 'Mapa',
+    'disc.section.reference': 'Faixa de referência',
+    'disc.section.more': 'Mais filtros',
+    'disc.refBadge': 'Ref',
 } satisfies Record<keyof typeof en, string>;

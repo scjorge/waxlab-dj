@@ -176,4 +176,11 @@ describe('WlSlider', () => {
         expect(w.find('.wl-slider__value').text()).toBe('5');
         expect(w.find('.q-slider').exists()).toBe(true);
     });
+
+    it('stacked, it shows the value as given and the label tooltip', () => {
+        const w = mountUi(WlSlider, { props: { modelValue: 55, label: 'BPM', min: 0, max: 100, stacked: true, display: '55%', tip: 'Tempo weight' } });
+        expect(w.classes()).toContain('wl-slider--stacked');
+        expect(w.find('.wl-slider__value').text()).toBe('55%');
+        expect(w.find('.wl-slider__label').classes()).toContain('cursor-help');
+    });
 });

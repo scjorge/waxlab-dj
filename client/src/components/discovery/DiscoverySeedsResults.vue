@@ -1,14 +1,13 @@
 <!-- Discovery results, "seeds" mode -->
 <template>
-<q-scroll-area class="col">
-    <div v-if="state.loading" class="row flex-center q-pa-xl">
-        <q-circular-progress indeterminate color="primary" size="42px" />
-    </div>
-    <div v-else-if="state.results.length === 0" class="column flex-center wl-text-2 q-pa-xl">
-        <q-icon name="mdi-compass-rose" size="56px" class="q-mb-sm wl-text-3" />
-        <div class="text-body1 text-center wl-empty-text">{{ t('discovery.noResults') }}</div>
-    </div>
-    <div v-else class="disc-results-list wl-stack-xs">
+<div v-if="state.loading" class="col row flex-center">
+    <q-circular-progress indeterminate color="primary" size="42px" />
+</div>
+<div v-else-if="state.results.length === 0" class="col column flex-center">
+    <WlEmptyState icon="mdi-compass-rose" :title="t('discovery.modeSeeds')" :text="t('discovery.noResults')" />
+</div>
+<q-scroll-area v-else class="col">
+    <div class="disc-results-list wl-stack-xs">
         <div
             v-for="(item, idx) in state.results"
             :key="item.trackId"
@@ -124,6 +123,7 @@
 <script lang="ts" setup>
 import PlaylistAddMenu from '../PlaylistAddMenu.vue';
 import { useDiscovery } from './context';
+import { WlEmptyState } from '../ui';
 
 const { state, $1t, t, refineResultSeed, togglePlay, testMix, focusedIndex, selectedPaths } = useDiscovery();
 </script>

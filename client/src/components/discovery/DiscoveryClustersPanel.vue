@@ -1,36 +1,22 @@
-<!-- Discovery sidebar, "clusters" mode -->
+<!-- Discovery sidebar, "clusters" mode (the Discover Clusters button is the panel's footer, in
+     the view) -->
 <template>
-<div>
-    <div class="text-caption text-weight-bold text-primary q-mb-xs">{{ t('discovery.clustersTitle') }}</div>
-    <div class="text-caption wl-text-2 q-mb-sm">{{ t('discovery.clustersHint') }}</div>
-
-    <div class="q-px-xs">
-        <div class="row justify-between text-caption wl-text-1 q-mb-xs">
-            <span>{{ t('discovery.clustersCount') }}</span>
-            <span class="monospace">{{ state.clustersNum === 0 ? 'Auto' : state.clustersNum }}</span>
-        </div>
-        <q-slider v-model="state.clustersNum" :min="0" :max="12" :step="1" dense color="primary" class="q-mb-sm" />
-    </div>
-
-    <q-input v-model="state.genreFilter" dense outlined dark clearable :placeholder="t('discovery.genreFilter')" class="q-mb-sm" />
-
-    <div class="disc-actions">
-        <q-btn
-            color="primary"
-            text-color="black"
-            icon="mdi-shape-outline"
-            :label="t('discovery.runClusters')"
-            class="text-weight-bold"
-            no-caps
-            :loading="state.clustersLoading"
-            @click="runClusters"
+<div class="disc-panel">
+    <WlSection :title="t('discovery.clustersTitle')">
+        <div class="disc-hint">{{ t('discovery.clustersHint') }}</div>
+        <WlSlider
+            v-model="state.clustersNum"
+            stacked :markers="false" :min="0" :max="12"
+            :label="t('discovery.clustersCount')" :display="state.clustersNum === 0 ? 'Auto' : String(state.clustersNum)"
         />
-    </div>
+        <q-input v-model="state.genreFilter" dense outlined dark clearable :placeholder="t('discovery.genreFilter')" />
+    </WlSection>
 </div>
 </template>
 
 <script lang="ts" setup>
+import { WlSection, WlSlider } from '../ui';
 import { useDiscovery } from './context';
 
-const { state, t, runClusters } = useDiscovery();
+const { state, t } = useDiscovery();
 </script>

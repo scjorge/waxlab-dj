@@ -1,14 +1,13 @@
 <!-- Discovery results, "clusters" mode -->
 <template>
-<q-scroll-area class="col">
-    <div v-if="state.clustersLoading" class="row flex-center q-pa-xl">
-        <q-circular-progress indeterminate color="primary" size="42px" />
-    </div>
-    <div v-else-if="state.clusters.length === 0" class="column flex-center wl-text-2 q-pa-xl">
-        <q-icon name="mdi-shape-outline" size="56px" class="q-mb-sm wl-text-3" />
-        <div class="text-body1 text-center wl-empty-text">{{ t('discovery.clustersEmpty') }}</div>
-    </div>
-    <div v-else class="disc-results-list">
+<div v-if="state.clustersLoading" class="col row flex-center">
+    <q-circular-progress indeterminate color="primary" size="42px" />
+</div>
+<div v-else-if="state.clusters.length === 0" class="col column flex-center">
+    <WlEmptyState icon="mdi-shape-outline" :title="t('discovery.modeClusters')" :text="t('discovery.clustersEmpty')" />
+</div>
+<q-scroll-area v-else class="col">
+    <div class="disc-results-list">
         <!-- Cluster Island Cards -->
         <div class="row wl-gap-sm q-mb-md">
             <div
@@ -94,6 +93,7 @@
 <script lang="ts" setup>
 import PlaylistAddMenu from '../PlaylistAddMenu.vue';
 import { useDiscovery } from './context';
+import { WlEmptyState } from '../ui';
 
 const { state, $1t, t, addResultAsSeed, selectedCluster, clusterName, saveClusterAsPlaylist, togglePlay, focusedIndex } = useDiscovery();
 </script>
