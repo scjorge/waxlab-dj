@@ -6,8 +6,10 @@
     :open='open'
     :title='title'
     :subtitle='subtitle'
+    :width='width'
     class='qt-inspector'
     @update:open='setOpen'
+    @update:width='setWidth'
 >
     <template v-if='single'>
         <div class='qt-inspector__readouts'>
@@ -50,6 +52,17 @@ function setOpen(v: boolean) {
     saveSettings(false);
     // The list's width changes with the panel
     window.dispatchEvent(new Event('panelresize'));
+}
+
+/** The dragged width (sidePanels.quickTagRight.width); the old drawer's 200 px default, or any
+ *  narrower value, means none was dragged yet: the inspector's responsive width */
+const width = computed(() => {
+    const w = settings.value.sidePanels.quickTagRight.width;
+    return w > 200 ? w : null;
+});
+function setWidth(w: number) {
+    settings.value.sidePanels.quickTagRight.width = w;
+    saveSettings(false);
 }
 
 const selected = computed(() => quickTag.value.track.tracks);

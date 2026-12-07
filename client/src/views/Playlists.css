@@ -1,11 +1,12 @@
 .playlists-page {
     overflow: hidden;
 }
+/* The dragged width (--pl-sidebar-w), capped by the window's width so it narrows with it */
 .playlists-sidebar {
     position: relative;
     flex-shrink: 0;
     overflow: hidden;
-    min-width: 200px;
+    width: clamp(200px, var(--pl-sidebar-w), 24vw);
     min-height: 0;
     border-right: 1px solid rgba(255, 255, 255, 0.08);
 }
@@ -39,32 +40,11 @@
     min-width: 0;
     min-height: 0;
 }
+/* The Playlists / Explorer toggle above the side panel */
 .pl-side-tabs {
-    height: 34px;
     flex-shrink: 0;
-    background: var(--bg-1);
-    border-bottom: 1px solid rgba(255, 255, 255, 0.08);
-}
-.pl-side-tab {
-    height: 22px;
-    padding: 0 5px;
-    border: 1px solid transparent;
-    border-radius: var(--radius-sm);
-    background: transparent;
-    color: var(--text-2);
-    font-size: var(--fs-xs);
-    font-weight: 600;
-    cursor: pointer;
-    min-width: 0;
-}
-.pl-side-tab:hover {
-    color: var(--text-1);
-    background: rgba(255, 255, 255, 0.06);
-}
-.pl-side-tab-active {
-    color: var(--q-primary);
-    background: rgba(0, 210, 191, 0.12);
-    border-color: rgba(0, 210, 191, 0.35);
+    padding: var(--space-2);
+    border-bottom: 1px solid var(--line);
 }
 .pl-drop-active {
     outline: 2px dashed var(--q-primary);

@@ -124,7 +124,8 @@ test('Discovery: each mode shows its panel and results area', async ({ page }) =
     page.on('pageerror', (e) => errors.push(e.message));
     await openApp(page, '/discovery');
     const sidebar = page.locator('.discovery-sidebar');
-    const mode = (label: string) => sidebar.locator('.disc-mode-toggle').getByRole('button', { name: label });
+    // The mode toggle sits in the toolbar, the mode's options in the side panel
+    const mode = (label: string) => page.locator('[data-test=disc-mode]').getByRole('button', { name: label });
 
     await mode('Seed & Grow').click();
     await expect(sidebar.getByText('Seed Tracks', { exact: true })).toBeVisible();

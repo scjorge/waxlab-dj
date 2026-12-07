@@ -13,7 +13,7 @@ test('an M3U destination syncs the playlists to a folder in the background', asy
     mkdirSync(out, { recursive: true });
 
     await openApp(page, '/library');
-    await page.locator('[data-test=library-tab-export]').click();
+    await page.locator('[data-test=nav-export]').click();
     await expect(page).toHaveURL(/#\/library\/export$/);
     const list = page.locator('[data-test=export-list]');
     await expect(list).toBeVisible();

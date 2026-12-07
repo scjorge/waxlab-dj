@@ -4,20 +4,17 @@
     <div
         class="playlists-sidebar column wl-bg-1"
         :class="{ 'playlists-sidebar-focused': focusArea === 'sidebar' }"
-        :style="{ width: sidebarWidth + 'px' }"
+        :style="{ '--pl-sidebar-w': sidebarWidth + 'px' }"
         @mousedown="focusArea = 'sidebar'"
     >
-        <div class="pl-side-tabs row items-center no-wrap q-px-xs" style="gap: var(--space-1);">
-            <button type="button" class="pl-side-tab col row items-center justify-center no-wrap"
-                :class="{ 'pl-side-tab-active': isSidebarTab('playlists') }" @click="setSidebarTab('playlists')">
-                <q-icon name="mdi-playlist-music-outline" size="13px" />
-                <span class="ellipsis q-ml-xs">{{ t('nav.playlists') }}</span>
-            </button>
-            <button type="button" class="pl-side-tab col row items-center justify-center no-wrap"
-                :class="{ 'pl-side-tab-active': isSidebarTab('explorer') }" @click="setSidebarTab('explorer')">
-                <q-icon name="mdi-folder-outline" size="13px" />
-                <span class="ellipsis q-ml-xs">{{ t('nav.explorer') }}</span>
-            </button>
+        <div class="pl-side-tabs">
+            <WlSegmented
+                :model-value="sidebarTab"
+                :options="sideTabs"
+                dense
+                data-test="pl-side-tabs"
+                @update:model-value="setSidebarTab"
+            />
         </div>
         <SideExplorer v-if="sidebarTab === 'explorer'" class="col" />
         <PlaylistTreePanel
@@ -87,6 +84,7 @@ import { explorerState, playlistDrop, PLAYLIST_DROP_TARGET } from '../scripts/ex
 import { useServerEvent } from '../scripts/events';
 import { analyzedPaths, loadAnalyzedPaths, registerLibraryEvents } from '../scripts/library';
 import SideExplorer from '../components/SideExplorer.vue';
+import { WlSegmented } from '../components/ui';
 import PlaylistTreePanel from '../components/PlaylistTreePanel.vue';
 import SimilarTracksDialog from '../components/SimilarTracksDialog.vue';
 import SpectrogramDialog from '../components/SpectrogramDialog.vue';
@@ -103,7 +101,11 @@ const {
 } = view;
 const onKeyDown = usePlaylistKeys(view);
 
-const isSidebarTab = (tab: string) => sidebarTab.value === tab;
+/** The side panel's two views, as the app's segmented toggle */
+const sideTabs = computed(() => [
+    { value: 'playlists' as const, label: t('nav.playlists'), icon: 'mdi-playlist-music-outline' },
+    { value: 'explorer' as const, label: t('nav.explorer'), icon: 'mdi-folder-outline' },
+]);
 const explorerDropActive = computed(() =>
     !!explorerState.value.dragPayload && explorerState.value.dropTargetDir === PLAYLIST_DROP_TARGET,
 );

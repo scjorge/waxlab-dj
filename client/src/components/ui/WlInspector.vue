@@ -5,10 +5,18 @@
          <template #actions><q-btn … /></template>
      </WlInspector>
      Props: open (v-model; closed it is a thin strip with the button that opens it), title,
-     subtitle. Slots: default (the sections), actions (a row at the bottom), empty (nothing
+     subtitle, width (v-model, optional: px; given, its left edge drags to resize it, and
+     update:width comes on release, to save it). Slots: default (the sections), actions (a row at the bottom), empty (nothing
      selected: shown when there is no title). -->
 <template>
-<aside class='wl-inspector' :class='{ "wl-inspector--closed": !open }' data-test='inspector'>
+<aside
+    ref='root'
+    class='wl-inspector'
+    :class='{ "wl-inspector--closed": !open, "wl-inspector--sized": open && dragged !== null }'
+    :style='open && dragged !== null ? { "--insp-w": `${dragged}px` } : undefined'
+    data-test='inspector'
+>
+    <div v-if='open && width !== undefined' class='wl-inspector__resizer' data-test='inspector-resizer' @mousedown.prevent='startResize' />
     <div class='wl-inspector__head'>
         <q-btn
             flat round dense
@@ -36,24 +44,58 @@
 </template>
 
 <script lang='ts' setup>
+import { ref, watch } from 'vue';
 import { useI18n } from '../../scripts/i18n';
+import { dragWidth } from '../../scripts/dragWidth';
 
-withDefaults(defineProps<{ open: boolean; title?: string; subtitle?: string }>(), { title: '', subtitle: '' });
-const emit = defineEmits<{ 'update:open': [boolean] }>();
+const props = withDefaults(
+    defineProps<{ open: boolean; title?: string; subtitle?: string; width?: number | null }>(),
+    { title: '', subtitle: '', width: undefined },
+);
+const emit = defineEmits<{ 'update:open': [boolean]; 'update:width': [number] }>();
 const { t } = useI18n();
+
+const root = ref<HTMLElement | null>(null);
+/** The width while and after dragging; null keeps the responsive default */
+const dragged = ref<number | null>(props.width ?? null);
+watch(() => props.width, w => { dragged.value = w ?? null; });
+
+function startResize(e: MouseEvent) {
+    const start = root.value?.getBoundingClientRect().width ?? 0;
+    // Dragging the left edge left widens it; at most half the window
+    dragWidth(e, {
+        start, min: 220, max: Math.max(220, window.innerWidth / 2), grow: -1,
+        set: w => { dragged.value = Math.round(w); window.dispatchEvent(new Event('panelresize')); },
+        done: () => { if (dragged.value !== null) emit('update:width', dragged.value); },
+    });
+}
 </script>
 
 <style scoped>
 .wl-inspector {
+    position: relative;
     display: flex;
     flex-direction: column;
     flex: 0 0 auto;
-    width: calc(9 * var(--space-7));
+    /* It narrows with the window, between 240 and 320 px */
+    width: clamp(calc(7.5 * var(--space-7)), 20vw, calc(10 * var(--space-7)));
     min-height: 0;
     background: var(--bg-1);
     border-left: 1px solid var(--line);
     transition: width var(--t-med) var(--ease);
 }
+/* A width the user dragged to (--insp-w), never more than half the window */
+.wl-inspector--sized { width: min(var(--insp-w), 50vw); transition: none; }
+.wl-inspector__resizer {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    left: 0;
+    width: var(--space-2);
+    cursor: col-resize;
+    z-index: 3;
+}
+.wl-inspector__resizer:hover { background: var(--accent-soft); }
 .wl-inspector--closed {
     width: calc(var(--control-h) + 2 * var(--space-2));
 }

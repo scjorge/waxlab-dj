@@ -1,7 +1,7 @@
 <template>
 <div class="lib-page row no-wrap full-width">
     <!-- LEFT PANEL: Library Roots & Exclusions -->
-    <div class="lib-sidebar column wl-bg-1 relative-position" :style="{ width: sidebarWidth + 'px' }">
+    <div class="lib-sidebar column wl-bg-1 relative-position" :style="{ '--lib-sidebar-w': sidebarWidth + 'px' }">
         <div class="q-pa-sm" style="border-bottom: 1px solid rgba(255,255,255,0.06);">
             <div class="text-subtitle2 text-weight-bold text-primary row items-center wl-gap-xs">
                 <q-icon name="mdi-bookshelf" size="18px" />
@@ -185,16 +185,11 @@
                         :options="[{ value: 'overview', label: t('library.viewOverview'), icon: 'mdi-view-dashboard-outline' }, { value: 'tracks', label: t('library.viewTracks'), icon: 'mdi-format-list-bulleted' }]"
                         data-test="library-view"
                     />
-                    <q-btn
-                        v-if="selectedRootFilter"
-                        outline dense no-caps size="sm" color="primary" icon="mdi-tag-multiple"
-                        :label="t('library.openInTag')"
-                        @click="openFolderInTag(selectedRootFilter)"
-                    />
+                    <!-- One button: the selected folder, or the whole library when none is -->
                     <q-btn
                         outline dense no-caps size="sm" color="primary" icon="mdi-tag-multiple"
                         :label="t('library.openInTag')"
-                        @click="$1t.loadLibraryTracksInQuickTag(); router.push('/tag')"
+                        @click="selectedRootFilter ? openFolderInTag(selectedRootFilter) : ($1t.loadLibraryTracksInQuickTag(), router.push('/tag'))"
                     />
                     <q-btn
                         flat round dense icon="mdi-refresh" color="wl-1"
@@ -335,12 +330,13 @@ const selectedRootFilter = ref<string | null>(null);
 
 
 
-const sidebarWidth = ref(280);
+/** The width the user dragged the folder panel to; the window's width caps it (Library.css) */
+const sidebarWidth = ref(260);
 function startSidebarResize(e: MouseEvent) {
     const startX = e.clientX;
     const startW = sidebarWidth.value;
     const onMove = (ev: MouseEvent) => {
-        sidebarWidth.value = Math.min(460, Math.max(230, startW + (ev.clientX - startX)));
+        sidebarWidth.value = Math.min(460, Math.max(200, startW + (ev.clientX - startX)));
     };
     const onUp = () => {
         window.removeEventListener('mousemove', onMove);

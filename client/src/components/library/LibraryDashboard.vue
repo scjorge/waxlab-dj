@@ -13,9 +13,9 @@
             @click="syncLibrarySettingsAndScan(true)"
         />
     </div>
-    <div v-else class="lib-dashboard column" style="gap: var(--space-4);">
+    <div v-else class="lib-dashboard">
         <!-- Row 1: Acervo & Analisadas on the same line -->
-        <div class="lib-dash-grid-2">
+        <div class="lib-dash-grid-2 lib-dash-wide">
             <div class="lib-dash-card">
                 <div class="lib-dash-label">{{ t('library.dash.collection') }}</div>
                 <div class="lib-dash-value monospace ellipsis">{{ state.dashboard.totalTracks }} <span class="lib-dash-unit">{{ t('common.tracks') }}</span></div>
@@ -39,7 +39,7 @@
         </div>
 
         <!-- Row 2: Pendências -->
-        <div class="lib-dash-card">
+        <div class="lib-dash-card lib-dash-wide">
             <div class="lib-dash-label q-mb-xs">{{ t('library.dash.pending') }}</div>
             <div class="row wrap" style="gap: var(--space-3);">
                 <button
@@ -189,14 +189,20 @@ function fmtBytes(bytes: number): string {
 </script>
 
 <style scoped>
+/* It fills the page: the cards below the first two rows sit side by side when there is room for
+   two or three of them, one under another when not */
 .lib-dashboard {
-    max-width: 680px;
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, calc(14 * var(--space-7))), 1fr));
+    align-items: start;
+    gap: var(--space-4);
     width: 100%;
     background: rgba(18, 20, 26, 0.9);
     border: 1px solid rgba(255, 255, 255, 0.08);
     border-radius: var(--radius-md);
     padding: 12px 14px;
 }
+.lib-dash-wide { grid-column: 1 / -1; }
 .lib-dash-row-name {
     width: 128px;
     flex-shrink: 0;

@@ -1,22 +1,7 @@
 <template>
 <div class="discovery-page row no-wrap full-width" :style="{ height: discRootHeight }">
     <!-- LEFT PANEL: Controls & Seeds -->
-    <div class="discovery-sidebar column wl-bg-1 relative-position" :style="{ width: sidebarWidth + 'px' }">
-        <!-- Mode Switcher -->
-        <div class="q-pa-sm sidebar-header">
-            <WlSegmented
-                v-model="state.mode"
-                class="disc-mode-toggle full-width"
-                :options="[
-                    { label: t('discovery.modeSeeds'), value: 'seeds' },
-                    { label: t('discovery.modeJourney'), value: 'journey' },
-                    { label: t('discovery.modeGalaxy'), value: 'galaxy' },
-                    { label: t('discovery.modeClusters'), value: 'clusters' },
-                ]"
-                @update:model-value="onModeChange"
-            />
-        </div>
-
+    <div class="discovery-sidebar column wl-bg-1 relative-position" :style="{ '--disc-sidebar-w': sidebarWidth + 'px' }">
         <q-scroll-area class="col" style="width: 100%;" :content-style="{ width: '100%', maxWidth: '100%' }">
             <div class="disc-sidebar-inner">
             <DiscoverySeedsPanel v-if="state.mode === 'seeds'" />
@@ -31,7 +16,7 @@
     <!-- MAIN CONTENT -->
     <div class="col column discovery-main">
         <!-- Top Action Toolbar -->
-        <div class="row items-center justify-between q-pa-sm discovery-toolbar">
+        <div class="row items-center justify-between q-pa-sm wl-gap-sm discovery-toolbar">
             <div class="row items-center wl-gap-sm">
                 <q-icon name="mdi-compass-outline" size="22px" color="primary" />
                 <div>
@@ -50,6 +35,20 @@
                 </div>
             </div>
 
+            <!-- The four modes: in the toolbar, where their labels fit (the side panel was too narrow) -->
+            <WlSegmented
+                v-model="state.mode"
+                inline
+                class="disc-mode-toggle"
+                data-test="disc-mode"
+                :options="[
+                    { label: t('discovery.modeSeeds'), value: 'seeds', icon: 'mdi-sprout-outline' },
+                    { label: t('discovery.modeJourney'), value: 'journey', icon: 'mdi-map-marker-path' },
+                    { label: t('discovery.modeGalaxy'), value: 'galaxy', icon: 'mdi-star-four-points-outline' },
+                    { label: t('discovery.modeClusters'), value: 'clusters', icon: 'mdi-chart-bubble' },
+                ]"
+                @update:model-value="onModeChange"
+            />
             <div class="row items-center wl-gap-xs">
                 <template v-if="state.mode === 'seeds' && state.results.length > 0">
                     <q-btn flat dense no-caps size="sm" color="wl-1" :label="t('discovery.selectTop20')" @click="selectTop20" />
@@ -141,15 +140,15 @@ let layoutResizeObserver: ResizeObserver | null = null;
 function loadSidebarWidth(): number {
     try {
         const v = Number(localStorage.getItem(SIDEBAR_KEY));
-        if (v >= 230 && v <= 440) return v;
+        if (v >= 200 && v <= 440) return v;
     } catch { /* storage unavailable */ }
-    return 280;
+    return 260;
 }
 
 function startSidebarResize(ev: MouseEvent) {
     dragWidth(ev, {
         start: sidebarWidth.value,
-        min: 230,
+        min: 200,
         max: 440,
         grow: 1,
         set: (w) => { sidebarWidth.value = w; },

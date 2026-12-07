@@ -3,10 +3,10 @@
     overflow: hidden;
     min-height: 0;
 }
+/* The dragged width (--disc-sidebar-w), capped by the window's width so it narrows with it */
 .discovery-sidebar {
     flex-shrink: 0;
-    min-width: 230px;
-    max-width: 440px;
+    width: clamp(200px, var(--disc-sidebar-w), 22vw);
     min-height: 0;
     overflow: hidden;
     box-sizing: border-box;
@@ -46,11 +46,6 @@
 .disc-sidebar-inner .q-toggle__label {
     white-space: normal;
     line-height: 1.25;
-}
-.disc-mode-toggle .q-btn {
-    font-size: var(--fs-xs);
-    padding: 4px 4px;
-    min-width: 0;
 }
 .disc-resizer {
     position: absolute;

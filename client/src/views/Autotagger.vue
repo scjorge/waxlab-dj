@@ -104,7 +104,7 @@
             animated
             alternative-labels
             flat
-            class='wl-bg-1'
+            class='at-stepper'
             v-if='!$1t.settings.value.autoTaggerSinglePage'>
 
             <!-- Platforms -->
@@ -304,7 +304,7 @@ const canStart = computed(() => (($1t.config.value.path || ($1t.autoTaggerPlayli
     min-height: 0;
     overflow-y: auto;
     padding: 28px 24px 48px;
-    background: var(--bg-1);
+    background: var(--bg-0);
 }
 .at-run-inner {
     max-width: 780px;
@@ -318,10 +318,12 @@ const canStart = computed(() => (($1t.config.value.path || ($1t.autoTaggerPlayli
     min-height: calc(100vh - 280px);
     max-height: calc(100vh - 280px);
     overflow-y: auto;
-    background: var(--bg-1);
+    background: var(--bg-0);
 }
+/* The page's own background, as in every other tool (its cards stand out on it) */
+.at-stepper,
 .q-stepper__step-inner {
-    background: var(--bg-1);
+    background: var(--bg-0);
 }
 
 .input {

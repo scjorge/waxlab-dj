@@ -4,8 +4,11 @@
     flex: 1 1 0;
     min-height: 0;
 }
+/* The dragged width (--lib-sidebar-w), but never more than a fifth-odd of the window nor less
+   than what its buttons need: it narrows with the window */
 .lib-sidebar {
     flex-shrink: 0;
+    width: clamp(200px, var(--lib-sidebar-w), 22vw);
     border-right: 1px solid rgba(255, 255, 255, 0.08);
     min-height: 0;
 }

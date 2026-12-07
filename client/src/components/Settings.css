@@ -1,6 +1,7 @@
-/* Every tab gets the same height, so the dialog doesn't jump when switching tabs */
+/* Every tab fills the dialog's tallest body (its max height less the body's padding), so the
+   dialog keeps one size whatever the tab: a longer tab scrolls inside it */
 .settings-content {
-    min-height: 70vh;
+    min-height: calc(var(--dialog-max-h) - 2 * var(--space-5));
 }
 /* The line between the Tag tab's sections, as wide as their fields */
 .st-sep {

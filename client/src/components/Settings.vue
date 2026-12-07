@@ -1,8 +1,9 @@
 <template>
 <WlDialog v-model='open' size='lg' :title='t("settings.title")' @hide='close()'>
     <div class='settings-content'>
-        <q-tabs v-model='tab'>
-            <q-tab :label='t("settings.tab.quicktag")' class='q-pa-lg' name='quicktag'></q-tab>
+        <!-- Five equal tabs: their widths never change with the tab that is open -->
+        <q-tabs v-model='tab' align='justify' active-color='primary' indicator-color='primary' class='wl-text-2'>
+            <q-tab :label='t("settings.tab.quicktag")' name='quicktag'></q-tab>
             <q-tab :label='t("settings.tab.explorer")' name='explorer'></q-tab>
             <q-tab :label='t("settings.tab.stream")' name='stream'></q-tab>
             <q-tab :label='t("settings.tab.edit")' name='edit'></q-tab>
