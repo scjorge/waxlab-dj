@@ -158,6 +158,8 @@ export default {
     'at.adv.styleGenresToStyle': 'Write Genre to Style tag',
     'at.adv.styleCustomTag': 'Write Style to Custom tag',
     'at.noPlatformSettings': 'No platform specific settings available for the selected platform(s)',
+    'at.profile.save': 'Save profile',
+    'at.profile.delete': 'Delete profile',
     'at.profile.saveAs': 'Save profile as',
     'at.profile.create': 'Create new profile',
     'at.profile.namePrompt': 'Name of new profile:',

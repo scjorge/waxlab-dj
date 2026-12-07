@@ -1,4 +1,4 @@
-import { expect, type Page } from '@playwright/test';
+import { expect, type Locator, type Page } from '@playwright/test';
 import { join } from 'node:path';
 import { closeDialog, openDialog } from './dialogs';
 
@@ -43,13 +43,24 @@ export function row(page: Page, name: string) {
     return page.locator('.exp-row', { has: page.getByText(name, { exact: true }) }).first();
 }
 
+/// Choose `dir` in a folder field: its click opens the explorer in a dialog, the path is typed in
+/// its address bar and confirmed
+export async function pickFolder(page: Page, field: Locator, dir: string) {
+    await field.click();
+    const picker = page.locator('.q-dialog', { has: page.locator('[data-test=folder-picker-confirm]') });
+    const input = picker.locator('.tool-exp-wrap input').first();
+    await expect(input).toBeVisible();
+    await input.fill(dir);
+    await picker.locator('[data-test=folder-picker-confirm]').click();
+    await expect(picker).toHaveCount(0);
+    await expect(field).toContainText(dir.split(/[\\/]/).filter(Boolean).pop() as string);
+}
+
 /// Open a tool (Converter, Loudness, Renamer...) on its Run tab with `dir` as the input
 export async function toolRun(page: Page, route: string, dir: string) {
     await openApp(page, route);
     await page.getByRole('tab', { name: 'Run' }).click();
-    const input = page.locator('.tool-exp-wrap input').first();
-    await input.fill(dir);
-    await expect(input).toHaveValue(dir);
+    await pickFolder(page, page.locator('[data-test=folder-path-field]').first(), dir);
 }
 
 /// Earlier tests that open a folder in the Tag view leave it as a Library root; the baseline is the

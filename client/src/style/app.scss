@@ -421,6 +421,9 @@ code {
 .wl-field-md { width: var(--field-md); }
 .wl-field-sm { width: var(--field-sm); }
 .wl-field-xs { width: var(--field-xs); }
+/* A label-and-toggle row (left-label, justify-between) in a centred page: the label reads from
+   the left even when it wraps, instead of taking the page's centring */
+.q-toggle.reverse.justify-between .q-toggle__label { flex: 1 1 auto; text-align: left; }
 
 /* Menus (q-list in a q-menu): their least width by size, and the icon column of an item
    (q-item-section avatar, which Quasar makes 56 px wide) */

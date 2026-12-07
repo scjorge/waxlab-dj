@@ -1,21 +1,6 @@
 <template>
     <div class='row items-center no-wrap'>
-        <!-- Save current profile -->
-        <div>
-            <q-btn round flat icon='mdi-content-save' @click='saveProfile'></q-btn>
-        </div>
-        <!-- Save as -->
-        <div>
-            <q-btn round flat icon='mdi-content-save-edit' @click='saveAs'></q-btn>
-        </div>
-        <!-- New one -->
-        <div>
-            <q-btn round flat icon='mdi-plus' @click='newProfile'></q-btn>
-        </div>
-        <!-- Delete -->
-        <div>
-            <q-btn round flat icon='mdi-delete' color='red' @click='removeProfile'></q-btn>
-        </div>
+        <ToolProfileButtons @save='saveProfile' @save-as='saveAs' @new-profile='newProfile' @remove='removeProfile' />
 
         <q-select
             :options='profiles'
@@ -33,6 +18,7 @@
 
 <script lang='ts' setup>
 import { Dialog } from 'quasar';
+import ToolProfileButtons from './tools/ToolProfileButtons.vue';
 import { computed } from 'vue';
 import { AutotaggerConfig } from '../scripts/autotagger';
 import { get1t } from '../scripts/onetagger';

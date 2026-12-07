@@ -5,7 +5,7 @@ import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { fakeServer } from './ws';
-import { music, openApp, toolRun, nav } from './helpers';
+import { music, openApp, toolRun, nav, pickFolder } from './helpers';
 
 test('a Converter run is listed in Background tasks with its log, from any screen', async ({ page }) => {
     const errors: string[] = [];
@@ -106,7 +106,7 @@ test('a running batch shows its pill, and another tool waits for it', async ({ p
 
     // One batch at a time: Start says what is running instead
     await page.getByRole('tab', { name: 'Run' }).click();
-    await page.locator('.tool-exp-wrap input').first().fill(join(music, 'conv'));
+    await pickFolder(page, page.locator('[data-test=folder-path-field]').first(), join(music, 'conv'));
     await page.getByRole('button', { name: 'Start' }).click();
     await expect(page.getByText('Loudness is running (41%)')).toBeVisible();
 

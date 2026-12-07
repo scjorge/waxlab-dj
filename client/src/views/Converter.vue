@@ -82,14 +82,13 @@
                     <div v-if='!customOutDir' class='text-caption wl-text-2 q-mt-xs'>
                         {{ t('renamer.outputSameAsInput') }}
                     </div>
-                    <div v-else class='full-width q-mt-sm'>
-                        <ToolInputExplorer
-                            v-model='config.outDir'
-                            folders-only
-                            :disable='running'
-                            :label='t("renamer.outputFolderLabel")'
-                        />
-                    </div>
+                    <FolderPathField
+                        v-else
+                        v-model='config.outDir'
+                        class='wl-field-lg q-mt-sm'
+                        :disable='running'
+                        :label='t("renamer.outputFolderLabel")'
+                    />
                 </div>
 
                 <!-- Options -->
@@ -237,7 +236,7 @@ import type { EventsWithPrefix } from '../scripts/protocol';
 import { useI18n } from '../scripts/i18n';
 import ToolProfileFooter from '../components/tools/ToolProfileFooter.vue';
 import ToolRunSetup from '../components/tools/ToolRunSetup.vue';
-import ToolInputExplorer from '../components/ToolInputExplorer.vue';
+import FolderPathField from '../components/FolderPathField.vue';
 import { notify } from '../scripts/notify';
 
 const FORMAT_OPTIONS = [

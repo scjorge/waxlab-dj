@@ -22,10 +22,11 @@
                 <div class='text-subtitle2 text-bold text-primary'>{{ t('at.selectInput') }}</div>
                 <div class='text-subtitle2 q-mb-md wl-text-2'>{{ t('tools.inputExplorerHint') }}</div>
 
-                <div class='wl-page'>
-                    <ToolInputExplorer
+                <div class='wl-page-narrow'>
+                    <FolderPathField
                         v-model='$1t.config.value.path'
                         :label='t("tools.inputPathOrM3u")'
+                        :folders-only='false'
                         @update:model-value='onToolPathChange'
                     />
                 </div>
@@ -220,7 +221,7 @@ import AutotaggerTags from '../components/AutotaggerTags.vue';
 import AutotaggerPlatformSpecific from '../components/AutotaggerPlatformSpecific.vue';
 import AutotaggerAdvanced from '../components/AutotaggerAdvanced.vue';
 import AutotaggerProfile from '../components/AutotaggerProfile.vue';
-import ToolInputExplorer from '../components/ToolInputExplorer.vue';
+import FolderPathField from '../components/FolderPathField.vue';
 import CliDialog from '../components/CliDialog.vue';
 
 const $1t = get1t();

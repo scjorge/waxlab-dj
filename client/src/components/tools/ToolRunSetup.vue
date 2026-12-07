@@ -4,8 +4,14 @@
 <div class='text-subtitle2 text-bold text-primary'>{{ inputTitle ?? t('at.selectInput') }}</div>
 <div class='text-subtitle2 q-mb-md wl-text-2'>{{ t('tools.inputExplorerHint') }}</div>
 
-<div class='wl-page'>
-    <ToolInputExplorer :model-value='path' :disable='disable' @update:model-value='(v) => emit("update:path", v)' />
+<div class='wl-page-narrow'>
+    <FolderPathField
+        :model-value='path'
+        :label='t("tools.inputPathOrM3u")'
+        :folders-only='false'
+        :disable='disable'
+        @update:model-value='(v) => emit("update:path", v)'
+    />
 </div>
 
 <q-separator class='q-mx-auto q-my-lg wl-line' color='dark' />
@@ -48,7 +54,7 @@
 </template>
 
 <script lang='ts' setup>
-import ToolInputExplorer from '../ToolInputExplorer.vue';
+import FolderPathField from '../FolderPathField.vue';
 import { WlCard } from '../ui';
 import { useI18n } from '../../scripts/i18n';
 

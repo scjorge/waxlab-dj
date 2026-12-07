@@ -524,7 +524,6 @@ test('a default folder in Settings opens the explorer to change it', async ({ pa
     const picker = page.locator('.q-dialog', { has: page.locator('.tool-exp-wrap') });
     const input = picker.locator('.tool-exp-wrap input').first();
     await expect(input).toBeVisible();
-    await page.waitForTimeout(400);
     await input.fill(dir);
     await picker.locator('[data-test=folder-picker-confirm]').click();
     await expect(picker).toHaveCount(0);

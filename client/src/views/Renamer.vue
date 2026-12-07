@@ -33,14 +33,13 @@
                     <div v-if='!customOutDir' class='text-caption wl-text-2 q-mt-xs'>
                         {{ t('renamer.outputSameAsInput') }}
                     </div>
-                    <div v-else class='full-width q-mt-sm'>
-                        <ToolInputExplorer
-                            v-model='config.outDir'
-                            folders-only
-                            :label='t("renamer.outputFolderLabel")'
-                            @update:model-value='updatePreview()'
-                        />
-                    </div>
+                    <FolderPathField
+                        v-else
+                        v-model='config.outDir'
+                        class='wl-field-lg q-mt-sm'
+                        :label='t("renamer.outputFolderLabel")'
+                        @update:model-value='updatePreview()'
+                    />
                 </div>
                 <q-separator class='q-mx-auto wl-section-line' inset color="dark"/>
 
@@ -97,11 +96,11 @@
             <div class='text-subtitle2 text-bold text-primary wl-section-title' style='margin-bottom: var(--space-3);'>{{ t('renamer.options') }}</div>
 
             <div class='column flex-center'>
-                <q-toggle v-for='o in OPTIONS' :key='o.key' left-label class='justify-between wl-field-md' :label='o.label' v-model='config[o.key]'></q-toggle>
+                <q-toggle v-for='o in OPTIONS' :key='o.key' left-label class='justify-between wl-field-lg' :label='o.label' v-model='config[o.key]'></q-toggle>
             </div>
 
-            <div class='row justify-center q-my-md q-pb-lg'>
-                <q-input class='wl-field-sm'
+            <div class='column flex-center q-my-md q-pb-lg'>
+                <q-input class='wl-field-lg'
                     v-model='config.separator'
                     :label='t("renamer.separator")'
                     filled
@@ -200,7 +199,7 @@ import { busyWithJob } from '../stores/toolJobs';
 import RenamerTemplateEditor from '../components/renamer/RenamerTemplateEditor.vue';
 import ToolProfileFooter from '../components/tools/ToolProfileFooter.vue';
 import ToolRunSetup from '../components/tools/ToolRunSetup.vue';
-import ToolInputExplorer from '../components/ToolInputExplorer.vue';
+import FolderPathField from '../components/FolderPathField.vue';
 import { computed, onMounted, ref, watch } from 'vue';
 import { get1t } from '../scripts/onetagger';
 import { useServerEvents } from '../scripts/events';

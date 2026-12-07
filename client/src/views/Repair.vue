@@ -5,8 +5,8 @@
             <div class='text-subtitle2 text-bold text-primary'>{{ t('repair.title') }}</div>
             <div class='text-caption wl-text-2 q-mb-md'>{{ t('repair.desc') }}</div>
 
-            <div class='wl-page'>
-                <ToolInputExplorer v-model='repairState.path' :disable='repairState.running' />
+            <div class='wl-page-narrow'>
+                <FolderPathField v-model='repairState.path' :label='t("tools.inputPathOrM3u")' :folders-only='false' :disable='repairState.running' />
             </div>
 
             <div class='row items-center justify-center wl-gap-md q-mt-md q-pt-md'>
@@ -159,7 +159,7 @@ import { useServerEvents } from '../scripts/events';
 import type { EventsWithPrefix } from '../scripts/protocol';
 import { useI18n } from '../scripts/i18n';
 import { RepairResult, repairState, resetRepairRun } from '../scripts/repair';
-import ToolInputExplorer from '../components/ToolInputExplorer.vue';
+import FolderPathField from '../components/FolderPathField.vue';
 import { notify } from '../scripts/notify';
 
 const $1t = get1t();

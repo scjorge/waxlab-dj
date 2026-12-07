@@ -160,6 +160,8 @@ export default {
     'at.adv.styleGenresToStyle': 'Gravar Gênero na tag Estilo',
     'at.adv.styleCustomTag': 'Gravar Estilo em tag personalizada',
     'at.noPlatformSettings': 'Nenhuma configuração específica disponível para a(s) plataforma(s) selecionada(s)',
+    'at.profile.save': 'Salvar perfil',
+    'at.profile.delete': 'Excluir perfil',
     'at.profile.saveAs': 'Salvar perfil como',
     'at.profile.create': 'Criar novo perfil',
     'at.profile.namePrompt': 'Nome do novo perfil:',
