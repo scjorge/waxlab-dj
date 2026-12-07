@@ -20,6 +20,7 @@ export default {
     'errors.fs.notFound': 'Arquivo ou pasta não encontrado: {path}',
     'errors.fs.alreadyExists': 'Já existe um arquivo ou pasta com este nome: {path}',
     'errors.fs.permissionDenied': 'Sem permissão para alterar: {path}',
+    'errors.explorer.folderRefused': 'Sem permissão para abrir a pasta: {path}',
     'errors.fs.inUse': 'O arquivo está em uso por outro programa: {path}',
     'errors.fs.noSpace': 'Não há espaço livre suficiente no disco: {path}',
     'errors.fs.crossDevice': 'O destino está em outro disco e o arquivo não pôde ser movido: {path}',

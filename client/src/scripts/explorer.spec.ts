@@ -7,12 +7,12 @@ const { useExplorerActions, explorerState, getActiveTab } = await import('./expl
 const { transferState } = await import('./transfers');
 
 /// The explorer actions with a recording `send`
-function setup() {
+function setup(onListError?: (error: string, path: string) => boolean) {
     const sent: [string, any][] = [];
     const synced: [string, [string, string][], string[]][] = [];
     const actions = useExplorerActions(
         ((action: string, params?: any) => { sent.push([action, params]); }) as any,
-        (op, pairs, deleted) => synced.push([op, pairs, deleted]),
+        { onSavedPathsSync: (op, pairs, deleted) => synced.push([op, pairs, deleted]), onListError },
     );
     return { actions, sent, synced, ops: () => sent.filter(([a]) => a !== 'explorerList' && a !== 'externalStorages') };
 }
@@ -126,5 +126,20 @@ describe('explorer file operations (6.5)', () => {
         expect(tab.path).toBe('/music/in');
         expect(tab.entries.map(e => e.path)).toEqual(['/music/in/a.mp3']);
         expect(tab.loading).toBe(false);
+    });
+
+    // A folder refused by macOS showed only a toast, without the guide to grant access
+    it('a listing error goes to onListError first, and a handled one shows no toast', async () => {
+        const { Notify } = await import('quasar');
+        vi.mocked(Notify.create).mockClear();
+        const errors: string[] = [];
+        const { actions } = setup((e, path) => { errors.push(`${e} ${path}`); return e.startsWith('permission'); });
+        const tab = getActiveTab('left');
+        tab.reqSeq = undefined;
+        actions.handleExplorerEvent({ action: 'explorerList', paneId: `left:${tab.id}`, path: '/Volumes/DJ', error: 'permission denied: /Volumes/DJ' } as any);
+        expect(errors).toEqual(['permission denied: /Volumes/DJ /Volumes/DJ']);
+        expect(Notify.create).not.toHaveBeenCalled();
+        actions.handleExplorerEvent({ action: 'explorerList', paneId: `left:${tab.id}`, path: '/gone', error: 'No such file or directory' } as any);
+        expect(Notify.create).toHaveBeenCalledTimes(1);
     });
 });

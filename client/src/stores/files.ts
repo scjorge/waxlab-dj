@@ -8,13 +8,21 @@ import { send, storeEvents } from './connection';
 import { settings, saveSettings } from './settings';
 import { onPlaylistTracksForQuickTag } from './quicktag';
 import { followFileOp } from '../logic/savedTracks';
+import { isMacPermissionError } from '../logic/privacyHint';
+import { info, onError } from './app';
 
 export { explorerState, transferState, playlistState };
 
-export const explorer = useExplorerActions(
-    (action, ...params) => send(action, ...params),
-    (op, pairs, deleted) => syncSavedTracksWithExplorerOp(op, pairs, deleted)
-);
+export const explorer = useExplorerActions((action, ...params) => send(action, ...params), {
+    onSavedPathsSync: (op, pairs, deleted) => syncSavedTracksWithExplorerOp(op, pairs, deleted),
+    // A folder macOS refused (Explorer or folder picker): the error dialog with the guide to
+    // grant access, not a toast that says nothing about where
+    onListError: (error, path) => {
+        if (!isMacPermissionError(error, info.value.os)) return false;
+        onError({ action: 'error', message: error, code: 'explorer.folderRefused', params: { path } });
+        return true;
+    },
+});
 export const transfers = useTransferActions(
     (action, ...params) => send(action, ...params),
     {

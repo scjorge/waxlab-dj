@@ -18,6 +18,7 @@ export default {
     'errors.fs.notFound': 'File or folder not found: {path}',
     'errors.fs.alreadyExists': 'There is already a file or folder with this name: {path}',
     'errors.fs.permissionDenied': 'No permission to change: {path}',
+    'errors.explorer.folderRefused': 'No permission to open the folder: {path}',
     'errors.fs.inUse': 'The file is in use by another program: {path}',
     'errors.fs.noSpace': 'Not enough free space on the disk: {path}',
     'errors.fs.crossDevice': 'The destination is on another disk and the file could not be moved: {path}',

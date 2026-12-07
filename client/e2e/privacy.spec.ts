@@ -36,3 +36,24 @@ test('a refused folder on macOS points to System Settings', async ({ page }) => 
     await topCard(page).getByRole('button', { name: 'Open Settings' }).click();
     await expect.poll(() => sent).toEqual(['openPrivacySettings']);
 });
+
+// The Explorer (and the folder picker) said only "could not open the folder" in a toast: a folder
+// refused by macOS now opens the same dialog, with the guide to grant access
+test('a folder macOS refuses in the Explorer points to System Settings', async ({ page }) => {
+    const server = await fakeServer(page, {
+        fromClient: (msg) => (msg.action === 'openPrivacySettings' ? null : undefined),
+    });
+    await openApp(page, '/explorer');
+    await page.waitForTimeout(300);
+    server.push({ action: 'explorerList', paneId: 'left:none', path: '/Volumes/DJ', error: 'permission denied: /Volumes/DJ' });
+    if (process.platform !== 'darwin') {
+        await expect(page.locator('.q-notification')).toContainText('/Volumes/DJ');
+        await expect(page.locator('.q-dialog')).toHaveCount(0);
+        return;
+    }
+    const card = topCard(page);
+    await expect(card).toContainText('/Volumes/DJ');
+    await expect(card).toContainText('Full Disk Access');
+    await expect(card.getByRole('button', { name: 'Open Settings' })).toBeVisible();
+    await expect(page.locator('.q-notification')).toHaveCount(0);
+});

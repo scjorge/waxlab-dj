@@ -236,7 +236,15 @@ function parentDirPath(path: string): string | null {
     return parent;
 }
 
-export function useExplorerActions(send: Send, onSavedPathsSync?: (op: string, pairs: [string, string][], deleted: string[]) => void) {
+export interface ExplorerHooks {
+    /** Saved tracks follow files renamed or moved here */
+    onSavedPathsSync?: (op: string, pairs: [string, string][], deleted: string[]) => void;
+    /** A folder that could not be listed: true when it was shown to the user (the macOS
+     *  privacy guide), else a toast says it */
+    onListError?: (error: string, path: string) => boolean;
+}
+
+export function useExplorerActions(send: Send, { onSavedPathsSync, onListError }: ExplorerHooks = {}) {
     function loadTabDir(tab: ExplorerTab, paneKey: string, path?: string, pushHistory = true) {
         if (path === '__library__') {
             tab.loading = false;
@@ -509,7 +517,7 @@ export function useExplorerActions(send: Send, onSavedPathsSync?: (op: string, p
             if (seq !== undefined && tab.reqSeq !== undefined && seq !== tab.reqSeq) return;
             tab.loading = false;
             if ('error' in json) {
-                notify(t('notify.explorerError', { error: translateError(json.error) }), { tone: 'warning', timeout: 3500 });
+                if (!onListError?.(json.error, json.path ?? '')) notify(t('notify.explorerError', { error: translateError(json.error) }), { tone: 'warning', timeout: 3500 });
                 // Keep showing the last good listing; drop a failed history step
                 if (tab.historyIndex > 0 && tab.history[tab.historyIndex] === json.path && tab.path !== json.path) {
                     tab.history.splice(tab.historyIndex, 1);
