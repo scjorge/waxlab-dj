@@ -37,7 +37,8 @@ test('Edit: a mixdown exports with the chosen options, master and tracks, and th
     // The dialog: 24-bit FLAC, loudness -14 LUFS, master + tracks
     const tool = (icon: string) => page.locator('.edit-toolbar .q-btn', { has: page.locator(`.${icon}`) }).first();
     await tool('mdi-export').click();
-    const dialog = page.locator('.q-dialog');
+    // The export dialog by its title (Windows may show another, empty, dialog layer after a reload)
+    const dialog = page.locator('.q-dialog', { has: page.locator('.wl-dialog__title', { hasText: 'Export Mixdown' }) });
     await expect(dialog.getByLabel('File Name')).toHaveValue('E2E Export');
     await dialog.locator('[data-test=export-format]').click();
     await page.getByRole('option', { name: 'FLAC', exact: true }).click();

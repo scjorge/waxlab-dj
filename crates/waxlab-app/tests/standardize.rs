@@ -203,14 +203,23 @@ async fn stop_then_resume_finishes_without_redoing_phases_or_files() {
     let app = app_in_library(&d);
     let calls = Arc::new(Mutex::new(vec![]));
     let stopped_once = Arc::new(AtomicBool::new(false));
-    let (c, once, ctx) = (calls.clone(), stopped_once.clone(), app.ctx.clone());
+    let stop_sent = Arc::new(AtomicBool::new(false));
+    let (c, once, sent, ctx) = (calls.clone(), stopped_once.clone(), stop_sent.clone(), app.ctx.clone());
     let (base, _, repaired_files) = recording("none");
-    // The first file analyzed stops the run
+    // The first file analyzed stops the run. The analyzer works on two files at once: the other
+    // one waits until the stop was sent, so it cannot finish and take the third file first (on a
+    // slow machine all three were analyzed before the stop, and the test failed now and then)
     let hooks = Hooks {
         analyze: Arc::new(move |p: &Path, _: &AnalyzerConfig, _: &StopToken| {
             c.lock().unwrap_or_else(PoisonError::into_inner).push(file_name(p));
             if !once.swap(true, Ordering::SeqCst) {
                 standardize::stop(&ctx);
+                sent.store(true, Ordering::SeqCst);
+            } else {
+                let deadline = Instant::now() + Duration::from_secs(5);
+                while !sent.load(Ordering::SeqCst) && Instant::now() < deadline {
+                    std::thread::sleep(Duration::from_millis(5));
+                }
             }
             analyzed(p)
         }),
