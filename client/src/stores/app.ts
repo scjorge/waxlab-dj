@@ -11,6 +11,7 @@ import { settings, saveSettings } from './settings';
 import { config, hidePlatformsDialog } from './autotagger';
 import { quickTagSaveFailed, loadQuickTag } from './quicktag';
 import { notify } from '../scripts/notify';
+import { isMacPermissionError } from '../logic/privacyHint';
 
 export interface AppInfo {
     version: string;
@@ -57,15 +58,21 @@ export function onError(msg: any) {
     hidePlatformsDialog();
 
     // Show error dialog (allow closing with Enter / Escape regardless of focus)
+    const text = msg && typeof msg === 'object' && 'action' in msg ? backendError(msg) : translateError(msg);
+    // macOS never asks again for a folder refused once: say where to grant it, and open that page
+    const privacy = isMacPermissionError(msg, info.value.os);
     const dlg = Dialog.create({
         title: t('common.error'),
-        message: msg && typeof msg === 'object' && 'action' in msg ? backendError(msg) : translateError(msg),
-        focus: 'ok',
-        ok: {
-            color: 'primary',
-            autofocus: true,
-        }
+        message: privacy ? `${text}\n\n${t('err.macPrivacyHint')}` : text,
+        class: 'wl-dialog-paragraphs',
+        focus: privacy ? 'cancel' : 'ok',
+        ok: privacy
+            ? { color: 'primary', label: t('err.openPrivacySettings') }
+            : { color: 'primary', autofocus: true },
+        ...(privacy ? { cancel: { color: 'primary', flat: true, label: t('common.close'), autofocus: true } } : {}),
     });
+    // Enter / Escape below only hide the dialog: the settings open from the button alone
+    if (privacy) dlg.onOk(() => send('openPrivacySettings'));
     const onKey = (e: KeyboardEvent) => {
         if (e.key === 'Enter' || e.key === 'Escape') {
             e.preventDefault();

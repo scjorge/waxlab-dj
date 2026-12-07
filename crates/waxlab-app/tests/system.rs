@@ -135,3 +135,23 @@ async fn convert_one_answers_done_with_the_output_or_the_error() {
     assert_eq!(done[0]["params"]["detail"], "boom", "{:?}", done);
     assert!(src.exists(), "a failed conversion never deletes the original");
 }
+
+/// A folder refused by mistake on macOS can only be granted again in System Settings: the error
+/// dialog's "Open Settings" button lands on Full Disk Access there, and does nothing elsewhere
+#[test]
+fn privacy_settings_open_full_disk_access_on_macos_only() {
+    assert_eq!(
+        system::privacy_settings_url("macos"),
+        Some("x-apple.systempreferences:com.apple.preference.security?Privacy_AllFiles")
+    );
+    assert_eq!(system::privacy_settings_url("windows"), None);
+    assert_eq!(system::privacy_settings_url("linux"), None);
+
+    let app = TestApp::new();
+    system::open_privacy_settings(&app.ctx);
+    let expected: Vec<(String, std::path::PathBuf)> = system::privacy_settings_url(std::env::consts::OS)
+        .map(|url| ("open".to_string(), url.into()))
+        .into_iter()
+        .collect();
+    assert_eq!(app.desktop.calls(), expected);
+}

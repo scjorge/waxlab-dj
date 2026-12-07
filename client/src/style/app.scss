@@ -492,3 +492,9 @@ code {
 .wl-dock-pill-raised {
     bottom: 168px;
 }
+
+/* A Quasar plugin dialog whose message has paragraphs ("\n\n"): the message is plain text, so the
+   line breaks are kept by CSS instead of HTML (it may hold a path) */
+.wl-dialog-paragraphs .q-dialog__message {
+    white-space: pre-line;
+}

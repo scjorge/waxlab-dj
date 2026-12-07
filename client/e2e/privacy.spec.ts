@@ -1,0 +1,38 @@
+// A folder refused by mistake in the macOS prompt: the app cannot ask again, so the error dialog
+// says where to grant it and its button opens System Settings → Full Disk Access. Elsewhere the
+// dialog stays the plain error. The recipe plays the backend's error event; the button's message
+// is caught before it reaches the backend, so the test never opens System Settings.
+import { expect, test } from '@playwright/test';
+import { topCard } from './dialogs';
+import { openApp } from './helpers';
+import { fakeServer } from './ws';
+
+test('a refused folder on macOS points to System Settings', async ({ page }) => {
+    const sent: string[] = [];
+    const server = await fakeServer(page, {
+        fromClient: (msg) => {
+            if (msg.action !== 'openPrivacySettings') return undefined;
+            sent.push(msg.action);
+            return null;
+        },
+    });
+    await openApp(page, '/');
+    await page.waitForTimeout(300);
+    server.push({ action: 'error', message: 'permission denied: /Volumes/DJ', code: 'fs.permissionDenied', params: { path: '/Volumes/DJ' } });
+
+    const card = topCard(page);
+    await expect(card).toContainText('/Volumes/DJ');
+    if (process.platform !== 'darwin') {
+        await expect(card.getByRole('button', { name: 'Open Settings' })).toHaveCount(0);
+        return;
+    }
+    await expect(card).toContainText('Full Disk Access');
+    // Enter only closes it: System Settings open from the button alone
+    await page.keyboard.press('Enter');
+    await expect(page.locator('.q-dialog')).toHaveCount(0);
+    expect(sent).toEqual([]);
+
+    server.push({ action: 'error', message: 'permission denied: /Volumes/DJ', code: 'fs.permissionDenied', params: { path: '/Volumes/DJ' } });
+    await topCard(page).getByRole('button', { name: 'Open Settings' }).click();
+    await expect.poll(() => sent).toEqual(['openPrivacySettings']);
+});

@@ -100,6 +100,23 @@ pub fn open_settings_folder(ctx: &AppContext) -> Result<(), Error> {
     Ok(())
 }
 
+/// System Settings → Privacy & Security → Full Disk Access. macOS asks for a protected folder only
+/// once: after "Don't Allow" only the user can grant it again, there.
+pub const MACOS_PRIVACY_SETTINGS_URL: &str = "x-apple.systempreferences:com.apple.preference.security?Privacy_AllFiles";
+
+/// Where the user grants folder access on `os` (`std::env::consts::OS`); None where the system
+/// has no such per-app setting
+pub fn privacy_settings_url(os: &str) -> Option<&'static str> {
+    (os == "macos").then_some(MACOS_PRIVACY_SETTINGS_URL)
+}
+
+/// Open the system's folder-access settings (only macOS has them; elsewhere nothing happens)
+pub fn open_privacy_settings(ctx: &AppContext) {
+    if let Some(url) = privacy_settings_url(std::env::consts::OS) {
+        ctx.desktop.open(Path::new(url));
+    }
+}
+
 /// The folder browser: the drive / root list (`base`) or a folder's subfolders:
 /// `folderBrowser {entry, base, path}`
 pub fn folder_browser(path: &Path, child: &str, base: bool) -> Result<Value, Error> {

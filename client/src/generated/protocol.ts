@@ -713,7 +713,7 @@ doc: string, kind: DocSymbolType, parameters: Array<DocParameter>, };
 
 export type SyncBatch = { jobId: string, op: TransferOp, pairs: Array<[string, string]>, deleted: Array<string>, finished: boolean, };
 
-export type SystemAction = { "action": "init" } | { "action": "exit" } | { "action": "saveSettings", settings: JsonValue, } | { "action": "loadSettings" } | { "action": "defaultCustomPlatformSettings" } | { "action": "browse", path?: string | null, context?: string | null, } | { "action": "browser", url: string, } | { "action": "openSettingsFolder" } | { "action": "openFolder", path: string, } | { "action": "openFile", path: string, } | { "action": "revealFile", path: string, } | { "action": "readImageFile", path: string, } | { "action": "getLog" } | { "action": "appSelfUpdate", url: string, } | { "action": "folderBrowser", path: string, child: string, base: boolean, } | { "action": "externalStorages" };
+export type SystemAction = { "action": "init" } | { "action": "exit" } | { "action": "saveSettings", settings: JsonValue, } | { "action": "loadSettings" } | { "action": "defaultCustomPlatformSettings" } | { "action": "browse", path?: string | null, context?: string | null, } | { "action": "browser", url: string, } | { "action": "openSettingsFolder" } | { "action": "openPrivacySettings" } | { "action": "openFolder", path: string, } | { "action": "openFile", path: string, } | { "action": "revealFile", path: string, } | { "action": "readImageFile", path: string, } | { "action": "getLog" } | { "action": "appSelfUpdate", url: string, } | { "action": "folderBrowser", path: string, child: string, base: boolean, } | { "action": "externalStorages" };
 
 export type SystemDirs = { music: string | null, downloads: string | null, documents: string | null, desktop: string | null, defaultStreamDir: string | null, defaultEditsDir: string | null, };
 
@@ -886,4 +886,4 @@ export type Unavailable = "folderGone" | "notSupported" | "musicNotInstalled";
 export type VibeCluster = { clusterId: number, label: string, trackCount: number, avgBpm: number | null, avgEnergy: number | null, topGenres: Array<string>, topKeys: Array<string>, tracks: Array<DiscoveryTrackResult>, };
 
 /** Fingerprint of this contract; `init` carries the server's (`protocolVersion`) */
-export const PROTOCOL_VERSION = "1d81c2a9a528395e";
+export const PROTOCOL_VERSION = "0cb085408107e2cb";

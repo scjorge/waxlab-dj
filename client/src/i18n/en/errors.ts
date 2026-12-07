@@ -11,6 +11,8 @@ export default {
     'err.ffmpegNotFound': 'FFmpeg was not found. Make sure FFmpeg is installed and available.',
     'err.fileNotFound': 'File or folder not found on disk.',
     'err.permissionDenied': 'Permission denied accessing this file or folder.',
+    'err.macPrivacyHint': 'If macOS blocked this folder, allow WaxLab DJ in System Settings → Privacy & Security → Full Disk Access, then reopen the app.',
+    'err.openPrivacySettings': 'Open Settings',
     'err.driveDisconnected': 'Drive disconnected: {path}',
     'err.websocketClosed': 'Connection to WaxLab backend was lost. Please restart the app.',
     'errors.fs.notFound': 'File or folder not found: {path}',

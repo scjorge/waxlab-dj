@@ -30,6 +30,8 @@ pub(crate) enum Action {
         url: String,
     },
     OpenSettingsFolder,
+    /// macOS: System Settings → Privacy & Security → Full Disk Access (a folder refused by mistake)
+    OpenPrivacySettings,
     OpenFolder {
         path: PathBuf,
     },
@@ -86,6 +88,7 @@ pub(crate) async fn handle(
         }
         Action::Browser { url } => webbrowser::open(&url)?,
         Action::OpenSettingsFolder => system::open_settings_folder(&context.app)?,
+        Action::OpenPrivacySettings => system::open_privacy_settings(&context.app),
         Action::OpenFolder { path } | Action::OpenFile { path } => explorer::open(&context.app, &path),
         Action::RevealFile { path } => explorer::reveal(&context.app, &path),
         // Cover art chosen in the in-app image picker (drag & drop into the webview is disabled)
