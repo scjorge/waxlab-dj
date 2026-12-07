@@ -312,7 +312,8 @@ pub struct JobLog {
     jobs: std::sync::Arc<ToolJobs>,
     job_id: Option<String>,
     buf: Mutex<LogBuf>,
-    /// Resumed: the files the job is already through (skipped by [`JobLog::remaining`])
+    /// Resumed: the files the job is already through and the files it wrote (skipped by
+    /// [`JobLog::remaining`])
     logged: HashSet<[u8; 16]>,
     /// Resumed: how many files the job was through, added to the run's total
     base: u64,
@@ -341,8 +342,12 @@ impl JobLog {
             let mut logged = HashSet::new();
             let reopened = jobs.with(|s| {
                 let Some(at) = s.reopen_job(&id)? else { return Ok(None) };
-                s.for_each_path(&id, |p| {
+                // Its outputs too: a folder listed again holds what the first run wrote
+                s.for_each_row(&id, |_, p, output| {
                     logged.insert(path_key(p));
+                    if let Some(o) = output {
+                        logged.insert(path_key(o));
+                    }
                 })?;
                 Ok(Some(at))
             });

@@ -111,6 +111,44 @@ async fn an_interrupted_job_resumes_without_redoing_the_files_it_finished() {
     assert_eq!(app.events.of("converterStart")[0]["files"], 2);
 }
 
+// A stopped folder job counted its own outputs on resume: the folder is listed again, and the
+// files the first run wrote (a.mp3) came back as inputs ("25 of 25, Done 24, Skipped 1" in the
+// Converter e2e test)
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_resumed_folder_job_does_not_take_its_own_outputs_as_inputs() {
+    let d = TestDir::new("tjr_outputs");
+    let app = app_logging_to(&d);
+    let dir = d.join("in");
+    std::fs::create_dir_all(&dir).unwrap();
+    let files: Vec<PathBuf> = ["a.wav", "b.wav", "c.wav"]
+        .iter()
+        .map(|n| touch(&d, &format!("in/{n}")))
+        .collect();
+    // The first run converted a.wav, then stopped
+    let output = touch(&d, "in/a.mp3");
+    let config = ConverterConfig {
+        path: Some(dir.clone()),
+        ..converter_config()
+    };
+    let request = json!({ "config": config, "files": Value::Null });
+    let log = JobLog::begin(&app.ctx.tool_jobs, ToolKind::Converter, &request);
+    log.set_total(files.len());
+    log.file(&files[0], ItemState::Done, None, Some(&output));
+    let id = log.job_id().unwrap().to_string();
+    drop(log);
+
+    assert!(tooljobs::resume(&app.ctx, &id).is_none(), "it starts");
+    let j = settled(&app, &id, "converterDone").await;
+
+    assert_eq!(
+        app.events.of("converterStart")[0]["files"],
+        2,
+        "b.wav and c.wav, not a.mp3"
+    );
+    assert_eq!((j.total, j.done, j.skipped), (3, 3, 0));
+    assert!(rows(&app, &id).iter().all(|r| !r.path.ends_with("a.mp3")));
+}
+
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn resume_is_refused_while_a_batch_runs_and_for_a_completed_job() {
     let d = TestDir::new("tjr_refused");
