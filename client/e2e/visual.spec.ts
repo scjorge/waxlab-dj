@@ -42,8 +42,8 @@ test('explorer', async ({ page }) => {
 
 test('tag view', async ({ page }) => {
     await explorerAt(page, inbox);
-    await page.getByRole('button', { name: 'Open in Library' }).click();
-    await nav(page, 'Tag').click();
+    await page.getByRole('button', { name: 'Open in Studio' }).click();
+    await nav(page, 'Studio').click();
     await expect(page.getByText('Tone A', { exact: true }).first()).toBeVisible();
     await shot(page, 'tag.png');
 });

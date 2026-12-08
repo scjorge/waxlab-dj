@@ -14,7 +14,7 @@
             </HelpRow>
         <HelpRow :title="tr('Profiles & Options', 'Perfis e Opções')">
                 Configure <b>{{ tr('Sample Rate', 'Taxa de amostragem') }}</b> (44.1 / 48 / 96 kHz), <b>{{ tr('Channels', 'Canais') }}</b> {{ tr('(Stereo / Mono), optional', '(Estéreo / Mono),') }} <b>{{ tr('Output Folder', 'Pasta de saída') }}</b>{{ tr(',', ' opcional,') }} <b>{{ tr('Skip same format', 'Ignorar mesmo formato') }}</b>{{ tr(', and what to do with', ' e o destino dos') }} <b>{{ tr('Original files', 'Arquivos originais') }}</b> {{ tr('(Keep, Trash, or Delete).', '(Manter, Lixeira ou Excluir).') }}<br>
-                {{ tr('Use saved profiles directly from the', 'Use os perfis salvos diretamente pelo menu') }} <b>{{ tr('Tools', 'Ferramentas') }}</b> {{ tr('menu in', 'do') }} <b>Tag</b>.
+                {{ tr('Use saved profiles directly from the', 'Use os perfis salvos diretamente pelo menu') }} <b>{{ tr('Tools', 'Ferramentas') }}</b> {{ tr('menu in', 'do') }} <b>Studio</b>.
             </HelpRow>
         
     </q-card-section>

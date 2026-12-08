@@ -56,7 +56,7 @@
 <script lang='ts' setup>
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
-import { NAV_ITEMS, navItemFor, type NavItem } from '../../logic/shellNav';
+import { navItemFor, sidebarItems, type NavItem } from '../../logic/shellNav';
 import { useI18n } from '../../scripts/i18n';
 import { get1t } from '../../scripts/onetagger';
 import { playlistState } from '../../scripts/playlists';
@@ -85,8 +85,8 @@ const collapsed = computed(() => (narrow.value ? !openedNarrow.value : !!$1t.set
 const onResize = () => { narrow.value = window.innerWidth < NARROW; };
 const active = computed(() => navItemFor(route.path));
 const onPlaylists = computed(() => active.value === 'playlists');
-const library = NAV_ITEMS.filter(i => i.group === 'library');
-const create = NAV_ITEMS.filter(i => i.group === 'create');
+const library = sidebarItems('library');
+const create = sidebarItems('create');
 
 const topPlaylists = computed(() => playlistState.value.nodes
     .filter(n => !n.parentId && n.kind !== 'folder')

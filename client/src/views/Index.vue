@@ -81,7 +81,7 @@ const cards = [
     { title: 'LOUDNESS', icon: 'mdi-volume-high', descKey: 'home.lnDesc', route: 'loudness' },
     { title: 'CONVERTER', icon: 'mdi-swap-horizontal', descKey: 'home.cvDesc', route: 'converter' },
     { title: 'ANALYZER', icon: 'mdi-sine-wave', descKey: 'home.anDesc', route: 'analyzer' },
-    { title: 'TAG', icon: 'mdi-flash', descKey: 'home.qtDesc', route: 'tag' },
+    { title: 'STUDIO', icon: 'mdi-flash', descKey: 'home.qtDesc', route: 'tag' },
     { title: 'EDIT', icon: 'mdi-content-cut', descKey: 'home.edDesc', route: 'edit' },
     { title: 'STREAM', icon: 'mdi-music-note-plus', descKey: 'home.stDesc', route: 'stream' },
 ];

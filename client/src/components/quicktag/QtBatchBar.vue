@@ -1,4 +1,5 @@
-<!-- Selected-track actions and the batch tools menu (Tag screen) -->
+<!-- Selected-track actions, the batch tools menu and, for a loaded playlist, harmony and
+     similarity (Tag screen) -->
 <template>
 <div class='row items-center justify-start wrap q-mx-md q-mb-xs qt-fixed-section' style='gap: var(--space-3);'>
     <!-- Selected track actions (left, icon-only with tooltips) -->
@@ -67,15 +68,22 @@
             <PlaylistAddMenu anchor="bottom left" self="top left" :close-depth="1" @select='(pid) => $1t.playlists.addTracks(pid, toolsTargetPaths)' />
         </q-btn>
     </div>
+
+    <!-- A loaded playlist: harmony and similarity with the playing track, as on the Playlists
+         screen, in a block of their own -->
+    <div v-if='isPlaylistLoaded' class='qt-batch-bar row items-center no-wrap q-px-sm q-py-xs' data-test='qt-match-block'>
+        <MatchHighlightControls :hl='matches.hl' :match-count='matches.matchCount.value' />
+    </div>
 </div>
 </template>
 
 <script lang='ts' setup>
 import PlaylistAddMenu from '../PlaylistAddMenu.vue';
+import MatchHighlightControls from '../playlists/MatchHighlightControls.vue';
 import { useQuickTagView } from './context';
 
 const {
     $1t, t, onSpectrogram, toolsBatch, batchTools, selectedTrackPath, toolsTargetPaths, openInEdit,
-    openSimilarDialog, onEditTags,
+    openSimilarDialog, onEditTags, isPlaylistLoaded, matches,
 } = useQuickTagView();
 </script>

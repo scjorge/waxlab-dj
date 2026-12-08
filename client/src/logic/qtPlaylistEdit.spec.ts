@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { itemAtRow, movedRowOrder, orderFromRows, rowsMatchPlaylist } from './qtPlaylistEdit';
+import { itemAtRow, movedRowOrder, orderFromRows, reorderStartRow, rowsMatchPlaylist } from './qtPlaylistEdit';
 
 const items = [
     { itemId: 'a', path: '/m/a.mp3', available: true },
@@ -37,5 +37,14 @@ describe('qtPlaylistEdit', () => {
         expect(movedRowOrder(4, 0, 2)).toEqual([1, 2, 0, 3]);
         expect(movedRowOrder(4, 3, -5)).toEqual([3, 0, 1, 2]);
         expect(movedRowOrder(4, 1, 1)).toEqual([0, 1, 2, 3]);
+    });
+    // Bug: C started on the row last clicked with the mouse after the arrow keys had moved the
+    // selection (and the player) to another track
+    it('starts the reorder mode on the selected track, not on a stale clicked row', () => {
+        expect(reorderStartRow(rows, 0, '/m/b.mp3')).toBe(1);
+        expect(reorderStartRow(rows, 2, '/m/a.mp3')).toBe(2);
+        expect(reorderStartRow(rows, 1, '/elsewhere/b.mp3')).toBe(1);
+        expect(reorderStartRow(rows, -1, undefined)).toBe(0);
+        expect(reorderStartRow(rows, 9, '/m/b.mp3')).toBe(1);
     });
 });

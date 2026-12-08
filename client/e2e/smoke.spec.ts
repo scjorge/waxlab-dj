@@ -9,7 +9,7 @@ test('the app opens and every main tab answers', async ({ page }) => {
     page.on('pageerror', (e) => errors.push(e.message));
     await openApp(page);
     const routes: Record<string, string> = {
-        Collection: 'library', Tag: 'tag', Playlists: 'playlists', Discovery: 'discovery',
+        Collection: 'library', Studio: 'tag', Discovery: 'discovery',
         Explorer: 'explorer', Edit: 'edit', Tools: 'autotagger',
     };
     for (const [tab, route] of Object.entries(routes)) {
@@ -47,7 +47,7 @@ test('the command palette and the sidebar navigate', async ({ page }) => {
     await page.locator('[data-test=nav-collapse]').click();
     const sidebar = page.locator('[data-test=app-sidebar]');
     await expect(sidebar).toHaveClass(/wl-sidebar--collapsed/);
-    await page.locator('[data-test=app-sidebar]').getByRole('link', { name: 'Tag', exact: true }).click();
+    await page.locator('[data-test=app-sidebar]').getByRole('link', { name: 'Studio', exact: true }).click();
     await expect(page).toHaveURL(/#\/tag$/);
     await page.locator('[data-test=nav-collapse]').click();
     await expect(sidebar).not.toHaveClass(/wl-sidebar--collapsed/);
@@ -130,8 +130,8 @@ test('Renamer previews the new name without touching the file', async ({ page })
 test('a tag edited in the Tag view is saved to the file', async ({ page }) => {
     const file = join(inbox, 'tone_b.mp3');
     await explorerAt(page, inbox);
-    await page.getByRole('button', { name: 'Open in Library' }).click();
-    await nav(page, 'Tag').click();
+    await page.getByRole('button', { name: 'Open in Studio' }).click();
+    await nav(page, 'Studio').click();
     await page.getByText('Tone B', { exact: true }).first().click({ button: 'right' });
     await page.getByText('Edit Tags', { exact: true }).click();
     const title = page.locator('.q-dialog .row', { hasText: 'TIT2' }).locator('input').first();
@@ -145,8 +145,8 @@ test('a tag edited in the Tag view is saved to the file', async ({ page }) => {
 
 test('an .opus file plays', async ({ page }) => {
     await explorerAt(page, inbox);
-    await page.getByRole('button', { name: 'Open in Library' }).click();
-    await nav(page, 'Tag').click();
+    await page.getByRole('button', { name: 'Open in Studio' }).click();
+    await nav(page, 'Studio').click();
     await page.getByText('Tone C', { exact: true }).first().click();
     const elapsed = page.locator('.dj-time-elapsed');
     await page.getByTestId('player-play').click();

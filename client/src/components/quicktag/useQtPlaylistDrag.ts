@@ -9,7 +9,7 @@ import { notify } from '../../scripts/notify';
 import type { OneTagger } from '../../scripts/onetagger';
 import type { QTTrack } from '../../scripts/quicktag';
 import type { PlaylistNode } from '../../scripts/playlists';
-import { itemAtRow, movedRowOrder, orderFromRows, rowsMatchPlaylist } from '../../logic/qtPlaylistEdit';
+import { itemAtRow, movedRowOrder, orderFromRows, reorderStartRow, rowsMatchPlaylist } from '../../logic/qtPlaylistEdit';
 import { dropAt } from '../../logic/playlistView';
 import type { QtRuntime } from './context';
 
@@ -100,13 +100,9 @@ export function useQtPlaylistDrag(d: {
     function enterReorder() {
         const list = rows();
         if (!canReorderPlaylist.value || list.length < 2) return;
-        // The row last clicked (unsorted and unfiltered, a shown row's index is the list's), else
-        // the selected track's row, else the first. Not by path: a selected row is replaced by its
-        // read copy, whose path may be spelled differently (through a symlink)
+        // The selected track's row: it follows the arrow keys as well as clicks
         const sel = $1t.quickTag.value.track.tracks[0];
-        let at = lastClickedRow;
-        if (at < 0 && sel) at = list.findIndex(tr => tr.path === sel.path);
-        const track = list[at >= 0 && at < list.length ? at : 0];
+        const track = list[reorderStartRow(list.map(tr => tr.path), lastClickedRow, sel?.path)];
         qtReorder.value = { active: true, track, original: list.slice() };
     }
     function stepReorder(delta: number) {

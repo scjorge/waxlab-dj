@@ -45,3 +45,16 @@ export function movedRowOrder(n: number, from: number, to: number): number[] {
     order.splice(target, 0, moved);
     return order;
 }
+
+/** The row the keyboard reorder mode (C) starts on: the selected track's row, which follows the
+ *  arrow keys as well as clicks. The row last clicked only tells a track listed twice apart, or
+ *  stands in when the selected path is spelled differently (a read copy through a symlink). */
+export function reorderStartRow(rowPaths: string[], lastClickedRow: number, selectedPath?: string): number {
+    const clicked = lastClickedRow >= 0 && lastClickedRow < rowPaths.length ? lastClickedRow : -1;
+    if (selectedPath !== undefined) {
+        if (clicked >= 0 && rowPaths[clicked] === selectedPath) return clicked;
+        const at = rowPaths.indexOf(selectedPath);
+        if (at >= 0) return at;
+    }
+    return clicked >= 0 ? clicked : 0;
+}

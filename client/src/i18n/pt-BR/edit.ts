@@ -31,7 +31,7 @@ export default {
     'edit.saving': 'Salvando...',
     'edit.addTrack': 'Nova Faixa',
     'edit.addClip': 'Adicionar Clip',
-    'edit.fromQuickTag': 'Da Biblioteca',
+    'edit.fromQuickTag': 'Do Studio',
     'edit.playPause': 'Tocar / Pausar (Espaço)',
     'edit.loop': 'Repetir Arranjo (L)',
     'edit.undo': 'Desfazer (Cmd/Ctrl+Z)',

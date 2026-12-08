@@ -86,6 +86,16 @@ test('Tag: place name, library button, drag to a playlist, and a playlist edited
     await expect.poll(titles).toEqual([ta, tb, tc]);
     await page.keyboard.press('Escape');
     await expect.poll(titles).toEqual([tb, ta, tc]);
+    // Bug: C started on the row clicked with the mouse after the arrow keys had moved on. Click
+    // the first row, move to the second with the keyboard: C moves the second one
+    await table.getByText(tb, { exact: true }).click();
+    await page.keyboard.press('ArrowDown');
+    await expect(table.locator('.qt-row').nth(1).locator('.qt-tile-thin-selected')).toBeVisible();
+    await page.keyboard.press('KeyC');
+    await page.keyboard.press('ArrowDown');
+    await expect.poll(titles).toEqual([tb, tc, ta]);
+    await page.keyboard.press('Escape');
+    await expect.poll(titles).toEqual([tb, ta, tc]);
 
     // Row buttons: up on the last row, then remove it
     await table.locator('.qt-row').nth(2).getByRole('button', { name: 'Move up' }).click();

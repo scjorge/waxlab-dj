@@ -19,7 +19,7 @@ test("Tag's inspector widens by dragging its left edge, and keeps the width", as
 
     // Saved in the settings: another screen and back keeps it
     await nav(page, 'Collection').click();
-    await nav(page, 'Tag').click();
+    await nav(page, 'Studio').click();
     await expect.poll(async () => Math.round((await inspector.boundingBox())!.width)).toBe(Math.round(after));
 });
 
@@ -45,7 +45,7 @@ test('the Settings dialog keeps one size and its tabs one width on every tab', a
     const dialog = page.locator('.wl-dialog');
     const tabs = dialog.locator('.q-tabs').first().getByRole('tab');
     const sizes = new Set<string>();
-    for (const name of ['Tag', 'Explorer', 'Stream', 'Edit', 'General']) {
+    for (const name of ['Studio', 'Explorer', 'Stream', 'Edit', 'General']) {
         await tabs.filter({ hasText: name }).click();
         await page.waitForTimeout(300);
         const box = (await dialog.boundingBox())!;

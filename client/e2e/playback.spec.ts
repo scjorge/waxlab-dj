@@ -15,8 +15,8 @@ type Route = 'native' | 'decoded';
 /// Show the formats folder in the Tag view
 async function openFormats(page: Page) {
     await explorerAt(page, formatsDir);
-    await page.getByRole('button', { name: 'Open in Library' }).click();
-    await nav(page, 'Tag').click();
+    await page.getByRole('button', { name: 'Open in Studio' }).click();
+    await nav(page, 'Studio').click();
     await expect(page.getByText('Format f.mp3', { exact: true }).first()).toBeVisible();
 }
 

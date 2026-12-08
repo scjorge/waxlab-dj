@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { matchScore, NAV_ITEMS, navItemFor, searchCommands, type Command } from './shellNav';
+import { matchScore, NAV_ITEMS, navItemFor, searchCommands, sidebarItems, type Command } from './shellNav';
 
 describe('navItemFor', () => {
     it('maps every route of the old tabs to its sidebar item (ADR 004 keeps the routes)', () => {
@@ -20,6 +20,11 @@ describe('navItemFor', () => {
         expect(navItemFor('/')).toBeNull();
         expect(navItemFor('/ui-gallery')).toBeNull();
         expect(navItemFor('/tagging')).toBeNull();
+    });
+
+    it('keeps the Playlists screen out of the sidebar, reachable by its route and the palette', () => {
+        expect(sidebarItems('library').map(i => i.name)).not.toContain('playlists');
+        expect(NAV_ITEMS.map(i => i.name)).toContain('playlists');
     });
 
     it('has unique names', () => {

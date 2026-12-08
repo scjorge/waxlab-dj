@@ -12,7 +12,7 @@
                 </HelpRow>
             <HelpRow :title="tr('Results', 'Resultados')">{{ tr(' Switch between', ' Alterne entre') }} <q-badge outline color='primary'><span class='wl-text-1'>{{ tr('Issues', 'Problemas') }}</span></q-badge> {{ tr('and', 'e') }} <q-badge outline color='primary'><span class='wl-text-1'>{{ tr('All', 'Todas') }}</span></q-badge>{{ tr('. Each file shows its details and status:', '. Cada arquivo mostra os detalhes e o status:') }} <q-badge outline color='primary'><span class='wl-text-1'>{{ tr('ISSUE', 'PROBLEMA') }}</span></q-badge>, <q-badge outline color='primary'><span class='wl-text-1'>{{ tr('FIXED', 'CORRIGIDO') }}</span></q-badge> {{ tr('or', 'ou') }} <q-badge outline color='primary'><span class='wl-text-1'>{{ tr('FAILED', 'FALHOU') }}</span></q-badge>.
                 </HelpRow>
-            <HelpRow :title="tr('From Tag', 'Pelo Tag')">{{ tr(' The', ' O menu') }} <b>{{ tr('Tools', 'Ferramentas') }}</b> {{ tr('menu in', 'no') }} <b>Tag</b> {{ tr('runs the same repair on the filtered or selected tracks. ', 'roda o mesmo reparo nas faixas filtradas ou selecionadas. ') }}</HelpRow>
+            <HelpRow :title="tr('From Studio', 'Pelo Studio')">{{ tr(' The', ' O menu') }} <b>{{ tr('Tools', 'Ferramentas') }}</b> {{ tr('menu in', 'no') }} <b>Studio</b> {{ tr('runs the same repair on the filtered or selected tracks. ', 'roda o mesmo reparo nas faixas filtradas ou selecionadas. ') }}</HelpRow>
             
         </div>
     </q-card-section>

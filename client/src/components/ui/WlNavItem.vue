@@ -1,7 +1,7 @@
 <!-- One item of the sidebar (ADR 004): a link with an icon, a label and its state on the right (a
      count, a dot when something is pending, a ring while a job runs). Collapsed, only the icon
      shows, with the label as a tooltip.
-     <WlNavItem to='/tag' icon='mdi-tag-outline' label='Tag' :active='true' />
+     <WlNavItem to='/tag' icon='mdi-tag-outline' label='Studio' :active='true' />
      Props: to, icon, label, active, disabled, collapsed, count, dot (a tone: something pending),
      progress (0..1 or null: a job running; undefined: none). -->
 <template>

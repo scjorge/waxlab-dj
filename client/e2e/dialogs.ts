@@ -47,8 +47,8 @@ async function start(page: Page, route = '/') {
 async function tagView(page: Page) {
     await explorerAt(page, inbox);
     await settled(page);
-    await page.getByRole('button', { name: 'Open in Library' }).click();
-    await nav(page, 'Tag').click();
+    await page.getByRole('button', { name: 'Open in Studio' }).click();
+    await nav(page, 'Studio').click();
     await expect(tile(page, 'Tone A')).toBeVisible();
 }
 

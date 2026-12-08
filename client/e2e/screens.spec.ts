@@ -45,7 +45,7 @@ test('Settings: every tab opens with its content', async ({ page }) => {
     await openApp(page);
     await page.locator('[data-test=open-settings]').click();
     const dialog = page.locator('.q-dialog').last();
-    for (const tab of ['Tag', 'Explorer', 'Stream', 'Edit', 'General']) {
+    for (const tab of ['Studio', 'Explorer', 'Stream', 'Edit', 'General']) {
         await dialog.getByRole('tab', { name: tab, exact: true }).click();
     }
     // General: the language picker and the updates section are there
@@ -102,7 +102,7 @@ test('Help: the dialog shows the screen\'s own help page and pages through it', 
     const errors: string[] = [];
     page.on('pageerror', (e) => errors.push(e.message));
     const expected: Record<string, string> = {
-        '/explorer': 'Explorer', '/tag': 'Tag', '/playlists': 'Playlist', '/edit': 'Edit',
+        '/explorer': 'Explorer', '/tag': 'Studio', '/playlists': 'Playlist', '/edit': 'Edit',
     };
     for (const [route, word] of Object.entries(expected)) {
         await openApp(page, route);
@@ -166,7 +166,8 @@ test('Playlists: tracks added from the Explorer; row menu, duplicate, remove and
     await page.locator('.q-menu').getByText('Add to Playlist', { exact: true }).click();
     await page.locator('.q-menu').getByText('E2E Peak', { exact: true }).click();
 
-    await nav(page, 'Playlists').click();
+    // The Playlists screen is out of the sidebar: its route still opens it
+    await openApp(page, '/playlists');
     await page.locator('.pl-tree-root').getByText('E2E Peak', { exact: true }).click();
     const rows = page.locator('[data-test=pl-row]');
     await expect(rows).toHaveCount(2);
@@ -316,8 +317,8 @@ test('Tag: grouped filter, spectrogram, and each batch tool dialog opens for the
     const errors: string[] = [];
     page.on('pageerror', (e) => errors.push(e.message));
     await explorerAt(page, inbox);
-    await page.getByRole('button', { name: 'Open in Library' }).click();
-    await nav(page, 'Tag').click();
+    await page.getByRole('button', { name: 'Open in Studio' }).click();
+    await nav(page, 'Studio').click();
     await expect(page.getByText('Tone A', { exact: true }).first()).toBeVisible();
     const filtered = page.locator('span', { hasText: 'Filtered:' }).locator('.monospace');
     const before = Number(await filtered.textContent());
@@ -489,8 +490,8 @@ test('Tag side panels: hide, show and drag to resize, kept after a reload (6.7)'
 test('r042_on_the_tag_view_with_tracks_a_dialog_gets_its_keys', async ({ page }) => {
     // Tracks loaded in the Tag view turn its shortcuts on
     await explorerAt(page, join(music, 'formats'));
-    await page.getByRole('button', { name: 'Open in Library' }).click();
-    await nav(page, 'Tag').click();
+    await page.getByRole('button', { name: 'Open in Studio' }).click();
+    await nav(page, 'Studio').click();
     await page.getByText('Format f.flac', { exact: true }).first().click();
     const remaining = page.locator('.dj-time-remaining');
     await expect(remaining).not.toHaveText('-00:00.0');

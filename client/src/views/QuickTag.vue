@@ -1,6 +1,8 @@
 <template>
 <div class='qt-shell' :style='{ height: qtRootHeight }'>
 <div class='qt-root'>
+    <!-- Where the list comes from (its own line), and the folder's library button -->
+    <QtPlaceLabel class='q-px-md q-pt-sm q-pb-xs qt-fixed-section' />
     <QtSearchBar />
 
     <!-- Grouped column filters -->
@@ -150,6 +152,7 @@ import QuickTagListHeader from '../components/QuickTagListHeader.vue';
 import QuickTagContextMenu from '../components/QuickTagContextMenu.vue';
 import SimilarTracksDialog from '../components/SimilarTracksDialog.vue';
 import SpectrogramDialog from '../components/SpectrogramDialog.vue';
+import QtPlaceLabel from '../components/quicktag/QtPlaceLabel.vue';
 import QtSearchBar from '../components/quicktag/QtSearchBar.vue';
 import QtFilterBuilder from '../components/quicktag/QtFilterBuilder.vue';
 import QtLoadProgress from '../components/quicktag/QtLoadProgress.vue';

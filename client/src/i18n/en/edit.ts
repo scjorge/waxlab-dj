@@ -29,7 +29,7 @@ export default {
     'edit.saving': 'Saving...',
     'edit.addTrack': 'Add Track',
     'edit.addClip': 'Add Clip',
-    'edit.fromQuickTag': 'From Library',
+    'edit.fromQuickTag': 'From Studio',
     'edit.playPause': 'Play / Pause (Space)',
     'edit.loop': 'Loop Arrangement (L)',
     'edit.undo': 'Undo (Cmd/Ctrl+Z)',

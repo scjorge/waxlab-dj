@@ -1,9 +1,7 @@
-<!-- Search, filter toggle, "to do" filter, counts and autosave (Tag screen) -->
+<!-- Search, filter toggle, "to do" filter, counts and autosave (Tag screen; the place's name is
+     the line above, harmony and similarity are in the batch bar below) -->
 <template>
 <div class='q-mt-xs q-mb-xs wl-text-2 row items-center no-wrap qt-fixed-section'>
-    <!-- Where the list comes from, and the folder's library button -->
-    <QtPlaceLabel class='col-auto q-pl-md' />
-
     <!-- Search -->
     <div class="col-auto q-pl-md">
         <q-input class='qsb-search'
@@ -61,12 +59,6 @@
             </q-item>
         </q-list>
     </q-btn-dropdown>
-
-    <!-- A loaded playlist: harmony and similarity with the playing track, as on the Playlists screen -->
-    <template v-if='isPlaylistLoaded'>
-        <q-separator vertical dark class='q-mx-sm qsb-sep' />
-        <MatchHighlightControls class='col-auto' :hl='matches.hl' :match-count='matches.matchCount.value' />
-    </template>
 
     <q-separator vertical dark class='q-mx-sm qsb-sep' />
 
@@ -137,14 +129,12 @@
 
 <script lang='ts' setup>
 import { nextTick } from 'vue';
-import QtPlaceLabel from './QtPlaceLabel.vue';
-import MatchHighlightControls from '../playlists/MatchHighlightControls.vue';
 import { useQuickTagView } from './context';
 
 const {
     $1t, t, PENDING_OPTIONS, pendingFilter, pendingCounts, setPendingFilter, isPlaylistLoaded,
     isSpecialCollection, refreshActivePlaylist, filter, failedDialog, showFilterBuilder,
-    activeRuleCount, filterTracks, tracks, matches,
+    activeRuleCount, filterTracks, tracks,
 } = useQuickTagView();
 
 /** Shows or hides the inspector and the mood / genre bars; the list takes the room */

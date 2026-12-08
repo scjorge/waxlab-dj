@@ -12,13 +12,15 @@ export interface NavItem {
     icon: string;
     /** Where it goes; `tools` goes to the last tool used */
     path: string;
+    /** False keeps it out of the sidebar: the route and the command palette still reach it */
+    sidebar?: false;
 }
 
 /** The sidebar, in display order. The routes are the ones the app had with tabs (ADR 004). */
 export const NAV_ITEMS: NavItem[] = [
     { name: 'library', group: 'library', label: 'library.tabCollection', icon: 'mdi-bookshelf', path: '/library' },
     { name: 'tag', group: 'library', label: 'nav.tag', icon: 'mdi-tag-outline', path: '/tag' },
-    { name: 'playlists', group: 'library', label: 'nav.playlists', icon: 'mdi-playlist-music-outline', path: '/playlists' },
+    { name: 'playlists', group: 'library', label: 'nav.playlists', icon: 'mdi-playlist-music-outline', path: '/playlists', sidebar: false },
     { name: 'discovery', group: 'library', label: 'nav.discovery', icon: 'mdi-compass-outline', path: '/discovery' },
     { name: 'explorer', group: 'library', label: 'nav.explorer', icon: 'mdi-folder-outline', path: '/explorer' },
     { name: 'export', group: 'library', label: 'library.tabExport', icon: 'mdi-sync', path: '/library/export' },
@@ -26,6 +28,11 @@ export const NAV_ITEMS: NavItem[] = [
     { name: 'stream', group: 'create', label: 'nav.stream', icon: 'mdi-access-point', path: '/stream' },
     { name: 'tools', group: 'create', label: 'nav.tools', icon: 'mdi-toolbox-outline', path: '/autotagger' },
 ];
+
+/** The items the sidebar shows in a group, in display order */
+export function sidebarItems(group: NavGroup): NavItem[] {
+    return NAV_ITEMS.filter(i => i.group === group && i.sidebar !== false);
+}
 
 /** The routes of the Tools item (its sub-tabs) */
 export const TOOL_ROUTES = ['/autotagger', '/renamer', '/loudness', '/converter', '/analyzer', '/repair', '/tools'];

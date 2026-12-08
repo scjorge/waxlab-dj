@@ -2,7 +2,7 @@
 <template>
 <div>
     <q-card-section class='q-pa-lg'>
-        <HelpHeader :title="tr('Getting started with Tag', 'Primeiros passos com o Tag')" :page='page' :pages='pages' />
+        <HelpHeader :title="tr('Getting started with Studio', 'Primeiros passos com o Studio')" :page='page' :pages='pages' />
 
         <!-- Page 1 -->
         <div v-if='page == 0'>

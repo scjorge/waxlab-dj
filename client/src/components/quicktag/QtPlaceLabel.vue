@@ -60,7 +60,7 @@ function onLibraryClick() {
 </script>
 
 <style scoped>
-.qpl { gap: var(--space-2); min-width: 0; }
-/* A long folder name gives way to the bar's controls */
-.qpl__name { min-width: 0; max-width: 22ch; }
+.qpl { gap: var(--space-3); min-width: 0; }
+/* On its own line: a long folder name takes the width it has, then an ellipsis */
+.qpl__name { min-width: 0; }
 </style>

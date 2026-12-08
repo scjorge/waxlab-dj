@@ -1,7 +1,8 @@
 <template>
     <div ref="treeRootRef" class="pl-tree-root column no-wrap full-height" :class="{ 'pl-kbd-nav': kbdNav }" style="overflow: hidden;">
-        <div class="row items-center justify-between q-pa-sm pl-tree-header" style="flex-shrink: 0;">
-            <slot name="title"><div class="text-subtitle2 text-weight-bold wl-text-1 ellipsis">{{ t('playlists.title') }}</div></slot>
+        <!-- Compact (Tag's left panel): its tab already says Playlists, so only the buttons, on the left -->
+        <div class="row items-center q-pa-sm pl-tree-header" :class="compact ? 'justify-start' : 'justify-between'" style="flex-shrink: 0;">
+            <slot v-if="!compact" name="title"><div class="text-subtitle2 text-weight-bold wl-text-1 ellipsis">{{ t('playlists.title') }}</div></slot>
             <div class="row no-wrap wl-gap-xs">
                 <q-btn flat round dense size="sm" icon="mdi-folder-plus-outline" color="wl-1" @click="openCreateDialog('folder', null)">
                     <q-tooltip>{{ t('playlists.newFolder') }}</q-tooltip>
