@@ -50,7 +50,7 @@ pub mod testing;
 pub mod tooljobs;
 pub mod track_waves;
 pub mod transfer;
-#[cfg(any(target_os = "macos", target_os = "linux"))]
+// Every OS: a backup checks its copies against mounted volumes (none on Windows, drives are roots)
 mod volumes;
 
 pub use context::{AppContext, Desktop, LibraryRepo, NoLibrary, RecordingDesktop, RecordingLibrary, SystemDesktop};
