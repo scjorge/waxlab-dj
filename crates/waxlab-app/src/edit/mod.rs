@@ -366,11 +366,13 @@ fn export_clip(
     Ok(final_out)
 }
 
+mod folders;
 mod jobs;
 mod mixdown;
 pub mod options;
 mod projects;
 mod render;
+pub use folders::{EditProjectFolder, LegacyFolders};
 pub use jobs::{start_export, start_mixdown, stop_render};
 pub use mixdown::{append_atempo_chain, mixdown, mixdown_dir, mixdown_with, MixdownRequest, RenderTargets, TimeRange};
 pub use options::{ExportOptions, ExportTags, Normalize};
@@ -407,6 +409,7 @@ pub enum EditEvent {
     EditMixdownDone(RenderOutcome),
     EditProjectsList {
         projects: Vec<EditProjectSummary>,
+        folders: Vec<EditProjectFolder>,
     },
     EditProjectLoaded {
         #[ts(type = "{ id: string, [key: string]: JsonValue }")]

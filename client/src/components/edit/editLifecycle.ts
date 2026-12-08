@@ -28,7 +28,7 @@ export function createEditLifecycle(d: EditState & EditorLinks) {
 
     const {
         tracks, clips, activeTrackId, pickingFile, exporting, loop, markerSec, bpm, snapToGrid, gridDiv,
-        projectsList, currentProjectId, savingProject, importWaiters, editStemsJobId, $1t, t, rt,
+        currentProjectId, savingProject, importWaiters, editStemsJobId, $1t, t, rt,
     } = d;
 
     watch([tracks, clips, bpm, gridDiv, snapToGrid, loop], () => {
@@ -57,11 +57,11 @@ export function createEditLifecycle(d: EditState & EditorLinks) {
     onMounted(() => {
         const onEditEvent = (json: EventsWithPrefix<'edit'>) => {
             if (json.action === 'editProjectsList') {
-                projectsList.value = json.projects || [];
+                d.applyProjectsList(json);
             } else if (json.action === 'editProjectLoaded' && json.project) {
+                // A project created inside a folder goes into it
                 if (rt.pendingCreateFolderId && json.project.id) {
-                    d.projectFolderMap.value[json.project.id] = rt.pendingCreateFolderId;
-                    d.saveProjectFolders();
+                    d.moveProjectToFolder(json.project.id, rt.pendingCreateFolderId);
                     rt.pendingCreateFolderId = null;
                 }
                 d.applyLoadedProject(json.project);
@@ -104,7 +104,7 @@ export function createEditLifecycle(d: EditState & EditorLinks) {
         window.addEventListener('blur', d.onEditWindowBlur);
         window.addEventListener('resize', d.draw);
 
-        d.loadProjectFolders();
+        d.importLegacyFolders();
         fetchStemModels();
         rt.offEditStemsListeners = [
             onStemsDone((job, stems) => {

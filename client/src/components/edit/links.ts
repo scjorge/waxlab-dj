@@ -3,6 +3,7 @@
 // when a part's function signature changes.
 import type { DawClip, DawTrack } from '../../logic/editModel';
 import type { StemFile } from '../../scripts/stems';
+import type { EditEvent } from '../../generated/protocol';
 
 export interface EditorLinks {
     PEAK_CONCURRENCY: any;
@@ -36,7 +37,9 @@ export interface EditorLinks {
     isTrackAudible(tr: DawTrack): boolean;
     leftPanelMode: any;
     loadPeaks(path: string): Promise<void>;
-    loadProjectFolders(): any;
+    importLegacyFolders(): void;
+    applyProjectsList(json: Extract<EditEvent, { action: 'editProjectsList' }>): void;
+    moveProjectToFolder(projectId: string, folderId: string): void;
     markBufferUsed(b: AudioBuffer): any;
     onCanvasMouseMove(e: MouseEvent): any;
     onCanvasMouseUp(): any;
@@ -48,14 +51,12 @@ export interface EditorLinks {
     peakFailures: any;
     peakPromises: any;
     peaksCache: any;
-    projectFolderMap: any;
     renderPlaybackFrame(): any;
     requestWebviewGc(delayMs?: number): any;
     resolvedEditsExportDir: any;
     restartIfPlaying(): any;
     saveCurrentProject(): any;
     saveEditViewState(): any;
-    saveProjectFolders(): any;
     scheduleAutoSave(): any;
     schedulePruneEditAudioCaches(): any;
     secFromX(x: number, w: number): number;

@@ -162,11 +162,17 @@ export type DuplicatePath = { path: string, trackId: string, format: AudioFileFo
 
 export type DurationUpdate = { path: string, durationSec: number, };
 
-export type EditAction = { "action": "editPickFile" } | { "action": "editLoad", path: string, } | { "action": "editAnalyzeKey", path: string, clipId: string, } | { "action": "editExport" } & ExportRequest | { "action": "editMixdown" } & MixdownRequest | { "action": "editStopRender" } | { "action": "editListProjects" } | { "action": "editCreateProject", name: string, copyAudio: boolean, } | { "action": "editLoadProject", id: string, } | { "action": "editSaveProject", project: JsonValue, } | { "action": "editRenameProject", id: string, name: string, } | { "action": "editDeleteProject", id: string, } | { "action": "editImportAudio", projectId: string, path: string, copyAudio: boolean, };
+export type EditAction = { "action": "editPickFile" } | { "action": "editLoad", path: string, } | { "action": "editAnalyzeKey", path: string, clipId: string, } | { "action": "editExport" } & ExportRequest | { "action": "editMixdown" } & MixdownRequest | { "action": "editStopRender" } | { "action": "editListProjects" } | { "action": "editCreateProject", name: string, copyAudio: boolean, } | { "action": "editLoadProject", id: string, } | { "action": "editSaveProject", project: JsonValue, } | { "action": "editRenameProject", id: string, name: string, } | { "action": "editDeleteProject", id: string, } | { "action": "editFolderCreate", name: string, } | { "action": "editFolderRename", id: string, name: string, } | { "action": "editFolderDelete", id: string, } | { "action": "editProjectMoveToFolder", projectId: string, folderId?: string | null, } | { "action": "editFoldersImportLegacy" } & LegacyFolders | { "action": "editImportAudio", projectId: string, path: string, copyAudio: boolean, };
 
-export type EditEvent = { "action": "editFilePicked", path: string | null, } | { "action": "editLoaded", path: string, meta: QuickTagFile | null, } | { "action": "editKeyAnalyzed", clipId: string, camelot: string | null, openKey: string | null, standardKey: string | null, confidence: number | null, error: string | null, } | { "action": "editRenderProgress", progress: number, } | { "action": "editExportDone" } & RenderOutcome | { "action": "editMixdownDone" } & RenderOutcome | { "action": "editProjectsList", projects: Array<EditProjectSummary>, } | { "action": "editProjectLoaded", project: { id: string, [key: string]: JsonValue }, } | { "action": "editProjectSaved", id: string, updatedAt: number, } | { "action": "editAudioImported", originalPath: string, path: string, };
+export type EditEvent = { "action": "editFilePicked", path: string | null, } | { "action": "editLoaded", path: string, meta: QuickTagFile | null, } | { "action": "editKeyAnalyzed", clipId: string, camelot: string | null, openKey: string | null, standardKey: string | null, confidence: number | null, error: string | null, } | { "action": "editRenderProgress", progress: number, } | { "action": "editExportDone" } & RenderOutcome | { "action": "editMixdownDone" } & RenderOutcome | { "action": "editProjectsList", projects: Array<EditProjectSummary>, folders: Array<EditProjectFolder>, } | { "action": "editProjectLoaded", project: { id: string, [key: string]: JsonValue }, } | { "action": "editProjectSaved", id: string, updatedAt: number, } | { "action": "editAudioImported", originalPath: string, path: string, };
 
-export type EditProjectSummary = { id: string, name: string, copyAudio: boolean, createdAt: number, updatedAt: number, trackCount: number, clipCount: number, };
+export type EditProjectFolder = { id: string, name: string, };
+
+export type EditProjectSummary = { id: string, name: string, copyAudio: boolean, createdAt: number, updatedAt: number, trackCount: number, clipCount: number, 
+/**
+ * The folder it is in (none: "No folder")
+ */
+folderId: string | null, };
 
 export type ExplorerAction = { "action": "deleteFiles", paths: Array<string>, } | { "action": "explorerList", path?: string | null, showHidden?: boolean | null, paneId?: string | null, } | { "action": "explorerCopy", sources: Array<string>, destDir: string, paneId?: string | null, 
 /**
@@ -417,6 +423,12 @@ index: number, path: string,
 reason: string, };
 
 export type JsonValue = number | string | boolean | Array<JsonValue> | { [key in string]: JsonValue } | null;
+
+export type LegacyFolders = { folders: Array<EditProjectFolder>, 
+/**
+ * Project id → folder id
+ */
+projects: { [key in string]: string }, };
 
 export type LibraryAction = { "action": "similarityFind", query: SimilarityQuery, } | { "action": "similarityScoreTracks", sourcePath: string, targetTrackIds: Array<string>, } | { "action": "similarityStats" } | { "action": "similarityRebuildIndex" } | { "action": "similarityPurgeMissing" } | { "action": "similarityRootsList", streamDownloadDir?: string | null, } | { "action": "similarityRootRelink", rootId: string, newPath: string, } | { "action": "similarityRelocateMissing", oldPath: string, newPath: string, } | { "action": "discoveryBySeeds", query: DiscoverySeedQuery, } | { "action": "discoveryJourney", query: DiscoveryJourneyQuery, } | { "action": "discoveryJourneyAlternatives", query: DiscoveryJourneyAlternativesQuery, } | { "action": "discoveryGalaxyMap", query: DiscoveryMapQuery, } | { "action": "discoveryClusters", query: DiscoveryClustersQuery, } | { "action": "discoveryTrackSearch", query: string, limit?: number | null, } | { "action": "librarySyncConfig", roots: Array<string>, excluded: Array<string>, } | { "action": "libraryGetTracks", query?: string | null, onlyUnanalyzed?: boolean | null, limit?: number | null, } | { "action": "libraryGetAnalyzedPaths" } | { "action": "libraryDashboard" } | { "action": "libraryDuplicatePaths" } | { "action": "libraryTrackWaves", trackIds: Array<string>, } | { "action": "libraryScanRoots", roots: Array<string>, excluded: Array<string>, } | { "action": "libraryScanCancel" };
 
@@ -932,4 +944,4 @@ export type Unavailable = "folderGone" | "notSupported" | "musicNotInstalled";
 export type VibeCluster = { clusterId: number, label: string, trackCount: number, avgBpm: number | null, avgEnergy: number | null, topGenres: Array<string>, topKeys: Array<string>, tracks: Array<DiscoveryTrackResult>, };
 
 /** Fingerprint of this contract; `init` carries the server's (`protocolVersion`) */
-export const PROTOCOL_VERSION = "2133bad19ede5451";
+export const PROTOCOL_VERSION = "92b257d2ad35fc5b";

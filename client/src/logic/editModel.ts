@@ -134,22 +134,14 @@ export interface EditSnapshot {
     selectedClipIds: string[];
 }
 
-export interface EditProjectSummary {
-    id: string;
-    name: string;
-    copyAudio: boolean;
-    createdAt: number;
-    updatedAt: number;
-    trackCount: number;
-    clipCount: number;
-}
+/** A saved project as the list shows it, and a folder of the list: the backend's own types */
+export type { EditProjectSummary, EditProjectFolder as ProjectFolder } from '../generated/protocol';
 
 export type ClipFxKey = 'normalize' | 'loudnessLufs' | 'comp' | 'hpfHz' | 'lpfHz' | 'eqLowDb' | 'eqMidDb' | 'eqHighDb' | 'delayMix' | 'delayMs' | 'reverbMix';
 
 
 export type DragMode = 'playhead' | 'marker' | 'pan' | 'select' | 'rangeL' | 'rangeR' | 'marquee' | 'move' | 'trimL' | 'trimR' | 'fadeIn' | 'fadeOut' | null;
 
-export interface ProjectFolder { id: string; name: string; }
 
 /** mm:ss.mmm (or hh:mm:ss.mmm when forced or past an hour). */
 export function fmtTime(sec: number, forceHours = false) {

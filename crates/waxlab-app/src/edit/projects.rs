@@ -1,10 +1,12 @@
 //! The multitrack projects: folders, the index database and imported audio
 
+use super::folders::{change, Folders, LegacyFolders};
 use super::EditEvent;
 use crate::context::AppContext;
 use anyhow::Error;
 use serde::Serialize;
 use serde_json::{json, Value};
+use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 
 // ---- Projects ----
@@ -92,20 +94,30 @@ impl<'a> Projects<'a> {
         Ok(())
     }
 
-    /// `editProjectsList {projects}`, most recent first. The index follows the folders: projects
-    /// missing from it are added, deleted folders are dropped.
-    pub fn list(&self) -> Result<Value, Error> {
-        let conn = self.index()?;
-        let mut disk_ids = std::collections::HashSet::new();
+    /// The ids of the project folders on disk (a folder with a `project.json`)
+    fn disk_ids(&self) -> Result<HashSet<String>, Error> {
+        let mut ids = HashSet::new();
         for path in self.ctx.fs.read_dir(&self.root)? {
             let is_project = self.ctx.fs.metadata(&path).is_ok_and(|m| m.is_dir())
                 && self.ctx.fs.metadata(&path.join("project.json")).is_ok();
             if is_project {
                 if let Some(id) = path.file_name().and_then(|n| n.to_str()) {
-                    disk_ids.insert(id.to_string());
+                    ids.insert(id.to_string());
                 }
             }
         }
+        Ok(ids)
+    }
+
+    fn folders(&self) -> Folders<'_> {
+        Folders::new(self.ctx.fs.as_ref(), &self.root)
+    }
+
+    /// `editProjectsList {projects, folders}`, most recent first. The index follows the folders:
+    /// projects missing from it are added, deleted folders are dropped; so does the folder map.
+    pub fn list(&self) -> Result<Value, Error> {
+        let conn = self.index()?;
+        let disk_ids = self.disk_ids()?;
         let mut indexed_ids = std::collections::HashSet::new();
         {
             let mut stmt = conn.prepare("SELECT id FROM edit_projects_index")?;
@@ -127,6 +139,7 @@ impl<'a> Projects<'a> {
              FROM edit_projects_index
              ORDER BY updated_at DESC",
         )?;
+        let folder_file = self.folders().for_list(&disk_ids, now_ms());
         let projects: Vec<EditProjectSummary> = stmt
             .query_map([], |row| {
                 Ok(EditProjectSummary {
@@ -137,11 +150,60 @@ impl<'a> Projects<'a> {
                     updated_at: row.get::<_, i64>(4)? as u64,
                     track_count: row.get::<_, i64>(5)? as usize,
                     clip_count: row.get::<_, i64>(6)? as usize,
+                    folder_id: None,
                 })
             })?
             .filter_map(|r| r.ok())
+            .map(|mut p: EditProjectSummary| {
+                p.folder_id = folder_file.projects.get(&p.id).cloned();
+                p
+            })
             .collect();
-        Ok(EditEvent::EditProjectsList { projects }.into())
+        Ok(EditEvent::EditProjectsList {
+            projects,
+            folders: folder_file.folders,
+        }
+        .into())
+    }
+
+    // ---- Folders (spec docs/specs/edit-project-folders.md) ----
+
+    /// A new folder (a blank name creates none): the new list
+    pub fn folder_create(&self, name: &str) -> Result<Value, Error> {
+        let now = now_ms();
+        self.folders().update(now, |f| change::create(f, name, now))?;
+        self.list()
+    }
+
+    /// Rename a folder (a blank name or an unknown id changes nothing): the new list
+    pub fn folder_rename(&self, id: &str, name: &str) -> Result<Value, Error> {
+        self.folders().update(now_ms(), |f| change::rename(f, id, name))?;
+        self.list()
+    }
+
+    /// Delete a folder; its projects stay, without a folder: the new list
+    pub fn folder_delete(&self, id: &str) -> Result<Value, Error> {
+        self.folders().update(now_ms(), |f| change::delete(f, id))?;
+        self.list()
+    }
+
+    /// Put a project in a folder, or out of any (`None`). An unknown or unsafe project id, or an
+    /// unknown folder, changes nothing: the new list
+    pub fn move_to_folder(&self, project_id: &str, folder_id: Option<&str>) -> Result<Value, Error> {
+        let exists = self
+            .dir(project_id)
+            .is_ok_and(|d| self.ctx.fs.metadata(&d.join("project.json")).is_ok());
+        if exists {
+            self.folders()
+                .update(now_ms(), |f| change::move_project(f, project_id, folder_id))?;
+        }
+        self.list()
+    }
+
+    /// Import the folders the interface kept in `localStorage`, once: the new list
+    pub fn import_legacy_folders(&self, legacy: LegacyFolders) -> Result<Value, Error> {
+        self.folders().import_legacy(legacy, &self.disk_ids()?)?;
+        self.list()
     }
 
     fn read(&self, id: &str) -> Result<Value, Error> {
@@ -327,4 +389,6 @@ pub struct EditProjectSummary {
     pub updated_at: u64,
     pub track_count: usize,
     pub clip_count: usize,
+    /// The folder it is in (none: "No folder")
+    pub folder_id: Option<String>,
 }

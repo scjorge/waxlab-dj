@@ -2,7 +2,8 @@
 // autosave, loading a saved project, and the mixdown export.
 import { computed, ref } from 'vue';
 import { TRACK_COLORS, defaultClipFx, clipTempoRatio, uid, EditProjectSummary, ProjectFolder } from '../../logic/editModel';
-import type { MixdownClip } from '../../generated/protocol';
+import type { EditEvent, MixdownClip } from '../../generated/protocol';
+import { LEGACY_FOLDERS_KEY, addedFolderId, keptSelection, legacyFoldersPayload, projectsInFolder } from '../../logic/editFolders';
 import { send } from '../../stores/connection';
 import { exportOptions, renderProgress, renderTargets, rememberExportOptions } from '../../stores/editExport';
 import type { EditState } from './editState';
@@ -86,13 +87,10 @@ export function createEditProjects(d: EditState & EditorLinks) {
         }
     }
 
-    const PROJECTS_FOLDERS_KEY = 'waxlab_edit_folders_v1';
-
     const PROJECTS_VIEW_KEY = 'waxlab_edit_view_mode_v1';
 
+    // Folders come from the backend with the project list (spec docs/specs/edit-project-folders.md)
     const projectFolders = ref<ProjectFolder[]>([]);
-
-    const projectFolderMap = ref<Record<string, string>>({});
 
     const selectedFolderId = ref<string>('all');
 
@@ -103,35 +101,43 @@ export function createEditProjects(d: EditState & EditorLinks) {
         try { localStorage.setItem(PROJECTS_VIEW_KEY, mode); } catch { /* best effort */ }
     }
 
-    function loadProjectFolders() {
-        try {
-            const raw = localStorage.getItem(PROJECTS_FOLDERS_KEY);
-            if (!raw) return;
-            const data = JSON.parse(raw);
-            if (Array.isArray(data.folders)) projectFolders.value = data.folders;
-            if (data.map && typeof data.map === 'object') projectFolderMap.value = data.map;
-        } catch { /* best effort */ }
-    }
+    /** A folder was just asked for: select it when the list brings it */
+    let selectNewFolder = false;
+    /** The old localStorage folders were sent: the key goes once the backend answers */
+    let legacySent = false;
 
-    function saveProjectFolders() {
-        try {
-            localStorage.setItem(PROJECTS_FOLDERS_KEY, JSON.stringify({
-                folders: projectFolders.value,
-                map: projectFolderMap.value,
-            }));
-        } catch { /* best effort */ }
-    }
-
-    const filteredHubProjects = computed(() => {
-        if (selectedFolderId.value === 'all') return projectsList.value;
-        if (selectedFolderId.value === 'none') {
-            return projectsList.value.filter(p => !projectFolderMap.value[p.id]);
+    /** Send the folders an older version kept in localStorage, once */
+    function importLegacyFolders() {
+        let raw: string | null = null;
+        try { raw = localStorage.getItem(LEGACY_FOLDERS_KEY); } catch { /* best effort */ }
+        if (raw === null) return;
+        const payload = legacyFoldersPayload(raw);
+        if (payload) {
+            legacySent = true;
+            send('editFoldersImportLegacy', payload);
+        } else {
+            try { localStorage.removeItem(LEGACY_FOLDERS_KEY); } catch { /* best effort */ }
         }
-        return projectsList.value.filter(p => projectFolderMap.value[p.id] === selectedFolderId.value);
-    });
+    }
+
+    /** The backend's project list, with its folders */
+    function applyProjectsList(json: Extract<EditEvent, { action: 'editProjectsList' }>) {
+        const before = projectFolders.value;
+        projectsList.value = json.projects || [];
+        projectFolders.value = json.folders || [];
+        const added = selectNewFolder ? addedFolderId(before, projectFolders.value) : null;
+        selectNewFolder = false;
+        selectedFolderId.value = added ?? keptSelection(selectedFolderId.value, projectFolders.value);
+        if (legacySent) {
+            legacySent = false;
+            try { localStorage.removeItem(LEGACY_FOLDERS_KEY); } catch { /* best effort */ }
+        }
+    }
+
+    const filteredHubProjects = computed(() => projectsInFolder(projectsList.value, selectedFolderId.value));
 
     function getProjectFolderName(projectId: string): string {
-        const fid = projectFolderMap.value[projectId];
+        const fid = projectsList.value.find(p => p.id === projectId)?.folderId;
         if (!fid) return '';
         return projectFolders.value.find(f => f.id === fid)?.name || '';
     }
@@ -145,10 +151,8 @@ export function createEditProjects(d: EditState & EditorLinks) {
         }).onOk((name: string) => {
             const clean = (name || '').trim();
             if (!clean) return;
-            const id = uid('fld');
-            projectFolders.value.push({ id, name: clean });
-            selectedFolderId.value = id;
-            saveProjectFolders();
+            selectNewFolder = true;
+            send('editFolderCreate', { name: clean });
         });
     }
 
@@ -161,29 +165,18 @@ export function createEditProjects(d: EditState & EditorLinks) {
         }).onOk((name: string) => {
             const clean = (name || '').trim();
             if (!clean) return;
-            folder.name = clean;
-            saveProjectFolders();
+            send('editFolderRename', { id: folder.id, name: clean });
         });
     }
 
     function deleteProjectFolder(folder: ProjectFolder) {
-        projectFolders.value = projectFolders.value.filter(f => f.id !== folder.id);
-        for (const pid of Object.keys(projectFolderMap.value)) {
-            if (projectFolderMap.value[pid] === folder.id) {
-                delete projectFolderMap.value[pid];
-            }
-        }
         if (selectedFolderId.value === folder.id) selectedFolderId.value = 'all';
-        saveProjectFolders();
+        send('editFolderDelete', { id: folder.id });
     }
 
     function moveProjectToFolder(projectId: string, folderId: string) {
-        if (folderId === 'none' || folderId === 'all') {
-            delete projectFolderMap.value[projectId];
-        } else {
-            projectFolderMap.value[projectId] = folderId;
-        }
-        saveProjectFolders();
+        const target = folderId === 'none' || folderId === 'all' ? null : folderId;
+        send('editProjectMoveToFolder', { projectId, folderId: target });
     }
 
     function clearEditAudioCaches() {
@@ -230,7 +223,7 @@ export function createEditProjects(d: EditState & EditorLinks) {
         clips.value = [];
         selectedClipIds.value = [];
         rangeSelection.value = undefined;
-        loadProjectFolders();
+        importLegacyFolders();
         $1t.send('editListProjects');
     }
 
@@ -445,7 +438,7 @@ export function createEditProjects(d: EditState & EditorLinks) {
         } else {
             d.zoomFit();
         }
-        loadProjectFolders();
+        importLegacyFolders();
         $1t.send('editListProjects');
 
         for (const c of clips.value) {
@@ -462,9 +455,9 @@ export function createEditProjects(d: EditState & EditorLinks) {
     }
 
     return {
-        exportMixdown, stopExport, fmtProjectDate, PROJECTS_FOLDERS_KEY, PROJECTS_VIEW_KEY, projectFolders,
-        projectFolderMap, selectedFolderId, projectsViewMode, setProjectsViewMode, loadProjectFolders,
-        saveProjectFolders, filteredHubProjects, getProjectFolderName, createProjectFolder,
+        exportMixdown, stopExport, fmtProjectDate, PROJECTS_VIEW_KEY, projectFolders,
+        selectedFolderId, projectsViewMode, setProjectsViewMode, importLegacyFolders,
+        applyProjectsList, filteredHubProjects, getProjectFolderName, createProjectFolder,
         renameProjectFolder, deleteProjectFolder, moveProjectToFolder, clearEditAudioCaches,
         releaseEditorResources, closeProjectToHub, openProjectsDialog, createProject, openProjectById,
         renameProject, deleteProject, saveCurrentProject, scheduleAutoSave, importAudioForProject,
