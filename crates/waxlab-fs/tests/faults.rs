@@ -27,8 +27,20 @@ fn sweep(
     check: impl Fn(&Files, &Files, bool),
     cross_device: bool,
 ) {
+    sweep_on(name, || FaultFs::new(RealFs), setup, op, check, cross_device);
+}
+
+/// [`sweep`] on another disk (`FaultFs::ignore_case` for the case-only paths on every system)
+fn sweep_on(
+    name: &str,
+    disk: impl Fn() -> FaultFs<RealFs>,
+    setup: impl Fn(&Path),
+    op: impl Fn(&dyn FileSystem, &Path) -> FsResult<()>,
+    check: impl Fn(&Files, &Files, bool),
+    cross_device: bool,
+) {
     let make = |extra: Option<Mode>| {
-        let mut f = FaultFs::new(RealFs);
+        let mut f = disk();
         if cross_device {
             f = f.fail_on(Op::Rename, 1, ErrorKind::CrossesDevices);
         }
@@ -106,6 +118,43 @@ fn a3_copy_replace_never_leaves_a_truncated_file() {
         },
         false,
     );
+}
+
+#[test]
+fn copy_file_replacing_verified_is_all_or_nothing() {
+    sweep(
+        "copy_file_replacing verified",
+        |d| {
+            write(&d.join("ref/song.mp3"), "new content");
+            write(&d.join("copy/song.mp3"), "old content");
+        },
+        |fs, d| waxlab_fs::copy_file_replacing(fs, &d.join("ref/song.mp3"), &d.join("copy/song.mp3"), true).map(|_| ()),
+        |_, after, _| {
+            assert_eq!(get(after, "ref/song.mp3"), Some("new content"), "source intact");
+            let v = get(after, "copy/song.mp3");
+            assert!(v == Some("old content") || v == Some("new content"), "copy: {v:?}");
+        },
+        false,
+    );
+}
+
+/// A copy that a failing drive corrupts is caught when read back: the old file stays, no
+/// temporary is left, and the error says the copy differed
+#[test]
+fn a_corrupt_copy_is_caught_and_the_old_file_kept() {
+    let d = tmp();
+    let (from, to) = (d.path().join("ref/song.mp3"), d.path().join("copy/song.mp3"));
+    write(&from, "new content");
+    write(&to, "old content");
+    let fs = FaultFs::new(RealFs).corrupt_copy(1);
+    let err = waxlab_fs::copy_file_replacing(&fs, &from, &to, true).unwrap_err();
+    assert!(matches!(err, waxlab_fs::FsError::Mismatch(_)), "{err:?}");
+    assert_eq!(read(&to), "old content");
+    assert!(snapshot(d.path()).1.is_empty(), "no temporary left");
+    // Without verify the same corruption goes unseen: that is what the option is for
+    let fs = FaultFs::new(RealFs).corrupt_copy(1);
+    waxlab_fs::copy_file_replacing(&fs, &from, &to, false).unwrap();
+    assert_ne!(std::fs::read(&to).unwrap(), b"new content");
 }
 
 #[test]
@@ -238,16 +287,24 @@ fn move_folder_across_drives() {
 
 #[test]
 fn rename_case_only_never_loses_the_file() {
-    sweep(
+    sweep_on(
         "case rename",
+        || FaultFs::new(RealFs).ignore_case(),
         |d| {
             write(&d.join("song.mp3"), "x");
         },
         |fs, d| waxlab_fs::rename(fs, &d.join("song.mp3"), "Song.mp3").map(|_| ()),
-        |_, after, _| {
-            // Under a crash the file may stay at its hidden temporary name: present, recoverable
-            let visible = after.len();
-            assert!(visible <= 1);
+        |_, after, failed| {
+            // Renamed, or still under its old name; under a crash it may stay at its hidden
+            // intermediate name instead (present and recoverable, never a disposable temporary)
+            let names: Vec<_> = after.keys().map(String::as_str).collect();
+            match names.as_slice() {
+                ["Song.mp3"] => {}
+                ["song.mp3"] => assert!(failed, "not renamed and no error"),
+                [one] => assert!(one.contains(".wlcase-") && !waxlab_fs::is_leftover_temp(one), "{one}"),
+                other => panic!("{other:?}"),
+            }
+            assert!(after.values().all(|v| v == "x"));
         },
         false,
     );
@@ -256,11 +313,8 @@ fn rename_case_only_never_loses_the_file() {
 #[test]
 fn rename_case_only_crash_leaves_a_recoverable_temporary() {
     let d = tmp();
-    if !case_insensitive(d.path()) {
-        return; // a plain rename on case-sensitive disks (ext4)
-    }
     write(&d.path().join("song.mp3"), "x");
-    let fs = FaultFs::new(RealFs).crash_after(1);
+    let fs = FaultFs::new(RealFs).ignore_case().crash_after(1);
     assert!(waxlab_fs::rename(&fs, &d.path().join("song.mp3"), "Song.mp3").is_err());
     // The file now lives only under the intermediate name: it must exist and must NOT look like
     // a disposable temporary, or the library scan would delete it (R-019)
@@ -356,4 +410,114 @@ fn copy_with_cancels_between_files() {
 #[test]
 fn move_with_cancels_between_files_across_drives() {
     cancel_after_two("move");
+}
+
+#[test]
+fn a_failed_case_rename_puts_the_old_name_back() {
+    // The second rename (intermediate → new name) fails: the file returns to its old name, the
+    // only copy never stays hidden under the intermediate one
+    let d = tmp();
+    write(&d.path().join("song.mp3"), "x");
+    let fs = FaultFs::new(RealFs)
+        .ignore_case()
+        .fail_on(Op::Rename, 2, ErrorKind::Other);
+    assert!(waxlab_fs::rename(&fs, &d.path().join("song.mp3"), "Song.mp3").is_err());
+    assert_eq!(common::all_names(d.path()), ["song.mp3"]);
+    assert_eq!(read(&d.path().join("song.mp3")), "x");
+}
+
+#[test]
+fn a_case_only_move_renames_and_the_same_name_is_left_alone() {
+    let d = tmp();
+    let src = write(&d.path().join("song.mp3"), "x");
+    let fs = FaultFs::new(RealFs).ignore_case();
+    let t = waxlab_fs::move_(&fs, &src, &d.path().join("SONG.mp3"), Conflict::Skip).unwrap();
+    assert_eq!((t.files, t.skipped), (1, 0));
+    assert_eq!(common::all_names(d.path()), ["SONG.mp3"]);
+    let t = waxlab_fs::move_(
+        &fs,
+        &d.path().join("song.mp3"),
+        &d.path().join("song.mp3"),
+        Conflict::Skip,
+    )
+    .unwrap();
+    assert_eq!((t.files, t.skipped), (0, 1));
+    assert_eq!(read(&d.path().join("SONG.mp3")), "x");
+}
+
+#[test]
+fn a_new_file_spelled_like_an_existing_one_is_not_written_over_it() {
+    // On a disk that ignores case, "Song.mp3" is the existing "song.mp3": copying over it is a
+    // conflict, never a silent overwrite
+    let d = tmp();
+    write(&d.path().join("song.mp3"), "mine");
+    let other = write(&d.path().join("in/Song.mp3"), "other");
+    let fs = FaultFs::new(RealFs).ignore_case();
+    let t = waxlab_fs::copy(&fs, &other, &d.path().join("Song.mp3"), Conflict::Skip).unwrap();
+    assert_eq!(t.skipped, 1);
+    assert_eq!(read(&d.path().join("song.mp3")), "mine");
+    let t = waxlab_fs::copy(&fs, &other, &d.path().join("Song.mp3"), Conflict::KeepBoth).unwrap();
+    assert_eq!(t.files, 1);
+    assert_eq!(read(&d.path().join("song.mp3")), "mine");
+}
+
+#[cfg(unix)]
+#[test]
+fn renaming_onto_a_link_to_the_same_file_is_refused() {
+    // `same_file` follows links: "link.mp3" and "song.mp3" are the same file, but not the same
+    // entry, so it is not a case-only rename (which would replace the link)
+    let d = tmp();
+    write(&d.path().join("song.mp3"), "x");
+    std::os::unix::fs::symlink("song.mp3", d.path().join("link.mp3")).unwrap();
+    let r = waxlab_fs::rename(&RealFs, &d.path().join("song.mp3"), "link.mp3");
+    assert!(matches!(r, Err(waxlab_fs::FsError::AlreadyExists(_))), "{r:?}");
+    assert_eq!(read(&d.path().join("song.mp3")), "x");
+    assert!(std::fs::symlink_metadata(d.path().join("link.mp3"))
+        .unwrap()
+        .file_type()
+        .is_symlink());
+}
+
+#[cfg(unix)]
+#[test]
+fn a_link_copy_that_fails_leaves_no_temporary() {
+    let d = tmp();
+    write(&d.path().join("src/song.mp3"), "x");
+    std::os::unix::fs::symlink("song.mp3", d.path().join("src/link.mp3")).unwrap();
+    std::fs::create_dir(d.path().join("dst")).unwrap();
+    let fs = FaultFs::new(RealFs).fail_on(Op::Rename, 1, ErrorKind::Other);
+    let r = waxlab_fs::copy(
+        &fs,
+        &d.path().join("src/link.mp3"),
+        &d.path().join("dst/link.mp3"),
+        Conflict::Skip,
+    );
+    assert!(r.is_err());
+    assert!(common::all_names(&d.path().join("dst")).is_empty());
+}
+
+#[test]
+fn temporaries_inside_a_copied_folder_are_left_behind() {
+    // A half-written temporary of an interrupted write is not the user's file: never copied
+    let d = tmp();
+    write(&d.path().join("src/song.mp3"), "x");
+    write(&d.path().join("src/.song.mp3.wltmp-1-2"), "half");
+    waxlab_fs::copy(&RealFs, &d.path().join("src"), &d.path().join("dst"), Conflict::Skip).unwrap();
+    assert_eq!(common::all_names(&d.path().join("dst")), ["song.mp3"]);
+}
+
+#[test]
+fn the_fault_disk_fails_trash_and_links_and_corrupts_an_empty_copy() {
+    let d = tmp();
+    let f = write(&d.path().join("a.mp3"), "");
+    // Trash refused before the real trash is touched
+    let fs = FaultFs::new(RealFs).fail_on(Op::Trash, 1, ErrorKind::Other);
+    assert!(fs.trash(std::slice::from_ref(&f)).is_err());
+    assert!(f.exists());
+    let fs = FaultFs::new(RealFs).fail_on(Op::Symlink, 1, ErrorKind::Other);
+    assert!(fs.symlink(&f, &d.path().join("l"), false).is_err());
+    // An empty file copied "corrupt" gets a byte: the copy differs from the source
+    let fs = FaultFs::new(RealFs).corrupt_copy(1);
+    fs.copy_file_new(&f, &d.path().join("b.mp3")).unwrap();
+    assert_eq!(read(&d.path().join("b.mp3")), "!");
 }

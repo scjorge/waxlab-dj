@@ -222,18 +222,23 @@ contract! {
 
 #[test]
 fn a4_same_file_through_other_case_is_never_destroyed() {
+    // The real disk where it ignores case, and a disk that ignores case everywhere (the Linux CI)
     let d = tmp();
-    if !case_insensitive(d.path()) {
-        return;
-    }
+    let simulated = FaultFs::new(RealFs).ignore_case();
+    let fs: &dyn FileSystem = if case_insensitive(d.path()) {
+        &RealFs
+    } else {
+        &simulated
+    };
     let src = write(&d.path().join("Dir/song.mp3"), "precious audio");
-    let t = waxlab_fs::copy(&RealFs, &src, &d.path().join("DIR/song.mp3"), Conflict::Replace).unwrap();
+    let t = waxlab_fs::copy(fs, &src, &d.path().join("DIR/song.mp3"), Conflict::Replace).unwrap();
     assert!(t.is_noop());
     assert_eq!(read(&src), "precious audio");
-    waxlab_fs::move_(&RealFs, &src, &d.path().join("DIR/song.mp3"), Conflict::Replace).unwrap();
+    let t = waxlab_fs::move_(fs, &src, &d.path().join("DIR/song.mp3"), Conflict::Replace).unwrap();
+    assert_eq!(t.skipped, 1, "the same file under the same name: nothing to do");
     assert_eq!(read(&src), "precious audio");
     // A different file name spelling of the same file: case-only rename
-    waxlab_fs::move_(&RealFs, &src, &d.path().join("DIR/Song.mp3"), Conflict::Replace).unwrap();
+    waxlab_fs::move_(fs, &src, &d.path().join("DIR/Song.mp3"), Conflict::Replace).unwrap();
     assert_eq!(
         snapshot(&d.path().join("Dir")).0.keys().cloned().collect::<Vec<_>>(),
         vec!["Song.mp3"]
