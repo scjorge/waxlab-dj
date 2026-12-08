@@ -134,38 +134,57 @@ jobs:
           client/test-results/
         retention-days: 7
 
+  # The disk is what protects the user's files: waxlab-fs's own tests cover >= 95% of its lines
   fs-coverage:
-    name: waxlab-fs coverage (>= 90% lines)
+    name: waxlab-fs coverage (>= 95% lines)
     runs-on: ubuntu-24.04
     steps:
     - uses: actions/checkout@v4
     - name: Install cargo-llvm-cov
       uses: taiki-e/install-action@cargo-llvm-cov
     - name: Coverage
-      run: cargo llvm-cov -p waxlab-fs --summary-only --show-missing-lines --fail-under-lines 90
+      run: cargo llvm-cov -p waxlab-fs --summary-only --show-missing-lines --fail-under-lines 95
 
-  # Phase 3 done criterion: the waxlab-app features that touch files (explorer, converter,
-  # renamer, loudness, edit, tags, quick tag, tag editor, playlists, stems, repair, transfer,
-  # system, scan, claims, similarity playlists) stay >= 80% covered. The other modules (network,
-  # playback, context plumbing, ML models) and the other crates are left out of the figure.
-  app-coverage:
-    name: waxlab-app coverage (file features >= 80% lines)
+  # Coverage only goes up (ADR 006): every crate, and the waxlab-app features that touch files,
+  # keep at least the line coverage of scripts/coverage-baseline.json (those features never under
+  # 80%). Raised with `node scripts/check-coverage.mjs coverage.json --update`, coverage.json being
+  # this job's `coverage-report` artifact.
+  coverage:
+    name: Coverage (never lower, per crate)
     runs-on: ubuntu-24.04
     steps:
     - uses: actions/checkout@v4
+    - uses: actions/setup-node@v4
+      with:
+        node-version: 20
+    - uses: pnpm/action-setup@v4
+      with:
+        version: 12
     - name: Linux dependencies
       run: |
         if ! grep -rqs "archive.ubuntu.com" /etc/apt/sources.list /etc/apt/sources.list.d/; then
           printf 'Types: deb\nURIs: http://archive.ubuntu.com/ubuntu\nSuites: noble noble-updates noble-security\nComponents: main universe\nSigned-By: /usr/share/keyrings/ubuntu-archive-keyring.gpg\n' | sudo tee /etc/apt/sources.list.d/ubuntu-fallback.sources
         fi
         sudo apt-get update
-        sudo apt-get install -y libasound2-dev pkg-config libssl-dev ffmpeg
+        sudo apt-get install -y lld autogen libasound2-dev pkg-config make libssl-dev gcc g++ libwebkit2gtk-4.1-dev ffmpeg
     - name: Install cargo-llvm-cov
       uses: taiki-e/install-action@cargo-llvm-cov
+    # The UI is embedded into the binary, so it must exist before cargo builds waxlab-ui
+    - name: Build client
+      run: cd client && pnpm install --no-frozen-lockfile && pnpm run build
+    - name: Guard tests
+      run: node --test scripts/check-coverage.test.mjs
     - name: Coverage
-      run: >
-        cargo llvm-cov -p waxlab-app --summary-only --fail-under-lines 80
-        --ignore-filename-regex '(crates/waxlab-(autotag|dj|dj-cli|fs|loudness|media|platforms|player|playlist|renamer|shared|stream|tag|tagger|test-support|transfer|ui)/|waxlab-app/src/(analyzer|autotag|browser|context|events|jobs|lib|library|power|player|stream|testing)\.rs|waxlab-app/src/similarity/(db/[a-z_]+|discovery/[a-z_]+|effnet|embedding|identity|mod|roots|search)\.rs|waxlab-app/src/stems/inference\.rs|waxlab-app/tests/)'
+      run: cargo llvm-cov --workspace --json --summary-only --output-path coverage.json
+    - name: Report
+      if: always()
+      uses: actions/upload-artifact@v4
+      with:
+        name: coverage-report
+        path: coverage.json
+        retention-days: 30
+    - name: Never lower
+      run: node scripts/check-coverage.mjs coverage.json
 
   client-checks:
     name: Client (typecheck, lint, unit tests)

@@ -1,0 +1,36 @@
+{
+    "tolerance": 0.3,
+    "stale": 1,
+    "groups": {
+        "waxlab-app (file features)": {
+            "crate": "waxlab-app",
+            "exclude": "^(analyzer|autotag|browser|context|events|jobs|lib|library|power|player|stream|testing)\\.rs$|^similarity/(db/[a-z_]+|discovery/[a-z_]+|effnet|embedding|identity|mod|roots|search)\\.rs$|^stems/inference\\.rs$"
+        }
+    },
+    "minimum": {
+        "waxlab-app (file features)": 80
+    },
+    "floor": {
+        "waxlab-app (file features)": 89.8,
+        "waxlab-app": 72.4,
+        "waxlab-autotag": 27.7,
+        "waxlab-dj": 0,
+        "waxlab-dj-cli": 61.7,
+        "waxlab-export": 97.1,
+        "waxlab-fs": 95.9,
+        "waxlab-loudness": 91,
+        "waxlab-media": 94.2,
+        "waxlab-platforms": 16.6,
+        "waxlab-player": 45.3,
+        "waxlab-playlist": 83.3,
+        "waxlab-renamer": 93.4,
+        "waxlab-shared": 74.7,
+        "waxlab-stream": 25.3,
+        "waxlab-tag": 92.5,
+        "waxlab-tagger": 69.9,
+        "waxlab-test-support": 94.6,
+        "waxlab-transfer": 84.4,
+        "waxlab-ui": 49.9,
+        "waxlab-worker": 72.9
+    }
+}

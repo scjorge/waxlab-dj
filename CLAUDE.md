@@ -164,8 +164,12 @@ before/after screenshots, and identical rendered HTML when possible.
   `#[allow(clippy::disallowed_methods)]` with a `// fs-exempt: <reason>` comment. CI runs
   `-D clippy::disallowed_methods -D clippy::await_holding_lock`.
 - `deny(clippy::unwrap_used, clippy::expect_used)` in the crates.
-- `cargo fmt --check`, ESLint with `--max-warnings 0`, vue-tsc, the contract test and coverage
-  (`waxlab-fs` ≥ 90%, `waxlab-app` file use cases ≥ 80%).
+- `cargo fmt --check`, ESLint with `--max-warnings 0`, vue-tsc, the contract test and coverage:
+  `waxlab-fs` ≥ 95% with its own tests, and every crate keeps the line coverage of
+  `scripts/coverage-baseline.json` (`scripts/check-coverage.mjs`, ADR 006; the `waxlab-app` file
+  use cases never under 80%). Coverage only goes up: when CI asks, raise the floors with
+  `node scripts/check-coverage.mjs coverage.json --update` (the `coverage-report` artifact of the
+  Linux CI). Never lower a floor or widen the tolerance.
 - File size, duplication and colour literals: the `Architecture guards` CI job
   (`scripts/check-size.mjs`, `scripts/check-duplication.sh`, `scripts/check-colors.mjs`). Colours
   live only in `client/src/style/palette.scss` and reach components as tokens (ADR 005); a canvas
@@ -195,6 +199,11 @@ Linux and Windows: `scripts/test-all.sh linux` uses the `waxlabdj-builder:amd64`
 the cache volumes of `scripts/build.sh`. For Windows without running tests, use `cargo xwin check
 --target x86_64-pc-windows-msvc` in the same container. `scripts/test-all.sh windows` installs Wine
 in the container: run it only if the user asks.
+
+Coverage (macOS figures differ a little from the Linux CI's): `cargo llvm-cov clean --workspace &&
+cargo llvm-cov --workspace --json --summary-only --output-path target/coverage.json && node
+scripts/check-coverage.mjs target/coverage.json` (needs `SDKROOT` as above and `cargo install
+cargo-llvm-cov`; without the clean, test binaries of an older build skew the figures).
 
 Architecture guards: `node scripts/check-size.mjs`, `node scripts/check-colors.mjs`,
 `scripts/check-duplication.sh` (the latter
