@@ -1,10 +1,13 @@
+use sha2::{Digest, Sha256};
 use std::collections::HashSet;
 use std::fs::{self, File};
+use std::io::{Read, Seek, SeekFrom};
 use std::path::{Path, PathBuf};
 #[cfg(any(target_os = "macos", target_os = "linux"))]
 use std::process::Child;
 #[cfg(any(target_os = "macos", target_os = "linux"))]
 use std::process::Stdio;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{SystemTime, UNIX_EPOCH};
 use walkdir::WalkDir;
 
@@ -157,6 +160,47 @@ pub fn light_sync(file: &File) -> std::io::Result<()> {
     {
         file.sync_data()
     }
+}
+
+/// What reading a written `.part` back found
+#[derive(Debug, PartialEq, Eq)]
+pub enum ReadBack {
+    Matches,
+    Differs,
+    Cancelled,
+}
+
+/// Read `file` (the `.part` at `path`, opened for reading too) back from the start and compare its
+/// SHA-256 with `expected`, the hash of the bytes read from the source. Stops when `cancelled`
+/// turns true. A mismatch means the copy must not replace anything nor let a move delete its source.
+pub fn read_back(
+    file: &mut File,
+    path: &Path,
+    expected: &[u8],
+    buf: &mut [u8],
+    cancelled: &AtomicBool,
+) -> std::io::Result<ReadBack> {
+    #[cfg(test)]
+    fault::corrupt_if_marked(file, path)?;
+    #[cfg(not(test))]
+    let _ = path;
+    file.seek(SeekFrom::Start(0))?;
+    let mut hasher = Sha256::new();
+    loop {
+        if cancelled.load(Ordering::SeqCst) {
+            return Ok(ReadBack::Cancelled);
+        }
+        let n = file.read(buf)?;
+        if n == 0 {
+            break;
+        }
+        hasher.update(&buf[..n]);
+    }
+    Ok(if hasher.finalize().as_slice() == expected {
+        ReadBack::Matches
+    } else {
+        ReadBack::Differs
+    })
 }
 
 /// Make every file renamed into `dirs` survive a power loss: fsync each directory so the renames
@@ -664,4 +708,53 @@ pub fn timestamp_now() -> i64 {
         .duration_since(UNIX_EPOCH)
         .map(|d| d.as_secs() as i64)
         .unwrap_or(0)
+}
+
+/// Test-only fault: flip the first byte of a written `.part` before it is read back, as a bad
+/// cable or a failing drive would, to prove a checksum mismatch is caught.
+#[cfg(test)]
+pub(crate) mod fault {
+    use std::fs::File;
+    use std::io::{Read, Seek, SeekFrom, Write};
+    use std::path::Path;
+    use std::sync::{Mutex, PoisonError};
+
+    /// File names whose `.part` gets corrupted (tests run in parallel: each uses its own name)
+    static MARKED: Mutex<Vec<String>> = Mutex::new(Vec::new());
+
+    pub(crate) fn corrupt_part_of(file_name: &str) {
+        MARKED
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .push(file_name.to_string());
+    }
+
+    /// The copies of `file_name` are good again (a retry after a bad cable was replaced)
+    pub(crate) fn stop_corrupting(file_name: &str) {
+        MARKED
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .retain(|m| m != file_name);
+    }
+
+    pub(crate) fn corrupt_if_marked(file: &mut File, part: &Path) -> std::io::Result<()> {
+        let name = part
+            .file_name()
+            .map(|n| n.to_string_lossy().to_string())
+            .unwrap_or_default();
+        if !MARKED
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .iter()
+            .any(|m| name.contains(m.as_str()))
+        {
+            return Ok(());
+        }
+        let mut first = [0u8; 1];
+        file.seek(SeekFrom::Start(0))?;
+        file.read_exact(&mut first)?;
+        file.seek(SeekFrom::Start(0))?;
+        file.write_all(&[first[0] ^ 0xFF])?;
+        file.flush()
+    }
 }

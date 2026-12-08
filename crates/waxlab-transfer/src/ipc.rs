@@ -101,6 +101,18 @@ async fn handle_ipc_connection<S>(
     let _ = write_line(&mut write_half, &resp).await;
 }
 
+/// The answer to a request that only acts: an acknowledgement, or the error
+fn ack(job_id: Option<String>, result: Result<impl Sized, Error>) -> WorkerEvent {
+    match result {
+        Ok(_) => WorkerEvent::Ack {
+            job_id,
+            ok: true,
+            message: None,
+        },
+        Err(e) => WorkerEvent::Error { message: e.to_string() },
+    }
+}
+
 fn process_request(req: IpcRequest, engine: &Arc<TransferEngine>, shutdown_notify: &Arc<Notify>) -> WorkerEvent {
     match req {
         IpcRequest::SubmitJob { request } => match engine.submit_job(request) {
@@ -111,99 +123,55 @@ fn process_request(req: IpcRequest, engine: &Arc<TransferEngine>, shutdown_notif
             Ok(jobs) => WorkerEvent::Snapshot { jobs },
             Err(e) => WorkerEvent::Error { message: e.to_string() },
         },
-        IpcRequest::PauseJob { job_id } => match engine.pause_job(&job_id) {
-            Ok(_) => WorkerEvent::Ack {
-                job_id: Some(job_id),
-                ok: true,
-                message: None,
-            },
-            Err(e) => WorkerEvent::Error { message: e.to_string() },
-        },
-        IpcRequest::ResumeJob { job_id } => match engine.resume_job(&job_id) {
-            Ok(_) => WorkerEvent::Ack {
-                job_id: Some(job_id),
-                ok: true,
-                message: None,
-            },
-            Err(e) => WorkerEvent::Error { message: e.to_string() },
-        },
+        IpcRequest::PauseJob { job_id } => {
+            let r = engine.pause_job(&job_id);
+            ack(Some(job_id), r)
+        }
+        IpcRequest::ResumeJob { job_id } => {
+            let r = engine.resume_job(&job_id);
+            ack(Some(job_id), r)
+        }
         IpcRequest::CancelJob {
             job_id,
             cleanup_partial,
-        } => match engine.cancel_job(&job_id, cleanup_partial) {
-            Ok(_) => WorkerEvent::Ack {
-                job_id: Some(job_id),
-                ok: true,
-                message: None,
-            },
-            Err(e) => WorkerEvent::Error { message: e.to_string() },
-        },
-        IpcRequest::RetryFailed { job_id } => match engine.retry_failed(&job_id) {
-            Ok(_) => WorkerEvent::Ack {
-                job_id: Some(job_id),
-                ok: true,
-                message: None,
-            },
-            Err(e) => WorkerEvent::Error { message: e.to_string() },
-        },
-        IpcRequest::PrioritizeJob { job_id } => match engine.prioritize_job(&job_id) {
-            Ok(_) => WorkerEvent::Ack {
-                job_id: Some(job_id),
-                ok: true,
-                message: None,
-            },
-            Err(e) => WorkerEvent::Error { message: e.to_string() },
-        },
-        IpcRequest::DismissJob { job_id } => match engine.dismiss_job(&job_id) {
-            Ok(_) => WorkerEvent::Ack {
-                job_id: Some(job_id),
-                ok: true,
-                message: None,
-            },
-            Err(e) => WorkerEvent::Error { message: e.to_string() },
-        },
-        IpcRequest::ClearFinished => match engine.clear_finished() {
-            Ok(_) => WorkerEvent::Ack {
-                job_id: None,
-                ok: true,
-                message: None,
-            },
-            Err(e) => WorkerEvent::Error { message: e.to_string() },
-        },
-        IpcRequest::MarkUiSynced { job_id } => match engine.mark_ui_synced(&job_id) {
-            Ok(_) => WorkerEvent::Ack {
-                job_id: Some(job_id),
-                ok: true,
-                message: None,
-            },
-            Err(e) => WorkerEvent::Error { message: e.to_string() },
-        },
+        } => {
+            let r = engine.cancel_job(&job_id, cleanup_partial);
+            ack(Some(job_id), r)
+        }
+        IpcRequest::RetryFailed { job_id } => {
+            let r = engine.retry_failed(&job_id);
+            ack(Some(job_id), r)
+        }
+        IpcRequest::PrioritizeJob { job_id } => {
+            let r = engine.prioritize_job(&job_id);
+            ack(Some(job_id), r)
+        }
+        IpcRequest::DismissJob { job_id } => {
+            let r = engine.dismiss_job(&job_id);
+            ack(Some(job_id), r)
+        }
+        IpcRequest::ClearFinished => ack(None, engine.clear_finished()),
+        IpcRequest::MarkUiSynced { job_id } => {
+            let r = engine.mark_ui_synced(&job_id);
+            ack(Some(job_id), r)
+        }
         IpcRequest::Ping => WorkerEvent::Ack {
             job_id: None,
             ok: true,
             message: Some(format!("pong:{}", waxlab_shared::COMMIT)),
         },
         IpcRequest::ShutdownIfIdle => {
-            if engine.active_count() == 0 {
+            let idle = engine.active_count() == 0;
+            if idle {
                 shutdown_notify.notify_waiters();
-                WorkerEvent::Ack {
-                    job_id: None,
-                    ok: true,
-                    message: Some("shutting_down".to_string()),
-                }
-            } else {
-                WorkerEvent::Ack {
-                    job_id: None,
-                    ok: false,
-                    message: Some("busy".to_string()),
-                }
+            }
+            WorkerEvent::Ack {
+                job_id: None,
+                ok: idle,
+                message: Some(if idle { "shutting_down" } else { "busy" }.to_string()),
             }
         }
-        IpcRequest::Subscribe => WorkerEvent::Ack {
-            job_id: None,
-            ok: true,
-            message: None,
-        },
+        IpcRequest::Subscribe => ack(None, Ok::<(), Error>(())),
     }
 }
 
@@ -611,5 +579,102 @@ impl TransferBridge {
 
     async fn send_ipc_once(app_data_dir: &Path, req: IpcRequest) -> Result<WorkerEvent, Error> {
         Ok(transfer_endpoint(app_data_dir).request(&req).await?)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::tests::{temp_dir, wait_terminal};
+
+    fn ask(engine: &Arc<TransferEngine>, req: IpcRequest) -> WorkerEvent {
+        process_request(req, engine, &Arc::new(Notify::new()))
+    }
+
+    fn acked(ev: &WorkerEvent) -> bool {
+        matches!(ev, WorkerEvent::Ack { ok: true, .. })
+    }
+
+    #[tokio::test]
+    async fn every_request_gets_its_answer() {
+        let root = temp_dir("ipc_requests");
+        std::fs::create_dir_all(root.join("src")).unwrap();
+        std::fs::create_dir_all(root.join("dst")).unwrap();
+        std::fs::write(root.join("src/a.wav"), b"audio").unwrap();
+        let (engine, _rx) = TransferEngine::new(crate::TransferDb::open_at(&root.join("app_data")).unwrap(), None);
+
+        let WorkerEvent::JobUpdated { job } = ask(
+            &engine,
+            IpcRequest::SubmitJob {
+                request: crate::CreateJobRequest {
+                    op: crate::TransferOp::Copy,
+                    sources: vec![root.join("src/a.wav")],
+                    dest_dir: Some(root.join("dst")),
+                    pane_id: None,
+                    options: Default::default(),
+                },
+            },
+        ) else {
+            panic!("no job");
+        };
+        wait_terminal(&engine, &job.job_id).await;
+        assert!(matches!(ask(&engine, IpcRequest::ListJobs), WorkerEvent::Snapshot { jobs } if jobs.len() == 1));
+        assert!(acked(&ask(
+            &engine,
+            IpcRequest::MarkUiSynced {
+                job_id: job.job_id.clone()
+            }
+        )));
+        assert!(acked(&ask(&engine, IpcRequest::Subscribe)));
+        assert!(
+            matches!(ask(&engine, IpcRequest::Ping), WorkerEvent::Ack { message: Some(m), .. } if m.starts_with("pong:"))
+        );
+        // The job's task counts itself out just after the job is marked finished
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
+        while engine.active_count() > 0 && std::time::Instant::now() < deadline {
+            tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+        }
+        assert!(matches!(
+            ask(&engine, IpcRequest::ShutdownIfIdle),
+            WorkerEvent::Ack { ok: true, message: Some(m), .. } if m == "shutting_down"
+        ));
+
+        // A finished job: it cannot be resumed, retried or put first; it can be cleared
+        let id = || job.job_id.clone();
+        for req in [
+            IpcRequest::ResumeJob { job_id: id() },
+            IpcRequest::RetryFailed { job_id: id() },
+            IpcRequest::PrioritizeJob { job_id: id() },
+        ] {
+            assert!(matches!(ask(&engine, req), WorkerEvent::Error { .. }));
+        }
+        assert!(acked(&ask(&engine, IpcRequest::PauseJob { job_id: id() })));
+        assert!(acked(&ask(
+            &engine,
+            IpcRequest::CancelJob {
+                job_id: "gone".into(),
+                cleanup_partial: true
+            }
+        )));
+        assert!(acked(&ask(&engine, IpcRequest::ClearFinished)));
+        assert!(acked(&ask(&engine, IpcRequest::DismissJob { job_id: id() })));
+        assert!(matches!(ask(&engine, IpcRequest::ListJobs), WorkerEvent::Snapshot { jobs } if jobs.is_empty()));
+        assert_eq!(std::fs::read(root.join("dst/a.wav")).unwrap(), b"audio");
+        assert!(matches!(
+            ask(
+                &engine,
+                IpcRequest::SubmitJob {
+                    request: crate::CreateJobRequest {
+                        op: crate::TransferOp::Copy,
+                        sources: vec![],
+                        dest_dir: None,
+                        pane_id: None,
+                        options: Default::default(),
+                    },
+                },
+            ),
+            WorkerEvent::Error { .. } | WorkerEvent::JobUpdated { .. }
+        ));
+        let _ = std::fs::remove_dir_all(&root);
     }
 }

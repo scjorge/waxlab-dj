@@ -77,6 +77,8 @@ pub fn verify_files_equal(a: &Path, b: &Path) -> Result<bool, Error> {
 }
 
 #[cfg(test)]
+mod job_tests;
+#[cfg(test)]
 mod tests {
     use super::*;
     use crate::db::NewTransferItem;
@@ -86,7 +88,7 @@ mod tests {
     use std::sync::{Arc, Mutex};
     use std::time::{Duration, UNIX_EPOCH};
 
-    fn temp_dir(name: &str) -> PathBuf {
+    pub(crate) fn temp_dir(name: &str) -> PathBuf {
         let dir = std::env::temp_dir()
             .join("waxlab_transfer_tests")
             .join(format!("{}_{}", name, uuid::Uuid::new_v4()));
@@ -96,7 +98,7 @@ mod tests {
 
     use std::path::PathBuf;
 
-    async fn wait_terminal(engine: &TransferEngine, job_id: &str) -> TransferJobSummary {
+    pub(crate) async fn wait_terminal(engine: &TransferEngine, job_id: &str) -> TransferJobSummary {
         for _ in 0..200 {
             let jobs = engine.list_jobs().unwrap();
             if let Some(j) = jobs.into_iter().find(|j| j.job_id == job_id) {
@@ -1185,7 +1187,7 @@ mod tests {
 
     // ---------- regressions found in refactor phase 1 ----------
 
-    fn paused_job(
+    pub(crate) fn paused_job(
         id: &str,
         op: TransferOp,
         sources: &[&std::path::Path],
@@ -1352,6 +1354,114 @@ mod tests {
         }
         assert!(found, "the moved file's content must exist somewhere");
         assert_eq!(fs::read(&dst).unwrap(), b"BBBB othersng");
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    /// Every file under `dir` (recursively), to prove no `.part` or half copy is left behind
+    fn files_under(dir: &Path) -> Vec<PathBuf> {
+        walkdir::WalkDir::new(dir)
+            .into_iter()
+            .flatten()
+            .filter(|e| e.file_type().is_file())
+            .map(|e| e.into_path())
+            .collect()
+    }
+
+    /// With "verify checksum" on, a copy whose written bytes differ from the source (a bad cable, a
+    /// failing drive) fails, and the file it would have replaced is kept as it was.
+    #[tokio::test]
+    async fn checksum_mismatch_fails_the_copy_and_keeps_the_replaced_file() {
+        let root = temp_dir("checksum_bad_copy");
+        let (src_dir, dst_dir) = (root.join("src"), root.join("dst"));
+        fs::create_dir_all(&src_dir).unwrap();
+        fs::create_dir_all(&dst_dir).unwrap();
+        let name = "checksum-bad-copy.wav";
+        let src = src_dir.join(name);
+        let payload: Vec<u8> = (0..(1024 * 1024 + 3)).map(|i| (i % 249) as u8).collect();
+        fs::write(&src, &payload).unwrap();
+        fs::write(dst_dir.join(name), b"the old version").unwrap();
+        crate::fs_utils::fault::corrupt_part_of(name);
+
+        let (engine, _rx) = TransferEngine::new(TransferDb::open_at(&root.join("app_data")).unwrap(), None);
+        let job = engine
+            .submit_job(CreateJobRequest {
+                op: TransferOp::Copy,
+                sources: vec![src.clone()],
+                dest_dir: Some(dst_dir.clone()),
+                pane_id: None,
+                options: TransferJobOptions {
+                    conflict_policy: ConflictPolicy::Overwrite,
+                    verify_checksum: true,
+                    sanitize_fat_names: true,
+                },
+            })
+            .unwrap();
+        let done = wait_terminal(&engine, &job.job_id).await;
+
+        assert_ne!(done.status, JobStatus::Completed);
+        assert_eq!(done.failed_files, 1);
+        assert_eq!(fs::read(&src).unwrap(), payload, "the source is untouched");
+        assert_eq!(
+            fs::read(dst_dir.join(name)).unwrap(),
+            b"the old version",
+            "nothing replaced"
+        );
+        assert_eq!(files_under(&dst_dir), vec![dst_dir.join(name)], "no .part left behind");
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    /// With "verify checksum" on, a move that copies (across drives, or merging a folder) never
+    /// deletes a source whose copy did not match: the source stays and no copy is left.
+    #[tokio::test]
+    async fn checksum_mismatch_keeps_the_source_of_a_move() {
+        let root = temp_dir("checksum_bad_move");
+        let (src_dir, dst_dir) = (root.join("src"), root.join("dst"));
+        fs::create_dir_all(src_dir.join("Album")).unwrap();
+        // An existing "Album" with "skip identical" makes the move merge file by file through the
+        // copy path, as a move to another drive does
+        fs::create_dir_all(dst_dir.join("Album")).unwrap();
+        let (bad, good) = ("checksum-bad-move.mp3", "checksum-good-move.mp3");
+        fs::write(src_dir.join("Album").join(bad), b"precious audio that must survive").unwrap();
+        fs::write(src_dir.join("Album").join(good), b"this one copies fine").unwrap();
+        crate::fs_utils::fault::corrupt_part_of(bad);
+
+        let (engine, _rx) = TransferEngine::new(TransferDb::open_at(&root.join("app_data")).unwrap(), None);
+        let job = engine
+            .submit_job(CreateJobRequest {
+                op: TransferOp::Move,
+                sources: vec![src_dir.join("Album")],
+                dest_dir: Some(dst_dir.clone()),
+                pane_id: None,
+                options: TransferJobOptions {
+                    conflict_policy: ConflictPolicy::SkipIdentical,
+                    verify_checksum: true,
+                    sanitize_fat_names: true,
+                },
+            })
+            .unwrap();
+        let done = wait_terminal(&engine, &job.job_id).await;
+
+        assert_ne!(done.status, JobStatus::Completed);
+        assert_eq!(done.failed_files, 1);
+        assert_eq!(
+            fs::read(src_dir.join("Album").join(bad)).unwrap(),
+            b"precious audio that must survive",
+            "a source whose copy failed the checksum is never deleted"
+        );
+        assert!(
+            !dst_dir.join("Album").join(bad).exists(),
+            "no corrupt copy under the final name"
+        );
+        assert_eq!(
+            fs::read(dst_dir.join("Album").join(good)).unwrap(),
+            b"this one copies fine"
+        );
+        assert!(
+            files_under(&dst_dir)
+                .iter()
+                .all(|p| !p.to_string_lossy().ends_with(".part")),
+            "no .part left behind"
+        );
         let _ = fs::remove_dir_all(&root);
     }
 }

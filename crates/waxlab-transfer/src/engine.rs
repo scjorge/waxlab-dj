@@ -3,7 +3,7 @@ use log::warn;
 use sha2::{Digest, Sha256};
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::fs::{self, File, OpenOptions};
-use std::io::{Read, Seek, SeekFrom, Write};
+use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
@@ -20,7 +20,7 @@ use crate::fs_utils::{
     sanitize_fat_rel_path, send_os_notification, try_clonefile, unique_dest_path_typed, volume_queue_key,
     SleepInhibitor,
 };
-use crate::fs_utils::{wfs, ClaimedDests};
+use crate::fs_utils::{read_back, wfs, ClaimedDests, ReadBack};
 use crate::types::{
     ConflictPolicy, CreateJobRequest, ItemStatus, JobStatus, SyncBatch, TransferJobSummary, TransferOp, WorkerEvent,
 };
@@ -1709,25 +1709,13 @@ impl TransferEngine {
         }
 
         if let Some(src_hasher) = src_hasher {
-            let expected = src_hasher.finalize();
-            writer.seek(SeekFrom::Start(0))?;
-            let mut dst_hasher = Sha256::new();
-            loop {
-                if ctrl.cancelled.load(Ordering::SeqCst) {
-                    drop(writer);
-                    let _ = wfs::remove_file(&part);
-                    return Ok(FileCopyOutcome::Cancelled);
-                }
-                let n = writer.read(buf)?;
-                if n == 0 {
-                    break;
-                }
-                dst_hasher.update(&buf[..n]);
-            }
-            let actual = dst_hasher.finalize();
-            if actual != expected {
+            let read_back = read_back(&mut writer, &part, &src_hasher.finalize(), buf, &ctrl.cancelled)?;
+            if read_back != ReadBack::Matches {
                 drop(writer);
                 let _ = wfs::remove_file(&part);
+                if read_back == ReadBack::Cancelled {
+                    return Ok(FileCopyOutcome::Cancelled);
+                }
                 return Err(anyhow!("Checksum mismatch after writing {}", dst.display()));
             }
         }

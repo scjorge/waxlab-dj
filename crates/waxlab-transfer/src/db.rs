@@ -39,6 +39,12 @@ pub struct NewTransferItem {
     pub status: ItemStatus,
 }
 
+/// What a job finished with errors keeps for a retry, as an SQL condition on what goes: the failed
+/// items, the copied ones of a move (their sources are not deleted yet: dropping them left every
+/// such file twice after a successful retry) and its folders (the empty source folders a move
+/// removes at the end)
+const RETRY_LEFTOVERS_NOT: &str = "status NOT IN ('failed', 'copied') AND is_dir = 0";
+
 pub struct TransferDb {
     pub db_path: PathBuf,
     conn: Connection,
@@ -420,11 +426,17 @@ impl TransferDb {
         Ok(rows)
     }
 
+    /// The failed items of a job go back to pending, and the job's failure count with them: a
+    /// retry that succeeds then ends "completed" (and a move then deletes its sources)
     pub fn reset_failed_items_to_pending(&mut self, job_id: &str) -> Result<usize, Error> {
         let count = self.conn.execute(
             "UPDATE transfer_items SET status = 'pending', error_message = NULL
              WHERE job_id = ?1 AND status = 'failed'",
             params![job_id],
+        )?;
+        self.conn.execute(
+            "UPDATE transfer_jobs SET failed_files = MAX(failed_files - ?2, 0) WHERE job_id = ?1",
+            params![job_id, count as i64],
         )?;
         Ok(count)
     }
@@ -537,7 +549,7 @@ impl TransferDb {
     pub fn prune_items_for_terminal_job(&mut self, job_id: &str, keep_failed: bool) -> Result<usize, Error> {
         let deleted = if keep_failed {
             self.conn.execute(
-                "DELETE FROM transfer_items WHERE job_id = ?1 AND status != 'failed'",
+                &format!("DELETE FROM transfer_items WHERE job_id = ?1 AND {RETRY_LEFTOVERS_NOT}"),
                 params![job_id],
             )?
         } else {
@@ -595,9 +607,11 @@ impl TransferDb {
             [],
         )?;
         let b = tx.execute(
-            "DELETE FROM transfer_items
-             WHERE status != 'failed'
-               AND job_id IN (SELECT job_id FROM transfer_jobs WHERE status = 'completedWithErrors')",
+            &format!(
+                "DELETE FROM transfer_items
+                 WHERE {RETRY_LEFTOVERS_NOT}
+                   AND job_id IN (SELECT job_id FROM transfer_jobs WHERE status = 'completedWithErrors')"
+            ),
             [],
         )?;
         tx.commit()?;
