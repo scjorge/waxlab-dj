@@ -46,4 +46,5 @@ export default {
     'jobs.openLog': 'Abrir o log',
     'jobs.busy': '{tool} em andamento ({pct}%). Espere terminar ou pare em Tarefas em segundo plano.',
     'jobs.startedHint': 'Rodando em segundo plano: acompanhe em Tarefas em segundo plano.',
+    'jobs.kind.exportBackup': 'Cópias do backup',
 } satisfies Record<keyof typeof en, string>;

@@ -26,6 +26,10 @@ pub trait FileSystem: Send + Sync {
     fn hard_link_id(&self, p: &Path, meta: &Metadata) -> Option<(u64, u64)> {
         crate::sys::hard_link_id(p, meta)
     }
+    /// Whether two files hold the same bytes (reads both)
+    fn same_content(&self, a: &Path, b: &Path) -> FsResult<bool> {
+        crate::content::same_content(a, b)
+    }
 
     // ---- primitive changes: only `ops` calls these ----
     /// Create one directory (the parent must exist)

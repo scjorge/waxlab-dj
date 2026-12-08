@@ -22,6 +22,7 @@ export default {
     'errors.fs.permissionDenied': 'Sem permissão para alterar: {path}',
     'errors.explorer.folderRefused': 'Sem permissão para abrir a pasta: {path}',
     'errors.fs.inUse': 'O arquivo está em uso por outro programa: {path}',
+    'errors.fs.mismatch': 'A cópia não bateu com o original na releitura e foi descartada (verifique o drive ou o cabo): {path}',
     'errors.fs.noSpace': 'Não há espaço livre suficiente no disco: {path}',
     'errors.fs.crossDevice': 'O destino está em outro disco e o arquivo não pôde ser movido: {path}',
     'errors.fs.conflict': 'A operação foi interrompida para proteger um arquivo existente ({reason}): {path}',

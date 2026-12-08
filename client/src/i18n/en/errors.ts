@@ -20,6 +20,7 @@ export default {
     'errors.fs.permissionDenied': 'No permission to change: {path}',
     'errors.explorer.folderRefused': 'No permission to open the folder: {path}',
     'errors.fs.inUse': 'The file is in use by another program: {path}',
+    'errors.fs.mismatch': 'The copy did not match the original when read back, so it was discarded (check the drive or the cable): {path}',
     'errors.fs.noSpace': 'Not enough free space on the disk: {path}',
     'errors.fs.crossDevice': 'The destination is on another disk and the file could not be moved: {path}',
     'errors.fs.conflict': 'The operation was stopped to protect an existing file ({reason}): {path}',

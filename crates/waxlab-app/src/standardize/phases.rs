@@ -226,7 +226,11 @@ fn config_for(steps: &StandardizeSteps, kind: ToolKind, root: &Path, simulate: b
             })
             .unwrap_or(Value::Null),
         // Not standardize steps
-        ToolKind::Standardize | ToolKind::Export | ToolKind::ExportTracks | ToolKind::ExportPlaylists => Value::Null,
+        ToolKind::Standardize
+        | ToolKind::Export
+        | ToolKind::ExportTracks
+        | ToolKind::ExportPlaylists
+        | ToolKind::ExportBackup => Value::Null,
     }
 }
 
@@ -293,7 +297,11 @@ async fn run_tool(ctx: &AppContext, kind: ToolKind, config: Value, files: Vec<Pa
             })
             .await;
         }
-        ToolKind::Standardize | ToolKind::Export | ToolKind::ExportTracks | ToolKind::ExportPlaylists => {}
+        ToolKind::Standardize
+        | ToolKind::Export
+        | ToolKind::ExportTracks
+        | ToolKind::ExportPlaylists
+        | ToolKind::ExportBackup => {}
     }
 }
 

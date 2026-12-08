@@ -30,6 +30,18 @@ pub enum DropReason {
     DestinationMoved,
 }
 
+/// Where a backup put a file the reference no longer has
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, ts_rs::TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(rename = "BackupRemovedTo")]
+pub enum RemovedTo {
+    Trash,
+    /// The hidden removed-files folder of a drive without a trash
+    Folder,
+    /// Deleted for good (the backup's choice)
+    Deleted,
+}
+
 /// A Music error, by kind (`detail` keeps Music's own words for the generic one)
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, ts_rs::TS)]
 #[serde(rename_all = "camelCase")]
@@ -77,6 +89,27 @@ pub enum ExportNote {
     },
     LeftEdited {
         why: DropReason,
+    },
+    // Backups
+    /// A file copied into (new) or updated in a backup copy
+    BackupCopied {
+        change: Change,
+    },
+    /// Renamed in the copy to the reference's letter case
+    BackupRenamed,
+    /// A file the reference no longer has, removed from the copy
+    BackupRemoved {
+        to: RemovedTo,
+    },
+    /// The copy was left as it was until the user confirms
+    BackupConfirm {
+        reason: waxlab_export::backup::Confirm,
+    },
+    /// The copy's drive or folder was not there
+    BackupUnavailable,
+    /// Removals not done because other files of the copy failed
+    BackupRemovalsHeld {
+        count: u64,
     },
     // Errors
     Music {

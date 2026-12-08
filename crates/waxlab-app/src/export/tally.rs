@@ -31,6 +31,24 @@ pub enum ProblemCause {
     FolderGone,
     /// A chosen folder or playlist was deleted
     ChoiceGone,
+    /// Backup: the reference folder is not there or cannot be read (nothing was changed)
+    ReferenceGone,
+    /// Backup: the reference folder has no files (nothing was changed)
+    ReferenceEmpty,
+    /// Backup: a copy's drive or folder is not there
+    CopyUnavailable,
+    /// Backup: a copy waits for the user's confirmation (left as it was)
+    NeedsConfirmation,
+    /// Backup: a copy read back did not match the original (the old file was kept)
+    ChecksumMismatch,
+    /// Backup: removals not done in a copy where other files failed
+    RemovalsHeld,
+    /// Backup: a file left out, its name collides with another's in the copy
+    NameCollision,
+    /// Backup: a file where a folder goes (or the reverse), done at the next sync
+    Deferred,
+    /// Backup: symbolic links are not followed
+    LinkSkipped,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS)]

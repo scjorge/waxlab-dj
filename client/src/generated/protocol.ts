@@ -49,6 +49,50 @@ export type AutotaggerPlatformInfo = { builtIn: boolean, platform: PlatformInfo,
  */
 icon: string, requiresAuth: boolean, supportedTags: Array<SupportedTag>, };
 
+export type BackupCompare = "sizeDate" | "content";
+
+export type BackupConfirm = "firstSync" | "manyRemovals" | "otherFolder";
+
+export type BackupCopyPreview = { path: string, state: BackupCopyState, 
+/**
+ * Why the sync of this copy waits for the user's word
+ */
+confirm: BackupConfirm | null, create: number, update: number, rename: number, remove: number, unchanged: number, collisions: number, 
+/**
+ * The first files of each list (relative to the copy)
+ */
+samples: Array<BackupSample>, 
+/**
+ * The copy could not be listed
+ */
+error: string | null, };
+
+export type BackupCopyState = "ready" | "new" | "unplugged" | "otherFolder";
+
+export type BackupCopyView = { path: string, state: BackupCopyState, 
+/**
+ * What the removed-files folder holds (drives without a trash)
+ */
+removedBytes: number, removedFiles: number, };
+
+export type BackupOptions = { 
+/**
+ * The folder the copies follow (never written)
+ */
+reference: string, copies: Array<string>, compare: BackupCompare, 
+/**
+ * Read each copied file back and compare it with the original
+ */
+verify: boolean, 
+/**
+ * Delete removed files for good instead of the trash
+ */
+permanent: boolean, };
+
+export type BackupRemovedTo = "trash" | "folder" | "deleted";
+
+export type BackupSample = { action: PreviewAction, path: string, };
+
 export type BeatGridNonTerminalMarker = { positionSec: number, beatsTillNext: number, };
 
 export type BeatGridTerminalMarker = { positionSec: number, bpm: number, };
@@ -81,7 +125,7 @@ export type ConverterEvent = { "action": "convertAudioDone" } & FileOutcome | { 
 
 export type CoverType = "CoverFront" | "CoverBack" | "Other" | "Artist" | "Icon" | "OtherIcon" | "Leaflet" | "Media" | "LeadArtist" | "Conductor" | "Band" | "Composer" | "Lyricist" | "RecordingLocation" | "DuringRecording" | "DuringPerformance" | "ScreenCapture" | "BrightFish" | "Illustration" | "BandLogo" | "PublisherLogo" | "Undefined";
 
-export type DestinationKind = "m3u" | "appleMusic";
+export type DestinationKind = "m3u" | "appleMusic" | "backup";
 
 export type DestinationState = "never" | "upToDate" | "pending" | "warnings" | "failed" | "stopped" | "running" | "unavailable";
 
@@ -97,7 +141,11 @@ missingChoices: Array<string>, last: ExportSyncSummary | null,
 /**
  * The sync running now
  */
-runningJob: string | null, };
+runningJob: string | null, 
+/**
+ * A backup's copy folders
+ */
+copies: Array<BackupCopyView>, };
 
 export type Device = { id: string, name: string, 
 /**
@@ -240,7 +288,11 @@ export type ExportAction = { "action": "exportList" } | { "action": "exportSave"
 /**
  * Apple Music: also check that every track added before is still in Music
  */
-fullCheck: boolean, } | { "action": "exportStop" };
+fullCheck: boolean, 
+/**
+ * Backup: go ahead with the copies that wait for the user's confirmation
+ */
+confirm: boolean, } | { "action": "exportStop" } | { "action": "exportBackupEmptyRemoved", id: string, };
 
 export type ExportChange = { key: string, label: string, kind: ExportChangeKind, 
 /**
@@ -260,11 +312,15 @@ export type ExportDestination = {
 /**
  * Empty for a new one (the backend gives it an id)
  */
-id: string, name: string, kind: DestinationKind, selection: ExportSelection, m3u?: M3uOptions | null, music?: AppleMusicOptions | null, };
+id: string, name: string, kind: DestinationKind, selection: ExportSelection, m3u?: M3uOptions | null, music?: AppleMusicOptions | null, backup?: BackupOptions | null, };
 
 export type ExportDropReason = "notSelected" | "renamed" | "destinationMoved";
 
-export type ExportEvent = { "action": "exportDestinations", destinations: Array<DestinationView>, kinds: Array<DestinationKind>, } | { "action": "exportHistory", destId: string, history: Array<ExportSyncSummary>, } | { "action": "exportPreview", destId: string, rows: Array<PreviewRow>, } | { "action": "exportRefused", destId: string | null, reason: ExportRefusal, } | { "action": "exportSaved", destId: string, } | { "action": "exportDone", destId: string, name: string, summary: ExportSyncSummary, };
+export type ExportEvent = { "action": "exportDestinations", destinations: Array<DestinationView>, kinds: Array<DestinationKind>, } | { "action": "exportHistory", destId: string, history: Array<ExportSyncSummary>, } | { "action": "exportPreview", destId: string, rows: Array<PreviewRow>, } | { "action": "exportBackupPreview", destId: string, copies: Array<BackupCopyPreview>, 
+/**
+ * Why nothing would happen at all (the reference is gone or empty)
+ */
+refused: ExportProblemCause | null, } | { "action": "exportRefused", destId: string | null, reason: ExportRefusal, } | { "action": "exportSaved", destId: string, } | { "action": "exportDone", destId: string, name: string, summary: ExportSyncSummary, };
 
 export type ExportLayout = "subfolders" | "flat";
 
@@ -278,7 +334,7 @@ musicLists: number | null,
 /**
  * Tracks of the playlist that are not in Music (not added, or missing files)
  */
-notInMusic: number, } | { "note": "removedFromMusic" } | { "note": "m3u", change: ExportNoteChange, missing: number, } | { "note": "editedOutside" } | { "note": "nameTaken" } | { "note": "trashed", why: ExportDropReason, } | { "note": "leftEdited", why: ExportDropReason, } | { "note": "music", kind: ExportMusicErrorKind, detail: string, 
+notInMusic: number, } | { "note": "removedFromMusic" } | { "note": "m3u", change: ExportNoteChange, missing: number, } | { "note": "editedOutside" } | { "note": "nameTaken" } | { "note": "trashed", why: ExportDropReason, } | { "note": "leftEdited", why: ExportDropReason, } | { "note": "backupCopied", change: ExportNoteChange, } | { "note": "backupRenamed" } | { "note": "backupRemoved", to: BackupRemovedTo, } | { "note": "backupConfirm", reason: BackupConfirm, } | { "note": "backupUnavailable" } | { "note": "backupRemovalsHeld", count: number, } | { "note": "music", kind: ExportMusicErrorKind, detail: string, 
 /**
  * The tags of a track already in Music were not refreshed
  */
@@ -328,9 +384,9 @@ export type ExportProblem = { cause: ExportProblemCause, count: number,
  */
 example: string | null, };
 
-export type ExportProblemCause = "missingFile" | "writeFailed" | "notOurs" | "editedByUser" | "keptAbsolute" | "musicPermission" | "musicNotInstalled" | "musicTimeout" | "musicFailed" | "countMismatch" | "folderGone" | "choiceGone";
+export type ExportProblemCause = "missingFile" | "writeFailed" | "notOurs" | "editedByUser" | "keptAbsolute" | "musicPermission" | "musicNotInstalled" | "musicTimeout" | "musicFailed" | "countMismatch" | "folderGone" | "choiceGone" | "referenceGone" | "referenceEmpty" | "copyUnavailable" | "needsConfirmation" | "checksumMismatch" | "removalsHeld" | "nameCollision" | "deferred" | "linkSkipped";
 
-export type ExportRefusal = "busy" | "notFound" | "unavailable" | "noName" | "noFolder" | "sameFolder" | "notSupported" | "nothingToRetry" | "nothingChosen" | "storeUnavailable" | "kindChanged";
+export type ExportRefusal = "busy" | "notFound" | "unavailable" | "noName" | "noFolder" | "sameFolder" | "notSupported" | "nothingToRetry" | "nothingChosen" | "storeUnavailable" | "kindChanged" | "noReference" | "noCopies" | "unsafeFolder";
 
 export type ExportRequest = { path: string, startSec: number, endSec: number, fadeInSec: number, fadeOutSec: number, gainDb: number, 
 /**
@@ -879,7 +935,7 @@ export type ToolJobsAction = { "action": "toolJobsList" } | { "action": "toolJob
 
 export type ToolJobsEvent = { "action": "toolJobsList", jobs: Array<ToolJobSummary>, } | { "action": "toolJobUpdated", job: ToolJobSummary, current: string | null, } | { "action": "toolJobRemoved", jobId: string, } | { "action": "toolJobItems", jobId: string, afterSeq: number | null, items: Array<ToolJobItem>, end: boolean, } | { "action": "toolJobResumeRefused", jobId: string, reason: ResumeRefusal, };
 
-export type ToolKind = "converter" | "loudness" | "renamer" | "repair" | "analyzer" | "autotag" | "standardize" | "export" | "exportTracks" | "exportPlaylists";
+export type ToolKind = "converter" | "loudness" | "renamer" | "repair" | "analyzer" | "autotag" | "standardize" | "export" | "exportTracks" | "exportPlaylists" | "exportBackup";
 
 export type TrackCueData = { mainCueMs: number | null, hotCues: Array<HotCuePoint>, hasEmbedded: boolean, hasCueTags: boolean, savedLoops: Array<SavedLoopPoint> | null, trackColor: string | null, bpmLock: boolean | null, beatgrid: SeratoBeatGrid | null, autotags: SeratoAutotags | null, };
 
@@ -939,9 +995,9 @@ export type True = true;
 
 export type UIPlaylist = { data: string, filename: string, format: PlaylistFormat, };
 
-export type Unavailable = "folderGone" | "notSupported" | "musicNotInstalled";
+export type Unavailable = "folderGone" | "notSupported" | "musicNotInstalled" | "referenceGone";
 
 export type VibeCluster = { clusterId: number, label: string, trackCount: number, avgBpm: number | null, avgEnergy: number | null, topGenres: Array<string>, topKeys: Array<string>, tracks: Array<DiscoveryTrackResult>, };
 
 /** Fingerprint of this contract; `init` carries the server's (`protocolVersion`) */
-export const PROTOCOL_VERSION = "92b257d2ad35fc5b";
+export const PROTOCOL_VERSION = "3114c4316883de89";

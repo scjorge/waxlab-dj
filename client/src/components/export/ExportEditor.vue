@@ -1,7 +1,7 @@
 <!-- Add or change an export destination: its name, what goes (the whole library, every playlist
-     or a choice of folders and playlists) and the options of its type (an M3U folder, or the
-     Apple Music folder playlist). Saving checks it again on the backend (the folder of another
-     destination is refused). -->
+     or a choice of folders and playlists) and the options of its type (an M3U folder, the Apple
+     Music folder playlist, or a backup's folders). Saving checks it again on the backend (the
+     folder of another destination is refused). -->
 <template>
 <WlDialog
     v-model='editor.open'
@@ -14,7 +14,7 @@
     <template v-if='draft'>
         <q-input v-model='draft.name' :label='t("export.name")' dense outlined dark data-test='export-name' />
 
-        <WlSection :title='t("export.what")'>
+        <WlSection v-if='!draft.backup' :title='t("export.what")'>
             <div class='column'>
                 <!-- In Music the library's tracks go into Music's own library; the playlist with
                      all of them is the toggle in the Apple Music section -->
@@ -28,7 +28,7 @@
         </WlSection>
 
         <WlSection v-if='draft.m3u' :title='t("export.m3u.title")'>
-            <ToolInputExplorer v-model='draft.m3u.folder' :folders-only='true' :label='t("export.m3u.folder")' />
+            <FolderPathField v-model='draft.m3u.folder' :label='t("export.m3u.folder")' />
             <WlFormGrid :cols='2'>
                 <div v-for='opt in m3uChoices' :key='opt.key' class='wl-stack-xs'>
                     <div class='text-caption wl-text-2'>{{ t(`export.m3u.${opt.key}`) }}</div>
@@ -48,6 +48,8 @@
                 <span>{{ t('export.music.notice', { folder: draft.music.folderName || MUSIC_FOLDER }) }}</span>
             </div>
         </WlSection>
+
+        <ExportBackupOptions v-if='draft.backup' v-model='draft.backup' />
 
         <div v-if='problems.length' class='wl-stack-xs' data-test='export-issues'>
             <div v-for='text in problems' :key='text' class='text-caption text-warning row no-wrap items-center wl-gap-xs'>
@@ -77,8 +79,9 @@ import { chosenPlaylists, draftIssues, KIND_ICON, MUSIC_FOLDER } from '../../log
 import { playlistState } from '../../scripts/playlists';
 import { useI18n } from '../../scripts/i18n';
 import { exportState, saveDraft, setPlaylistChoice } from '../../stores/export';
-import ToolInputExplorer from '../ToolInputExplorer.vue';
+import FolderPathField from '../FolderPathField.vue';
 import { WlDialog, WlFormGrid, WlSection, WlSegmented } from '../ui';
+import ExportBackupOptions from './ExportBackupOptions.vue';
 import ExportPlaylistTree from './ExportPlaylistTree.vue';
 
 const { t } = useI18n();

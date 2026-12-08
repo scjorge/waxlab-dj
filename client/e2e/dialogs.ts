@@ -456,6 +456,22 @@ export const DIALOGS: DialogRecipe[] = [
         },
     },
     {
+        id: 'backup-editor', file: 'components/export/ExportBackupOptions.vue',
+        open: async (page) => {
+            await start(page, '/library/export');
+            await page.locator('[data-test=export-add]').click();
+            await page.locator('[data-test=export-add-backup]').click();
+            const card = await shown(page);
+            // Two copies (the tallest state)
+            await card.locator('[data-test=backup-add-copy]').click();
+            return card;
+        },
+        close: async (page) => {
+            await page.keyboard.press('Escape');
+            await expect(page.locator('.q-dialog')).toHaveCount(0);
+        },
+    },
+    {
         id: 'autotagger-cli', file: 'views/Autotagger.vue',
         open: async (page) => {
             await start(page, '/autotagger');

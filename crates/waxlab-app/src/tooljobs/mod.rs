@@ -46,6 +46,8 @@ pub enum ToolKind {
     ExportTracks,
     /// Export phase: the playlists written (files) or set (apps)
     ExportPlaylists,
+    /// Export phase: the copy folders of a backup made like the reference
+    ExportBackup,
 }
 
 /// Where a job is
@@ -143,7 +145,7 @@ macro_rules! str_enum {
     };
 }
 
-str_enum!(ToolKind { Converter = "converter", Loudness = "loudness", Renamer = "renamer", Repair = "repair", Analyzer = "analyzer", Autotag = "autotag", Standardize = "standardize", Export = "export", ExportTracks = "exportTracks", ExportPlaylists = "exportPlaylists" });
+str_enum!(ToolKind { Converter = "converter", Loudness = "loudness", Renamer = "renamer", Repair = "repair", Analyzer = "analyzer", Autotag = "autotag", Standardize = "standardize", Export = "export", ExportTracks = "exportTracks", ExportPlaylists = "exportPlaylists", ExportBackup = "exportBackup" });
 str_enum!(ToolJobStatus { Running = "running", Completed = "completed", CompletedWithErrors = "completedWithErrors", Stopped = "stopped", Interrupted = "interrupted" });
 str_enum!(ItemState { Done = "done", Skipped = "skipped", Failed = "failed", Missing = "missing" });
 

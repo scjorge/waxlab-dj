@@ -110,7 +110,9 @@ pub fn stop(ctx: &AppContext, job_id: &str) {
         ToolKind::Analyzer => crate::analyzer::stop(ctx),
         ToolKind::Autotag => crate::autotag::stop(ctx),
         ToolKind::Standardize => crate::standardize::stop(ctx),
-        ToolKind::Export | ToolKind::ExportTracks | ToolKind::ExportPlaylists => crate::export::stop(ctx),
+        ToolKind::Export | ToolKind::ExportTracks | ToolKind::ExportPlaylists | ToolKind::ExportBackup => {
+            crate::export::stop(ctx)
+        }
     }
 }
 
@@ -192,7 +194,7 @@ pub fn resume(ctx: &AppContext, job_id: &str) -> Option<Value> {
             Err(_) => false,
         },
         // Phases resume with their run (refused above)
-        ToolKind::ExportTracks | ToolKind::ExportPlaylists => false,
+        ToolKind::ExportTracks | ToolKind::ExportPlaylists | ToolKind::ExportBackup => false,
     };
     if started {
         None

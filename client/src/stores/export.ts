@@ -4,9 +4,10 @@
 import { notify, type NotifyTone } from '../scripts/notify';
 import { computed, ref } from 'vue';
 import type {
-    DestinationKind, DestinationView, ExportDestination, ExportPlaylistChoice, ExportSyncSummary, PreviewRow,
-    ExportRefusal,
+    BackupCopyPreview, DestinationKind, DestinationView, ExportDestination, ExportPlaylistChoice, ExportProblemCause,
+    ExportSyncSummary, PreviewRow, ExportRefusal,
 } from '../generated/protocol';
+import { filledCopies, folderName, newBackup } from '../logic/backup';
 import { newDestination, uniqueName } from '../logic/export';
 import { t } from '../scripts/i18n';
 import { send, storeEvents } from './connection';
@@ -20,6 +21,8 @@ export const exportState = ref({
     selectedId: null as string | null,
     history: {} as Record<string, ExportSyncSummary[]>,
     preview: {} as Record<string, PreviewRow[] | undefined>,
+    /** A backup's preview: per copy, or why nothing would happen */
+    backupPreview: {} as Record<string, { copies: BackupCopyPreview[]; refused: ExportProblemCause | null } | undefined>,
     editor: {
         open: false,
         draft: null as ExportDestination | null,
@@ -68,6 +71,15 @@ export function addDestination(kind: DestinationKind) {
     send('playlistListTree');
 }
 
+/** "Back up to…" on a folder (the Explorer): a new backup with that folder as its reference */
+export function backupFolder(path: string) {
+    const taken = exportState.value.destinations.map(d => d.destination.name);
+    const name = folderName(path) || t('export.kind.backup');
+    const draft = newDestination('backup', uniqueName(`${t('export.kind.backup')} · ${name}`, taken));
+    draft.backup = newBackup(path);
+    openEditor(draft);
+}
+
 export function editDestination(v: DestinationView) {
     openEditor(JSON.parse(JSON.stringify(v.destination)) as ExportDestination);
     send('playlistListTree');
@@ -78,6 +90,8 @@ export function saveDraft() {
     if (!e.draft) return;
     e.saving = true;
     e.refused = null;
+    // A copy row left empty is not a copy
+    if (e.draft.backup) e.draft.backup.copies = filledCopies(e.draft.backup);
     send('exportSave', { destination: e.draft });
 }
 
@@ -87,11 +101,17 @@ export function deleteDestination(id: string) {
 }
 
 /** Sync now, or only what failed last time; Apple Music: `fullCheck` also checks every track
- *  added before is still in Music (done weekly by itself) */
-export function syncDestination(id: string, retryFailed = false, fullCheck = false) {
+ *  added before is still in Music (done weekly by itself); Backup: `confirm` lets the copies that
+ *  wait for the user's word go ahead */
+export function syncDestination(id: string, retryFailed = false, fullCheck = false, confirm = false) {
     if (busyWithJob()) return;
-    send('exportSync', { id, retryFailed, fullCheck });
+    send('exportSync', { id, retryFailed, fullCheck, confirm });
     notifyStartedInBackground();
+}
+
+/** Delete for good what a backup's removed-files folders hold */
+export function emptyRemoved(id: string) {
+    send('exportBackupEmptyRemoved', { id });
 }
 
 export function stopSync() {
@@ -100,6 +120,7 @@ export function stopSync() {
 
 export function previewDestination(id: string) {
     exportState.value.preview[id] = undefined;
+    exportState.value.backupPreview[id] = undefined;
     send('exportPreview', { id });
 }
 
@@ -136,6 +157,9 @@ export function registerExportEvents() {
     storeEvents.on('exportPreview', (e) => {
         exportState.value.preview[e.destId] = e.rows;
     });
+    storeEvents.on('exportBackupPreview', (e) => {
+        exportState.value.backupPreview[e.destId] = { copies: e.copies, refused: e.refused };
+    });
     storeEvents.on('exportRefused', (e) => {
         const editor = exportState.value.editor;
         if (editor.saving) {
@@ -150,6 +174,7 @@ export function registerExportEvents() {
         if (exportState.value.selectedId === e.destId) send('exportHistory', { id: e.destId });
         // What it previewed is done (or out of date)
         exportState.value.preview[e.destId] = undefined;
+        exportState.value.backupPreview[e.destId] = undefined;
         const tone = s.result === 'failed' ? 'error' : s.result === 'warnings' ? 'warning' : 'neutral';
         toast(t(`export.done.${s.result}`, { name: e.name }), tone, s.jobId);
     });

@@ -32,6 +32,10 @@ pub enum FsError {
     /// system refused to move the item there. Nothing was deleted.
     #[error("this drive has no trash, nothing was deleted ({reason}): {path}")]
     TrashUnavailable { path: PathBuf, reason: String },
+    /// A copy read back did not hold the same bytes as its source (a failing drive, a bad
+    /// cable): the copy was discarded and nothing was replaced
+    #[error("the copy differs from the source: {0}")]
+    Mismatch(PathBuf),
     #[error("{path}: {source}")]
     Io { path: PathBuf, source: io::Error },
 }
@@ -69,6 +73,7 @@ impl FsError {
             FsError::Invalid(_) => "fs.error.invalid",
             FsError::Cancelled => "fs.error.cancelled",
             FsError::TrashUnavailable { .. } => "fs.error.trash_unavailable",
+            FsError::Mismatch(_) => "fs.error.mismatch",
             FsError::Io { .. } => "fs.error.io",
         }
     }

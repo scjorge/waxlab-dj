@@ -13,6 +13,10 @@
                 <q-item-section avatar><q-icon name='mdi-tag-multiple' color='primary' size='xs' /></q-item-section>
                 <q-item-section>{{ t('exp.openInQuickTag') }}</q-item-section>
             </q-item>
+            <q-item v-if='item.dir' clickable v-close-popup data-test='explorer-backup' @click='backUp(item.path)'>
+                <q-item-section avatar><q-icon name='mdi-backup-restore' color='primary' size='xs' /></q-item-section>
+                <q-item-section>{{ t('backup.backUpTo') }}</q-item-section>
+            </q-item>
             <q-item v-if='item.dir' clickable v-close-popup @click='toggleFavorite(item.path)'>
                 <q-item-section avatar>
                     <q-icon :name='isFavorite(item.path) ? "mdi-star" : "mdi-star-outline"' color='amber' size='xs' />
@@ -121,6 +125,8 @@ import PlaylistAddMenu from '../PlaylistAddMenu.vue';
 import { usePaneActions } from './usePaneActions';
 import { useFavorites } from './useFavorites';
 import { openExplorerInfo } from './openExplorerInfo';
+import { useRouter } from 'vue-router';
+import { backupFolder } from '../../stores/export';
 
 const props = defineProps<{ paneId: 'left' | 'right'; compact?: boolean }>();
 
@@ -128,6 +134,14 @@ const $1t = get1t();
 const { t } = useI18n();
 const { activeTab, ensureSelected, playTrack, openInQuickTag, promptRename, confirmDelete } = usePaneActions(props);
 const { isFavorite, toggleFavorite } = useFavorites();
+
+const router = useRouter();
+
+/** "Back up to…": Export & Sync with a new backup of this folder in its editor */
+function backUp(path: string) {
+    backupFolder(path);
+    router.push('/library/export');
+}
 
 const infoShortcut = $1t.info.value.os === 'macos' ? '⌘I' : 'Alt+Enter';
 const menuRef = ref<any>(null);

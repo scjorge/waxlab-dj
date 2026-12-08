@@ -134,6 +134,7 @@ fn m3u_destination(name: &str, folder: &Path, nodes: &[&str]) -> ExportDestinati
             conflict: Default::default(),
         }),
         music: None,
+        backup: None,
     }
 }
 
@@ -683,6 +684,7 @@ fn music_destination(name: &str, nodes: &[&str]) -> ExportDestination {
             library_playlist: true,
             refresh: true,
         }),
+        backup: None,
     }
 }
 
@@ -1619,4 +1621,582 @@ async fn the_library_playlist_keeps_the_order_tracks_joined() {
     assert_eq!(sync(&app, &id, false, &deps).await["result"], "completed");
     assert_eq!(fake.paths_of("Library"), ["b.mp3", "c.mp3", "a.mp3"]);
     assert_eq!(fake.cost().0, 1);
+}
+
+// ---------------------------------------------------------------------------------------------
+// Backups (spec docs/specs/backups.md): copy folders kept as exact mirrors of a reference folder
+// ---------------------------------------------------------------------------------------------
+
+use waxlab_app::export::{BackupOptions, Compare};
+
+fn backup_destination(name: &str, reference: &Path, copies: &[PathBuf]) -> ExportDestination {
+    ExportDestination {
+        id: String::new(),
+        name: name.into(),
+        kind: DestinationKind::Backup,
+        selection: Selection {
+            library: false,
+            playlists: PlaylistChoice::None,
+        },
+        m3u: None,
+        music: None,
+        backup: Some(BackupOptions {
+            reference: reference.to_path_buf(),
+            copies: copies.to_vec(),
+            compare: Compare::SizeDate,
+            verify: true,
+            permanent: false,
+        }),
+    }
+}
+
+fn put(p: &Path, content: &str) {
+    std::fs::create_dir_all(p.parent().unwrap()).unwrap();
+    std::fs::write(p, content).unwrap();
+}
+
+/// Every file under `root` (relative path → content), the backup's own files left out
+fn files(root: &Path) -> std::collections::BTreeMap<String, String> {
+    let mut out = std::collections::BTreeMap::new();
+    let mut pending = vec![root.to_path_buf()];
+    while let Some(dir) = pending.pop() {
+        for e in std::fs::read_dir(&dir).into_iter().flatten().flatten() {
+            let p = e.path();
+            let name = e.file_name().to_string_lossy().into_owned();
+            if name == ".waxlab-backup" || name == ".waxlab-backup-removed" {
+                continue;
+            }
+            if p.is_dir() {
+                pending.push(p);
+            } else {
+                let rel = p.strip_prefix(root).unwrap().to_string_lossy().replace('\\', "/");
+                out.insert(rel, std::fs::read_to_string(&p).unwrap_or_default());
+            }
+        }
+    }
+    out
+}
+
+/// A backup sync confirmed by the user; the summary
+async fn sync_confirmed(app: &TestApp, id: &str, deps: &Deps) -> Value {
+    let before = app.events.of("exportDone").len();
+    let started = export::sync_confirmed_with(&app.ctx, id, deps.clone());
+    assert!(started.is_none(), "{started:?}");
+    done(app, before + 1).await
+}
+
+fn causes(s: &Value) -> Vec<String> {
+    s["problems"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|p| p["cause"].as_str().unwrap().to_string())
+        .collect()
+}
+
+/// A reference with two files in folders, ten more (so one removal stays under the 20% guard)
+/// and an empty folder
+fn reference(d: &TestDir) -> PathBuf {
+    let r = d.join("reference");
+    put(&r.join("a.mp3"), "a1");
+    put(&r.join("Sub/b.mp3"), "b1");
+    for i in 0..10 {
+        put(&r.join(format!("pad/{i}.mp3")), "p");
+    }
+    put(&r.join(".DS_Store"), "junk");
+    std::fs::create_dir_all(r.join("Empty")).unwrap();
+    r
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn backup_mirrors_the_reference_into_every_copy_then_only_what_changed() {
+    let _g = isolated();
+    let d = TestDir::new("bk_mirror");
+    let app = app(&d);
+    let (deps, trash) = local_deps(&d);
+    let r = reference(&d);
+    let (c1, c2) = (d.join("usb1/Music"), d.join("usb2"));
+    std::fs::create_dir_all(d.join("usb1")).unwrap();
+    std::fs::create_dir_all(&c2).unwrap();
+    let id = save(&app, backup_destination("Backup", &r, &[c1.clone(), c2.clone()]), &deps);
+    assert_eq!(view(&app, &id, &deps)["copies"][0]["state"], "new");
+
+    // A folder that is not there yet is made (its parent is); nothing waits for confirmation
+    let s = sync(&app, &id, false, &deps).await;
+    assert_eq!(
+        (s["result"].as_str(), s["created"].as_u64()),
+        (Some("completed"), Some(24)),
+        "{s}"
+    );
+    let want = files(&r);
+    assert!(!want.contains_key(".DS_Store") || files(&c1).get(".DS_Store").is_none());
+    for c in [&c1, &c2] {
+        let mut expected = want.clone();
+        expected.remove(".DS_Store");
+        assert_eq!(files(c), expected);
+        assert!(c.join("Empty").is_dir(), "an empty folder is mirrored too");
+        assert!(c.join(".waxlab-backup").is_file(), "the copy knows its backup");
+    }
+    assert_eq!(view(&app, &id, &deps)["copies"][1]["state"], "ready");
+
+    // A changed, a removed and a new file: only those change, the removed one goes to the trash
+    std::thread::sleep(Duration::from_millis(1100));
+    put(&r.join("a.mp3"), "a2 longer");
+    std::fs::remove_file(r.join("Sub/b.mp3")).unwrap();
+    put(&r.join("New/c.mp3"), "c1");
+    let s = sync(&app, &id, false, &deps).await;
+    assert_eq!(
+        (s["created"].as_u64(), s["updated"].as_u64(), s["removed"].as_u64()),
+        (Some(2), Some(2), Some(2)),
+        "{s}"
+    );
+    for c in [&c1, &c2] {
+        assert_eq!(read(&c.join("a.mp3")), "a2 longer");
+        assert!(!c.join("Sub/b.mp3").exists() && c.join("Sub").is_dir());
+        assert_eq!(read(&c.join("New/c.mp3")), "c1");
+    }
+    assert_eq!(trash.trashed().len(), 2, "{:?}", trash.trashed());
+    assert_eq!(read(&r.join("a.mp3")), "a2 longer", "the reference is never written");
+
+    // Nothing changed: nothing written
+    let s = sync(&app, &id, false, &deps).await;
+    assert_eq!(
+        (
+            s["created"].as_u64(),
+            s["updated"].as_u64(),
+            s["removed"].as_u64(),
+            s["unchanged"].as_u64()
+        ),
+        (Some(0), Some(0), Some(0), Some(24)),
+        "{s}"
+    );
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_first_sync_over_other_files_and_many_removals_wait_for_confirmation() {
+    let _g = isolated();
+    let d = TestDir::new("bk_confirm");
+    let app = app(&d);
+    let (deps, trash) = local_deps(&d);
+    let r = reference(&d);
+    let c = d.join("copy");
+    put(&c.join("mine.mp3"), "not in the reference");
+    let id = save(&app, backup_destination("Backup confirm", &r, &[c.clone()]), &deps);
+
+    // The preview says why it waits and lists what would go
+    let p = export::preview_with(&id, &deps);
+    assert_eq!(p["action"], "exportBackupPreview", "{p}");
+    assert_eq!(p["copies"][0]["confirm"], "firstSync");
+    assert_eq!(
+        (p["copies"][0]["create"].as_u64(), p["copies"][0]["remove"].as_u64()),
+        (Some(12), Some(1))
+    );
+    assert!(p["copies"][0]["samples"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .any(|s| s["action"] == "remove" && s["path"] == "mine.mp3"));
+
+    let s = sync(&app, &id, false, &deps).await;
+    assert_eq!(causes(&s), ["needsConfirmation"], "{s}");
+    assert_eq!(files(&c).len(), 1, "the copy is left as it was");
+    assert!(!c.join(".waxlab-backup").exists());
+
+    let s = sync_confirmed(&app, &id, &deps).await;
+    assert_eq!(
+        (s["created"].as_u64(), s["removed"].as_u64()),
+        (Some(12), Some(1)),
+        "{s}"
+    );
+    assert_eq!(trash.trashed(), ["mine.mp3"]);
+
+    // Most of the reference gone (a bad move, a half copy): the copy waits again
+    for i in 0..8 {
+        put(&r.join(format!("more/{i}.mp3")), "x");
+    }
+    sync(&app, &id, false, &deps).await;
+    std::fs::remove_dir_all(r.join("more")).unwrap();
+    let s = sync(&app, &id, false, &deps).await;
+    assert_eq!(causes(&s), ["needsConfirmation"], "{s}");
+    assert_eq!(files(&c).len(), 20);
+    assert_eq!(export::preview_with(&id, &deps)["copies"][0]["confirm"], "manyRemovals");
+    let s = sync_confirmed(&app, &id, &deps).await;
+    assert_eq!(s["removed"].as_u64(), Some(8), "{s}");
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_missing_or_empty_reference_removes_nothing() {
+    let _g = isolated();
+    let d = TestDir::new("bk_reference");
+    let app = app(&d);
+    let (deps, trash) = local_deps(&d);
+    let r = reference(&d);
+    let c = d.join("copy");
+    let id = save(&app, backup_destination("Backup ref", &r, &[c.clone()]), &deps);
+    sync(&app, &id, false, &deps).await;
+    let before = files(&c);
+
+    // Emptied (a drive not mounted under it, everything moved away): fails, the copy stays
+    std::fs::remove_file(r.join("a.mp3")).unwrap();
+    std::fs::remove_file(r.join("Sub/b.mp3")).unwrap();
+    std::fs::remove_dir_all(r.join("pad")).unwrap();
+    let s = sync(&app, &id, false, &deps).await;
+    assert_eq!(s["result"], "failed", "{s}");
+    assert_eq!(causes(&s), ["referenceEmpty"]);
+    assert_eq!(export::preview_with(&id, &deps)["refused"], "referenceEmpty");
+    // Even confirmed
+    let s = sync_confirmed(&app, &id, &deps).await;
+    assert_eq!(s["result"], "failed", "{s}");
+    assert_eq!(files(&c), before);
+
+    // Gone: the destination is unavailable and does not start
+    std::fs::remove_dir_all(&r).unwrap();
+    assert_eq!(view(&app, &id, &deps)["unavailable"], "referenceGone");
+    let refused = export::sync_with(&app.ctx, &id, false, deps.clone()).unwrap();
+    assert_eq!(refused["reason"], "unavailable");
+    assert_eq!(files(&c), before);
+    assert!(trash.trashed().is_empty());
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn another_folder_at_the_same_place_is_not_mirrored_without_confirmation() {
+    let _g = isolated();
+    let d = TestDir::new("bk_other");
+    let app = app(&d);
+    let (deps, trash) = local_deps(&d);
+    let r = reference(&d);
+    let (c, unplugged) = (d.join("usb/Music"), d.join("gone/Music"));
+    std::fs::create_dir_all(d.join("usb")).unwrap();
+    let id = save(
+        &app,
+        backup_destination("Backup other", &r, &[c.clone(), unplugged.clone()]),
+        &deps,
+    );
+    let s = sync(&app, &id, false, &deps).await;
+    // The drive of the second copy is not plugged in: the first one still syncs
+    assert_eq!(causes(&s), ["copyUnavailable"], "{s}");
+    assert_eq!(s["created"].as_u64(), Some(12));
+    assert_eq!(view(&app, &id, &deps)["copies"][1]["state"], "unplugged");
+
+    // Another drive mounted at the same place, with a "Music" folder of its own
+    std::fs::remove_dir_all(&c).unwrap();
+    put(&c.join("someone else.mp3"), "theirs");
+    assert_eq!(view(&app, &id, &deps)["copies"][0]["state"], "otherFolder");
+    assert_eq!(export::preview_with(&id, &deps)["copies"][0]["confirm"], "otherFolder");
+    let s = sync(&app, &id, false, &deps).await;
+    assert!(causes(&s).contains(&"needsConfirmation".to_string()), "{s}");
+    assert_eq!(read(&c.join("someone else.mp3")), "theirs");
+    assert!(trash.trashed().is_empty());
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_failure_midway_keeps_the_old_files_and_holds_the_removals() {
+    let _g = isolated();
+    let d = TestDir::new("bk_fail");
+    let app = app(&d);
+    let (ok, trash) = local_deps(&d);
+    let r = reference(&d);
+    let c = d.join("copy");
+    let id = save(&app, backup_destination("Backup fail", &r, &[c.clone()]), &ok);
+    sync(&app, &id, false, &ok).await;
+    std::thread::sleep(Duration::from_millis(1100));
+    put(&r.join("a.mp3"), "a2 changed");
+    put(&r.join("z.mp3"), "z new");
+    std::fs::remove_file(r.join("Sub/b.mp3")).unwrap();
+
+    // The disk fills up on the first copy
+    let full: Arc<dyn FileSystem> = Arc::new(FaultFs::new(LocalTrash::new(d.join("trash"))).fail_on(
+        Op::CopyFile,
+        1,
+        std::io::ErrorKind::StorageFull,
+    ));
+    let deps = Deps { fs: full, music: None };
+    let s = sync(&app, &id, false, &deps).await;
+    assert_eq!(s["failed"].as_u64(), Some(1), "{s}");
+    assert!(causes(&s).contains(&"removalsHeld".to_string()), "{s}");
+    assert!(
+        c.join("Sub/b.mp3").exists(),
+        "nothing removed from a copy that is not complete"
+    );
+    let names = waxlab_test_support::list_names(&c);
+    assert!(names.iter().all(|n| !waxlab_fs::is_temp_name(n)), "{names:?}");
+    assert!(trash.trashed().is_empty());
+
+    // A copy that a failing drive corrupts: caught when read back, the old file kept
+    let bad: Arc<dyn FileSystem> = Arc::new(FaultFs::new(LocalTrash::new(d.join("trash"))).corrupt_copy(1));
+    let deps = Deps { fs: bad, music: None };
+    let s = sync(&app, &id, false, &deps).await;
+    assert!(causes(&s).contains(&"checksumMismatch".to_string()), "{s}");
+    assert!(c.join("Sub/b.mp3").exists());
+    let a = read(&c.join("a.mp3"));
+    assert!(
+        a == "a1" || a == "a2 changed",
+        "never a corrupt file under the name: {a}"
+    );
+
+    // The next sync completes it
+    let s = sync(&app, &id, false, &ok).await;
+    assert_eq!((s["failed"].as_u64(), s["removed"].as_u64()), (Some(0), Some(1)), "{s}");
+    assert_eq!(read(&c.join("a.mp3")), "a2 changed");
+    assert_eq!(read(&c.join("z.mp3")), "z new");
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_drive_without_a_trash_keeps_removed_files_and_permanent_deletes_them() {
+    let _g = isolated();
+    let d = TestDir::new("bk_notrash");
+    let app = app(&d);
+    let usb = Arc::new(LocalTrash::without_trash(d.join("trash")));
+    let deps = Deps { fs: usb, music: None };
+    let r = reference(&d);
+    let c = d.join("copy");
+    let mut dest = backup_destination("Backup usb", &r, &[c.clone()]);
+    let id = save(&app, dest.clone(), &deps);
+    sync(&app, &id, false, &deps).await;
+
+    std::fs::remove_file(r.join("Sub/b.mp3")).unwrap();
+    let s = sync(&app, &id, false, &deps).await;
+    assert_eq!(s["removed"].as_u64(), Some(1), "{s}");
+    assert!(!c.join("Sub/b.mp3").exists());
+    assert_eq!(read(&c.join(".waxlab-backup-removed/Sub/b.mp3")), "b1");
+    let v = view(&app, &id, &deps);
+    assert_eq!(
+        (
+            v["copies"][0]["removedFiles"].as_u64(),
+            v["copies"][0]["removedBytes"].as_u64()
+        ),
+        (Some(1), Some(2))
+    );
+    // The removed-files folder is neither copied nor removed by later syncs
+    let s = sync(&app, &id, false, &deps).await;
+    assert_eq!(
+        (s["removed"].as_u64(), s["created"].as_u64()),
+        (Some(0), Some(0)),
+        "{s}"
+    );
+    let v = export::backup_empty_removed_with(&app.ctx, &id, &deps);
+    assert_eq!(v["action"], "exportDestinations", "{v}");
+    assert!(!c.join(".waxlab-backup-removed").exists());
+
+    // Deleted for good when the backup says so
+    dest.id = id.clone();
+    dest.backup.as_mut().unwrap().permanent = true;
+    save(&app, dest, &deps);
+    std::fs::remove_file(r.join("a.mp3")).unwrap();
+    let s = sync(&app, &id, false, &deps).await;
+    assert_eq!(s["removed"].as_u64(), Some(1), "{s}");
+    assert!(!c.join("a.mp3").exists() && !c.join(".waxlab-backup-removed").exists());
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_stopped_backup_removes_nothing_and_the_next_sync_completes_it() {
+    let _g = isolated();
+    let d = TestDir::new("bk_stop");
+    let app = app(&d);
+    let (deps, trash) = local_deps(&d);
+    let r = d.join("reference");
+    for i in 0..600 {
+        put(&r.join(format!("t{i:03}.mp3")), "x");
+    }
+    let c = d.join("copy");
+    put(&c.join("old.mp3"), "o");
+    let id = save(&app, backup_destination("Backup stop", &r, &[c.clone()]), &deps);
+
+    let before = app.events.of("exportDone").len();
+    assert!(export::sync_confirmed_with(&app.ctx, &id, deps.clone()).is_none());
+    let deadline = Instant::now() + Duration::from_secs(10);
+    while !c.join("t000.mp3").exists() && Instant::now() < deadline {
+        tokio::time::sleep(Duration::from_millis(2)).await;
+    }
+    export::stop(&app.ctx);
+    let s = done(&app, before + 1).await;
+    assert_eq!(s["result"], "stopped", "{s}");
+    let copied = files(&c).len();
+    assert!(c.join("old.mp3").exists(), "removals come last: not reached");
+    assert!(copied < 601, "{copied}");
+    assert!(trash.trashed().is_empty());
+
+    let s = sync_confirmed(&app, &id, &deps).await;
+    assert_eq!(s["result"], "completed", "{s}");
+    assert_eq!(files(&c).len(), 600);
+    assert_eq!(trash.trashed(), ["old.mp3"]);
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn unsafe_backup_folders_are_refused_when_saved() {
+    let _g = isolated();
+    let d = TestDir::new("bk_rules");
+    let app = app(&d);
+    let (deps, _) = local_deps(&d);
+    let r = reference(&d);
+    let refused = |dest: ExportDestination| export::save_with(&app.ctx, dest, &deps)["reason"].clone();
+    assert_eq!(refused(backup_destination("x", &r, &[])), "noCopies");
+    assert_eq!(
+        refused(backup_destination("x", Path::new("rel"), &[d.join("c")])),
+        "noReference"
+    );
+    for bad in [r.clone(), r.join("Sub"), d.path().to_path_buf(), PathBuf::from("/")] {
+        assert_eq!(
+            refused(backup_destination("x", &r, &[bad.clone()])),
+            "unsafeFolder",
+            "{bad:?}"
+        );
+    }
+    assert_eq!(
+        refused(backup_destination("x", &r, &[d.join("c"), d.join("c/inner")])),
+        "unsafeFolder"
+    );
+    // Another destination's folders
+    save(&app, backup_destination("first", &r, &[d.join("c1")]), &deps);
+    assert_eq!(refused(backup_destination("x", &r, &[d.join("c1/sub")])), "sameFolder");
+    assert_eq!(
+        refused(backup_destination("x", &d.join("c1"), &[d.join("c9")])),
+        "sameFolder"
+    );
+    assert_eq!(
+        refused(m3u_destination("lists", &d.join("c1/lists"), &["n"])),
+        "sameFolder"
+    );
+    // A backup keeps its type
+    let id = save(&app, backup_destination("second", &r, &[d.join("c2")]), &deps);
+    let mut m3u = m3u_destination("lists", &d.join("lists"), &["n"]);
+    m3u.id = id;
+    assert_eq!(refused(m3u), "kindChanged");
+}
+
+/// The names of the entries right under `dir`, sorted (the spelling on disk, any case)
+fn names(dir: &Path) -> Vec<String> {
+    let mut out: Vec<String> = std::fs::read_dir(dir)
+        .unwrap()
+        .flatten()
+        .map(|e| e.file_name().to_string_lossy().into_owned())
+        .filter(|n| !n.starts_with(".waxlab-backup"))
+        .collect();
+    out.sort();
+    out
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_name_changed_only_in_case_is_renamed_in_the_copy_never_removed() {
+    // On a case-insensitive disk "a.mp3" and "A.mp3" are the same file: removing the old name
+    // after copying the new one would delete the only copy. It is renamed in place instead.
+    let _g = isolated();
+    let d = TestDir::new("bk_case");
+    let app = app(&d);
+    let (deps, trash) = local_deps(&d);
+    let r = reference(&d);
+    let c = d.join("copy");
+    let id = save(&app, backup_destination("Backup case", &r, &[c.clone()]), &deps);
+    sync(&app, &id, false, &deps).await;
+
+    let mut tmp = r.join("a.tmp");
+    std::fs::rename(r.join("a.mp3"), &tmp).unwrap();
+    std::fs::rename(&tmp, r.join("A.mp3")).unwrap();
+    tmp = r.join("sub.tmp");
+    std::fs::rename(r.join("Sub"), &tmp).unwrap();
+    std::fs::rename(&tmp, r.join("SUB")).unwrap();
+
+    let s = sync(&app, &id, false, &deps).await;
+    assert_eq!(s["result"], "completed", "{s}");
+    assert_eq!(
+        (s["created"].as_u64(), s["removed"].as_u64()),
+        (Some(0), Some(0)),
+        "{s}"
+    );
+    let top = names(&c);
+    assert!(
+        top.contains(&"A.mp3".to_string()) && !top.contains(&"a.mp3".to_string()),
+        "{top:?}"
+    );
+    assert_eq!(read(&c.join("A.mp3")), "a1");
+    // A folder keeps the copy's spelling (only files are renamed); its files are all there
+    assert_eq!(read(&c.join("Sub/b.mp3")), "b1");
+    assert!(trash.trashed().is_empty(), "{:?}", trash.trashed());
+
+    // Nothing left to do
+    let s = sync(&app, &id, false, &deps).await;
+    assert_eq!(s["unchanged"].as_u64(), Some(12), "{s}");
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn comparing_by_content_finds_a_change_that_kept_the_size_and_the_date() {
+    let _g = isolated();
+    let d = TestDir::new("bk_content");
+    let app = app(&d);
+    let (deps, _trash) = local_deps(&d);
+    let r = reference(&d);
+    let c = d.join("copy");
+    let mut dest = backup_destination("Backup content", &r, &[c.clone()]);
+    let id = save(&app, dest.clone(), &deps);
+    sync(&app, &id, false, &deps).await;
+
+    // Same size, same date, other bytes (a tag editor that restores the date, bit rot)
+    let a = r.join("a.mp3");
+    let date = std::fs::metadata(&a).unwrap().modified().unwrap();
+    std::fs::write(&a, "a9").unwrap();
+    std::fs::File::options()
+        .write(true)
+        .open(&a)
+        .unwrap()
+        .set_modified(date)
+        .unwrap();
+
+    // By size and date it looks unchanged
+    let s = sync(&app, &id, false, &deps).await;
+    assert_eq!(
+        (s["updated"].as_u64(), s["unchanged"].as_u64()),
+        (Some(0), Some(12)),
+        "{s}"
+    );
+    assert_eq!(read(&c.join("a.mp3")), "a1");
+
+    // By content it is found and copied
+    dest.id = id.clone();
+    dest.backup.as_mut().unwrap().compare = Compare::Content;
+    save(&app, dest, &deps);
+    let p = export::preview_with(&id, &deps);
+    assert_eq!(p["copies"][0]["update"].as_u64(), Some(1), "{p}");
+    let s = sync(&app, &id, false, &deps).await;
+    assert_eq!(
+        (s["updated"].as_u64(), s["unchanged"].as_u64()),
+        (Some(1), Some(11)),
+        "{s}"
+    );
+    assert_eq!(read(&c.join("a.mp3")), "a9");
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_folder_of_another_backup_waits_for_confirmation_then_becomes_ours() {
+    let _g = isolated();
+    let d = TestDir::new("bk_owner");
+    let app = app(&d);
+    let (deps, trash) = local_deps(&d);
+    let r = reference(&d);
+    let c = d.join("copy");
+    // A copy of another backup (another computer, a deleted destination): same files plus one
+    for (rel, content) in files(&r) {
+        put(&c.join(rel), &content);
+    }
+    put(&c.join("theirs.mp3"), "kept until confirmed");
+    put(&c.join(".waxlab-backup"), r#"{"backup":"another-backup"}"#);
+    let id = save(&app, backup_destination("Backup owner", &r, &[c.clone()]), &deps);
+
+    assert_eq!(view(&app, &id, &deps)["copies"][0]["state"], "otherFolder");
+    assert_eq!(export::preview_with(&id, &deps)["copies"][0]["confirm"], "otherFolder");
+    let s = sync(&app, &id, false, &deps).await;
+    assert_eq!(causes(&s), ["needsConfirmation"], "{s}");
+    assert_eq!(read(&c.join("theirs.mp3")), "kept until confirmed");
+    assert!(
+        read(&c.join(".waxlab-backup")).contains("another-backup"),
+        "the marker is not taken"
+    );
+
+    let s = sync_confirmed(&app, &id, &deps).await;
+    assert_eq!(s["result"], "completed", "{s}");
+    assert_eq!(trash.trashed(), ["theirs.mp3"]);
+    assert!(read(&c.join(".waxlab-backup")).contains(&id));
+    assert_eq!(view(&app, &id, &deps)["copies"][0]["state"], "ready");
+    // Ours now: the next sync needs no confirmation
+    let s = sync(&app, &id, false, &deps).await;
+    assert!(causes(&s).is_empty(), "{s}");
 }

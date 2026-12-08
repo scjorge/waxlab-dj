@@ -34,6 +34,10 @@ export function noteText(n: ExportNote, t: Translate, err: DiskError): string {
             return parts.join(' · ');
         }
         case 'formatNotInMusic': return k('formatNotInMusic', { format: n.format });
+        case 'backupCopied': return k(`backupCopied.${n.change}`);
+        case 'backupRemoved': return k(`backupRemoved.${n.to}`);
+        case 'backupConfirm': return k(`backupConfirm.${n.reason}`);
+        case 'backupRemovalsHeld': return k('backupRemovalsHeld', { n: n.count });
         case 'trashed': return k(`trashed.${n.why}`);
         case 'leftEdited': return k(`leftEdited.${n.why}`);
         case 'music': {

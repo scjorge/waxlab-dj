@@ -28,6 +28,7 @@ fn every_error_has_a_stable_ui_key_and_a_message() {
             path: p.into(),
             reason: "usb".into(),
         },
+        FsError::Mismatch(p.into()),
         FsError::Io {
             path: p.into(),
             source: Error::other("boom"),
@@ -354,4 +355,17 @@ fn moving_across_drives_replaces_files_and_recreates_symlinks() {
     waxlab_fs::move_(&fs, &link, &moved, Conflict::Replace).unwrap();
     assert_eq!(std::fs::read_link(&moved).unwrap(), Path::new("b.mp3"));
     assert!(std::fs::symlink_metadata(&link).is_err());
+}
+
+#[test]
+fn copy_file_replacing_refuses_a_folder_and_a_non_file() {
+    let d = tmp();
+    let file = write(&d.path().join("a.mp3"), "x");
+    std::fs::create_dir_all(d.path().join("dir")).unwrap();
+    let e = waxlab_fs::copy_file_replacing(&RealFs, &file, &d.path().join("dir"), false).unwrap_err();
+    assert!(matches!(e, FsError::Conflict { .. }), "{e:?}");
+    let e = waxlab_fs::copy_file_replacing(&RealFs, &d.path().join("dir"), &d.path().join("b"), false).unwrap_err();
+    assert!(matches!(e, FsError::Invalid(_)), "{e:?}");
+    let n = waxlab_fs::copy_file_replacing(&RealFs, &file, &d.path().join("new.mp3"), true).unwrap();
+    assert_eq!((n, read(&d.path().join("new.mp3")).as_str()), (1, "x"));
 }

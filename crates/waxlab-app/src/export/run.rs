@@ -24,6 +24,7 @@ pub(super) fn phases(kind: DestinationKind) -> Vec<ToolKind> {
     match kind {
         DestinationKind::M3u => vec![ToolKind::ExportPlaylists],
         DestinationKind::AppleMusic => vec![ToolKind::ExportTracks, ToolKind::ExportPlaylists],
+        DestinationKind::Backup => vec![ToolKind::ExportBackup],
     }
 }
 
@@ -70,6 +71,8 @@ fn sync(parent: &mut ParentJob, token: &JobToken, dest: &ExportDestination, requ
         .unwrap_or_else(now);
     let mut tally = Tally::default();
     let source = match source::load(&dest.selection) {
+        // A backup mirrors folders: the library is not read
+        _ if dest.kind == DestinationKind::Backup => Source::default(),
         Ok(s) => s,
         Err(e) => {
             log::warn!("export: the library could not be read: {e}");
@@ -121,6 +124,10 @@ fn sync(parent: &mut ParentJob, token: &JobToken, dest: &ExportDestination, requ
         stopped = match (dest.kind, kind) {
             (DestinationKind::M3u, _) => match &dest.m3u {
                 Some(opts) => super::m3u::sync(deps.fs.as_ref(), &dest.id, opts, &source, &before, &mut ph),
+                None => false,
+            },
+            (DestinationKind::Backup, _) => match &dest.backup {
+                Some(opts) => super::backup::sync(deps.fs.as_ref(), &dest.id, opts, request.confirm, &mut ph),
                 None => false,
             },
             (DestinationKind::AppleMusic, k) => match (&deps.music, &dest.music) {

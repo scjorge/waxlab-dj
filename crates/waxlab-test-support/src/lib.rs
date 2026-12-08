@@ -43,13 +43,26 @@ impl TestDir {
 /// files into the user's own trash. Wrap it in `FaultFs` to inject failures.
 pub struct LocalTrash {
     pub dir: PathBuf,
+    /// Act as a drive without a trash (a USB stick on Windows): trashing fails, nothing moves
+    pub unavailable: bool,
 }
 
 impl LocalTrash {
     pub fn new(dir: impl Into<PathBuf>) -> LocalTrash {
         let dir = dir.into();
         let _ = waxlab_fs::create_dir_all(waxlab_fs::real(), &dir);
-        LocalTrash { dir }
+        LocalTrash {
+            dir,
+            unavailable: false,
+        }
+    }
+
+    /// A drive without a trash: every trash call fails with `TrashUnavailable`
+    pub fn without_trash(dir: impl Into<PathBuf>) -> LocalTrash {
+        LocalTrash {
+            unavailable: true,
+            ..LocalTrash::new(dir)
+        }
     }
 
     /// The names of what was trashed, sorted
@@ -105,6 +118,12 @@ impl waxlab_fs::FileSystem for LocalTrash {
         waxlab_fs::real().symlink(target, link, target_is_dir)
     }
     fn trash(&self, paths: &[PathBuf]) -> waxlab_fs::FsResult<()> {
+        if let (true, Some(first)) = (self.unavailable, paths.first()) {
+            return Err(waxlab_fs::FsError::TrashUnavailable {
+                path: first.clone(),
+                reason: "removable drive".into(),
+            });
+        }
         for p in paths {
             let name = p
                 .file_name()

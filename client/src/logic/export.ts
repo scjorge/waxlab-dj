@@ -1,6 +1,7 @@
 // Library Export & Sync (spec docs/specs/library-export.md): the pure rules of the Export & Sync
 // tab: new destinations, the playlist choice tree (tri-state), what a destination shows.
 import type { Tone } from '../components/ui/tone';
+import { backupIssues, newBackup } from './backup';
 import type {
     DestinationKind, DestinationState, DestinationView, ExportChangeKind, ExportDestination, ExportPlaylistChoice,
     ExportSyncResult, ExportSyncSummary, PreviewAction,
@@ -29,6 +30,7 @@ export function newDestination(kind: DestinationKind, name: string): ExportDesti
             ? { folder: '', format: 'm3u8', paths: 'absolute', layout: 'subfolders', conflict: 'skip' }
             : null,
         music: kind === 'appleMusic' ? { folderName: MUSIC_FOLDER, libraryPlaylist: true, refresh: true } : null,
+        backup: kind === 'backup' ? newBackup() : null,
     };
 }
 
@@ -40,12 +42,14 @@ export function uniqueName(base: string, taken: string[]): string {
     return `${base} ${n}`;
 }
 
-export type DraftIssue = 'noName' | 'noFolder' | 'noPlaylists' | 'nothing';
+export type DraftIssue = 'noName' | 'noFolder' | 'noPlaylists' | 'nothing' | ReturnType<typeof backupIssues>[number];
 
 /** What keeps a destination from being saved (the backend checks again, the folder overlap too) */
 export function draftIssues(d: ExportDestination): DraftIssue[] {
     const out: DraftIssue[] = [];
     if (!d.name.trim()) out.push('noName');
+    // A backup mirrors folders: no library or playlists to choose
+    if (d.kind === 'backup') return d.backup ? [...out, ...backupIssues(d.backup)] : [...out, 'noReference'];
     if (d.kind === 'm3u' && !d.m3u?.folder.trim()) out.push('noFolder');
     const p = d.selection.playlists;
     if (p.kind === 'chosen' && p.nodes.length === 0) out.push('noPlaylists');
@@ -134,6 +138,7 @@ export const STATE_LOOK: Record<DestinationState, { icon: string; color: string 
 export const KIND_ICON: Record<DestinationKind, string> = {
     m3u: 'mdi-playlist-music-outline',
     appleMusic: 'mdi-apple',
+    backup: 'mdi-backup-restore',
 };
 
 /** The counts of a sync worth showing, in order (zeros left out) */

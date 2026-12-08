@@ -44,4 +44,5 @@ export default {
     'jobs.openLog': 'Open the log',
     'jobs.busy': '{tool} is running ({pct}%). Wait for it to finish or stop it in Background tasks.',
     'jobs.startedHint': 'Running in the background: follow it in Background tasks.',
+    'jobs.kind.exportBackup': 'Backup copies',
 };

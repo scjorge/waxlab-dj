@@ -37,8 +37,15 @@ pub(crate) enum Action {
         /// Apple Music: also check that every track added before is still in Music
         #[serde(default)]
         full_check: bool,
+        /// Backup: go ahead with the copies that wait for the user's confirmation
+        #[serde(default)]
+        confirm: bool,
     },
     ExportStop,
+    /// Backup: delete for good what the copies' removed-files folders hold
+    ExportBackupEmptyRemoved {
+        id: String,
+    },
 }
 
 /// A new list goes to every window; a refusal only to the one that asked
@@ -69,8 +76,9 @@ pub(crate) async fn handle(
             id,
             retry_failed,
             full_check,
+            confirm,
         } => {
-            let refused = export::sync(&inner, &id, retry_failed, full_check);
+            let refused = export::sync(&inner, &id, retry_failed, full_check, confirm);
             if refused.is_none() {
                 // The destination shows its running job at once
                 inner.events.emit(export::list(&inner));
@@ -81,6 +89,7 @@ pub(crate) async fn handle(
             export::stop(&inner);
             None
         }
+        Action::ExportBackupEmptyRemoved { id } => Some(export::backup_empty_removed(&inner, &id)),
     })
     .await?;
     match value {

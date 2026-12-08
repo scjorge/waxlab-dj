@@ -29,7 +29,7 @@ function summary(over: Partial<ExportSyncSummary> = {}): ExportSyncSummary {
 function view(over: Partial<DestinationView> = {}): DestinationView {
     return {
         destination: newDestination('m3u', 'X'), state: 'upToDate', unavailable: null, changes: [], missingChoices: [],
-        last: null, runningJob: null, ...over,
+        last: null, runningJob: null, copies: [], ...over,
     };
 }
 
@@ -56,6 +56,16 @@ describe('export destinations', () => {
         expect(draftIssues(m)).toEqual(['nothing']);
         m.selection.library = true;
         expect(draftIssues(m)).toEqual([]);
+    });
+
+    it('a backup needs its folders, not a selection of playlists', () => {
+        const b = newDestination('backup', 'Backup');
+        expect(b.backup?.copies).toEqual(['']);
+        expect(b.m3u).toBeNull();
+        expect(draftIssues(b)).toEqual(['noReference', 'noCopies']);
+        b.backup = { ...b.backup!, reference: '/music', copies: ['/usb'] };
+        b.selection = { library: false, playlists: { kind: 'none' } };
+        expect(draftIssues(b)).toEqual([]);
     });
 });
 

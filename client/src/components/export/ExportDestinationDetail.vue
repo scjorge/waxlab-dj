@@ -54,7 +54,8 @@
         </div>
 
         <div class='edd__grid'>
-            <WlCard :title='t("export.changesTitle")'>
+            <ExportBackupPreview v-if='d.backup' :id='d.id' :busy='!canSync(view)' />
+            <WlCard v-else :title='t("export.changesTitle")'>
                 <template #extra>
                     <q-btn flat dense no-caps size='sm' color='wl-1' icon='mdi-eye-outline' :label='t("export.preview")' data-test='export-preview' @click='previewDestination(d.id)' />
                 </template>
@@ -99,7 +100,8 @@
                 <WlTimeline :items='timeline' data-test='export-history' />
             </WlCard>
 
-            <WlCard :title='t("export.what")'>
+            <ExportBackupCopies v-if='d.backup' :view='view' />
+            <WlCard v-else :title='t("export.what")'>
                 <div class='edd__muted'>{{ selectionText }}</div>
             </WlCard>
         </div>
@@ -130,7 +132,10 @@ import {
 import { WlCard, WlDialog, WlIcon, WlProgress, WlStat, WlTimeline, type Tone } from '../ui';
 import { toneClass } from '../ui/tone';
 import type { TimelineItem } from '../ui/WlTimeline.vue';
+import { backupStats } from '../../logic/backup';
 import ExportActionRow from './ExportActionRow.vue';
+import ExportBackupCopies from './ExportBackupCopies.vue';
+import ExportBackupPreview from './ExportBackupPreview.vue';
 import ExportSyncSummary from './ExportSyncSummary.vue';
 
 const props = defineProps<{ view: DestinationView }>();
@@ -139,9 +144,11 @@ const confirmDelete = ref(false);
 const FIT = { width: '100%', minWidth: '0' };
 
 const d = computed(() => props.view.destination);
-const where = computed(() => (d.value.m3u
-    ? d.value.m3u.folder
-    : t('export.music.where', { folder: d.value.music?.folderName ?? '' })));
+const where = computed(() => {
+    if (d.value.m3u) return d.value.m3u.folder;
+    if (d.value.backup) return t('backup.where', { reference: d.value.backup.reference, n: d.value.backup.copies.length });
+    return t('export.music.where', { folder: d.value.music?.folderName ?? '' });
+});
 const stateText = computed(() => {
     const v = props.view;
     if (v.state === 'unavailable' && v.unavailable) return t(`export.unavailable.${v.unavailable}`);
@@ -157,6 +164,15 @@ const stats = computed(() => {
     const card = (key: string, value: number | null, caption: string, tone: Tone = 'default') => ({
         key, label: t(`export.stat.${key}`), value: value ?? '—', caption, tone,
     });
+    if (d.value.backup) {
+        const b = backupStats(props.view);
+        return [
+            card('files', b.files, t('export.stat.filesCaption')),
+            card('changed', b.changed, t('export.stat.changedCaption')),
+            card('problems', b.problems, t('export.stat.backupProblemsCaption'), b.problems ? 'warn' : b.problems === 0 ? 'ok' : 'default'),
+            card('removedKept', b.removedFiles, t('export.stat.removedKeptCaption')),
+        ];
+    }
     return [
         card('pending', pending, t('export.stat.pendingCaption'), pending ? 'warn' : 'default'),
         card('playlists', s.playlists, t('export.stat.playlistsCaption')),

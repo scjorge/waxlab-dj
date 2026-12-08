@@ -40,6 +40,7 @@ pub const CODES: &[&str] = &[
     "fs.invalid",
     "fs.cancelled",
     "fs.trashUnavailable",
+    "fs.mismatch",
     "fs.io",
     "media.ffmpegMissing",
     "media.unknownPreset",
@@ -62,6 +63,7 @@ fn fs_code(e: &FsError) -> ErrorCode {
         FsError::Invalid(name) => ErrorCode::new("fs.invalid").with("name", name),
         FsError::Cancelled => ErrorCode::new("fs.cancelled"),
         FsError::TrashUnavailable { path: p, reason } => path("fs.trashUnavailable", p).with("reason", reason),
+        FsError::Mismatch(p) => path("fs.mismatch", p),
         FsError::Io { path: p, source } => path("fs.io", p).with("detail", source),
     }
 }
@@ -175,6 +177,7 @@ mod tests {
                 path: p.into(),
                 reason: "r".into(),
             }),
+            fs_code(&FsError::Mismatch(p.into())),
             fs_code(&FsError::Io {
                 path: p.into(),
                 source: std::io::Error::other("x"),

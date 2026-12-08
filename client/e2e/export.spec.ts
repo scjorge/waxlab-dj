@@ -4,7 +4,7 @@
 import { expect, test } from '@playwright/test';
 import { existsSync, mkdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { music, openApp } from './helpers';
+import { music, openApp, pickFolder } from './helpers';
 
 test('an M3U destination syncs the playlists to a folder in the background', async ({ page }) => {
     const errors: string[] = [];
@@ -31,9 +31,7 @@ test('an M3U destination syncs the playlists to a folder in the background', asy
     await expect(editor.locator('[data-test=export-library]')).toHaveAttribute('aria-checked', 'true');
     // No folder yet: Save stays off
     await expect(editor.locator('[data-test=export-save]')).toBeDisabled();
-    const folder = editor.locator('.tool-exp-wrap input').first();
-    await folder.fill(out);
-    await expect(folder).toHaveValue(out);
+    await pickFolder(page, editor.locator('[data-test=folder-path-field]'), out);
     await editor.locator('[data-test=export-save]').click();
     await expect(editor).toBeHidden();
 
@@ -71,7 +69,8 @@ test('an M3U destination syncs the playlists to a folder in the background', asy
     await expect(editor).toBeVisible();
     await page.waitForTimeout(400);
     await expect(editor.locator('[data-test=export-m3u-moved]')).toHaveCount(0);
-    await editor.locator('.tool-exp-wrap input').first().fill(join(music, 'export-m3u-2'));
+    mkdirSync(join(music, 'export-m3u-2'), { recursive: true });
+    await pickFolder(page, editor.locator('[data-test=folder-path-field]'), join(music, 'export-m3u-2'));
     await expect(editor.locator('[data-test=export-m3u-moved]')).toBeVisible();
     await editor.locator('[data-test=export-m3u-moved]').scrollIntoViewIfNeeded();
     if (process.env.WL_SCREENSHOTS) await editor.screenshot({ path: join(process.env.WL_SCREENSHOTS, 'export-moved.png') });

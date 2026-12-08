@@ -212,7 +212,7 @@ pub fn write_atomic(fs: &dyn FileSystem, path: &Path, data: &[u8]) -> FsResult<(
 
 /// Copy one file to `to` through a verified, flushed temporary; replaces `to` atomically if it
 /// exists. Returns the bytes copied.
-fn copy_file_atomic(fs: &dyn FileSystem, from: &Path, to: &Path) -> FsResult<u64> {
+fn copy_file_atomic(fs: &dyn FileSystem, from: &Path, to: &Path, verify: bool) -> FsResult<u64> {
     let tmp = temp_path_for(to)?;
     let r = (|| {
         // The byte count reported by the OS copy is not trusted (Wine reports 0): the verified size is
@@ -226,6 +226,9 @@ fn copy_file_atomic(fs: &dyn FileSystem, from: &Path, to: &Path) -> FsResult<u64
             });
         }
         fs.sync_file(&tmp)?;
+        if verify && !fs.same_content(from, &tmp)? {
+            return Err(FsError::Mismatch(to.to_path_buf()));
+        }
         fs.rename(&tmp, to)?;
         Ok(got)
     })();
@@ -239,6 +242,24 @@ fn copy_file_atomic(fs: &dyn FileSystem, from: &Path, to: &Path) -> FsResult<u64
             Err(e)
         }
     }
+}
+
+/// Copy the file `from` to `to`, replacing a file there atomically: the copy is written under a
+/// hidden temporary name, checked for size, flushed and only then renamed over `to`, so `to` is
+/// always either the old file or the complete new one. With `verify` the copy is also read back
+/// and compared byte for byte with `from` before it takes the name ([`FsError::Mismatch`] if it
+/// differs). `to`'s folder must exist; a folder at `to` is refused.
+pub fn copy_file_replacing(fs: &dyn FileSystem, from: &Path, to: &Path, verify: bool) -> FsResult<u64> {
+    if !fs.symlink_metadata(from)?.is_file() {
+        return Err(FsError::Invalid(format!("not a file: {}", from.display())));
+    }
+    if fs.symlink_metadata(to).is_ok_and(|m| m.is_dir()) {
+        return Err(FsError::Conflict {
+            path: to.to_path_buf(),
+            reason: "a folder exists where the file would go".into(),
+        });
+    }
+    copy_file_atomic(fs, from, to, verify)
 }
 
 /// Recreate the symlink `from` at `to` (replacing a file or link there atomically)
@@ -490,7 +511,7 @@ fn copy_tree(
         copy_symlink(fs, from, to)?;
         0
     } else {
-        copy_file_atomic(fs, from, to)?
+        copy_file_atomic(fs, from, to, false)?
     };
     out.bytes += bytes;
     out.files += 1;
@@ -626,7 +647,7 @@ fn move_tree(
         copy_symlink(fs, from, to)?;
         0
     } else {
-        copy_file_atomic(fs, from, to)?
+        copy_file_atomic(fs, from, to, false)?
     };
     fs.remove_file(from)?;
     let _ = fs.sync_dir(parent_of(from)?);
