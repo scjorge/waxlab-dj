@@ -153,7 +153,7 @@ impl Default for TaggerConfig {
             filename_template: Some("%artists% - %title%".to_string()),
             short_title: false,
             match_duration: false,
-            multiplatform: false,
+            multiplatform: true,
             max_duration_difference: 30,
             match_by_id: false,
             multiple_matches: MultipleMatchesSort::Default,

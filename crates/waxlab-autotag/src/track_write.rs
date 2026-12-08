@@ -8,6 +8,16 @@ pub trait TrackImpl {
     fn merge_styles(self, option: &StylesOptions) -> Self;
 }
 
+/// A value worth writing: not empty or only spaces
+fn has_text(s: &str) -> bool {
+    !s.trim().is_empty()
+}
+
+/// The values worth writing of a list
+fn non_blank(values: &[String]) -> Vec<String> {
+    values.iter().filter(|v| has_text(v)).cloned().collect()
+}
+
 impl TrackImpl for Track {
     // Write tags to file
     fn write_to_file(&self, path: impl AsRef<Path>, config: &TaggerConfig) -> Result<(), Error> {
@@ -29,7 +39,7 @@ impl TrackImpl for Track {
         if let Tag::MP4(mp4) = &mut tag_wrap {
             // Has art
             if (config.overwrite_tag(SupportedTag::AlbumArt) || mp4.get_art().is_empty())
-                && self.art.is_some()
+                && self.art.as_deref().is_some_and(has_text)
                 && config.tag_enabled(SupportedTag::AlbumArt)
             {
                 mp4.remove_all_artworks();
@@ -38,7 +48,9 @@ impl TrackImpl for Track {
 
         let tag = tag_wrap.tag_mut();
         // Set tags
-        if config.tag_enabled(SupportedTag::Title) {
+        // A field is written only when the platform has a value for it: an empty one would blank
+        // (or, overwriting, erase) what the file already has
+        if config.tag_enabled(SupportedTag::Title) && has_text(&self.title) {
             match config.short_title {
                 true => tag.set_field(
                     Field::Title,
@@ -56,7 +68,7 @@ impl TrackImpl for Track {
         if let Some(version) = self
             .version
             .as_ref()
-            .filter(|_| config.tag_enabled(SupportedTag::Version))
+            .filter(|v| has_text(v) && config.tag_enabled(SupportedTag::Version))
         {
             tag.set_field(
                 Field::Version,
@@ -64,28 +76,34 @@ impl TrackImpl for Track {
                 config.overwrite_tag(SupportedTag::Version),
             );
         }
-        if config.tag_enabled(SupportedTag::Artist) {
-            tag.set_field(
-                Field::Artist,
-                self.artists.clone(),
-                config.overwrite_tag(SupportedTag::Artist),
-            );
+        let artists = non_blank(&self.artists);
+        if config.tag_enabled(SupportedTag::Artist) && !artists.is_empty() {
+            tag.set_field(Field::Artist, artists, config.overwrite_tag(SupportedTag::Artist));
         }
-        if config.tag_enabled(SupportedTag::AlbumArtist) && !self.album_artists.is_empty() {
+        let album_artists = non_blank(&self.album_artists);
+        if config.tag_enabled(SupportedTag::AlbumArtist) && !album_artists.is_empty() {
             tag.set_field(
                 Field::AlbumArtist,
-                self.album_artists.clone(),
+                album_artists,
                 config.overwrite_tag(SupportedTag::AlbumArtist),
             );
         }
-        if let Some(album) = self.album.as_ref().filter(|_| config.tag_enabled(SupportedTag::Album)) {
+        if let Some(album) = self
+            .album
+            .as_ref()
+            .filter(|v| has_text(v) && config.tag_enabled(SupportedTag::Album))
+        {
             tag.set_field(
                 Field::Album,
                 vec![album.to_string()],
                 config.overwrite_tag(SupportedTag::Album),
             );
         }
-        if let Some(key) = self.key.as_ref().filter(|_| config.tag_enabled(SupportedTag::Key)) {
+        if let Some(key) = self
+            .key
+            .as_ref()
+            .filter(|v| has_text(v) && config.tag_enabled(SupportedTag::Key))
+        {
             let mut value = key.to_string();
             // Convert to camelot
             if config.camelot {
@@ -100,14 +118,18 @@ impl TrackImpl for Track {
                 config.overwrite_tag(SupportedTag::BPM),
             );
         }
-        if let Some(label) = self.label.as_ref().filter(|_| config.tag_enabled(SupportedTag::Label)) {
+        if let Some(label) = self
+            .label
+            .as_ref()
+            .filter(|v| has_text(v) && config.tag_enabled(SupportedTag::Label))
+        {
             tag.set_field(
                 Field::Label,
                 vec![label.to_string()],
                 config.overwrite_tag(SupportedTag::Label),
             );
         }
-        if config.tag_enabled(SupportedTag::Genre) && !self.genres.is_empty() {
+        if config.tag_enabled(SupportedTag::Genre) && !non_blank(&self.genres).is_empty() {
             let mut genres = if config.merge_genres {
                 // Merge with existing ones
                 let mut current: Vec<String> = tag
@@ -116,16 +138,14 @@ impl TrackImpl for Track {
                     .into_iter()
                     .filter(|i| !i.trim().is_empty())
                     .collect::<Vec<_>>();
-                let mut genres = self
-                    .genres
-                    .clone()
+                let mut genres = non_blank(&self.genres)
                     .into_iter()
                     .filter(|g| !current.iter().any(|i| i.to_lowercase() == g.to_lowercase()))
                     .collect();
                 current.append(&mut genres);
                 current
             } else {
-                self.genres.clone()
+                non_blank(&self.genres)
             };
 
             // Capitalize genres
@@ -135,7 +155,8 @@ impl TrackImpl for Track {
 
             tag.set_field(Field::Genre, genres, config.overwrite_tag(SupportedTag::Genre));
         }
-        if config.tag_enabled(SupportedTag::Style) && !self.styles.is_empty() {
+        let styles = non_blank(&self.styles);
+        if config.tag_enabled(SupportedTag::Style) && !styles.is_empty() {
             if let Some(ui_tag) = config
                 .styles_custom_tag
                 .as_ref()
@@ -144,7 +165,7 @@ impl TrackImpl for Track {
                 // Custom style tag
                 tag.set_raw(
                     &ui_tag.by_format(&format),
-                    self.styles.clone(),
+                    styles.clone(),
                     config.overwrite_tag(SupportedTag::Style),
                 );
             } else if config.merge_genres {
@@ -155,9 +176,7 @@ impl TrackImpl for Track {
                     .into_iter()
                     .filter(|i| !i.trim().is_empty())
                     .collect::<Vec<_>>();
-                let mut styles = self
-                    .styles
-                    .clone()
+                let mut styles = styles
                     .into_iter()
                     .filter(|s| !current.iter().any(|i| i.to_lowercase() == s.to_lowercase()))
                     .collect();
@@ -165,11 +184,7 @@ impl TrackImpl for Track {
                 tag.set_field(Field::Style, current, config.overwrite_tag(SupportedTag::Style));
             } else {
                 // Default write to style
-                tag.set_field(
-                    Field::Style,
-                    self.styles.clone(),
-                    config.overwrite_tag(SupportedTag::Style),
-                );
+                tag.set_field(Field::Style, styles, config.overwrite_tag(SupportedTag::Style));
             }
         }
         // Release dates
@@ -229,7 +244,7 @@ impl TrackImpl for Track {
             }
         }
         // URL
-        if config.tag_enabled(SupportedTag::URL) {
+        if config.tag_enabled(SupportedTag::URL) && has_text(&self.url) {
             tag.set_raw(
                 "WWWAUDIOFILE",
                 vec![self.url.to_string()],
@@ -239,9 +254,13 @@ impl TrackImpl for Track {
         // Other tags
         if config.tag_enabled(SupportedTag::OtherTags) {
             for (t, value) in &self.other {
+                let value = non_blank(value);
+                if value.is_empty() {
+                    continue;
+                }
                 tag.set_raw(
                     &t.by_format(&format),
-                    value.to_owned(),
+                    value,
                     config.overwrite_tag(SupportedTag::OtherTags),
                 );
             }
@@ -250,7 +269,7 @@ impl TrackImpl for Track {
         if let Some(track_id) = self
             .track_id
             .as_ref()
-            .filter(|_| config.tag_enabled(SupportedTag::TrackId))
+            .filter(|v| has_text(v) && config.tag_enabled(SupportedTag::TrackId))
         {
             let t = format!("{}_TRACK_ID", platform_tag_prefix(&self.platform));
             tag.set_raw(
@@ -262,7 +281,7 @@ impl TrackImpl for Track {
         if let Some(release_id) = self
             .release_id
             .as_ref()
-            .filter(|_| config.tag_enabled(SupportedTag::ReleaseId))
+            .filter(|v| has_text(v) && config.tag_enabled(SupportedTag::ReleaseId))
         {
             let t = format!("{}_RELEASE_ID", platform_tag_prefix(&self.platform));
             tag.set_raw(
@@ -275,7 +294,7 @@ impl TrackImpl for Track {
         if let Some(catalog_number) = self
             .catalog_number
             .as_ref()
-            .filter(|_| config.tag_enabled(SupportedTag::CatalogNumber))
+            .filter(|v| has_text(v) && config.tag_enabled(SupportedTag::CatalogNumber))
         {
             tag.set_field(
                 Field::CatalogNumber,
@@ -292,15 +311,16 @@ impl TrackImpl for Track {
             );
         }
         // Remixers
-        if config.tag_enabled(SupportedTag::Remixer) && !self.remixers.is_empty() {
-            tag.set_field(
-                Field::Remixer,
-                self.remixers.clone(),
-                config.overwrite_tag(SupportedTag::Remixer),
-            );
+        let remixers = non_blank(&self.remixers);
+        if config.tag_enabled(SupportedTag::Remixer) && !remixers.is_empty() {
+            tag.set_field(Field::Remixer, remixers, config.overwrite_tag(SupportedTag::Remixer));
         }
         // ISRC
-        if let Some(isrc) = self.isrc.as_ref().filter(|_| config.tag_enabled(SupportedTag::ISRC)) {
+        if let Some(isrc) = self
+            .isrc
+            .as_ref()
+            .filter(|v| has_text(v) && config.tag_enabled(SupportedTag::ISRC))
+        {
             tag.set_field(
                 Field::ISRC,
                 vec![isrc.clone()],
@@ -308,7 +328,11 @@ impl TrackImpl for Track {
             );
         }
         // Mood
-        if let Some(mood) = self.mood.as_ref().filter(|_| config.tag_enabled(SupportedTag::Mood)) {
+        if let Some(mood) = self
+            .mood
+            .as_ref()
+            .filter(|v| has_text(v) && config.tag_enabled(SupportedTag::Mood))
+        {
             tag.set_field(
                 Field::Mood,
                 vec![mood.clone()],
@@ -371,7 +395,7 @@ impl TrackImpl for Track {
         let mut cover_data = None;
         let wants_art = (config.overwrite_tag(SupportedTag::AlbumArt) || tag.get_art().is_empty())
             && config.tag_enabled(SupportedTag::AlbumArt);
-        if let Some(art) = self.art.as_ref().filter(|_| wants_art) {
+        if let Some(art) = self.art.as_ref().filter(|a| has_text(a) && wants_art) {
             info!("Downloading art: {:?}", art);
             match self.download_art(art) {
                 Ok(data) => {

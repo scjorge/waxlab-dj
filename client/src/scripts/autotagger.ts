@@ -69,7 +69,7 @@ class AutotaggerConfig {
     onlyYear: boolean = false;
     includeSubfolders: boolean = true;
     stylesCustomTag: FrameName = FrameName.same('STYLE');
-    multiplatform: boolean = false;
+    multiplatform: boolean = true;
     titleRegex?: string;
     moveSuccess: boolean = false;
     moveSuccessPath?: string;

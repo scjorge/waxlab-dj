@@ -169,3 +169,61 @@ fn platforms_config_callback_and_install() {
     assert_eq!(i["status"], "error");
     assert_eq!(autotag::spotify_authorized_reply(false)["value"], false);
 }
+
+/// Bug: with overwrite on, a platform that had no title, artist or URL wrote them anyway, so an
+/// empty artist list erased the file's artist and an empty URL left a blank `WWWAUDIOFILE`. A
+/// field is written only when the platform has a value for it, on every tag family.
+#[test]
+fn a_field_the_platform_lacks_keeps_the_files_value() {
+    use waxlab_autotag::TrackImpl;
+    use waxlab_tag::{Field, Tag};
+    use waxlab_tagger::{SupportedTag, Track};
+    use waxlab_test_support::{Fixture, Format};
+
+    let d = TestDir::new("autotag_empty_fields");
+    let config = TaggerConfig {
+        overwrite: true,
+        tags: vec![
+            SupportedTag::Title,
+            SupportedTag::Artist,
+            SupportedTag::URL,
+            SupportedTag::Genre,
+        ],
+        ..Default::default()
+    };
+    // Only a genre: no title, artist or URL
+    let track = Track {
+        platform: "test".into(),
+        genres: vec!["House".into()],
+        ..Default::default()
+    };
+    for format in [Format::Mp3, Format::Flac, Format::M4a, Format::Ogg] {
+        let Some(path) = Fixture::new(format)
+            .tag("title", "Kept Title")
+            .tag("artist", "Kept Artist")
+            .write(d.path())
+        else {
+            return;
+        };
+        track.write_to_file(&path, &config).unwrap();
+        let tag = Tag::load_file(&path, false).unwrap();
+        let tag = tag.tag();
+        assert_eq!(
+            tag.get_field(Field::Title),
+            Some(vec!["Kept Title".to_string()]),
+            "{format:?}"
+        );
+        assert_eq!(
+            tag.get_field(Field::Artist),
+            Some(vec!["Kept Artist".to_string()]),
+            "{format:?}"
+        );
+        assert_eq!(
+            tag.get_field(Field::Genre),
+            Some(vec!["House".to_string()]),
+            "{format:?}"
+        );
+        assert!(tag.get_raw("WWWAUDIOFILE").is_none(), "{format:?}");
+        std::fs::remove_file(&path).unwrap();
+    }
+}
