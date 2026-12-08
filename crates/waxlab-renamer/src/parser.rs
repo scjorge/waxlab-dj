@@ -256,12 +256,7 @@ impl TokenCommand {
                 // Function end
                 ')' if !string => {
                     buffer.push(c);
-                    match TokenFunction::parse(&buffer, syntax) {
-                        Some(f) => tokens.push(TokenType::Function(f)),
-                        None => {
-                            error!("Failed to parse function, will be empty: {buffer}");
-                        }
-                    }
+                    tokens.push(TokenType::Function(TokenFunction::parse(&buffer, syntax)));
                     buffer.clear();
                     function = false;
                     continue;
@@ -519,7 +514,8 @@ enum FunctionParseState {
     Params,
 }
 
-#[derive(Debug, Clone)]
+/// A function that could not be parsed is the default one (no name): it gives no value
+#[derive(Debug, Clone, Default)]
 struct TokenFunction {
     name: String,
     params: Vec<FunctionParameter>,
@@ -527,7 +523,7 @@ struct TokenFunction {
 
 impl TokenFunction {
     /// Parse the function from string
-    pub fn parse(input: &str, syntax: &mut SyntaxBuilder) -> Option<TokenFunction> {
+    pub fn parse(input: &str, syntax: &mut SyntaxBuilder) -> TokenFunction {
         let mut name = String::new();
         let mut param = String::new();
         let mut state = FunctionParseState::Name;
@@ -573,14 +569,14 @@ impl TokenFunction {
                         param.clear();
                     }
                 }
-                // End of number parameter
-                ' ' | ',' | ')' if !escape => {
+                // End of number parameter (inside a string they are text: `join(", ")`)
+                ' ' | ',' | ')' if !escape && state != FunctionParseState::String => {
                     if state == FunctionParseState::Number {
                         match param.parse() {
                             Ok(n) => params.push(FunctionParameter::Number(n)),
                             Err(e) => {
                                 error!("Failed parsing number function parameter ({param}): {e}");
-                                return None;
+                                return TokenFunction::default();
                             }
                         }
                         syntax.add(param.len(), SyntaxType::Number);
@@ -609,7 +605,7 @@ impl TokenFunction {
                         FunctionParseState::String => param.push(c),
                         FunctionParseState::Number => {
                             error!("Failed parsing number param: invalid end sequence: {c}");
-                            return None;
+                            return TokenFunction::default();
                         }
                         _ => {}
                     }
@@ -618,7 +614,7 @@ impl TokenFunction {
             }
         }
 
-        Some(TokenFunction { name, params })
+        TokenFunction { name, params }
     }
 
     /// Get int param or error
@@ -806,6 +802,7 @@ impl Token for TokenFunction {
                 Data::String(s) => Some(Data::String(waxlab_tagger::from_camelot(s))),
                 Data::Array(a) => Some(Data::Array(a.iter().map(|v| waxlab_tagger::from_camelot(v)).collect())),
             },
+            "" => None,
             f => {
                 error!("Invalid function: {f}!");
                 None
