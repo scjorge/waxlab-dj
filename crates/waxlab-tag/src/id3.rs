@@ -373,7 +373,9 @@ impl TagImpl for ID3Tag {
     fn set_field(&mut self, field: Field, mut value: Vec<String>, overwrite: bool) {
         // Modify duration from seconds to milliseconds
         if field == Field::Duration {
-            value[0] = format!("{}000", value[0]);
+            if let Some(secs) = value.first_mut() {
+                *secs = format!("{secs}000");
+            }
         }
         self.set_raw(field.id3(), value, overwrite);
     }
@@ -726,5 +728,262 @@ mod genre_tests {
         assert_eq!(r("2010"), "2010");
         assert_eq!(r("(999)"), "(999)");
         assert_eq!(r("(Live)"), "(Live)");
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::Lyrics as TagLyrics;
+    use crate::LyricsLine;
+    use std::time::Duration;
+
+    fn tag(id3v24: bool) -> ID3Tag {
+        ID3Tag {
+            tag: Tag::new(),
+            format: ID3AudioFormat::MP3,
+            id3_separator: ", ".into(),
+            id3v24,
+            comm_lang: "eng".into(),
+        }
+    }
+
+    /// A tiny MP3 (one silent frame) in a folder of its own
+    fn mp3(name: &str) -> std::path::PathBuf {
+        let dir = std::env::temp_dir().join(format!("wl_id3_{}_{name}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let p = dir.join("t.mp3");
+        let mut bytes = vec![0xff, 0xfb, 0x90, 0x00];
+        bytes.resize(417, 0);
+        std::fs::write(&p, bytes).unwrap();
+        p
+    }
+
+    fn date(year: i32, month: Option<u8>, day: Option<u8>) -> TagDate {
+        TagDate { year, month, day }
+    }
+
+    #[test]
+    fn an_empty_duration_is_ignored_not_a_crash() {
+        // The tag writer would panic on `value[0]` and take the whole tagging job down
+        let mut t = tag(true);
+        t.set_field(Field::Duration, vec![], true);
+        assert!(t.get_raw(Field::Duration.id3()).is_none());
+        t.set_field(Field::Duration, vec!["90".into()], true);
+        assert_eq!(t.get_raw(Field::Duration.id3()), Some(vec!["90000".into()]));
+    }
+
+    #[test]
+    fn rating_goes_to_popm_and_wmp_and_zero_clears_it() {
+        let mut t = tag(true);
+        assert_eq!(t.get_rating(), None);
+        for (stars, wmp) in [(1, "1"), (2, "64"), (3, "128"), (4, "192"), (5, "255")] {
+            t.set_rating(stars, true);
+            assert_eq!(t.get_rating(), Some(stars));
+            assert_eq!(t.get_raw("RATING WMP"), Some(vec![wmp.to_string()]));
+        }
+        t.set_rating(2, false);
+        assert_eq!(t.get_rating(), Some(5), "an existing rating is kept unless overwriting");
+        t.set_rating(9, true);
+        assert_eq!(t.get_rating(), Some(5), "capped at five stars");
+        t.set_rating(0, true);
+        assert_eq!(t.get_rating(), None);
+
+        t.set_popularimeter(&ID3Popularimeter::new("dj@x", 0, 12));
+        assert_eq!(t.get_rating(), None, "a POPM that only counts plays is unrated");
+        let p = t.get_popularimeter().unwrap();
+        assert_eq!((p.email.as_str(), p.counter), ("dj@x", 12));
+    }
+
+    #[test]
+    fn comments_and_lyrics_are_read_and_written_whole_or_as_text() {
+        let mut t = tag(true);
+        assert!(t.get_raw("COMM").is_none() && t.get_raw("USLT").is_none());
+        t.set_comm_lang("por".into());
+        t.set_raw("COMM", vec!["one".into(), "two".into()], true);
+        assert_eq!(t.get_raw("comm"), Some(vec!["one".into(), "two".into()]));
+        assert_eq!(t.get_comments()[0].lang, "por");
+        t.set_raw("COMM", vec!["kept".into()], false);
+        assert_eq!(t.get_raw("COMM"), Some(vec!["one".into(), "two".into()]));
+        t.set_raw("COMM", vec![], true);
+        assert!(t.get_comments().is_empty());
+
+        t.set_comments(&vec![ID3Comment {
+            lang: "eng".into(),
+            description: "d".into(),
+            text: "a\0b".into(),
+        }]);
+        assert_eq!(t.get_comments()[0].text, "ab", "nulls are dropped when shown");
+
+        t.set_raw("USLT", vec!["la la".into()], true);
+        assert_eq!(t.get_raw("USLT"), Some(vec!["la la".into()]));
+        t.set_unsync_lyrics(&vec![ID3Comment {
+            lang: "eng".into(),
+            description: String::new(),
+            text: "words".into(),
+        }]);
+        assert_eq!(t.get_unsync_lyrics()[0].text, "words");
+    }
+
+    #[test]
+    fn synced_and_plain_lyrics_respect_overwrite() {
+        let mut t = tag(true);
+        let lyrics = TagLyrics {
+            language: "eng".into(),
+            paragraphs: vec![vec![LyricsLine {
+                text: "hello".into(),
+                start: Some(Duration::from_millis(1500)),
+                end: None,
+                parts: vec![],
+            }]],
+        };
+        t.set_lyrics(&lyrics, true, true);
+        let synced: Vec<_> = t.tag.synchronised_lyrics().flat_map(|s| s.content.clone()).collect();
+        assert_eq!(synced, vec![(1500, "hello".to_string())]);
+        assert_eq!(t.get_unsync_lyrics()[0].text, lyrics.text());
+
+        let other = TagLyrics {
+            language: "eng".into(),
+            paragraphs: vec![vec![LyricsLine {
+                text: "other".into(),
+                start: None,
+                end: None,
+                parts: vec![],
+            }]],
+        };
+        t.set_lyrics(&other, true, true); // not synced: nothing to write as synced, nothing changes
+        assert_eq!(t.tag.synchronised_lyrics().count(), 1);
+        t.set_lyrics(&other, false, false);
+        assert_eq!(t.get_unsync_lyrics()[0].text, "hello", "kept unless overwriting");
+        t.set_lyrics(&other, false, true);
+        assert_eq!(t.get_unsync_lyrics()[0].text, "other");
+    }
+
+    #[test]
+    fn custom_fields_track_disc_and_explicit() {
+        let mut t = tag(true);
+        t.set_raw("MY FIELD", vec!["a".into(), "b".into()], true);
+        assert_eq!(t.get_raw("MY FIELD"), Some(vec!["a, b".into()]));
+        t.set_raw("MY FIELD", vec!["c".into()], false);
+        assert_eq!(t.get_raw("MY FIELD"), Some(vec!["a, b".into()]));
+        assert_eq!(
+            t.all_tags().get("MY FIELD"),
+            Some(&vec!["a".to_string(), "b".to_string()])
+        );
+        t.set_raw("MY FIELD", vec![], true);
+        assert!(t.get_raw("MY FIELD").is_none());
+        t.set_raw("OTHER", vec!["x".into()], true);
+        t.remove_raw("OTHER");
+        assert!(t.get_raw("OTHER").is_none());
+
+        t.set_raw("TIT2", vec!["Title".into()], true);
+        t.set_raw("TIT2", vec![], true);
+        assert!(t.get_raw("TIT2").is_none());
+        t.set_raw("TIT2", vec!["Title".into()], true);
+        t.remove_raw("TIT2");
+        assert!(t.get_raw("TIT2").is_none());
+
+        t.set_track_number("3", Some(12), true);
+        t.set_raw("TPOS", vec!["2".into()], true);
+        assert_eq!(t.get_field(Field::TrackNumber), Some(vec!["3".into()]));
+        assert_eq!(t.get_field(Field::TrackTotal), Some(vec!["12".into()]));
+        assert_eq!(t.get_field(Field::DiscNumber), Some(vec!["2".into()]));
+        t.set_raw("TCON", vec!["(7)".into()], true);
+        assert_eq!(t.get_field(Field::Genre), Some(vec!["Hip-Hop".into()]));
+
+        t.set_explicit(true);
+        assert_eq!(t.get_raw("ITUNESADVISORY"), Some(vec!["1".into()]));
+        t.set_explicit(false);
+        assert_eq!(t.get_raw("ITUNESADVISORY"), Some(vec!["2".into()]));
+        t.set_separator("\\0");
+        assert_eq!(t.get_separator().as_deref(), Some("\0"));
+    }
+
+    #[test]
+    fn dates_in_v23_and_v24() {
+        let mut t = tag(false);
+        t.set_date(&date(2019, Some(3), Some(7)), true);
+        assert_eq!(t.get_raw("TYER"), Some(vec!["2019".into()]));
+        assert_eq!(t.get_raw("TDAT"), Some(vec!["0703".into()]));
+        assert_eq!(t.get_date().map(|d| d.year), Some(2019));
+        t.set_date(&date(2000, Some(1), Some(1)), false);
+        assert_eq!(t.get_raw("TYER"), Some(vec!["2019".into()]), "kept unless overwriting");
+
+        let mut t = tag(true);
+        assert!(t.get_date().is_none());
+        t.set_date(&date(2021, Some(6), None), true);
+        t.set_date(&date(1999, None, None), false);
+        let d = t.get_date().unwrap();
+        assert_eq!((d.year, d.month, d.day), (2021, Some(6), None));
+        t.set_publish_date(&date(2022, Some(1), Some(2)), true);
+        t.set_publish_date(&date(1990, None, None), false);
+        assert_eq!(t.tag.date_released().map(|d| d.year), Some(2022));
+    }
+
+    #[test]
+    fn covers_of_any_kind_and_undefined_ones_removed_together() {
+        let mut t = tag(true);
+        assert!(!t.has_art());
+        t.set_art(CoverType::CoverFront, "image/png", None, vec![1, 2]);
+        t.set_art(CoverType::CoverBack, "image/png", Some("back"), vec![3]);
+        t.tag.add_frame(Picture {
+            mime_type: "image/png".into(),
+            picture_type: PictureType::Undefined(99),
+            description: "odd".into(),
+            data: vec![4],
+        });
+        assert_eq!(t.get_art().len(), 3);
+        assert_eq!(t.get_art()[0].description, "Cover");
+        t.remove_art(CoverType::Undefined);
+        assert_eq!(t.get_art().len(), 2);
+        t.remove_art(CoverType::CoverBack);
+        let art = t.get_art();
+        assert_eq!((art.len(), art[0].kind.clone()), (1, CoverType::CoverFront));
+    }
+
+    #[test]
+    fn a_v23_file_keeps_its_cover_track_and_slash_values() {
+        let p = mp3("v23");
+        let mut t = ID3Tag::load_or_new(&p);
+        assert!(t.tag.frames().next().is_none(), "no tag yet: a new one");
+        t.set_id3v24(false);
+        t.set_art(CoverType::CoverFront, "image/png", None, vec![9; 16]);
+        t.set_track_number("4", Some(10), true);
+        t.set_raw("TPE1", vec!["AC\0DC".into()], true);
+        t.save_file(&p).unwrap();
+
+        let mut back = ID3Tag::load_file(&p).unwrap();
+        assert!(!back.id3v24);
+        assert_eq!(back.get_art()[0].data, vec![9; 16]);
+        assert_eq!(back.get_field(Field::TrackNumber), Some(vec!["4".into()]));
+        assert_eq!(back.get_raw("TPE1"), Some(vec!["AC/DC".into()]));
+
+        // Converting to v2.4 keeps the track and the disc
+        back.set_id3v24(true);
+        back.set_raw("TPOS", vec!["1/2".into()], true);
+        back.save_file(&p).unwrap();
+        let v24 = ID3Tag::load_file(&p).unwrap();
+        assert!(v24.id3v24);
+        assert_eq!(v24.get_field(Field::TrackTotal), Some(vec!["10".into()]));
+        assert_eq!(v24.get_field(Field::DiscNumber), Some(vec!["1".into()]));
+        let _ = std::fs::remove_dir_all(p.parent().unwrap());
+    }
+
+    #[test]
+    fn an_unknown_or_broken_file_is_an_error_or_a_new_tag() {
+        let p = mp3("broken");
+        let ogg = p.with_extension("ogg");
+        std::fs::write(&ogg, b"x").unwrap();
+        assert!(ID3Tag::load_file(&ogg).is_err());
+        let aiff = p.with_extension("aiff");
+        std::fs::write(&aiff, b"not an aiff").unwrap();
+        assert!(ID3Tag::load_file(&aiff).is_err());
+        let fresh = ID3Tag::load_or_new(&aiff);
+        assert_eq!(fresh.format, ID3AudioFormat::AIFF);
+        let wav = p.with_extension("wav");
+        std::fs::write(&wav, b"not a wav").unwrap();
+        assert_eq!(ID3Tag::load_or_new(&wav).format, ID3AudioFormat::WAV);
+        let _ = std::fs::remove_dir_all(p.parent().unwrap());
     }
 }

@@ -120,12 +120,14 @@ pub(crate) fn write_wav(path: impl AsRef<Path>, tag: Tag, version: Version) -> R
         }
     }
 
-    // Add original LIST chunks
+    // Add original LIST chunks. Those of the fields ID3 holds are left out: the ID3 tag (read with
+    // them when it lacked them) decides them, so a field removed from it stays removed instead of
+    // coming back from the old INFO chunk at the next read
     for chunk in list_chunks {
-        if list_data
+        let replaced = list_data
             .iter()
-            .any(|c| matches!(c, ChunkContents::Data(id, _) if id == &chunk.id()))
-        {
+            .any(|c| matches!(c, ChunkContents::Data(id, _) if id == &chunk.id()));
+        if replaced || ID3_RIFF.values().any(|id| id == &chunk.id()) {
             continue;
         }
         let data = ChunkContents::Data(chunk.id(), chunk.read_contents(&mut file)?);

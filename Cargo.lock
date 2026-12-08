@@ -6528,6 +6528,7 @@ dependencies = [
  "once_cell",
  "riff",
  "serde",
+ "serde_json",
  "ts-rs",
  "waxlab-fs",
  "waxlab-media",

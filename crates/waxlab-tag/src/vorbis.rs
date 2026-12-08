@@ -128,7 +128,8 @@ impl TagImpl for VorbisTag {
     }
 
     fn has_art(&self) -> bool {
-        self.tag.pictures().is_empty()
+        // Was inverted (true without a picture): tests/formats.rs checks it in every format
+        !self.tag.pictures().is_empty()
     }
 
     fn get_art(&self) -> Vec<Picture> {
