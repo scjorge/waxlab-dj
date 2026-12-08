@@ -41,11 +41,12 @@ test('a backup mirrors a folder into its copies and asks before removing other f
     const editor = page.locator('[data-test=export-editor]');
     await expect(editor).toBeVisible();
     await page.waitForTimeout(400); // the dialog's open transition
-    // The folder field shows the folder (as the backend resolved it: /var is /private/var on macOS)
+    // The folder field shows the folder as the backend resolved it: /var is /private/var on macOS, and
+    // a Windows 8.3 short name (RUNNER~1) is the long one, which only the native realpath expands
     const reference = editor.locator('[data-test=backup-options] [data-test=folder-path-field]').first();
     await expect(reference).toContainText('Sets');
     await reference.hover();
-    await expect(page.locator('.q-tooltip')).toHaveText(realpathSync(ref));
+    await expect(page.locator('.q-tooltip')).toHaveText(realpathSync.native(ref));
     // No copy yet: Save stays off
     await expect(editor.locator('[data-test=export-save]')).toBeDisabled();
     // Each folder field opens the folder picker in a dialog, as in Settings

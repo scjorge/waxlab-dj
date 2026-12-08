@@ -841,6 +841,18 @@ mod tests {
                 }
             }
             assert!(completed);
+
+            // Through the worker: a finished job cannot be retried or put first, nor a missing one
+            // resumed; it can be marked seen and cleared
+            bridge.mark_ui_synced(&job.job_id).await.unwrap();
+            assert!(bridge.retry_failed(&job.job_id).await.is_err());
+            assert!(bridge.prioritize_job(&job.job_id).await.is_err());
+            assert!(bridge.resume_job("missing").await.is_err());
+            bridge.pause_job("missing").await.unwrap();
+            bridge.cancel_job("missing", false).await.unwrap();
+            bridge.dismiss_job("missing").await.unwrap();
+            bridge.clear_finished().await.unwrap();
+            assert!(bridge.list_jobs().unwrap().iter().all(|j| j.job_id != job.job_id));
         });
 
         assert!(dst_dir.join("mix.mp3").exists());
@@ -849,8 +861,16 @@ mod tests {
             1
         );
 
+        // The job reads "completed" a moment before the engine counts it as no longer active, and a
+        // shutdown asked in that gap answers "busy": ask again until the worker exits (this test hung
+        // CI for hours when it asked only once), and fail instead of waiting forever
         let bridge = rt.block_on(async { TransferBridge::new_at(app_data.clone(), false) });
-        bridge.shutdown_worker_if_idle();
+        let deadline = std::time::Instant::now() + Duration::from_secs(10);
+        while !handle.is_finished() && std::time::Instant::now() < deadline {
+            bridge.shutdown_worker_if_idle();
+            std::thread::sleep(Duration::from_millis(50));
+        }
+        assert!(handle.is_finished(), "the idle worker never shut down");
         handle.join().unwrap();
         let _ = fs::remove_dir_all(&root);
     }

@@ -586,6 +586,7 @@ impl TransferBridge {
 mod tests {
     use super::*;
     use crate::tests::{temp_dir, wait_terminal};
+    use crate::JobStatus;
 
     fn ask(engine: &Arc<TransferEngine>, req: IpcRequest) -> WorkerEvent {
         process_request(req, engine, &Arc::new(Notify::new()))
@@ -593,6 +594,74 @@ mod tests {
 
     fn acked(ev: &WorkerEvent) -> bool {
         matches!(ev, WorkerEvent::Ack { ok: true, .. })
+    }
+
+    /// With no worker running (and none allowed to start, as in a read-only view), the bridge reads
+    /// and tidies the job list straight from the database: a job left running by a worker that died
+    /// shows as interrupted, finished jobs can be dismissed or cleared, and whatever needs the
+    /// worker is refused instead of starting one
+    #[tokio::test]
+    async fn without_a_worker_the_bridge_works_on_the_database() {
+        let root = temp_dir("bridge_no_worker");
+        let app_data = root.join("app_data");
+        let src = root.join("a.wav");
+        std::fs::write(&src, b"audio").unwrap();
+        let job_with = |id: &str, status: JobStatus| {
+            let mut job = crate::tests::paused_job(id, crate::TransferOp::Copy, &[&src], &root);
+            job.status = status;
+            job
+        };
+        {
+            let mut db = TransferDb::open_at(&app_data).unwrap();
+            for (id, status) in [
+                ("died", JobStatus::Running),
+                ("done", JobStatus::Completed),
+                ("old", JobStatus::Cancelled),
+            ] {
+                db.insert_job(&job_with(id, status)).unwrap();
+            }
+        }
+        let bridge = TransferBridge::new_at(app_data.clone(), false);
+        let mut events = bridge.subscribe();
+        let status = |id: &str| {
+            bridge
+                .list_jobs()
+                .unwrap()
+                .into_iter()
+                .find(|j| j.job_id == id)
+                .map(|j| j.status)
+        };
+        assert_eq!(status("died"), Some(JobStatus::Interrupted));
+
+        bridge.mark_ui_synced("done").await.unwrap();
+        assert!(bridge
+            .list_jobs()
+            .unwrap()
+            .iter()
+            .any(|j| j.job_id == "done" && j.ui_synced));
+        bridge.pause_job("died").await.unwrap();
+        for refused in [
+            bridge.resume_job("died").await,
+            bridge.cancel_job("died", false).await,
+            bridge.retry_failed("died").await,
+            bridge.prioritize_job("died").await,
+        ] {
+            assert!(refused.is_err());
+        }
+        assert_eq!(status("died"), Some(JobStatus::Interrupted));
+
+        bridge.dismiss_job("old").await.unwrap();
+        bridge.clear_finished().await.unwrap();
+        let left: Vec<String> = bridge.list_jobs().unwrap().into_iter().map(|j| j.job_id).collect();
+        assert_eq!(left, vec!["died".to_string()]);
+        let mut removed = Vec::new();
+        while let Ok(WorkerEvent::JobRemoved { job_id }) = events.try_recv() {
+            removed.push(job_id);
+        }
+        assert_eq!(removed, vec!["old".to_string(), "done".to_string()]);
+        assert!(!bridge.worker_running());
+        assert!(src.exists());
+        let _ = std::fs::remove_dir_all(&root);
     }
 
     #[tokio::test]

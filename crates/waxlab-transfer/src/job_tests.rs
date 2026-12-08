@@ -634,3 +634,76 @@ async fn a_retried_move_that_succeeds_removes_its_sources() {
     );
     let _ = fs::remove_dir_all(&root);
 }
+
+/// A request that cannot be done is refused with an error and changes nothing: no source, no
+/// destination, a job that is not there, dismissing a running job, prioritizing a finished one.
+/// A job still running when the worker died is the one marked interrupted at the next start.
+#[tokio::test]
+async fn requests_that_cannot_be_done_are_refused_and_change_nothing() {
+    let root = temp_dir("refused_requests");
+    let app_data = root.join("app_data");
+    let src = root.join("song.mp3");
+    put(&src, b"song");
+    let engine = engine_at(&app_data);
+
+    let request = |sources: Vec<PathBuf>, dest_dir: Option<PathBuf>| CreateJobRequest {
+        op: TransferOp::Copy,
+        sources,
+        dest_dir,
+        pane_id: None,
+        options: TransferJobOptions::default(),
+    };
+    assert!(engine.submit_job(request(Vec::new(), Some(root.clone()))).is_err());
+    assert!(engine.submit_job(request(vec![src.clone()], None)).is_err());
+    assert!(engine.resume_job("missing").is_err());
+    assert!(engine.prioritize_job("missing").is_err());
+    assert!(engine.list_jobs().unwrap().is_empty());
+
+    let mut running = paused_job("running", TransferOp::Copy, &[&src], &root);
+    running.status = JobStatus::Running;
+    let mut finished = paused_job("finished", TransferOp::Copy, &[&src], &root);
+    finished.status = JobStatus::Completed;
+    {
+        let mut db = TransferDb::open_at(&app_data).unwrap();
+        db.insert_job(&running).unwrap();
+        db.insert_job(&finished).unwrap();
+    }
+    assert!(engine.dismiss_job("running").is_err());
+    assert!(engine.prioritize_job("finished").is_err());
+    // Prioritizing a job that is already running leaves it as it is
+    engine.prioritize_job("running").unwrap();
+    assert_eq!(job(&engine, "running").unwrap().status, JobStatus::Running);
+    assert_eq!(job(&engine, "finished").unwrap().status, JobStatus::Completed);
+
+    assert_eq!(engine.mark_stale_interrupted().unwrap(), vec!["running".to_string()]);
+    assert_eq!(job(&engine, "running").unwrap().status, JobStatus::Interrupted);
+    assert_eq!(fs::read(&src).unwrap(), b"song");
+    let _ = fs::remove_dir_all(&root);
+}
+
+/// A paused delete goes on where it stopped, whether resumed or put first, and removes only its own
+/// sources
+#[tokio::test]
+async fn a_paused_delete_resumed_or_put_first_removes_its_sources() {
+    let root = temp_dir("paused_delete");
+    let app_data = root.join("app_data");
+    let (a, b, kept) = (root.join("a.mp3"), root.join("b.mp3"), root.join("kept.mp3"));
+    for p in [&a, &b, &kept] {
+        put(p, b"x");
+    }
+    {
+        let mut db = TransferDb::open_at(&app_data).unwrap();
+        db.insert_job(&paused_job("del-a", TransferOp::DeletePermanent, &[&a], &root))
+            .unwrap();
+        db.insert_job(&paused_job("del-b", TransferOp::DeletePermanent, &[&b], &root))
+            .unwrap();
+    }
+    let engine = engine_at(&app_data);
+    engine.resume_job("del-a").unwrap();
+    engine.prioritize_job("del-b").unwrap();
+    assert_eq!(wait_terminal(&engine, "del-a").await.status, JobStatus::Completed);
+    assert_eq!(wait_terminal(&engine, "del-b").await.status, JobStatus::Completed);
+    assert!(!a.exists() && !b.exists());
+    assert!(kept.exists());
+    let _ = fs::remove_dir_all(&root);
+}
