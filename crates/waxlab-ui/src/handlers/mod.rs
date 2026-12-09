@@ -278,6 +278,7 @@ mod tests {
                 "editAnalyzeKey",
                 "editExport",
                 "editMixdown",
+                "editJoinClips",
                 "editListProjects",
                 "editCreateProject",
                 "editLoadProject",

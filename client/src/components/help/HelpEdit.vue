@@ -40,6 +40,7 @@
                     <div class='q-mb-xs'><HelpKey>Cmd/Ctrl + A</HelpKey> {{ tr('— Select all', '— Selecionar tudo') }}</div>
                     <div class='q-mb-xs'><HelpKey>Cmd/Ctrl + C / X / V</HelpKey> {{ tr('— Copy / Cut / Paste', '— Copiar / Recortar / Colar') }}</div>
                     <div class='q-mb-xs'><HelpKey>Cmd/Ctrl + E</HelpKey> {{ tr('— Split', '— Dividir') }}</div>
+                    <div class='q-mb-xs'><HelpKey>Cmd/Ctrl + J</HelpKey> {{ tr('— Join the selected clips of each track (gaps stay silent)', '— Unir os clipes selecionados de cada faixa (os espaços viram silêncio)') }}</div>
                     <div class='q-mb-xs'><HelpKey>Cmd/Ctrl + D</HelpKey> {{ tr('— Duplicate', '— Duplicar') }}</div>
                     <div class='q-mb-xs'><HelpKey>Del</HelpKey> {{ tr('— Delete selection', '— Apagar seleção') }}</div>
                     <div class='q-mb-xs'><HelpKey>Esc</HelpKey> {{ tr('— Clear selection', '— Limpar seleção') }}</div>

@@ -36,6 +36,11 @@ impl<'a> Projects<'a> {
         Ok(Projects { ctx, root })
     }
 
+    /// The folder of a project's own audio: imported copies, joined clips
+    pub fn audio_dir(&self, id: &str) -> Result<PathBuf, Error> {
+        Ok(self.dir(id)?.join("audio"))
+    }
+
     fn dir(&self, id: &str) -> Result<PathBuf, Error> {
         // An id is one folder name: never a path out of the projects folder
         if id.is_empty() || id == "." || id == ".." || id.contains(['/', '\\', ':']) {
@@ -337,7 +342,7 @@ impl<'a> Projects<'a> {
     pub fn import_audio(&self, id: &str, path: &Path, copy_audio: bool) -> Result<Value, Error> {
         let original = path.to_string_lossy().to_string();
         let final_path = if copy_audio {
-            let audio_dir = self.dir(id)?.join("audio");
+            let audio_dir = self.audio_dir(id)?;
             waxlab_fs::create_dir_all(self.ctx.fs.as_ref(), &audio_dir)?;
             if path.starts_with(&audio_dir) {
                 path.to_path_buf()

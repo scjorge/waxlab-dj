@@ -95,6 +95,8 @@ export function createEditLifecycle(d: EditState & EditorLinks) {
                 renderProgress.value = json.progress;
             } else if (json.action === 'editMixdownDone') {
                 onMixdownDone(json);
+            } else if (json.action === 'editJoinDone') {
+                d.onJoinDone(json);
             }
         };
         useServerEvents('edit', onEditEvent);

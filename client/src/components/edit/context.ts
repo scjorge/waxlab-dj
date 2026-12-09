@@ -7,6 +7,7 @@ import { createEditAudio, type EditAudio } from './editAudio';
 import { createEditPlayback, type EditPlayback } from './editPlayback';
 import { createEditClips, type EditClips } from './editClips';
 import { createEditStems, type EditStems } from './editStems';
+import { createEditJoin, type EditJoin } from './editJoin';
 import { createEditSidebar, type EditSidebar } from './editSidebar';
 import { createEditScroll, type EditScroll } from './editScroll';
 import { createEditInput, type EditInput } from './editInput';
@@ -15,7 +16,7 @@ import { createEditProjects, type EditProjects } from './editProjects';
 import { createEditKeys, type EditKeys } from './editKeys';
 import { createEditLifecycle } from './editLifecycle';
 
-export type Editor = EditState & EditAudio & EditPlayback & EditClips & EditStems & EditSidebar & EditScroll & EditInput & EditRender & EditProjects & EditKeys;
+export type Editor = EditState & EditAudio & EditPlayback & EditClips & EditStems & EditJoin & EditSidebar & EditScroll & EditInput & EditRender & EditProjects & EditKeys;
 
 function createEditor(): Editor {
     const d = {} as Editor;
@@ -24,6 +25,7 @@ function createEditor(): Editor {
     Object.assign(d, createEditPlayback(d));
     Object.assign(d, createEditClips(d));
     Object.assign(d, createEditStems(d));
+    Object.assign(d, createEditJoin(d));
     Object.assign(d, createEditSidebar(d));
     Object.assign(d, createEditScroll(d));
     Object.assign(d, createEditInput(d));

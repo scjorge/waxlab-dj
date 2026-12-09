@@ -113,6 +113,26 @@
             <q-tooltip>{{ t('edit.split') }} (Cmd/Ctrl+E)</q-tooltip>
         </q-btn>
         <q-btn
+            v-if='joining'
+            dense flat round size='xs' color='primary'
+            :aria-label='t("edit.join.stop")'
+            data-test='edit-join-stop'
+            @click='stopJoin'
+        >
+            <q-circular-progress :value='renderProgress * 100' size='14px' color='primary' track-color='wl-3' />
+            <q-tooltip>{{ t('edit.join.stop') }} ({{ Math.round(renderProgress * 100) }}%)</q-tooltip>
+        </q-btn>
+        <q-btn
+            v-else
+            dense flat round size='xs' color='wl-1' icon='mdi-vector-union'
+            :aria-label='t("edit.join.title")'
+            :disable='!canJoin'
+            data-test='edit-join'
+            @click='joinSelectedClips'
+        >
+            <q-tooltip>{{ canJoin ? t('edit.join.title') : t('edit.join.selectTwo') }} (Cmd/Ctrl+J)</q-tooltip>
+        </q-btn>
+        <q-btn
             dense
             flat
             round
@@ -241,6 +261,7 @@
 import { formatModelSize } from '../../scripts/stems';
 import { stemsState } from '../../scripts/stems';
 import { GRID_OPTIONS } from '../../logic/editModel';
+import { renderProgress } from '../../stores/editExport';
 import { useEditor } from './context';
 
 const {
@@ -251,7 +272,7 @@ const {
     togglePlay, stopPlayback, tapBpm, addTrack, pickFileForTrack, splitAtPlayheadOrSelection,
     copySelection, cutSelection, pasteClipboard, deleteSelectionOrClip, duplicateSelectedClip,
     startEditStems, cancelEditStems, openExportDialog, zoomIn, zoomOut, zoomFit, draw,
-    closeProjectToHub, saveCurrentProject, selectAllClips,
+    closeProjectToHub, saveCurrentProject, selectAllClips, joining, canJoin, joinSelectedClips, stopJoin,
 } = useEditor();
 
 /** The zoom buttons, as data */

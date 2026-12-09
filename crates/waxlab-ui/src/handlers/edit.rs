@@ -24,7 +24,9 @@ pub(crate) enum Action {
     },
     EditExport(edit::ExportRequest),
     EditMixdown(edit::MixdownRequest),
-    /// Stop the running export (clip or mixdown)
+    /// Join clips of a track into one file (spec `docs/specs/edit-join-clips.md`)
+    EditJoinClips(edit::JoinRequest),
+    /// Stop the running export (clip, mixdown or join)
     EditStopRender,
     EditListProjects,
     #[serde(rename_all = "camelCase")]
@@ -98,6 +100,9 @@ pub(crate) async fn handle(
         }
         Action::EditMixdown(req) => {
             edit::start_mixdown(&context.app, req);
+        }
+        Action::EditJoinClips(req) => {
+            edit::start_join(&context.app, req);
         }
         Action::EditStopRender => edit::stop_render(&context.app),
         Action::EditListProjects => {

@@ -210,9 +210,9 @@ export type DuplicatePath = { path: string, trackId: string, format: AudioFileFo
 
 export type DurationUpdate = { path: string, durationSec: number, };
 
-export type EditAction = { "action": "editPickFile" } | { "action": "editLoad", path: string, } | { "action": "editAnalyzeKey", path: string, clipId: string, } | { "action": "editExport" } & ExportRequest | { "action": "editMixdown" } & MixdownRequest | { "action": "editStopRender" } | { "action": "editListProjects" } | { "action": "editCreateProject", name: string, copyAudio: boolean, } | { "action": "editLoadProject", id: string, } | { "action": "editSaveProject", project: JsonValue, } | { "action": "editRenameProject", id: string, name: string, } | { "action": "editDeleteProject", id: string, } | { "action": "editFolderCreate", name: string, } | { "action": "editFolderRename", id: string, name: string, } | { "action": "editFolderDelete", id: string, } | { "action": "editProjectMoveToFolder", projectId: string, folderId?: string | null, } | { "action": "editFoldersImportLegacy" } & LegacyFolders | { "action": "editImportAudio", projectId: string, path: string, copyAudio: boolean, };
+export type EditAction = { "action": "editPickFile" } | { "action": "editLoad", path: string, } | { "action": "editAnalyzeKey", path: string, clipId: string, } | { "action": "editExport" } & ExportRequest | { "action": "editMixdown" } & MixdownRequest | { "action": "editJoinClips" } & JoinRequest | { "action": "editStopRender" } | { "action": "editListProjects" } | { "action": "editCreateProject", name: string, copyAudio: boolean, } | { "action": "editLoadProject", id: string, } | { "action": "editSaveProject", project: JsonValue, } | { "action": "editRenameProject", id: string, name: string, } | { "action": "editDeleteProject", id: string, } | { "action": "editFolderCreate", name: string, } | { "action": "editFolderRename", id: string, name: string, } | { "action": "editFolderDelete", id: string, } | { "action": "editProjectMoveToFolder", projectId: string, folderId?: string | null, } | { "action": "editFoldersImportLegacy" } & LegacyFolders | { "action": "editImportAudio", projectId: string, path: string, copyAudio: boolean, };
 
-export type EditEvent = { "action": "editFilePicked", path: string | null, } | { "action": "editLoaded", path: string, meta: QuickTagFile | null, } | { "action": "editKeyAnalyzed", clipId: string, camelot: string | null, openKey: string | null, standardKey: string | null, confidence: number | null, error: string | null, } | { "action": "editRenderProgress", progress: number, } | { "action": "editExportDone" } & RenderOutcome | { "action": "editMixdownDone" } & RenderOutcome | { "action": "editProjectsList", projects: Array<EditProjectSummary>, folders: Array<EditProjectFolder>, } | { "action": "editProjectLoaded", project: { id: string, [key: string]: JsonValue }, } | { "action": "editProjectSaved", id: string, updatedAt: number, } | { "action": "editAudioImported", originalPath: string, path: string, };
+export type EditEvent = { "action": "editFilePicked", path: string | null, } | { "action": "editLoaded", path: string, meta: QuickTagFile | null, } | { "action": "editKeyAnalyzed", clipId: string, camelot: string | null, openKey: string | null, standardKey: string | null, confidence: number | null, error: string | null, } | { "action": "editRenderProgress", progress: number, } | { "action": "editExportDone" } & RenderOutcome | { "action": "editMixdownDone" } & RenderOutcome | { "action": "editJoinDone", joinId: string, outcome: RenderOutcome, } | { "action": "editProjectsList", projects: Array<EditProjectSummary>, folders: Array<EditProjectFolder>, } | { "action": "editProjectLoaded", project: { id: string, [key: string]: JsonValue }, } | { "action": "editProjectSaved", id: string, updatedAt: number, } | { "action": "editAudioImported", originalPath: string, path: string, };
 
 export type EditProjectFolder = { id: string, name: string, };
 
@@ -462,6 +462,24 @@ export type ItemQuery = { state?: ItemState | null, search?: string | null, afte
 export type ItemState = "done" | "skipped" | "failed" | "missing";
 
 export type JobStatus = "queued" | "scanning" | "running" | "deletingSource" | "paused" | "interrupted" | "completed" | "completedWithErrors" | "failed" | "cancelled";
+
+export type JoinRequest = { 
+/**
+ * Chosen by the interface, sent back in `editJoinDone`
+ */
+joinId: string, 
+/**
+ * The open project, whose `audio/` folder gets the file; none: an unsaved project
+ */
+projectId?: string | null, 
+/**
+ * The first clip's name: the file is `<name> (joined).wav`
+ */
+name: string, 
+/**
+ * The clips as they sit on the timeline, with the sound they must have in the file
+ */
+clips: Array<MixdownClip>, };
 
 export type JourneyAlternative = { track: DiscoveryTrackResult, prevBpmDelta: number | null, prevKeyRelation: string, prevSonic: number, nextBpmDelta: number | null, nextKeyRelation: string, nextSonic: number, transitionScore: number, };
 
@@ -1000,4 +1018,4 @@ export type Unavailable = "folderGone" | "notSupported" | "musicNotInstalled" | 
 export type VibeCluster = { clusterId: number, label: string, trackCount: number, avgBpm: number | null, avgEnergy: number | null, topGenres: Array<string>, topKeys: Array<string>, tracks: Array<DiscoveryTrackResult>, };
 
 /** Fingerprint of this contract; `init` carries the server's (`protocolVersion`) */
-export const PROTOCOL_VERSION = "3114c4316883de89";
+export const PROTOCOL_VERSION = "f62ce6510051b6d8";

@@ -1,7 +1,7 @@
 // Edit projects: the projects hub (folders, grid / list), create / open / rename / delete, save and
 // autosave, loading a saved project, and the mixdown export.
 import { computed, ref } from 'vue';
-import { TRACK_COLORS, defaultClipFx, clipTempoRatio, uid, EditProjectSummary, ProjectFolder } from '../../logic/editModel';
+import { TRACK_COLORS, defaultClipFx, mixdownClipOf, uid, EditProjectSummary, ProjectFolder } from '../../logic/editModel';
 import type { EditEvent, MixdownClip } from '../../generated/protocol';
 import { LEGACY_FOLDERS_KEY, addedFolderId, keptSelection, legacyFoldersPayload, projectsInFolder } from '../../logic/editFolders';
 import { send } from '../../stores/connection';
@@ -25,32 +25,7 @@ export function createEditProjects(d: EditState & EditorLinks) {
         for (const tr of tracks.value) {
             if (!d.isTrackAudible(tr)) continue;
             for (const c of clips.value.filter(cl => cl.trackId === tr.id)) {
-                active.push({
-                    path: c.path,
-                    trackId: tr.id,
-                    trackName: tr.name,
-                    timelineStart: c.timelineStart,
-                    trimStart: c.trimStart,
-                    trimEnd: c.trimEnd,
-                    fadeIn: c.fadeIn,
-                    fadeOut: c.fadeOut,
-                    gainDb: c.gainDb + tr.volumeDb,
-                    pan: tr.pan,
-                    normalize: c.normalize,
-                    loudnessLufs: c.loudnessLufs ?? -14,
-                    comp: c.comp,
-                    hpfHz: c.hpfHz,
-                    lpfHz: c.lpfHz,
-                    eqLowDb: c.eqLowDb,
-                    eqMidDb: c.eqMidDb,
-                    eqHighDb: c.eqHighDb,
-                    delayMix: c.delayMix,
-                    delayMs: c.delayMs,
-                    reverbMix: c.reverbMix,
-                    tempoRatio: clipTempoRatio(c),
-                    preservePitch: c.preservePitch,
-                    pitchSemitones: c.pitchSemitones || 0,
-                });
+                active.push(mixdownClipOf(c, tr));
             }
         }
         if (active.length === 0) {

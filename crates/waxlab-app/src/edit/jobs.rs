@@ -2,24 +2,29 @@
 //! `stop_render`, with throttled `editRenderProgress` events. The done event always comes, also
 //! when the job panics.
 
-use super::{EditEvent, ExportRequest, MixdownRequest, RenderOutcome, Watch};
+use super::{EditEvent, ExportRequest, JoinRequest, MixdownRequest, RenderOutcome, Watch};
 use crate::context::AppContext;
 use crate::jobs::{JobKind, Policy};
 use serde_json::Value;
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
-#[derive(Clone, Copy)]
+#[derive(Clone)]
 enum What {
     Export,
     Mixdown,
+    Join(String),
 }
 
 impl What {
-    fn done(self, outcome: RenderOutcome) -> Value {
+    fn done(&self, outcome: RenderOutcome) -> Value {
         match self {
             What::Export => EditEvent::EditExportDone(outcome),
             What::Mixdown => EditEvent::EditMixdownDone(outcome),
+            What::Join(join_id) => EditEvent::EditJoinDone {
+                join_id: join_id.clone(),
+                outcome,
+            },
         }
         .into()
     }
@@ -36,6 +41,13 @@ pub fn start_export(ctx: &AppContext, req: ExportRequest) -> tokio::task::JoinHa
 pub fn start_mixdown(ctx: &AppContext, req: MixdownRequest) -> tokio::task::JoinHandle<()> {
     start(ctx, What::Mixdown, move |ctx, watch| {
         super::mixdown_with(ctx, &req, watch)
+    })
+}
+
+/// Join clips in the background: `editRenderProgress`…, then `editJoinDone`
+pub fn start_join(ctx: &AppContext, req: JoinRequest) -> tokio::task::JoinHandle<()> {
+    start(ctx, What::Join(req.join_id.clone()), move |ctx, watch| {
+        super::join_with(ctx, &req, watch)
     })
 }
 

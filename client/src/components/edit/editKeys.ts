@@ -86,6 +86,9 @@ export function createEditKeys(d: EditState & EditorLinks) {
         } else if (mod && (e.key === 'e' || e.key === 'E')) {
             e.preventDefault();
             d.splitAtPlayheadOrSelection();
+        } else if (mod && (e.key === 'j' || e.key === 'J')) {
+            e.preventDefault();
+            d.joinSelectedClips();
         } else if (mod && (e.key === 'd' || e.key === 'D')) {
             e.preventDefault();
             d.duplicateSelectedClip();

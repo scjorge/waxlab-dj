@@ -48,6 +48,25 @@ async fn edit_export_mixdown_and_projects() {
         .await;
     let (imp, _) = ws.expect("editAudioImported", T).await;
     assert!(imp["path"].as_str().unwrap().contains(&id), "{imp}");
+    // Two clips 1 s apart join into one file in the project's audio folder
+    let at = |start: f64| {
+        let mut c = clip.clone();
+        c["timelineStart"] = json!(start);
+        c
+    };
+    ws.send(
+        json!({ "action": "editJoinClips", "joinId": "j", "projectId": &id, "name": "sine.wav",
+        "clips": [at(0.0), at(2.0)] }),
+    )
+    .await;
+    let (joined, _) = ws.expect("editJoinDone", T).await;
+    assert_eq!(joined["joinId"], "j", "{joined}");
+    assert_eq!(joined["outcome"]["status"], "ok", "{joined}");
+    let file = PathBuf::from(joined["outcome"]["outputPath"].as_str().unwrap());
+    assert!(
+        file.ends_with(PathBuf::from(&id).join("audio").join("sine (joined).wav")),
+        "{joined}"
+    );
     ws.send(json!({ "action": "editListProjects" })).await;
     let (list, _) = ws.expect("editProjectsList", T).await;
     assert_eq!(list["projects"].as_array().unwrap().len(), 1, "{list}");

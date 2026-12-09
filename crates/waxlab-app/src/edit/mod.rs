@@ -8,6 +8,7 @@
 //!
 //! Replies: `editLoaded`, `editKeyAnalyzed`, `editRenderProgress {progress}`,
 //! `editExportDone` / `editMixdownDone {status: ok | cancelled | error, files, …}`,
+//! `editJoinDone {joinId, outcome}`,
 //! `editProjectsList`, `editProjectLoaded`, `editProjectSaved`, `editAudioImported`.
 
 use crate::context::AppContext;
@@ -368,12 +369,14 @@ fn export_clip(
 
 mod folders;
 mod jobs;
+mod join;
 mod mixdown;
 pub mod options;
 mod projects;
 mod render;
 pub use folders::{EditProjectFolder, LegacyFolders};
-pub use jobs::{start_export, start_mixdown, stop_render};
+pub use jobs::{start_export, start_join, start_mixdown, stop_render};
+pub use join::{join_into, join_with, JoinRequest};
 pub use mixdown::{append_atempo_chain, mixdown, mixdown_dir, mixdown_with, MixdownRequest, RenderTargets, TimeRange};
 pub use options::{ExportOptions, ExportTags, Normalize};
 pub use projects::{EditProjectSummary, Projects};
@@ -407,6 +410,13 @@ pub enum EditEvent {
     },
     EditExportDone(RenderOutcome),
     EditMixdownDone(RenderOutcome),
+    /// The end of a join: the file of the joined clip, or why it stopped (the timeline is only
+    /// changed on `ok`)
+    #[serde(rename_all = "camelCase")]
+    EditJoinDone {
+        join_id: String,
+        outcome: RenderOutcome,
+    },
     EditProjectsList {
         projects: Vec<EditProjectSummary>,
         folders: Vec<EditProjectFolder>,

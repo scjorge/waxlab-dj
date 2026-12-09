@@ -35,6 +35,8 @@ export interface EditorLinks {
     importAudioForProject(path: string): Promise<string>;
     isAltScroll(e: WheelEvent): boolean;
     isTrackAudible(tr: DawTrack): boolean;
+    joinSelectedClips(): void;
+    onJoinDone(json: Extract<EditEvent, { action: 'editJoinDone' }>): Promise<void>;
     leftPanelMode: any;
     loadPeaks(path: string): Promise<void>;
     importLegacyFolders(): void;

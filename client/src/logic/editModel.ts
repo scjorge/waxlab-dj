@@ -1,6 +1,7 @@
 // Edit (DAW) data model and pure helpers: tracks, clips and their effects, grid and export options.
 
 import { formatCamelotWithNote, parseCamelot, transposeCamelot } from '../scripts/camelot';
+import type { MixdownClip } from '../generated/protocol';
 
 export const RULER_H = 34;
 
@@ -109,6 +110,37 @@ export function clipTempoRatio(c: DawClip): number {
 
 export function clipTimelineDuration(c: DawClip): number {
     return Math.max(0.05, (c.trimEnd - c.trimStart) / clipTempoRatio(c));
+}
+
+
+/** A clip as a render takes it, with the track's volume and pan when it plays through one */
+export function mixdownClipOf(c: DawClip, track?: { id: string; name: string; volumeDb: number; pan: number }): MixdownClip {
+    return {
+        path: c.path,
+        trackId: track?.id,
+        trackName: track?.name,
+        timelineStart: c.timelineStart,
+        trimStart: c.trimStart,
+        trimEnd: c.trimEnd,
+        fadeIn: c.fadeIn,
+        fadeOut: c.fadeOut,
+        gainDb: c.gainDb + (track?.volumeDb ?? 0),
+        pan: track?.pan ?? 0,
+        normalize: c.normalize,
+        loudnessLufs: c.loudnessLufs ?? -14,
+        comp: c.comp,
+        hpfHz: c.hpfHz,
+        lpfHz: c.lpfHz,
+        eqLowDb: c.eqLowDb,
+        eqMidDb: c.eqMidDb,
+        eqHighDb: c.eqHighDb,
+        delayMix: c.delayMix,
+        delayMs: c.delayMs,
+        reverbMix: c.reverbMix,
+        tempoRatio: clipTempoRatio(c),
+        preservePitch: c.preservePitch,
+        pitchSemitones: c.pitchSemitones || 0,
+    };
 }
 
 

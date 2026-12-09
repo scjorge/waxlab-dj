@@ -110,7 +110,7 @@ struct Item {
     tags: super::options::ExportTags,
 }
 
-fn mixdown_report(ctx: &AppContext, req: &MixdownRequest, watch: &Watch) -> RenderReport {
+pub(super) fn mixdown_report(ctx: &AppContext, req: &MixdownRequest, watch: &Watch) -> RenderReport {
     let mut report = RenderReport::default();
     if let Err(e) = mixdown_files(ctx, req, watch, &mut report) {
         report.error = Some(e);
