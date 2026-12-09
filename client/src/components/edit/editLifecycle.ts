@@ -31,7 +31,7 @@ export function createEditLifecycle(d: EditState & EditorLinks) {
         currentProjectId, savingProject, importWaiters, editStemsJobId, $1t, t, rt,
     } = d;
 
-    watch([tracks, clips, bpm, gridDiv, snapToGrid, loop], () => {
+    watch([tracks, clips, bpm, gridDiv, snapToGrid, loop, d.exportFileName, d.exportTags], () => {
         d.scheduleAutoSave();
     }, { deep: true });
 

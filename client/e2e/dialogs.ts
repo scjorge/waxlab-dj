@@ -140,6 +140,21 @@ export const DIALOGS: DialogRecipe[] = [
         },
         close: (page) => deleteEditProject(page, LAYOUT_PROJECT),
     },
+    {
+        id: 'edit-export-tags', file: 'components/edit/EditExportTagsDialog.vue',
+        open: async (page) => {
+            await editProject(page, LAYOUT_PROJECT);
+            await page.locator('.edit-toolbar .q-btn', { has: page.locator('.mdi-export') }).first().click();
+            await shown(page);
+            await page.locator('[data-test=export-tags]').click();
+            await expect(page.locator('.q-dialog')).toHaveCount(2);
+            return shown(page);
+        },
+        close: async (page) => {
+            await page.keyboard.press('Escape');
+            await deleteEditProject(page, LAYOUT_PROJECT);
+        },
+    },
 
     // The layout components themselves (Phase 2): narrowest, reference and widest sizes
     gallery('sm'),

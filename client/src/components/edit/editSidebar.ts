@@ -7,12 +7,13 @@ import { playlistState, type PlaylistNode, type PlaylistTrackItem } from '../../
 import { RULER_H, TRACK_H, filenameOf } from '../../logic/editModel';
 import { sideEntries, sideHeaderLabel, sideSpecialTracks, togglePreview, type SideView } from '../../logic/sideExplorer';
 import { exportOptions, loadExportOptions, renderTargets } from '../../stores/editExport';
+import { projectExportTags } from '../../logic/exportOptions';
 import type { EditState } from './editState';
 import type { EditorLinks } from './links';
 
 export function createEditSidebar(d: EditState & EditorLinks) {
     const {
-        tracks, activeTrackId, exportFileName, exportDialog, currentProjectName, canvasRef,
+        tracks, activeTrackId, exportFileName, exportTags, exportDialog, currentProjectName, canvasRef,
         trackScrollRef, scrollY, allClips, $1t, t, rt,
     } = d;
 
@@ -150,7 +151,11 @@ export function createEditSidebar(d: EditState & EditorLinks) {
             exportFileName.value = currentProjectName.value.trim() || clipStem || 'mixdown';
         }
         const key = allClips.value.find(c => c.origKey)?.origKey;
-        loadExportOptions({ title: exportFileName.value.trim(), bpm: String(Math.round(Number(d.bpm.value) || 0) || ''), key });
+        loadExportOptions(projectExportTags(exportTags.value, {
+            title: exportFileName.value.trim(),
+            bpm: String(Math.round(Number(d.bpm.value) || 0) || ''),
+            key: key ?? '',
+        }));
         exportDialog.value = true;
     }
 

@@ -10,6 +10,22 @@
     />
     <EditExportOptions v-model='exportOptions' />
 
+    <!-- The project's tags: a button that opens them in a dialog, and what they are now -->
+    <div class='row items-center no-wrap wl-gap-sm exp-tags'>
+        <q-btn
+            outline no-caps dense
+            color='wl-1'
+            icon='mdi-tag-outline'
+            :label='t("edit.exp.editTags")'
+            data-test='export-tags'
+            @click='tagsOpen = true'
+        />
+        <span class='text-caption wl-text-2 ellipsis' data-test='export-tags-summary'>
+            {{ tagsSummary(exportOptions.tags) || t('edit.exp.noTags') }}
+        </span>
+    </div>
+    <EditExportTagsDialog v-model='tagsOpen' :tags='exportOptions.tags' @save='saveTags' />
+
     <WlSection :title='t("edit.exp.render")'>
         <WlSegmented v-model='exportRange' :options='rangeOptions' />
         <WlSegmented
@@ -68,17 +84,27 @@
 </template>
 
 <script lang='ts' setup>
-import { computed, watch } from 'vue';
-import { RENDER_TARGETS, summaryLabel } from '../../logic/exportOptions';
+import { computed, ref, watch } from 'vue';
+import type { ExportTags } from '../../generated/protocol';
+import { RENDER_TARGETS, summaryLabel, tagsSummary } from '../../logic/exportOptions';
 import { exportOptions, renderProgress, renderTargets } from '../../stores/editExport';
 import { WlDialog, WlPathText, WlSection, WlSegmented } from '../ui';
 import EditExportOptions from './EditExportOptions.vue';
+import EditExportTagsDialog from './EditExportTagsDialog.vue';
 import { useEditor } from './context';
 
 const {
     t, tracks, exporting, exportRange, exportFileName, exportDialog, allClips, rangeSelection, hasRange,
-    arrangementEndSec, fmtTime, exportDestinationPreview, exportMixdown, stopExport,
+    arrangementEndSec, fmtTime, exportDestinationPreview, exportMixdown, stopExport, exportTags,
 } = useEditor();
+
+const tagsOpen = ref(false);
+
+/** The tags given in their dialog: this export's, and the project's from now on */
+function saveTags(tags: ExportTags) {
+    exportOptions.value = { ...exportOptions.value, tags };
+    exportTags.value = tags;
+}
 
 const rangeOptions = computed(() => [
     { value: 'all', label: t('edit.exp.wholeArrangement') },
@@ -100,4 +126,7 @@ const renderSeconds = computed(() => {
 /* "Destination:" then the path, which takes the rest of the line and ends in an ellipsis */
 .exp-dest { display: flex; gap: var(--space-2); min-width: 0; }
 .exp-dest > :last-child { flex: 1 1 auto; }
+/* The tags button keeps its size; the summary after it takes the rest and ends in an ellipsis */
+.exp-tags { min-width: 0; }
+.exp-tags > :last-child { flex: 1 1 auto; min-width: 0; }
 </style>

@@ -107,7 +107,11 @@ function cleanNormalize(raw: unknown): Normalize {
     return { mode: 'off' };
 }
 
-function cleanTags(raw: unknown): ExportTags {
+/** Every tag of an export, in the order the tags dialog shows them */
+export const TAG_FIELDS: (keyof ExportTags)[] = ['title', 'artist', 'album', 'genre', 'bpm', 'key'];
+
+/** Tags made valid: text, trimmed blank to null */
+export function cleanTags(raw: unknown): ExportTags {
     const t = (raw ?? {}) as Record<string, unknown>;
     const s = (v: unknown) => (typeof v === 'string' && v.trim() ? v : null);
     return { title: s(t.title), artist: s(t.artist), album: s(t.album), genre: s(t.genre), bpm: s(t.bpm), key: s(t.key) };
@@ -139,9 +143,21 @@ export function cleanOptions(raw: unknown): ExportOptions {
     return o;
 }
 
-/** What is kept between exports: everything but the tags that name one export */
+/** What is kept between exports: the settings, never a tag (the tags are each project's) */
 export function rememberable(o: ExportOptions): ExportOptions {
-    return { ...cleanOptions(o), tags: { ...cleanTags(o.tags), title: null, bpm: null, key: null } };
+    return { ...cleanOptions(o), tags: emptyTags() };
+}
+
+/** The tags a project exports with: the ones saved in it (an object, even with cleared fields),
+ *  or, when it has none yet, its name, bpm and key */
+export function projectExportTags(saved: unknown, defaults: { title: string; bpm: string; key: string }): ExportTags {
+    if (saved && typeof saved === 'object' && TAG_FIELDS.some(k => k in saved)) return cleanTags(saved);
+    return cleanTags({ ...emptyTags(), ...defaults });
+}
+
+/** The filled tags in one line, for the button that opens the tags dialog: `Live · DJ B · Techno` */
+export function tagsSummary(tags: ExportTags): string {
+    return TAG_FIELDS.map(f => tags[f]).filter(Boolean).join(' · ');
 }
 
 /** The encoding part of the summary: `24-bit`, `VBR V2`, `320 kbps`, `q8`… */

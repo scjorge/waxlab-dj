@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-    bitDepths, canDither, cleanOptions, defaultOptions, effectiveRate, rememberable, summaryLabel, withFormat,
+    bitDepths, canDither, cleanOptions, defaultOptions, effectiveRate, projectExportTags, rememberable, summaryLabel, withFormat,
 } from './exportOptions';
 
 const words = { mono: 'mono', stereo: 'stereo' };
@@ -55,8 +55,23 @@ describe('export options', () => {
         expect(cleanOptions({ normalize: { mode: 'peak', db: 5 } }).normalize).toEqual({ mode: 'peak', db: 0 });
     });
 
-    it('remembers the settings but not the tags that name one export', () => {
-        const o = { ...defaultOptions(), tags: { title: 'Mix', artist: 'DJ', album: null, genre: 'House', bpm: '128', key: '8A' } };
-        expect(rememberable(o).tags).toEqual({ title: null, artist: 'DJ', album: null, genre: 'House', bpm: null, key: null });
+    // Bug: the settings kept artist, album and genre, so every Edit project exported with the
+    // tags of the first one exported. Tags belong to each project now, never to the settings.
+    it('remembers the settings but no tag: the tags belong to each project', () => {
+        const o = { ...defaultOptions(), tags: { title: 'Mix', artist: 'DJ', album: 'A', genre: 'House', bpm: '128', key: '8A' } };
+        expect(rememberable(o).tags).toEqual({ title: null, artist: null, album: null, genre: null, bpm: null, key: null });
+    });
+
+    it('a project without tags of its own starts from its name, bpm and key, not from another project', () => {
+        const defaults = { title: 'Set B', bpm: '124', key: 'Am' };
+        expect(projectExportTags(undefined, defaults)).toEqual({ title: 'Set B', artist: null, album: null, genre: null, bpm: '124', key: 'Am' });
+        expect(projectExportTags({ junk: 1 }, defaults).title).toBe('Set B');
+    });
+
+    it('a project keeps the tags given to it, a cleared one included', () => {
+        const saved = { title: 'Live', artist: 'DJ B', album: null, genre: 'Techno', bpm: null, key: null };
+        expect(projectExportTags(saved, { title: 'Set B', bpm: '124', key: 'Am' })).toEqual(saved);
+        expect(projectExportTags({ title: '  ', artist: 7 }, { title: 'X', bpm: '', key: '' }))
+            .toEqual({ title: null, artist: null, album: null, genre: null, bpm: null, key: null });
     });
 });

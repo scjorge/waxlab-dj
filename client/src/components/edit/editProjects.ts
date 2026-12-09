@@ -14,7 +14,7 @@ export function createEditProjects(d: EditState & EditorLinks) {
     const {
         tracks, clips, activeTrackId, selectedClipIds, rangeSelection, undoStack, redoStack, bufferCache,
         trackMixNodes, decodingCount, exporting, exportRange, loop, metronome, playheadSec, markerSec, bpm, snapToGrid,
-        gridDiv, exportFileName, showFx, projectsList, currentProjectId,
+        gridDiv, exportFileName, exportTags, showFx, projectsList, currentProjectId,
         currentProjectName, currentProjectCopyAudio, savingProject, newProjectName, importWaiters,
         stretchCache, viewStart, viewEnd, scrollY, $1t, t, $q, rt,
     } = d;
@@ -195,6 +195,8 @@ export function createEditProjects(d: EditState & EditorLinks) {
         $1t.editProjectId.value = undefined;
         currentProjectId.value = undefined;
         currentProjectName.value = '';
+        exportFileName.value = '';
+        exportTags.value = null;
         clips.value = [];
         selectedClipIds.value = [];
         rangeSelection.value = undefined;
@@ -251,6 +253,8 @@ export function createEditProjects(d: EditState & EditorLinks) {
                 $1t.editProjectId.value = undefined;
                 currentProjectId.value = undefined;
                 currentProjectName.value = '';
+                exportFileName.value = '';
+                exportTags.value = null;
                 clips.value = [];
                 selectedClipIds.value = [];
                 rangeSelection.value = undefined;
@@ -275,6 +279,8 @@ export function createEditProjects(d: EditState & EditorLinks) {
                 loopEnabled: loop.value,
                 tracks: tracks.value,
                 clips: clips.value,
+                exportName: exportFileName.value,
+                exportTags: exportTags.value,
             },
         });
     }
@@ -336,6 +342,9 @@ export function createEditProjects(d: EditState & EditorLinks) {
         gridDiv.value = Number(proj.gridDiv) || 1;
         snapToGrid.value = proj.snapToGrid ?? true;
         loop.value = proj.loopEnabled ?? false;
+        // The export name and tags are this project's: never the ones of the project open before
+        exportFileName.value = typeof proj.exportName === 'string' ? proj.exportName : '';
+        exportTags.value = proj.exportTags && typeof proj.exportTags === 'object' ? proj.exportTags : null;
         tracks.value = Array.isArray(proj.tracks) && proj.tracks.length > 0
             ? proj.tracks
             : [{ id: uid('tr'), name: 'Audio 1', color: TRACK_COLORS[0], muted: false, solo: false, volumeDb: 0, pan: 0 }];

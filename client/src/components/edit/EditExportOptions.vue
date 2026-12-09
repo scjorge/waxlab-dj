@@ -1,5 +1,5 @@
 <!-- Export options of the Edit screen (spec docs/specs/edit-export-options.md): format and its
-     encoding, sample rate, channels, dither, normalization and tags. Shared by every export. -->
+     encoding, sample rate, channels, dither and normalization (the tags have their own dialog). -->
 <template>
 <div class='exp-stack'>
     <WlFormGrid>
@@ -108,25 +108,12 @@
         />
     </WlSection>
 
-    <WlSection :title='t("edit.exp.tags")' collapsible>
-        <WlFormGrid>
-            <q-input
-                v-for='f in TAG_FIELDS'
-                :key='f'
-                :class='{ "wl-span-all": f === "title" }'
-                :model-value='o.tags[f] ?? ""'
-                dense filled
-                :label='t("edit.exp.tag." + f)'
-                @update:model-value='(v: string | number | null) => set({ tags: { ...o.tags, [f]: String(v ?? "") || null } })'
-            />
-        </WlFormGrid>
-    </WlSection>
 </div>
 </template>
 
 <script lang='ts' setup>
 import { computed } from 'vue';
-import type { ExportOptions, ExportTags, Normalize } from '../../generated/protocol';
+import type { ExportOptions, Normalize } from '../../generated/protocol';
 import {
     BITRATES, EXPORT_FORMATS, LOUDNESS_PRESETS, SAMPLE_RATES, bitDepths, canDither, effectiveRate, formatRate,
     withFormat, type ExportFormat,
@@ -137,7 +124,6 @@ import { WlFormGrid, WlSection, WlSegmented, WlSlider } from '../ui';
 const model = defineModel<ExportOptions>({ required: true });
 const o = computed(() => model.value);
 
-const TAG_FIELDS: (keyof ExportTags)[] = ['title', 'artist', 'album', 'genre', 'bpm', 'key'];
 
 function set(patch: Partial<ExportOptions>) {
     model.value = { ...model.value, ...patch };

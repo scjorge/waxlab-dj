@@ -7,6 +7,7 @@ import { useI18n } from '../../scripts/i18n';
 import { stemsState, stageLabelKey, formatModelSize } from '../../scripts/stems';
 import { TRACK_COLORS, DawClip, defaultClipFx, clipTimelineDuration, DawTrack, uid, EditSnapshot, EditProjectSummary, fmtTime } from '../../logic/editModel';
 import type { EditorLinks } from './links';
+import type { ExportTags } from '../../generated/protocol';
 
 export function createEditState(d: EditorLinks) {
     const $1t = get1t();
@@ -145,6 +146,9 @@ export function createEditState(d: EditorLinks) {
 
     const exportFileName = ref('');
 
+    /** The tags the open project exports with, saved in it; null: none given yet */
+    const exportTags = ref<ExportTags | null>(null);
+
     const exportDialog = ref(false);
 
     const showFx = ref(true);
@@ -273,7 +277,7 @@ export function createEditState(d: EditorLinks) {
         $1t, t, $q, rt, tracks, clips, activeTrackId, selectedClipIds, selectedClipId, rangeSelection,
         marqueeBox, clipboardClips, undoStack, redoStack, cloneSnapshot, pushHistory, applySnapshot, undo,
         redo, bufferCache, trackMixNodes, decodingCount, pickingFile, exporting, exportRange, playing, loop, metronome,
-        playheadSec, markerSec, bpm, tapPulse, snapToGrid, gridDiv, exportFileName,
+        playheadSec, markerSec, bpm, tapPulse, snapToGrid, gridDiv, exportFileName, exportTags,
         exportDialog, showFx, projectsList, currentProjectId, currentProjectName, currentProjectCopyAudio,
         savingProject, newProjectName, importWaiters, editStemsJobId, editStemsJob, editStemsProgressLabel,
         canRunEditStems, stretchCache, viewStart, viewEnd, canvasRef, canvasWrap, hscrollTrack,
